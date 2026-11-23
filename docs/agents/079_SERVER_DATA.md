@@ -120,8 +120,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (21:11:33) A dated line under the vision level entry: quest 390's light seals need
   `LittleRemote` to reach 3 cells, which the seed does not (040,
   `fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] (21:30:20) A dated line under the quest accept data entry: the progress counters
+  the seed accepts after their producers (058 and 059,
+  `fix/player-quest-add-progress-before-accept`).
 - [11-22-2026] (21:40:00) A second dated line under the vision level entry: the `LittleRemote`
   agent pick, range 160 and width 40 (040, `fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] (21:43:22) A dated line under the post-3.4 quest types entry: the 7.2 client does
+  not run the mirror team execs, and the recordings that tell their readings apart (059,
+  `feat/player-quest-mirror-avatar-team-execs`).
+- [11-22-2026] (21:47:45) A dated line under the quest accept data entry: the wrong-shape chain
+  audit and its recording moments (080, `docs/quest-accept-chain-audit`).
 - [11-22-2026] (22:47:23) The gacha banners entry follows the official 3.4 config model: prob
   rules per item type, guarantee rules, wish and newbie configs, flash card chances (063,
   `feat/feature-gacha-hk4e-parity`).
@@ -666,6 +674,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `PlayerPropNotify` (down, 22660) of `PROP_PLAYER_LEVEL` just before it. The missing accept
   list is now 5,952 steps in 4,389 mains.
+- [11-22-2026] the seed's chain also breaks `ADD_QUEST_PROGRESS` counters. Official delivers the
+  exec only to quests live when its queued update runs and keeps no progress for later ones
+  (058's Progress, 11-22 21:30:20), so its data must accept each counter before the steps that
+  feed it finish. In the 7.2.0 pack 1,228 producer and counter pairs, all finish execs, have the
+  counter accepted only after the producer finished: 321 counters in 195 mains. Main 398 (39805
+  and 39806, fed by 39802 to 39804) is the only one of those mains with an accept row on every
+  step; the other 194 are `NoAcceptData` already. Recoverable from one fresh account per main:
+  the `QuestListUpdateNotify` (down, 24303) that first carries the hidden counter step, and the
+  step finish it follows.
+- [11-22-2026] agent pick (058's Progress, 11-22 21:52:40): the resource pack's
+  `overlay/7.2.0/QuestAccept.json` gives 39805 and 39806 `Curated` rows waiting on 39801
+  finished, as 39802 does; not official. A recording of 398 replaces them.
+- [11-22-2026] plan 080 audit: the rows that exist are mostly the wrong shape too. 27,726 of the
+  28,227 `FanSeed` rows are the seed's order chain; 1,791 mains carry a finding, 910 of them one
+  that client data settles offline (080's rules R0 to R6, rows `Curated`), and 881 only hints.
+  Those, and every finding the rules leave open, need recordings: per main, `QuestListNotify`
+  (down, 7876) at a login before the entrance and at a relog after each step finish,
+  `QuestListUpdateNotify` (down, 24303) runs after each finish (equal `accept_time` marks
+  co-accepted steps), `QuestProgressUpdateNotify` (down, 4955), `QuestDelNotify` (down, 21564) on
+  each fail path, and the closing `NpcTalkReq` (up, 28616) or `AddQuestContentProgressReq` (up,
+  6284). 080's "Capture" has the moments and the derivation; its task C1 writes the per-main
+  recording list here.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -700,6 +730,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` are
   unrecovered too (059, `fix/player-quest-mirror-team-review`). Record on through 6017's 601709
   and 15037's 1503716, unlocks in mains that lend no team, to see whether one is still held.
+- [11-22-2026] (21:43:22) Static analysis of the 7.2 client found no code that runs any of the
+  mirror team execs (059, `feat/player-quest-mirror-avatar-team-execs`), so only these
+  recordings settle them. Add `MirrorAvatarDataUpdateNotify` (down, 922 in the
+  maintainer-supplied 7.2 version dump) to every recording above.
+  - `UNLOCK_MIRROR_AVATAR_TEAM`, cross-main: while 6016's team lent at 601623 is still held,
+    fail a step of another running main whose fail execs hold the unlock (773 of its 833 fail
+    uses sit beside `ROLLBACK_QUEST`). Team
+    packets and `AvatarDelNotify` there mean any held team is released; none, and the team
+    leaving only at 6016's own unlock, mean a main releases only what it lent.
+  - `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: enter 1345 through 7025 (unlock at 702511) or 7029
+    (702919), and 1349 through 7027 (702707); record `PlayerEnterSceneNotify` (down, 27748) and
+    the avatar and team packets above at entry, then the same at the unlock step and on leaving.
+    Packets at entry mean the dungeon lends the team (the `MIIDLGLEBDP` `SYNC` column, 059);
+    repeat on a plot dungeon, 1321 through 7005 (700513), for the non-mirror case.
 
 ### Random tasks and encounter quests
 

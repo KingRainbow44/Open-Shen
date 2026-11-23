@@ -5,6 +5,7 @@ use open_shen_resources::QuestContent;
 use open_shen_types::ItemId;
 
 use super::{ContentCx, ContentEvent, ItemChange, Step, first_is};
+use crate::trigger::QuestTrigger;
 
 fn held(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let item = u32::try_from(*content.params.first()?).ok()?;
@@ -135,6 +136,18 @@ pub(super) fn use_item(
         return None;
     };
     first_is(content, item.0).then_some(Step::Add(count))
+}
+
+/// Official `onUseWidgetEvent`: one per use, matched on the widget's material.
+pub(super) fn use_widget(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::UseWidget { material_id }) = *event else {
+        return None;
+    };
+    first_is(content, material_id.0).then_some(Step::Add(1))
 }
 
 #[cfg(test)]
@@ -321,5 +334,25 @@ mod tests {
         );
         assert_eq!(Step::Sub(5).apply(3), 0);
         assert_eq!(obtain_various_item(&cx(&harness), &in_params, &got), None);
+    }
+
+    #[test]
+    fn use_widget_counts_one_per_use_of_its_material() {
+        let harness = Harness::new();
+        let widget = content(QuestContentType::UseWidget, &[220009, 0]);
+        let used = |material| {
+            ContentEvent::World(QuestTrigger::UseWidget {
+                material_id: ItemId(material),
+            })
+        };
+        let from_bag = ContentEvent::ItemUsed {
+            item: ItemId(220009),
+            count: 2,
+        };
+
+        let got = |event| use_widget(&cx(&harness), &widget, &event);
+        assert_eq!(got(used(220009)), Some(Step::Add(1)));
+        assert_eq!(got(used(220010)), None);
+        assert_eq!(got(from_bag), None);
     }
 }

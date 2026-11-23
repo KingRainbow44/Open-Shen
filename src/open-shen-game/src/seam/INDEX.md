@@ -368,14 +368,16 @@ and info hooks, and the moderation callout.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group (`group_scene`, shared with the exploration seam), the current avatar on scene, a group in reach, the current dungeon, a
-  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`),
+  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
+  owner's own home world scene as `Entered::MyHomeWorld`),
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `GadgetStateChanged`, `GroupMonstersCleared`,
-  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner) as `QuestTrigger`s,
+  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), and with world-play
+  `SealBattleEnded` (`SealBattle` to the battle's starter) as `QuestTrigger`s,
   `MonsterDied`, `GadgetDied`, `ChestOpened` and a successful `ChallengeFinished` as daily task
   events to the owner, the scene range intents to world-scene, and `raise` for the other seam
   files.
@@ -608,7 +610,8 @@ and info hooks, and the moderation callout.
   groups, anchor transfers (reason `AnchorPoint`; the host's anchors outside a home); a paid use
   whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
   needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
-  `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A one-off
+  `LeftScene`. A bag or quick use that went through raises the quest's `UseWidget` with its
+  material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A one-off
   gather point detector, a camera scan and the treasure map detector go to `widget/detect.rs`
   inside the quick use; the gather detector's answer fills the Rsp's `detector_data`. Widget
   gadget lifetime, on timers owned by the gadget: a placed gadget dies at its lasting time, a

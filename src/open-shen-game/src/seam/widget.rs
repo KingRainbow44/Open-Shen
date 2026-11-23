@@ -17,6 +17,7 @@ use open_shen_feature_widget::use_plan::{
     Retract, UseContext, WidgetEffect, WidgetUsePlan, apply_use, check_bag_use, check_quick_use,
 };
 use open_shen_feature_widget::{AnchorPointsExpired, ApplyWidgetEffect};
+use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
     AnchorPointOpReq, AnchorPointOpRsp, GadgetBornType, OneoffGatherPointDetectorData,
     QuickUseWidgetReq, QuickUseWidgetRsp, UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp,
@@ -139,7 +140,8 @@ fn quick_use(
     let permissions = PermissionSet::empty();
     let cx = context(world, ctx.player, ctx.uid, &permissions);
     let plan = check_quick_use(world, ctx.player, req, &cx)?;
-    match plan.effect {
+    let material_id = plan.material;
+    let used = match plan.effect {
         WidgetEffect::FindGatherPoint { .. } => {
             let answer = detect::find_gather_point(world, ctx.player, cx.in_own_world, plan);
             *detector = answer.data;
@@ -154,7 +156,12 @@ fn quick_use(
             Ok(())
         }
         _ => use_widget(world, ctx.player, ctx.uid, plan),
-    }
+    };
+    used?;
+
+    super::quest::raise(world, ctx.player, QuestTrigger::UseWidget { material_id });
+
+    Ok(())
 }
 
 /// The Rsp's `material_id` stays 0: official `doBag` never sets it.
@@ -174,7 +181,12 @@ fn do_bag(world: &mut World, ctx: &HandlerCtx, req: &WidgetDoBagReq) -> Result<(
     let permissions = PermissionSet::empty();
     let cx = context(world, ctx.player, ctx.uid, &permissions);
     let plan = check_bag_use(world, ctx.player, req, &cx)?;
-    use_widget(world, ctx.player, ctx.uid, plan)
+    let material_id = plan.material;
+    use_widget(world, ctx.player, ctx.uid, plan)?;
+
+    super::quest::raise(world, ctx.player, QuestTrigger::UseWidget { material_id });
+
+    Ok(())
 }
 
 /// Official 3.4 has no handler: taken as a bag use that creates at the request's place.

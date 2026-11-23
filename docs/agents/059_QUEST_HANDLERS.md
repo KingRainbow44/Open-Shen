@@ -585,7 +585,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity trigger id | 062 calls `trigger` | M8+ | - |
 | `GCG_LEVEL_WIN` | 30 | Event | gcg level id | 074 calls `trigger` | M8+ | - |
 | `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity trigger id | 062 calls `trigger` | M8+ | - |
-| `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list | `EnterScene` (home, 052) | M8+ | - |
+| `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list in `param_str` | `EnterScene` with `Entered::MyHomeWorld` (the owner's own home world scene); built | M8+ | - |
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id | `EnterVehicle` (051) | M8+ | GA |
 | `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
 | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
@@ -596,10 +596,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `CITY_LEVEL_UP` | 2 | Event and refresh | city id, level | `QuestTrigger::CityLevelUp` (seam from 069 `CityLevelChanged`), refresh `WorldReads::city_level`, needs feature-exploration; built | M8+ | - |
 | `AVATAR_RENAME_COMPLETE` | 1 | State | avatar id | 056 rename (assumed) | M8+ | - |
 | `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list | leaf capture calls `trigger` | M8+ | - |
-| `USE_WIDGET` | 1 | Event | widget id | 072 calls `trigger` | M8+ | - |
+| `USE_WIDGET` | 1 | Event | widget material id | `QuestTrigger::UseWidget` (seam, a `WidgetDoBagReq` or `QuickUseWidgetReq` that went through); built | M8+ | - |
 | `CAPTURE_SUCC` | 0 | Event | capture id | leaf capture calls `trigger` | M8+ | - |
 | `CAPTURE_USE_CAPTURETAG_LIST` | 0 | Event | tag list | leaf capture calls `trigger` | M8+ | - |
-| `SEAL_BATTLE_RESULT` | 0 | Event | id, `param_str` result | 062 calls `trigger` | M8+ | - |
+| `SEAL_BATTLE_RESULT` | 0 | Event | win as 1 or 0, `param_str` `"scene,group,config"` | `QuestTrigger::SealBattle` (seam from world-play `SealBattleEnded`); built | M8+ | - |
 
 Notes on the content table (agent, each to verify against `Quest::isParamMatch` and
 `Quest::refreshProgress` in the task that implements it):
@@ -1020,8 +1020,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   catalog row, write its test, add the `Recovered` entry and its in-game item; list in this plan
   every type found ambiguous, with why.
   - [ ] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
-    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: ambiguous, none recovered (Progress 11-22 11:57:52 and
-    18:19:34).
+    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: ambiguous, none recovered (Progress 11-22 11:57:52,
+    18:19:34 and 21:43:22; the 7.2 client does not run them, so 079's capture decides).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
 - [ ] Record the in-game items; full gate.
 
@@ -1868,6 +1868,31 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   branch): mains blocked by an unsupported type 754 -> 650, startable mains 104 -> 104, since
   every main they unblock still lacks accept data. In-game: 10011's step 1001115, accepted past
   the gate, whose only finish exec is the unlock.
+- [11-22-2026] (17:24:26) Design on `feat/player-quest-leaf-contents` for three leaf contents with
+  a driver on main, each official 3.4 `Quest::isParamMatch` and the `PlayerQuestComp` handler
+  named, `Official`, `Needs::Core` (agent pick: they only listen, and the seam raises nothing
+  without the plugin, as for every world event; a plugin need would block the 1908x mains, which
+  use the home content only as a fail cond):
+  - `SEAL_BATTLE_RESULT` (`content/group.rs`): `onSealBattleEnd` passes the win as `param1` and
+    `"scene,group,config"` as `param_str`; it matches when `params[0]` is the win (1 or 0) and
+    `param_str` is that string, as `WORKTOP_SELECT`. `QuestTrigger::SealBattle { scene_id,
+    group_id, config_id, win }`, routed by the seam from world-play's `SealBattleEnded` to its
+    `uid` (official `SealBattleBase::getPlayerPtr`, the battle's starter). No accept check.
+  - `ENTER_MY_HOME_WORLD` (`content/scene.rs`): official `triggerEnterSceneEvent` raises
+    `EnterMyHomeWorldEvent` when the scene is a home world scene of the player's own home; the
+    seam's `enter_trigger` gives `SceneKind::HomeWorld` with the owner entering
+    `Entered::MyHomeWorld`. `rewriteQuestContent` swaps `param` for the `param_str` list (7.2:
+    `"2001,2002,2003"`, `param` `[0, 0]`), and `isParamInContentParamVec` matches any listed
+    scene. One added per entry.
+  - `USE_WIDGET` (`content/items.rs`): `onUseWidgetEvent` adds 1 when `params[0]` is the widget's
+    material (7.2: `[220009, 0]` in test main 998). Official raises `UseWidgetEvent` at the end of
+    a `doBag` or `quickUseWidgetNew` that went through; the seam raises `QuestTrigger::UseWidget
+    { material_id }` after its `do_bag` and `quick_use` return `Ok`, so a `UseWidgetCreateGadgetReq`
+    (taken as a bag use) raises it too.
+  - Tests: each content fn (the win and the key both needed; any listed home scene, only in the
+    own home world; the material); the seam's `enter_trigger` on a home world scene. The two seam
+    routes are wiring. In-game: 7165401 finishes on entering the Serenitea Pot realm. No shipped
+    quest uses `SEAL_BATTLE_RESULT`; `USE_WIDGET` sits only in test main 998 beside a plot content.
 - [11-22-2026] (18:19:34) Mirror team review fixes on `fix/player-quest-mirror-team-review`, by
   the rule above (two readings fit, so not recovered) and the `UNLOCK_AVATAR_TEAM_V2` precedent
   (11-20 08:15:12):
@@ -1899,3 +1924,73 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   where 38003's request spawns the chest and opening it puts the tear straight in the bag (the
   existing drop path; its other two items land as trifles), finishing 38003 at player level 10.
   The room scene `MISS` of quest gadgets (379's lyre) is fixed in 040's room sight, same branch.
+- [11-22-2026] (21:30:20) `ADD_QUEST_PROGRESS` reaches only quests live when its update runs, as
+  official 3.4 (no progress store; evidence in 058's Progress of the same time). Quest 398's
+  counters 39805 and 39806 were accepted after their increments by the fan seed's chain, so they
+  never finished; 058's 21:52:40 agent pick gives them `Curated` rows. Two regression tests in
+  `exec/quest.rs` and an unticked in-game check on its index entry
+  (`fix/player-quest-add-progress-before-accept`).
+- [11-22-2026] (21:43:22) Mirror team execs, client pass on
+  `feat/player-quest-mirror-avatar-team-execs` (human: "Recover from client now"), by static
+  analysis of the 7.2 client binary and its metadata dump:
+  - The client names all four in `QuestExecType`: 92 `LOCK_MIRROR_AVATAR_TEAM`, 93
+    `UNLOCK_MIRROR_AVATAR_TEAM`, 136 and 137 the `_DUNGEON_` pair. The names are used only by the
+    string to enum parser and the Lua enum export.
+  - The client's subquest config keeps the finish and fail exec lists. Its compiled code reads an
+    exec's type through one accessor (RVA `0x87CC690`) and a param through another
+    (`0x87CC8C0`); each has a single caller (`0xD38F1F0`), which acts only when the step's first
+    finish cond is type 4 and its first finish exec is `DEL_PACK_ITEM` (1), and then picks an
+    item hand-over entry by that exec's first param. No compiled code compares an exec type with
+    92, 93, 136 or 137. Lua could still read the type through the export; the client's Lua is
+    not on disk and was not examined.
+  - So the 7.2 client does not run, predict or show these execs. What they lend and release is
+    server behaviour, as the 18:19:34 review said, and the client cannot settle either reading.
+    The protocol carries the result as `AvatarInfo.avatar_type` 3 (`Mirror`),
+    `AvatarInfo.mirror_avatar_info` (`copy_from_avatar_type` and a u64) and
+    `MirrorAvatarDataUpdateNotify`, command 922 in the maintainer-supplied 7.2 version dump and
+    not yet in `v72`.
+  - 3.4 sibling: official `UNLOCK_AVATAR_TEAM` calls `unlockTeamAvatarByQuest` whichever main
+    locked, then clears its own parent's lock flag. That matches the "any team the player still
+    holds" reading of `UNLOCK_MIRROR_AVATAR_TEAM` and the data does not contradict it, but
+    `MIRROR` is not a suffix or prefix the sibling rule above extends, so it stays a reading.
+  - Dungeon side: `LOCK_DUNGEON_MIRROR_AVATAR_TEAM` has no 7.2 use. 7.2 `DungeonExcelConfigData`
+    carries an unnamed column, `MIIDLGLEBDP` (client enum `FORBID` 0, `ALLOW` 1, `SYNC` 2): `SYNC`
+    on the `DUNGEON_BIGWORLD_MIRROR` dungeons 1222, 1314, 1344, 1345 and 1349, `ALLOW` on 1246,
+    1322 and some plot and challenge dungeons. What it controls is unread; it is the likeliest
+    place a dungeon lends its mirror team, since no exec does.
+  - Result: none of the three recovered, no code changed, their mains stay blocked. The capture
+    that decides them is the 21:43:22 line of
+    `079#post-34-quest-talk-and-watcher-server-types`.
+- [11-22-2026] (21:55:00) The Holy Lyre repair page (`RepairSkyHarpPage`, steps 37903 and 38303)
+  freezing after the first click, investigated on `fix/player-quest-lyre-repair-page`. Blocked on
+  a runtime check; no code changed. Static reading of the 7.2 client's page context (virtual
+  addresses at image base 0x140000000), checked against the same class in the 7.0 build:
+  - A dialog interaction opens the page with a numeric string parameter, the step's quest id
+    (constructor 0x14D38EC30, called only from the interaction handler). The page registers one
+    packet, `QuestListUpdateNotify` (24303), and reads no response, item, gadget or var notify.
+  - The repair button (0x14D38ECA0, also the gamepad confirm in 0x14D38F5B0) sends
+    `AddQuestContentProgressReq` with `FINISH_PLOT` and the step's own finish cond param: 37903,
+    and 0 for 38303, whose 7.2 cond param is 0. It sends again on every click until the page
+    closes.
+  - The quest list handler (0x14D38E960) calls the finish handler (0x14D38EA60) when an entry has
+    `quest_id` equal to the page's id (context +0x234) and `state` 3. The finish handler sets the
+    result text and fires the animator's `REPAIR_1` or `REPAIR_2` by harp level (+0x230, the index
+    of the cond param in a client config list, 0 when absent), which brings up the complete
+    button; escape closes the page only while that button shows.
+  - The server's packets meet that: at 00:51:13 UTC (37903) and 01:32:38 UTC (38303) it sent
+    `QuestListUpdateNotify` with the step at state 3, one quest per notify, then
+    `AddQuestContentProgressRsp`, as official 3.4 `Quest::notifyQuest` and
+    `QuestHandler::onAddQuestContentProgressReq` do. The repeated requests show the button stayed
+    live, so the finish handler never ran or its trigger did nothing.
+  - The room `MISS` of 37902's lyre gadget is not the cause: the page reads no entity, the build
+    behind both captures predates 040's lobby room fix, and 38303 runs in scene 3, which has no
+    rooms, and stuck the same way. The earlier check that the page getters saw no calls proves
+    nothing, since the handlers read the page's fields directly.
+  - Runtime check needed, on the 7.2 client at the 37903 or 38303 page before the first click:
+    trace 0x14D38F070 (the page's packet entry), 0x14D38E960 and 0x14D38EA60; read the context's
+    uint at +0x234 and +0x230; read the client hotfix redirect bytes 0x1457E554C, 0x1457E554D,
+    0x1457E5550 and 0x1457E5553 (non-zero means a patch replaced that method). Then click once.
+    No hit on 0x14D38F070: the notify never reaches the page, so check that its handled packet
+    set holds 24303 and that it is the active context. A hit on 0x14D38E960 with no finish:
+    compare +0x234 with the notify's quest id. A hit on 0x14D38EA60: the stall is in the page's
+    animator, on the client side.
