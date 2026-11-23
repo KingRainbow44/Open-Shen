@@ -1693,7 +1693,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
     075's `BlueprintCall`, which is not built.
 - [x] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
   Duplicate of the ticked line above; built: `src/open-shen-game/src/multi/mod.rs`.
-- [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
+- [x] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
   `run` check; each feature's items come with its slice.
 - [ ] Full gate from `rust.md`.
 
