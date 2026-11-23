@@ -227,6 +227,19 @@ as official `WeaponGadget::toClient`. No `GroupVisionType` is inserted: 040 has 
 `ai_config_id`, `level_route_id`, and `monster_route` from the route section below.
 `summon_tag_map` and `fish_info` stay empty until their milestones.
 
+A group member's `title_id` and `special_name_id` come from `group_names`, official
+`Group::createMonster`: the describe row's `titleID` and a random name of its `specialNameLabID`,
+a nonzero script value winning over either. A describe whose lab has no names refuses the spawn
+(`SpawnError::EmptySpecialNameLab`), whatever names the script sets, as official
+`randSpecialNameId` fails before the script values are read; no 7.2 describe has an empty or
+zero lab. The describe row is official's digit rule
+(`type_describe`, digits 2 to 6 of the monster id); only when that finds no row does the monster
+row's own 7.2 `describeId` column name it (deviation: official has no fallback). Where the two
+disagree (241 monsters in 7.2) the digit rule stays. In the 7.2 pack the column adds a row for
+26050501 alone (describe 60501), whose three pool entries already set their own names; of the
+other group monsters the digit rule misses, 25135301 has no `describeId` and 28020304, 28020309
+and 28020315 name 28020304, an animal describe with no title, so they stay untitled.
+
 ### Monster routes (`monster/route.rs`)
 
 Official 3.4 `Monster::setupMonsterRoute`: a script gives a monster a point array route through
@@ -1469,3 +1482,21 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `room` (046's `spawn_member`), so `SceneNpcInfo.room_id` reports it. Not built: official
   `Monster::checkPosition` zeroes a non-boss monster's HP (`CHANGE_HP_SUB_ABYSS`) when a move or
   force sync takes it out of the scene; here it is only refused.
+- [11-23-2026] (12:53:28) Monster titles: a group monster the digit rule leaves without a
+  describe row falls back to its row's 7.2 `describeId` column (`name_describe` in
+  `monster/mod.rs`), the digit rule still first; see the naming paragraph under the M2 shape. Of
+  the five group monsters that sent title 0 (25135301, 26050501, 28020304, 28020309, 28020315),
+  only 26050501 has a describe row through the column, and its pool entries set their own title,
+  so nothing changes on screen with the 7.2 pack. Test:
+  `a_monster_the_digit_rule_misses_falls_back_to_its_describe_id_column`. No in-game check: no
+  7.2 spawn shows the difference.
+- [11-23-2026] (12:53:28) An empty special name lab refuses the monster's spawn, as official
+  `Group::createMonster` does when `randSpecialNameId` fails (a lab missing from the name table,
+  lab 0 included), instead of spawning it with special name 0. `group_names` returns
+  `Result<MonsterNames, SpawnError>` and picks the lab name before the script values, as official
+  does, so a scripted name no longer skips the pick; the new `SpawnError::EmptySpecialNameLab`
+  reaches 046 as a missing `MonsterSpecialNameExcelConfigData` row, which the suite loader
+  logs. Every 7.2 describe names a lab with names, so nothing changes on screen. Tests:
+  `an_empty_special_name_lab_refuses_the_spawn_whatever_the_script_names` and
+  `a_monster_without_any_describe_keeps_zero` (split from the old zero test). No in-game check:
+  bad data only.

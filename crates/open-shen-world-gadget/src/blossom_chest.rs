@@ -24,15 +24,13 @@ use crate::consts::GadgetState;
 use crate::error::BlossomChestError;
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, now_s, report_death};
 use crate::interact::is_guest;
+use crate::reward::CONDENSED_ROLLS;
 use crate::state::{set_state, write_interactable};
 
 /// `220007, 20`: the condensed resin item, and the original resin cost it stands in for.
 const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
-
-/// 7.2's condensed resin recipe takes 60 resin, three claims; official 3.4 rolled two.
-const CONDENSED_ROLLS: u32 = 3;
 
 /// Official `interact` gives the rest of a co-op world this long once the first claim lands.
 const COOP_LIFE: u32 = 10;

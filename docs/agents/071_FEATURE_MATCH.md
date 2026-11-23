@@ -317,7 +317,12 @@ host in alone.
   host's world turns multiplayer when it lets its first matched guest in (033's `host_answers`,
   official `onPlayerApplyEnterMpAfterMatchAgreedNotify`), so a cancelled lone match leaves it
   single and its next start is not forced to host; for mp play and scene play, the play's own `onMatchSucc`
-  (051 through `StartMatchedPlay`, stub-only, below).
+  (051 through `StartMatchedPlay`, stub-only, below). An mp play host pushes `StartMatchedPlay`
+  only once its world holds the row's `minPlayers` (017's `MpPlayMatchRow`, 2 on every 7.2 row;
+  1 without a row, as official), and again with the members, the guest among them, each time a
+  guest joins while it hosts (official repeats `onHostUnitMatchSucc` per agreed guest; agent:
+  on the join, so the start names the guest). 051's executor must treat a repeat as official
+  `jumpMpPlay` does: a play already started changes nothing.
 - Host, on each `GuestAgreed { guest }`: notes the guest on its way (`Hosting.guests`) and pushes
   nothing; official has no host step here, the host's answer to the guest's join (below) lets it
   in.
@@ -684,7 +689,11 @@ Unit tests:
 - `join.rs`: `a_member_joining_the_host_world_is_reported_to_multi`,
   `a_member_joining_an_idle_host_is_not_reported`,
   `opening_the_candidate_team_while_hosting_interrupts_the_match`,
-  `a_queued_unit_syncs_every_period_until_it_stops`.
+  `a_queued_unit_syncs_every_period_until_it_stops`,
+  `a_lone_mp_play_host_waits_for_its_minimum_players`,
+  `an_mp_play_host_with_company_starts_the_play`,
+  `a_guest_joining_a_hosted_mp_play_starts_it_with_them`,
+  `a_guest_joining_a_hosted_dungeon_starts_no_play`.
 - `punish.rs`: `each_force_quit_lengthens_the_ban_by_the_next_row`,
   `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`,
   `bans_clear_at_the_daily_reset`, `a_ban_still_running_at_the_reset_keeps_its_end`.
@@ -800,10 +809,17 @@ In-game checks (need 037, 033 and 050):
   the burst rank test compares the crate's constant with the game table.
 - [x] Integration P review fixes: an autostart gallery draft is refused at the start with `FAIL`
   until its executor is built, instead of a `SUCC` that runs nothing; tests first.
+- [x] Integration Q review fixes: an mp play host starts its play only at the row's `minPlayers`
+  and again per joining guest (official `onMatchIdentityNotify`); tests first.
 
 ## Open questions
 
-None.
+1. `PlayPhase` should carry official's real `ScenePlayPhase` values, not its declaration order.
+   The official 3.4 reference decompile names the members (`None`, `Activated`, `Open`,
+   `Closed`) but holds no enum body; only `None` = 0 shows, from `BaseScenePlay::activate`
+   refusing any nonzero phase. The value never leaves the server (`ScenePlayInfo` carries only
+   `is_open`), so neither the 7.2 client nor a recorded packet holds it. Codes stay 0 to 3 until
+   a source with the enum body turns up; a change then needs a re-map of saved `phase` values.
 
 ## Progress
 
@@ -899,6 +915,16 @@ None.
   and `a_dungeon_host_with_company_turns_its_world_multiplayer`. The mp play arm still starts
   at once; official gates it on the row's `minPlayers`, which `MpPlayMatchRow` does not load.
   In-game check added on `join.rs`, the matched entry check on `events.rs` unticked, not run.
+- [11-23-2026] (13:56:49) Review fixes on `fix/game-integration-q-review`: `MpPlayMatchRow` loads
+  `minPlayers`, and a host's mp play starts only once that many players are in (official
+  `onMatchIdentityNotify`), retried as each guest joins. Tests seen failing on a stub first. The
+  in-game check on `join.rs` is recorded, not run.
+  Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (12:53:28) Looked for official's real `ScenePlayPhase` values to replace the
+  declaration-order codes in `play.rs`: the official 3.4 reference has the member names only
+  (`None` = 0 from `activate`'s nonzero check), and the value is server-only and never sent, so
+  there is nothing to record or read from the 7.2 client. Nothing changed in code; open question
+  1 records it.
 - [11-23-2026] (14:15:39) On `fix/proto-v72-client-recovered-ids-7` (client recovery batch 7,
   009): base gives the guest replies commands 1783 and 1784, and the 7.2 client sends them as 2104
   (`draft_id` 1, `is_agree` 2) and 23440 (`is_agree` 12, `draft_id` 15), both from the invite

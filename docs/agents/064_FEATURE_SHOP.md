@@ -487,10 +487,14 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   empty. The resin card notify official sends first is skipped: 7.2 has no resin card product.
   The products of the tables 017 does not load (battle pass, gacha ticket, concert) are not
   listed.
-- `RechargeReq` always answers `RechargeRsp { retcode: FEATURE_CLOSED }` (142) with no
-  `product_id` and grants nothing: official `onRecharge` with its recharge system switched off
-  (`isRechargeSystemClosed`), as no payment provider is wired. The 7.2 client showed nothing for
-  `FAIL`; the in-game check confirms it shows a refusal for 142 without hanging.
+- `RechargeReq` always answers `RechargeRsp { retcode: 661 }` with no `product_id` and grants
+  nothing, as no payment provider is wired. Official `onRecharge` with its recharge system
+  switched off (`isRechargeSystemClosed`) sends `FEATURE_CLOSED` (142); 661 instead is a
+  deviation, the one code the 7.2 client's `RechargeRsp` handler singles out (any other non-zero
+  code goes to its generic retcode display, and `FAIL` showed nothing). The base protocol names
+  661 `RESIN_EXCEED_LIMIT`, so `recharge.rs` keeps it as `REFUSED_TOP_UP`. The client skips its
+  purchase state reset for 661; the in-game check confirms the page does not hang and records
+  the message it shows.
 - `grant_product(Mcoin)` is official `takeMcoinProduct`: `mcoinNum` crystals plus `mcoinFirst`
   when the config id's `mcoin_bought` is 0, `mcoinNonFirst` otherwise, through 055's
   `add_mcoin` (official `addMcoin`, whose reason only logs); the count goes up by one, then
@@ -1091,6 +1095,13 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `a_switched_plan_pays_its_own_paid_list_but_not_a_shared_reward_twice`, seen failing on
   `todo!()` stubs first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
   In-game checks recorded, not run.
+- [11-23-2026] (12:53:28) A refused top-up answers `RechargeRsp` retcode 661 instead of
+  `FEATURE_CLOSED` (142): 661 is the one code the 7.2 client's handler singles out. Deviation
+  from official 3.4, recorded in the `RechargeReq` design line. The types crate gains
+  `Retcode::RESIN_EXCEED_LIMIT` (661, its base protocol name); `recharge.rs` names it
+  `REFUSED_TOP_UP`. Test: `a_recharge_is_refused_with_the_code_the_7_2_top_up_singles_out`. The
+  top-up in-game check is reworded (overlay closes, page still answers, message for 661
+  recorded), not run.
 - [11-23-2026] (13:20:41) Client recovery batch 6 (009): `GetBattlePassProductReq` is 7.2 21283
   (`battle_pass_product_play_type` 12) and `BuyBattlePassLevelReq`, now base command 1782, is
   4815 (`buy_level` 13), both from the client's getters and writers and the in-game lead's logged

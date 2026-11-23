@@ -220,10 +220,13 @@ pub fn remain_days(card: Card, now: UnixMillis, rules: DailyRules) -> u32 {
     u32::try_from(left.max(0)).unwrap_or(u32::MAX)
 }
 
+/// 661, the one top-up refusal the 7.2 client singles out; official 3.4 sends `FEATURE_CLOSED`.
+const REFUSED_TOP_UP: Retcode = Retcode::RESIN_EXCEED_LIMIT;
+
 /// Official `onRecharge` with its recharge system switched off: no payment provider is wired.
 pub(crate) fn on_recharge(_: &mut World, _: &HandlerCtx, _: RechargeReq) -> RechargeRsp {
     RechargeRsp {
-        retcode: Retcode::FEATURE_CLOSED.0,
+        retcode: REFUSED_TOP_UP.0,
         ..RechargeRsp::default()
     }
 }
@@ -464,13 +467,13 @@ mod tests {
     }
 
     #[test]
-    fn a_recharge_is_refused_as_a_closed_recharge_system() {
+    fn a_recharge_is_refused_with_the_code_the_7_2_top_up_singles_out() {
         let mut harness = Harness::new();
         let ctx = harness.ctx();
 
         let rsp = on_recharge(&mut harness.world, &ctx, RechargeReq::default());
 
-        assert_eq!(rsp.retcode, Retcode::FEATURE_CLOSED.0);
+        assert_eq!(rsp.retcode, 661);
         assert!(rsp.product_id.is_empty());
         assert_eq!(harness.count(GENESIS), 0);
     }

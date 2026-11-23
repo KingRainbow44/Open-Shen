@@ -23,6 +23,9 @@ use crate::state::{set_state, write_interactable};
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
 
+/// Rolls a condensed resin claim pays: 7.2's recipe takes 60 resin, three claims; 3.4 rolled two.
+pub const CONDENSED_ROLLS: u32 = 3;
+
 /// Official's slab camp, Aster mid and treasure map spot creators all pass 10.
 const SCRIPT_DESTROY_CD: u32 = 10;
 

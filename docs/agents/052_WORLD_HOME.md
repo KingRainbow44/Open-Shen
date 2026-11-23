@@ -314,19 +314,25 @@ Checks, in this order, the first failure wins (retcodes are the base names):
 4. Exterior: a main house is present (`HOME_SAVE_NO_MAIN_HOUSE`), and its furniture row's
    `roomSceneID` is a `SCENE_HOME_ROOM` scene (`FAIL`, official -1). Room: no main house (`FAIL`,
    official -1).
-5. Every furniture id is a `HomeWorldFurnitureExcelConfigData` row: `HOME_CLIENT_PARAM_INVALID`.
+5. Every persistent and deployed piece of every block has a finite position and rotation
+   (official `HomeFurnitureData::isValid`, which `checkArrangementDataNoPlayer` runs first in its
+   block loop, before load cost, suites, fields and groups): `POS_ROT_INVALID`. Then every
+   furniture id is a `HomeWorldFurnitureExcelConfigData` row: `HOME_CLIENT_PARAM_INVALID`.
    Official checks no parent index, and the 7.2 default saves would fail a range check.
 6. Block by block, as official `checkArrangementData`: the guids of persistent and deployed
    pieces are unique in the scene, and each field's guid names a persistent or deployed piece of
    its block or an earlier one with the field's furniture id, whose
    `HomeWorldFarmFieldExcelConfigData` row exists and whose `fieldSlotNum` equals the field's
    sub field count: `HOME_CLIENT_PARAM_INVALID`. Official has no rule for guid 0. Then each
-   group piece of the block whose `HomeGroupConfig` exists (017, `079#home-furniture-group-configs`;
-   none without the overlay): its root index in range, not placed twice in the block, the scene in
-   its `sceneGroupMap`, its virtual pieces numbering its `groupUnits`, each a unit of the config
-   with a finite pose (`POS_ROT_INVALID`) inside the cylinder of `radius` about the root on the
-   plane and `height` above and below it, each skipped when absent:
-   `HOME_INVALID_ARRANGE_GROUP_PARAM`. The cylinder is checked on the client's positions.
+   group of the block, as official `checkFurnitureGroupValid`: its root index in range of the
+   deployed pieces (`HOME_INVALID_ARRANGE_GROUP_PARAM`, before any config lookup); then, for a
+   root piece whose `HomeGroupConfig` exists (017, `079#home-furniture-group-configs`; none
+   without the overlay; agent: official also refuses a root with no config, which without the
+   overlay would refuse every group piece, so such a group passes unchecked): not placed twice in
+   the block, the scene in its `sceneGroupMap`, its virtual pieces numbering its `groupUnits`,
+   each a unit of the config with a finite pose (`POS_ROT_INVALID`) inside the cylinder of
+   `radius` about the root on the plane and `height` above and below it, each skipped when
+   absent: `HOME_INVALID_ARRANGE_GROUP_PARAM`. The cylinder is checked on the client's positions.
 7. Counts: the main house id appears exactly once among the scene's persistent and deployed
    pieces (`HOME_INVALID_ARRANGE_MAIN_HOUSE_PARAM`); then each furniture id among the persistent
    and deployed pieces of the unlocked blocks of `proposed` and of the module's other live scene,
@@ -879,6 +885,8 @@ Unit tests:
   `a_group_its_config_has_no_group_for_in_this_scene_is_refused`,
   `units_other_than_the_configs_are_refused`, `the_same_group_piece_twice_in_a_block_is_refused`,
   `a_unit_off_the_number_line_is_a_pos_rot_error`,
+  `a_group_whose_root_index_is_past_the_deployed_pieces_is_refused`,
+  `a_placed_piece_off_the_number_line_is_refused_before_any_count`,
   `a_group_whose_piece_has_no_config_is_not_checked`.
 - `root.rs`: `home_exp_levels_up_through_the_level_table`, `home_exp_stops_at_the_last_level`,
   `exp_for_an_unloaded_home_is_dropped_with_a_warning`,
@@ -1053,6 +1061,8 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [ ] `groups.rs`: the configs load (017's `furniture_groups`); needs world-group to load a home
   scene's groups from the home group set with official's `overrideGroupParam` poses.
 - [x] Validation step 6's group checks against `HomeGroupConfig`.
+- [x] Integration Q review fixes: a group root index out of range refused before any config
+  lookup, and step 5's pose check on every placed piece; tests first.
 - [x] `visitors.rs`: `admission` for 033's call (`allowed` from `AllowedGuests`).
 - [x] 033's admission call.
 - [x] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
@@ -1226,6 +1236,12 @@ None.
 - [11-23-2026] (13:19:56) Client recovery batch 6 (009): `HomeGetArrangementInfoReq` is 7.2 28756
   with `scene_id_list` at 3, so a 7.2 client's edit mode request reaches `on_get_arrangement`
   (reply 8885). The in-game check is recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (13:56:49) Review fixes on `fix/game-integration-q-review`: step 5 checks every
+  placed piece's pose first (551) and step 6 refuses a group whose root index is past the deployed
+  pieces (9781) before reading its config. Tests
+  `a_placed_piece_off_the_number_line_is_refused_before_any_count` and
+  `a_group_whose_root_index_is_past_the_deployed_pieces_is_refused` seen failing on a stub first.
+  Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
 - [11-23-2026] (14:15:39) Client recovery batch 7 (009): the 7.2 `HomeTransferReq` carries
   `is_transfer_to_main_house` at 9 (the map's no-argument sender, as the 6.7 one) and
   `is_transfer_to_safe_point` at 2 (the map's mark sender), so a 7.2 main house teleport now
@@ -1248,4 +1264,3 @@ None.
   `HOME_BLOCK_FURNITURE_LIMIT`. Why the 7.2 client sends one block was not settled (its
   converters copy every block both ways); not changed here. In-game check recorded in the v72
   `INDEX.md`, not run.
-
