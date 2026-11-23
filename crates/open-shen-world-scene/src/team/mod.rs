@@ -618,6 +618,25 @@ mod tests {
     }
 
     #[test]
+    fn a_guest_that_leaves_before_its_scene_join_cuts_no_field() {
+        let mut harness = testing::harness();
+        let (owner, team) = four_avatar_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let guest = harness.add_player(Uid(20));
+        harness.world.entity_mut(guest).insert(Unentered);
+        harness.arrive(Uid(20));
+
+        crate::enter::leave_world(&mut harness.world, guest);
+        harness.world.despawn(guest);
+        harness.settle();
+
+        let mut unentered = harness.world.query::<&Unentered>();
+        assert_eq!(unentered.iter(&harness.world).count(), 0);
+        assert_eq!(field_players(&harness.world), 1);
+        assert_eq!(on_field(&harness.world, owner), team);
+    }
+
+    #[test]
     fn a_refused_scene_join_leaves_the_guest_unentered() {
         let mut harness = testing::harness();
         four_avatar_owner(&mut harness);
