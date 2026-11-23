@@ -1318,7 +1318,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   last valid spot (official `reloginInHomeWorld`); a fresh login still enters the big world at
   `prev_*`. Test `a_relogin_inside_the_own_home_resumes_there_not_at_the_big_world_return_point`;
   two in-game checks on `dest.rs`, not run.
-||||||| 29cf90410
 - [11-23-2026] (08:09:04) Integration M review, disputed: a reviewer asked that
   `can_transfer_replacing` also require an `Origin::InWorld` entry, so a held player's unanswered
   relogin entry (`Origin::Login(Relogin)`) could not be swapped for a dungeon entry. Not built:

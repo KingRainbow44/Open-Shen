@@ -1129,7 +1129,6 @@ None.
   15 the name `game_id` has in six other card game messages. The settle handler keeps 15 for the
   challenge business types and looks the activity journey duel up by it. The settle detail oneof
   is still unmapped.
-||||||| 29cf90410
 - [11-23-2026] (08:09:04) Integration M review fixes, on `fix/game-integration-m-review`:
   `plan_start` never read `world_unlocked`, `boss_unlocked` or open states 3307 and 3306, so a
   locked world or boss level started; it now runs official `startWorldLevel` and

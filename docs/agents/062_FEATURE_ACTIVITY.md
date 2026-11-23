@@ -2646,7 +2646,6 @@ None.
   another name). The two absent tabs are then 5107 and 5099, not looked into here. The live
   `set` sent nothing because 5357 was already in the calendar since the previous login. The tab
   check is recorded unticked on `handlers.rs`.
-||||||| 29cf90410
 - [11-23-2026] (08:09:04) Integration M review fixes, on `fix/game-integration-m-review`: a
   bundle that finished a stage opened the next stage only in the recheck's `on_conds_rechecked`,
   which sent a second `ActivityInfoNotify` right after the hook's own; `on_bundle_finished` now

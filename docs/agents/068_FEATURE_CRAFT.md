@@ -1093,7 +1093,6 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   notify's 8. Both handlers store the pair in the skill model, which fires an update when the
   first one changes; nothing found reads them back, so which is `last_refresh_time` is still not
   recovered and both stay unmapped.
-||||||| 29cf90410
 - [11-23-2026] (08:09:04) Integration M review fixes, on `fix/game-integration-m-review`:
   `ability_cook` refuses an avatar the player does not own (`CAN_NOT_FIND_AVATAR`, agent retcode;
   AstaPS checks ownership too) before its logged `FAIL`, and the seam's `AbilityCookRequested`
