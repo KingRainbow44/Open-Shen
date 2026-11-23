@@ -3389,6 +3389,48 @@ fn the_real_pack_fungus_fighter_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = resources.activity();
+    let treasure = &tables.treasure_map;
+    assert_eq!(
+        [
+            treasure.maps.len(),
+            treasure.regions.len(),
+            treasure.bonus_regions.len(),
+            treasure.bonus_solutions.len(),
+        ],
+        [2, 14, 2, 4]
+    );
+    let map = treasure.maps.get(5011).unwrap();
+    assert_eq!((map.spot_revise_level_id, map.unit_token_drop_id), (8, 200020003));
+    let region = treasure.regions.get(1).unwrap();
+    assert_eq!(region.group_list.len(), 31);
+    assert_eq!(region.token_num_list, [20, 8, 4]);
+    let bonus = treasure.bonus_regions.get(1).unwrap();
+    assert_eq!(bonus.group_id, GroupId(133220387));
+    let solution = treasure.bonus_solutions.get(1).unwrap();
+    assert_eq!(solution.solution, [1, 0, 0, 1, 1, 0, 1, 0, 1]);
+
+    let camp = &tables.winter_camp;
+    assert_eq!([camp.explores.len(), camp.battles.len()], [8, 8]);
+    let explore = camp.explores.get(1).unwrap();
+    assert_eq!((explore.group_id, explore.group_link_id), (GroupId(133001061), 20090102));
+    assert_eq!(explore.drop_groups.len(), 5);
+    assert_eq!(camp.battles.get(1).unwrap().group_link_id, 20090201);
+
+    let hilichurl = tables.find_hilichurls.get(5024).unwrap();
+    assert_eq!(hilichurl.level_ids.len(), 7);
+    let level = tables.find_hilichurl_levels.get(5024002).unwrap();
+    assert_eq!((level.day_index, level.group_id), (2, GroupId(133107170)));
+}
+
+#[test]
 fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

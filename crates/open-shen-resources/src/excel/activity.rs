@@ -7,7 +7,9 @@ use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::excel::treasure_map::TreasureMapTables;
 use crate::excel::watcher::TriggerConfig;
+use crate::excel::winter_camp::WinterCampTables;
 use crate::json::{Presence, read_rows};
 use crate::pack::PackDir;
 use crate::table::{Row, Table};
@@ -27,6 +29,8 @@ const LUMINANCE_STAGE_EXCEL: &str =
     "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
 const MIST_TRIAL_LEVEL_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialLevelDataExcelConfigData.json";
+const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.json";
+const FIND_HILICHURL_LEVEL_EXCEL: &str = "ExcelBinOutput/FindHilichurlHiliWeiExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -495,6 +499,41 @@ impl Row for ActivityMistTrialLevelRow {
     }
 }
 
+/// `FindHilichurlExcelConfigData`, one row per activity.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FindHilichurlRow {
+    pub activity_id: u32,
+    /// `FindHilichurlHiliWeiExcelConfigData` ids, one level per day.
+    #[serde(rename = "HiliWeiIdList")]
+    pub level_ids: Vec<u32>,
+}
+
+impl Row for FindHilichurlRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
+    }
+}
+
+/// `FindHilichurlHiliWeiExcelConfigData`, official `FindHilichurlLevelInfo`: a day's group.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FindHilichurlLevelRow {
+    pub id: u32,
+    pub day_index: u32,
+    pub group_id: GroupId,
+}
+
+impl Row for FindHilichurlLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `Area::Activity`; every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
@@ -511,10 +550,14 @@ pub struct ActivityTables {
     pub vintage_presents: Table<VintagePresentRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
+    pub find_hilichurls: Table<FindHilichurlRow>,
+    pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
     pub fungus: FungusTables,
+    pub treasure_map: TreasureMapTables,
+    pub winter_camp: WinterCampTables,
 }
 
 impl ActivityTables {
@@ -533,10 +576,14 @@ impl ActivityTables {
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
+            find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
+            find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
+            treasure_map: TreasureMapTables::load(pack, &mut errors),
+            winter_camp: WinterCampTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -559,11 +606,15 @@ impl ActivityTables {
             self.vintage_presents.len(),
             self.luminance_stages.len(),
             self.mist_trial_levels.len(),
+            self.find_hilichurls.len(),
+            self.find_hilichurl_levels.len(),
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
         counts.extend(self.char_amusement.row_counts());
         counts.extend(self.fungus.row_counts());
+        counts.extend(self.treasure_map.row_counts());
+        counts.extend(self.winter_camp.row_counts());
         counts
     }
 }
@@ -711,6 +762,20 @@ mod tests {
         assert_eq!(row.schedule_id, 5_114_001);
         assert_eq!(row.dungeon_id, DungeonId(8303));
         assert_eq!(row.server_global_value_key, "SGV_ABILITY_Mist_Level");
+    }
+
+    #[test]
+    fn a_find_hilichurl_level_reads_its_day_and_group() {
+        let json = r#"{"dayIndex": 2, "durationHint": "Unta mosi dada", "groupId": 133107170,
+            "id": 5024002, "positionRadius": 45, "watcherID": 1502402}"#;
+        let activity = r#"{"HiliWeiIdList": [5024001, 5024002], "activityId": 5024, "id": 1}"#;
+
+        let row: FindHilichurlLevelRow = serde_json::from_str(json).unwrap();
+        let activity: FindHilichurlRow = serde_json::from_str(activity).unwrap();
+
+        assert_eq!((row.id, row.day_index), (5024002, 2));
+        assert_eq!(row.group_id, GroupId(133107170));
+        assert_eq!((activity.key(), activity.level_ids), (5024, vec![5024001, 5024002]));
     }
 
     #[test]
