@@ -1,11 +1,12 @@
 //! `GetGachaInfoReq` and `GachaWishReq`, and which banners a player may wish on.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::{self, open_state::OpenStateId};
 use open_shen_player_core::intent::RequestSave;
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{
-    GachaInfo, GachaOpenWishNotify, GachaUpInfo, GachaWishReq, GachaWishRsp, GetGachaInfoReq,
-    GetGachaInfoRsp,
+    GachaInfo, GachaOpenWishNotify, GachaSimpleInfoNotify, GachaUpInfo, GachaWishReq, GachaWishRsp,
+    GetGachaInfoReq, GetGachaInfoRsp,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
@@ -20,6 +21,14 @@ use crate::types::{GachaType, PityKey, Rarity};
 /// The only two `gacha_times` official accepts.
 pub(crate) const SINGLE_PULL: u32 = 1;
 pub(crate) const TEN_PULL: u32 = 10;
+
+/// Official `OPEN_STATE_GACHA`; the 7.2 pack opens it with quest 2010001.
+pub(crate) const OPEN_STATE_GACHA: OpenStateId = OpenStateId(31);
+
+/// Official asks this before anything else in every gacha request.
+pub(crate) fn is_locked(world: &World, player: Entity) -> bool {
+    !basic::is_open(world, player, OPEN_STATE_GACHA)
+}
 
 /// Banners open at `now` whose conditions hold for `player`, by sort id.
 pub(crate) fn open_for<'a>(
@@ -216,12 +225,19 @@ fn listed_info(world: &World, player: Entity, banner: &Banner) -> Option<GachaIn
     (left > 0).then(|| gacha_info(data, banner, &record))
 }
 
-/// Open banners with restrictions always off, or bare `GACHA_INAVAILABLE` as official when none is.
+/// Open banners, restrictions always off; a bare 141 while locked, a bare 1401 with none open.
 pub(crate) fn on_get_gacha_info(
     world: &mut World,
     ctx: &HandlerCtx,
     _: GetGachaInfoReq,
 ) -> GetGachaInfoRsp {
+    if is_locked(world, ctx.player) {
+        return GetGachaInfoRsp {
+            retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
+            ..GetGachaInfoRsp::default()
+        };
+    }
+
     let now = world.resource::<WallClock>().now();
     let set = world.resource::<BannerSet>();
     let windows = world.resource::<BannerWindows>();
@@ -252,6 +268,10 @@ pub(crate) fn on_get_gacha_info(
 
 /// Official `onGachaOpenWishNotify`: the open banner's path is no longer new.
 pub(crate) fn on_gacha_open_wish(world: &mut World, ctx: &HandlerCtx, notify: GachaOpenWishNotify) {
+    if is_locked(world, ctx.player) {
+        return debug!("wish path opened while the wish state is locked");
+    }
+
     let set = world.resource::<BannerSet>().clone();
     let windows = world.resource::<BannerWindows>().clone();
     let (schedule_id, gacha_type) = (notify.gacha_schedule_id, notify.gacha_type);
@@ -265,11 +285,42 @@ pub(crate) fn on_gacha_open_wish(world: &mut World, ctx: &HandlerCtx, notify: Ga
     store_record(world, ctx.player, &banner, record);
 }
 
+/// Official `notifyAllData`: whether any open schedule's path is new, unsent while none is open.
+pub(crate) fn notify_simple_info(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let now = world.resource::<WallClock>().now();
+    let set = world.resource::<BannerSet>();
+    let windows = world.resource::<BannerWindows>();
+    let open = set.open_at(windows, now, &|_| true);
+    if open.is_empty() {
+        return;
+    }
+
+    let is_new = open
+        .iter()
+        .any(|banner| record_for(world, player, banner).0.new_wish);
+    let notify = GachaSimpleInfoNotify {
+        is_new,
+        ..GachaSimpleInfoNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
 pub(crate) fn on_gacha_wish(
     world: &mut World,
     ctx: &HandlerCtx,
     req: GachaWishReq,
 ) -> GachaWishRsp {
+    if is_locked(world, ctx.player) {
+        return GachaWishRsp {
+            retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
+            ..GachaWishRsp::default()
+        };
+    }
+
     set_wish(world, ctx, &req).unwrap_or_else(|retcode| GachaWishRsp {
         retcode: retcode.0,
         gacha_type: req.gacha_type,
@@ -356,6 +407,21 @@ mod tests {
         on_gacha_wish(&mut harness.world, &ctx, req)
     }
 
+    fn open_path(harness: &mut Harness) {
+        let ctx = harness.ctx();
+        let opened = GachaOpenWishNotify {
+            gacha_type: 302,
+            gacha_schedule_id: SCHEDULE,
+            ..GachaOpenWishNotify::default()
+        };
+        on_gacha_open_wish(&mut harness.world, &ctx, opened);
+    }
+
+    fn simple_info(harness: &mut Harness) -> Vec<GachaSimpleInfoNotify> {
+        notify_simple_info(&mut harness.world, harness.player);
+        harness.sent_of()
+    }
+
     #[test]
     fn gacha_info_lists_the_open_banner_with_its_urls_filled_in() {
         let mut harness = Harness::new(CHARACTER);
@@ -427,6 +493,22 @@ mod tests {
         assert!(rsp.gacha_info_list.is_empty());
         assert_ne!(harness.random(), 0);
         assert_eq!(rsp.gacha_random, 0);
+    }
+
+    #[test]
+    fn gacha_info_answers_a_bare_141_while_the_wish_state_is_locked() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.lock_wishes();
+        let before = harness.random();
+
+        let rsp = info(&mut harness);
+
+        let bare = GetGachaInfoRsp {
+            retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
+            ..GetGachaInfoRsp::default()
+        };
+        assert_eq!(rsp, bare);
+        assert_eq!(harness.random(), before);
     }
 
     fn ten_pull(harness: &mut Harness, schedule: u32, gacha_type: u32) -> DoGachaRsp {
@@ -534,6 +616,66 @@ mod tests {
 
         assert!(before);
         assert!(!after);
+    }
+
+    #[test]
+    fn a_wish_item_answers_a_bare_141_while_the_wish_state_is_locked() {
+        let mut harness = Harness::new(WEAPON);
+        harness.lock_wishes();
+
+        let rsp = wish(&mut harness, WEAPON_UP[1]);
+
+        let bare = GachaWishRsp {
+            retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
+            ..GachaWishRsp::default()
+        };
+        assert_eq!(rsp, bare);
+        assert!(harness.state().records.is_empty());
+    }
+
+    #[test]
+    fn opening_a_path_while_the_wish_state_is_locked_leaves_it_new() {
+        let mut harness = Harness::new(WEAPON);
+        harness.lock_wishes();
+
+        open_path(&mut harness);
+
+        assert!(harness.state().records.is_empty());
+    }
+
+    #[test]
+    fn the_simple_info_is_new_until_the_open_path_is_opened() {
+        let mut harness = Harness::new(WEAPON);
+
+        let before = simple_info(&mut harness);
+        open_path(&mut harness);
+        let after = simple_info(&mut harness);
+
+        let notify = |is_new| GachaSimpleInfoNotify {
+            is_new,
+            ..GachaSimpleInfoNotify::default()
+        };
+        assert_eq!(before, [notify(true)]);
+        assert_eq!(after, [notify(false)]);
+    }
+
+    #[test]
+    fn the_simple_info_is_not_new_without_a_path() {
+        let mut harness = Harness::new(CHARACTER);
+
+        let sent = simple_info(&mut harness);
+
+        assert_eq!(sent, [GachaSimpleInfoNotify::default()]);
+    }
+
+    #[test]
+    fn no_simple_info_is_sent_with_no_schedule_open() {
+        let mut harness = Harness::new(WEAPON);
+        apply_banner_windows(&mut harness.world, 2, []);
+
+        let sent = simple_info(&mut harness);
+
+        assert!(sent.is_empty());
     }
 
     #[test]

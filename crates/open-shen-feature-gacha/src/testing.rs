@@ -5,6 +5,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::{self, AddNotify, AvatarDepots, TalentId};
+use open_shen_player_core::basic::open_state;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::intent::RequestSave;
@@ -16,14 +17,15 @@ use open_shen_resources::{
     GachaBannerRow, GachaItemType, GachaNewbieCost, GachaPoolRow, GachaProbRow, GachaProbRuleRow,
     GachaRadianceRow, GachaRuleRow, GachaTables, GachaTokenDropRow, GachaType, GachaUpRow,
     GachaWishRow, GuaranteeKind, GuaranteeReset, ItemTables, ItemUse, ItemUseOp, MaterialRow,
-    MaterialType, MultiTable, QualityType, ResourcePack, Table, TokenOutcome, WeaponRow,
-    WeaponTables,
+    MaterialType, MultiTable, OpenStateRow, QualityType, ResourcePack, Table, TokenOutcome,
+    WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ItemCount, ItemId, ItemType, SkillDepotId, Uid, UnixMillis,
 };
 
 use crate::banner::{RawBannerEntry, apply_banner_windows};
+use crate::handlers::OPEN_STATE_GACHA;
 use crate::history::{AppendGachaRecords, IssueAuthkey};
 use crate::state::GachaState;
 use crate::types::Rarity;
@@ -142,10 +144,15 @@ fn avatar_tables() -> AvatarTables {
             ..AvatarTalentRow::default()
         })
     });
+    let gacha_state = OpenStateRow {
+        id: OPEN_STATE_GACHA.0,
+        ..OpenStateRow::default()
+    };
     AvatarTables {
         avatars: Table::from_rows("avatars", rows.into()).unwrap(),
         skill_depots: Table::from_rows("depots", depots.into()).unwrap(),
         talents: Table::from_rows("talents", talent_rows.collect()).unwrap(),
+        open_states: Table::from_rows("open states", vec![gacha_state]).unwrap(),
         ..AvatarTables::default()
     }
 }
@@ -564,7 +571,7 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// A spawned level 30 player with no avatars, `banner` open as `SCHEDULE`, packets dropped.
+    /// A spawned level 30 player, wishes open, no avatars, `banner` as `SCHEDULE`, no packets.
     pub(crate) fn new(banner: u32) -> Self {
         Self::over(test_pack(), &[entry(SCHEDULE, banner)])
     }
@@ -603,6 +610,7 @@ impl Harness {
             PlayerProp::PlayerLevel,
             30,
         );
+        open_state::set(&mut harness.world, harness.player, OPEN_STATE_GACHA, 1);
         apply_banner_windows(&mut harness.world, 1, entries.iter().cloned());
         harness.settle();
         harness.sent();
@@ -616,6 +624,12 @@ impl Harness {
             client_seq: ClientSeq(7),
             sent_ms: None,
         }
+    }
+
+    pub(crate) fn lock_wishes(&mut self) {
+        open_state::set(&mut self.world, self.player, OPEN_STATE_GACHA, 0);
+        self.settle();
+        self.sent();
     }
 
     pub(crate) fn random(&self) -> u32 {
