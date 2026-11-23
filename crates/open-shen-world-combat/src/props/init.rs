@@ -107,7 +107,7 @@ fn apply_saved(props: &mut FightProps, saved: SavedCombat, debts: f32) {
     };
     props.set_cur(FightProp::CurHp, hp);
     props.set_cur(FightProp::CurHpDebts, debts);
-    if let Some((_, max_prop, cur_prop)) = props.energy_props() {
+    if let Some((max_prop, cur_prop)) = props.burst_pool() {
         let max = props.get(max_prop, Layer::WithAbility);
         props.set_cur(cur_prop, saved.energy.clamp(0.0, max));
     }
@@ -284,7 +284,7 @@ mod tests {
 
     use super::*;
     use crate::props::recalc::recalc_fight_props;
-    use crate::props::testing::sources;
+    use crate::props::testing::{sources, with_base};
     use crate::testing::{GUID, OWNER, Scene};
 
     const HILI: MonsterId = MonsterId(21010101);
@@ -696,6 +696,25 @@ mod tests {
         assert_eq!(props.cur_hp(), 1000.0);
         assert_eq!(props.energy(), Some((ElementType::Ice, 40.0, 40.0)));
         assert!(scene.world.get::<SavedCombat>(avatar).is_none());
+    }
+
+    #[test]
+    fn a_saved_energy_refills_a_special_gauge_up_to_its_size() {
+        let base = [
+            (FightProp::BaseHp, 1000.0),
+            (FightProp::MaxSpecialEnergy, 100.0),
+        ];
+        let mut props = with_base(&base);
+        let saved = SavedCombat {
+            cur_hp: 500.0,
+            energy: 140.0,
+            life: LifeState::Alive,
+        };
+
+        apply_saved(&mut props, saved, 0.0);
+
+        assert_eq!(props.special_energy(), Some((100.0, 100.0)));
+        assert_eq!(props.energy(), None);
     }
 
     #[test]

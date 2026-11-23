@@ -54,8 +54,8 @@ pub use element::{
     AuraEntry, ElementAura, ElementReactionTriggered, ReactionReport, ReactionType, record_reaction,
 };
 pub use energy::{
-    EnergyGain, EnergyRatios, FieldPosition, add_energy, ball_energy, clear_energy, energy_element,
-    item_energy, use_energy_item, zero_energy,
+    EnergyGain, EnergyRatios, FieldPosition, add_energy, add_special_energy, ball_energy,
+    clear_energy, clear_special_energy, energy_element, item_energy, use_energy_item, zero_energy,
 };
 pub use error::CombatError;
 pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged, SkillSucceeded};

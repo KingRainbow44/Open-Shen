@@ -53,7 +53,7 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
 
     props.derived_base = derive(props, Layer::Base);
     props.derived = derive(props, Layer::WithAbility);
-    if let Some((_, max, cur)) = props.energy_props() {
+    if let Some((max, cur)) = props.burst_pool() {
         let limit = props.layered(max, Layer::WithAbility);
         let energy = props.cur.get(cur).min(limit);
         props.cur.set(cur, energy);
@@ -254,6 +254,23 @@ mod tests {
         );
 
         assert_eq!(props.energy(), Some((ElementType::Wind, 60.0, 60.0)));
+    }
+
+    #[test]
+    fn refresh_clamps_a_special_gauge_to_its_new_size() {
+        let mut props = FightProps::default();
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::MaxSpecialEnergy, 200.0)])]),
+        );
+        props.set_cur(FightProp::CurSpecialEnergy, 150.0);
+
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::MaxSpecialEnergy, 100.0)])]),
+        );
+
+        assert_eq!(props.special_energy(), Some((100.0, 100.0)));
     }
 
     #[test]
