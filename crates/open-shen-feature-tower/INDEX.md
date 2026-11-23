@@ -12,7 +12,8 @@ record handbook.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_tower`.
 - `proto/save.proto`: Save messages `TowerCompBin`, `FloorRecordBin`, `MonthlySummaryBin`,
-  `FightSummaryBin`, `TowerProgressBin`, `TeamBin`; pinned by `proto/schema.lock`.
+  `FightSummaryBin`, `TowerProgressBin`, `TeamBin`, `TowerBuffListBin` (the daily offers);
+  pinned by `proto/schema.lock`.
 - `src/handlers.rs`: `TowerAllDataReq` (refresh, first interact, the next enterable floor's
   record, floor open times, monthly briefs), `TowerRecordHandbookReq`, `TowerBriefDataNotify`
   (the login burst at rank 2600), `TowerFloorRecordChangeNotify`, `TowerCurLevelRecordChangeNotify`.
@@ -21,15 +22,17 @@ record handbook.
   - [ ] **In-game:** with a finished period in the save, open the Abyss record handbook; the
     period shows with its best floor, chamber and stars, and the running period does not.
 - `src/lib.rs`: `PLUGIN` (`feature-tower`), `OPEN_STATE` (42, no 7.2 row, so always open), the
-  ids `TowerScheduleId`, `TowerFloorId`, `TowerBuffId` and `StarMask`.
-- `src/persist.rs`: The `feature-tower/tower` save part; a run saved inside a level loads with
-  its teams chosen.
+  ids `TowerScheduleId`, `TowerFloorId`, `TowerBuffId` and `StarMask`; the tower opening and
+  `DailyRefresh` run `record::check_and_refresh`.
+- `src/persist.rs`: The `feature-tower/tower` save part, the daily offers included; a run saved
+  inside a level loads with its teams chosen.
 - `src/progress.rs`: `TowerProgress` (official `cur_level_record`, plus the saved
-  `reset_pending` and the runtime attempt, offers and level pick) and `RunState`; the intents
+  `reset_pending` and the runtime attempt and level pick) and `RunState`; the intents
   `SelectTowerBuff`, `SurrenderTowerLevel`; `enter_level`, the `TowerEnterLevelReq` checks the
-  seam answers with (one weighted offer per buff list, the `EnterTowerLevel` it runs, with the
-  level row's monster level), `TowerBuffSelectReq`, `TowerSurrenderReq` and `on_enter_failed` for
-  050's `TowerEnterFailed` (back to the level still live, else to the chosen teams).
+  seam answers with (one weighted offer per buff list, kept per level id for the day, the
+  `EnterTowerLevel` it runs, with the level row's monster level), `TowerBuffSelectReq`,
+  `TowerSurrenderReq` and `on_enter_failed` for 050's `TowerEnterFailed` (back to the level still
+  live, else to the chosen teams).
   - [x] **In-game:** pick teams for a floor and enter chamber 1; the chamber loads with the first
     team and the blessing choice shows the offered blessings.
   - [ ] **In-game:** pick a blessing in a chamber; it applies to the team, and picking again is
@@ -38,8 +41,13 @@ record handbook.
     blessing choice again and the old pick is not on the team.
   - [ ] **In-game:** surrender inside a chamber; the run ends and the Abyss menu shows no run in
     progress.
+  - [ ] **In-game:** enter chamber 1 of a floor and note the blessings offered; surrender, pick
+    the teams again, relog and enter chamber 1 again; the same blessings show. After the daily
+    reset (admin-set clock) and reopening the Abyss menu, chamber 1 rolls a new offer.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/record.rs`: `TowerRecords`, `FloorRecord`, `MonthlySummary`, `FightSummary`,
+  `DailyOffers` (official `daily_level_buff_map`) with `daily_offers_due` and
+  `check_and_refresh` (the day's offers cleared outside a level, then the schedule),
   `refresh_schedule` (rollover: schedule floors cleared, entrance floors kept, 12 summaries),
   `reset_stale_run` (a run on a schedule floor a rollover marked pending, reset once out of its
   level; runs on entrance floors are kept) and the wall timer at `schedule::next_change`.
