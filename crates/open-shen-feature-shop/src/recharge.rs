@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     ProductPriceTier, RechargeReq, RechargeRsp, ShopCardProduct, ShopMcoinProduct,
     TakeResinCardDailyRewardReq, TakeResinCardDailyRewardRsp,
 };
-use open_shen_resources::{CardProductType, ProductCardRow};
+use open_shen_resources::{CardProductType, ProductCardRow, ResourcePack};
 use open_shen_types::{ItemCount, Retcode, UnixMillis};
 use tracing::debug;
 
@@ -26,6 +26,10 @@ pub const SHOP_TYPE_MCOIN: u32 = 903;
 
 /// Official `CARD_PRODUCT_TYPE_HCOIN`; at 0 the 7.2 client leaves the card's counts blank.
 const CARD_PRODUCT_TYPE_HCOIN: u32 = 1;
+
+const PRODUCT_PARAM: &str = "CONST_VALUE_PRODUCT_PARAM";
+/// Official `mcoin_product_refresh_time_`, in unix seconds.
+const MCOIN_REFRESH_SLOT: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Product {
@@ -46,10 +50,13 @@ pub struct Recharge {
     pub cards: BTreeMap<u32, Card>,
     /// Purchases by mcoin config id; only the first carries `mcoinFirst`.
     pub mcoin_bought: BTreeMap<u32, u32>,
+    /// Official `mcoin_product_refresh_time_`: when `mcoin_bought` was last cleared.
+    pub mcoin_refreshed: UnixMillis,
 }
 
 /// Admin only: the admin command and API call this after their own permission check.
 pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Result<(), Retcode> {
+    refresh_mcoin_limits(world, player);
     match product {
         Product::Mcoin { config_id } => grant_mcoin(world, player, config_id),
         Product::Card { config_id } => grant_card(world, player, config_id),
@@ -151,6 +158,30 @@ fn welkin_remain_days(world: &World, player: Entity) -> u32 {
     card.map_or(0, |card| remain_days(card, now, rules))
 }
 
+/// Official `refreshProductLimit`: every purchase count clears once the const's time passes.
+fn refresh_mcoin_limits(world: &mut World, player: Entity) {
+    let data = world.resource::<GameData>().0.clone();
+    let now = world.resource::<WallClock>().now();
+    let mut state = world.get::<Recharge>(player).cloned().unwrap_or_default();
+    if !mcoin_refresh_due(&state, &data, now) {
+        return;
+    }
+
+    state.mcoin_bought.clear();
+    state.mcoin_refreshed = now;
+    world.entity_mut(player).insert(state);
+}
+
+/// The const time is newer than the last clear and already passed; never without the const.
+fn mcoin_refresh_due(state: &Recharge, data: &ResourcePack, now: UnixMillis) -> bool {
+    let refresh_s = data
+        .item()
+        .const_values
+        .u32_at(PRODUCT_PARAM, MCOIN_REFRESH_SLOT);
+    let refresh = refresh_s.map(|secs| UnixMillis(u64::from(secs) * 1000));
+    refresh.is_some_and(|at| at > state.mcoin_refreshed && at <= now)
+}
+
 fn save(world: &mut World, player: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         request(world, RequestSave { uid });
@@ -187,11 +218,13 @@ pub(crate) fn on_take_resin_card_daily_reward(
 }
 
 pub(crate) fn on_login(world: &mut World, player: Entity) {
+    refresh_mcoin_limits(world, player);
     card_daily_reward(world, player);
 }
 
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
+        refresh_mcoin_limits(world, event.player);
         card_daily_reward(world, event.player);
     }
 }
@@ -298,7 +331,10 @@ pub(crate) fn mcoin_products(
 ) -> Vec<ShopMcoinProduct> {
     let data = &world.resource::<GameData>().0;
     let tables = data.shop();
+    let now = world.resource::<WallClock>().now();
     let state = world.get::<Recharge>(player);
+    // Official lists after `refreshProductLimit`, so a due clear already shows.
+    let state = state.filter(|state| !mcoin_refresh_due(state, data, now));
     let bought = |config_id: u32| state.and_then(|state| state.mcoin_bought.get(&config_id));
     let rows = tables.mcoin_products.iter();
     let rows = rows.filter(|row| listed(row.config_id));
@@ -508,6 +544,24 @@ mod tests {
         let finish = harness.sent_of::<OrderFinishNotify>();
         assert_eq!(finish.len(), 2);
         assert_eq!(finish[0].product_id, "mcoin_product");
+    }
+
+    #[test]
+    fn the_const_refresh_time_clears_the_purchase_counts_once() {
+        let mut harness = Harness::new();
+        grant_mcoin(&mut harness).unwrap();
+        grant_mcoin(&mut harness).unwrap();
+        harness.set_now(at("2026-11-26 12:00:00"));
+
+        let listed = mcoin_products(&harness.world, harness.player, |_| true);
+        grant_mcoin(&mut harness).unwrap();
+        grant_mcoin(&mut harness).unwrap();
+
+        assert_eq!(listed[0].bought_num, 0);
+        assert_eq!(harness.count(GENESIS), 2 * (600 + 330));
+        let state = harness.world.get::<Recharge>(harness.player).unwrap();
+        assert_eq!(state.mcoin_bought[&MCOIN], 2);
+        assert_eq!(state.mcoin_refreshed, at("2026-11-26 12:00:00"));
     }
 
     #[test]
