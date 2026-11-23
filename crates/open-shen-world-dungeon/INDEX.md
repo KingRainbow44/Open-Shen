@@ -40,7 +40,8 @@ settle and its countdown.
 - `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, plot dungeons alone, `isCanMulEnter`, no entry into a settled run),
   `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
-  transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up),
+  transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up;
+  a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
   `RestartReason`.
@@ -51,12 +52,17 @@ settle and its countdown.
     Enter again, log out inside the domain and log in; the player starts at the entrance.
   - [ ] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
     again on the result screen; a fresh run starts with the objective reset.
+  - [ ] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
+    `tp 2658 301 123 3`, `killall all`; the client loads straight into dungeon 2002 (39404
+    finishes) without returning to Teyvat.
 - `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
   dungeons by start time, the first recommended, then the point part without them) for the game
   seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the
   sub quests' `ENTER_DUNGEON` finish contents), `dungeons_at` (an entrance's `dungeonIds`, then
   each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the weekday, those with a
-  row) and `recommend` (official `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the
+  row), `dungeon_exists` (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a
+  live quest's dungeon or one `dungeons_at` lists; no roster leg) and `recommend` (official
+  `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the
   unlocked `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day)
   for its `GetDailyDungeonEntryInfoReq`.
 - `src/error.rs`: `DungeonError` and its retcodes.
@@ -71,7 +77,8 @@ settle and its countdown.
   the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`,
   the scene's `apply_input`),
-  and 039's despawning hook cancelling a run nobody finished.
+  039's despawning hook cancelling a run nobody finished, and `scene_dungeon_id`, 041's
+  `InfoHooks::dungeon_id` (official `getDungeonId`).
   - [ ] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
   - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light
     the Pyro monument, let the whole team die and pick the replay option; the wind currents are
@@ -86,9 +93,14 @@ settle and its countdown.
   owner (`PERSISTENT_ENTRY`, dormant while a guest), `is_persistent` (the scene's
   `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` subtype), `restore` on create and the despawning hook that
   snapshots the groups, the owner's dead groups of the scene and the points back, ahead of
-  world-group's.
+  world-group's; `snapshot_live` (official `PlayerSceneComp::toBin`) does the same for a live
+  instance before each save of the owner, written only on a change.
   - [ ] **In-game:** enter a persistent dungeon, open a mechanism, leave and enter again; the
     mechanism is still open.
+  - [ ] **In-game:** `tp -1888 61 9002 3`, press F at the entrance (scene 3 point 1358) and enter
+    persistent dungeon 1222; open a mechanism, stay inside over a minute (the 60 s save interval),
+    then kill the game server process without a clean stop; after a restart and a login, enter
+    1222 again and the mechanism is still open.
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list on arrival),
   `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
@@ -103,9 +115,9 @@ settle and its countdown.
     about a third of their HP.
   - [ ] **In-game:** let the whole party fall in a domain and choose to give up; the player
     returns to the entrance.
-- `src/settle.rs`: `settle` (the success revive, `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`,
-  then the countdown that quits everyone), `SettleResult`, `PlayerSettle`, `PlayerStats`,
-  `DungeonOutcome`, `FailReason`.
+- `src/settle.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
+  `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`, then the countdown that quits everyone),
+  `SettleResult`, `PlayerSettle`, `PlayerStats`, `DungeonOutcome`, `FailReason`.
   - [ ] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3
     point 42, `tp 1710 258 -663 3`); the challenge-complete banner and the result screen show,
     and when the row's 999 s settle countdown ends the player stands at the domain entrance.
@@ -113,8 +125,8 @@ settle and its countdown.
     countdown the player stands at the domain entrance.
 - `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
   statue active state 401, one claim per player, the row's statue cost for one roll or one
-  condensed resin for two where it replaces exactly 20 original resin), `apply` (`StatueClaims`
-  on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
+  condensed resin for two where it replaces exactly 20 original resin), `apply` (world-gadget's
+  `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
   - [ ] **In-game:** clear a domain and claim the reward tree with original resin; the reward
     list shows, resin drops by the cost, and claiming again is refused.
   - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
@@ -122,7 +134,7 @@ settle and its countdown.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level and a revised daily domain), players entering through
   the handshake, a Lua probe on the settle event, a persistent dungeon variant, two never-ending
-  team buffs, the seam's tower team lock, and snapshot and restore of a player.
+  team buffs, the seam's tower team lock, snapshot and restore of a player and its save need.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
   team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel`; a refusal, or an
@@ -150,4 +162,5 @@ settle and its countdown.
     with the party hurt, pick it, then fall off the chamber's edge; the party heals at the pick
     and not again after the fall.
 - `tests/pack.rs`: `entry` on the pack named by `OPEN_SHEN_TEST_PACK` (scene 3 points 42 and
-  131, the 51 handbook entrances, quest 30602's dungeon 1001 at point 20).
+  131, the 51 handbook entrances, quest 30602's dungeon 1001 at point 20, `dungeon_exists` at
+  all three).

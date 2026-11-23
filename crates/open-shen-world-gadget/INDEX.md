@@ -64,12 +64,12 @@ monster weapons and the monster death pipeline.
     `解谜低级蒙德`); it plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
     gadget 70210101); its loot falls beside it and can be picked into the bag.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
     (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
     `autoPick` in `Server/DropMaterial.json`) goes straight to the bag.
   - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
     (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
     is gone and nothing can be opened in its place.
@@ -182,7 +182,8 @@ monster weapons and the monster death pipeline.
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
-  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (an owned one inherits the owner's
+  `Interactable`, `TalkState`, `StatueClaims` (050's reward statue claims), `GadgetSpawn`,
+  `spawn_gadget` (an owned one inherits the owner's
   origin owner; a script gadget whose prop row has
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
   `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
@@ -190,7 +191,8 @@ monster weapons and the monster death pipeline.
   gadget's HP to zero), `report_death`, `record_left` (dead record through world-group's
   `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
-  `SceneGadgetInfo` hook (with `gadget_talk_state`, and `ClientGadgetInfo` for a client gadget)
+  `SceneGadgetInfo` hook (with `gadget_talk_state`, `ClientGadgetInfo` for a client gadget, and
+  `statue_gadget` from `StatueClaims` for every reward statue)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks, and `lua_gadget_id`, 045's
   `LuaCallHooks::gadget_id`.
   - [ ] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
@@ -211,6 +213,9 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** a plain chest, a Sweet Flower and an investigation point, which get the
     same empty `ability_info` block as the bramble chest, still show their prompt and still
     open, pick or search.
+  - [x] **In-game:** clear a domain, claim the reward statue, leave its view range and come back
+    (or relog into the domain); the statue shows as already claimed and pressing F does not
+    offer a second claim.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
   gatherer first, then dead and gone with `VISION_DIE`), the respawn timer (main suite points
@@ -222,7 +227,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a
     script watching `ANY_GADGET_DIE` reacts.
-  - [ ] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
+  - [x] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
     return; the plant is there as soon as the group loads.
   - [ ] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
     `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001

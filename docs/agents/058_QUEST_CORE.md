@@ -227,7 +227,9 @@ Accept (`internalAcceptQuest`):
    (059).
 2. Create the sub quest `Unstarted` with `accept_time_secs = now`; emit `QuestStateChanged`.
 3. Create the parent if absent (`ParentQuest::onAccept`: vars zeroed, `accept_time_secs`, the
-   random roll for a random main and the inference pages, both below); when the new parent's main
+   random roll for a random main and the inference pages, both below) and notify
+   `FinishedParentQuestUpdateNotify` for it (`emplaceParentQuest(is_notify)`, `is_finished` false,
+   state 0) before the quest's own `QuestListUpdateNotify`; when the new parent's main
    begins its chapter (`isChapterBeginMainQuest`) and `canStartParentQuest` refuses, set the
    chapter `UnableToBegin` and notify `ChapterStateNotify`. A repeatable parent that begins again
    drops its child states and, when there were any, notifies `FinishedParentQuestUpdateNotify`
@@ -297,7 +299,11 @@ kind)` and puts them in a team with 057's `team::push_override` under
 `OverrideSource::Quest(quest)`. When the parent finishes, fails or is cancelled, every override
 whose source is one of its children is popped with `team::pop_override` and the copies are
 released with `mirror::remove_kind`, so no lent avatar outlives its quest. The quest snapshot kind
-is a 7.2 value recovered with those execs (056 lists only the 3.4 activity kinds).
+is a 7.2 value recovered with those execs (056 lists only the 3.4 activity kinds). Not built:
+059 recovers none of the mirror team execs (`079#post-34-quest-talk-and-watcher-server-types`).
+The 7.2 data does not confirm the pop at parent end: 171 of the unlock's 183 mains lend no
+mirror team, 6017 and 15037 among them, which unlock at 601709 and 1503716 after 6016 and 15036
+lent one, so an unlock may release a team an earlier main lent (059 Progress 11-22 18:19:34).
 
 Rollback (`internalRollbackParentQuest`, exec `ROLLBACK_QUEST` and login): refused while the world
 has other players and the main quest is single mode, and when the target is not `isRewind`. Live
@@ -1348,3 +1354,15 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   ticked (`src/open-shen-game/src/console/frontend.rs`, `src/open-shen-admin/src/convert.rs`). Left
   open: `random.rs` and `scripts.rs` (open questions 3 and 4), and the `Spawned` hook's dynamic
   group re-registration. Docs only.
+- [11-22-2026] (17:42:19) From 057 (`feat/player-core-team-override-stack`): 057 has no team
+  override stack (official 3.4 has none), so "Lent avatars" above cannot use `team::push_override`
+  or `team::pop_override`; a quest mirror team needs its own design once
+  `LOCK_MIRROR_AVATAR_TEAM` is recovered.
+- [11-22-2026] (18:06:15) A parent created mid-session now sends `FinishedParentQuestUpdateNotify`
+  (`is_finished` false, state 0) before its first quest's `QuestListUpdateNotify`, as official
+  `emplaceParentQuest(is_notify)` does; without it the 7.2 client loaded no share-config NPCs or
+  talks of that main until a relog (reported with 370 into 37102). Test
+  `accept_creates_the_parent_and_starts_the_quest`, seen failing first; the under-level accept
+  test now expects the parent update before `ChapterStateNotify` (official order).
+  `parent_proto` fills the 7.2 `ParentQuest.accept_time` from `accept_time_secs`. In-game check
+  recorded unticked on `lifecycle.rs`.

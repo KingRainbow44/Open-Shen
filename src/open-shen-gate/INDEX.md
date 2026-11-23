@@ -87,6 +87,12 @@ detection, the per-version decode and encode, limits and the operator protocol c
   game's sessions with an unreachable report, full inboxes closed with `WaitSndMax`.
   - [ ] **In-game:** while logged in, kill the game process; the client shows a disconnect
     within 20 s, and a new login lands on another running game server.
+  - [ ] **In-game:** restart-free recovery after a stall. When the gate logs `tunnel to game 1
+    lost: PingTimeout` while the game keeps running (node logs no `game 1 down`), screenshot
+    the client's prompt, return to the title screen and click the door. The gate logs `session
+    <n> connected`, node `login of <uid> granted on game 1`, then `tunnel to game 1 open`, and
+    the avatar spawns with no server restart. If the client shows a prompt with no `connected
+    from` line after `GET /query_cur_region/dev`, record its text.
 - `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the claimed account set on the
   session, sdk's `G.sdk.token.verify` (an unreached sdk asked again every second, `FAIL` once
   the retry window ends, before KCP's idle close), dbgate's uid, the seed exchange or plain

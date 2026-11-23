@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use open_shen_ecs::persist::{WorldRole, snapshot};
+use open_shen_ecs::persist::{WorldRole, needs_save, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
@@ -63,6 +63,10 @@ pub(crate) const TOWER: DungeonId = DungeonId(12);
 pub(crate) const TOWER_NEXT: DungeonId = DungeonId(13);
 /// A daily domain in `SECOND_SCENE` with a level revise of 46, passed by `QUEST`.
 pub(crate) const REVISED: DungeonId = DungeonId(14);
+/// A plot dungeon passed by `QUEST` whose `passJumpDungeon` is `REVISED`.
+pub(crate) const JUMP: DungeonId = DungeonId(15);
+/// As `JUMP`, a daily domain open to a team.
+pub(crate) const TEAM_JUMP: DungeonId = DungeonId(16);
 /// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
 pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
@@ -344,6 +348,14 @@ fn dungeon_tables() -> DungeonTables {
             level_revise: 46,
             ..dungeon(REVISED, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
+        DungeonRow {
+            pass_jump_dungeon: REVISED,
+            ..dungeon(JUMP, "DUNGEON_PLOT", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            pass_jump_dungeon: REVISED,
+            ..dungeon(TEAM_JUMP, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
+        },
     ];
     DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
@@ -569,6 +581,10 @@ impl Harness {
         snapshot(&mut self.world, registry.persist(), player)
             .unwrap()
             .envelope
+    }
+
+    pub fn needs_save(&self, uid: Uid) -> SaveNeed {
+        needs_save(&self.world, self.registry.persist(), self.player(uid))
     }
 
     /// The guest joined at scene 3's born point.

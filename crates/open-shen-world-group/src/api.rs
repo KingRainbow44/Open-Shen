@@ -16,14 +16,15 @@ use crate::group::{
     PatternGroupIndex,
 };
 use crate::load::{
-    UnloadReason, block_entry, is_dead, is_group_replaceable, load_group, load_strategy_allows,
-    scene_groups, unload_group,
+    FinishUnload, UnloadReason, WillUnloadPending, block_entry, is_dead, is_group_replaceable,
+    load_group_now, load_strategy_allows, on_finish_unload, scene_groups, unload_group,
 };
 use crate::persist::DeadGroups;
 use crate::records::GroupRecords;
 use crate::scripts::SceneGroups;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 use crate::suite::{SuiteState, suite_script};
+use crate::vm::{CurrentCall, lua_running};
 
 /// A block group wins over a pattern group holding the same id.
 pub fn find_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity> {
@@ -334,7 +335,15 @@ fn replaced_groups(
 /// Official `Scene::findGroup`: a loaded group, else one loaded now, even while Lua runs.
 pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> Option<Entity> {
     if let Some(loaded) = find_group(world, scene, group) {
-        return Some(loaded);
+        if !finishes_on_find(world, loaded) {
+            return Some(loaded);
+        }
+
+        // Official unloads in one call, so its find never sees this copy: finish it, load afresh.
+        on_finish_unload(world, &FinishUnload(loaded));
+        if let Some(reloaded) = find_group(world, scene, group) {
+            return Some(reloaded);
+        }
     }
 
     let groups = scene_groups(world, scene)?;
@@ -372,13 +381,26 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
         GroupOrigin::Overlay
     };
 
-    match load_group(world, scene, group, origin) {
+    match load_group_now(world, scene, group, origin) {
         Ok(loaded) => Some(loaded),
         Err(error) => {
             debug!("group {group} not loaded on find: {error}");
             None
         }
     }
+}
+
+/// Unloading, unless its own Lua runs or a Lua call holds back its pending will-unload.
+fn finishes_on_find(world: &World, group: Entity) -> bool {
+    let unloading = world
+        .get::<Group>(group)
+        .is_some_and(|held| held.life == GroupLife::Unloading);
+    let own_call = world
+        .get_resource::<CurrentCall>()
+        .is_some_and(|call| call.group == group);
+    let stuck = lua_running(world) && world.get::<WillUnloadPending>(group).is_some();
+
+    unloading && !own_call && !stuck
 }
 
 #[cfg(test)]
@@ -392,7 +414,7 @@ mod tests {
     use super::*;
     use crate::dynamic::register_dynamic_group;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
-    use crate::vm::ScriptInputs;
+    use crate::vm::{ScriptInputs, run_lua_call};
 
     const PLAIN: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
@@ -412,6 +434,26 @@ triggers = {
 init_config = { suite = 1 }
 suites = { { triggers = { "find" }, rand_weight = 100 } }
 function action_find(context, evt)
+    Record(context, "found " .. tostring(FindOrLoad(context, 8)))
+end
+"#;
+
+    const WILL_UNLOAD: &str = r#"
+triggers = {
+    { config_id = 1, name = "will_unload", event = EventType.EVENT_GROUP_WILL_UNLOAD, source = "", action = "action_will_unload", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "will_unload" }, rand_weight = 100 } }
+function action_will_unload(context, evt) Record(context, "will unload") end
+"#;
+
+    const SELF_FINDER: &str = r#"
+triggers = {
+    { config_id = 1, name = "will_unload", event = EventType.EVENT_GROUP_WILL_UNLOAD, source = "", action = "action_will_unload", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "will_unload" }, rand_weight = 100 } }
+function action_will_unload(context, evt)
     Record(context, "found " .. tostring(FindOrLoad(context, 8)))
 end
 "#;
@@ -471,6 +513,79 @@ end
         set_group_dead(&mut harness.world, scene, GroupId(9));
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(9)).is_none());
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(99)).is_none());
+    }
+
+    #[test]
+    fn find_or_load_swaps_a_copy_still_unloading_for_a_fresh_one() {
+        let (mut harness, scene) = harness(&[(7, POS, PLAIN)], &[]);
+        let old = harness.load(scene, 7);
+        unload_group(&mut harness.world, old, UnloadReason::OutOfRange);
+
+        let fresh = find_or_load_group(&mut harness.world, scene, GroupId(7)).unwrap();
+        harness.settle();
+
+        assert_ne!(fresh, old);
+        assert!(harness.world.get_entity(old).is_err());
+        let life = harness.world.get::<Group>(fresh).map(|held| held.life);
+        assert_eq!(life, Some(GroupLife::Active));
+        assert_eq!(harness.group(scene, 7), Some(fresh));
+    }
+
+    #[test]
+    fn find_or_load_runs_the_will_unload_a_lua_call_deferred_before_the_fresh_copy() {
+        let (mut harness, scene) = harness(&[(7, POS, WILL_UNLOAD)], &[]);
+        let old = harness.load(scene, 7);
+        run_lua_call(&mut harness.world, |_, world| {
+            unload_group(world, old, UnloadReason::OutOfRange);
+        })
+        .unwrap();
+
+        let fresh = find_or_load_group(&mut harness.world, scene, GroupId(7));
+        harness.settle();
+
+        assert!(fresh.is_some_and(|fresh| fresh != old));
+        assert_eq!(harness.log(), ["7 will unload"]);
+    }
+
+    #[test]
+    fn find_or_load_runs_group_load_before_it_returns() {
+        let (mut harness, scene) = harness(&[(7, POS, LOADED)], &[]);
+
+        find_or_load_group(&mut harness.world, scene, GroupId(7)).unwrap();
+
+        assert_eq!(harness.log(), ["7 loaded"]);
+    }
+
+    #[test]
+    fn another_groups_lua_finds_a_fresh_copy_of_a_group_still_unloading() {
+        let (mut harness, scene) = harness(&[(7, POS, FINDER), (8, POS, LOADED)], &[]);
+        let seven = harness.load(scene, 7);
+        let old = harness.load(scene, 8);
+        harness.log();
+        let notify = GroupEvent::new(
+            EventType::LuaNotify,
+            GroupTarget::Group(seven),
+            ScriptEvent::default(),
+        );
+        raise(&mut harness.world, notify);
+
+        unload_group(&mut harness.world, old, UnloadReason::OutOfRange);
+        harness.settle();
+
+        assert_eq!(harness.log(), ["7 found true", "8 loaded"]);
+        assert!(harness.group(scene, 8).is_some_and(|fresh| fresh != old));
+    }
+
+    #[test]
+    fn a_groups_own_will_unload_finds_the_copy_still_unloading() {
+        let (mut harness, scene) = harness(&[(8, POS, SELF_FINDER)], &[]);
+        let old = harness.load(scene, 8);
+
+        unload_group(&mut harness.world, old, UnloadReason::OutOfRange);
+        harness.settle();
+
+        assert_eq!(harness.log(), ["8 found true"]);
+        assert!(harness.group(scene, 8).is_none());
     }
 
     #[test]

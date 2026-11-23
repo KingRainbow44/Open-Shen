@@ -1,0 +1,4 @@
+[
+  { "fromLevel": 40, "toLevel": 45, "costItems": [{ "id": 104300, "count": 1 }, {}] },
+  { "fromLevel": 45, "toLevel": 50, "costItems": [{ "id": 104300, "count": 2 }] }
+]

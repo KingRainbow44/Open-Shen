@@ -13,11 +13,11 @@ equipment, the props come from `avatar/props.rs`.
   (official `EquipComp::wearEquip`: a swap with the item's wearer, a weapon of another type
   refused), `check_takeoff` and `takeoff` (the weapon stays on), `equip_change_notify` (the
   `AvatarEquipChangeNotify` of one slot), the `EquipChanged` event per changed avatar.
-  - [ ] **In-game:** equip a weapon from the bag on an avatar; the weapon shows on the field and
+  - [x] **In-game:** equip a weapon from the bag on an avatar; the weapon shows on the field and
     in the character screen, and the attributes page adds its base ATK and sub stat.
   - [ ] **In-game:** equip a weapon held by another avatar; the two avatars swap weapons and both
     attribute pages change.
   - [ ] **In-game:** equip an artifact, then take it off; its main and sub stats show on the
     attributes page while worn and leave with it.
-  - [ ] **In-game:** equip two artifacts of one set; the set's two-piece bonus shows as active and
+  - [x] **In-game:** equip two artifacts of one set; the set's two-piece bonus shows as active and
     its prop is on the attributes page.

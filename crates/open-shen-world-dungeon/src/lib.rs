@@ -42,7 +42,7 @@ pub use revive::{
 pub use settle::{
     DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,
 };
-pub use statue::{StatueClaims, StatuePlan};
+pub use statue::StatuePlan;
 pub use tower::{
     Moment, StarCond, TowerEnterFailed, TowerLevelPlan, TowerOutcome, TowerRun, TowerTeamSetUp,
     add_buff, count_time, enter_level, outcome, set_up_team, star_met, surrender,
@@ -92,6 +92,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<DungeonConfig>();
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.despawning.push(instance::on_scene_despawning);
+    hooks.dungeon_id.push(instance::scene_dungeon_id);
     // Ahead of world-group's hook, which drops a dungeon's groups unsaved.
     hooks.despawning.insert(0, persistent::on_scene_despawning);
 }

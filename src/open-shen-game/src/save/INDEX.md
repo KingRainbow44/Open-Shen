@@ -9,13 +9,14 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 
 ---
 
-- `cadence.rs`: `LastSave`, the per-player wall timer, `check`: a dirty save once the interval
-  passed (the owner's dirty blocks alone for a clean player), then the ping timeout. `request_save`, the `RequestSave` executor.
+- `cadence.rs`: `LastSave`, the per-player wall timer, `check`: `before_save`, then a dirty save
+  once the interval passed (the owner's dirty blocks alone for a clean player), then the ping timeout. `request_save`, the `RequestSave` executor.
 - `envelope.rs`: `encode_player`, `decode_player` (runs the envelope format steps),
   `seal_player`, `open_player`, `BlockGroups` and `encode_block`, `decode_block`, `seal_block`,
   `open_block`, `HOME_FORMAT` and `encode_home`, `decode_home`, `seal_home`, `open_home`,
   `EnvelopeError`.
-- `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `save_blocks`,
+- `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now` (after
+  `before_save`: world-dungeon's `persistent::snapshot_live`), `save_blocks`,
   `SaveVersions` (player and block row versions), the owner's dirty block saves with every save
   and leave (a leave settles what its `Leaving` hooks queued first), `enter_save_wait` (every block of the owner's big world in the entry), a disconnect leaving the dungeon candidate team first, held or not, the reconnect hold (quest entities the player created removed first), the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its

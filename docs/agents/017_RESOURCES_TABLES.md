@@ -1495,6 +1495,19 @@ In-game checks:
   needing client recovery before a runtime can use them: `RogueSequenceExcelConfigData`'s cell
   type ranges, `RogueMonsterPoolExcelConfigData`'s pools and
   `RogueDiaryRoundRoomExcelConfigData`'s room pools.
+- [11-22-2026] (06:07:08) Design, on `feat/script-hide-and-seek-bindings`, for 051's hide and seek kind and
+  062's `hide_and_seek.rs`: `ActivityTables` gains `hide_and_seek` (`HideAndSeekTables`,
+  every file optional): `HideAndSeekMatchExcelConfigData` as `HideAndSeekMapRow` (`id`,
+  `galleryID`, `groupId`, `sceneId`, `durationList`, `transportPointList`),
+  `HideAndSeekSkillExcelConfigData` as `HideAndSeekSkillRow` (`id`, `skillCategory` as
+  `HideAndSeekCamp`, `skillSubCategory` as `HideAndSeekSlot`, `isDefault`, and the server-only
+  `galleryAbilityGroupIndex`, absent in 7.2, 079#hide-and-seek-skill-gallery-indexes) and
+  `ActivityHideAndSeekBasicConfigData` as `HideAndSeekBasicRow` (`id`, `activityID`,
+  `skillList`), with `basic_of_activity` and `default_skill` (official
+  `getDefaultSkillConfigId`). Tests: the row shapes; the real pack's 27, 14 and 2 rows, map
+  1001039 on group 133002118 with gallery 7055, and 5111's defaults.
+- [11-22-2026] (10:50:48) Built on `feat/script-hide-and-seek-bindings` as designed: `excel/hide_and_seek.rs` with its
+  unit tests and the real pack test, all passing.
 - [11-22-2026] (11:12:43) Task boxes synced with main: the M2 gadget and monster binout configs
   (`crates/open-shen-resources/src/binout/{gadget,ability}.rs`), `monster_base_props`
   (`crates/open-shen-resources/src/formula/prop.rs`) and the M3 `LevelEntity` read
@@ -1504,3 +1517,6 @@ In-game checks:
   `DestroyRule` on `MaterialRow`, `WeaponRow` and `ReliquaryRow`, and the two return lists on
   `MaterialRow` and `ReliquaryRow`. Test `the_real_pack_destroy_rules_match_the_7_2_data`, seen
   failing first.
+- [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
+  `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
+  `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.

@@ -1669,7 +1669,7 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
   `cause_dungeon_success_settles_a_running_instance_once` (a second call and a later fail answer
   0 and leave `Settled(Success)`, one `DungeonSettled`),
   `cause_dungeon_fail_settles_a_running_instance_as_a_script_fail`,
-  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled`,
+  `cause_dungeon_success_settles_a_created_instance_once`,
   `get_dungeon_id_reads_the_scenes_instance_and_0_elsewhere`;
   `activate_dungeon_check_point_answers_0_off_a_dungeon_and_minus_1_for_a_bad_point`,
   `activate_dungeon_check_point_activates_a_way_point_once_and_a_slip_point`,
@@ -2520,6 +2520,44 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
   way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.
 
+### M8 hide and seek bindings (batch 14, `hide_and_seek.rs` in two crates)
+
+Each matches official 3.4 `script_lib.cpp`. The four play reads are in
+`open-shen-script-world-play` over 051's hide and seek kind; the two activity reads are in
+`open-shen-script-feature-activity` over 062's `hide_and_seek.rs`, as they need the activity
+(agent pick: the survey placed all six in the play crate, which has no activity dependency).
+"The frame's play" is official `findPlay<HideAndSeekMultistagePlay>(frame group, play_index)`:
+the frame's group, then the hide and seek play keyed by it and `play_index` in the frame's
+scene. Every name answers its failure value, never raising, as official logs and returns.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetHideAndSeekHunter` | `(play_index)` | the hunter's uid; 0 without the frame's group or play |
+| `GetHideAndSeekMap` | `(play_index)` | the play's map id; 0 as above |
+| `GetHideAndSeekPlayGalleryId` | `(play_index)` | the map's gallery id; 0 as above |
+| `GetHideAndSeekPreyUidList` | `(play_index)` | the entered players but the hunter; `{}` as above |
+| `GetHideAndSeekPlayIndex` | `()` | the scene owner's opening `HIDEANDSEEK` play index; 0 without the owner or the activity |
+| `GetHideAndSeekPlayerSkillList` | `(play_index, uid)` | `uid`'s camp's three gallery ability indexes; `{}` without `uid` in the scene, its opening activity, the frame's group or play, a camp, or an index (079) |
+
+- `GetHideAndSeekPlayerSkillList` reads `uid`'s own activity (official `Scene::findPlayer`), not
+  the owner's. Official answers 0 for a skill with no index; no 7.2 skill row has one, so here the
+  whole list is `{}` (agent pick, 079#hide-and-seek-skill-gallery-indexes), and the 7.2 script's
+  `AttachGalleryAbilityGroup` loop attaches nothing instead of index 0 three times.
+- Catalogue: `GetHideAndSeekHunter`, `GetHideAndSeekMap` and `GetHideAndSeekPlayGalleryId` keep
+  this crate with 0 fallbacks (were -1, official is `uint32_t`); `GetHideAndSeekPlayIndex` (0)
+  and `GetHideAndSeekPlayerSkillList` (`{}`) move to `open-shen-script-feature-activity`;
+  `GetHideAndSeekPreyUidList` stays `{}`.
+- Tests (`open-shen-script-world-play`'s `hide_and_seek.rs`, through Lua on the crate harness with
+  a map row on group 9): `the_play_reads_answer_0_and_empty_without_a_play`,
+  `the_play_reads_follow_the_started_play`, `the_prey_list_holds_entered_players_but_the_hunter`;
+  (`open-shen-script-feature-activity`'s `hide_and_seek.rs`, with a `HIDEANDSEEK` activity):
+  `the_play_index_reads_the_owners_activity_counter`,
+  `the_skill_list_is_empty_without_the_activity_play_or_camp`,
+  `the_skill_list_answers_the_camps_indexes_and_empty_without_one`.
+- In-game, on `hide_and_seek.rs` in each crate's `INDEX.md`: group 133002118 (scene 3,
+  `V3_3/HideAndSeek_Gallery_V3`, map 1001039, gallery 7055) run with 034's `hideandseek start`
+  under a scheduled `HIDEANDSEEK` 5111 with two players in one world.
+
 ### M8 tower defense bindings (batch 19, `open-shen-script-world-play`, `tower_defense.rs`)
 
 Each matches official 3.4 `script_lib.cpp` over 051's mechanicus kind ("Mechanicus kind").
@@ -2566,6 +2604,50 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
 - In-game: none. 7.2 keeps the mechanicus and chess dungeons (7000 to 7013, 57, 7400 to 7411)
   but their controller module, `Common/V2_0/TowerDefense_Challenge_V2.0`, is empty, so nothing
   inits type 1 or 5 (079#tower-defense-controller-scripts).
+### M8 death zone and regional play bindings (`open-shen-script-feature-exploration`, `regional_play.rs`)
+
+Batch 2 of the M8 bindings. Official 3.4 serves all six from `PlayerRegionalPlayComp`, whose
+death zone map, regional plays and play vars are built only from the server JSON configs
+`death_zone/ConfigDeathZone.json` and `regional_play/ConfigRegionalPlay.json`, which no source
+has (`079#death-zone-and-regional-play-configs`). Without them official's death zone map and var
+maps stay empty and no play is ever created, so each name answers what official answers in that
+state, and nothing is built behind them (069, `regional_play`). The owner is official
+`Scene::getOwnPlayer`, the frame's `owner_uid` in the world.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetDeathZoneStatus` | `(death_zone_id)` | -1: id 0 is official `findDeathZoneIdByGroupId` on the frame's group, any other id `findDeathZoneData` on the owner, and neither finds a zone |
+| `ChangeDeathZone` | `(death_zone_id, {is_open})` | -1 for id 0 (as above), without the owner, with a boolean `is_open` (`setDeathZoneSwitch` fails on `findDeathZoneConfig`), or with a non-boolean `is_open` (official's throwing cast); **0** for any other id when the param is nil or no table, or has no `is_open`, which official skips |
+| `GetRegionalPlayVarValue` | `(uid, var_type)` | **0.0**, a Lua float: official's `float`, 0.0 for an offline uid and for a var no play set |
+| `SetRegionalPlayVarValue` | `(uid, var_type, value)` | -1: no play owns the var type (`findRegionalPlayVarJsonConfig`) |
+| `AddRegionalPlayVarValue` | `(uid, var_type, value)` | -1, as above; official adds a positive value, subtracts a negative one and refuses 0, all through the same set |
+| `SetDarkPressureLevel` | `(level)` | -1: the context uid's player has no last regional play, so no Michiae Matsuri play |
+
+- The uid arguments are not looked up: official answers the same for an offline uid.
+- `GetRegionalPlayVarValue` returns `f32`. The core's `Ret` gains `f32`, failing with 0.0 as
+  `GetRegionalPlayVarValue` and the ability float getters do; `GetGadgetHpPercent` fails with
+  -1.0, so not through it (test `a_failing_float_getter_returns_0` in `bind.rs`).
+- Nothing is sent: `DeathZoneInfoNotify` lists the owner's death zone map and
+  `PlayerDeathZoneNotify` the zone the player stands in, both empty without the config, and
+  `EVENT_DEATH_ZONE_STATUS_CHANGE` follows only a switch. 7.2 maps no
+  `MichiaeMatsuriDarkPressureLevelUpdateNotify`.
+- Catalogue: the six names move from `stub only` to `open-shen-script-feature-exploration`.
+  Fallbacks become official's failure values: `GetRegionalPlayVarValue` integer 0, the nearest
+  `Fallback` to official's 0.0 float (was -1), `GetDeathZoneStatus` stays -1, the other four -1
+  (were 0).
+- Tests (`regional_play.rs`, through Lua on the crate's harness):
+  `death_zone_status_is_minus_one_for_the_groups_zone_and_any_id`,
+  `change_death_zone_is_0_only_for_an_id_without_is_open`,
+  `change_death_zone_is_minus_one_without_the_scene_owner`,
+  `regional_play_vars_read_a_float_0_and_refuse_every_write`,
+  `set_dark_pressure_level_is_minus_one`.
+- In-game, on `regional_play.rs` in the crate's `INDEX.md`: a `V3_0/DeathFieldStandard` group
+  (133301142, scene 3) loads and logs that it has no death zone; the `V3_0/DeathFieldPlay` group
+  133301302 (scene 3) adds its chest suite 4 when the core is used, and refreshes to its end suite
+  3 only on its next load, with `ChangeDeathZone` refused both times. The Michiae
+  Matsuri var add of group 177007001 (scene 7) waits on its server-only quest register exec.
+  `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue` and `SetDarkPressureLevel` have no live
+  7.2 caller.
 
 ### Staging
 
@@ -3818,6 +3900,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
   and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
   records the dungeon per level from `PlayerEnterSceneNotify`.
+- [11-22-2026] (10:50:48) Batch 14 built on `feat/script-hide-and-seek-bindings`: the four play reads in
+  `open-shen-script-world-play`, `GetHideAndSeekPlayIndex` and `GetHideAndSeekPlayerSkillList`
+  in `open-shen-script-feature-activity`, catalogue rows as designed. Tests written alongside the
+  code, not seen failing first (no compile slot). The skill list answers `{}` on 7.2 data
+  (079). In-game checks added unticked on both crates' indexes; not run.
 - [11-22-2026] (10:22:44) Batch 19 built on `feat/script-tower-defense-bindings`: the mechanicus
   calls and `CreateFoundation` in `tower_defense.rs`, the chess calls and `CreateFoundations` on
   official's failure, the catalogue's fallbacks. Tests seen failing first. No in-game check: no
@@ -3829,3 +3916,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   blocked (see the M2 notes); the per-provider skeleton task, which runs as each provider is needed;
   the "Unbuilt names by milestone" table is stale for its M5 and M7 rows and is not a task box, so
   it is left to this plan's owner. Docs only.
+- [11-22-2026] (10:40:55) Batch 2 designed on `feat/script-death-zones-bindings`: the six death
+  zone and regional play names bound in `open-shen-script-feature-exploration` with official's
+  values for an empty config, as both configs are server-only (079); `Ret` for `f32`.
+- [11-22-2026] (11:22:12) Batch 2 review fixes: `ChangeDeathZone` answers -1 for a non-boolean
+  `is_open` (official's throwing cast); the float `Ret` comment, the fallback wording and the
+  `DeathFieldPlay` in-game check match official.
+- [11-22-2026] (11:47:01) Batch 2 second review fixes: `ChangeDeathZone` answers 0 for a nil or
+  non-table param (a missing one is luabind's arity mismatch); the `DeathFieldPlay` check kills
+  elite 302016.
+- [11-22-2026] (11:58:40) From 050's `fix/world-dungeon-settle-created`: world-dungeon's `settle`
+  takes a `Created` instance, as official, so `CauseDungeonSuccess` and `CauseDungeonFail` settle
+  one; `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` becomes
+  `cause_dungeon_success_settles_a_created_instance_once`.

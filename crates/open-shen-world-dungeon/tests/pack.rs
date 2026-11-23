@@ -1,6 +1,8 @@
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{DungeonId, PointId, QuestId, SceneId};
-use open_shen_world_dungeon::entry::{daily_entrances, dungeons_at, quest_dungeons, recommend};
+use open_shen_world_dungeon::entry::{
+    daily_entrances, dungeon_exists, dungeons_at, quest_dungeons, recommend,
+};
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -65,4 +67,29 @@ fn ambers_door_takes_the_temple_domain_of_quest_30602() {
         dungeons_at(&data, SceneId(3), PointId(20), 1).unwrap(),
         [DungeonId(4010)]
     );
+}
+
+#[test]
+fn an_entrance_admits_its_own_difficulties_and_a_live_quests_domain() {
+    let Some(data) = real_pack(&[Area::Scene, Area::Dungeon, Area::Quest]) else {
+        return;
+    };
+    let live = |quest: QuestId| (quest == QuestId(30602)).then_some(100);
+    let idle = |_: QuestId| None::<u32>;
+    let exists = |point, dungeon, started: &dyn Fn(QuestId) -> Option<u32>| {
+        dungeon_exists(
+            &data,
+            SceneId(3),
+            PointId(point),
+            DungeonId(dungeon),
+            1,
+            started,
+        )
+    };
+
+    assert!(exists(42, 5008, &idle));
+    assert!(!exists(42, 5256, &idle));
+    assert!(exists(131, 5256, &idle));
+    assert!(exists(20, 1001, &live));
+    assert!(!exists(20, 1001, &idle));
 }

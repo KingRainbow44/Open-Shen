@@ -84,15 +84,41 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
-    let (dungeon_id, scene_id) = (instance.def.id, instance.def.scene_id);
-    let points = (instance.way_points.clone(), instance.slip_points.clone());
-    if !is_persistent(world, scene_id) {
+    let dungeon_id = instance.def.id;
+    if !is_persistent(world, instance.def.scene_id) {
         return;
     }
     let Some(owner) = owner(world) else {
         warn!("persistent dungeon {dungeon_id} closed without its owner, not saved");
         return;
     };
+    store(world, scene, owner);
+}
+
+/// Official `PlayerSceneComp::toBin` before a save of the world owner; a guest's changes nothing.
+pub fn snapshot_live(world: &mut World, player: Entity) {
+    let mut instances = world.query::<(Entity, &DungeonScene)>();
+    let scenes: Vec<Entity> = instances
+        .iter(world)
+        .filter(|(_, instance)| is_persistent(world, instance.def.scene_id))
+        .map(|(scene, _)| scene)
+        .collect();
+    if scenes.is_empty() || owner(world) != Some(player) {
+        return;
+    }
+
+    for scene in scenes {
+        store(world, scene, player);
+    }
+}
+
+/// Written only on a change, so a save does not leave the owner dirty for the next one.
+fn store(world: &mut World, scene: Entity, owner: Entity) {
+    let Some(instance) = world.get::<DungeonScene>(scene) else {
+        return;
+    };
+    let (dungeon_id, scene_id) = (instance.def.id, instance.def.scene_id);
+    let points = (instance.way_points.clone(), instance.slip_points.clone());
     let groups = match snapshot_groups(world, scene) {
         Ok(groups) => groups,
         Err(error) => {
@@ -108,6 +134,10 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
         slip_points,
         dead_groups: dead_groups(world, scene, scene_id),
     };
+    let held = world.get::<PersistentDungeons>(owner);
+    if held.and_then(|held| held.0.get(&dungeon_id)) == Some(&state) {
+        return;
+    }
     let mut owner = world.entity_mut(owner);
     let mut held = owner.entry::<PersistentDungeons>().or_default().into_mut();
     held.0.insert(dungeon_id, state);
@@ -354,6 +384,65 @@ mod tests {
         let scene = harness.enter(OWNER, FIGHT);
 
         assert!(is_group_dead(&harness.world, scene, SETTLE_GROUP_ID));
+    }
+
+    /// The owner inside the persistent dungeon with group 7's `x` at 5 and a way point.
+    fn inside(harness: &mut Harness) {
+        harness.enter(OWNER, FIGHT);
+        let group = harness.load_settle_group();
+        set_variable(&mut harness.world, group, "x", 5).unwrap();
+        let req = DungeonWayPointActivateReq {
+            way_point_id: WAY_POINT.0,
+            ..DungeonWayPointActivateReq::default()
+        };
+        let _: DungeonWayPointActivateRsp = harness.request(OWNER, req);
+    }
+
+    #[test]
+    fn a_live_persistent_dungeon_reaches_the_owners_save_before_it_closes() {
+        let mut harness = Harness::persistent();
+        inside(&mut harness);
+        let owner = harness.player(OWNER);
+
+        snapshot_live(&mut harness.world, owner);
+        let mut envelope = harness.snapshot(OWNER);
+        envelope
+            .components
+            .retain(|tag, _| tag == PERSISTENT_ENTRY.tag);
+        harness.restore_saved(GUEST, &envelope, WorldRole::Owner);
+
+        let guest = harness.player(GUEST);
+        let held = harness.world.get::<PersistentDungeons>(guest).unwrap();
+        let state = &held.0[&FIGHT];
+        assert!(state.groups.0.contains_key(&SETTLE_GROUP_ID));
+        assert_eq!(state.way_points, [WAY_POINT]);
+    }
+
+    #[test]
+    fn a_guests_save_leaves_the_owners_entry_alone() {
+        let mut harness = Harness::persistent();
+        inside(&mut harness);
+        let guest = harness.add_guest();
+
+        snapshot_live(&mut harness.world, guest);
+
+        let owner = harness.player(OWNER);
+        let held = harness.world.get::<PersistentDungeons>(owner);
+        assert!(held.is_none_or(|held| held.0.is_empty()));
+        assert!(harness.world.get::<PersistentDungeons>(guest).is_none());
+    }
+
+    #[test]
+    fn an_unchanged_live_dungeon_leaves_the_owner_clean_after_a_save() {
+        let mut harness = Harness::persistent();
+        inside(&mut harness);
+        let owner = harness.player(OWNER);
+        snapshot_live(&mut harness.world, owner);
+        harness.snapshot(OWNER);
+
+        snapshot_live(&mut harness.world, owner);
+
+        assert_eq!(harness.needs_save(OWNER), SaveNeed::Clean);
     }
 
     #[test]

@@ -2430,3 +2430,25 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   053 name the types, `src/open-shen-game/src/preset.rs` holds `ScriptInputs`, and
   `crates/open-shen-world-dungeon/src/persistent.rs` calls `snapshot_groups` and
   `load_instance_groups`). Docs only.
+- [11-22-2026] (12:50:39) `find_or_load_group` no longer hands back a copy still unloading.
+  Official `forceUnloadGroup` fires will-unload, stops handling, removes the entities and the group
+  in one call, so a later `SceneBlockGroupComp::findGroup` never sees it and loads a fresh copy.
+  Here the removal waits for `FinishUnload`, so outside a Lua call the find now finishes that
+  unload first and loads afresh; inside one (the group's own will-unload) it still returns the
+  unloading copy, as official's map still holds it then. Test:
+  `find_or_load_swaps_a_copy_still_unloading_for_a_fresh_one`. Plan 059 has the quest execs that
+  now load through it.
+- [11-22-2026] (16:12:57) Review fixes to the unloading copy and the find load. A will-unload
+  raised inside a Lua call is no longer a queued event a find can outrun: `unload_group` marks
+  the group `WillUnloadPending` and `on_finish_unload` runs it before the save, so whoever
+  finishes the unload (the `FinishUnload` signal or `find_or_load_group`) fires it, as official
+  `forceUnloadGroup` always does first. `find_or_load_group` now keeps the unloading copy only
+  for the group's own Lua call (`CurrentCall.group`), or inside a Lua call while its will-unload
+  is still pending (it cannot run nested); another group's Lua gets the copy finished and a fresh
+  one loaded, as official `findGroup` does. A group the find loads runs `GROUP_LOAD` before the
+  find returns (`load_group_now`, official `findGroup` starting what it loads); `load_group`
+  still queues it. Not covered: a copy the finish reloads through `wanted_again` still queues its
+  `GROUP_LOAD`. Tests: `find_or_load_runs_the_will_unload_a_lua_call_deferred_before_the_fresh_copy`,
+  `find_or_load_runs_group_load_before_it_returns`,
+  `another_groups_lua_finds_a_fresh_copy_of_a_group_still_unloading` and the guard
+  `a_groups_own_will_unload_finds_the_copy_still_unloading`.

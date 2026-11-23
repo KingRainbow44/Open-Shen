@@ -157,7 +157,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
     world; each time B's party list drops A's avatars at once.
 - `src/enter/mod.rs`: Enter module list and re-exports.
-- `src/enter/notify.rs`: `PlayerEnterSceneNotify`.
+- `src/enter/notify.rs`: `PlayerEnterSceneNotify`; `dungeon_id` from `InfoHooks::dungeon_id` on
+  the destination scene for every enter into it, else the destination's.
+  - [x] **In-game:** Domain 5008 from `tp 1699 257 -666 3` (godmode on, `killall all` per wave);
+    after the challenge, `tp 0 1 -67 40508`, press F at the statue; the resin dialog opens and
+    claiming grants the drop and takes 20 resin.
 - `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file), `announce_point_unlock`, and the team revive spot:
   `TeamDeath`, `is_no_hurt_die`, `ReviveOverride` with `ReviveSlot`, `nearest_point` and
   `revive_destination` (official `findRebornPositionRotation`, no quest rewind; any `NORMAL` or
@@ -194,7 +198,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
-  scene `despawning`, `may_enter`, `joining` and `joined` hooks), `build_entity_info`, `ShownLook`
+  scene `despawning`, `may_enter`, `joining`, `joined` and `dungeon_id` hooks), `build_entity_info`, `ShownLook`
   and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
@@ -288,11 +292,14 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `PlayerEnterSceneInfoNotify`, and the per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
 - `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,
-  `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`, the hour timer and the 10 s time sync, and a new
+  `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,
+  the 7.2 wait-until clock's `ClientSetGameTimeReq`, the hour timer and the 10 s time sync, and a new
   owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
   weather locked.
   - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the sky
     shows morning and the clock menu reads about 07:18; it stays there until Act I's 357.
+  - [ ] **In-game:** past Act I's 357, open the clock menu in Mondstadt (scene 3), wait until
+    18:00; the sky turns to evening and the clock reads 18:00 afterwards.
   - [ ] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and
     the menu shows the new time after reopening it.
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening

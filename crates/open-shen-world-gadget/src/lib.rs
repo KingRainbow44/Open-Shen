@@ -58,7 +58,8 @@ pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
 pub use equip_parts::EquipPart;
 pub use error::{BlossomChestError, GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError};
 pub use gadget::{
-    Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
+    Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, StatueClaims, TalkState,
+    spawn_gadget,
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::alert::MonsterAlert;

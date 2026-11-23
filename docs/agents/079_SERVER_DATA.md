@@ -107,6 +107,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (05:24:10) The roguelike dungeon weights entry records the mapped
   `PlayerEnterSceneNotify` for the dungeon per stage level; `EnterRoguelikeDungeonNotify` waits
   on its 7.2 command id.
+- [11-22-2026] (10:40:55) The death zone and regional play configs entry (053 and 069,
+  `feat/script-death-zones-bindings`).
+- [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the capture that
+  would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
+- [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
+  unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
 
 ## Entries
 
@@ -637,6 +643,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   to tell parameter roles apart.
 - **Recoverable:** guess only for the code; the observed effects are full.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+- [11-22-2026] `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`): its
+  `;`-split trial avatar lists and two or three trailing numbers are unexplained. Record, on 6016,
+  6036, 15036 and 16011, the step finish that runs it: `AvatarAddNotify` (down, 3231) for each
+  avatar it adds (`avatar_type`, both `mirror_avatar_info` fields, `trial_avatar_info`),
+  `AvatarTeamUpdateNotify` (down, 29481) and `SceneTeamUpdateNotify` (down, 1144) for the team,
+  `MirrorAvatarDataUpdateNotify` (down, unmapped), any request the client sends to pick a team,
+  then the same at the `UNLOCK_MIRROR_AVATAR_TEAM` that ends it (`AvatarDelNotify`, down, 7646).
+  Once with an account that owns the listed avatars and once without tells the numbers apart.
+- [11-22-2026] `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` are
+  unrecovered too (059, `fix/player-quest-mirror-team-review`). Record on through 6017's 601709
+  and 15037's 1503716, unlocks in mains that lend no team, to see whether one is still held.
 
 ### Random tasks and encounter quests
 
@@ -1187,6 +1205,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   counts settle it.
 - **Recoverable:** full, once the matched plays run (their minigames are stub-only).
 - **Recorded:** [11-21-2026] 071, `feat/feature-match`.
+- [11-22-2026] `PlayerStartMatchReq` is 20106 and `PlayerGetForceQuitBanInfoRsp` 26490 in 7.2;
+  `PlayerGetForceQuitBanInfoReq` is still unmapped, a client recovery left open in 009.
 
 ### Blossom day offset
 
@@ -1617,6 +1637,34 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   weights, pools and counts estimates).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
 
+### Hide and seek skill gallery indexes
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`hide_and_seek.rs`' `skill_gallery_indexes`),
+  `053_SCRIPT_LIB.md` (`GetHideAndSeekPlayerSkillList`), `017_RESOURCES_TABLES.md`
+  (`excel/hide_and_seek.rs`).
+- **Missing:** official `HideAndSeekSkillExcelConfig.gallery_ability_group_index`, the index into
+  the map gallery's `selectableAbilityGroups` each skill attaches (official
+  `skill_to_ability_group_map`, read by `getSkillGalleryIndex`). Without it
+  `GetHideAndSeekPlayerSkillList` answers `{}`, so `HideAndSeek_Gallery_V3.lua`'s
+  `LF_Init_Player_Skill` attaches no skill ability group to anyone.
+- **Why server-side:** the 7.2 `HideAndSeekSkillExcelConfigData` rows and AstaPS-Resource's carry
+  `id`, `skillCategory`, `skillSubCategory`, `isDefault`, `skillID` and `order`, no index; official
+  reads it from its own `txt` copy (hk4e-sources `rewriteHideAndSeekSkillExcelConfig`).
+- **Packets:**
+  - `AbilityChangeNotify` (down, mapped): each avatar's embryos after the hide stage starts
+    (`MultistagePlayInfoNotify` with `hide_and_seek_info.stage_type` 3), one per player of a
+    round.
+  - `MultistagePlayInfoNotify` (down, 23302): `hide_and_seek_info.hunter_uid` and
+    `hider_uid_list` tell each uid's camp; `map_id` names the gallery (017's map row).
+- **Derivation:** the ability names added to a hunter's avatar in that notify, matched against the
+  map gallery's `selectableAbilityGroups` (each group's `targetAbilities` in
+  `BinOutput/AbilityGroup`), give the indexes of the hunter's three default skills, likewise for
+  a prey; one round per camp covers the defaults, and one per selected skill the rest. A weaker
+  derivation without recordings: the `*_SwitchSkill_*` ability of each group names the skill's
+  `skillID` in `ConfigAbility_Activity_HideAndSeek_V3.json` (for some groups only).
+- **Recoverable:** full for the default skills from recordings; partial from the client alone.
+- **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-hide-and-seek-bindings`.
+
 ### Tower defense controller scripts
 
 - **Plans:** `051_WORLD_PLAY.md` (`multistage/mechanicus.rs`, the unbuilt chess kind),
@@ -1647,3 +1695,44 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording per map, more for each card and gear branch.
 - **Recoverable:** guess only. The packets show what the module did, never the code.
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-tower-defense-bindings`.
+### Death zone and regional play configs
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
+  `069_FEATURE_EXPLORATION.md` (`regional_play`, not built).
+- **Missing:** official `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`,
+  `level`, `groupList`, `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name
+  `playType` `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`,
+  `bindPolygonType`, `defaultConfigId`, `varList` of `varType`, `initValue` and
+  `isCanBeResetAfterRespawn`, `playStatusSGV`, `abilityGroupNameList`, `isTeam`, and per type its
+  erosion, dark pressure, crystal or energy SGV names and `offeringID`). Official seeds each
+  player's death zone map from the first, finds a group's zone through `groupList` and the zone a
+  player stands in through `polygonList`, and creates the plays and their vars from the second.
+  Without them `GetDeathZoneStatus` and `ChangeDeathZone` answer -1, `GetRegionalPlayVarValue`
+  0.0, the var writes and `SetDarkPressureLevel` -1, and no death zone notify is sent; the 328
+  scene 3 groups that read or switch a zone act as if none covered them
+  (`V3_0/DeathFieldStandard` logs that its group has no death zone and returns).
+- **Why server-side:** both are server JSON configs, in neither the 7.2 pack nor AstaPS-Resource
+  nor CustomGCResources, and no reference server loads them. The zone ids and `polygonList` are
+  client data, a recovery in 069 (`regional_play`); the client gives no `isDefaultOpen`, `level`,
+  `groupList` or play config, which this entry covers.
+- **Packets:**
+  - `DeathZoneInfoNotify` (down, 6911): `death_zone_info_list` (6) of `id` (5) and `is_open` (6),
+    the owner's whole map, on every scene entry and world join, and to the world after a switch.
+    A login on a fresh account gives every zone id and its default.
+  - `PlayerDeathZoneNotify` (down, 22687): `cur_death_zone_id` (1) each time the player crosses
+    into another polygon's zone (0 outside every zone), while walking the polygons.
+  - `ServerGlobalValueChangeNotify` (down, 21972), if group logic states reach the client this
+    way (unverified): `SGV_DeathZoneState` on a group's monsters and gadgets, the group's zone
+    state, set at its load and after each switch.
+  - `RegionalPlayInfoNotify` (down, 7103): `play_name` (13), `play_type` (9) and `var_list` (4)
+    of `type` (5) and `value` (2), when a play starts in its zone or scene (the Sumeru death zones,
+    Michiae Matsuri's scene 7).
+- **Derivation:** the login `DeathZoneInfoNotify` gives `isDefaultOpen` per zone id.
+  `PlayerDeathZoneNotify` while walking the polygons confirms 069's polygon-to-zone mapping.
+  Clearing a `V3_0/DeathFieldPlay` group shows which id closes, its `groupList` entry; the
+  standard groups of that zone are those whose `SGV_DeathZoneState` follows the switch. `level`
+  (1 to 3, `DeathRegionLevelExcelConfigData`) shows only in erosion values. The play config's names and
+  var types come from `RegionalPlayInfoNotify`; its SGV names and limits stay a guess.
+- **Recoverable:** partial (defaults and group lists from recordings; the play config's SGV
+  names and value limits guess only).
+- **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`.

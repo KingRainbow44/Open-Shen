@@ -53,6 +53,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_feature_home::PLUGIN,
         #[cfg(feature = "feature-mail")]
         open_shen_feature_mail::PLUGIN,
+        #[cfg(feature = "feature-match")]
+        open_shen_feature_match::PLUGIN,
         #[cfg(feature = "feature-shop")]
         open_shen_feature_shop::PLUGIN,
         #[cfg(feature = "feature-social")]

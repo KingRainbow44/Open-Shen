@@ -1,10 +1,13 @@
 //! The gadget entity: core components, `spawn_gadget`, the group builder and `SceneGadgetInfo`.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
     ClientGadgetInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo,
-    SceneGadgetInfo, VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
+    SceneGadgetInfo, StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info,
+    scene_gadget_info,
 };
 use open_shen_resources::ChestDropFixRow;
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
@@ -87,6 +90,10 @@ pub struct StateBeginTime(pub u32);
 /// Official `gadget_talk_state_`, from the script's `talk_state` and `SetGadgetTalkByConfigId`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TalkState(pub u32);
+
+/// On the statue gadget: who claimed it, official `opened_statue_uid_set_`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatueClaims(pub BTreeSet<Uid>);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Interactable {
@@ -526,6 +533,15 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         Some(scene_gadget_info::Content::GeneralReward(
             crate::reward::info(reward),
         ))
+    } else if gadget.kind == GadgetType::RewardStatue {
+        let opened = world
+            .get::<StatueClaims>(entity)
+            .map(|claims| claims.0.iter().map(|uid| uid.0).collect())
+            .unwrap_or_default();
+        Some(scene_gadget_info::Content::StatueGadget(StatueGadgetInfo {
+            opened_statue_uid_list: opened,
+            ..StatueGadgetInfo::default()
+        }))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {
             scene_gadget_info::Content::Worktop(WorktopInfo {
@@ -864,6 +880,41 @@ mod tests {
             gadget.content,
             Some(scene_gadget_info::Content::Worktop(expected))
         );
+    }
+
+    #[test]
+    fn scene_gadget_info_lists_who_opened_a_reward_statue_and_none_before_a_claim() {
+        let mut harness = Harness::new(&[]);
+        let gadget = Gadget {
+            gadget_id: GadgetId(70_340_012),
+            kind: GadgetType::RewardStatue,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        let statue = harness.world.spawn(gadget).id();
+
+        let opened = |harness: &Harness| {
+            let mut info = SceneEntityInfo::default();
+            scene_gadget_info(&harness.world, statue, &mut info);
+            let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
+                panic!("no gadget member");
+            };
+            match gadget.content {
+                Some(scene_gadget_info::Content::StatueGadget(content)) => {
+                    content.opened_statue_uid_list
+                }
+                other => panic!("not a statue content: {other:?}"),
+            }
+        };
+
+        assert_eq!(opened(&harness), Vec::<u32>::new());
+
+        let claims = StatueClaims([Uid(20), Uid(10)].into());
+        harness.world.entity_mut(statue).insert(claims);
+
+        assert_eq!(opened(&harness), [10, 20]);
     }
 
     #[test]

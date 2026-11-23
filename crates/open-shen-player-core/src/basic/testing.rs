@@ -6,19 +6,19 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AddProp, AvatarCostumeRow, AvatarCurveRow,
-    AvatarHeroEntityRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo, DestroyRule, DropEntry,
-    DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType,
-    ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow,
-    FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
-    LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
-    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
-    ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
-    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
-    RewardRow, SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow,
-    TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
-    WeaponRow, WeaponTables,
+    AvatarExtraLevelRow, AvatarHeroEntityRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow,
+    AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow,
+    AvatarTraceEffectRow, AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo,
+    DestroyRule, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
+    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond,
+    FetterCondType, FetterLevelRow, FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables,
+    ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, MaterialRow, MaterialType, MultiTable,
+    OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow,
+    PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow,
+    QualityType, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow,
+    ReliquarySetRow, ResourcePack, RewardRow, SpecialFurnitureType, Table, TalentMixin, TalentType,
+    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
+    WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -278,6 +278,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         open_configs: open_configs(),
         trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
         weapon_skins: Table::from_rows("weapon skins", weapon_skin_rows()).unwrap(),
+        extra_levels: Table::from_rows("extra levels", extra_level_rows()).unwrap(),
         profile_pictures: Table::from_rows("pictures", profile_picture_rows()).unwrap(),
         ability_groups: ability_groups(),
         trials: Table::from_rows("trials", trial_rows()).unwrap(),
@@ -799,13 +800,26 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
     vec![first, second]
 }
 
+/// Made up like 7.2's 90 to 95 and 95 to 100; the 35 row is below the cap of 40, so refused.
+fn extra_level_rows() -> Vec<AvatarExtraLevelRow> {
+    let step = |from_level, count| AvatarExtraLevelRow {
+        from_level,
+        to_level: from_level + 5,
+        cost_items: vec![ItemCount {
+            item: STELLA,
+            count,
+        }],
+    };
+    vec![step(35, 1), step(40, 1), step(45, 2)]
+}
+
 /// Made up: every curve is worth its level, so a level up shows in the base props.
 fn avatar_curve_rows() -> Vec<AvatarCurveRow> {
     let curve = |level: u32, grow_curve: &str| CurveInfo {
         grow_curve: grow_curve.to_owned(),
         value: level as f32,
     };
-    (1..=40)
+    (1..=50)
         .map(|level| AvatarCurveRow {
             level,
             curve_infos: vec![

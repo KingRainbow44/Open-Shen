@@ -344,6 +344,26 @@ impl Dbgate {
         within(self.saves.next()).await.unwrap()
     }
 
+    /// Writes every player save while `period` of paused time passes, so none backs off.
+    pub(crate) async fn write_saves_for(&mut self, period: Duration) {
+        let passed = tokio::time::sleep(period);
+        tokio::pin!(passed);
+        loop {
+            tokio::select! {
+                () = &mut passed => return,
+                Some(request) = self.saves.next() => {
+                    let reply = SavePlayerRsp {
+                        retcode: Retcode::SUCC.0,
+                        result: SaveResult::WRITTEN,
+                        stored_data_version: request.message.data_version,
+                        ..SavePlayerRsp::default()
+                    };
+                    request.reply(&reply).await.unwrap();
+                }
+            }
+        }
+    }
+
     pub(crate) async fn next_load(&mut self) -> Request<LoadPlayerReq, LoadPlayerRsp> {
         within(self.loads.next()).await.unwrap()
     }
