@@ -26,7 +26,7 @@ settle and its countdown.
   accept, `InviteAcceptMove` to the entry point (`TransferReason::DungeonInviteAccept`) from
   another scene or beyond `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE`. No activity or
   gallery checks.
-  - [ ] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
+  - [x] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
     leaves the world, then the host enters another domain; the entry is not refused.
   - [x] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team
     invite; the guest's invite prompt shows, accepting puts the guest on the team panel with
@@ -35,7 +35,7 @@ settle and its countdown.
     the guest stands well away from the door (over 10 m) and accepts the host's team invite; a
     loading screen puts the guest at the domain entrance and the team panel shows both players.
     Accepted again within a few metres of the door, the guest is not moved.
-  - [ ] **In-game:** in co-op, both players pick avatars on the team panel other than their
+  - [x] **In-game:** in co-op, both players pick avatars on the team panel other than their
     field party (two slots each), press ready and enter; inside, each player fields exactly
     their picks. Leaving the domain, each player's own co-op party is back.
   - [ ] **In-game:** let a candidate invite sit for more than ten seconds before accepting; the
