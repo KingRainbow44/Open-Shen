@@ -2607,11 +2607,10 @@ failure for a missing play, without reading its arguments, as batch 19's chess c
   `AddIrodoriChessTowerServerGlobalValue`, `DestroyIrodoriChessTower` and
   `ForceSetIrodoriFoundationTowers` -1 (were 0); the two lists stay `{}`.
 - Tests, through Lua on the crate's harness in the mechanicus dungeon with a mechanicus play
-  keyed `(9, 1)`, so a play of another kind at the key still fails:
-  `the_irodori_chess_calls_answer_officials_failure` (`tower_defense.rs`),
+  keyed `(9, 1)`, so a play of another kind at the key still fails, and an init of type 6 or 2
+  answering -1 first: `the_irodori_chess_calls_answer_officials_failure` (`tower_defense.rs`),
   `the_fleur_fair_play_calls_answer_officials_failure` and
-  `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`), and
-  `fleur_fair_and_irodori_chess_plays_are_never_inited` (types 2 and 6 answer -1).
+  `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`).
 - In-game: none. No 7.2 script calls the thirteen names or inits type 2 or 6: the fleur fair
   dungeon's controller is empty (079#fleur-fair-dungeon-params-and-section-execs) and so are
   the Irodori chess modules (079#tower-defense-controller-scripts).
@@ -2985,6 +2984,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `region_search`; tests first.
 - [x] `fungus_fighter.rs` in `open-shen-script-feature-activity` with the five names, as designed
   under "M8 fungus fighter bindings", on 062's `fungus_fighter.rs`; tests first.
+- [x] The six Irodori chess names in `tower_defense.rs` and `fleur_fair.rs` with the seven fleur
+  fair names, as designed under "M8 Irodori chess and fleur fair bindings", on official's no-play
+  failure; the catalogue rows moved; tests first.
 
 ## Open questions
 
@@ -3880,3 +3882,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   it is left to this plan's owner. Docs only.
 - [11-22-2026] (12:08:41) Designed batch 20, the Irodori chess and fleur fair bindings, on
   official's no-play failure (051, 062, `079#fleur-fair-dungeon-params-and-section-execs`).
+- [11-23-2026] (02:44:07) Built batch 20 on `feat/script-irodori-fleur-fair`: the Irodori chess
+  calls in `tower_defense.rs` on the chess calls' no tower defense failure, the fleur fair calls
+  in `fleur_fair.rs` on official's no-play failure and `GetFleurFairDungeonSectionId` always 0,
+  the catalogue's two rows moved and eleven fallbacks set to official's failure values. Tests seen
+  failing first; fmt, clippy and the touched crates' tests pass. No in-game check: no 7.2 script
+  calls the thirteen names (079#fleur-fair-dungeon-params-and-section-execs,
+  079#tower-defense-controller-scripts).
