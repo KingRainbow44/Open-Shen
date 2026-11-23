@@ -33,7 +33,8 @@ use open_shen_player_watcher::WatcherProgressed;
 use open_shen_proto::Command;
 
 use crate::events::{
-    BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged, RoutineFinished,
+    BlossomProgressFinished, CityLevelChanged, HuntingSettled, OfferingLevelChanged,
+    RoutineFinished,
 };
 
 /// The game's burst ranks; a test pins them to its table.
@@ -99,6 +100,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<OfferingLevelChanged>(watchers::on_offering_level_changed);
     r.on_event::<BlossomProgressFinished>(watchers::on_blossom_progress_finished);
     r.on_event::<RoutineFinished>(watchers::on_routine_finished);
+    r.on_event::<HuntingSettled>(watchers::on_hunting_settled);
     r.on_request(blossom::on_get_brief_info_list);
     r.on_request(city::on_levelup);
     r.on_request(offering::on_offering);

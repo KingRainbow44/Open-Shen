@@ -37,8 +37,9 @@ list).
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
-  `AranaraStateChanged`, `RoutineFinished`, and the
-  intents `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
+  `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, and the
+  intents `CityActionRequested` (statue swap, not executed yet), `NotifyOfferingGroup`,
+  `HuntingAbilityGroup` and `NotifyHuntingFinal`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
   waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
   the point's `exploreRatio`), `add_item_points`, `city_explore_percent` (sectional or pooled by
@@ -67,15 +68,21 @@ list).
     longer loads at `tp 2031 230 -686 3`.
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
 - `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
-  offers, the take, claim and give up requests, the clue chase on `HuntingReads` and its feeds,
+  offers, the take, claim and give up requests, the clue chase on `HuntingReads` (refresh conds
+  included) and its feeds (clue, kill, final group clear, group replacement onto safe groups,
+  guest entry), the ability group and final group intents, `HuntingSettled`,
   `HuntingOngoingNotify` (rank 3700), and the `ScriptLib` clue spawning: `clue_spawns` (the clue
-  monsters, clue gather or bounty a loaded group puts on its points) and `extra_suites`.
+  monsters, clue gather, or bounty and its associated monsters a loaded group puts on its
+  points) and `extra_suites`.
   - [ ] **In-game:** once the seam installs `HuntingReads` and calls `on_clue_finished` and
     `on_monster_died`, take a bounty at a city's reputation board and walk into its region; the
     clue marker appears, each clue reveals the next until the bounty target, defeating it
     completes the bounty and its reward can be claimed once.
   - [ ] **In-game:** once the seam installs `HuntingReads`, take a bounty and relog; the bounty
     still shows as taken and its tracker returns.
+  - [ ] **In-game:** blocked as above. Defeat three bounties; achievement 81026 shows as
+    complete. Take one more and let its time limit run out in the region; achievement 81032
+    shows as complete. Giving up a bounty completes neither.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.
@@ -127,8 +134,9 @@ list).
     its default, open a tribe page the client shows as unlocked and claim a reached level reward;
     it arrives once. With it `false`, the same claim is refused as not open.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
-  `TRIGGER_FINISH_BLOSSOM_PROGRESS`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM` and
-  `TRIGGER_FINISH_ROUTINE`, and the city and offering level refreshes installed at world init,
+  `TRIGGER_FINISH_BLOSSOM_PROGRESS`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,
+  `TRIGGER_FINISH_ROUTINE`, `TRIGGER_HUNTING_FINISH_NUM` and `TRIGGER_HUNTING_FAIL_NUM`, and the
+  city and offering level refreshes installed at world init,
   which also finish the handbook's statue targets.
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and
     open the achievements; that achievement shows as complete.

@@ -72,17 +72,18 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `Leaf`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`; `table/` holds the handlers.
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
-  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE` and
-  `TRIGGER_OFFERING_LEVEL`, reported by feature-exploration, which installs the city and offering
-  refreshes; `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and
-  `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`, reported by feature-activity, which installs
-  the first's refresh. `TRIGGER_DO_COOK`, `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`,
-  `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`, `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`,
-  `TRIGGER_UNLOCK_RECIPE` and `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` are feature-craft's, which
-  installs the recipe refreshes and reads `table::id_set`. `TRIGGER_FINISH_TOWER_LEVEL`,
-  `TRIGGER_DONE_TOWER_STARS` (with its refresh) and `TRIGGER_TOWER_STARS_NUM` are reported by
-  feature-tower. The home formula, craft, level, coin, companion talk, reward, fetter and music
-  kinds are feature-home's, and the home limited shop buy is the game seam's.
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE`,
+  `TRIGGER_HUNTING_FINISH_NUM`, `TRIGGER_HUNTING_FAIL_NUM` and `TRIGGER_OFFERING_LEVEL`, reported
+  by feature-exploration, which installs the city and offering refreshes;
+  `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`,
+  reported by feature-activity, which installs the first's refresh. `TRIGGER_DO_COOK`,
+  `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
+  `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
+  `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` are feature-craft's, which installs the recipe refreshes and
+  reads `table::id_set`. `TRIGGER_FINISH_TOWER_LEVEL`, `TRIGGER_DONE_TOWER_STARS` (with its
+  refresh) and `TRIGGER_TOWER_STARS_NUM` are reported by feature-tower. The home formula, craft,
+  level, coin, companion talk, reward, fetter and music kinds are feature-home's, and the home
+  limited shop buy is the game seam's.
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
   `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.

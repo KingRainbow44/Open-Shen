@@ -1133,6 +1133,9 @@ None.
   reports), the three refreshable ones through `set_leaf_refresh`. `table::id_set` turns public
   for the recipe list. `TRIGGER_UNLOCK_SPECIFIC_FORGE_OR` stays without an entry: no 7.2 row fixes
   its param slot. Tests and in-game items are 068's.
+- [11-22-2026] (17:40:39) `TRIGGER_HUNTING_FINISH_NUM` (932) and `TRIGGER_HUNTING_FAIL_NUM` (933)
+  are leaves, reported by 069's `watchers.rs` from `HuntingSettled`
+  (`feat/feature-exploration-hunting-rest`).
 - [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`, transcribed from the 3.4
   classes: `EXHIBITION_ACCUMULABLE_VALUE` and `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` are `Leaf`
   entries reported by 062's exhibition writes (062 "Exhibitions" holds their matching and the

@@ -69,6 +69,50 @@ pub struct HuntingMonsterRow {
     /// Suites its final group adds, through `GetHuntingMonsterExtraSuiteIndexVec`.
     pub suite_id: Vec<u32>,
     pub initial_pose: u32,
+    /// Two empty slots on every 7.2 row.
+    pub refresh_cond: Vec<HuntingRefreshCond>,
+    /// Put on every avatar of the hunter and the world's guests during the chase.
+    pub ability_group: String,
+    /// Blank on every 7.2 row, the 3.4 key.
+    pub hunting_finish_type: HuntingFinishType,
+    /// Its `HuntingClueMonster` group spawns beside the bounty; blank in 7.2, the 3.4 key.
+    pub associated_monster_group_id: u32,
+}
+
+/// One official `HuntingRefreshCond`; the key names are 3.4's, 7.2 has only empty slots.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HuntingRefreshCond {
+    pub cond_type: HuntingRefreshCondType,
+    /// `[from, to)` game hours for a time cond, the climate type for a weather cond.
+    pub param: Vec<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum HuntingRefreshCondType {
+    #[default]
+    #[serde(rename = "HUNTING_REFRESH_COND_NONE")]
+    None,
+    #[serde(rename = "HUNTING_REFRESH_COND_TIME")]
+    Time,
+    #[serde(rename = "HUNTING_REFRESH_COND_WEATHER")]
+    Weather,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum HuntingFinishType {
+    #[default]
+    #[serde(rename = "HUNTING_FINISH_TYPE_NONE")]
+    None,
+    /// The whole final group's monsters dead.
+    #[serde(rename = "HUNTING_FINISH_TYPE_ALL")]
+    All,
+    #[serde(rename = "HUNTING_FINISH_TYPE_TARGET_MONSTER")]
+    TargetMonster,
+    #[serde(other)]
+    Unknown,
 }
 
 impl Row for HuntingMonsterRow {
@@ -91,6 +135,10 @@ pub struct HuntingRegionRow {
     pub destination_group: Vec<GroupId>,
     /// Bounty config ids a region always draws from, any difficulty mixed.
     pub certain_final_monster_id: Vec<u32>,
+    /// Loaded in place of a replaced clue group.
+    pub safe_clue_group: Vec<GroupId>,
+    /// Loaded in place of a replaced final group; some have no `HuntingGroupInfo` row.
+    pub safe_destination_group: Vec<GroupId>,
 }
 
 impl Row for HuntingRegionRow {
@@ -208,13 +256,15 @@ mod tests {
         let easy: HuntingRefreshRow = serde_json::from_str(r#"{"id": 1}"#).unwrap();
         let monster: HuntingMonsterRow = serde_json::from_str(
             r#"{"cityList": [1, 2], "configId": 10001, "limitTime": 600, "monsterId": 20020101,
-                "refreshCond": [{}, {}], "searchPointNum": 3, "createPosType": "HUNTING_POS_GROUND"}"#,
+                "refreshCond": [{}, {}], "searchPointNum": 3, "createPosType": "HUNTING_POS_GROUND",
+                "abilityGroup": "AbilityGroup_Reputation_Hunting_BowVulnerable"}"#,
         )
         .unwrap();
         let region: HuntingRegionRow = serde_json::from_str(
             r#"{"centerPosList": [2775.1, 281.8, -1555.9], "centerRadius": 100,
                 "clueGroup": [133003618], "destinationGroup": [133003613], "id": 101,
-                "certainFinalMonsterId": [35011]}"#,
+                "certainFinalMonsterId": [35011], "safeClueGroup": [133003618, 133003162],
+                "safeDestinationGroup": [133003615]}"#,
         )
         .unwrap();
         let group: HuntingGroupRow = serde_json::from_str(
@@ -245,9 +295,20 @@ mod tests {
         assert_eq!((monster.limit_time, monster.search_point_num), (600, 3));
         assert_eq!(monster.difficulty, HuntingDifficulty::Easy);
         assert_eq!(monster.create_pos_type, HuntingPosType::Ground);
+        assert_eq!(monster.refresh_cond, vec![HuntingRefreshCond::default(); 2]);
+        assert_eq!(
+            monster.ability_group,
+            "AbilityGroup_Reputation_Hunting_BowVulnerable"
+        );
+        assert_eq!(monster.hunting_finish_type, HuntingFinishType::None);
         assert_eq!(region.center_radius, 100);
         assert_eq!(region.destination_group, [GroupId(133003613)]);
         assert_eq!(region.certain_final_monster_id, [35011]);
+        assert_eq!(
+            region.safe_clue_group,
+            [GroupId(133003618), GroupId(133003162)]
+        );
+        assert_eq!(region.safe_destination_group, [GroupId(133003615)]);
         assert_eq!(group.point_type, HuntingPointType::Final);
         assert_eq!(interact.point_type, HuntingPointType::Interact);
         assert_eq!(interact.ref_index, [1001, 1002]);
@@ -257,6 +318,29 @@ mod tests {
             (bounty.suite_id.as_slice(), bounty.initial_pose),
             (&[2][..], 4)
         );
+    }
+
+    #[test]
+    fn the_3_4_only_hunting_columns_read_their_3_4_keys() {
+        let monster: HuntingMonsterRow = serde_json::from_str(
+            r#"{"configId": 33009, "huntingFinishType": "HUNTING_FINISH_TYPE_ALL",
+                "associatedMonsterGroupId": 1004, "refreshCond": [{"condType":
+                "HUNTING_REFRESH_COND_TIME", "param": [6, 18]}, {"condType":
+                "HUNTING_REFRESH_COND_WEATHER", "param": [2]}]}"#,
+        )
+        .unwrap();
+
+        let time = HuntingRefreshCond {
+            cond_type: HuntingRefreshCondType::Time,
+            param: vec![6, 18],
+        };
+        let weather = HuntingRefreshCond {
+            cond_type: HuntingRefreshCondType::Weather,
+            param: vec![2],
+        };
+        assert_eq!(monster.hunting_finish_type, HuntingFinishType::All);
+        assert_eq!(monster.associated_monster_group_id, 1004);
+        assert_eq!(monster.refresh_cond, [time, weather]);
     }
 
     #[test]

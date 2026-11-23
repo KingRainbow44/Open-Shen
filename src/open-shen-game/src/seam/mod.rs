@@ -28,6 +28,8 @@ pub(crate) mod hide_and_seek;
 pub(crate) mod home;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
 pub(crate) mod home_world;
+#[cfg(feature = "feature-exploration")]
+mod hunting;
 mod intents;
 mod interact;
 mod item;
@@ -155,6 +157,7 @@ fn build(r: &mut Registrar) {
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
         exploration::register(r);
+        hunting::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)

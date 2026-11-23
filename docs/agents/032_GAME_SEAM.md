@@ -2006,3 +2006,6 @@ None.
   fills in 058's `WorldReads::recipe_unlocked` from `cook::is_recipe_unlocked` after
   `seam/quest.rs` installs it, as `seam/exploration.rs` does for the city reads. Craft's watcher
   reports stay inside feature-craft (it depends on player-watcher).
+- [11-22-2026] (17:40:39) `seam/hunting.rs` (069): the `HuntingAbilityGroup` and
+  `NotifyHuntingFinal` executors and `PlayerJoinedWorld` to `hunting::on_guest_entered`
+  (`feat/feature-exploration-hunting-rest`).
