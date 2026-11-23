@@ -59,6 +59,7 @@ fn build(r: &mut Registrar) {
     r.on_request(deck::on_change_card_back);
     r.on_request(deck::on_change_field);
     r.on_request(deck::on_change_card_face);
+    r.on_request(progress::on_take_level_reward);
     r.on_notify(duel::on_start);
     r.on_notify(duel::on_start_by_check_reward);
     r.on_request(duel::on_init_finish);
