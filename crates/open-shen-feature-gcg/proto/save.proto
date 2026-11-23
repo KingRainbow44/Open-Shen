@@ -74,11 +74,25 @@ message GcgGuideBin {
 message GcgTavernCompBin {
   repeated GcgTavernCharacterBin characters = 1;
   bool last_duel_won = 2;
+  GcgWeekChallengeBin week = 3;
 }
 
 message GcgTavernCharacterBin {
   uint32 character_id = 1;
   repeated uint32 unlocked_levels = 2;
+}
+
+// After the official `GCGWeekChallengeBin`, without its GM fields and scene points.
+message GcgWeekChallengeBin {
+  uint64 refreshed_at_ms = 1;
+  uint32 refresh_level = 2;
+  repeated GcgWeekGuestBin guests = 3;
+}
+
+message GcgWeekGuestBin {
+  uint32 id = 1;
+  uint32 level_id = 2;
+  bool unlocked = 3;
 }
 
 // The `feature-gcg/active-duel` part, after the official `GCGGameBriefBin`.

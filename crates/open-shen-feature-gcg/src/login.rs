@@ -36,6 +36,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send(world, to(), level_challenge_notify(&ch));
     send(world, to(), ds_data_notify(&sys, data.gcg(), &limits));
     send(world, to(), tavern_notify(&tavern));
+    crate::week::on_login(world, player, uid);
     if let Some(active) = active {
         send(world, to(), brief_notify(&active));
     }

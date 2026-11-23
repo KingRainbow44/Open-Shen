@@ -69,14 +69,15 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.
 - `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants,
-  the level's (3300) with level 1, and the deck slot unlocks.
+  the level's (3300) with level 1, the deck slot unlocks, and the weekly guests' open state
+  (3308) and daily refresh.
 - `src/login.rs`: The login burst at rank 6800, after the open checks and slot unlocks: basic,
-  level challenge, deck system, tavern, and the brief of an active duel.
+  level challenge, deck system, tavern, weekly guests, and the brief of an active duel.
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
     screens show correct data without any client error.
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
-- `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern`,
-  `GcgActiveDuel`, the runtime `GcgDuelLink` with its `StartRequest`, `BusinessType` and its proto
+- `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
+  `WeekState`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its `StartRequest`, `BusinessType` and its proto
   number.
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
 - `src/progress.rs`: `add_exp` through the level table, exp from item 146, `GCGGrowthLevelNotify`,
@@ -86,5 +87,14 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
   `CreateDuel`, `LeaveDungeon` and `BackToDuel` captured.
+- `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,
+  the day each guest unlocks and at which level, the append on a level up, the refresh on a new
+  week, `GCGWeekChallengeInfoNotify`. No week duel, settle or tavern seating yet.
+  - [ ] **In-game:** at Invokation level 2 or more, relog and open the weekly guest list; it
+    lists four guests, those of past days unlocked and the others with their unlock day.
+  - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without
+    a relog.
+  - [ ] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
+  - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
   face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.

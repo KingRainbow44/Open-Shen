@@ -12,6 +12,7 @@ pub mod progress;
 pub mod proto;
 #[cfg(test)]
 mod testing;
+pub mod week;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::{CondKind, register_cond};
@@ -90,6 +91,14 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             if *id == LEVEL_OPEN_STATE && *value != 0 =>
         {
             on_level_state_opened(world, event.player, event.uid);
+        }
+        PlayerEventKind::OpenStateChanged { id, value }
+            if *id == week::WEEK_OPEN_STATE && *value != 0 =>
+        {
+            week::on_opened(world, event.player, event.uid);
+        }
+        PlayerEventKind::DailyRefresh { .. } => {
+            week::on_daily_refresh(world, event.player, event.uid);
         }
         _ => {}
     }
