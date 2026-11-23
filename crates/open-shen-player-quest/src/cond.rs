@@ -296,11 +296,7 @@ mod tests {
 
     const EXPLORATION_EXECS: [QuestExecType; 1] = [QuestExecType::ModifyAranaraCollectionState];
 
-    const RECOVERED_EXECS: [QuestExecType; 3] = [
-        QuestExecType::UnlockMirrorAvatarTeam,
-        QuestExecType::BatchSetQuestVar,
-        QuestExecType::UnlockDungeonMirrorAvatarTeam,
-    ];
+    const RECOVERED_EXECS: [QuestExecType; 1] = [QuestExecType::BatchSetQuestVar];
 
     const TALK_EXECS: [QuestExecType; 4] = [
         QuestExecType::ActiveItemGiving,
