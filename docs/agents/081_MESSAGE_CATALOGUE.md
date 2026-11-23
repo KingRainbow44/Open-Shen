@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1182 rows over 1115 distinct messages: 906 mapped, 55 partial, 154 missing for 7.2.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1188 rows over 1121 distinct messages: 915 mapped, 56 partial, 150 missing for 7.2, counting the rows the sixth client batch added or changed.
 
 ## How to use
 
@@ -54,7 +54,7 @@ Recovering the next message mechanically:
 
 | Component | Messages | Mapped | Partial | Missing |
 |---|---|---|---|---|
-| [open-shen-game](#open-shen-game) | 192 | 175 | 8 | 9 |
+| [open-shen-game](#open-shen-game) | 196 | 179 | 8 | 9 |
 | [open-shen-player-core](#open-shen-player-core) | 120 | 114 | 5 | 1 |
 | [open-shen-player-watcher](#open-shen-player-watcher) | 8 | 8 | 0 | 0 |
 | [open-shen-ecs](#open-shen-ecs) | 0 | 0 | 0 | 0 |
@@ -84,7 +84,7 @@ Recovering the next message mechanically:
 | [open-shen-world-combat](#open-shen-world-combat) | 38 | 37 | 1 | 0 |
 | [open-shen-world-dungeon](#open-shen-world-dungeon) | 36 | 33 | 2 | 1 |
 | [open-shen-world-play](#open-shen-world-play) | 21 | 13 | 1 | 7 |
-| [open-shen-world-home](#open-shen-world-home) | 26 | 23 | 0 | 3 |
+| [open-shen-world-home](#open-shen-world-home) | 26 | 25 | 1 | 0 |
 | [open-shen-feature-home](#open-shen-feature-home) | 44 | 34 | 3 | 7 |
 | [open-shen-feature-tower](#open-shen-feature-tower) | 17 | 17 | 0 | 0 |
 | [open-shen-feature-exploration](#open-shen-feature-exploration) | 69 | 66 | 3 | 0 |
@@ -94,12 +94,12 @@ Recovering the next message mechanically:
 | [open-shen-feature-gcg](#open-shen-feature-gcg) | 39 | 26 | 10 | 3 |
 | [open-shen-feature-mail](#open-shen-feature-mail) | 12 | 10 | 1 | 1 |
 | [open-shen-feature-match](#open-shen-feature-match) | 25 | 19 | 5 | 1 |
-| [open-shen-feature-shop](#open-shen-feature-shop) | 32 | 28 | 1 | 3 |
+| [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 31 | 1 | 2 |
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1182 | 962 | 65 | 155 |
-| **Distinct messages** | 1115 | 906 | 55 | 154 |
+| **All rows** | 1188 | 971 | 66 | 151 |
+| **Distinct messages** | 1121 | 915 | 56 | 150 |
 
 ## open-shen-game
 
@@ -126,7 +126,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `TakeoffEquipReq` | C->S | 28818 | avatar_guid, slot | mapped | id and fields: dump name | src/seam/equip.rs `takeoff_equip`, `try_takeoff` |
 | `TakeoffEquipRsp` | S->C | 5674 | avatar_guid, slot, retcode | mapped | id and fields: dump name | src/seam/equip.rs `takeoff_equip`, `try_takeoff` |
 | `AvatarUpgradeReq` | C->S | 25279 | avatar_guid, item_param_list, item_id*, count* | partial | id: cmd id getter, AstaPS; fields: writer tags, dump name, AstaPS, field shape (avatar_guid); writer tags, AstaPS, field shape (item_param_list); not mapped: item_id, count; the 7.2 client sends `item_param_list` only | src/seam/equip.rs `avatar_upgrade`, `upgrade_items` |
-| `AvatarUpgradeRsp` | S->C | 29443 | avatar_guid, old_level, cur_level, old_fight_prop_map*, cur_fight_prop_map*, retcode | partial | id: dump name; fields: dump name (avatar_guid, retcode); AstaPS (old_level, cur_level); not mapped: old_fight_prop_map, cur_fight_prop_map | src/seam/equip.rs `avatar_upgrade` |
+| `AvatarUpgradeRsp` | S->C | 29443 | avatar_guid, old_level, cur_level, old_fight_prop_map*, cur_fight_prop_map*, retcode | partial | id: dump name; fields: dump name (avatar_guid, retcode); AstaPS (old_level, cur_level); not mapped: old_fight_prop_map, cur_fight_prop_map, which 7.2's reply does not have | src/seam/equip.rs `avatar_upgrade` |
 | `AvatarEquipChangeNotify` | S->C | 5724 | avatar_guid, equip_type, item_id, equip_guid, weapon, reliquary | mapped | id: dump name; fields: dump name (avatar_guid, equip_guid, weapon, reliquary); field shape (equip_type, item_id) | src/seam/equip.rs `send_equip_change`; built by player-core `equip_change_notify`, the seam patches `weapon.entity_id` |
 | `WeaponUpgradeReq` | C->S | 5955 | none | mapped | id: cmd id getter, AstaPS | src/seam/item.rs `weapon_upgrade`; fields read by player-core `on_weapon_upgrade` |
 | `WeaponUpgradeRsp` | S->C | 26830 | retcode | mapped | id and fields: dump name | src/seam/item.rs `weapon_upgrade`; the rest built by player-core |
@@ -186,6 +186,10 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `EffigyChallengeV2EnterDungeonRsp` | S->C | none | retcode*, level_id*, challenge_mode_difficulty*, challenge_mode_skill_no* | missing | no 7.2 type paired with this name | src/seam/activity_dungeon.rs `effigy_challenge_v2_enter_dungeon` |
 | `ChannellerSlabEnterLoopDungeonReq` | C->S | none | dungeon_index*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name; plan 062 notes the client never sends it | src/seam/activity_dungeon.rs `channeller_slab_enter_loop_dungeon` |
 | `ChannellerSlabEnterLoopDungeonRsp` | S->C | none | retcode*, dungeon_index*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name | src/seam/activity_dungeon.rs `channeller_slab_enter_loop_dungeon` |
+| `StartFishingReq` | C->S | 28310 | rod_entity_id, fish_pool_id | mapped | id: cmd id getter, sender match against an older client; fields: dump name (fish_pool_id), field shape (rod_entity_id, the obfuscated name of `FishCastRodReq`'s; the client never fills it, so it reads 0) | src/seam/fishing.rs `start_fishing` |
+| `FishCastRodReq` | C->S | 1654 | pos, bait_id, rod_id, rod_entity_id | mapped | id and pos: dump name; fields: writer tags, sender match against an older client (bait_id, rod_id, rod_entity_id) | src/seam/fishing.rs `cast_rod`, `cast` |
+| `FishBattleEndRsp` | S->C | 2697 | reward_item_list, drop_item_list, talent_item_list, retcode, no_reward_reason, is_got_reward, battle_result | mapped | id and fields: dump name; drop_item_list and talent_item_list: writer tags, sender match against an older client (the handler's order and the extra mark on the talent items) | src/seam/fishing.rs `battle_end`, `grant_catch` |
+| `ExitFishingReq` | C->S | 27833 | none | mapped | id: cmd id getter, sender match against an older client | src/seam/fishing.rs `exit_fishing` |
 | `TowerEnterLevelReq` | C->S | 24552 | enter_point_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (enter_point_id) | src/seam/tower.rs `tower_enter_level` |
 | `TowerEnterLevelRsp` | S->C | 28131 | retcode, tower_buff_id_list, floor_id, level_index | mapped | id and fields: dump name | src/seam/tower.rs `tower_enter_level`; the success reply is built by feature-tower `progress::enter_level` |
 | `TowerLevelEndNotify` | S->C | 9862 | reward_item_list, finished_star_cond_list, is_success, continue_state, next_floor_id | mapped | id: dump name; fields: dump name (reward_item_list, finished_star_cond_list, is_success); writer tags (continue_state, next_floor_id) | src/seam/tower.rs `settle_detail`; sent as `DungeonSettleNotify.detail`, built by feature-tower `on_dungeon_settled` |
@@ -1303,11 +1307,11 @@ Folder `crates/open-shen-world-home`. The home world: arrangement, comfort, plan
 | `HomePreChangeEditModeNotify` | S->C | 9102 | is_enter_edit_mode | mapped | id and fields: dump name | `src/edit.rs` `change_edit_mode` |
 | `HomeEnterEditModeFinishReq` | C->S | 7167 | none | mapped | id: cmd id getter | `src/handlers.rs` `on_enter_edit_mode_finish` |
 | `HomeEnterEditModeFinishRsp` | S->C | 7570 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_enter_edit_mode_finish` |
-| `HomeGetArrangementInfoReq` | C->S | none | scene_id_list* | missing | no 7.2 type paired with this name; plan 052 lists the handler; its Rsp is mapped (8885) | `src/handlers.rs` `on_get_arrangement` |
+| `HomeGetArrangementInfoReq` | C->S | 28756 | scene_id_list | mapped | id: cmd id getter, logged packets; fields: list codec tag (scene_id_list 3) | `src/handlers.rs` `on_get_arrangement` |
 | `HomeGetArrangementInfoRsp` | S->C | 8885 | scene_arrangement_info_list, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_get_arrangement` |
 | `HomeSceneJumpReq` | C->S | 25477 | is_enter_room_scene | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS, field shape (is_enter_room_scene) | `src/handlers.rs` `on_scene_jump` |
-| `HomeSceneJumpRsp` | S->C | none | is_enter_room_scene*, retcode* | missing | no 7.2 type paired with this name; plan 052 notes the response still has no 7.2 id; its Req is mapped (25477) | `src/handlers.rs` `on_scene_jump` |
-| `HomeTransferReq` | C->S | none | guid*, is_transfer_to_main_house*, is_transfer_to_safe_point* | missing | no 7.2 type paired with this name; plan 052 lists the handler; its Rsp is mapped (860) | `src/handlers.rs` `on_transfer` |
+| `HomeSceneJumpRsp` | S->C | 6728 | is_enter_room_scene, retcode | mapped | id: cmd id getter; fields: dump name (retcode), field shape (is_enter_room_scene, the obfuscated name of the Req's) | `src/handlers.rs` `on_scene_jump` |
+| `HomeTransferReq` | C->S | 20057 | guid, is_transfer_to_main_house*, is_transfer_to_safe_point* | partial | id: cmd id getter; fields: dump name, writer tags (guid); not mapped: the two flags, which carry the obfuscated names of `TryEnterHomeReq`'s unmapped pair but were not told apart, so the main house teleport reads as a guid 0 transfer | `src/handlers.rs` `on_transfer` |
 | `HomeTransferRsp` | S->C | 860 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_transfer` |
 | `HomeKickPlayerReq` | C->S | 27541 | target_uid, is_kick_all | mapped | id and fields: dump name | `src/handlers.rs` `on_kick`, `kick` |
 | `HomeKickPlayerRsp` | S->C | 22527 | target_uid, is_kick_all, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_kick` |
@@ -1494,7 +1498,7 @@ Folder `crates/open-shen-feature-exploration`. Reputation, bounties, blossoms, o
 
 Named here, catalogued elsewhere:
 
-- `FishCastRodReq` (1654): named in a comment (`src/fishing.rs`); nothing handles it. 7.2 maps `pos` only, not `bait_id`, `rod_id`, `rod_entity_id`.
+- `FishCastRodReq` (1654): named in a comment (`src/fishing.rs`); the game seam handles it (`src/seam/fishing.rs` `cast_rod`).
 - `GadgetChainLevelChangeNotify` (21874): read in tests; player-core sends it.
 - `ItemAddHintNotify` (5662): read in tests; player-core sends it.
 - `GetInvestigationMonsterReq` (29386): the game seam handles it with `monster_listing` (`src/investigation.rs`).
@@ -1712,12 +1716,14 @@ Folder `crates/open-shen-feature-shop`. Shops, the battle pass and recharge.
 | `BattlePassMissionUpdateNotify` | S->C | 9580 | mission_list | mapped | id and fields: dump name | `src/battle_pass/handlers.rs` `send_missions` |
 | `BattlePassSetRewardPlanReq` | C->S | 25062 | battle_pass_plan | mapped | id: dump name, AstaPS; fields: dump name (battle_pass_plan) | `src/battle_pass/handlers.rs` `on_set_reward_plan` |
 | `BattlePassSetRewardPlanRsp` | S->C | 3808 | affected_tier_id_list, retcode, battle_pass_plan | mapped | id: AstaPS, field shape; fields: writer tags, field shape (affected_tier_id_list, retcode); writer tags, dump name, AstaPS, field shape (battle_pass_plan) | `src/battle_pass/handlers.rs` `on_set_reward_plan` |
+| `BuyBattlePassLevelReq` | C->S | 4815 | buy_level | mapped | id: cmd id getter, logged packets; fields: writer tags, dump name (buy_level) | `src/battle_pass/handlers.rs` `on_buy_level`, `buy_levels` |
+| `BuyBattlePassLevelRsp` | S->C | 24050 | retcode | mapped | id and fields: dump name | `src/battle_pass/handlers.rs` `on_buy_level` |
 | `BuyGoodsReq` | C->S | 26504 | goods, shop_type, buy_count | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_buy_goods` |
 | `BuyGoodsRsp` | S->C | 3954 | goods_list, buy_count, retcode, shop_type | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_buy_goods` |
 | `CardProductRewardNotify` | S->C | 1938 | product_id, hcoin, remain_days | mapped | id: dump name; fields: dump name (product_id); AstaPS (hcoin, remain_days) | `src/recharge.rs` `card_daily_reward` |
 | `GetActivityShopSheetInfoReq` | C->S | none | shop_type* | missing | no 7.2 type paired with this name; the handler is registered but unreachable (plan 064); its Rsp is mapped (29854) | `src/shop/handlers.rs` `on_get_activity_shop_sheet_info` |
 | `GetActivityShopSheetInfoRsp` | S->C | 29854 | shop_type | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_get_activity_shop_sheet_info` |
-| `GetBattlePassProductReq` | C->S | none | battle_pass_product_play_type* | missing | no 7.2 type paired with this name; the handler is registered but unreachable (plan 064); its Rsp is mapped (20634) | `src/battle_pass/handlers.rs` `on_get_product` |
+| `GetBattlePassProductReq` | C->S | 21283 | battle_pass_product_play_type | mapped | id: cmd id getter, logged packets; fields: writer tags, field shape (the obfuscated name of the Rsp's play type) | `src/battle_pass/handlers.rs` `on_get_product` |
 | `GetBattlePassProductRsp` | S->C | 20634 | battle_pass_product_play_type, cur_schedule_id, retcode | mapped | id: dump name; fields: AstaPS (battle_pass_product_play_type, cur_schedule_id); dump name (retcode) | `src/battle_pass/handlers.rs` `on_get_product` |
 | `GetShopReq` | C->S | 8825 | shop_type | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (shop_type) | `src/shop/handlers.rs` `on_get_shop` |
 | `GetShopRsp` | S->C | 6040 | shop, retcode | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_get_shop` |
@@ -1863,7 +1869,7 @@ Missing or partial messages across every component, the ones a player hits in no
 ### Login and the player core
 
 1. `PlayerLoginReq`, `PlayerLoginRsp` (game, gate): `client_token` is unmapped, so the server reads 0 and cannot tell a relogin from a new client; the reply's `is_new_player`, `player_data_version`, `is_transfer` and `target_home_owner_uid` are not on the wire. The other starred request fields are filled by the gate on the way to the game, so the login itself works.
-2. `AvatarUpgradeReq`, `AvatarUpgradeRsp` (game): every character level-up: the 3.4 `item_id`/`count` pair is unmapped (the 7.2 client sends `item_param_list`, which the seam reads), and `old_fight_prop_map`/`cur_fight_prop_map` never reach the client.
+2. `AvatarUpgradeReq`, `AvatarUpgradeRsp` (game): every character level-up: the 3.4 `item_id`/`count` pair is unmapped (the 7.2 client sends `item_param_list`, which the seam reads), and `old_fight_prop_map`/`cur_fight_prop_map` never reach the client: the sixth client batch found that 7.2's reply has no such maps (only the guid, the two levels and the retcode), so there is nothing to recover.
 3. `CheckAddItemExceedLimitNotify` (player-core): both item lists are unmapped, so the bag-full notice names no items.
 4. `AddNoGachaAvatarCardNotify` (player-core): `initial_level` and `initial_promote_level` are unmapped, so the new character card never shows the granted level.
 5. `AdjustWorldLevelReq` (player-core): no 7.2 type, so the world level button reaches no handler; the reply is mapped (054 open question).
@@ -1881,7 +1887,7 @@ Missing or partial messages across every component, the ones a player hits in no
 ### Home editing and the realm
 
 13. `HomeSceneInitFinishReq`, `HomeLimitedShopGoodsListReq`, `HomePlantSeedRsp` (game, world-home): no 7.2 id. The seam answers home init and resends plants, custom furniture and frames after it, but the 7.2 client cannot send the init or the limited shop list request; sowing arrives (`HomePlantSeedReq`, 20900) and gets no reply.
-14. `HomeGetArrangementInfoReq`, `HomeTransferReq`, `HomeSceneJumpRsp` (world-home): no 7.2 id: no arrangement query, no teleport to a placed piece or the main house, and the mapped `HomeSceneJumpReq` gets no answer.
+14. `HomeTransferReq` (world-home): no teleport to the main house: the transfer request (20057) maps only the guid, not its two flags. `HomeSceneJumpRsp` (6728) and `HomeGetArrangementInfoReq` (28756) were recovered in the sixth client batch.
 15. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` and `is_transfer_to_safe_point` are unmapped, so a 7.2 entry is only the default or a point entry.
 16. `FurnitureMakeReq`, `TakeFurnitureMakeRsp` (feature-home): the making page cannot load its slots (no 7.2 id); start and take arrive, but the take reply lacks `output_item_list` and `return_item_list`.
 17. `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq` and their Rsps (feature-home): no 7.2 id: realm currency and companion trust cannot be taken; `HomeResourceNotify` still shows the amounts.
@@ -1930,7 +1936,7 @@ Missing or partial messages across every component, the ones a player hits in no
 ### Exploration, crafting, codex and wishes
 
 47. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's four fields and the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
-48. `FishCastRodReq` (feature-exploration): id mapped but not handled; `bait_id`, `rod_id`, `rod_entity_id` are unmapped, so the preselected rod never updates.
+48. Fishing (game): recovered in the sixth client batch: `StartFishingReq` (28310), `ExitFishingReq` (27833), the `FishCastRodReq` bait, rod and rod entity (3, 6, 4) and the `FishBattleEndRsp` drop and talent lists (6, 2). The 7.2 client never fills `StartFishingReq.rod_entity_id`.
 49. `CombineRsp` (feature-craft): `total_return_item_list` and `total_extra_item_list` are unmapped: returned and extra materials are granted but not shown.
 50. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped, but `ability_cook` always fails: the dish drop trees are missing (079 "Escoffier cook drops").
 51. `QueryCodexMonsterBeKilledNumRsp`, `ViewCodexRsp` (feature-achievement): the kill and capture counts and the read and rewarded tip lists are unmapped.
@@ -1943,7 +1949,7 @@ Missing or partial messages across every component, the ones a player hits in no
 55. `DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`, `DraftInviteResultNotify`, `DraftTwiceConfirmResultNotify` (feature-match): the guest replies have no base command and no 7.2 id, so every draft times out; `is_all_agree` is unmapped, so every result reads as a refusal.
 56. `PlayerMatchInfoNotify`, `PlayerStartMatchReq`, `PlayerStartMatchRsp` (feature-match): no begin time or cost estimate; no `mechanicus_difficult_level` (that mode is refused anyway).
 57. `PlayerGetForceQuitBanInfoReq` (feature-match): no 7.2 id, two candidate classes in the dump (079 "Match punish daily recover").
-58. `BatchBuyGoodsReq`, `GetActivityShopSheetInfoReq`, `GetBattlePassProductReq` (feature-shop): no 7.2 id: no batch buy, no activity shop sheet; no sender of the product query was seen, the battle pass purchase arrives as `RechargeReq.play_product`.
+58. `BatchBuyGoodsReq`, `GetActivityShopSheetInfoReq` (feature-shop): no 7.2 id: no batch buy, no activity shop sheet. `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply still carries no product id or price tier (064).
 59. `RechargeReq`, `OrderFinishNotify` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design; `add_mcoin` is unmapped.
 60. `AnchorPointDataNotify`, `AllWidgetDataNotify` (feature-widget, game): the anchor notify maps no field and the login notify lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`: portable waypoints update only at login.
 61. `QuickUseWidgetReq`, `WidgetReportReq` (feature-widget): `is_force_ignore_cd` and the three report flags are unmapped: collectors, hint clears and sky crystal clears cannot be reported.
@@ -2087,6 +2093,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `BlossomChestInfoNotify`: world-gadget
 - `BonusActivityInfoReq`: feature-activity
 - `BonusActivityInfoRsp`: feature-activity
+- `BuyBattlePassLevelReq`: feature-shop
+- `BuyBattlePassLevelRsp`: feature-shop
 - `BuyGoodsReq`: feature-shop
 - `BuyGoodsRsp`: feature-shop
 - `BuyResinReq`: player-core
@@ -2301,6 +2309,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `ExecuteGadgetLuaRsp`: script-world-gadget
 - `ExecuteGroupTriggerReq`: world-group
 - `ExecuteGroupTriggerRsp`: world-group
+- `ExitFishingReq`: game
 - `ExpeditionChallengeEnterRegionNotify`: feature-activity, script-feature-activity
 - `ExpeditionChallengeFinishedNotify`: feature-activity (named)
 - `ExpeditionStartReq`: feature-activity
@@ -2312,7 +2321,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `FinishMainCoopRsp`: player-quest
 - `FireworksLaunchDataNotify`: feature-widget
 - `FireworksReformDataNotify`: feature-widget
-- `FishCastRodReq`: feature-exploration (named)
+- `FishBattleEndRsp`: game
+- `FishCastRodReq`: game, feature-exploration (named)
 - `FleurFairMusicGameSettleReq`: feature-activity
 - `FleurFairMusicGameSettleRsp`: feature-activity
 - `FleurFairMusicGameStartReq`: feature-activity
@@ -2905,6 +2915,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `StartCoopPointRsp`: player-quest
 - `StartEffigyChallengeReq`: game, feature-activity (named)
 - `StartEffigyChallengeRsp`: game
+- `StartFishingReq`: game
 - `StartRogueDiaryPlayReq`: feature-activity
 - `StartRogueDiaryPlayRsp`: feature-activity
 - `StoreItemChangeNotify`: game, player-core, player-quest (named), feature-gacha (named)

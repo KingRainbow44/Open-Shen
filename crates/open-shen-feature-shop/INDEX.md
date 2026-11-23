@@ -22,8 +22,8 @@ admin.
   `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every tier the
   schedule offers, an option's 1-based position; the reply listing them, then the schedule
   notify),
-  `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
-  client command) and `unlock_paid` for the admin grant;
+  `GetBattlePassProductReq` (no product id: play type codes are unrecovered),
+  `BuyBattlePassLevelReq` (`buy_levels`) and `unlock_paid` for the admin grant;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
@@ -32,6 +32,11 @@ admin.
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
     season intro page, and the gate log shows no undecodable cmd 21064.
+  - [ ] **In-game:** with a `battle-pass` calendar entry and enough primogems, press "Purchase
+    Level" on the level page and buy one level; the gate log shows no undecodable cmd 4815, the
+    level rises by one and the schedule's level price in primogems is taken.
+  - [ ] **In-game:** with a `battle-pass` calendar entry, press "Unlock Gnostic Hymn"; the gate log
+    shows no undecodable cmd 21283 and `GetBattlePassProductRsp` answers it on 20634.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
     a reached level's plan 2 free reward can be claimed.

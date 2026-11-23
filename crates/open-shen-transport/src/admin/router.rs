@@ -7,8 +7,9 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_types::{AccountId, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 
+use super::clock::{clock_lines, next_offset};
 use super::{
-    AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, ExportedBlock,
+    AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, ClockOp, ExportedBlock,
     ExportedPlayer, GrantItemsOp, ProtoOp, SendMailOp, StandingChange, admin_op, check_grant,
 };
 use crate::broker::Broker;
@@ -24,14 +25,14 @@ use crate::proto::{
     AuditEntry, BanAccountReq, BanUidReq, BlockData, CommandServersReq, CreateAccountReq,
     DeadOfflineOp, DeleteBlocksReq, DeleteDeadOfflineOpReq, FindPlayerReq, GetAccountReq,
     GrantItems, HoldLoginsReq, ImportPlayerReq, KickOutcome, KickPlayerReq, ListAuditReq,
-    ListDeadOfflineOpsReq, ListServersReq, LoadBlocksReq, LoadPlayerReq, LocatePlayersReq,
-    OfflineOp, OnlineCountReq, PlayerLocation, PlayerPresence, PlayerRowSummary, PutSettingReq,
-    RemoveCalendarEntriesReq, ReplacePermissionsReq, RevokeGlobalMailReq, RunCommandReq,
-    SaveBlocksReq, SaveResult, SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo,
-    SetCalendarEntriesReq, SetPermissionsReq, UidReq, UidStandingRsp, find_player_req,
+    ListDeadOfflineOpsReq, ListServersReq, ListSettingsReq, LoadBlocksReq, LoadPlayerReq,
+    LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerPresence, PlayerRowSummary,
+    PutSettingReq, RemoveCalendarEntriesReq, ReplacePermissionsReq, RevokeGlobalMailReq,
+    RunCommandReq, SaveBlocksReq, SaveResult, SendGlobalMailReq, SendMailReq, ServerAnnounce,
+    ServerInfo, SetCalendarEntriesReq, SetPermissionsReq, UidReq, UidStandingRsp, find_player_req,
     get_account_req, offline_op,
 };
-use crate::settings::{StopServerWindow, maintenance_key};
+use crate::settings::{ClockSetting, StopServerWindow, clock_key, maintenance_key};
 use crate::typed::{Route, Rpc};
 
 /// Sends each admin op to the server that owns it, and writes one audit row per call.
@@ -558,6 +559,7 @@ impl AdminRouter {
             (admin_op::Op::OnlineCount(_), _) => self.online_count(scope).await,
             (admin_op::Op::Announce(announce), _) => self.announce(scope, announce).await,
             (admin_op::Op::QuestReport(_), _) => self.quest_report(scope, request).await,
+            (admin_op::Op::Clock(clock), _) => self.set_clock(scope, &request.caller, clock).await,
             (_, None) => Err(AdminError::BadArgument(
                 "the op needs a target player".to_owned(),
             )),
@@ -1220,6 +1222,69 @@ impl AdminRouter {
         }
     }
 
+    /// Official reads one offset from a file at start; here sdk's `clock/<region>`, read live.
+    async fn set_clock(
+        &self,
+        scope: &Scope,
+        caller: &Caller,
+        op: &ClockOp,
+    ) -> Result<Vec<String>, AdminError> {
+        let Scope::Region(region) = scope else {
+            return Err(AdminError::BadArgument(
+                "the clock belongs to a region".to_owned(),
+            ));
+        };
+        let Some(change) = &op.change else {
+            return Err(AdminError::BadArgument(
+                "the clock change is unset".to_owned(),
+            ));
+        };
+
+        let key = clock_key(region);
+        let before = self.clock_offset(&key).await?;
+        let now = UnixMillis::now();
+        let after = next_offset(before, change, now)?;
+        self.put_clock(caller, key, after).await?;
+
+        Ok(clock_lines(region, before, after, now))
+    }
+
+    async fn clock_offset(&self, key: &str) -> Result<i64, AdminError> {
+        let request = ListSettingsReq {
+            prefix: key.to_owned(),
+            ..ListSettingsReq::default()
+        };
+        let route = sdk::SETTING_LIST.to(self.broker.scope());
+        let rsp = self.ask(route, &request, "sdk").await?;
+        check(rsp.retcode)?;
+
+        let Some(stored) = rsp.settings.iter().find(|setting| setting.key == key) else {
+            return Ok(0);
+        };
+
+        ClockSetting::offset_of(&stored.value_json).map_err(|error| {
+            AdminError::Internal(format!("sdk's {key} does not read as a clock: {error}"))
+        })
+    }
+
+    async fn put_clock(
+        &self,
+        caller: &Caller,
+        key: String,
+        offset_ms: i64,
+    ) -> Result<(), AdminError> {
+        let request = PutSettingReq {
+            key,
+            value_json: ClockSetting::value_of(offset_ms),
+            updated_by: caller.to_string(),
+            ..PutSettingReq::default()
+        };
+        let route = sdk::SETTING_PUT.to(self.broker.scope());
+        let rsp = self.ask(route, &request, "sdk").await?;
+
+        check(rsp.retcode)
+    }
+
     async fn replace(
         &self,
         held: &PermissionSet,
@@ -1530,6 +1595,7 @@ pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
         Some(admin_op::Op::QuestReport(_)) => "quest_report",
         Some(admin_op::Op::AuditResult(_)) => "audit_result",
         Some(admin_op::Op::ChargeBack(_)) => "charge_back",
+        Some(admin_op::Op::Clock(_)) => "clock",
         None => "none",
     }
 }
