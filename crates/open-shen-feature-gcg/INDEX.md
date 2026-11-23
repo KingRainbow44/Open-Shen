@@ -39,7 +39,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     the new name is kept.
   - [ ] **In-game:** switch an owned golden card face on and off in the collection; the card
     shows the chosen face, also after a relog.
-- `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start`, `on_created` (answers
+- `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start` (official
+  `startWorldLevel` and `startBossLevel` first: 3307 or 3306 open, the world challenge or the
+  boss's unlocked level by `config_id`), `on_created` (answers
   the start request with its own reply), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
   (notifies and ends only the matching duel, then reports the settle to the watchers and quests);
   the start, init finish, ask, back and settle option
@@ -52,6 +54,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
     loads, and a win shows the settle screen with the challenge rewards in the bag afterwards
     (7.2: `GCGStartChallengeByCheckRewardReq` 834, `GCGSettleNotify` 2722).
+  - [ ] **In-game:** with the boss challenge state (3306) open and a boss unlocked, start its
+    normal level from the boss challenge list; the duel table loads, so the 7.2 request carries
+    the boss's `config_id`.
   - [ ] **In-game:** once `GCGSettleNotify`'s challenge lists and `game_id` have 7.2 numbers,
     start a world NPC duel; the start screen shows both players, the duel table loads, and a win
     shows the settle screen with the newly finished challenges and their rewards, in the bag
