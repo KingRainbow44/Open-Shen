@@ -3,6 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::{self, BagReward, BlossomReads};
@@ -26,7 +27,7 @@ use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, GetInvestigationMonsterReq, GetInvestigationMonsterRsp,
     InvestigationMonster, InvestigationMonsterBasicInfo, InvestigationMonsterInfo,
-    InvestigationMonsterUpdateNotify, Vector,
+    InvestigationMonsterUpdateNotify, PlayerDeathZoneNotify, Vector,
 };
 use open_shen_resources::{
     ExplorationTables, HuntingPointType, InvestigationMonsterRow, ResourcePack, drop,
@@ -55,6 +56,7 @@ use open_shen_world_group::load;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
+use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::{SceneInitFinished, SceneTagChanged};
 use open_shen_world_scene::ids::SceneTagId;
@@ -64,7 +66,7 @@ use open_shen_world_scene::scene::{SceneRoot, scene_entity};
 use open_shen_world_scene::tags::active_scene_tags;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
-use open_shen_world_scene::weather::PlayerWeather;
+use open_shen_world_scene::weather::{PlayerWeather, next_check};
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
@@ -88,6 +90,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(player_joined_world);
     r.on_event(owner_scene_init_finished);
     r.on_event(death_zones_on_scene_init_finished);
+    r.on_player(PlayerPhase::Spawned, start_polygon_check);
     r.on_event(monster_died);
     r.on_event(world_gathered);
     r.on_event(challenge_finished);
@@ -291,6 +294,73 @@ fn death_zones_on_scene_init_finished(world: &mut World, event: &SceneInitFinish
 
     let notify = death_zone::world_notify(world, host);
     send(world, Recipient::Player(event.uid), notify);
+}
+
+/// Official `PlayerPolygonComp`'s position check.
+const POLYGON_CHECK: Duration = Duration::from_secs(1);
+
+/// The position last checked and the death zone the player stood in, runtime only.
+#[derive(Component, Clone, Copy, Default)]
+struct PolygonCheck {
+    pos: Option<Vec3>,
+    zone: u32,
+}
+
+fn start_polygon_check(world: &mut World, player: Entity) {
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: POLYGON_CHECK,
+        repeat: Repeat::Every(POLYGON_CHECK),
+        owner: player,
+        callback: check_polygon,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("polygon check for {player} not scheduled: {error}");
+    }
+}
+
+/// Official `PlayerPolygonComp::updatePolygon`, then `PlayerRegionalPlayComp::onChangePolygon`.
+fn check_polygon(world: &mut World, fired: Fired) {
+    let player = fired.owner;
+    if world.get::<Entering>(player).is_some() {
+        return;
+    }
+    let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
+        return;
+    };
+    let Some(pos) = world.get::<PlayerLocation>(player).map(|at| at.pos) else {
+        return;
+    };
+    let last = world
+        .get::<PolygonCheck>(player)
+        .copied()
+        .unwrap_or_default();
+    let Some(moved) = next_check(last.pos, pos) else {
+        return;
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let polygons = data.scene().common_polygons.get(&scene);
+    let polygon = polygons.map_or(0, |polygons| death_zone::polygon_at(polygons, pos));
+    let zone = death_zone::zone_of_polygon(world, polygon);
+    let check = PolygonCheck {
+        pos: Some(moved),
+        zone,
+    };
+    world.entity_mut(player).insert(check);
+    if zone == last.zone {
+        return;
+    }
+
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let notify = PlayerDeathZoneNotify {
+        cur_death_zone_id: zone,
+        ..PlayerDeathZoneNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
 }
 
 /// On the owner once told their own world's routines and blossoms.

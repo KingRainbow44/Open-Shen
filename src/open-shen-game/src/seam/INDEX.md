@@ -226,7 +226,9 @@ and info hooks, and the moderation callout.
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
   the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`,
   `GroupLinkAllNotify` and `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` the first
-  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; `HuntingReads` (the
+  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s wall timer per
+  player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
+  sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
   feeds from `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
   (`finishes_clue`). `DropBundleReward` lands a reward the bag refused as official
@@ -253,6 +255,9 @@ and info hooks, and the moderation callout.
     through its group's `ChangeDeathZone` on the host, then have a second account join in co-op;
     the guest gets the host's `DeathZoneInfoNotify` with that zone closed on joining and on each
     scene entry.
+  - [ ] **In-game:** on a pack without `Server/ConfigDeathZone.json`, walk into a Sumeru death
+    zone (zone 330111 around the Marana boss); the client gets `PlayerDeathZoneNotify` naming
+    the zone, `DeathZoneInfoNotify` lists every matched zone closed, and no death field acts.
   - [ ] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
     `open-shen-cli activity calendar remove activity 2016001`; the camp's map mark near
     `tp 2031 230 -686 3` goes away.
