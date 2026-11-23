@@ -1,6 +1,7 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
 pub mod calendar;
+mod channeller_slab;
 pub mod cond;
 pub mod dungeon_context;
 pub mod event;
@@ -25,8 +26,10 @@ pub mod record;
 mod save;
 pub mod score;
 mod stubs;
+mod summer_time;
 #[cfg(test)]
 mod testing;
+mod treasure_seelie;
 pub mod vintage;
 mod watcher;
 

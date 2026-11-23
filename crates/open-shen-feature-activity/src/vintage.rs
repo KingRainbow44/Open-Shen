@@ -280,7 +280,7 @@ fn is_stage_taken(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) ->
 }
 
 /// Official `registerGroups(groups, 0, 0)`: revise level 0, the group's saved suite kept.
-fn register(world: &mut World, player: Entity, group: GroupId) {
+pub(crate) fn register(world: &mut World, player: Entity, group: GroupId) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
