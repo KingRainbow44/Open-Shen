@@ -390,6 +390,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/chest_drop_fix.rs`: `ChestDropFixRow` and `ChestDropFixes`, the optional
   `Server/ChestDropFix.json` community chest drops by scene, group and config id; a chest listed
   twice, or a row with neither `chestDropId` nor `dropTag`, fails the load.
+- `server/death_zone.rs`: `DeathZoneConfig`, the optional `Server/ConfigDeathZone.json` (official
+  `death_zone/ConfigDeathZone.json` rows: `id`, `isDefaultOpen`, optional `level`, `groupList`,
+  `polygonList`), read as `ExplorationTables::death_zones`; a zone listed twice, or a group two
+  zones list, fails the load.
 - `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.

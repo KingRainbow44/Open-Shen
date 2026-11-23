@@ -265,6 +265,7 @@ pub use pack::{PackDir, SceneMetaScript};
 pub use quest::QuestTables;
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
+pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::quest_accept::{AcceptData, OverlaySource};

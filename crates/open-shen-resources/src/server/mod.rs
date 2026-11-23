@@ -1,5 +1,6 @@
 pub(crate) mod chest_drop;
 pub(crate) mod chest_drop_fix;
+pub(crate) mod death_zone;
 pub(crate) mod drop;
 pub(crate) mod drop_material;
 pub(crate) mod gadget_controller;
