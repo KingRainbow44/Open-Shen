@@ -312,7 +312,11 @@ The official flow (`PlayerMatchComp::onHostUnitMatchSucc`,
 host in alone.
 
 - Host, on `Host` for a dungeon: pushes `SetWorldMpMode { host }` (033), so the world turns
-  multiplayer and guests can arrive; for mp play and scene play, the play's own `onMatchSucc`
+  multiplayer and guests can arrive, only when the host's world already holds official
+  `getMatchMinPlayers` (2 for a dungeon) players, as official `onMatchIdentityNotify`; a lone
+  host's world turns multiplayer when it lets its first matched guest in (033's `host_answers`,
+  official `onPlayerApplyEnterMpAfterMatchAgreedNotify`), so a cancelled lone match leaves it
+  single and its next start is not forced to host; for mp play and scene play, the play's own `onMatchSucc`
   (051 through `StartMatchedPlay`, stub-only, below).
 - Host, on each `GuestAgreed { guest }`: notes the guest on its way (`Hosting.guests`) and pushes
   nothing; official has no host step here, the host's answer to the guest's join (below) lets it
@@ -886,3 +890,12 @@ None.
   the crate index and the burst rank test lost a blank line. The new test,
   `an_autostart_gallery_is_refused_until_it_has_an_executor`, was seen failing first. Gate: fmt,
   workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (12:03:30) On `fix/world-dungeon-tester5-findings` (tester 5: after a co-op run
+  two further matches for one dungeon never paired, the guest hosting too): a lone dungeon host
+  turned its world multiplayer at once, and a multiplayer world always hosts its next match
+  (`wants_host`, official `startMatch`), so the guest whose lone match was cancelled became a
+  second host. `join::on_host` now follows official `onMatchIdentityNotify`: the world turns
+  multiplayer only with two players in it. Tests `a_lone_dungeon_host_keeps_its_world_single`
+  and `a_dungeon_host_with_company_turns_its_world_multiplayer`. The mp play arm still starts
+  at once; official gates it on the row's `minPlayers`, which `MpPlayMatchRow` does not load.
+  In-game check added on `join.rs`, the matched entry check on `events.rs` unticked, not run.

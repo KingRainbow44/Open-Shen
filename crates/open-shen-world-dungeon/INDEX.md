@@ -150,17 +150,19 @@ settle and its countdown.
   - [ ] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the
     remaining revives, and choosing revive brings the party back at the last activated way point with
     about a third of their HP.
-  - [ ] **In-game:** let monsters defeat the whole party in a domain and choose to give up; the
-    fail screen shows inside the domain, and after the row's quit countdown the player returns
-    to the entrance.
+  - [ ] **In-game:** let monsters defeat the whole party in Valley of Remembrance I (5008) and
+    pick "Abandon Challenge" (the 7.2 client sets `is_quit_immediately`); the domain settles as
+    failed and the loading screen takes the player straight to the entrance, as official
+    `handlePlayerQuitDungeon` does with the flag.
 - `src/settle.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
   `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`, then the countdown that quits everyone),
   `SettleResult`, `PlayerSettle`, `PlayerStats`, `DungeonOutcome`, `FailReason`.
   - [x] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3
     point 42, `tp 1710 258 -663 3`); the challenge-complete banner and the result screen show,
     and when the row's 999 s settle countdown ends the player stands at the domain entrance.
-  - [ ] **In-game:** let a timed domain's clock run out; the fail screen shows and after the
-    countdown the player stands at the domain entrance.
+  - [ ] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run
+    out; the challenge-failed banner shows, the domain does not settle, and the start device
+    offers the challenge again (official leaves this to the group's Lua, which resets it).
 - `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
   statue active state 401, one claim per player, the row's statue cost for one roll or one
   condensed resin for three, the 7.2 client's promise, where it replaces exactly 20 original

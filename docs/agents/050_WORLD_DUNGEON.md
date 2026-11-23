@@ -528,8 +528,11 @@ pub fn apply(world: &mut World, plan: &StatuePlan);
 - `plan` refuses unless the statue gadget is in state 401 (`GADGET_STATUE_NOT_ACTIVE`), the
   player has not claimed (`GADGET_STATUE_OPENED`), and the statue def exists. `NORMAL` pays the
   row's statue cost for one roll; `CONDENSE` pays one
-  `CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT` item for two rolls, only where the cost is
-  exactly that many original resin (`INVALID_REPLACE_RESIN_COUNT`).
+  `CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT` item for three rolls, only where the cost is
+  exactly that many original resin (`INVALID_REPLACE_RESIN_COUNT`). Official 3.4 rolls two; the
+  7.2 client's statue dialog promises three times the rewards and its condensed resin recipe
+  (`CombineExcelConfigData` 22007) takes 60 original resin, three 20-resin claims, so the 7.2
+  value is used. World-gadget's blossom chest follows the same rule (069).
 - The weekly boss discount never prices a statue: official applies 057's `weekly_boss_cost` only
   in `BossChestComp` (048).
 - The seam rolls `drop` `drop_count` times, checks the items with 055's `check_loose` before
@@ -1296,6 +1299,7 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   the daily reset). Built as `entry.rs` `dungeon_exists`, called by 032's `dungeon.rs`, roster
   leg included.
 - [x] `INDEX.md` with the in-game items; full gate.
+- [x] `statue.rs`: condensed resin rolls the statue drop three times, the 7.2 client's promise.
 - [x] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
   script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
   `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it (now
@@ -1678,3 +1682,15 @@ None.
   `unlocking_without_sync_in_co_op_fields_the_co_op_team_held_before_the_lock`. Gate: fmt,
   workspace clippy, and the player-core, world-dungeon, feature-activity and game (all features)
   tests passed. In-game check on the seam's `dungeon.rs` entry, unticked, not run.
+- [11-23-2026] (12:03:30) On `fix/world-dungeon-tester5-findings`, tester 5's findings on main
+  2feed1376 against official 3.4. Condensed resin now rolls the statue drop three times (design
+  above; test `condensed_resin_pays_one_condensed_resin_for_three_rolls`). No change for the
+  rest, each matching official: dungeon 5008's challenge timing out settles nothing in official
+  either (its pass row is `FINISH_CHALLENGE` only, `DungeonCondFinishChallenge` ignores a fail,
+  and the group's `EVENT_CHALLENGE_FAIL` trigger resets the start device for a retry); the die
+  prompt's give up with `is_quit_immediately` settles as failed and leaves at once, as official
+  `handlePlayerQuitDungeon` does; a tower level's fail sends the empty end notify official sends
+  (`is_success` false, `continue_state` 0). Why the 7.2 client shows no Abyss failure screen is
+  open: official also fills `settle_show` and `strengthen_point_data_map`, the second from
+  server-only base scores and with an unmapped 7.2 `StrengthenPointData`. In-game checks on
+  `settle.rs`, `revive.rs` and `statue.rs` reworded or unticked, not run.
