@@ -223,6 +223,16 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
     }
 }
 
+/// Official `start`: a chest back from its save with a `dead_time` keeps counting down.
+pub(crate) fn start(world: &mut World, gadget: Entity) {
+    let dead_time = world
+        .get::<BlossomChest>(gadget)
+        .map_or(0, |chest| chest.dead_time);
+    if dead_time != 0 {
+        start_life_timer(world, gadget, dead_time);
+    }
+}
+
 /// Official `startLifeTimer`; a timer of an older `dead_time` finds another and does nothing.
 fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
     let life = dead_time.saturating_sub(now_s(world)).max(1);
@@ -344,6 +354,7 @@ mod tests {
         BlossomChestInfoNotify, SceneEntityAppearNotify, scene_entity_info, scene_gadget_info,
     };
     use open_shen_types::{ItemId, Vec3};
+    use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::world::{WorldMode, set_mode};
 
@@ -562,6 +573,30 @@ mod tests {
         assert_eq!(harness.log(), ["7 died 1", "7 chest die 1"]);
         assert!(harness.world.get::<InScene>(gadget).is_none());
         harness.assert_died_then_left(id);
+    }
+
+    #[test]
+    fn a_reloaded_group_brings_its_blossom_chest_back_with_its_claims() {
+        let (mut harness, gadget) = created(&[OWNER, GUEST], BLOSSOM_CHEST);
+        let dead_time = now_s(&harness) + 10;
+        edit(&mut harness, gadget, |chest| {
+            chest.remain.remove(&OWNER);
+            chest.dead_time = dead_time;
+        });
+        let expected = harness.world.get::<BlossomChest>(gadget).unwrap().clone();
+        let scene = harness.world.get::<InScene>(gadget).unwrap().scene;
+        let group = harness.group(scene, 7).unwrap();
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+
+        let back = harness.gadget(group, 1).unwrap();
+        let gadget_id = harness.world.get::<Gadget>(back).unwrap().gadget_id;
+        assert_eq!(gadget_id, BLOSSOM_CHEST_GADGET);
+        assert_eq!(harness.world.get::<BlossomChest>(back), Some(&expected));
+        harness.advance(Duration::from_secs(10));
+        assert!(harness.world.get::<InScene>(back).is_none());
     }
 
     #[test]

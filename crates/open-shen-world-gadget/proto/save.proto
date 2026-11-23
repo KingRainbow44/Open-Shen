@@ -16,6 +16,18 @@ message GadgetPartBin {
   WorktopPartBin worktop = 101;
   // Not official 101, which `worktop` took first.
   PlatformPartBin platform = 102;
+  BlossomChestPartBin blossom_chest = 103;
+}
+
+// Official `BlossomChestBin`; 6 `item_limit_type` is not kept.
+message BlossomChestPartBin {
+  uint32 blossom_chest_id = 1;
+  uint32 drop_id = 2;
+  // Unix seconds, 0 for none.
+  uint32 dead_time = 3;
+  repeated uint32 qualify_uid_list = 4;
+  repeated uint32 remain_uid_list = 5;
+  uint32 refresh_id = 7;
 }
 
 message WorktopPartBin {
