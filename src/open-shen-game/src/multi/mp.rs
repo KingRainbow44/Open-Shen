@@ -246,11 +246,11 @@ fn refresh(world: &mut World, fired: Fired) {
     }
 }
 
-/// From the login and a rebind, before their `Login` hooks; a new epoch restarts the count.
+/// From the login and a rebind, before their `Login` hooks; only a newer epoch restarts the count.
 pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch) {
     let login_epoch = epoch.get();
     let current = world.get::<StatusVersion>(player).copied();
-    if current.is_some_and(|version| version.login_epoch == login_epoch) {
+    if current.is_some_and(|version| version.login_epoch >= login_epoch) {
         return;
     }
 
@@ -488,6 +488,18 @@ mod tests {
         assert_eq!(next_version(&mut world, host), stamp(7, 3));
         begin_session(&mut world, host, epoch(9));
         assert_eq!(next_version(&mut world, host), stamp(9, 1));
+    }
+
+    #[test]
+    fn an_older_epoch_keeps_the_newer_epochs_count() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        begin_session(&mut world, host, epoch(9));
+        next_version(&mut world, host);
+
+        begin_session(&mut world, host, epoch(7));
+        assert_eq!(next_version(&mut world, host), stamp(9, 2));
     }
 
     #[test]
