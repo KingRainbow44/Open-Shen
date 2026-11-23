@@ -1717,3 +1717,11 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   (official `FrontLooseCheckResult`): `check_loose`'s sets handed back with no notify, and
   `check_loose` now calls it; `Exceeded` is public. Test seen failing on a `todo!()` stub first;
   fmt, workspace clippy and the player-core tests pass.
+- [11-23-2026] (16:10:12) Lead in-game R03.25: locking a weapon round-trips
+  (`SetEquipLockStateReq` 27421, `StoreItemChangeNotify` with `equip.is_locked`, `Rsp` 28792, all
+  numbered as the dump names them), but clicking the lock again sends nothing: the detail icon
+  opens, the grid keeps the lock, and the next click sends a lock request again. The 7.2
+  `StoreItemChangeNotify` carries a `reason` (`OTHERS`, `LOCK_OR_STAR`) that official 3.4 lacks
+  and the server never sets; whether the client waits on it before an unlock, or gates the
+  unlock some other way, is a client recovery question. Nothing built
+  (`fix/game-ingame-r01-r03-fails`).
