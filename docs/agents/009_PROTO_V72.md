@@ -1981,3 +1981,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1323 of 1779 base commands have a 7.2 cmd id; 1103
     base fields absent.
+- [11-23-2026] (11:31:07) Batch 5 compiled: the nine new golden tests were seen failing against the
+  old v72 numbering (unknown cmd ids, and the personal line lists read as unknown fields), then
+  passing on the regenerated files. Gate: `cargo fmt --all --check`, `cargo clippy --workspace
+  --all-targets -- -D warnings` and `cargo test --workspace` pass. Protocol pushed; the in-game
+  checks are recorded, not run.
