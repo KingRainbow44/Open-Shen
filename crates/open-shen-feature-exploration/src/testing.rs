@@ -31,7 +31,8 @@ use open_shen_resources::{
     CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues, CountRange, DropEntry,
     DropRow, DropTables, EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
     GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow, HuntingClueGatherRow,
-    HuntingClueMonsterRow, HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType,
+    HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType, HuntingGroupRow,
+    HuntingMonsterRow, HuntingPointType, HuntingRefreshCond, HuntingRefreshCondType,
     HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow, InvestigationRow,
     InvestigationTargetRow, ItemTables, MapMarkConditionType, MapMarkCreateCondition,
     MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType, OfferingLevelRow,
@@ -52,7 +53,8 @@ use open_shen_types::{
 use crate::blossom::BlossomReads;
 use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
-    NotifyOfferingGroup, OfferingLevelChanged, RoutineFinished,
+    HuntingAbilityGroup, HuntingSettled, NotifyHuntingFinal, NotifyOfferingGroup,
+    OfferingLevelChanged, RoutineFinished,
 };
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
@@ -203,6 +205,15 @@ pub(crate) const HUNT_BOUNTY_AFFIX: u32 = 4011;
 pub(crate) const HUNT_BOUNTY_SUITES: [u32; 2] = [2, 3];
 pub(crate) const HUNT_BOUNTY_POSE: u32 = 4;
 const HUNT_REWARD: RewardId = RewardId(8110);
+/// Every bounty's.
+pub(crate) const HUNT_ABILITY: &str = "AbilityGroup_Reputation_Hunting_BowVulnerable";
+/// The medium bounty: `HUNTING_FINISH_TYPE_ALL`, with `HUNT_MONSTERS` beside it.
+pub(crate) const HUNT_ALL_BOUNTY: u32 = 10002;
+/// The hard bounty's time cond, `[from, to)` game hours.
+pub(crate) const HUNT_HOURS: [u32; 2] = [6, 18];
+const HUNT_TIMED_BOUNTY: u32 = 10003;
+pub(crate) const HUNT_SAFE_CLUE_GROUP: GroupId = GroupId(133002006);
+pub(crate) const HUNT_SAFE_FINAL_GROUP: GroupId = GroupId(133002007);
 
 /// Its open state resolves to no id; its one area is `AREA_2`, and it tops out at level 2.
 pub(crate) const TRIBE: u32 = 1;
@@ -736,7 +747,7 @@ fn group_link_reads() -> GroupLinkReads {
     }
 }
 
-/// One region of two monster clues and a final group; one clue before the final.
+/// Two monster clues, a final group and a safe group of each; one clue before the final.
 fn hunting_tables(tables: &mut ExplorationTables) {
     let difficulties = HuntingDifficulty::ALL;
     let refreshes = (1..)
@@ -748,9 +759,8 @@ fn hunting_tables(tables: &mut ExplorationTables) {
             difficulty,
             finish_reward_id: HUNT_REWARD,
         });
-    let monsters = (10001..)
-        .zip(difficulties)
-        .map(|(config_id, difficulty)| HuntingMonsterRow {
+    let monsters = (10001..).zip(difficulties).map(|(config_id, difficulty)| {
+        let mut row = HuntingMonsterRow {
             config_id,
             city_list: vec![CITY],
             difficulty,
@@ -762,8 +772,21 @@ fn hunting_tables(tables: &mut ExplorationTables) {
             affix: vec![HUNT_BOUNTY_AFFIX],
             suite_id: HUNT_BOUNTY_SUITES.to_vec(),
             initial_pose: HUNT_BOUNTY_POSE,
+            ability_group: HUNT_ABILITY.to_owned(),
             ..HuntingMonsterRow::default()
-        });
+        };
+        if config_id == HUNT_ALL_BOUNTY {
+            row.hunting_finish_type = HuntingFinishType::All;
+            row.associated_monster_group_id = HUNT_MONSTERS;
+        }
+        if config_id == HUNT_TIMED_BOUNTY {
+            row.refresh_cond = vec![HuntingRefreshCond {
+                cond_type: HuntingRefreshCondType::Time,
+                param: HUNT_HOURS.to_vec(),
+            }];
+        }
+        row
+    });
     let region = HuntingRegionRow {
         id: 101,
         center_pos_list: vec![HUNT_CENTER.x, HUNT_CENTER.y, HUNT_CENTER.z],
@@ -771,6 +794,8 @@ fn hunting_tables(tables: &mut ExplorationTables) {
         clue_group: HUNT_CLUE_GROUPS.to_vec(),
         destination_group: vec![HUNT_FINAL_GROUP],
         certain_final_monster_id: Vec::new(),
+        safe_clue_group: vec![HUNT_SAFE_CLUE_GROUP],
+        safe_destination_group: vec![HUNT_SAFE_FINAL_GROUP],
     };
     let group = |group_id, point_type, ref_index| HuntingGroupRow {
         group_id,
@@ -791,6 +816,12 @@ fn hunting_tables(tables: &mut ExplorationTables) {
             HUNT_MONSTERS,
         ),
         group(HUNT_FINAL_GROUP, HuntingPointType::Final, HUNT_MONSTERS),
+        group(
+            HUNT_SAFE_CLUE_GROUP,
+            HuntingPointType::Monster,
+            HUNT_MONSTERS,
+        ),
+        group(HUNT_SAFE_FINAL_GROUP, HuntingPointType::Final, HUNT_MONSTERS),
         group(HUNT_GATHER_GROUP, HuntingPointType::Gather, HUNT_GATHERS),
         group(
             HUNT_INTERACT_GROUP,
@@ -845,6 +876,9 @@ fn fishing_talents() -> Vec<ProudSkillRow> {
 #[derive(Resource, Default)]
 struct TestAvatar(Option<Vec3>);
 
+#[derive(Resource, Default)]
+struct TestGameHour(Option<u32>);
+
 fn hunting_reads() -> HuntingReads {
     HuntingReads {
         avatar_pos: |world, _| {
@@ -865,6 +899,8 @@ fn hunting_reads() -> HuntingReads {
                 HUNT_CENTER.z + ahead,
             ))
         },
+        game_hour: |world, _| world.get_resource::<TestGameHour>().and_then(|hour| hour.0),
+        weather: |_, _| None,
     }
 }
 
@@ -1118,6 +1154,9 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event(record_event::<BlossomProgressFinished>);
         registrar.on_event(record_event::<AranaraStateChanged>);
         registrar.on_event(record_event::<RoutineFinished>);
+        registrar.on_event(record_event::<HuntingSettled>);
+        registrar.on_intent(record_intent::<HuntingAbilityGroup>);
+        registrar.on_intent(record_intent::<NotifyHuntingFinal>);
     },
 };
 
@@ -1282,6 +1321,18 @@ impl Harness {
 
     pub fn move_avatar(&mut self, at: Option<Vec3>) {
         self.world.insert_resource(TestAvatar(at));
+    }
+
+    pub fn set_game_hour(&mut self, hour: Option<u32>) {
+        self.world.insert_resource(TestGameHour(hour));
+    }
+
+    /// A guest with an empty save in the owner's world.
+    pub fn add_guest(&mut self, uid: Uid) -> Entity {
+        let save = SaveEnvelope::default();
+        self.registry
+            .restore_player(&mut self.world, uid, &save, WorldRole::Guest)
+            .unwrap()
     }
 
     pub fn open_offerings(&mut self) {
