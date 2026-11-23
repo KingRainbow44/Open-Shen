@@ -7,16 +7,17 @@ use open_shen_gcg_engine::{
     Operation, Pack, Phase, SkillId, Zone,
 };
 use open_shen_proto::game::{
-    GCGActionType, GCGCard, GCGClientPerformType, GCGControllerShowInfo, GCGDiceSideType, GCGDuel,
-    GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage, GCGMessagePack,
-    GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate, GCGMsgCharDie,
-    GCGMsgClientPerform, GCGMsgCostDice, GCGMsgDiceReroll, GCGMsgDiceRoll, GCGMsgDuelDataChange,
-    GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard,
-    GCGMsgOpTimer, GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd,
-    GCGMsgRemoveCards, GCGMsgSelectOnStage, GCGMsgSkillResult, GCGMsgTokenChange,
-    GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase,
-    GCGPhaseType, GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGToken, GCGZone, GCGZoneType,
-    ProfilePicture, gcg_message, gcg_operation,
+    GCGActionType, GCGCard, GCGClientPerformType, GCGControllerShowInfo, GCGDamageDetail,
+    GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage,
+    GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate,
+    GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgDiceReroll, GCGMsgDiceRoll,
+    GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard,
+    GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPass, GCGMsgPhaseChange,
+    GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
+    GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill,
+    GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseType, GCGPlayerBriefData,
+    GCGPlayerField, GCGReason, GCGToken, GCGZone, GCGZoneType, ProfilePicture, gcg_message,
+    gcg_operation,
 };
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
@@ -239,6 +240,27 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
             effect_element: damage_element(*element),
             src_card_guid: source.get(),
             ..GCGMsgSkillResult::default()
+        }),
+        Msg::NoDamageSkillResult {
+            seq,
+            from_seq,
+            source,
+            target,
+            skill,
+            element,
+            reaction,
+        } => Out::NoDamageSkillResult(GCGMsgNoDamageSkillResult {
+            detail_list: vec![GCGDamageDetail {
+                skill_id: reaction.0,
+                ..GCGDamageDetail::default()
+            }],
+            target_card_guid: target.get(),
+            effect_element: damage_element(*element),
+            skill_id: skill.0,
+            src_card_guid: source.get(),
+            result_seq: *seq,
+            from_result_seq: *from_seq,
+            ..GCGMsgNoDamageSkillResult::default()
         }),
         Msg::ReactionBegin { card, skill } => Out::ReactionBegin(GCGMsgReactionBegin {
             skill_id: skill.0,
@@ -638,7 +660,7 @@ fn enum_value(wire: u32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_gcg_engine::{ActionKind, CardId, Reason, TokenKey};
+    use open_shen_gcg_engine::{ActionKind, CardId, Element, Reason, TokenKey};
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
     };
@@ -674,6 +696,34 @@ mod tests {
             0x0A, 0x0A, 0x0A, 0x04, 0x42, 0x02, 0x08, 0x02, 0x18, 0x0A, 0x20, 0x02, 0x10, 0x03,
         ];
         assert_eq!(notify.encode_to_vec(), golden);
+    }
+
+    #[test]
+    fn a_no_damage_result_names_the_reaction_skill_on_no_card() {
+        let reacted = Msg::NoDamageSkillResult {
+            seq: 4,
+            from_seq: 2,
+            source: guid(3),
+            target: guid(9),
+            skill: SkillId(13011),
+            element: DamageElement::Of(Element::Pyro),
+            reaction: SkillId(101),
+        };
+
+        let gcg_message::Message::NoDamageSkillResult(result) = message(&reacted, 0) else {
+            panic!("a no damage result");
+        };
+
+        let detail = GCGDamageDetail {
+            skill_id: 101,
+            card_guid: 0,
+            ..GCGDamageDetail::default()
+        };
+        assert_eq!(result.detail_list, [detail]);
+        assert_eq!((result.src_card_guid, result.target_card_guid), (3, 9));
+        assert_eq!((result.result_seq, result.from_result_seq), (4, 2));
+        assert_eq!(result.skill_id, 13011);
+        assert_eq!(result.effect_element, Element::Pyro.die_side());
     }
 
     #[test]
