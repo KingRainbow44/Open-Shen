@@ -616,3 +616,6 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   `feat/player-core-codex-unlock-use`. 061's table has no `Leaf` entry for
   `UNLOCK_SPECIFIC_ANIMAL_CODEX`, so `record.rs`'s report of it moves nothing yet (061's task).
   Open question 2 is still unanswered.
+- [11-23-2026] (06:26:14) 061 now has the `UNLOCK_SPECIFIC_ANIMAL_CODEX` `Leaf` entry
+  (`feat/player-watcher-m8-leaves`), so `record.rs`'s report moves the watcher; test
+  `a_new_animal_entry_moves_only_its_count_type_watcher`.

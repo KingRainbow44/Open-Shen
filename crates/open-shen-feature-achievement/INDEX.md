@@ -54,7 +54,10 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   tutorial entries of held push tips in `Start` or `Read`, not official), official data fix
   208001 run once per codex on spawn (`fix_data`: a viewed tutorial whose tip is unpaid goes
   back to unviewed) and the item, weapon, quest and push tip hooks; book reads from `ItemUsed`
-  (the claimed `ITEM_USE_UNLOCK_CODEX`), artifact entries once `ItemHistory` completes the set.
+  (the claimed `ITEM_USE_UNLOCK_CODEX`), artifact entries once `ItemHistory` completes the set;
+  a new animal entry reports `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type code.
+  - [ ] **In-game:** once caught fish unlock their Archive entries, catch a fish kind the Archive
+    lacks; achievement 81140 (20 fish kinds) counts one more.
   - [ ] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110,
     60120, 60130 and 60140 (console); the Archive's artifact page does not list the set. Obtain
     60150; the set's one-star entry appears with the new-entry dot.

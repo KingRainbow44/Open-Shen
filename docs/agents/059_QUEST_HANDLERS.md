@@ -2162,3 +2162,6 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
   player-core, player-quest, feature-activity and game with all features pass, the save schema lock
   tests among them. In-game checks recorded, not run.
+- [11-23-2026] (06:26:14) Dropped the stale `ACTIVITY_TRIGGER_FAILED` content row (activity
+  trigger id, 062 calls `trigger`); the row kept names the activity id, as the progress notes
+  on `DeliveryActivity`'s failed watcher do.

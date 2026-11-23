@@ -473,7 +473,14 @@ pub struct RequestSlot { pub quest: QuestId, pub reward_taken: bool }
   quest row's `mainId`). Feed: `ParentQuestStateChanged` to finished for a request's parent quest
   pays the row's `rewardId` once; its city exp item reaches `add_exp`, which levels up through
   `ReputationLevel.nextLevelExp` (`CityReputationLevelupNotify`, then
-  `recheck(CondKind::CityReputationLevel)`). Player-quest reads `request::is_accepted_by_request`.
+  `recheck(CondKind::CityReputationLevel)`). Each level reached is reported as
+  `TRIGGER_CITY_REPUTATION_LEVEL` before its notify, open city or not (official
+  `CityReputationLevelup` in `tryLevelup`): official `CityReputationLevelWatcher`, city then the
+  level reached or passed, adding 1; its refresh adds 1 on add when the city's record already
+  holds the level. Tests: `a_reputation_watcher_steps_on_its_city_at_or_past_its_level`,
+  `a_reputation_watcher_added_after_its_level_counts_it_at_once`,
+  `a_reputation_level_up_moves_a_live_reputation_watcher`. Player-quest reads
+  `request::is_accepted_by_request`.
   After the reward the finish raises `ReputationRequestFinished { uid, city_id, request_id }`
   (official `CityReputationFinishRequest`), which `watchers.rs` reports as
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`: official `CityReputationFinishRequestWatcher`, a city
@@ -1413,8 +1420,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`.
 - [x] Leaves and reports of `TRIGGER_OPEN_BLOSSOM_CHEST` (the chest claim, through the seam) and
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST` (`ReputationRequestFinished`).
-- [ ] `TRIGGER_CITY_REPUTATION_LEVEL` (5 7.2 rows, official `CityReputationLevelup`): 061's
-  `Leaf` entry and the report on a reputation level-up; neither exists yet.
+- [x] `TRIGGER_CITY_REPUTATION_LEVEL` (5 7.2 rows, official `CityReputationLevelup`): 061's
+  `Leaf` entry, the report on a reputation level-up and the refresh; tests first.
 - [ ] Not reported: `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` (climate meters) and
   `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4; what its three params mean, as
   `["10", "BombTypeA", "2"]`, is a client recovery).
@@ -1780,3 +1787,6 @@ None.
 - [11-23-2026] (06:08:27) Integration I and J review fix on `fix/game-integration-ij-review`:
   `GrantBlossomBagReward` drops its `uid`, which the seam's executor never read (it pays the
   players of the world it runs in).
+- [11-23-2026] (06:26:14) `TRIGGER_CITY_REPUTATION_LEVEL` on `feat/player-watcher-m8-leaves`:
+  `add_exp` reports each level reached through `watchers::report_city_reputation_level`, and
+  `install_refreshes` adds its refresh over `reputation::level`; 061 has the `Leaf` entry.

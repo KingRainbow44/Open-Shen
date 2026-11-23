@@ -212,6 +212,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::ExhibitionAccumulableValue),
     leaf(T::ExhibitionReplaceableValueSettleNum),
+    leaf(T::UnlockSpecificAnimalCodex),
     server(
         T::ObtainItemNum,
         On::ItemsObtained,
@@ -315,6 +316,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::killed_by_monster,
         None,
     ),
+    leaf(T::CityReputationLevel),
     leaf(T::CityReputationFinishRequest),
     leaf(T::HuntingFinishNum),
     leaf(T::HuntingFailNum),
@@ -465,6 +467,14 @@ mod tests {
             T::GcgChallengeProgress,
         ] {
             assert!(handler(kind).is_none(), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_animal_codex_and_reputation_level_reports_are_leaves() {
+        for kind in [T::UnlockSpecificAnimalCodex, T::CityReputationLevel] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
     }
 
