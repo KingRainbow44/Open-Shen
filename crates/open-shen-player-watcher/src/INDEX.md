@@ -75,8 +75,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE` and
   `TRIGGER_OFFERING_LEVEL`, reported by feature-exploration, which installs the city and offering
-  refreshes. `TRIGGER_BUY_SHOP_GOODS`, `_AND`, `_ITEM_ID` and `_COUNT` are feature-shop's. The
-  home formula, craft, level, coin, companion talk, reward, fetter and music kinds
+  refreshes. `TRIGGER_FINISH_TOWER_LEVEL`, `TRIGGER_DONE_TOWER_STARS` (with its refresh) and
+  `TRIGGER_TOWER_STARS_NUM` are reported by feature-tower. `TRIGGER_BUY_SHOP_GOODS`, `_AND`,
+  `_ITEM_ID` and `_COUNT` are feature-shop's. The home formula, craft, level, coin, companion
+  talk, reward, fetter and music kinds
   are feature-home's, and the home limited shop buy is the game seam's.
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,

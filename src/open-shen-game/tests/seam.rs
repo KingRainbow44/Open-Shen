@@ -329,6 +329,7 @@ fn chest_script(pos: Vec3, drop: DropId) -> GadgetScript {
         level: 1,
         state: None,
         area_id: None,
+        room: 0,
         drop_tag: None,
         drop_id: None,
         chest_drop_id: Some(drop.0),

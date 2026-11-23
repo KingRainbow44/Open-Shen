@@ -1,9 +1,11 @@
-//! Stage 1 actions the server runs itself.
+//! Actions the server runs itself.
 
 mod affix;
 mod buff;
+mod cook;
 mod debt;
 mod hp;
+mod item;
 mod log;
 mod revive;
 mod skill;
@@ -11,7 +13,9 @@ pub(crate) mod stamina;
 mod tag;
 mod values;
 
+pub use cook::AbilityCookRequested;
 pub use debt::HpDebtHooks;
+pub use item::UseItemFromAbility;
 pub use skill::AvatarSkillStarted;
 pub(crate) use stamina::change_avatar_stamina;
 pub use tag::EntityTags;
@@ -23,7 +27,7 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 26] = [
+    let own: [(ActionKind, ActionFn); 28] = [
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (ActionKind::AddServerBuff, buff::add_server_buff),
         (ActionKind::AttackByEnergy, hp::attack_by_energy),
@@ -40,6 +44,10 @@ pub(super) fn register(executors: &mut Executors) {
         (ActionKind::HealHp, hp::heal_hp),
         (ActionKind::LoseHp, hp::lose_hp),
         (ActionKind::ReduceHpDebts, debt::reduce_hp_debts),
+        (
+            ActionKind::RequestEscoffierFood,
+            cook::request_escoffier_food,
+        ),
         (
             ActionKind::ResetAbilitySpecial,
             values::reset_ability_special,
@@ -71,6 +79,7 @@ pub(super) fn register(executors: &mut Executors) {
             ActionKind::SetTeamFightPropertyToOverrideMapKey,
             values::set_team_fight_property,
         ),
+        (ActionKind::UseItem, item::use_item),
     ];
     for (kind, f) in own {
         executors

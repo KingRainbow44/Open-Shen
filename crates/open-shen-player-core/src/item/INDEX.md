@@ -27,6 +27,19 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   login burst's notify that drops the ended ones.
   - [x] **In-game:** eat a stamina dish, log out and back in within five minutes; the dish still
     shows its cooldown in the bag.
+- `destroy.rs`: `DestroyMaterialReq` (no on-scene check), official `destroyItemAndReturnMaterial`:
+  `check_destroy` (official `validDestroyMaterial`: zero counts, guids held short, rows without
+  `DESTROY_RETURN_MATERIAL` or with unequal return lists, then the material and gear checks),
+  `destroy` (pays with `DESTROY_MATERIAL`, then each summed return whole when the bag takes it,
+  else cut to its stack room, an unknown id left out, no exceed notify) and
+  `on_destroy_material`, whose response lists the returns with a count.
+  - [ ] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's
+    weapon page; it leaves the bag and three Enhancement Ore (104011) are added.
+  - [ ] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page;
+    three are left and nothing is added.
+  - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and
+    `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then
+    destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
@@ -53,6 +66,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   constellation material per use, and an avatar card runs 056's
   `gain_from_card` with the grant's reason and counts as one use per line; each is reported
   obtained at the used count and never stored, the rest of the line logged and reported lost.
+  A book's `ITEM_USE_UNLOCK_CODEX` runs nothing here: the codex unlocks it on the `ItemUsed`.
+  - [ ] **In-game:** with feature-achievement's books codex merged, grant book item 100178
+    through a command; the Archive's books page lists entry 50001001 with the new-entry dot, the
+    bag holds no 100178, and the entry stays after a relog.
   - [ ] **In-game:** grant a name card item (210002) through a command; the unlock popup shows
     and the profile page lists the card as unlocked, also after a relog.
   - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and
@@ -89,7 +106,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   counts.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
-  name card, profile picture, gain avatar and weapon skin ops, furniture, and artifacts the pack's weights can roll),
+  name card, profile picture, gain avatar, weapon skin and book unlock codex ops,
+  furniture, and artifacts the pack's weights can roll),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag
   and message type) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
   `LegendaryKeyLimit` world defaults.

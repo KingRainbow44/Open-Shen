@@ -176,7 +176,11 @@ fn update_player_score(
     (gallery_id, params): (u32, Table),
 ) -> Result<i64, ScriptError> {
     let gallery = find(cx, gallery_id)?;
-    let mut update = ScoreUpdate::default();
+    let mut update = ScoreUpdate {
+        uid: cx.frame.uid,
+        source_entity: cx.frame.source_entity,
+        ..ScoreUpdate::default()
+    };
     for pair in params.pairs::<Value, Value>() {
         let Ok((Value::String(key), value)) = pair else {
             continue;

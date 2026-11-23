@@ -34,11 +34,46 @@ pub enum LevelOption {
     None,
 }
 
+/// A config's `vehicle` block, what official `GadgetVehicleComp` reads of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VehicleConfig {
+    pub default_level: u32,
+    pub stamina_upper_limit: f32,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ConfigGadget {
     combat: Combat,
     equipment: Equipment,
+    vehicle: Option<ConfigVehicle>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ConfigVehicle {
+    vehicle_type: String,
+    default_level: u32,
+    stamina: VehicleStamina,
+}
+
+impl ConfigVehicle {
+    /// Official `createPlayerVehicle` refuses a `vehicleType` of `None`.
+    fn config(&self) -> Option<VehicleConfig> {
+        if self.vehicle_type.is_empty() || self.vehicle_type == "None" {
+            return None;
+        }
+        Some(VehicleConfig {
+            default_level: self.default_level,
+            stamina_upper_limit: self.stamina.stamina_upper_limit,
+        })
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct VehicleStamina {
+    stamina_upper_limit: f32,
 }
 
 #[derive(Default, Deserialize)]
@@ -53,11 +88,12 @@ struct Combat {
     property: Option<GadgetCombatProperty>,
 }
 
-/// The `combat.property` blocks and `equipment.attachTo` points of `BinOutput/Gadget`, by name.
+/// The `combat.property`, `equipment.attachTo` and `vehicle` blocks of `BinOutput/Gadget`, by name.
 #[derive(Debug, Default)]
 pub struct GadgetConfigs {
     properties: HashMap<String, GadgetCombatProperty>,
     attach_points: HashMap<String, String>,
+    vehicles: HashMap<String, VehicleConfig>,
 }
 
 impl GadgetConfigs {
@@ -80,6 +116,9 @@ impl GadgetConfigs {
                         .entry(name.clone())
                         .or_insert(config.equipment.attach_to);
                 }
+                if let Some(vehicle) = config.vehicle.as_ref().and_then(ConfigVehicle::config) {
+                    configs.vehicles.entry(name.clone()).or_insert(vehicle);
+                }
                 if let Some(property) = config.combat.property {
                     configs.properties.entry(name).or_insert(property);
                 }
@@ -96,6 +135,16 @@ impl GadgetConfigs {
     /// A monster weapon's `equipment.attachTo`, official `addWeaponGadget`'s default part.
     pub fn attach_point(&self, json_name: &str) -> Option<&str> {
         self.attach_points.get(json_name).map(String::as_str)
+    }
+
+    pub fn vehicle(&self, json_name: &str) -> Option<&VehicleConfig> {
+        self.vehicles.get(json_name)
+    }
+
+    /// Adds the vehicle block of `json_name`, for packs built in code.
+    pub fn with_vehicle(mut self, json_name: &str, vehicle: VehicleConfig) -> Self {
+        self.vehicles.insert(json_name.to_owned(), vehicle);
+        self
     }
 
     /// Adds the attach point of `json_name`, for packs built in code.
@@ -120,6 +169,7 @@ impl FromIterator<(String, GadgetCombatProperty)> for GadgetConfigs {
         Self {
             properties: properties.into_iter().collect(),
             attach_points: HashMap::new(),
+            vehicles: HashMap::new(),
         }
     }
 }
@@ -192,6 +242,26 @@ mod tests {
         assert_eq!(configs.attach_point("NoPoint"), None);
         assert_eq!(configs.attach_point("Plain"), None);
         assert_eq!(configs.len(), 1);
+    }
+
+    #[test]
+    fn a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none() {
+        let configs = configs(&[r#"{
+            "Skiff_Normal_01": { "vehicle": { "defaultLevel": 30, "maxSeatCount": 1,
+                "stamina": { "dashStaminaCost": 10.2, "staminaUpperLimit": 240.0 },
+                "vehicleType": "Skiff" } },
+            "Untyped": { "vehicle": { "defaultLevel": 30, "vehicleType": "None" } },
+            "Plain": { "hasModel": true }
+        }"#]);
+
+        let skiff = VehicleConfig {
+            default_level: 30,
+            stamina_upper_limit: 240.0,
+        };
+        assert_eq!(configs.vehicle("Skiff_Normal_01"), Some(&skiff));
+        assert_eq!(configs.vehicle("Untyped"), None);
+        assert_eq!(configs.vehicle("Plain"), None);
+        assert!(configs.is_empty());
     }
 
     #[test]

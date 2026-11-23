@@ -69,6 +69,13 @@ pub struct ChestOpened {
 
 impl Event for ChestOpened {}
 
+/// Official `ChestParam` of a client-made chest: its drop. A gadget that is no chest ignores it.
+pub fn set_chest_drop(world: &mut World, gadget: Entity, drop: DropId) {
+    if let Some(mut chest) = world.get_mut::<Chest>(gadget) {
+        chest.drop = Some(drop);
+    }
+}
+
 /// Official `ChestComp::interactCheck`: any state but `Default` is locked, guests never open.
 pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> Result<(), Retcode> {
     let state = world
@@ -163,12 +170,15 @@ pub(crate) fn opened_start(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::{GadgetStateNotify, SceneEntityDisappearNotify, VisionType};
+    use open_shen_proto::game::{
+        GadgetBornType, GadgetStateNotify, SceneEntityDisappearNotify, VisionType,
+    };
     use open_shen_types::Vec3;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
+    use crate::gadget::{GadgetSpawn, spawn_gadget};
     use crate::interact::{InteractEffect, InteractOp, apply, plan};
     use crate::testing::{CHEST, FIXED_GROUP, GUEST, Harness, OWNER};
 
@@ -336,6 +346,50 @@ mod tests {
             };
             assert_eq!(planned_reward(&harness, chest), expected, "level {level}");
         }
+    }
+
+    #[test]
+    fn a_client_made_chest_outside_any_group_opens_into_its_given_drop() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id: CHEST,
+            pos: AT,
+            rot: Vec3::ZERO,
+            born: GadgetBornType::IN_AIR,
+            state: GadgetState::DEFAULT,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        let chest = spawn_gadget(&mut harness.world, spawn).unwrap();
+        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
+
+        set_chest_drop(&mut harness.world, chest, DropId(1000100));
+        let expected = InteractReward::Drop {
+            drop: DropId(1000100),
+            count: 1,
+            owner_items: ItemLimit::Chest,
+        };
+        assert_eq!(planned_reward(&harness, chest), expected);
+
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        apply(&mut harness.world, planned);
+        harness.settle();
+        let opened = ChestOpened {
+            uid: OWNER,
+            gadget_id: CHEST,
+            group_id: GroupId(0),
+            config_id: ConfigId(0),
+        };
+        assert_eq!(harness.events::<ChestOpened>(), [opened]);
+        assert!(harness.world.get_entity(chest).is_err());
     }
 
     #[test]

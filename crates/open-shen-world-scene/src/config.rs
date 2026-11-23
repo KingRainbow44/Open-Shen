@@ -7,6 +7,8 @@ pub struct WorldSceneConfig {
     pub area_polygon_check: bool,
     /// Stricter than official, which checks only the distance to a trans point.
     pub strict_point_scene: bool,
+    /// Stricter than official: a force synced non-avatar must be one the sender controls.
+    pub strict_force_sync: bool,
     pub speed_check: SpeedCheckConfig,
 }
 

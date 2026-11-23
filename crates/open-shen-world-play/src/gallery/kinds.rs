@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::SceneGalleryInfo;
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::{EntityId, Retcode, Uid};
 use tracing::warn;
 
 use crate::gallery::{SettleDetail, StopReason};
@@ -343,6 +343,10 @@ pub(crate) fn def_or_warn(
 pub struct ScoreUpdate {
     pub numbers: BTreeMap<String, i64>,
     pub flags: BTreeMap<String, bool>,
+    /// The calling event's player, official `context.uid`.
+    pub uid: Option<Uid>,
+    /// The calling event's source, official `context.source_entity_id`.
+    pub source_entity: Option<EntityId>,
 }
 
 impl ScoreUpdate {

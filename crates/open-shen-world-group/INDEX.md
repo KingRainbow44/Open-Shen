@@ -127,6 +127,10 @@ and the save parts.
     `tp 2005 281 1606 3 @<uid>`; group 133101350 loads, its `GroupSuiteNotify` holds
     `133101350: 1` and NPC 2326 stands by its gadgets; walking away until it unloads sends a
     `GroupUnloadNotify` naming it.
+- `src/oneoff_gather.rs`: `OneoffGatherPoints` (official `calOneoffGatherPointTypeGrid`: each
+  scene's one-off gadgets with a gather `point_type`, by type, filed in the Remote mesh) with
+  `near` (official `foreachOneoffGatherPointTypeNearPos`), and `dead_oneoff_gadgets` (a group's
+  dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store).
 - `src/origin.rs`: `OriginOwner`, `origin_owner` (a member of a `force_clean_sub_entity` group is
   its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's, first clearing
   an origin already holding more than 100, official `addSubEntityIdToOriginOwnerMap`) and
@@ -186,13 +190,17 @@ and the save parts.
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
-- `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
-  load mesh, `normal_cell` for weather lookups, the scene's vision type mutex table),
+- `src/scripts.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
+  `GroupLoadMesh` (the official static group load mesh, `normal_cell` for weather lookups, the
+  scene's vision type mutex table),
   `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
-  record, as official `createMonster` and `createGadget`.
+  record, as official `createMonster` and `createGadget`, and a monster, gadget or NPC is placed
+  in its script `room` (`SpawnRoom` on the placeholder).
+  - [ ] **In-game:** in scene 1004, walk from the lobby into room 100401; NPC 20218 and the
+    gather points of that room are there, and walking back to the lobby hides them again.
   - [ ] **In-game:** at a group whose script recreates a killed suite monster with
     `CreateMonster`, kill it, let the script bring it back, then walk away until the group
     unloads and return; the monster is there again.
@@ -216,6 +224,11 @@ and the save parts.
     `register_dynamic_group`).
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
+  - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot
+    (group 133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened
+    chest stands there, no second chest appears beside it.
+  - [ ] **In-game:** after that, walk away until group 133001249 unloads and return; the opened
+    quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
 - `src/tide.rs`: `MonsterTides`, `tide_spawn_plan` (skips ids any live monster member holds),
   `start_tide` (an index is refused until it finished with no member alive; a total of 0 never

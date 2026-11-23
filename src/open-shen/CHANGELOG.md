@@ -146,6 +146,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `open_shen::feature::activity`: activities opened by operator `activity` calendar entries, their
   conds, watchers and score rewards; `ActivityKind` (plugin API 1), `GameBuilder::activity_kind`
   and `BuildError::DuplicateActivityKind`.
+- The `feature-gcg` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::gcg`: the card game's cards, decks, Invokation level and challenges, and
+  duels hosted by multi over `R.multi.p<n>.gcg.duel.*` and `R.game.{id}.push.gcg`, with the
+  `GcgSettle` offline op (kind 2) applied by the game.
 
 ### Removed
 

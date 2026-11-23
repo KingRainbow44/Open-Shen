@@ -1962,3 +1962,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   (`src/open-shen-game/src/multi/mod.rs`), each already ticked in its other copy. Left open: the
   `ActivitySchedule` pack entries, the unduplicated blueprint line and its sub item (075's
   `BlueprintCall` executor is not built), the multi `INDEX.md` task and the full gate. Docs only.
+- [11-22-2026] (20:58:12) 063's permanent banners (`permanentScheduleId` rows) open without a
+  calendar entry, so the `GachaBanner` kind stays operator only; a `GachaBanner` entry whose id is
+  a permanent schedule id is skipped by 063 (`feat/feature-gacha-permanent-banners`).
+- [11-22-2026] (22:28:19) 063 now lets a `GachaBanner` entry on a permanent schedule id replace
+  that banner's always-open default (an ended entry closes it, removing it restores it); multi is
+  unchanged (`feat/feature-gacha-calendar-control`).
