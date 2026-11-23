@@ -72,6 +72,13 @@ pub(crate) fn gadget_type(world: &World, gadget: Entity) -> Option<u32> {
     Some(world.get::<Gadget>(gadget)?.kind.code())
 }
 
+/// 039's `InfoHooks::movable`: anything but a gadget of an immovable type.
+pub(crate) fn movable(world: &World, entity: Entity) -> bool {
+    world
+        .get::<Gadget>(entity)
+        .is_none_or(|gadget| !GadgetType::IMMOVABLE.contains(&gadget.kind))
+}
+
 /// 045's `LuaCallHooks::gadget_id`.
 pub(crate) fn lua_gadget_id(world: &World, gadget: Entity) -> Option<GadgetId> {
     Some(world.get::<Gadget>(gadget)?.gadget_id)
@@ -246,7 +253,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         spawn.gadget_id,
         spawn.script,
     );
-    init_gadget_props(world, entity, row, spawn.level);
+    init_gadget_props(world, entity, row, spawn.level, spawn.owner);
     let drop = spawn.script.and_then(|script| script.drop_id);
     if let Some(drop) = drop.filter(|drop| *drop != 0 && kind != GadgetType::Chest) {
         world.entity_mut(entity).insert(DieDrop(DropId(drop)));
