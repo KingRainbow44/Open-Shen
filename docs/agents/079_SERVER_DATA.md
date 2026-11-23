@@ -1148,17 +1148,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/Gcg/AiDecks.json`, `gcg.ai_think_ms`).
 - **Missing:** official `behavior_tree_file_name` per card group and the tree files, and the
   five `ai_*_think_time` lists no 7.2 rule row carries (1 s today). A `default` tree rebuilt
-  from the official node set stands in.
+  from the official node set stands in. Also the NPC deck row's `protected_priority_list` and
+  the card row's `block_ai_card_id`, `pay_card_ai_min_dice_num`, `pay_card_ai_max_dice_num` and
+  `revise_priority`, which the plan nodes read as 0.
 - **Why server-side:** server config for the AI opponent; the think times may instead be an
   obfuscated 7.2 rule column.
 - **Packets:** `GCGMessagePackNotify` (down, 24089) against each NPC opponent, with the capture
-  clock between the AI's turn starting and its operation.
+  clock between the AI's turn starting and its operation. Its opening and fallen-character
+  choices, kept hand cards and dice, and which card it plays or skips with which dice, give the
+  protected priorities and the card AI fields.
 - **Derivation:** the AI's chosen operation per board state, over many turns, approximates its
   tree; the delay per operation kind gives the think times. Several duels per opponent deck.
 - **Recoverable:** trees guess only. Think times `unknown`; partial if server-side, since each
   measured delay includes network time. Settled by locating the five `ai_*_think_time` columns
   in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
-- **Recorded:** `[11-19-2026]` plan 079 sweep.
+- **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-23-2026]` 076 stage 4 (deck and card AI
+  fields).
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 

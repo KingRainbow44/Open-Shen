@@ -1,5 +1,6 @@
 //! The card duel (Genius Invokation) as a pure, deterministic state machine.
 
+pub mod ai;
 mod catalog;
 mod damage;
 mod dice;
@@ -29,7 +30,7 @@ pub use catalog::{
 };
 pub use damage::DamageElement;
 pub use dice::{Cost, CostItem, CostKind, Dice, DieFace, Element, Payment, pay};
-pub use error::{CatalogError, OpError, SetupError, StoreError};
+pub use error::{AiError, CatalogError, OpError, SetupError, StoreError};
 pub use ids::{CardGuid, CardId, Controller, DeckId, DuelTime, RuleId, SkillId, TokenKey};
 pub use ops::Operation;
 pub use output::{ActionKind, CardSnapshot, Msg, Pack, PerformKind, Reason};

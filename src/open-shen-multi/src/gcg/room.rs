@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 
+use open_shen_gcg_engine::ai::{AiTree, decide};
 use open_shen_gcg_engine::{
     CardCatalog, CardId, Controller, DeckId, Duel, DuelSetup, DuelTime, EndReason, OpError,
     Operation, Outcome, Pack, SetupError,
@@ -30,7 +31,7 @@ pub(crate) enum Seat {
         game: ServerId,
         link: Link,
     },
-    /// 076's NPC deck, played by the default-operation stand-in until the AI exists.
+    /// 076's NPC deck, played by the reconstructed `default` AI tree.
     Ai { deck: DeckId },
 }
 
@@ -422,7 +423,7 @@ impl Room {
         deliveries
     }
 
-    /// The AI seat plays what a timeout would play, once its think time passed.
+    /// The AI seat plays what the `default` tree picks, once its think time passed.
     fn ai_move(&mut self, catalog: &CardCatalog, now: Instant) -> Vec<Delivery> {
         let ai = Controller::ALL.into_iter().find(|controller| {
             matches!(self.seats[controller.index()], Seat::Ai { .. })
@@ -438,7 +439,7 @@ impl Room {
         }
 
         self.ai_due = None;
-        let op = self.duel.default_operation(ai);
+        let op = decide(&self.duel, catalog, AiTree::reconstructed(), ai);
         match self
             .duel
             .apply(catalog, ai, op.clone(), self.duel_time(now))
@@ -863,8 +864,10 @@ pub(crate) mod tests {
         assert_eq!(room.ops.len(), 1);
         let moved = room.tick(&catalog, now + Duration::from_secs(1));
 
-        let redraw = Operation::Redraw { cards: Vec::new() };
-        assert_eq!(room.ops[1], (Controller::B, redraw));
+        assert!(matches!(
+            room.ops[1],
+            (Controller::B, Operation::Redraw { .. })
+        ));
         assert_eq!(notify_seqs(&moved, 1), [2]);
     }
 

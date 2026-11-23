@@ -1,0 +1,49 @@
+{
+  "Selector": [
+    {
+      "Sequence": [
+        { "PhaseCheck": ["Draw"] },
+        { "Action": { "ReserveHandCardByTag": {} } },
+        { "Action": "Redraw" }
+      ]
+    },
+    {
+      "Sequence": [
+        { "PhaseCheck": ["Reroll"] },
+        { "Action": "ReserveDiceByRole" },
+        { "Action": "RerollDice" }
+      ]
+    },
+    {
+      "Sequence": [
+        { "PhaseCheck": ["ChangeOnstage"] },
+        {
+          "Action": {
+            "GenCandidateOnstageCharacter": {
+              "revise": { "AvailableCost": 1, "RestHp": 1 }
+            }
+          }
+        },
+        { "Action": "SelectOnstage" }
+      ]
+    },
+    {
+      "Sequence": [
+        { "PhaseCheck": ["Action"] },
+        {
+          "Action": {
+            "GenCharacterAttackPlan": {
+              "base": 20,
+              "revise": { "Specify": 10, "Recharge": 10 }
+            }
+          }
+        },
+        { "Action": { "GenPlayCardPlan": { "base": 30 } } },
+        { "Action": { "GenChangeToCanAttackCharacter": {} } },
+        { "Action": { "GenRebootPlan": { "base": -10, "max_per_round": 1 } } },
+        { "Action": "SortAndExecPlan" }
+      ]
+    },
+    { "Action": "DoPass" }
+  ]
+}

@@ -12,6 +12,20 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.gcg_engine`.
 - `proto/store.proto`: Room snapshot messages `DuelSetupBin`, `SeatSetupBin`, `PhaseTimersBin`,
   `OperationBin` and one message per operation; pinned by `proto/schema.lock`.
+- `src/ai/default.json`: The reconstructed `default` AI tree: redraw, reroll and onstage choice
+  outside Main; attack, card, switch-to-attack and tune plans in Main; else pass.
+- `src/ai/mod.rs`: `decide`, the NPC's operation for a duel wait, with the default operation
+  whenever the tree's choice would be refused; the never-illegal property test.
+  - [ ] **In-game:** challenge a tavern NPC to a card duel and play it to the end; the NPC
+    redraws, rerolls, picks its characters, plays cards, switches and attacks with moves the
+    client accepts, and the duel ends with a result screen.
+- `src/ai/nodes.rs`: `AiAction`, the official `card_ai` action nodes and their parameter blocks
+  (`CandidateParams`, `SkillPlanParams`, `CardPlanParams`, `ChangeParams`, `RebootParams`,
+  `HandDiceParams`, `HandCardParams`).
+- `src/ai/plans.rs`: The plan manager: `Plan`, `PlanRevise`, cost pricing (`calculatePriority`,
+  `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators.
+- `src/ai/tree.rs`: `AiNode`, `AiTree`, `AiTrees` (per-deck trees, `default` fallback),
+  `PhaseKind`; include inlining with the official depth limit and the node runtime.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
@@ -34,7 +48,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     Pyro without damage; the client shows Melt on that character and the reaction's damage.
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its
     usages run out; the status appears on that character and disappears when its count reaches 0.
-- `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`.
+- `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
 - `src/lib.rs`: Re-exports only.

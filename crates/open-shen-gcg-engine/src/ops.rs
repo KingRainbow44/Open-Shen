@@ -357,6 +357,7 @@ impl Duel {
 
         self.open_pack(ActionKind::Attack, Some(who));
         self.spend(who, &payment, active);
+        self.fields[who.index()].round_vars.skills += 1;
         if skill_def.tag == Some(SkillTag::Burst) {
             self.stats[who.index()].bursts_used += 1;
         }
