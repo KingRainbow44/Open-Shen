@@ -1863,3 +1863,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-22-2026] (18:14:02) `fix/player-core-extra-level-review`: the test pack gains a 35 to 40
   step below the cap so the extra level cap check has a test of its own; the open question on
   `AvatarInfo` 30 and the M4 task box now match what was built.
+- [11-22-2026] (21:43:22) From 059 (`feat/player-quest-mirror-avatar-team-execs`): the 7.2 client
+  has no code that runs the mirror team execs, so `mirror.rs` still has no quest caller; 059's
+  Progress 21:43:22 and 079's post-3.4 quest types entry hold the findings and the capture.

@@ -1020,8 +1020,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   catalog row, write its test, add the `Recovered` entry and its in-game item; list in this plan
   every type found ambiguous, with why.
   - [ ] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
-    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: ambiguous, none recovered (Progress 11-22 11:57:52 and
-    18:19:34).
+    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: ambiguous, none recovered (Progress 11-22 11:57:52,
+    18:19:34 and 21:43:22; the 7.2 client does not run them, so 079's capture decides).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
 - [ ] Record the in-game items; full gate.
 
@@ -1899,3 +1899,34 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   where 38003's request spawns the chest and opening it puts the tear straight in the bag (the
   existing drop path; its other two items land as trifles), finishing 38003 at player level 10.
   The room scene `MISS` of quest gadgets (379's lyre) is fixed in 040's room sight, same branch.
+- [11-22-2026] (21:43:22) Mirror team execs, client pass on
+  `feat/player-quest-mirror-avatar-team-execs` (human: "Recover from client now"), by static
+  analysis of the 7.2 client binary and its metadata dump:
+  - The client names all four in `QuestExecType`: 92 `LOCK_MIRROR_AVATAR_TEAM`, 93
+    `UNLOCK_MIRROR_AVATAR_TEAM`, 136 and 137 the `_DUNGEON_` pair. The names are used only by the
+    string to enum parser and the Lua enum export.
+  - The client's subquest config keeps the finish and fail exec lists. Its compiled code reads an
+    exec's type through one accessor (RVA `0x87CC690`) and a param through another
+    (`0x87CC8C0`); each has a single caller (`0xD38F1F0`), which acts only when the step's first
+    finish cond is type 4 and its first finish exec is `DEL_PACK_ITEM` (1), and then picks an
+    item hand-over entry by that exec's first param. No compiled code compares an exec type with
+    92, 93, 136 or 137. Lua could still read the type through the export; the client's Lua is
+    not on disk and was not examined.
+  - So the 7.2 client does not run, predict or show these execs. What they lend and release is
+    server behaviour, as the 18:19:34 review said, and the client cannot settle either reading.
+    The protocol carries the result as `AvatarInfo.avatar_type` 3 (`Mirror`),
+    `AvatarInfo.mirror_avatar_info` (`copy_from_avatar_type` and a u64) and
+    `MirrorAvatarDataUpdateNotify`, command 922 in the maintainer-supplied 7.2 version dump and
+    not yet in `v72`.
+  - 3.4 sibling: official `UNLOCK_AVATAR_TEAM` calls `unlockTeamAvatarByQuest` whichever main
+    locked, then clears its own parent's lock flag. That matches the "any team the player still
+    holds" reading of `UNLOCK_MIRROR_AVATAR_TEAM` and the data does not contradict it, but
+    `MIRROR` is not a suffix or prefix the sibling rule above extends, so it stays a reading.
+  - Dungeon side: `LOCK_DUNGEON_MIRROR_AVATAR_TEAM` has no 7.2 use. 7.2 `DungeonExcelConfigData`
+    carries an unnamed column, `MIIDLGLEBDP` (client enum `FORBID` 0, `ALLOW` 1, `SYNC` 2): `SYNC`
+    on the `DUNGEON_BIGWORLD_MIRROR` dungeons 1222, 1314, 1344, 1345 and 1349, `ALLOW` on 1246,
+    1322 and some plot and challenge dungeons. What it controls is unread; it is the likeliest
+    place a dungeon lends its mirror team, since no exec does.
+  - Result: none of the three recovered, no code changed, their mains stay blocked. The capture
+    that decides them is the 21:43:22 line of
+    `079#post-34-quest-talk-and-watcher-server-types`.
