@@ -1483,6 +1483,7 @@ mod tests {
             trans_no: String::new(),
             result: ChallengeResult::Success,
             time_cost_s: 0,
+            left_time_s: 0,
             uids: vec![OWNER],
         };
         on_challenge_finished(&mut harness.world, &finished);
