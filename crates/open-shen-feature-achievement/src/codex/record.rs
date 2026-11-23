@@ -2,15 +2,15 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_core::item::{ItemHistory, Weapon};
+use open_shen_player_core::item::{ItemHistory, Weapon, claim_use_op};
 use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_quest::state::{ParentQuestState, QuestBook};
 use open_shen_player_watcher::push_tips::{PushTips, PushTipsState};
 use open_shen_player_watcher::{PushTipsChanged, Step, WatcherConfig, report_with};
 use open_shen_proto::game::{CodexDataUpdateNotify, CodexType as ProtoCodexType};
-use open_shen_resources::WatcherTriggerType;
+use open_shen_resources::{ItemUseOp, WatcherTriggerType};
 use open_shen_types::{Guid, ItemId, Uid};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::index::CodexIndex;
 use super::state::Codex;
@@ -53,6 +53,11 @@ pub fn record(world: &mut World, player: Entity, input: CodexInput) {
         let Some((kind, codex_id)) = index.unlock(monsters, &input) else {
             return;
         };
+        let history = world.get::<ItemHistory>(player);
+        let obtained = |item| history.is_some_and(|history| history.contains(item));
+        if kind == CodexType::Reliquary && !index.suit_complete(codex_id, obtained) {
+            return;
+        }
         if unlock(world, player, kind, codex_id, Notify::Send) && kind == CodexType::Animal {
             let code = index.count_type(codex_id).code();
             let trigger = WatcherTriggerType::UnlockSpecificAnimalCodex;
@@ -209,7 +214,12 @@ fn is_unfinished(state: PushTipsState) -> bool {
     matches!(state, PushTipsState::Start | PushTipsState::Read)
 }
 
-/// Official `onObtainItem` (an obtained weapon then records its promote level) and the promote.
+/// Books unlock from `ItemUsed`, so a use must not refuse the op as unbuilt.
+pub(crate) fn claim_book_op(world: &mut World, _: &WorldInit) {
+    claim_use_op(world, ItemUseOp::UnlockCodex);
+}
+
+/// Official `onObtainItem` (a weapon then records its promote level), the promote, book reads.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match &event.kind {
         PlayerEventKind::ItemsObtained { items, .. } => {
@@ -239,7 +249,26 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
                 record(world, event.player, promoted);
             }
         }
+        &PlayerEventKind::ItemUsed { item, .. } => read_books(world, event.player, item),
         _ => {}
+    }
+}
+
+/// Official `ITEM_USE_UNLOCK_CODEX`: the item is already used, so a bad id only logs.
+fn read_books(world: &mut World, player: Entity, item: ItemId) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.item().materials.get(item) else {
+        return;
+    };
+
+    let books = row.item_use.iter().filter(|item_use| item_use.use_op == ItemUseOp::UnlockCodex);
+    for item_use in books {
+        let param = item_use.use_param.first();
+        let Some(codex_id) = param.and_then(|param| param.trim().parse().ok()) else {
+            warn!("item {item} names no books entry: {param:?}");
+            continue;
+        };
+        record(world, player, CodexInput::BookRead { codex_id });
     }
 }
 
@@ -285,6 +314,7 @@ fn same_count_type(config: &WatcherConfig, code: &u32) -> Option<Step> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::event::emit_player;
     use open_shen_player_core::item::Weapon;
     use open_shen_player_quest::QUEST_BOOK;
     use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
@@ -299,12 +329,13 @@ mod tests {
     use super::*;
     use crate::codex::handlers::on_view;
     use crate::codex::index::tests::{
-        BARE_TIP, BARE_TIP_CODEX, BIRD, MAIN_QUEST, ORE, ORE_CODEX, PAID_TIP, PAID_TIP_CODEX,
-        QUEST_CODEX, SLIME, SLIME_CODEX, SWORD, SWORD_CODEX, TIP, TIP_CODEX, UNREWARDED_TIP,
-        UNREWARDED_TIP_CODEX, UNWATCHED_TIP, UNWATCHED_TIP_CODEX,
+        BARE_TIP, BARE_TIP_CODEX, BIRD, BOOK_CODEX, MAIN_QUEST, ORE, ORE_CODEX, PAID_TIP,
+        PAID_TIP_CODEX, QUEST_CODEX, RANK_2_RING, SET_BRACER, SET_CODEX, SET_DRESS, SET_NECKLACE,
+        SET_OTHER_BRACER, SET_RING, SET_SHOES, SLIME, SLIME_CODEX, SWORD, SWORD_CODEX, TIP,
+        TIP_CODEX, UNREWARDED_TIP, UNREWARDED_TIP_CODEX, UNWATCHED_TIP, UNWATCHED_TIP_CODEX,
     };
     use crate::codex::state::Codex;
-    use crate::testing::{GEM, Harness, UID};
+    use crate::testing::{BOOK, GEM, Harness, UID};
 
     fn codex(harness: &Harness) -> Codex {
         harness
@@ -324,6 +355,41 @@ mod tests {
             .into_iter()
             .map(|notify| (notify.r#type, notify.id, notify.weapon_max_promote_level))
             .collect()
+    }
+
+    #[test]
+    fn a_used_book_unlocks_its_entry_with_a_notify() {
+        let mut harness = Harness::new();
+        let used = || PlayerEventKind::ItemUsed {
+            item: BOOK,
+            count: 1,
+        };
+
+        harness.run(|world, player| emit_player(world, player, used()));
+        harness.run(|world, player| emit_player(world, player, used()));
+
+        assert!(codex(&harness).is_unlocked(CodexType::Books, BOOK_CODEX));
+        let sent = updates(&mut harness);
+        assert_eq!(sent, [(ProtoCodexType::BOOKS, BOOK_CODEX, 0)]);
+    }
+
+    #[test]
+    fn an_artifact_entry_unlocks_on_the_piece_that_completes_its_set() {
+        let mut harness = Harness::new();
+        for item in [SET_RING, SET_NECKLACE, SET_DRESS, SET_BRACER, RANK_2_RING] {
+            harness.grant(item, 1);
+        }
+        let early = codex(&harness).is_unlocked(CodexType::Reliquary, SET_CODEX);
+        let early_updates = updates(&mut harness);
+
+        harness.grant(SET_SHOES, 1);
+        harness.grant(SET_OTHER_BRACER, 1);
+
+        assert!(!early);
+        assert!(early_updates.is_empty());
+        assert!(codex(&harness).is_unlocked(CodexType::Reliquary, SET_CODEX));
+        let sent = updates(&mut harness);
+        assert_eq!(sent, [(ProtoCodexType::RELIQUARY, SET_CODEX, 0)]);
     }
 
     #[test]
