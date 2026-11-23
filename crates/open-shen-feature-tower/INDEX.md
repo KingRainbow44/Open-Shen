@@ -73,7 +73,7 @@ record handbook.
   the official chest index 1 to 3.
   - [x] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
     and the chest shows claimed after a relog.
-  - [ ] **In-game:** claim the 3-star chest, then reach six stars on the same floor and relog;
+  - [x] **In-game:** claim the 3-star chest, then reach six stars on the same floor and relog;
     the 3-star chest shows claimed, the 6-star chest is claimable, and claiming it grants only
     the 6-star reward.
 - `src/schedule.rs`: `current` (override window first, then the highest excel id open),
@@ -87,10 +87,10 @@ record handbook.
   stars, past the entrance the team avatars' reveals, the level's fight merged and the summary's
   combat pairs, the `watchers.rs` reports, the end notify the seam puts in `DungeonSettleNotify`; a stale attempt
   changes nothing.
-  - [ ] **In-game:** clear a chamber with three stars; the end screen lists the first-clear
+  - [x] **In-game:** clear a chamber with three stars; the end screen lists the first-clear
     reward and the floor shows three stars afterwards. Clear it again; no second first-clear
     reward.
-  - [ ] **In-game:** clear chamber 3 of a floor with six stars or more; the end screen offers
+  - [x] **In-game:** clear chamber 3 of a floor with six stars or more; the end screen offers
     the next floor, and the Abyss menu shows it open.
   - [ ] **In-game:** fail a chamber by letting the timer run out; the failure screen shows and the
     chamber can be entered again with the same teams.
