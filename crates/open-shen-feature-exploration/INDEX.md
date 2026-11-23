@@ -91,11 +91,15 @@ list).
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
-  the routine open and close actions.
+  the routine open and close and the `SET_GADGET_CHAIN_LEVEL` actions.
   - [ ] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
     Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward
     can be claimed from the offering menu, one time only.
+  - [ ] **In-game:** run `openstate 2000 1` and `give 304 75`, then offer at the Sacred Sakura
+    at the Grand Narukami Shrine; it climbs to level 3, the client gets
+    `GadgetChainLevelChangeNotify` with chain 100002 at 2, and after a relog
+    `GadgetChainLevelUpdateNotify` still carries chain 100002 at 2.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore` and `/group-link` (world

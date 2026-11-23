@@ -30,20 +30,20 @@ use open_shen_resources::{
     BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow, CityLevelupAction,
     CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues, CountRange, DropEntry,
     DropRow, DropTables, EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
-    GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow, HuntingClueGatherRow,
-    HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType, HuntingGroupRow,
-    HuntingMonsterRow, HuntingPointType, HuntingRefreshCond, HuntingRefreshCondType,
-    HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow, InvestigationRow,
-    InvestigationTargetRow, ItemTables, MapMarkConditionType, MapMarkCreateCondition,
-    MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType, OfferingLevelRow,
-    OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, ProudSkillRow,
-    QuestTables, RefreshPolicyRow, RefreshType, ReputationCityRow, ReputationEntrance,
-    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
-    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
-    RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow, SceneTables, SubQuestRow,
-    Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
-    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow,
-    WorldAreaType,
+    GadgetChainRow, GadgetTables, GroupLinkRewardType, GroupLinksBundleRewardRow,
+    GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty,
+    HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
+    HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow,
+    InvestigationRow, InvestigationTargetRow, ItemTables, MapMarkConditionType,
+    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType,
+    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
+    OpenStateRow, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType, ReputationCityRow,
+    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
+    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
+    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
+    SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow,
+    TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
+    WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, MonsterId, QuestId,
@@ -130,13 +130,15 @@ pub(crate) const STATUE_GADGET: u32 = 70220012;
 const CITY_LEVEL_REWARD: RewardId = RewardId(8106);
 
 pub(crate) const FRUIT: ItemId = ItemId(107010);
-/// Levels 1 to 4, capped at 3 by its versions; level 2 notifies `OFFERING_GROUP`.
+/// Levels 1 to 4, capped at 3 by its versions; level 2 notifies `OFFERING_GROUP`, sets the chain.
 pub(crate) const OFFERING_STEP: u32 = 1;
 /// Continuous, levels 0 to 3 at one fruit each, no version rows.
 pub(crate) const OFFERING_CONTINUOUS: u32 = 2;
 /// Level 1 pays its reward at once; open to a host in a coop world.
 pub(crate) const OFFERING_AUTO: u32 = 3;
 pub(crate) const OFFERING_GROUP: u32 = 133008191;
+/// Starts at 0, at most 5.
+pub(crate) const OFFERING_CHAIN: u32 = 100003;
 pub(crate) const OFFERING_GEMS: u32 = 3;
 const OFFERING_REWARD: RewardId = RewardId(8107);
 /// `OPEN_STATE_SNOW_MOUNTAIN_ELDER_TREE`, `OPEN_STATE_ORAIONOKAMI`, `OPEN_STATE_LUMEN_STONE`.
@@ -407,10 +409,14 @@ fn offering_levels() -> Vec<OfferingLevelRow> {
         action_type: OfferingActionType::NotifyGroup,
         param: OFFERING_GROUP.to_string(),
     };
+    let chain = OfferingAction {
+        action_type: OfferingActionType::SetGadgetChainLevel,
+        param: format!("{OFFERING_CHAIN},2"),
+    };
     let mut rows = vec![
         offering_level(OFFERING_STEP, 1, 0),
         OfferingLevelRow {
-            action_vec: vec![notify],
+            action_vec: vec![notify, chain],
             ..offering_level(OFFERING_STEP, 2, 2)
         },
         offering_level(OFFERING_STEP, 3, 2),
@@ -821,7 +827,11 @@ fn hunting_tables(tables: &mut ExplorationTables) {
             HuntingPointType::Monster,
             HUNT_MONSTERS,
         ),
-        group(HUNT_SAFE_FINAL_GROUP, HuntingPointType::Final, HUNT_MONSTERS),
+        group(
+            HUNT_SAFE_FINAL_GROUP,
+            HuntingPointType::Final,
+            HUNT_MONSTERS,
+        ),
         group(HUNT_GATHER_GROUP, HuntingPointType::Gather, HUNT_GATHERS),
         group(
             HUNT_INTERACT_GROUP,
@@ -1105,6 +1115,15 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         ..DropTables::default()
     });
     pack.set_exploration(exploration_tables(entrances_closed));
+    let chain = GadgetChainRow {
+        chain_id: OFFERING_CHAIN,
+        max_level: 5,
+        ..GadgetChainRow::default()
+    };
+    pack.set_gadget(GadgetTables {
+        chains: Table::from_rows("chains", vec![chain]).unwrap(),
+        ..GadgetTables::default()
+    });
     pack.set_watcher(WatcherTables::default());
     pack
 }
