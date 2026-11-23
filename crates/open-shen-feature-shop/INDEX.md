@@ -72,7 +72,8 @@ admin.
   - [x] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
     most 4, the client capping at `buy_limit` (11) minus `bought_num` (15).
   - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
-- `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor).
+- `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor, which the
+  game's preset sets from `[game.shop]`).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
   `next_refresh` and the day, week and wall clock helpers.
   - [ ] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run

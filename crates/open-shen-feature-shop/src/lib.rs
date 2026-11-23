@@ -55,9 +55,9 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_BATTLE_PASS, battle_pass::handlers::notify_all);
 }
 
-/// The default rotation anchor stays: no config section sets `rotate_anchor` yet.
+/// Keeps the game preset's `[game.shop]` rules; a world without one gets the row begin times.
 fn init(world: &mut World, _: &WorldInit) {
-    world.insert_resource(ShopRules::default());
+    world.init_resource::<ShopRules>();
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {

@@ -75,6 +75,8 @@ pub struct WorldPreset {
     auto_born: AutoBorn,
     #[cfg(feature = "feature-activity")]
     activity_kinds: open_shen_feature_activity::ActivityKinds,
+    #[cfg(feature = "feature-shop")]
+    shop: open_shen_feature_shop::ShopRules,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
@@ -166,6 +168,10 @@ impl WorldPreset {
             auto_born: AutoBorn(game.debug.auto_born.then_some(AUTO_BORN_AVATAR)),
             #[cfg(feature = "feature-activity")]
             activity_kinds: Default::default(),
+            #[cfg(feature = "feature-shop")]
+            shop: open_shen_feature_shop::ShopRules {
+                rotate_anchor: game.shop.rotate_anchor,
+            },
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
@@ -242,6 +248,8 @@ impl WorldPreset {
         world.insert_resource(self.auto_born);
         #[cfg(feature = "feature-activity")]
         world.insert_resource(self.activity_kinds.clone());
+        #[cfg(feature = "feature-shop")]
+        world.insert_resource(self.shop);
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
