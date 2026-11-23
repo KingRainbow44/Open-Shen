@@ -1012,6 +1012,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `is_open`, the entry check and the stage record. `ActivityInfoNotify` (down, 3191) on each day
   of a recorded 5099, 5141 or 5232 schedule gives each stage's open day: `ActivityInfo`
   `char_amusement_info` (7.2 field 1849), its `stage_data_list` entries' `is_open` (field 2).
+- `[11-23-2026]` One more stand-in (062 "Lantern Rite salvage stages"): official opens a Lantern
+  Rite salvage stage with `NEW_ACTIVITY_ACTION_LANV2_OPEN_SALVAGE_STAGE` (its param the stage id);
+  here a stage opens once its `SalvageStageDataExcelConfigData` row's `unlockCondId` cond holds.
+  `ActivityInfoNotify` (down, 3191) of a recorded 2010 schedule, `lantern_rite_activity_info`
+  (7.2 field 365), its `stage_info_list` (field 2) entries' `is_open` (field 2), gives each
+  stage's opening; `GroupLinkChangeNotify` (down, 22695) for bundles 20104101 to 20104501 gives
+  each registration's moment, against the quest and day that preceded it.
 
 ### Sign-in, bonus and op activity schedules
 
