@@ -722,7 +722,12 @@ mod tests {
             ..chosen()
         };
 
-        assert!(!daily_offers_due(&offers, &in_level, NOW, DailyRules::default()));
+        assert!(!daily_offers_due(
+            &offers,
+            &in_level,
+            NOW,
+            DailyRules::default()
+        ));
     }
 
     #[test]
