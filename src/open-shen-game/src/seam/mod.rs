@@ -10,6 +10,8 @@ pub mod audit;
 mod avatar;
 #[cfg(feature = "world-play")]
 mod char_amusement;
+#[cfg(feature = "feature-craft")]
+mod craft;
 mod dungeon;
 mod dungeon_entry;
 mod equip;
@@ -136,6 +138,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {
         char_amusement::register(r);
+    }
+    #[cfg(feature = "feature-craft")]
+    if r.has(open_shen_feature_craft::PLUGIN.name) && r.has(open_shen_player_quest::PLUGIN.name) {
+        craft::register_quest(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)
