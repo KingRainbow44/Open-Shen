@@ -295,6 +295,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_weapon(weapon_tables());
     pack.set_scene(crate::scene_progress::tests::scene_tables());
     pack.set_gadget(crate::scene_progress::tests::gadget_tables());
+    pack.set_dungeon(crate::scene_progress::tests::dungeon_tables());
     let loot = DropRow {
         id: LOOT_CHEST_DROP,
         random_type: 1,

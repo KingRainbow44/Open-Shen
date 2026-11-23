@@ -1469,3 +1469,13 @@ None.
   `a_jump_without_an_entry_point_keeps_the_first_return_point` (seen failing with the
   `ReturnPoint` put back removed). Design step 7 records the skipped `limitLevel` check and that
   `check_enter`'s in-dungeon refusal is stricter than official. Not run in-game.
+- [11-22-2026] (19:58:06) Checked on `fix/world-dungeon-plot-entry-visibility` after `unlockmap`
+  let a player into Eula's 1116 at scene 3 point 262 out of order: official 3.4
+  `onPlayerEnterDungeonReq` refuses only a banned type, then `checkDungeonExists` passes a
+  dungeon of the player's running `ENTER_DUNGEON` steps at that point or one the point's
+  `dungeonIds` lists, and `PlayerDungeonComp::enterDungeon` checks neither the quest nor the
+  point's lock. `seam/dungeon.rs` already does the same, so the enter path is unchanged; the door
+  is kept shut by its lock instead (057's `unlock_all` now leaves plot doors out). Not built: a
+  stricter check refusing a plot door the player has not unlocked and no running step names,
+  which no plan asks for.
+

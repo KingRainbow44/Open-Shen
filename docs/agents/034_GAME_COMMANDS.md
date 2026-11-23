@@ -231,6 +231,7 @@ pub enum CommandError {
 | `spawn` | | `spawn monster <id> [count] [level] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
 | `prop` | `setprop` | `prop <prop_name> <value>` | `command.setprop` | Online | `SetProp` | 054 |
 | `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
+| `lockpoint` | | `lockpoint <scene_id> <point_id...>` | `command.lockpoint` | Online | custom | 057 |
 | `godmode` | `god` | `godmode on\|off` | `command.godmode` | Online | `Godmode` | 042 |
 | `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
@@ -279,6 +280,13 @@ stored state, as official GM `OPENSTATE all`. `relog` sends the target a
 `ClientReconnectNotify` with reason `NONE`, official GM `RECONNECT`; the client drops to the
 login screen and logs back in by itself. Named `relog` as requested, with official's
 `reconnect` as an alias (agent).
+
+`lockpoint <scene_id> <point_id...>` repairs an account `unlockmap` reached before it left plot
+doors out (057): 057's `relock_points` drops each point's unlock record, so the point is back to
+its config's lock until a quest opens it, and the client is told it is locked at once. A point
+with no config, or one the config opens, refuses the whole line (`point <id> of scene <id> is
+unknown or open from the start`); otherwise it answers `locked <n> points of scene <id>`. Official
+has no such GM command; named after the request (agent).
 
 `avatar add <avatar_id>` is official GM `AVATAR ADD` (`procAvatar`): 056's `obtain` with
 `ActionReasonType::GM` and `AddNotify::Send`, official `addFormalAvatar` with `is_notify` set, so
@@ -819,7 +827,8 @@ Unit tests:
   `avatar_add_obtains_a_new_avatar` (the `AvatarAddNotify` included),
   `avatar_add_takes_an_english_avatar_name`,
   `avatar_add_refuses_a_player_still_on_the_born_screen`,
-  `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`.
+  `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`,
+  `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line`.
 - `exec.rs` (test world built with the real owning plugins and a test resource pack):
   `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
   `a_currency_prop_grants_or_pays_the_difference`,
@@ -955,6 +964,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   all-in-one entry.
 - [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
 - [x] `combat.rs`: the stock `killall` and `energy` custom commands, with their tests.
+- [x] `commands.rs`: the stock `lockpoint` custom command over 057's `relock_points`.
 
 ## Open questions
 
@@ -1313,3 +1323,10 @@ None.
   play's `Settle` stage ends nothing and replies `hide and seek play is settling`, as official
   `handleExceptionQuitSettle` settles only up to the seek. In-game check added unticked on
   world-play's index; not run.
+- [11-22-2026] (19:58:06) New stock `lockpoint <scene_id> <point_id...>` (node
+  `command.lockpoint`, Online, custom) on `fix/world-dungeon-plot-entry-visibility`, over 057's
+  `relock_points`, to repair an account whose `unlockmap` opened plot doors; `unlockmap` itself
+  now leaves those doors out (057). Test
+  `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line` seen failing on a `todo!()` stub
+  first, then passing; full gate green. In-game check added unticked on the console index; not
+  run.

@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, Recipient, World, send
 use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::scene_progress::relock_points;
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
 use open_shen_resources::{Lang, NameKind};
@@ -15,9 +16,7 @@ use open_shen_transport::admin::{
     UnlockMapOp, admin_op,
 };
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
-#[cfg(feature = "feature-activity")]
-use open_shen_types::PointId;
-use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId};
+use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId, PointId, SceneId};
 use open_shen_world_scene::weather::{ClimateType, force_climate};
 
 use super::args::{ArgError, ArgReader, Names};
@@ -100,6 +99,15 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.unlockmap"),
             target: TargetRule::Online,
             kind: SpecKind::Op(unlock_map),
+        },
+        CommandSpec {
+            name: "lockpoint",
+            aliases: &[],
+            usage: LOCKPOINT_USAGE,
+            summary: "lock scene points again, as before an unlock, until a quest opens them",
+            node: Some("command.lockpoint"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(lock_point),
         },
         CommandSpec {
             name: "godmode",
@@ -492,6 +500,31 @@ fn climate_arg(args: &[String]) -> Result<Option<ClimateType>, String> {
         Some(ClimateType::NONE) | None => Err(usage()),
         climate => Ok(climate),
     }
+}
+
+const LOCKPOINT_USAGE: &str = "lockpoint <scene_id> <point_id...>";
+
+/// Undoes `unlockmap` on the listed points; a quest's own unlock still opens them again.
+fn lock_point(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let usage = || format!("usage: {LOCKPOINT_USAGE}");
+    let Some((scene, points)) = args.split_first().filter(|(_, points)| !points.is_empty()) else {
+        return Err(usage());
+    };
+    let scene = scene.parse().map(SceneId).map_err(|_| usage())?;
+    let points = points
+        .iter()
+        .map(|point| point.parse().map(PointId))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| usage())?;
+
+    relock_points(world, player, scene, &points).map_err(|point| {
+        format!("point {point} of scene {scene} is unknown or open from the start")
+    })?;
+
+    Ok(vec![format!(
+        "locked {} points of scene {scene}",
+        points.len()
+    )])
 }
 
 #[cfg(feature = "feature-activity")]
@@ -1767,6 +1800,35 @@ mod tests {
         let usage = Err(format!("usage: {WEATHER_USAGE}"));
         for refused in ["", "none", "climate_none", "hail", "rain 3", "3"] {
             assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn lockpoint_relocks_the_listed_points_and_refuses_a_bad_line() {
+        use open_shen_ecs::prelude::{WorldKind, WorldOwner};
+        use open_shen_player_core::scene_progress::{is_point_unlocked, unlock_point};
+
+        let (mut world, player) = unborn_world();
+        world.insert_resource(WorldOwner {
+            uid: Uid(100_000_001),
+            kind: WorldKind::Big,
+        });
+        let (teyvat, waypoint) = (SceneId(3), PointId(1));
+        assert!(unlock_point(&mut world, player, teyvat, waypoint));
+        let run = |world: &mut World, line: &str| {
+            lock_point(world, player, &super::super::args::tokenize(line).unwrap())
+        };
+
+        let locked = run(&mut world, "3 1");
+        let unknown = run(&mut world, "3 1 404");
+
+        assert_eq!(locked, Ok(vec!["locked 1 points of scene 3".to_owned()]));
+        assert!(!is_point_unlocked(&world, player, teyvat, waypoint));
+        let refused = "point 404 of scene 3 is unknown or open from the start";
+        assert_eq!(unknown, Err(refused.to_owned()));
+        for bad in ["", "3", "x 1", "3 y"] {
+            let usage = Err(format!("usage: {LOCKPOINT_USAGE}"));
+            assert_eq!(run(&mut world, bad), usage, "{bad}");
         }
     }
 

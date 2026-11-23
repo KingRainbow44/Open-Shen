@@ -13,7 +13,8 @@ use open_shen_proto::game::{
     SceneAreaUnlockNotify, ScenePointUnlockNotify, UnfreezeGroupLimitNotify,
 };
 use open_shen_resources::{
-    MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, Table, TransPointType, WorldAreaType,
+    DungeonRow, MapAreaRow, MapAreaState, ResourcePack, ScenePoint, ScenePointKind, Table,
+    TransPointType, WorldAreaType,
 };
 use open_shen_types::{PointId, SceneId, SceneType};
 use tracing::debug;
@@ -229,6 +230,37 @@ pub fn lock_points(world: &mut World, player: Entity, scene: SceneId, points: &[
     true
 }
 
+/// Drops the unlock records, back to the config's lock; Err names a point no config keeps locked.
+pub fn relock_points(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    points: &[PointId],
+) -> Result<(), PointId> {
+    let refused = points
+        .iter()
+        .copied()
+        .find(|&point| config_point(world, scene, point).is_none_or(|config| config.unlocked));
+    if let Some(point) = refused {
+        return Err(point);
+    }
+
+    update_points(world, player, scene, |recorded| {
+        for point in points {
+            recorded.points.remove(point);
+        }
+    });
+
+    let notify = ScenePointUnlockNotify {
+        scene_id: scene.0,
+        locked_point_list: points.iter().map(|point| point.0).collect(),
+        ..ScenePointUnlockNotify::default()
+    };
+    send_to_world(world, player, notify);
+
+    Ok(())
+}
+
 /// Official `Scene::unfreezeGroupLimit`; false for a point the scene's config lacks.
 pub fn unfreeze_group_limit(
     world: &mut World,
@@ -278,7 +310,7 @@ pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32)
     true
 }
 
-/// Official `unlockAllPointByGm` and `unlockAllAreaByGm`: one notify of each kind.
+/// Official `unlockAllPointByGm` and `unlockAllAreaByGm` minus plot doors; one notify of each kind.
 pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCount {
     let data = world.resource::<GameData>().0.clone();
     let Some(file) = data.scene().points.get(&scene) else {
@@ -287,7 +319,8 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCo
 
     let mut points = Vec::new();
     for (id, config) in &file.points {
-        if can_be_unlocked(config) && record(world, player, scene, *id) {
+        let unlockable = can_be_unlocked(config) && !is_plot_entrance(&data, config);
+        if unlockable && record(world, player, scene, *id) {
             points.push(*id);
         }
     }
@@ -533,6 +566,18 @@ fn can_be_unlocked(config: &ScenePoint) -> bool {
     }
 }
 
+/// A door only quests open: every dungeon it lists is a plot one, as at scene 3's Fatui hideout.
+fn is_plot_entrance(data: &ResourcePack, config: &ScenePoint) -> bool {
+    let is_plot = |id| {
+        let row = data.dungeon().dungeons.get(id);
+        row.is_some_and(|row| row.dungeon_type == DungeonRow::PLOT)
+    };
+    config.kind == ScenePointKind::DungeonEntry
+        && config.dungeon_random_list.is_empty()
+        && !config.dungeon_ids.is_empty()
+        && config.dungeon_ids.iter().copied().all(is_plot)
+}
+
 /// Official `Scene::unlockPoint`: clears a lock; true when the point was not recorded.
 fn record(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool {
     let mut entity = world.entity_mut(player);
@@ -602,10 +647,10 @@ pub(crate) mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        GadgetRow, GadgetTables, HexenzirkelTopicRow, ScenePoints as PointFile, SceneRow,
-        SceneTables, TeamResonanceCond, TeamResonanceRow, WorldAreaRow, WorldLevelRow,
+        DungeonTables, GadgetRow, GadgetTables, HexenzirkelTopicRow, ScenePoints as PointFile,
+        SceneRow, SceneTables, TeamResonanceCond, TeamResonanceRow, WorldAreaRow, WorldLevelRow,
     };
-    use open_shen_types::{AvatarId, GadgetId, Vec3};
+    use open_shen_types::{AvatarId, DungeonId, GadgetId, Vec3};
 
     use super::*;
     use crate::basic::testing::{Harness, UID};
@@ -622,6 +667,8 @@ pub(crate) mod tests {
     pub(crate) const DOMAIN: PointId = PointId(14);
     pub(crate) const SEAL_GADGET_POINT: PointId = PointId(15);
     pub(crate) const JUMP: PointId = PointId(16);
+    /// Scene 3's point 262: Eula's story quest door, which only that quest's step shows.
+    pub(crate) const PLOT_DOOR: PointId = PointId(17);
     pub(crate) const WIND_RESONANCE_CONFIG: &str = "TeamResonance_Wind_Lv2";
     pub(crate) const HEXENZIRKEL_AVATAR: AvatarId = AvatarId(10000022);
     const MIST_OPEN_AREA: u32 = 1;
@@ -629,6 +676,8 @@ pub(crate) mod tests {
     const WAYPOINT_GADGET: GadgetId = GadgetId(70110002);
     const STATUE_GADGET: GadgetId = GadgetId(70110001);
     const SEAL_GADGET: GadgetId = GadgetId(70210001);
+    const PLOT_DUNGEON: DungeonId = DungeonId(1116);
+    const FIGHT_DUNGEON: DungeonId = DungeonId(5008);
 
     fn point(kind: ScenePointKind, gadget_id: GadgetId) -> ScenePoint {
         ScenePoint {
@@ -662,7 +711,17 @@ pub(crate) mod tests {
             ..point(ScenePointKind::DungeonEntry, WAYPOINT_GADGET)
         };
         points.insert(FORBIDDEN_DOMAIN, forbidden);
-        points.insert(DOMAIN, point(ScenePointKind::DungeonEntry, STATUE_GADGET));
+        let domain = ScenePoint {
+            dungeon_ids: vec![FIGHT_DUNGEON],
+            ..point(ScenePointKind::DungeonEntry, STATUE_GADGET)
+        };
+        points.insert(DOMAIN, domain);
+        let plot_door = ScenePoint {
+            forbid_simple_unlock: true,
+            dungeon_ids: vec![PLOT_DUNGEON],
+            ..point(ScenePointKind::DungeonEntry, WAYPOINT_GADGET)
+        };
+        points.insert(PLOT_DOOR, plot_door);
         points.insert(
             SEAL_GADGET_POINT,
             point(ScenePointKind::SceneTransPoint, SEAL_GADGET),
@@ -721,6 +780,23 @@ pub(crate) mod tests {
             team_resonances: Table::from_rows("resonances", team_resonances()).unwrap(),
             hexenzirkel_topics: Table::from_rows("topics", hexenzirkel_topics()).unwrap(),
             ..SceneTables::default()
+        }
+    }
+
+    /// The rows behind `PLOT_DOOR` and `DOMAIN`.
+    pub(crate) fn dungeon_tables() -> DungeonTables {
+        let row = |id, dungeon_type: &str| DungeonRow {
+            id,
+            dungeon_type: dungeon_type.to_owned(),
+            ..DungeonRow::default()
+        };
+        let rows = vec![
+            row(PLOT_DUNGEON, DungeonRow::PLOT),
+            row(FIGHT_DUNGEON, "DUNGEON_DAILY_FIGHT"),
+        ];
+        DungeonTables {
+            dungeons: Table::from_rows("dungeons", rows).unwrap(),
+            ..DungeonTables::default()
         }
     }
 
@@ -950,6 +1026,24 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn unlock_all_leaves_a_door_listing_only_plot_dungeons_to_its_quest() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let count = unlock_all(&mut harness.world, player, TEYVAT);
+
+        assert_eq!(count.points, 6);
+        assert!(!is_point_unlocked(
+            &harness.world,
+            player,
+            TEYVAT,
+            PLOT_DOOR
+        ));
+        assert!(is_point_unlocked(&harness.world, player, TEYVAT, DOMAIN));
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, PLOT_DOOR));
+    }
+
+    #[test]
     fn the_point_and_area_answers_list_the_records() {
         let mut harness = Harness::spawned();
         let player = harness.player;
@@ -1048,6 +1142,53 @@ pub(crate) mod tests {
         };
         let world = Recipient::World { except: None };
         assert_eq!(point_notifies(&mut harness), [(world, locked)]);
+    }
+
+    #[test]
+    fn relock_points_drops_the_unlocks_and_announces_the_list_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        unlock_point(&mut harness.world, player, TEYVAT, PLOT_DOOR);
+        harness.world.resource_mut::<Outbox>().take();
+
+        let list = [WAYPOINT, PLOT_DOOR];
+        let relocked = relock_points(&mut harness.world, player, TEYVAT, &list);
+
+        assert_eq!(relocked, Ok(()));
+        assert!(!is_point_unlocked(
+            &harness.world,
+            player,
+            TEYVAT,
+            PLOT_DOOR
+        ));
+        let progress = harness.world.get::<SceneProgress>(player).unwrap();
+        assert!(progress.0[&TEYVAT].points.is_empty());
+        assert!(progress.0[&TEYVAT].locked_points.is_empty());
+        let locked = ScenePointUnlockNotify {
+            scene_id: TEYVAT.0,
+            locked_point_list: vec![WAYPOINT.0, PLOT_DOOR.0],
+            ..ScenePointUnlockNotify::default()
+        };
+        let world = Recipient::World { except: None };
+        assert_eq!(point_notifies(&mut harness), [(world, locked)]);
+    }
+
+    #[test]
+    fn relock_points_changes_nothing_for_an_unknown_point_or_one_open_from_the_start() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        harness.world.resource_mut::<Outbox>().take();
+
+        let unknown = [WAYPOINT, PointId(404)];
+        let unknown = relock_points(&mut harness.world, player, TEYVAT, &unknown);
+        let open = relock_points(&mut harness.world, player, TEYVAT, &[OPEN_FROM_START]);
+
+        assert_eq!(unknown, Err(PointId(404)));
+        assert_eq!(open, Err(OPEN_FROM_START));
+        assert!(is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+        assert!(point_notifies(&mut harness).is_empty());
     }
 
     #[test]

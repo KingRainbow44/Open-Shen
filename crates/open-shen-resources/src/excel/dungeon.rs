@@ -52,6 +52,7 @@ pub struct DungeonRow {
 
 impl DungeonRow {
     pub const BOSS: &str = "DUNGEON_BOSS";
+    pub const PLOT: &str = "DUNGEON_PLOT";
 }
 
 impl Row for DungeonRow {
