@@ -58,8 +58,9 @@ monster weapons and the monster death pipeline.
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
-  `drop_tag` at spawn. The chests the 7.2.0 pack leaves without a drop, and how to add a row, are
-  in `docs/wiki/missing-resources/` at the repository root.
+  `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`. The
+  chests the 7.2.0 pack leaves without a drop, and how to add a row, are in
+  `docs/wiki/missing-resources/` at the repository root.
   - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
     `解谜低级蒙德`); it plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
