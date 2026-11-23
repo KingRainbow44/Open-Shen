@@ -215,6 +215,7 @@ pub use excel::quest::{
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
+pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reward::RewardRow;
 pub use excel::routine::{
     RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,

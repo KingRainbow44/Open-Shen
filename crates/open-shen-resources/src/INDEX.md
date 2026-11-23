@@ -12,7 +12,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
-  merged into `fetters` as official, `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
+  merged into `fetters` as official, the optional rename and inappropriate name rows with
+  `is_inappropriate_name` (official `isIpValidAvatarName`), `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
   `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
@@ -202,8 +203,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/fireworks.rs`: `FireworksRow` (`reformParamList` as `FireworksReformRow`s, `params`
   without the `None` padding) and `FireworksLaunchRow` (`adjustRange`; the dump spells the
   interval kinds `INTEVAL`), read into `WidgetTables`.
-- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp, base, training dungeon and plot
-  dungeon rows, every file optional) and `by_capture_monster`.
+- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp with its quest task, base,
+  training dungeon and plot dungeon rows, every file optional) and `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows in the official 3.4 config shape:
   `GachaBannerRow` (`GachaScheduleConfig` with no window, the beginner's `GachaNewbieCost`, an
   optional permanent schedule id), `GachaPoolRow` (with `flashCardProb`), `GachaProbRuleRow` of
@@ -291,6 +292,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findDropId`.
 - `excel/region_search.rs`: 069's `RegionSearchRow` and `RegionSearchCondRow`, both files
   optional.
+- `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest) and
+  `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/routine.rs`: 069's `RoutineTypeRow` (its two counts under scrambled keys too),

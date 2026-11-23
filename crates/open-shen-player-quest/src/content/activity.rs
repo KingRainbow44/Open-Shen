@@ -1,0 +1,138 @@
+//! Activity contents over feature-activity's per-record counters, read through `WorldReads`.
+
+use open_shen_resources::QuestContent;
+
+use super::{ContentCx, ContentEvent, Step, first_is};
+use crate::reads::WorldReads;
+use crate::trigger::QuestTrigger;
+
+/// Official `isParamMatch`: `params` is exactly the activity and the key; official adds 1.
+pub(super) fn activity_trigger_update(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::ActivityTriggerUpdate { activity_id, key }) = *event
+    else {
+        return None;
+    };
+    (activity_and_key(content)? == (activity_id, key)).then_some(Step::Add(1))
+}
+
+/// Official `refreshProgress`: the record's count, untouched while the activity is not opening.
+pub(super) fn activity_trigger_update_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (activity_id, key) = activity_and_key(content)?;
+    (WorldReads::of(cx.world).activity_quest_content)(cx.world, cx.player, activity_id, key)
+}
+
+/// Official default `isParamMatch` on the activity id, set to 1.
+pub(super) fn activity_trigger_failed(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::ActivityTriggerFailed { activity_id }) = *event else {
+        return None;
+    };
+    first_is(content, activity_id).then_some(Step::Set(1))
+}
+
+/// Official checks for exactly two params.
+fn activity_and_key(content: &QuestContent) -> Option<(u32, u32)> {
+    let [activity_id, key] = content.params[..] else {
+        return None;
+    };
+    Some((u32::try_from(activity_id).ok()?, u32::try_from(key).ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::*;
+    use open_shen_resources::QuestContentType;
+
+    use super::*;
+    use crate::testing::{Harness, MAIN, QUEST, content};
+
+    fn cx(harness: &Harness) -> ContentCx<'_> {
+        ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        }
+    }
+
+    fn updated(activity_id: u32, key: u32) -> ContentEvent {
+        ContentEvent::World(QuestTrigger::ActivityTriggerUpdate { activity_id, key })
+    }
+
+    fn counting(harness: &mut Harness, read: fn(&World, Entity, u32, u32) -> Option<u32>) {
+        harness.world.insert_resource(WorldReads {
+            activity_quest_content: read,
+            ..WorldReads::default()
+        });
+    }
+
+    #[test]
+    fn an_update_adds_1_only_for_its_activity_and_key() {
+        let harness = Harness::new();
+        let camp = content(QuestContentType::ActivityTriggerUpdate, &[2017, 4008106]);
+        let cx = cx(&harness);
+
+        let step = |event| activity_trigger_update(&cx, &camp, &event);
+
+        assert_eq!(step(updated(2017, 4008106)), Some(Step::Add(1)));
+        assert_eq!(step(updated(2017, 4008108)), None);
+        assert_eq!(step(updated(2018, 4008106)), None);
+        let failed = ContentEvent::World(QuestTrigger::ActivityTriggerFailed { activity_id: 2017 });
+        assert_eq!(step(failed), None);
+    }
+
+    #[test]
+    fn an_update_content_without_exactly_two_params_never_steps() {
+        let harness = Harness::new();
+        let cx = cx(&harness);
+
+        for params in [&[2017][..], &[2017, 4008106, 0][..]] {
+            let malformed = content(QuestContentType::ActivityTriggerUpdate, params);
+            let step = activity_trigger_update(&cx, &malformed, &updated(2017, 4008106));
+            assert_eq!(step, None, "{params:?}");
+            assert_eq!(activity_trigger_update_now(&cx, &malformed), None);
+        }
+    }
+
+    #[test]
+    fn an_update_content_refreshes_to_the_record_s_count_while_opening() {
+        let mut harness = Harness::new();
+        let camp = content(QuestContentType::ActivityTriggerUpdate, &[2017, 4008106]);
+        assert_eq!(activity_trigger_update_now(&cx(&harness), &camp), None);
+
+        counting(&mut harness, |_, _, activity, key| {
+            (activity == 2017).then_some(if key == 4008106 { 2 } else { 0 })
+        });
+        let other = content(QuestContentType::ActivityTriggerUpdate, &[2017, 4008108]);
+        let closed = content(QuestContentType::ActivityTriggerUpdate, &[2018, 4008106]);
+        let cx = cx(&harness);
+
+        assert_eq!(activity_trigger_update_now(&cx, &camp), Some(2));
+        assert_eq!(activity_trigger_update_now(&cx, &other), Some(0));
+        assert_eq!(activity_trigger_update_now(&cx, &closed), None);
+    }
+
+    #[test]
+    fn a_failed_trigger_sets_1_on_its_activity_only() {
+        let harness = Harness::new();
+        let delivery = content(QuestContentType::ActivityTriggerFailed, &[5006, 0]);
+        let cx = cx(&harness);
+        let failed =
+            |activity_id| ContentEvent::World(QuestTrigger::ActivityTriggerFailed { activity_id });
+
+        let own = activity_trigger_failed(&cx, &delivery, &failed(5006));
+        let other = activity_trigger_failed(&cx, &delivery, &failed(5007));
+        let update = activity_trigger_failed(&cx, &delivery, &updated(5006, 0));
+
+        assert_eq!(own, Some(Step::Set(1)));
+        assert_eq!((other, update), (None, None));
+    }
+}

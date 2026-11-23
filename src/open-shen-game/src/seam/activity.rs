@@ -3,10 +3,11 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::index::ActivityIndex;
 use open_shen_feature_activity::lifecycle::on_general_reward_taken;
+use open_shen_feature_activity::quest_content::quest_content;
 use open_shen_feature_activity::record::{Activities, ActivityRecord, CondState};
 use open_shen_feature_activity::{
     ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId, ActivitySettled,
-    set_cond_state,
+    ActivityTriggerUpdated, set_cond_state,
 };
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
 use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
@@ -38,9 +39,10 @@ fn general_reward_taken(world: &mut World, event: &GeneralRewardTaken) {
     on_general_reward_taken(world, event.uid, event.group_id, event.gadget_id);
 }
 
-/// The quest crossing: activity cond and schedule reads, the cond state exec, settle accepts.
+/// The quest crossing: activity reads, trigger counts, the cond state exec, settle accepts.
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(activity_settled);
+    r.on_event(activity_trigger_updated);
     r.on_intent(set_activity_cond_state);
     r.init_world(|world, _| install_quest_reads(world));
 }
@@ -54,6 +56,8 @@ fn install_quest_reads(world: &mut World) {
         |world, player, cond| any_cond_in(world, player, cond, CondState::Expired);
     reads.activity_schedule_cond_met = schedule_cond_met;
     reads.activity_schedule_ended = schedule_ended;
+    reads.activity_quest_content =
+        |world, player, activity, key| quest_content(world, player, ActivityId(activity), key);
     world.insert_resource(reads);
 }
 
@@ -111,6 +115,17 @@ fn activity_settled(world: &mut World, event: &ActivitySettled) {
         return;
     };
     trigger(world, player, QuestTrigger::ActivityEnded);
+}
+
+fn activity_trigger_updated(world: &mut World, event: &ActivityTriggerUpdated) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let updated = QuestTrigger::ActivityTriggerUpdate {
+        activity_id: event.activity_id.0,
+        key: event.key,
+    };
+    trigger(world, player, updated);
 }
 
 /// Official `onQuestChangeCondState` and `setCondDefaultState`: an opening activity listing it.

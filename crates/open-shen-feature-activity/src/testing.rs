@@ -37,7 +37,10 @@ use open_shen_types::{
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
-use crate::event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
+use crate::event::{
+    ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
+    ActivityTriggerUpdated,
+};
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle};
 use crate::ids::ActivityId;
 use crate::lifecycle::on_group_bundle_finished;
@@ -204,6 +207,8 @@ pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
 pub(crate) const FUNGUS: u32 = 2017;
+/// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held; camp 3 has none.
+pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
 /// A `TREASURE_MAP`: one region of one spot group, one bonus spot with one solution.
 pub(crate) const TREASURE_MAP: u32 = 5011;
 pub(crate) const TREASURE_SPOT_GROUP: GroupId = GroupId(133_220_219);
@@ -838,10 +843,11 @@ fn fungus_tables() -> FungusTables {
         fungus(10, 9, FUNGUS_NO_CAMP_MONSTER, 10_001_032),
         fungus(11, 1, MonsterId(26_091_191), 10_001_033),
     ];
-    let camp = |camp_id, unlock_day, group_link_id| FungusCampRow {
+    let camp = |camp_id, unlock_day, group_link_id, task_id| FungusCampRow {
         camp_id,
         unlock_day,
         group_link_id,
+        task_id,
     };
     let training = |dungeon_id, unlock_day, valid: &[u32]| FungusTrainingDungeonRow {
         dungeon_id,
@@ -864,7 +870,10 @@ fn fungus_tables() -> FungusTables {
         fungus: Table::from_rows("fungus", rows).unwrap(),
         camps: Table::from_rows(
             "camps",
-            vec![camp(1, 1, 20_170_101), camp(3, 2, 20_170_103)],
+            vec![
+                camp(1, 1, 20_170_101, FUNGUS_CAMP_TASK),
+                camp(3, 2, 20_170_103, 0),
+            ],
         )
         .unwrap(),
         bases: Table::from_rows("bases", vec![base]).unwrap(),
@@ -1033,6 +1042,7 @@ pub(crate) struct Caught {
     pub settled: Vec<ActivitySettled>,
     pub conds: Vec<ActivityCondChanged>,
     pub plays: Vec<ActivityPlaySettled>,
+    pub trigger_updates: Vec<ActivityTriggerUpdated>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub bundles: Vec<RegisterGroupBundle>,
@@ -1070,6 +1080,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_event::<ActivityPlaySettled>(|world, event| {
             world.resource_mut::<Caught>().plays.push(*event)
+        });
+        r.on_event::<ActivityTriggerUpdated>(|world, event| {
+            world.resource_mut::<Caught>().trigger_updates.push(*event)
         });
         r.on_intent(|world, intent: RegisterDynamicGroup| {
             world.resource_mut::<Caught>().registered.push(intent)

@@ -66,7 +66,7 @@ the avatar save part and the avatar login notifies.
   `ModifySkillPoint`, the worn trace effect and weapon skin, equip guids, the
   `team_resonance_list` of team's `TeamResonances`, then the game's
   `WorldAvatarView` fill of the world-owned fields), `avatar_data_notify` (team fields from
-  `team::fill_avatar_data`), `notify_all` (the `AvatarDataNotify` burst part, trial avatars and mirrors after
+  `team::fill_avatar_data`, the renames), `notify_all` (the `AvatarDataNotify` burst part, trial avatars and mirrors after
   the roster, then `AvatarWeaponSkinDataNotify`, then `AvatarExpeditionDataNotify`), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
   its weapon (gadget id from the weapon row, empty ability and renderer blocks),
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
@@ -147,7 +147,7 @@ the avatar save part and the avatar login notifies.
   levels and unlocked talents, the owned and worn trace effects and weapon skins and the worn
   weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included; trial avatars as
   `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; costumes, friendship,
-  taken promote rewards and expeditions; mirrors with their kind, source and gear by value
+  taken promote rewards, expeditions and renames; mirrors with their kind, source and gear by value
   (`MirrorBin`).
 - `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
@@ -177,6 +177,9 @@ the avatar save part and the avatar login notifies.
   echoing the avatar id and element type.
   - [ ] **In-game:** open the character screen and switch between several avatars, the traveler
     among them; the gate trace shows both requests answered and no undecodable frame.
+- `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not),
+  `renamed_by_quest`, `rename_by_quest` (the trimmed name, then `AvatarRenameInfoNotify` of every
+  rename), `rename_list`; no item rename, no audit.
 - `skill.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills), `ProudSkillId`,
   `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens, official
   `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds `Talent`)

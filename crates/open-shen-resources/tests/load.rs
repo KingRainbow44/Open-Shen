@@ -1438,6 +1438,23 @@ fn the_real_pack_gives_the_stormterror_scene_the_two_travelers_alone() {
 }
 
 #[test]
+fn the_real_pack_renames_the_wanderer_by_quest_303202() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
+
+    let avatar = resources.avatar();
+    let wanderer = avatar.renames.get(1).unwrap();
+    assert_eq!(wanderer.related_avatar_id, AvatarId(10_000_075));
+    assert_eq!(wanderer.rename_quest_id.0, 303_202);
+    assert_eq!(avatar.renames.get(3).unwrap().rename_quest_id.0, 0);
+    assert!(avatar.is_inappropriate_name(1, "Venti"));
+    assert!(!avatar.is_inappropriate_name(2, "Venti"));
+}
+
+#[test]
 fn the_real_pack_ability_tables_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

@@ -27,6 +27,7 @@ mod op;
 pub mod play;
 pub mod proto;
 pub mod push_tips;
+pub mod quest_content;
 pub mod record;
 mod save;
 pub mod score;
@@ -52,7 +53,10 @@ pub use calendar::{
 };
 pub use cond::set_cond_state;
 pub use dungeon_context::{ActivityDungeon, DungeonStart};
-pub use event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
+pub use event::{
+    ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
+    ActivityTriggerUpdated,
+};
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};
 pub use play::{PlayOutcome, PlaySettle, PlaySource, StartGallery, on_play_settled};

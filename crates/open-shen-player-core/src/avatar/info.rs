@@ -201,6 +201,7 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
         owned_costume_list: super::owned_costumes(world, player),
         owned_flycloak_list: vec![DEFAULT_FLYCLOAK],
         owned_trails_list: super::skin::owned_trace_effects(world, player),
+        avatar_rename_list: super::rename::rename_list(world, player),
         ..Default::default()
     };
     team::fill_avatar_data(world, player, &mut notify);

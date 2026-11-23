@@ -24,6 +24,11 @@ message AvatarCompBin
   field 5 trace_effects uint32 repeated
   field 6 weapon_skins uint32 repeated
   field 7 choose_avatar_guid fixed64 implicit
+  field 8 renames AvatarRenameBin repeated
+message AvatarRenameBin
+  field 1 avatar_id uint32 implicit
+  field 2 name string implicit
+  field 3 by_quest bool implicit
 message BasicCompBin
   field 1 profile ProfileBin implicit
   field 2 props map<uint32,int64> repeated

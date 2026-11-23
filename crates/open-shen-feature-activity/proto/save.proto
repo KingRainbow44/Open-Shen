@@ -29,6 +29,8 @@ message ActivityRecordBin {
   repeated CondOverrideBin cond_overrides = 15;
   // Ascending push tips id.
   repeated uint32 push_tips = 16;
+  // Official `quest_content_map_`: key to count.
+  map<uint32, uint32> quest_contents = 17;
 }
 
 message CondStateBin {
