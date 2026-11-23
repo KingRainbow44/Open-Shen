@@ -1720,3 +1720,32 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (defaults and group lists from recordings; the play config's SGV
   names and value limits guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`.
+
+### Hunting bounty finish type and associated group
+
+- **Plans:** `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration` `hunting.rs`).
+- **Missing:** `HuntingMonsterExcelConfigData`'s `huntingFinishType` and
+  `associatedMonsterGroupId`, absent from all 137 7.2 rows (every row reads `NONE` and 0).
+  Official finishes a `HUNTING_FINISH_TYPE_TARGET_MONSTER` bounty on the bounty monster's death
+  and a `HUNTING_FINISH_TYPE_ALL` one once every monster of its final group is dead; `NONE`
+  never finishes. Official's final group also spawns every `HuntingClueMonster` row of
+  `associatedMonsterGroupId` beside the bounty. Without the columns the server finishes every
+  bounty on the kill (agent) and spawns the bounty alone.
+- **Why server-side:** the 7.2 client's bounty row type has a finish type field, yet every row
+  is blank, which official would never let finish: the client copy is stripped, so the values
+  live only in the server's excel.
+- **Packets:** per bounty monster config id (137), one chase to its end in its final group:
+  - `HuntingRevealFinalNotify` (down, 7247): `hunting_pair` (11) of `refresh_id` and
+    `monster_config_id`, `finished_group_id` (1); marks the chase reaching its final group.
+  - `SceneEntityAppearNotify` (down, 4469): `entity_list` (2), each monster's `config_id` and
+    `monster_id`, when the final group loads.
+  - `LifeStateChangeNotify` (down, 7450): `entity_id` (10) and `life_state` (13) as each
+    monster of the final group dies.
+  - `HuntingSuccessNotify` (down, 23514): `hunting_pair` (4), when the bounty succeeds.
+- **Derivation:** a final group whose appear list holds config ids of `HuntingClueMonster` rows
+  besides the bounty gives `associatedMonsterGroupId` as those rows' shared `monsterGroupId`;
+  none gives 0. `HuntingSuccessNotify` right after the bounty monster's death, with others of
+  the group alive, gives `TARGET_MONSTER`; one only after the last monster of the group dies,
+  killed after the bounty, gives `ALL`. One recording per bounty config id.
+- **Recoverable:** full (both columns, one chase per bounty).
+- **Recorded:** `[11-22-2026]` plan 069, `feat/feature-exploration-hunting-rest`.

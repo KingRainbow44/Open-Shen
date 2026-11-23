@@ -251,6 +251,20 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** blocked on recovering the 7.2 ids of `HomeSceneInitFinishReq`,
     `HomePlantSeedReq` and `HomeLimitedShopGoodsListReq`: enter the realm, sow a field and open
     the merchant's goods; the loading finishes, the seeds are taken and the goods list.
+- `hunting.rs`: With feature-exploration and world-gadget, the bounty glue: the
+  `HuntingAbilityGroup` executor (world-ability's none filter), `NotifyHuntingFinal` as
+  `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, and `PlayerJoinedWorld` to
+  `hunting::on_guest_entered`.
+  - [ ] **In-game:** blocked until the bounty cmd ids are in the 7.2 schema and the seam feeds
+    the chase. Take a Mondstadt bounty whose row has an `abilityGroup` (10001 has
+    `AbilityGroup_Reputation_Hunting_BowVulnerable`); the current avatar gains that group's
+    ability (`ReputationAbility_Hunting_BowVulnerable`) and loses it once the reward is claimed.
+  - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 and defeat it in final group
+    133212187 (`tp -3517 202 -2790 3`); the group's `IS_BOSS_DEAD` turns 1 and its suite 6
+    entities disappear.
+  - [ ] **In-game:** blocked as above. In co-op, the host takes such a bounty and walks into its
+    region; a guest already there and one joining afterwards both gain the group's ability, and
+    both lose it when the bounty is defeated.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
