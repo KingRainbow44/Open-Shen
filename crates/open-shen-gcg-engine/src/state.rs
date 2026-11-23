@@ -79,6 +79,8 @@ pub struct RoundVars {
     pub tunes: u32,
     /// Own characters defeated.
     pub defeats: u32,
+    /// Skills used by operation, as official `getAIDirectUseSkillTotalNum`.
+    pub skills: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

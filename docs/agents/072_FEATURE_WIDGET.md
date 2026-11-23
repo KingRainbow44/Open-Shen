@@ -937,11 +937,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
     client behaviour (018's name map entry); read through an alias in `kind.rs` until a pack
     built with the entry names it.
 - [x] The game seam's widget handlers and the `ApplyWidgetEffect` executor (`seam/widget.rs`).
-- [ ] Widget gadgets: lasting time, distance and combat destruction (official
+- [x] Widget gadgets: lasting time, distance and combat destruction (official
   `destroyGadgetFarAway`, `destroyGadgetCombatNearBy`), the login `WidgetGadgetAllDataNotify` and
   the anchor gadget respawn on scene entry.
   - [ ] The bonfire's `MISS` on expiry and its combat removal, once a bonfire row exists.
-- [ ] The detector and scan effects in the seam: `FindGatherPoint` with the Rsp's detector data
+- [x] The detector and scan effects in the seam: `FindGatherPoint` with the Rsp's detector data
   (045's one-off gather point index), `DetectNearby`, `ScanEntity` with 017's camera scans, the
   treasure map detector's `ACTIVITY_CLOSE`, the owner's hint cleared on gather or death; tests
   first.
@@ -954,7 +954,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Stage 1: re-add a slotted `AbilityGroupGenerator`'s group at login (official `onLogin`).
 - [x] Anchor points: drop expired ones on a timer at the next end time (official
   `refreshAllWidgets`), not only at login, on placing and on `AnchorPointOpReq`.
-- [ ] Stage 1: the `UseWidget` quest trigger from `apply_use`, once 059 adds
+- [x] Stage 1: the `UseWidget` quest trigger from `apply_use`, once 059 adds
   `QuestTrigger::UseWidget`.
 - [x] Stage 2: detectors (`FindGatherPoint`, `FindSkyCrystal`, `DetectNearby`,
   `DetectTreasureSpots`), collector reports, camera scans; `report.rs` with `on_gather_hint` and
@@ -1114,6 +1114,16 @@ In-game checks, recorded in the crate's `INDEX.md`:
   before the code and seen failing on `todo!()` first. Agent picks: the tags excel is
   not read (above); drops are rolled before the bag check, which official runs per drop id. Not
   built: 061's `CAPTURE_ANIMAL` watcher (Open questions), the codex and per-monster capture counts.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: ticked the widget gadget life task
+  (`src/open-shen-game/src/seam/widget.rs`: `lasting_ended`, `sweep_far_away`,
+  `destroy_combat_nearby`, `notify_all_gadget_data` for `WidgetGadgetAllDataNotify`,
+  `respawn_anchor_gadgets` on `TransferFinished`; the bonfire subtask stays open), the detector
+  and scan task (`quick_use` with `seam/widget/detect.rs`: `find_gather_point`, `scan`,
+  `refuse_treasure` answering `ACTIVITY_CLOSE`, the owner's hint cleared in `gathered` and
+  `gadget_died`; `DetectNearby` does nothing in the world, as designed) and the `UseWidget`
+  quest trigger (raised by the seam's `quick_use` and `do_bag` after a use goes through, rather
+  than from `apply_use`). Still blocked: the `$type` recovery, the bonfire row, `FindSkyCrystal`,
+  treasure detection and the `CAPTURE_ANIMAL` param layout.
 - [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`, static analysis of the 7.2
   client, report only. The `$type` classes of the capture nets (220043, 220046, 220050 and 220073
   share `BJDIOFNCDCA`) and of the feather were not recovered: neither the `$type` values nor the

@@ -197,6 +197,7 @@ mod tests {
     use open_shen_protobuf::Message;
 
     use super::*;
+    use crate::ai::{self, AiTree};
     use crate::catalog::CardCatalog;
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, DuelTime, RuleId, SkillId};
@@ -342,6 +343,8 @@ mod tests {
 
     type Log = Vec<(Controller, Vec<u8>)>;
 
+    const AI_MOVES: usize = 2;
+
     /// What a host does on restore: decode the snapshot, then `new`, `start` and `apply` in order.
     fn replay(
         catalog: &CardCatalog,
@@ -366,7 +369,7 @@ mod tests {
         view
     }
 
-    /// A timed duel driven by hand and by timeouts, logged the way a host logs it.
+    /// A timed duel driven by hand, by timeouts and by the AI, logged the way a host logs it.
     fn played(catalog: &CardCatalog) -> (Duel, usize, Log) {
         let mut duel = Duel::new(catalog, timed(), 7).unwrap();
         let mut packs = duel.start(catalog, T0).len();
@@ -415,6 +418,15 @@ mod tests {
         record(&mut log, applied);
         let applied = duel.tick(catalog, DuelTime(20_000));
         record(&mut log, applied);
+        for _ in 0..AI_MOVES {
+            let who = Controller::ALL
+                .into_iter()
+                .find(|controller| duel.awaiting().waits_for(*controller))
+                .expect("the duel waits for someone");
+            let op = ai::decide(&duel, catalog, AiTree::reconstructed(), who);
+            let applied = apply(&mut duel, who, op);
+            record(&mut log, applied);
+        }
 
         (duel, packs, log)
     }
@@ -428,7 +440,7 @@ mod tests {
         let (replayed, replayed_packs) =
             replay(&catalog, &setup, 7, &log, DuelTime(90_000)).unwrap();
 
-        assert_eq!(log.len(), 8);
+        assert_eq!(log.len(), 8 + AI_MOVES);
         assert_eq!(replayed_packs, packs);
         for viewer in Controller::ALL {
             assert_eq!(untimed(replayed.view(viewer)), untimed(duel.view(viewer)));

@@ -246,13 +246,6 @@ pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
     apply(world, player, id, Step::Max(total));
 }
 
-/// For a bare row id: every live watcher with that id, of any kind, finishes.
-pub fn finish_raw(world: &mut World, player: Entity, id: u32) {
-    for id in live_with_raw_id(world, player, id) {
-        finish(world, player, id);
-    }
-}
-
 /// Official `tryAddWatcherProgress` for a bare row id: every live watcher with that id steps.
 pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32) {
     let ids = live_with_raw_id(world, player, id);
@@ -378,19 +371,6 @@ mod tests {
         assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 2);
         assert_eq!(harness.progress(activity).unwrap().total, 5);
         assert_eq!(harness.progress(activity).unwrap().cur, 2);
-    }
-
-    #[test]
-    fn finish_raw_finishes_every_kind_with_that_id() {
-        let mut harness = Harness::new();
-        let activity = WatcherId::new(WatcherKind::Activity, ACHIEVEMENT.id);
-        harness.add(ACHIEVEMENT, &obtain(10));
-        harness.add(activity, &obtain(5));
-
-        harness.run(|world, player| finish_raw(world, player, ACHIEVEMENT.id));
-
-        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 10);
-        assert_eq!(harness.progress(activity).unwrap().cur, 5);
     }
 
     #[test]

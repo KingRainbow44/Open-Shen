@@ -1500,6 +1500,13 @@ fn take_camp(slab: &SlabTables, detail: &mut ChannellerSlabDetailBin, camp: &Sla
 - In 7.2 the camp groups (133104674 and the rest) make reward gadget 70210114, which is activity
   5053's `levelRewardGadgetID`; activity 2004's is 70360163, so under 2004 official rotates
   nothing, and neither does this.
+- Not built: official's two other `TakeGeneralRewardEvent` observers. `AsterActivity` counts a
+  take of an Aster mid camp's reward (`++aster_mid_.collect_count`, then `notifyAsterMidInfo`);
+  no `ASTER` kind exists, so 053's `CreateAsterMidGeneralRewardGadget` gives a takeable reward
+  whose collect count never moves. `TreasureMapActivity` treats a spot take as found (bonus
+  challenge, `done_group_map`, the spot group unregistered, region progress); `TREASURE_MAP`
+  registers none of its drawn spot groups yet, and the kind that does must add this hook, or a
+  spot's reward stays takeable each time the group loads.
 - Tests (`channeller_slab.rs`): `active_camp_groups_take_each_open_rounds_active_camp`,
   `taking_a_camp_reward_moves_the_round_to_its_next_camp`,
   `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`,
@@ -2110,7 +2117,7 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
-- [ ] `ActivityCalendar::schedule_ended`, as designed under "Schedule reads and push tips"; tests
+- [x] `ActivityCalendar::schedule_ended`, as designed under "Schedule reads and push tips"; tests
   first. 059's `ACTIVITY_END` cond calls it from the game seam.
 - [x] `dungeon_context.rs` with 017's effigy and slab rows, as designed under "Effigy, effigy
   challenge V2 and slab dungeons"; the three start requests leave `stubs.rs` for 032's seam;
@@ -2134,7 +2141,7 @@ entry, set through admin):
   tests first.
   - [ ] Cultivation, renaming, the training runtime, round settle and snapshots; stubbed until
     their command ids are recovered from the 7.2 client (client recovery under "Fungus fighter").
-- [ ] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
+- [x] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
   designed under "Treasure seelie regions, slab camps and summer time groups"; 017's region,
   camp, chapter and float signal fields; tests first.
   - [x] The slab camp rotation once the camp reward gadget can be taken
@@ -2417,6 +2424,22 @@ None.
   finish stage watcher), `effigy_v2.rs` (finish room watcher), 017's V2 skill and overall rows.
   The new tests failed against `todo!()` stubs first; fmt, clippy and tests pass. In-game checks
   recorded unticked, not run.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: ticked `ActivityCalendar::schedule_ended`
+  (`crates/open-shen-feature-activity/src/calendar.rs`, with tests, installed as 059's
+  `activity_schedule_ended` read in `src/open-shen-game/src/seam/activity.rs`) and the treasure
+  seelie, channeller slab and summer time kinds (all three in `KINDS` in `kind.rs`, on 017's
+  `TreasureSeelieRegionRow`, the slab camp and chapter rows and `SummerTimeFloatSignalRow`). Still
+  open: the handlers and notify waiting on 7.2 cmd ids or `079`, the expedition and fungus
+  fighter requests, Lantern Rite's salvage bundles (in flight on
+  `feat/feature-activity-lantern-salvage`), the roguelike, treasure map, winter camp and crystal
+  link kinds, and the client code recovery.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: "Slab camp
+  rotation" records official's other `TakeGeneralRewardEvent` observers (Aster mid collect count,
+  treasure map spot take) as not built; no kind changes. Docs only.
+- [11-23-2026] (05:16:48) Client recovery on `fix/proto-v72-client-recovered-ids`, static analysis
+  of the 7.2 client: `ChannelerSlabStageActiveChallengeIndexNotify` has no 7.2 cmd id. The
+  maintainer-supplied 7.2 version dump defines the message (fields 1 to 3) with no command, and no
+  class of the 7.2 client by that shape has a cmd id getter, so it stays not built.
 - [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`: `CharAmusementSettleNotify`'s
   7.2 cmd id was not recovered. The 7.2 settle handler matches the 7.1 one's shape (two bools and
   a uint32 copied into the result page) but is reached only through a registered callback, and no

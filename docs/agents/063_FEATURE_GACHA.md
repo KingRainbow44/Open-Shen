@@ -668,7 +668,7 @@ last (020's request rule gives this).
 | `Server/GachaPool` | none; official pools lived in the database | seeded, Curated from Grasscutter's default pools; no `flashCardProb` |
 | `Server/GachaProbRuleConfig` | none; official txt server data, the published base rates are the only source | seeded, Inferred: base rates per item type; the soft pity is derived from the client constants |
 | `Server/GachaRuleConfig` | none; official txt server data | seeded, Inferred: the beginner's Noelle on the 10th pull |
-| `Server/GachaWishConfig` | none; official txt server data | not shipped (the 7.2 `GachaWishReq` has no cmd id) |
+| `Server/GachaWishConfig` | none; official txt server data | not shipped (written while the 7.2 `GachaWishReq` had no cmd id; it is 24302 now) |
 | `ConstValueExcelConfigData` `CONST_VALUE_GACHA_GUARANTEE_START_COEFFICIENT`, `_INCREASE_COEFFICIENT`, `CONST_VALUE_GACHA_DYNAMIC_UP_BASE` | excel, present: `0.44`, `10`, `3` | client recovery: read at world creation; no banner loads without them |
 | `ConstValueExcelConfigData` `CONST_VALUE_RARE_GROWTH_PARAM` | excel, present: `["5", "225", "104300", "7016", "6", ""]` | 056 reads quality 5, item 104300 and six constellations from it; 225 and 7016 unread |
 | `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | seeded, Curated from Grasscutter's amounts |
@@ -747,7 +747,7 @@ only through `activity calendar set banner <1000 + row> <row> <begin> <end>` and
 `activity calendar remove banner <1000 + row>` or an end of now. Character rows use rule `2`, wish-2
 rows `GACHA_TYPE_SPECIAL_ACTIVITY_AVATAR`, weapon rows `GACHA_TYPE_ACTIVITY_WEAPON` and rule `3`
 (the published weapon base rates since 2.7, 75% up), and no `GachaWishConfig` row, since
-`GachaWishReq` has no 7.2 id.
+`GachaWishReq` had no 7.2 id when they were written (it is 24302 now).
 Sort ids (agent): 10000 character, 9900 wish-2, 9800 weapon, all below the Beginners' Wish. No
 source checked names a prefab for Vesna, Vodyanitsa or Mitya, and most rows after 3.2 have no
 four-star up list (no source checked holds one); the overlay README lists them.
@@ -961,7 +961,7 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   at world creation, on each player's `PlayerPhase::Spawned` and on every
   `ActivityChangedNotify`.
 - [x] 061's `TRIGGER_GACHA_NUM` leaf entry, so the wish's `GachaNum` report moves watchers.
-- [ ] Avatar pool items as `MATERIAL_AVATAR` cards: `card.rs`, both id forms load, the card on
+- [x] Avatar pool items as `MATERIAL_AVATAR` cards: `card.rs`, both id forms load, the card on
   the wire and in records; the pack repository's 7.2.0 overlay converted by a rerunnable script.
 - [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
   `GachaType` variant once 009 records it, then accept its banners.
@@ -972,15 +972,18 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [x] Wish history as official 3.4: a record under the banner's own type (wish-2 as 400), the
   history tabs and columns with names and rarity (024), `gacha.list` over several types (029,
   014). Built: `crates/open-shen-feature-gacha/src/wish.rs`, `src/open-shen-sdk/src/http/gacha.rs`.
-- [ ] Official 3.4 parity (human, 11-22-2026: "For Gacha, emulate the behavior in hk4e, instead of
+- [x] Official 3.4 parity (human, 11-22-2026: "For Gacha, emulate the behavior in hk4e, instead of
   the one from Grasscutter."): 017's rows in the official config model, `roll.rs`, `state.rs`,
   `banner.rs`, `handlers.rs`, `wish.rs` and the save fields ported, tests red on `todo!()` stubs
   first; full gate.
 - [x] The `OPEN_STATE_GACHA` (31) check first in `GetGachaInfoReq`, `DoGachaReq`, `GachaWishReq`
   and `GachaOpenWishNotify` (a bare 141), and the login `GachaSimpleInfoNotify` at burst rank
   1900, with their tests.
-- [ ] Pack repository: `tool/scripts/gacha_hk4e.py` reshapes the 7.2.0 overlay, format 2.7 with
+- [x] Pack repository: `tool/scripts/gacha_hk4e.py` reshapes the 7.2.0 overlay, format 2.7 with
   the new overlay keys, merged only after the server change above.
+- [ ] The 400 record's own totals and daily count (official keeps one; 400 shares the 301 record
+  here) and the `GachaRestrictConfigData` restrictions, which the design answers as always false
+  today; design both against `player_gacha_comp.cpp` first.
 
 ## Open questions
 
@@ -1132,3 +1135,20 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   `RANK_GACHA` (1900) while any schedule is open, `is_new` from the records' `new_wish`. The test
   pack carries a closed row 31 that the harness opens. In-game checks are unticked on the crate's
   `INDEX.md`. Still not built: restrictions and the 400 record's own totals.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: ticked the avatar card task
+  (`crates/open-shen-feature-gacha/src/card.rs`, used by `wish.rs` for the pull, the record and
+  the up lists; the pack repository's converted overlay merged from `fix/gacha-avatar-cards`), the
+  official 3.4 parity task (`roll.rs`, `state.rs`, `banner.rs`, `handlers.rs`, `wish.rs`, merged
+  from `feat/feature-gacha-hk4e-parity`) and the pack task (`tool/scripts/gacha_hk4e.py` and pack
+  format 2.7, merged from `feat/gacha-hk4e-config` after the server change). The pack repository
+  holds no separate card conversion script; its overlay is converted. Added a task for the 400
+  record's own totals and the restrictions. The chronicled wish and the runtime banner rows stay
+  blocked on client recovery and open question 1.
+- [11-23-2026] (05:17:01) Client recovery on `fix/proto-v72-client-recovered-ids`, static analysis
+  of the 7.2 client; evidence in `overrides.json`, golden tests in `v72/tests/golden.rs`.
+  `GachaWishReq` is 24302 (`gacha_type` 3, `gacha_schedule_id` 9, `item_id` 11; item 0 clears the
+  path) and `GachaOpenWishNotify` is 6518 (`gacha_schedule_id` 6, `gacha_type` 8), which the client
+  sends on opening a banner's wish panel only while that banner's `is_new_wish` is set, clearing it.
+  `GachaInfo.is_new_wish` is 1859, not AstaPS's 514: the info parser stores 1859 into the flag that
+  panel reads, and 514 into another flag a different panel's request clears (meaning not recovered).
+  The handlers and the `GachaWishConfig` rows are not built here.

@@ -710,6 +710,10 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   proto repository's 7.2 numbering and `SetBattlePassViewedReq`'s 7.2 cmd id.
 - [ ] `BattlePassSetRewardPlanReq`/`Rsp` and a saved plan per tier, once their 7.2 cmd ids are
   read from the client and the default plan is settled (open question below).
+- [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
+  `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
+  bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
+  official server held it).
 
 ## Open questions
 
@@ -797,3 +801,16 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   failing on `todo!()` stubs first; fmt, clippy and the player-core, resources, feature-shop and
   game tests pass. The two in-game checks are unticked, not run. Not built: official's purchase
   count reset at `McoinProductRefreshTime`.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: every buildable task is ticked; the
+  reward plan request stays blocked on its 7.2 cmd ids and the open question. Added a task for
+  official's crystal product purchase count reset (`refreshProductLimit`), which the crystal
+  products change left out.
+- [11-23-2026] (05:16:48) Client recovery on `fix/proto-v72-client-recovered-ids`, static analysis
+  of the 7.2 client, report only. The battle pass schedule's reward plan options: the
+  `BattlePassAllDataNotify` handler copies each option into a 12-byte record on the schedule model
+  (the uint32 at 7, the bool at 3 and the plan at 11) and no client code outside the UI reads them,
+  so what 7 and 3 mean was not recovered. The plan at 11 carries the same 7.2 field name as
+  `BattlePassSetRewardPlanReq`'s plan at 7 and its reply's at 3. That pair is 7.2-only and base has
+  neither message, so neither is mapped: the request is 25062 with a uint32 at 7 and a bool at 10;
+  the reply is 3808, whose handler reads a retcode, a bool that fires one UI event and a repeated
+  uint32 it splits into tier entries for another; their field numbers were not read from its parser.

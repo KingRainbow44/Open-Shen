@@ -13,7 +13,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   fires `WatcherProgressed` at once, others refresh), `remove`, `progress`, `report`,
   `report_with` and `report_with_cx` (`Leaf` kinds only; the last hands the matcher a `Cx` with
   the watcher's vars), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
-  like a server watcher's), `finish`, `finish_raw`, `add_raw` (official
+  like a server watcher's), `finish`, `add_raw` (official
   `tryAddWatcherProgress` on a bare row id), `Step` (`Mark` also records a var), and
   `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
   - [ ] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
@@ -106,7 +106,11 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   level, coin, companion talk, reward, fetter and music kinds are feature-home's, and the home
   limited shop buy is the game seam's. Feature-home also reports the arrangement kinds (comfort
   level, suite type, furniture count, module comfort, arranged furniture, each with its refresh),
-  the companion shown kinds, and the own home and room entries.
+  the companion shown kinds, and the own home and room entries. The card game's card,
+  character card, world star, valid deck, gold face, character gold face, proficiency, hard
+  character and boss challenge kinds, each with its refresh, are feature-gcg's;
+  `TRIGGER_GCG_OBTAIN_COIN`, `_FINISH_WEEK_CHALLENGE` and `_CHALLENGE_PROGRESS` have no entry,
+  as nothing raises them yet.
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
 - `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
   `FINISH_CHALLENGE_IN_DURATION`, `FINISH_CHALLENGE_LEFT_TIME`, fed by the game seam.

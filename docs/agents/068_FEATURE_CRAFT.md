@@ -1022,6 +1022,15 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [11-23-2026] (03:56:27) M8 batch B8 on `feat/game-ability-item-cook-routes`: 032's seam row is
   built (`seam/craft.rs`), so an `AbilityCookRequested` from 045 reaches `ability_cook`, which
   still answers `FAIL` until the 7.2 rule is recovered (the open recovery task above).
+- [11-23-2026] (05:16:48) Client recovery on `fix/proto-v72-client-recovered-ids`, static analysis
+  of the 7.2 client, partial; the recovery task stays open and `ability_cook` still answers `FAIL`.
+  Found: the reply is 2713 (AstaPS: `AvatarEscoffierSkillCookRsp`); its handler shows `item_list` as
+  a reward and hands its fields 11 and 8 to the Escoffier skill model, which keeps them and fires a
+  change event on 11's value. A 7.2 notify on 9613 fills the same two model values from its fields 5
+  and 8 (AstaPS: `AvatarEscoffierSkillCookDataNotify`, 7.2 id unknown there). Not recovered: the
+  request's 7.2 cmd id (AstaPS: empty body, 7.1 29232; the one empty sender found in that module was
+  a primogem purchase), how the dish is chosen and what it costs. Base has none of the three
+  messages, so nothing is mapped.
 - [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`, static analysis of the 7.2
   client. The cook request is 7.2 2787 with no field: the 7.1 client's only sender of 29232
   (AstaPS's 7.1 id for the request) builds that empty message in a five-argument method, and the

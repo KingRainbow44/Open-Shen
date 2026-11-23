@@ -121,7 +121,7 @@ pub fn check_cost(
     })
 }
 
-/// Nothing may run between check and pay, so a shortfall here is a bug: it saturates and logs.
+/// Nothing may take the items after the check, so a shortfall is a bug: it saturates and logs.
 pub fn pay(world: &mut World, token: CostToken) {
     let CostToken {
         player,

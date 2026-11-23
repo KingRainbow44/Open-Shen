@@ -72,7 +72,7 @@ crates/open-shen-player-watcher/
   proto/schema.lock the blessed save schema
   src/lib.rs        PLUGIN, re-exports, the login burst
   src/state.rs      Watchers, WatcherState, WatcherProgress, WatcherIndex
-  src/api.rs        add, remove, progress, report, report_with, finish, finish_raw, Step
+  src/api.rs        add, remove, progress, report, report_with, finish, add_raw, Step
   src/input.rs      WatcherEvent and its kinds, feed, the PlayerEvent translation
   src/event.rs      WatcherProgressed, PushTipsChanged
   src/table.rs      TriggerHandler, TriggerMode, HANDLERS, handler()
@@ -170,8 +170,6 @@ pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: Re
 /// Official `ServerFinishWatcher`: finishes a live watcher whatever its progress; unknown ids
 /// are ignored at `debug!`.
 pub fn finish(world: &mut World, player: Entity, id: WatcherId);
-/// For a bare row id: finishes every live watcher with that id.
-pub fn finish_raw(world: &mut World, player: Entity, id: u32);
 /// Official `tryAddWatcherProgress` for the ability mixin's bare row id: every live kind steps.
 pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32);
 
@@ -503,7 +501,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `DoGachaEvent` | 55 | `GACHA_NUM` 55 | 063 `report_with` | M8+ |
 | `ScenePlayBattleSettleEvent` | 33 | `MP_PLAY_GROUP_STATISTIC` 18, `MP_PLAY_BATTLE_WIN` 15 | 051 `ScenePlayBattleSettled` (route) | M8+ |
 | `OfferingLevelupEvent` | 31 | `OFFERING_LEVEL` 31 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
-| `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report` | M8+ |
+| `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report`; not built, transport's `GcgSettle` lacks multi's challenge progress | M8+ |
 | `PlayerCookEvent` | 24 | `DO_COOK` 24 | 068 `report_with` | M8+ |
 | `FinishBlossomProgressEvent` | 23 | `FINISH_SPECIFED_TYPE_BLOSSOM_NUM` 11, `FINISH_BLOSSOM_PROGRESS` 6, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` 4, `FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` 2 | 069 `report` | M8+ |
 | `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report_with`, refresh via `set_leaf_refresh` | M8+ |
@@ -515,13 +513,13 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `HomeFieldGatherEvent` | 9 | `HOME_FIELD_GATHER_COUNT` 9 | 075 `report` | M8+ |
 | `FishingSuccEvent` | 8 | `FISHING_SUCC_NUM` 8 | 069 `report` | M8+ |
 | `FurnitureMakeEvent` | 8 | `FURNITURE_MAKE` 8 | 075 `report` | M8+ |
-| `GCGCoinEvent` | 7 | `GCG_OBTAIN_COIN` 7 | 074 `report` | M8+ |
-| `GCGLevelSettleEvent` | 7 | `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` 4, `GCG_FINISH_HARD_CHARACTER_CHALLENGE` 1, `GCG_FINISH_NORMAL_BOSS_CHALLENGE` 1, `GCG_FINISH_HARD_BOSS_CHALLENGE` 1 | 074 `report` | M8+ |
+| `GCGCoinEvent` | 7 | `GCG_OBTAIN_COIN` 7 | 074 `report`; not built, 3.4 never raises the event | M8+ |
+| `GCGLevelSettleEvent` | 7 | `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` 4, `GCG_FINISH_HARD_CHARACTER_CHALLENGE` 1, `GCG_FINISH_NORMAL_BOSS_CHALLENGE` 1, `GCG_FINISH_HARD_BOSS_CHALLENGE` 1 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `HomeLevelEvent` | 7 | `HOME_LEVEL` 7 | 075 `report` | M8+ |
 | `OpenBlossomChestEvent` | 7 | `OPEN_BLOSSOM_CHEST` 7 | 069 `report` | M8+ |
 | `PlayerCombineEvent` | 7 | `COMBINE_ITEM` 6, `DO_COMBINE` 1 | 068 `report_with` | M8+ |
 | `UnlockFurnitureEvent` | 7 | `UNLOCK_FURNITURE_COUNT` 7 | 075 `report` | M8+ |
-| `GCGAddCardEvent` | 6 | `GCG_OBTAIN_CARD` 3, `GCG_OBTAIN_CHARACTER_CARD` 3 | 074 `report` | M8+ |
+| `GCGAddCardEvent` | 6 | `GCG_OBTAIN_CARD` 3, `GCG_OBTAIN_CHARACTER_CARD` 3 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `HomeAvatarEventRewardGetEvent` | 6 | `HOME_AVATAR_REWARD_EVENT_ALL_COUNT` 6, `HOME_AVATAR_REWARD_EVENT_COUNT` 0 | 075 `report` | M8+ |
 | `HomeAvatarTalkEvent` | 6 | `HOME_AVATAR_TALK_FINISH_ALL_COUNT` 6, `HOME_AVATAR_TALK_FINISH_COUNT` 0 | 075 `report` | M8+ |
 | `OfficialCustomDungeonFinishEvent` | 6 | `FINISH_CUSTOM_DUNGEON_OFFICIAL` 6 | 073 `report` | M8+ |
@@ -541,9 +539,9 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `ScenePlayBattleSettleResultEvent` | 3 | `REACH_MP_PLAY_SCORE` 2, `REACH_MP_PLAY_RECORD` 1 | 051 `ScenePlayBattleSettled` (route) | M8+ |
 | `SkilledAtRecipeEvent` | 3 | `SKILLED_AT_RECIPE` 3 | 068 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `ExitVehicleEvent` | 2 | `VEHICLE_DURATION` 2 | 048 `VehicleExited` (route; 3.4 type codes only); built | M8+ |
-| `GCGAddCardProficiencyEvent` | 2 | `GCG_FULL_PROFICIENCY_CHARACTER_NUM` 2 | 074 `report` | M8+ |
-| `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report` | M8+ |
-| `GCGUnlockCardFaceEvent` | 2 | `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM` 2, `GCG_UNLOCK_GOLD_FACE_NUM` 0 | 074 `report` | M8+ |
+| `GCGAddCardProficiencyEvent` | 2 | `GCG_FULL_PROFICIENCY_CHARACTER_NUM` 2 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
+| `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report`; not built, 074's week challenge is stage 3 | M8+ |
+| `GCGUnlockCardFaceEvent` | 2 | `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM` 2, `GCG_UNLOCK_GOLD_FACE_NUM` 0 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `HomeAvatarFetterGetEvent` | 2 | `HOME_AVATAR_FETTER_GET` 2 | 075 `report` | M8+ |
 | `KillMonstersWithoutVehicleEvent` | 2 | `KILL_MONSTERS_WITHOUT_VEHICLE` 2 | 051 vehicle (route; assumed) | M8+ |
 | `PlayerCompoundEvent` | 2 | `DO_COMPOUND` 2 | 068 `report_with` | M8+ |
@@ -551,7 +549,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `EnterHomeRoomEvent` | 1 | `HOME_ENTER_ROOM` 1 | 075 `report` | M8+ |
 | `FishingFailEvent` | 1 | `FISHING_FAIL_NUM` 1 | 069 `report` | M8+ |
 | `FishingShockEvent` | 1 | `SHOCK_FISH_NUM` 1 | 069 `report` | M8+ |
-| `GCGSaveDeckEvent` | 1 | `GCG_VALID_DECK_NUM` 1 | 074 `report` | M8+ |
+| `GCGSaveDeckEvent` | 1 | `GCG_VALID_DECK_NUM` 1 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `MiracleRingDeliverItemEvent` | 1 | `MIRACLE_RING_DELIVER_ITEM` 1 | 072 `report` | M8+ |
 | `MiracleRingTakeRewardEvent` | 1 | `MIRACLE_RING_TAKE_REWARD` 1 | 072 `report` | M8+ |
 | `MusicGameSaveUgcEvent` | 1 | `MUSIC_GAME_SAVE_UGC` 1 | 073 `report` | M8+ |
@@ -820,7 +818,8 @@ rows of different kinds.
 Unit tests:
 
 - `api.rs`: `adding_twice_keeps_progress`, `adding_a_live_id_with_another_config_is_ignored`,
-  `the_same_row_id_of_two_kinds_is_two_watchers`, `finish_raw_finishes_every_kind_with_that_id`,
+  `the_same_row_id_of_two_kinds_is_two_watchers`,
+  `add_raw_steps_every_kind_with_that_id_and_ignores_an_unknown_id`,
   `finish_completes_a_watcher_below_its_target`, `remove_drops_progress_and_the_index_entry`,
   `a_dormant_watcher_regains_saved_progress_on_add`,
   `re_adding_a_watcher_already_at_its_target_reports_it_finished`,
@@ -976,7 +975,18 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` as `Leaf` entries 062 reports, and
   `BOUNCE_CONJURING_FINISH_COUNT` as a `Server` entry on `WatcherEvent::GalleryTimeUp`, which 032
   feeds from 051's `GallerySettled`; tests first.
+- [ ] M8 leaf entries with no table entry on main (11-23-2026): `UNLOCK_SPECIFIC_ANIMAL_CODEX`
+  (067 already reports it, and `report_with` moves only a `Leaf` kind, so those reports are lost)
+  and `CITY_REPUTATION_LEVEL` (069) are buildable; the 13 `GCG_*` kinds come with 074's reports.
+  The rest wait on their owners: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051, scene play battle
+  requests missing), the fishing kinds (048's fish pool), `HOME_GATHER_COUNT`,
+  `HOME_FIELD_GATHER_COUNT`, `HOME_DO_PLANT` and `OBTAIN_WOOD_*` (052 and 075), the custom dungeon
+  and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
+  vehicle kinds, the two blossom kinds 069 lists, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
 - [x] Record the in-game items; full gate.
+- [x] M8 card game entries: the ten `GCG_*` kinds 074 reports as `Leaf` entries with refreshes;
+  tests first. `GCG_OBTAIN_COIN`, `GCG_FINISH_WEEK_CHALLENGE` and `GCG_CHALLENGE_PROGRESS` stay
+  without an entry (074's open task).
 
 ## Open questions
 
@@ -1284,5 +1294,23 @@ None.
   activity rows and its params need client recovery.
 - [11-23-2026] (05:21:09) `EFFIGY_CHALLENGE_V2_FINISH_ROOM` and `CHAR_AMUSEMENT_FINISH_STAGE_ID`
   are `Leaf` entries in enum order; 062 reports both through `report_with`.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: of the M8+ catalogue's trigger kinds,
+  47 have no table entry on main; a task now lists them by owner. Two are buildable now:
+  `UNLOCK_SPECIFIC_ANIMAL_CODEX`, which `feature-achievement`'s `codex/record.rs` already reports
+  into nothing, and `CITY_REPUTATION_LEVEL`. Nothing else to tick: the other open boxes are the
+  pre-M8 handler groups, the parser and command blocks, and the recovery work list.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: `finish_raw`
+  removed (no caller, and official 3.4 has no bare-id finish); `add_raw` stays the ability
+  mixin's route.
+  Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
+  --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
+  tests, 0 failed).
+- [11-23-2026] (05:29:34) `feat/feature-gcg-watcher-quest-reports`: `GCG_OBTAIN_CARD`,
+  `GCG_OBTAIN_CHARACTER_CARD`, `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM`, `GCG_VALID_DECK_NUM`,
+  `GCG_UNLOCK_GOLD_FACE_NUM`, `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM`,
+  `GCG_FULL_PROFICIENCY_CHARACTER_NUM` and the three `GCG_FINISH_*_CHALLENGE` kinds are `Leaf`
+  entries; feature-gcg reports them and sets each one's refresh, as official's refreshable GCG
+  watchers. No entry for coin (3.4 never raises `GCGCoinEvent`), the week challenge (074 stage 3)
+  or challenge progress (transport's `GcgSettle` lacks multi's per-controller progress).
 - [11-23-2026] (06:27:23) `CAPTURE_ANIMAL`'s param layout, read by value from the 7.2 data,
   is recorded under 072's Open questions for a ruling; the watcher is still not built.

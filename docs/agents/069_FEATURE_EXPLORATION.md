@@ -1413,6 +1413,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`.
 - [x] Leaves and reports of `TRIGGER_OPEN_BLOSSOM_CHEST` (the chest claim, through the seam) and
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST` (`ReputationRequestFinished`).
+- [ ] `TRIGGER_CITY_REPUTATION_LEVEL` (5 7.2 rows, official `CityReputationLevelup`): 061's
+  `Leaf` entry and the report on a reputation level-up; neither exists yet.
 - [ ] Not reported: `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` (climate meters) and
   `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4; what its three params mean, as
   `["10", "BombTypeA", "2"]`, is a client recovery).
@@ -1769,3 +1771,9 @@ None.
   (`feat/player-quest-video-keys`); `register` takes the overlaid `isDefaultActivate` unchanged.
   Gate passed (fmt, workspace clippy, `cargo test` on resources and feature-exploration). Its
   in-game check is on 017's `server/group_link_default.rs` entry, unticked, not run.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: nothing new to tick; the blossom world
+  side, hunting seam reads, chase end and repair, and the 061 blossom chest and reputation request
+  reports were already ticked. Added a task for `TRIGGER_CITY_REPUTATION_LEVEL`, which has no
+  `Leaf` entry or report on main. Still open: the blossom activity conds (062's cond facts are on
+  main now, the blossom refresh still never reads them), `feat/pack-reputation-request-names`
+  (unmerged in Open-Shen-Resources), and the client recovery and fish pool tasks.
