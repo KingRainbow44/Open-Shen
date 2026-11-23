@@ -254,7 +254,7 @@ fn next_battle(tables: &WinterCampTables, current: u32) -> Option<&WinterCampBat
 }
 
 /// The first of `rows` for `current` 0, else the one after `current`.
-fn next_after<'a, R>(rows: &'a [R], current: u32, id: fn(&R) -> u32) -> Option<&'a R> {
+fn next_after<R>(rows: &[R], current: u32, id: fn(&R) -> u32) -> Option<&R> {
     if current == 0 {
         return rows.first();
     }
