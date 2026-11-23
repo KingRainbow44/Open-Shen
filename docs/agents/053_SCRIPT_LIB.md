@@ -3082,6 +3082,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `region_search`; tests first.
 - [x] `fungus_fighter.rs` in `open-shen-script-feature-activity` with the five names, as designed
   under "M8 fungus fighter bindings", on 062's `fungus_fighter.rs`; tests first.
+- [x] Batch 18: `scene_play.rs` in `open-shen-script-world-play` with the thirteen scene play
+  battle names and `aster.rs` in `open-shen-script-feature-activity` with
+  `CreateAsterMidGeneralRewardGadget`, as designed under "M8 scene play battle and Aster mid
+  bindings", on 017's Aster mid difficulty rows; tests first.
 
 ## Open questions
 
@@ -4004,3 +4008,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `Unrecovered` ones); the test itself was not run here. The core and all eight binding crates
   have an `INDEX.md` listing their source files, and the index check passes.
   `open-shen-script-world-home` is not on main yet (stage 6), so it has none.
+- [11-23-2026] (02:43:00) Batch 18 built on `feat/script-scene-play-battle`, as designed under
+  "M8 scene play battle and Aster mid bindings": `scene_play.rs` answers each of the thirteen
+  calls with official's missing-battle value (`AddScenePlayBattleProgress` reads its progress as
+  a float, since `BigAster.lua` passes one), `aster.rs` binds
+  `CreateAsterMidGeneralRewardGadget`, and the catalogue fallbacks moved. Tests written first by
+  the design pass; fmt, clippy and the touched crates' tests pass after merging main. The
+  `scene_play.rs` in-game check stays unticked (blocked on group 133001413 loading).

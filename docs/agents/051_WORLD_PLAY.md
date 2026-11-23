@@ -1373,3 +1373,6 @@ None.
   to 12): official `onQuitMpMode` on 033's quit to single, the seal end before its gadget's
   disappear through a new world-scene `leaving` hook, official `onGroupRemove` replacing the
   stale play check, and the char amusement end's `CharAmusementEnded`. See "M8 sweep fixes".
+- [11-23-2026] (02:43:00) 053 batch 18 built on `feat/script-scene-play-battle`: the scene play
+  battle calls answer official's missing-battle value in `open-shen-script-world-play`; this
+  crate is unchanged.

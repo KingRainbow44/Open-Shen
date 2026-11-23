@@ -1957,3 +1957,5 @@ None.
   `activity.rs` task, 018's overlay and name map rows, 036's and 035's `Activity` entry,
   022's `activity_kind`, built). The expedition paths line now records its client recovery: none
   of its four requests has a 7.2 command id.
+- [11-23-2026] (02:43:00) 053's `CreateAsterMidGeneralRewardGadget` built on
+  `feat/script-scene-play-battle` over 017's Aster mid difficulty rows; this crate is unchanged.

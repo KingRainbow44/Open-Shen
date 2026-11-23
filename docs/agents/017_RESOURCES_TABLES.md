@@ -1526,3 +1526,6 @@ In-game checks:
 - [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
   `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
   `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.
+- [11-23-2026] (02:43:00) Built on `feat/script-scene-play-battle`: `AsterMidDifficultyRow` and
+  `ActivityTables.aster_mid_difficulties`, as designed; both tests pass, with the touched crates'
+  gate, after merging main.
