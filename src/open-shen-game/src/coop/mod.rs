@@ -6,6 +6,8 @@ mod availability;
 mod chat;
 mod home;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
+mod home_apply;
+#[cfg(all(feature = "world-home", feature = "feature-home"))]
 pub(crate) mod home_entry;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
 pub(crate) mod home_save;

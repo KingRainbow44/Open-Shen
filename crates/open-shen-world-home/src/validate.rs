@@ -720,6 +720,51 @@ mod tests {
     }
 
     #[test]
+    fn a_save_of_only_the_edited_block_keeps_the_others_and_passes() {
+        let case = Case::new();
+        let current = case.scene(EXTERIOR);
+        let mut proposed = case.scene(EXTERIOR);
+        proposed.blocks.retain(|id, _| *id == 1);
+        deploy_beside_the_house(&mut proposed, vec![piece(TABLE, 50)]);
+        let edited = proposed.blocks[&1].clone();
+
+        proposed.keep_unsent_blocks(&current);
+
+        assert_eq!(proposed.blocks[&1], edited);
+        assert_eq!(proposed.blocks[&2], current.blocks[&2]);
+        assert!(current.blocks.keys().eq(proposed.blocks.keys()));
+        assert_eq!(case.check(&proposed), Ok(()));
+    }
+
+    #[test]
+    fn a_sent_block_is_still_checked_when_the_others_are_kept() {
+        let mut case = Case::new();
+        let exterior = case.module.scenes.get_mut(&EXTERIOR).unwrap();
+        exterior.blocks.get_mut(&2).unwrap().unlocked = false;
+        let current = case.scene(EXTERIOR);
+        let mut proposed = case.scene(EXTERIOR);
+        proposed.blocks.retain(|id, _| *id == 2);
+        deploy(&mut proposed, 2, vec![piece(TABLE, 50)]);
+
+        proposed.keep_unsent_blocks(&current);
+
+        assert_eq!(case.code(&proposed), Retcode::HOME_BLOCK_FURNITURE_LIMIT);
+    }
+
+    #[test]
+    fn a_save_naming_an_unknown_block_is_refused_when_the_others_are_kept() {
+        let case = Case::new();
+        let current = case.scene(EXTERIOR);
+        let mut proposed = case.scene(EXTERIOR);
+        let stray = proposed.blocks[&1].clone();
+        proposed.blocks = BTreeMap::from([(99, stray)]);
+
+        proposed.keep_unsent_blocks(&current);
+
+        assert_eq!(case.code(&proposed), Retcode::HOME_BLOCK_FURNITURE_LIMIT);
+    }
+
+    #[test]
     fn changing_a_persistent_furnitures_surface_type_is_refused() {
         let case = Case::new();
         let mut proposed = case.scene(ROOM);

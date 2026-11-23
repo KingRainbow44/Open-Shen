@@ -53,7 +53,7 @@ and the world chat channel.
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
   host's game; a repeat apply, possible once the guest's window ends, replaces the pending one and
   asks the host again) and `deliver` (`mp.apply_result` on the guest's game, which starts the
-  guest's transfer).
+  guest's transfer); a home kind goes to `home_apply.rs`.
   - [x] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
     request popup, B accepts, and A loads into B's world next to B.
   - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
@@ -87,6 +87,22 @@ and the world chat channel.
   `serve_enter` for `home.enter`.
   - [ ] **In-game:** in your realm, open the map and teleport to a Teyvat waypoint; the realm
     unloads, Teyvat loads and the avatar stands on that waypoint.
+- `home_apply.rs`: With world-home and feature-home: official `NEED_CONFIRM` with the owner
+  online. `ask_owner` (the home's game asks the owner's game over `mp.apply`, kind home, with
+  the visitor's `PlayerApplyEnterHomeNotify`), `serve` and `owner_judges` on the owner's game
+  (`HomeApplies`, 10 s), the `PlayerApplyEnterHomeResultReq` handler, and `deliver`: the home
+  allows an agreed visitor (`PendingVisits`), then the visitor (`ApplyingHome`, 10 s) gets
+  `PlayerApplyEnterHomeResultNotify` and moves, or `TryEnterHomeRsp` 9737 (9742 for a prior
+  check).
+  - [ ] **In-game:** with two 7.2 clients, B online in Teyvat with the realm set to "friends
+    need my approval", A visits B's Serenitea Pot from the friend list; B gets the visit request
+    popup, B accepts, and A loads into B's realm at the exterior's born point.
+  - [ ] **In-game:** as above, but B declines; A's client shows the refusal and A stays where it
+    was.
+  - [ ] **In-game:** as above, but B lets the request run out; after 10 s B's popup closes, and an
+    answer B sends later lets nobody in.
+  - [ ] **In-game:** with B in B's realm in edit mode and "friends need my approval", A visits B's
+    Serenitea Pot; A is refused without B seeing a popup.
 - `home_entry.rs`: With world-home and feature-home: the `EnterHome` executor
   (`visitor_refusal` in official order: combat, match, dungeon, a gallery in the own world, a
   started mp-blocking quest with its ids, a pending try or a move, the friendship; then the
@@ -98,9 +114,12 @@ and the world chat channel.
   owner's lock: a live home world is reused, else it waits for the last one to finish and
   `home_save::host` claims, loads and restores it. A home hosted on another game is judged there
   through `home.enter` (`enter_elsewhere`, `serve_enter`, `elsewhere_verdict`); `enter_request`
-  carries the requested spot and, while the owner is online on the visitor's game, the owner's
-  facts, which the hosting game applies before judging and counts as the owner online. Either side
-  starts a home not live there from its owner's facts when the owner is online on that game.
+  carries the requested spot, the visitor's apply notify and, while the owner is online on the
+  visitor's game, the owner's facts, which the hosting game applies before judging and counts as
+  the owner online. Either side starts a home not live there from its owner's facts when the
+  owner is online on that game. `judge_entry`'s `Entry::AskOwner` goes to `home_apply.rs`; an
+  asked owner's verdict (`Entry::Asked`, `QUEUED` across games) answers `TryEnterHomeRsp` 0 and
+  waits.
   - [ ] **In-game:** on an account past the Serenitea Pot quest (`quest accept 1100801 --force`,
     then its talks with Tubby up to the realm choice; sub quest 1100811 opens state 1502), use
     the Serenitea Pot; the loading screen clears in the chosen realm's exterior at its born

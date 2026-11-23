@@ -11,16 +11,17 @@ use open_shen_proto::game::battle_pass_mission::MissionStatus as ProtoMissionSta
 use open_shen_proto::game::{
     ActionReasonType, BattlePassAllDataNotify, BattlePassBuySuccNotify,
     BattlePassCurScheduleUpdateNotify, BattlePassCycle, BattlePassMission,
-    BattlePassMissionDelNotify, BattlePassMissionUpdateNotify, BattlePassRewardPlanOption,
-    BattlePassRewardTag, BattlePassRewardTakeOption, BattlePassSchedule,
-    BattlePassSetRewardPlanReq, BattlePassSetRewardPlanRsp, BattlePassUnlockStatus,
-    BuyBattlePassLevelReq, BuyBattlePassLevelRsp, GetBattlePassProductReq, GetBattlePassProductRsp,
-    ItemParam, SetBattlePassViewedReq, SetBattlePassViewedRsp, TakeBattlePassMissionPointReq,
-    TakeBattlePassMissionPointRsp, TakeBattlePassRewardReq, TakeBattlePassRewardRsp,
+    BattlePassMissionDelNotify, BattlePassMissionUpdateNotify, BattlePassProduct,
+    BattlePassRewardPlanOption, BattlePassRewardTag, BattlePassRewardTakeOption,
+    BattlePassSchedule, BattlePassSetRewardPlanReq, BattlePassSetRewardPlanRsp,
+    BattlePassUnlockStatus, BuyBattlePassLevelReq, BuyBattlePassLevelRsp, GetBattlePassProductReq,
+    GetBattlePassProductRsp, ItemParam, SetBattlePassViewedReq, SetBattlePassViewedRsp,
+    TakeBattlePassMissionPointReq, TakeBattlePassMissionPointRsp, TakeBattlePassRewardReq,
+    TakeBattlePassRewardRsp,
 };
 use open_shen_resources::{
     BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, BattlePassScheduleRow,
-    MultiTable, RewardPlanOption, reward,
+    MultiTable, ProductPlayType, RewardPlanOption, ShopTables, reward,
 };
 use open_shen_types::{ItemCount, Retcode, RewardId, UnixMillis};
 
@@ -90,7 +91,7 @@ pub(crate) fn current(world: &World, player: Entity) -> Option<(BattlePass, Seas
     (pass.season_id == Some(season_id)).then_some((pass, season))
 }
 
-/// Official `BattlePassSchedule::toClient`; the product ids stay empty, their play types unknown.
+/// Official `BattlePassSchedule::toClient`.
 fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
     let (pass, season) = current(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -118,8 +119,23 @@ fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
             ..BattlePassCycle::default()
         }),
         reward_plan_option_list: reward_plan_options(&pass, row),
+        product_info: Some(product_info(data.shop())),
         ..BattlePassSchedule::default()
     })
+}
+
+/// Official `toClient`'s first product id of each play type; 7.2 maps no extra product field.
+fn product_info(tables: &ShopTables) -> BattlePassProduct {
+    let product = |play_type| {
+        let found = tables.play_product(play_type);
+        found.map_or_else(String::new, |(product_id, _)| product_id.to_owned())
+    };
+    BattlePassProduct {
+        normal_product_id: product(ProductPlayType::BattlePassNormal),
+        extra_product_id: product(ProductPlayType::BattlePassExtra),
+        upgrade_product_id: product(ProductPlayType::BattlePassUpgrade),
+        ..BattlePassProduct::default()
+    }
 }
 
 /// The schedule's default options, each on the plan chosen for its tier.
@@ -529,7 +545,7 @@ fn set_reward_plan(world: &mut World, player: Entity, plan: u32) -> Result<Vec<u
     Ok(affected)
 }
 
-/// The schedule id only: no product play type code is recovered, so the product id is empty.
+/// Official without `checkCanBuyBattlePass`: the purchase itself is refused at `RechargeReq`.
 pub(crate) fn on_get_product(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -539,9 +555,19 @@ pub(crate) fn on_get_product(
         battle_pass_product_play_type: req.battle_pass_product_play_type,
         ..GetBattlePassProductRsp::default()
     };
-    match current(world, ctx.player) {
-        Some((_, season)) => rsp.cur_schedule_id = season.schedule_id,
-        None => rsp.retcode = Retcode::BATTLE_PASS_NO_SCHEDULE.0,
+    let Some((_, season)) = current(world, ctx.player) else {
+        rsp.retcode = Retcode::BATTLE_PASS_NO_SCHEDULE.0;
+        return rsp;
+    };
+
+    rsp.cur_schedule_id = season.schedule_id;
+    let data = world.resource::<GameData>().0.clone();
+    let play_type = ProductPlayType::from_code(req.battle_pass_product_play_type);
+    if let Some((product_id, price_tier)) =
+        play_type.and_then(|kind| data.shop().play_product(kind))
+    {
+        rsp.product_id = product_id.to_owned();
+        rsp.price_tier = price_tier.to_owned();
     }
     rsp
 }
@@ -907,6 +933,42 @@ mod tests {
 
         assert_eq!(none.retcode, Retcode::BATTLE_PASS_NO_SCHEDULE.0);
         assert_eq!((some.retcode, some.cur_schedule_id), (0, SCHEDULE));
+    }
+
+    #[test]
+    fn the_product_request_answers_the_play_types_product_and_tier() {
+        let mut harness = at_level(0);
+        let ctx = harness.ctx();
+        let ask = |battle_pass_product_play_type| GetBattlePassProductReq {
+            battle_pass_product_play_type,
+            ..GetBattlePassProductReq::default()
+        };
+
+        let normal = on_get_product(&mut harness.world, &ctx, ask(1));
+        let upgrade = on_get_product(&mut harness.world, &ctx, ask(3));
+        let unknown = on_get_product(&mut harness.world, &ctx, ask(4));
+
+        assert_eq!(
+            (normal.product_id.as_str(), normal.price_tier.as_str()),
+            (BP_NORMAL_PRODUCT, "Tier_10")
+        );
+        assert_eq!(
+            (upgrade.product_id.as_str(), upgrade.price_tier.as_str()),
+            (BP_UPGRADE_PRODUCT, "Tier_12")
+        );
+        assert_eq!((unknown.retcode, unknown.product_id.as_str()), (0, ""));
+    }
+
+    #[test]
+    fn the_schedule_names_the_normal_and_upgrade_products() {
+        let harness = at_level(1);
+
+        let schedule = schedule_proto(&harness.world, harness.player).unwrap();
+        let product = schedule.product_info.unwrap();
+
+        assert_eq!(product.normal_product_id, BP_NORMAL_PRODUCT);
+        assert_eq!(product.upgrade_product_id, BP_UPGRADE_PRODUCT);
+        assert_eq!(product.extra_product_id, "");
     }
 
     #[test]
