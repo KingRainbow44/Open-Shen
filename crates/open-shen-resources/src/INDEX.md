@@ -106,8 +106,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
   `WidgetOccupyTag`s, the kind fields, `captureTagArray`), `CdGroupRow`s and the `gadgetConfigMap`'s
-  `WidgetGadgetRow`s by gadget, the lunch box revive and heal sets;
-  either file absent loads empty.
+  `WidgetGadgetRow`s by gadget, the lunch box revive and heal sets, the fireworks rows by material
+  and the launch rows; any of the four files absent loads empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
@@ -188,6 +188,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`).
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
   `featureTagGroupID` with the zero padding dropped.
+- `excel/fireworks.rs`: `FireworksRow` (`reformParamList` as `FireworksReformRow`s, `params`
+  without the `None` padding) and `FireworksLaunchRow` (`adjustRange`; the dump spells the
+  interval kinds `INTEVAL`), read into `WidgetTables`.
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp, base, training dungeon and plot
   dungeon rows, every file optional) and `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window),

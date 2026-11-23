@@ -588,8 +588,10 @@ and info hooks, and the moderation callout.
   `WidgetGadgetDataNotify` and `WidgetGadgetDestroyNotify`, the current avatar's buff, ability
   groups, anchor transfers (reason `AnchorPoint`; the host's anchors outside a home); a paid use
   whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
-  needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
-  `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored.
+  needs the own world; the `ApplyWidgetEffect` executor (a team server global value goes on the
+  player's team entity in their scene); a player's widget gadgets go with `LeftScene`;
+  `AvatarSwitched` takes a quick-use attach ability group off, `TransferFinished` refreshes a
+  slotted weather wizard. Permissions are not in the world, so `is_force_ignore_cd` is ignored.
   - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
