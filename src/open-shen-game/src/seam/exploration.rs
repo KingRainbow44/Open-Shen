@@ -67,7 +67,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(monster_died);
     r.on_event(world_gathered);
     r.on_event(challenge_finished);
-    r.on_event(gadget_interacted);
+    r.on_event(clue_gadget_interacted);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
     r.init_world(|world, _| world.insert_resource(group_link_reads()));
     r.init_world(|world, _| world.insert_resource(hunting_reads()));
@@ -194,6 +194,9 @@ fn hunting_reads() -> HuntingReads {
     HuntingReads {
         avatar_pos,
         group_pos: |world, group_id| group_place(world, group_id).map(|(_, pos)| pos),
+        // Not read yet, so a bounty with an hour or weather refresh cond never starts its chase.
+        game_hour: |_, _| None,
+        weather: |_, _| None,
     }
 }
 
@@ -205,7 +208,9 @@ fn avatar_pos(world: &World, player: Entity) -> Option<Vec3> {
         return None;
     }
 
-    world.get::<PlayerLocation>(player).map(|location| location.pos)
+    world
+        .get::<PlayerLocation>(player)
+        .map(|location| location.pos)
 }
 
 /// What a world event did inside a hunting group.
@@ -276,7 +281,12 @@ fn world_gathered(world: &mut World, event: &Gathered) {
     let Some(owner) = scene_owner(world) else {
         return;
     };
-    report_clue(world, owner, event.group_id, ClueAct::Gathered(event.config_id));
+    report_clue(
+        world,
+        owner,
+        event.group_id,
+        ClueAct::Gathered(event.config_id),
+    );
     routine::on_gathered(world, owner, event.group_id);
 }
 
@@ -289,7 +299,7 @@ fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
 }
 
 /// Official `InteractGadgetEvent` reaches only the gadget's user, so only their chase moves.
-fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
+fn clue_gadget_interacted(world: &mut World, event: &GadgetInteracted) {
     if event.kind != InteractKind::QuestGadget {
         return;
     }
@@ -1423,14 +1433,13 @@ suites = {
             point_type,
             ..HuntingGroupRow::default()
         };
-        let monster = |config_id: ConfigId, monster_group_id, is_clue_monster| {
-            HuntingClueMonsterRow {
+        let monster =
+            |config_id: ConfigId, monster_group_id, is_clue_monster| HuntingClueMonsterRow {
                 config_id: config_id.0,
                 monster_group_id,
                 is_clue_monster,
                 ..HuntingClueMonsterRow::default()
-            }
-        };
+            };
         let gather = |config_id: ConfigId, is_clue_gather| HuntingClueGatherRow {
             config_id: config_id.0,
             gather_group_id: DRAWN_SET,
@@ -1470,9 +1479,8 @@ suites = {
     #[test]
     fn only_the_drawn_sets_clue_monster_finishes_a_monster_clue() {
         let (tables, hunt) = (clue_tables(), chase_in(MONSTER_CLUES));
-        let finishes = |config_id| {
-            finishes_clue(&tables, &hunt, MONSTER_CLUES, ClueAct::Killed(config_id))
-        };
+        let finishes =
+            |config_id| finishes_clue(&tables, &hunt, MONSTER_CLUES, ClueAct::Killed(config_id));
 
         assert!(finishes(CLUE_MONSTER));
         assert!(!finishes(ESCORT));
@@ -1486,10 +1494,30 @@ suites = {
         let interact = chase_in(INTERACT_CLUES);
 
         let gathered = ClueAct::Gathered;
-        assert!(finishes_clue(&tables, &gathers, GATHER_CLUES, gathered(CLUE_GATHER)));
-        assert!(!finishes_clue(&tables, &gathers, GATHER_CLUES, gathered(DECOY_GATHER)));
-        assert!(!finishes_clue(&tables, &gathers, GATHER_CLUES, ClueAct::Interacted));
-        assert!(finishes_clue(&tables, &interact, INTERACT_CLUES, ClueAct::Interacted));
+        assert!(finishes_clue(
+            &tables,
+            &gathers,
+            GATHER_CLUES,
+            gathered(CLUE_GATHER)
+        ));
+        assert!(!finishes_clue(
+            &tables,
+            &gathers,
+            GATHER_CLUES,
+            gathered(DECOY_GATHER)
+        ));
+        assert!(!finishes_clue(
+            &tables,
+            &gathers,
+            GATHER_CLUES,
+            ClueAct::Interacted
+        ));
+        assert!(finishes_clue(
+            &tables,
+            &interact,
+            INTERACT_CLUES,
+            ClueAct::Interacted
+        ));
         let killed = ClueAct::Killed(CLUE_MONSTER);
         assert!(!finishes_clue(&tables, &interact, INTERACT_CLUES, killed));
     }
