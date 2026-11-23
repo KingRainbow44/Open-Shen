@@ -52,6 +52,9 @@ admin.
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
+    battle-pass @<uid>` on the console; the Battle Pass shows the paid track unlocked without a
+    relog, and a reached level's paid reward can be claimed.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`
   save parts; unknown track and status codes are dropped on load.
 - `src/shop/buy.rs`: `check_buy` (official `checkBuyGoods` order) and `apply_buy` (pay, grant,

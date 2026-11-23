@@ -346,8 +346,10 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   `FAIL` when it would pass `totalLimitDays`. On `Login` and 054's `DailyRefresh` an active card
   grants `hcoinPerDay` primogems once per reset day and sends `CardProductRewardNotify`.
 - `grant_product(BattlePass)` sets `BattlePass.track` to `Paid`, sends `BattlePassBuySuccNotify`
-  and `BattlePassCurScheduleUpdateNotify`. No admin path names it yet: 035's `GrantProduct` has
-  only `MCOIN` and `CARD`, and 034's `recharge` only `mcoin` and `card`.
+  and `BattlePassCurScheduleUpdateNotify`; refused with `BATTLE_PASS_NO_SCHEDULE` when no season
+  runs for the player and `FAIL` when the track is already paid. Admin names it with 035's
+  `PRODUCT_KIND_BATTLE_PASS` (API `GrantProduct.Kind.BATTLE_PASS`, CLI `player recharge <uid>
+  battle-pass`) and 034's `recharge battle-pass`; the op's `config_id` is ignored.
 - Every grant pushes `RequestSave`.
 - Reversals: this crate keeps no reversal logic. A recharge reversal, once recharge does anything,
   is 035's admin API appending 055's `ChargeBack { currency, amount }` offline op for the granted
@@ -550,6 +552,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `give 101001 10` (Iron Chunk, daily mission 72003, 150 points) and claim both, then repeat the
   Iron Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive
   and the reward shows as claimed after a relog.
+- [ ] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
+  battle-pass @<uid>` on the console; the Battle Pass shows the paid track unlocked without a
+  relog, and a reached level's paid reward can be claimed.
 - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
   on sale match the official rotation for the current month from the 2020-10-01 anchor.
@@ -593,8 +598,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [ ] The card's crystals and the crystal products, once 055 grants genesis crystals and 018 names
   the mcoin base and first-purchase keys.
 - [ ] `[game.shop] rotate_anchor` into `ShopRules`, once 022's config has the section.
-- [ ] The paid track's admin unlock: `Product::BattlePass` from a `BATTLE_PASS` kind on 035's
-  `GrantProduct` and `GrantProductOp`, and 034's `recharge battle-pass`, once those land.
+- [x] The paid track's admin unlock: `Product::BattlePass` from a `BATTLE_PASS` kind on 035's
+  `GrantProduct` and `GrantProductOp`, and 034's `recharge battle-pass`.
 - [x] Report to the lead: `grant_product` returns `Result<(), Retcode>`, so 034's `GrantReport`
   return is stale, and the paid track needs the battle pass kind above in 034 and 035.
 - [x] `save.proto`, `save.rs`, golden tests; login burst hook.
@@ -645,3 +650,7 @@ None.
 - [11-21-2026] (13:07:53) Review fixes: the ticked Crystal Top-Up check is unticked, since the card
   products it lists now carry `card_product_type`; the Tests list names the Welkin hcoin test and
   carries the Welkin page check.
+- [11-23-2026] (02:32:08) The paid track's admin unlock is built on
+  `feat/feature-shop-battle-pass-unlock`: 034's `recharge battle-pass` and 035's `BATTLE_PASS`
+  product kind reach `grant_product(Product::BattlePass)`. Gate passed; the in-game check is
+  unticked, not run.

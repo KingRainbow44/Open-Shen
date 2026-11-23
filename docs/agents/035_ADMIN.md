@@ -234,7 +234,8 @@ message SendMailOp {
   repeated open_shen.common.ItemCount items = 4; uint32 expire_days = 5;
 }
 message CustomOp { string name = 1; repeated string args = 2; }
-enum ProductKind { PRODUCT_KIND_NONE = 0; PRODUCT_KIND_MCOIN = 1; PRODUCT_KIND_CARD = 2; }
+enum ProductKind { PRODUCT_KIND_NONE = 0; PRODUCT_KIND_MCOIN = 1; PRODUCT_KIND_CARD = 2;
+  PRODUCT_KIND_BATTLE_PASS = 3; }   // battle pass: config_id ignored
 message GrantProductOp { ProductKind kind = 1; uint32 config_id = 2; }   // 064's Product
 message UnlockMapOp {}
 message GodmodeOp { bool on = 1; }
@@ -789,8 +790,8 @@ message AuditResult { enum Kind { KIND_UNSPECIFIED = 0; NICKNAME = 1; SIGNATURE 
 message ChargeBack { uint32 currency = 1; uint32 amount = 2; }   // currency: its item id
 message UnlockMap {}
 message Godmode { bool on = 1; }
-message GrantProduct { enum Kind { KIND_UNSPECIFIED = 0; MCOIN = 1; CARD = 2; } Kind kind = 1;
-  uint32 config_id = 2; }
+message GrantProduct { enum Kind { KIND_UNSPECIFIED = 0; MCOIN = 1; CARD = 2; BATTLE_PASS = 3; }
+  Kind kind = 1; uint32 config_id = 2; }
 message GiveItems { repeated ItemStack items = 1; }
 message Teleport { uint32 scene_id = 1; float x = 2; float y = 3; float z = 4; }
 message Spawn { enum Kind { KIND_UNSPECIFIED = 0; MONSTER = 1; GADGET = 2; } Kind kind = 1;
@@ -976,6 +977,7 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
   player kick <uid>
   player mail <uid> <title> <content> [--item ID:COUNT]... [--expire-days D]
   player recharge <uid> (mcoin|card) <config_id>
+  player recharge <uid> battle-pass
   player unlockmap <uid>
   player godmode <uid> (on|off)
   player audit-result <uid> (nickname|signature) <content> (pass|fail)
@@ -1137,6 +1139,7 @@ Unit tests:
   `an_existing_pair_is_loaded_unchanged`.
 - `status.rs`: `every_admin_error_maps_to_its_grpc_code`.
 - `convert.rs`: `every_run_op_variant_converts_to_the_internal_op`,
+  `a_battle_pass_product_converts_to_the_battle_pass_kind`,
   `an_op_without_a_variant_is_invalid_argument`,
   `a_failed_ban_is_a_bad_argument_with_its_reason`,
   `an_exported_player_round_trips_through_the_api_export`.
@@ -1148,7 +1151,8 @@ Unit tests:
   `maintenance_times_parse_as_rfc3339`, `calendar_conditions_parse_as_kind_and_params`,
   `proto_remap_entries_parse_as_message_field_and_number`,
   `audit_result_parses_kind_content_and_verdict`,
-  `a_dead_list_asks_for_a_full_page_and_takes_a_cursor`.
+  `a_dead_list_asks_for_a_full_page_and_takes_a_cursor`,
+  `recharge_battle_pass_needs_no_config_id_and_the_others_do`.
 - `output.rs`: `json_output_is_the_reply_message`, `exit_codes_follow_the_status_table`,
   `a_full_dead_page_ends_with_the_next_cursor`.
 - `open-shen-admin/tests/service.rs`:
@@ -1188,6 +1192,9 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   amounts, which 7.2 obfuscates.)
 - [ ] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world;
   the CLI prints the granted line and the Welkin card's first 90 Primogems arrive.
+- [ ] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid>
+  battle-pass` with the player in the world; the CLI prints `granted the paid battle pass to
+  <uid>` and the Battle Pass shows the paid track unlocked without a relog.
 - [ ] **In-game:** with a fresh account in the world and no permissions, give it `command.*`
   through a token that holds only `command.give`; the CLI answers permission denied naming
   `command.*`, and a chat command other than give still does not run.
@@ -1252,7 +1259,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   `WrongServer`.
 - [x] GrantProduct (recharge) op (`admin.proto` 12; `RunOpRequest` 20): its node, router row,
   `convert.rs` mapping and CLI command (after 064's `grant_product`).
-- [ ] A `BATTLE_PASS` kind on `GrantProduct` and `ProductKind`, mapped to 064's
+- [x] A `BATTLE_PASS` kind on `GrantProduct` and `ProductKind`, mapped to 064's
   `Product::BattlePass`, the paid battle pass track's only unlock (with the op above).
 - [x] Export and import tests, then both flows (needs 028's hold and 029's block delete).
 - [x] `audit.rs`, `set_maintenance`, `list_audit` and `replace_permissions`: router tests, then
@@ -1441,3 +1448,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   disable-banner <schedule_id> <banner_id>` (an entry from 0 to now) and `enable-banner
   <schedule_id> <banner_id> [--end T]` (now to `T`, 2031-01-01 UTC without it), both sent through
   `SetCalendarEntries`; no rpc or node changed.
+- [11-23-2026] (02:32:08) `BATTLE_PASS = 3` on `GrantProduct.Kind` and `ProductKind` built on
+  `feat/feature-shop-battle-pass-unlock`: `convert.rs` maps it, the CLI's `player recharge <uid>
+  battle-pass` needs no config id while `mcoin` and `card` still do. Gate passed; the in-game
+  check is unticked, not run.
