@@ -744,3 +744,6 @@ None.
   `time.rs` gains `TimeZone` and `UnknownTimeZone` over `jiff`'s bundled tz database, with
   `local_day`, `week_day`, `monday` and `day_start`, so callers stop copying day and week
   arithmetic.
+- [11-23-2026] (04:56:02) From 072's `feat/feature-widget-rest`: `WIDGET_CLIENT_COLLECTOR_NEED_POINTS`
+  (687), `WIDGET_CAPTURE_ANIMAL_NOT_EXIST` (1590), `WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT` (1591) and
+  `WIDGET_CAPTURE_ANIMAL_CAN_NOT_CAPTURE` (1592) join the `retcodes!` list.

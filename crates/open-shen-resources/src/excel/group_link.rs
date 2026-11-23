@@ -15,6 +15,7 @@ pub struct GroupLinksBundleRow {
     /// A `GroupLinksBundleRewardExcelConfigData` row, not a reward row.
     pub reward_id: u32,
     pub reward_type: GroupLinkRewardType,
+    /// From `Server/GroupLinksBundleDefault.json`, false without a row there.
     pub is_default_activate: bool,
     pub is_default_show_mark: bool,
 }

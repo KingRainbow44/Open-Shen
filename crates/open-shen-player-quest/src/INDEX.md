@@ -90,7 +90,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     vanishes, the step completes and the next objective shows.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
-  `USE_ITEM`, `USE_WIDGET` (the widget's material), and the recovered `ITEM_NUM_EQUAL`,
+  `USE_ITEM`, `USE_WIDGET` (the widget's material), `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`
+  and `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any), and the recovered `ITEM_NUM_EQUAL`,
   `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
   rewritten on every change of the item).
   - [ ] **In-game:** once main 76113 is startable, run step 7611301 holding exactly one each of
@@ -280,10 +281,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `handler.rs`: `ACTIVITY`, `CRAFT`, `EXPLORATION` and `TOWER` (the plugin names their handlers
   need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
-- `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
+- `handlers.rs`: `AddQuestContentProgressReq`, plot types only; `GetParentQuestVideoKeyReq`
+  (official `getVideoKeyByParentQuestId`: a running parent's key, 0 when its main has none, -1
+  for a parent not running or a main without a row).
   - [ ] **In-game:** in quest 383, reach step 38303 in scene 3 and click the Holy Lyre repair
     page's button once; the page plays its repair, shows its complete button and sends no second
     `AddQuestContentProgressReq`.
+  - [ ] **In-game:** blocked until the 7.2 cmd id of `GetParentQuestVideoKeyReq` is mapped: on a
+    pack whose `Server/QuestVideoKey.json` holds the key of a running main quest's encrypted
+    cutscene, play up to that cutscene; it plays instead of being skipped or hanging.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
@@ -347,7 +353,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** in main 381, enter Hidden Tears (dungeon 10, scene 3 point 40) and quit it
     alone from the pause menu; 38103 fails inside, 381 rolls back to 38101 before the loading
     screen, and back at the ruins 38101's scene plays again and 38102 follows.
-- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars and accept time), the `Refreshing` marker that silences every quest
+- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars, accept time and, while it runs, its video key), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list).
@@ -444,7 +450,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
-  battle ends, widget uses and vehicle boardings too), `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings and captures too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

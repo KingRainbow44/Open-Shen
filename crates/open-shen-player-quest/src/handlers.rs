@@ -3,9 +3,11 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
 use open_shen_resources::QuestContentType;
-use open_shen_types::Retcode;
+use open_shen_types::{MainQuestId, Retcode};
 
 use crate::content::ContentEvent;
+use crate::state::{ParentQuestState, QuestBook};
+use crate::tables;
 use crate::trigger::update;
 
 /// Official `onAddQuestContentProgressReq`: plot types only (`isQuestContentProcessedByClient`).
@@ -41,12 +43,48 @@ pub(crate) fn on_add_content_progress(
     }
 }
 
+/// Official `getVideoKeyByParentQuestId`: a running parent's key, 0 when its main has none.
+fn parent_video_key(world: &World, player: Entity, main: MainQuestId) -> Result<u64, Retcode> {
+    let running = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.parent(main))
+        .is_some_and(|parent| parent.state == ParentQuestState::None);
+    if !running {
+        return Err(Retcode::FAIL);
+    }
+
+    let data = tables(world);
+    let row = data.quest().mains.get(main).ok_or(Retcode::FAIL)?;
+
+    Ok(row.video_key)
+}
+
+pub(crate) fn on_get_video_key(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::GetParentQuestVideoKeyReq,
+) -> wire::GetParentQuestVideoKeyRsp {
+    let main = MainQuestId(req.parent_quest_id);
+    let (retcode, video_key) = match parent_video_key(world, ctx.player, main) {
+        Ok(key) => (Retcode::SUCC, key),
+        Err(retcode) => (retcode, 0),
+    };
+    wire::GetParentQuestVideoKeyRsp {
+        retcode: retcode.0,
+        parent_quest_id: req.parent_quest_id,
+        video_key,
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::api::state;
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
-    use crate::testing::{Harness, QUEST, plot};
+    use crate::testing::{Harness, MAIN, QUEST, TIME_MAIN, TIME_QUEST, VIDEO_KEY, plot};
 
     fn req(kind: QuestContentType) -> wire::AddQuestContentProgressReq {
         wire::AddQuestContentProgressReq {
@@ -89,6 +127,50 @@ mod tests {
         assert_eq!(
             state(&harness.world, harness.player, QUEST),
             QuestState::Finished
+        );
+    }
+
+    fn ask(harness: &mut Harness, main: MainQuestId) -> wire::GetParentQuestVideoKeyRsp {
+        let ctx = harness.ctx();
+        let req = wire::GetParentQuestVideoKeyReq {
+            parent_quest_id: main.0,
+            ..Default::default()
+        };
+        on_get_video_key(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn a_running_parent_gets_its_main_s_video_key() {
+        let mut harness = Harness::with_live_quest();
+        let rsp = ask(&mut harness, MAIN);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!((rsp.parent_quest_id, rsp.video_key), (MAIN.0, VIDEO_KEY));
+    }
+
+    #[test]
+    fn a_running_parent_without_a_key_gets_zero_as_official() {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: TIME_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+        let rsp = ask(&mut harness, TIME_MAIN);
+        assert_eq!((rsp.retcode, rsp.video_key), (Retcode::SUCC.0, 0));
+    }
+
+    #[test]
+    fn an_unknown_or_finished_parent_is_refused_without_a_key() {
+        let mut harness = Harness::with_finished_parent();
+        let never_accepted = MainQuestId(1);
+
+        let finished = ask(&mut harness, MAIN);
+        let unknown = ask(&mut harness, never_accepted);
+
+        assert_eq!((finished.retcode, finished.video_key), (Retcode::FAIL.0, 0));
+        assert_eq!(
+            (unknown.retcode, unknown.parent_quest_id),
+            (Retcode::FAIL.0, never_accepted.0)
         );
     }
 }

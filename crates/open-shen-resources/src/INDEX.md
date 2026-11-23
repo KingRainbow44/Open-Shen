@@ -176,7 +176,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
   minutes).
 - `excel/effigy.rs`: 062's `EffigyTables` (challenge, difficulty, limiting condition, V2 level
-  and V2 difficulty rows, the highest V2 difficulty the largest row id) and `SlabTables` (loop
+  (with its normal galleries' skills), V2 difficulty (key 0 kept, the scrambled T use limit), V2
+  skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
+  largest row id, a V2 level by either dungeon) and `SlabTables` (loop
   dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon and
   chapter rows), with official's
   difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
@@ -226,7 +228,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only
-  `isDefaultActivate` false when absent) and `GroupLinksBundleRewardRow` (`dropID`).
+  `isDefaultActivate` false unless `server/group_link_default.rs` sets it) and
+  `GroupLinksBundleRewardRow` (`dropID`).
 - `excel/hide_and_seek.rs`: 062's and 051's `HideAndSeekTables` (map, skill and basic rows,
   `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index), `basic_of_activity` and
   `default_skill` (official `getDefaultSkillConfigId`).
@@ -269,14 +272,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
   `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
-  `CaptureTag` (the obfuscated 7.2 spelling read as aliases).
+  `CaptureTag` (the obfuscated 7.2 spelling read as aliases; each tag's `dropID` and trifle
+  `itemID`).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
   `FBFBNKHLFAO` read through an alias), `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
-  `activeMode` the 7.2 binout omits), `ChapterRow`, `TribalChapterRow` (a Tribal Chronicles row
+  `activeMode` the 7.2 binout omits, and the server-only `video_key`), `ChapterRow`, `TribalChapterRow` (a Tribal Chronicles row
   and its quest chapter), `QuestGlobalVarRow`, `QuestCond`,
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
@@ -306,7 +310,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   optional window, `ShopmallEntranceRow` (the mall tabs), `ShopmallRecommendRow` with its
   `RecommendCond`s (the recommend tab, scrambled param by alias), `ShopRotateRow` with
   `rotate_list`, the battle pass schedule (its scrambled cycle point cap by alias), level (level 0
-  kept), mission and 3.4-named reward rows, the product id (`product_id`), mcoin and card rows.
+  kept), mission and 3.4-named reward rows, the product id (`product_id`), mcoin rows (their
+  scrambled base and first-purchase amounts by alias) and card rows.
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its
@@ -385,6 +390,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
+- `server/group_link_default.rs`: The optional `Server/GroupLinksBundleDefault.json` overlay
+  (`bundleId`, `isDefaultActivate`), written onto the group link bundle rows; a bundle the excel
+  lacks, or one listed twice, fails the load.
+  - [ ] **In-game:** on a pack whose overlay sets `isDefaultActivate` true for a bundle an open
+    activity registers, log in and reach that activity's area; the bundle shows active on the map
+    at once, with no group script activating it first.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
   maintainer-confirmed, `Inferred` hand-written and unchecked), the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs, gain items (`{"itemId",
@@ -402,6 +413,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `SubfieldEntityType` and id, `subfield` by name); an entity listed twice fails the load.
 - `server/tower_override.rs`: `TowerScheduleOverride`, a row of the optional
   `Server/TowerScheduleOverride.json` pinning one schedule to a UTC window.
+- `server/video_key.rs`: The optional `Server/QuestVideoKey.json` overlay (`parentQuestId`, the
+  `videoKey` u64 as a decimal string), written onto `MainQuestRow::video_key`; a main the excel
+  lacks, or one keyed twice, fails the load.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.

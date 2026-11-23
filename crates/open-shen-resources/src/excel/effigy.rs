@@ -13,6 +13,8 @@ const EFFIGY_CONDITION_EXCEL: &str = "ExcelBinOutput/EffigyLimitingConditionExce
 const EFFIGY_V2_EXCEL: &str = "ExcelBinOutput/EffigyChallengeV2ExcelConfigData.json";
 const EFFIGY_V2_DIFFICULTY_EXCEL: &str =
     "ExcelBinOutput/EffigyChallengeV2DifficultyExcelConfigData.json";
+const EFFIGY_V2_SKILL_EXCEL: &str = "ExcelBinOutput/EffigyChallengeV2SkillExcelConfigData.json";
+const EFFIGY_V2_OVERALL_EXCEL: &str = "ExcelBinOutput/EffigyChallengeV2OverallExcelConfigData.json";
 const SLAB_LOOP_EXCEL: &str = "ExcelBinOutput/ChannellerSlabLoopDungeonExcelConfigData.json";
 const SLAB_LOOP_DIFFICULTY_EXCEL: &str =
     "ExcelBinOutput/ChannellerSlabLoopDungeonDifficultyExcelConfigData.json";
@@ -159,6 +161,9 @@ pub struct EffigyV2LevelRow {
     pub normal_dungeon_id: DungeonId,
     pub challenge_dungeon_id: DungeonId,
     pub challenge_skill_id_list: Vec<u32>,
+    /// Paired index by index with `normal_skill_id_list`.
+    pub normal_gallery_id_list: Vec<u32>,
+    pub normal_skill_id_list: Vec<u32>,
 }
 
 impl Row for EffigyV2LevelRow {
@@ -175,9 +180,48 @@ impl Row for EffigyV2LevelRow {
 pub struct EffigyV2DifficultyRow {
     pub id: u32,
     pub revise_level: u32,
+    /// 3.4's `skillUseTimeLimit`, the only key 7.2 scrambles in this row.
+    #[serde(rename = "MIGOGNBFAFD")]
+    pub skill_use_time_limit: u32,
 }
 
 impl Row for EffigyV2DifficultyRow {
+    type Key = u32;
+    /// The 7.2 table's first row omits `id`: it is difficulty 0, the normal mode.
+    const ZERO_KEY_VALID: bool = true;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `EffigyChallengeV2SkillExcelConfigData`; the ability name is a team ability group.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EffigyV2SkillRow {
+    pub id: u32,
+    pub ability_name: String,
+}
+
+impl Row for EffigyV2SkillRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `EffigyChallengeV2OverallExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct EffigyV2OverallRow {
+    pub id: u32,
+    /// 3.4's `tSkillGlobalValue`, the only string 7.2's scrambled keys leave.
+    #[serde(rename = "BMFGCNKNDGK")]
+    pub t_skill_global_value: String,
+}
+
+impl Row for EffigyV2OverallRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -323,6 +367,8 @@ pub struct EffigyTables {
     pub conditions: Table<EffigyConditionRow>,
     pub v2_levels: Table<EffigyV2LevelRow>,
     pub v2_difficulties: Table<EffigyV2DifficultyRow>,
+    pub v2_skills: Table<EffigyV2SkillRow>,
+    pub v2_overall: Table<EffigyV2OverallRow>,
 }
 
 impl EffigyTables {
@@ -333,16 +379,20 @@ impl EffigyTables {
             conditions: super::activity::table(pack, EFFIGY_CONDITION_EXCEL, errors),
             v2_levels: super::activity::table(pack, EFFIGY_V2_EXCEL, errors),
             v2_difficulties: super::activity::table(pack, EFFIGY_V2_DIFFICULTY_EXCEL, errors),
+            v2_skills: super::activity::table(pack, EFFIGY_V2_SKILL_EXCEL, errors),
+            v2_overall: super::activity::table(pack, EFFIGY_V2_OVERALL_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 5] {
+    pub(crate) fn row_counts(&self) -> [usize; 7] {
         [
             self.challenges.len(),
             self.difficulties.len(),
             self.conditions.len(),
             self.v2_levels.len(),
             self.v2_difficulties.len(),
+            self.v2_skills.len(),
+            self.v2_overall.len(),
         ]
     }
 
@@ -367,6 +417,33 @@ impl EffigyTables {
     ) -> Option<&EffigyV2LevelRow> {
         let mut levels = self.v2_levels.iter();
         levels.find(|level| level.challenge_dungeon_id == dungeon_id)
+    }
+
+    /// Official `getLevelIdAccordingToDungeonId`: the level of a normal or challenge dungeon.
+    pub fn v2_level_of_dungeon(&self, dungeon_id: DungeonId) -> Option<&EffigyV2LevelRow> {
+        let mut levels = self.v2_levels.iter();
+        levels.find(|level| {
+            level.normal_dungeon_id == dungeon_id || level.challenge_dungeon_id == dungeon_id
+        })
+    }
+
+    /// Official `getNormalSkillNo`: the skill a level pairs with one of its normal galleries.
+    pub fn v2_normal_skill(&self, gallery_id: u32) -> Option<u32> {
+        self.v2_levels.iter().find_map(|level| {
+            let mut pairs = level
+                .normal_gallery_id_list
+                .iter()
+                .zip(&level.normal_skill_id_list);
+            pairs
+                .find(|(gallery, _)| **gallery == gallery_id)
+                .map(|(_, skill)| *skill)
+        })
+    }
+
+    /// Official `getTSkillGlobalValueKeyString`, from overall row 1.
+    pub fn v2_t_skill_key(&self) -> Option<&str> {
+        let key = self.v2_overall.get(1)?.t_skill_global_value.as_str();
+        (!key.is_empty()).then_some(key)
     }
 }
 
@@ -491,6 +568,57 @@ mod tests {
                 .v2_level_of_challenge_dungeon(DungeonId(4052))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn the_v2_rows_read_the_scrambled_t_skill_columns_and_pair_normal_rooms_with_skills() {
+        let tables = EffigyTables {
+            v2_levels: rows(
+                r#"[{"challengeDungeonId": 4048, "challengeSkillIdList": [11, 12], "dayIndex": 1,
+                    "id": 1, "normalDungeonId": 4052, "normalGalleryIdList": [29015, 29016],
+                    "normalSkillIdList": [11, 12]}]"#,
+            ),
+            v2_difficulties: rows(
+                r#"[{"MIGOGNBFAFD": 10}, {"MIGOGNBFAFD": 3, "id": 4, "reviseLevel": 94}]"#,
+            ),
+            v2_skills: rows(
+                r#"[{"abilityName": "ActivityAbility_BossChallenge_Water_FreezeTriggerCJB",
+                    "descParam": [8.0, 0.0, 0.0], "id": 1}]"#,
+            ),
+            v2_overall: rows(
+                r#"[{"BMFGCNKNDGK": "SGV_HypostasisChallenge_T_MaxTriggerCount",
+                    "MDIOLHEFLPE": 5107001, "OMJKCLDNLGK": 4, "id": 1}]"#,
+            ),
+            ..EffigyTables::default()
+        };
+
+        let limit = |id| {
+            tables
+                .v2_difficulties
+                .get(id)
+                .map(|row| row.skill_use_time_limit)
+        };
+        assert_eq!((limit(0), limit(4)), (Some(10), Some(3)));
+        let ability = tables.v2_skills.get(1).map(|row| row.ability_name.as_str());
+        assert_eq!(
+            ability,
+            Some("ActivityAbility_BossChallenge_Water_FreezeTriggerCJB")
+        );
+        assert_eq!(
+            tables.v2_t_skill_key(),
+            Some("SGV_HypostasisChallenge_T_MaxTriggerCount")
+        );
+        let level = |dungeon| {
+            tables
+                .v2_level_of_dungeon(DungeonId(dungeon))
+                .map(|level| level.id)
+        };
+        assert_eq!(
+            (level(4048), level(4052), level(4049)),
+            (Some(1), Some(1), None)
+        );
+        assert_eq!(tables.v2_normal_skill(29016), Some(12));
+        assert_eq!(tables.v2_normal_skill(29031), None);
     }
 
     #[test]

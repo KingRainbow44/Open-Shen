@@ -1,20 +1,22 @@
 //! Attach ability group widgets: the toggled second group and the shared cooldown.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item;
 use open_shen_proto::game::{
-    WidgetCoolDownData, WidgetExtraCdType, WidgetUpdateExtraCDReq, WidgetUpdateExtraCDRsp,
-    WidgetUseAttachAbilityGroupChangeNotify,
+    WidgetCoolDownData, WidgetExtraCdType, WidgetSlotOp, WidgetUpdateExtraCDReq,
+    WidgetUpdateExtraCDRsp, WidgetUseAttachAbilityGroupChangeNotify,
 };
 use open_shen_resources::WidgetTables;
 use open_shen_types::{ItemId, Retcode};
 
-use crate::config::{AbilityScope, CdGroupId, WidgetConfig};
+use crate::config::{AbilityScope, CdGroupId, ConsumeMode, SlotTag, WidgetConfig};
 use crate::cooldown::{self, Cooldowns, UseOutcome};
 use crate::kind::WidgetKind;
-use crate::send_to;
-use crate::slot::{WidgetSlots, check_usable};
+use crate::slot::{SlotChange, WidgetSlots, change_notify, check_usable};
 use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
+use crate::{ApplyWidgetEffect, send_to};
 
 /// Official `useAttachAbilityGroupWidget`, which adds with the none filter whatever `isTeam` says.
 pub(crate) fn toggle_effect(config: &WidgetConfig, attached: bool) -> WidgetEffect {
@@ -71,20 +73,75 @@ pub(crate) fn clear(
     })
 }
 
-/// Official `onChangeAvatarEvent`: the quick-use widget's group comes off unless its row keeps it.
-pub fn on_avatar_changed(world: &mut World, player: Entity) -> Option<WidgetEffect> {
+/// The quick-use widget's config when it toggles a second group.
+fn slotted_toggle(world: &World, player: Entity) -> Option<WidgetConfig> {
     let data = world.resource::<GameData>().0.clone();
     let material = world.get::<WidgetSlots>(player)?.quick_use?;
     let config = WidgetConfig::find(&data, material)?;
-    let toggles = config.kind.is_some_and(WidgetKind::toggles_ability_group);
-    if !toggles || config.keep_on_avatar_change || config.cd_after_trigger {
+    config
+        .kind
+        .is_some_and(WidgetKind::toggles_ability_group)
+        .then_some(config)
+}
+
+/// Official `takeoffUseAttachAbilityGroupWidget`, on a vehicle and a scene entry; it always tells.
+pub fn take_off(world: &mut World, player: Entity) -> Option<WidgetEffect> {
+    let config = slotted_toggle(world, player)?;
+    let effect = clear(world, player, &config);
+    notify(world, player, config.material, false);
+    effect
+}
+
+/// Official `onChangeAvatarEvent`: the quick-use widget's group comes off unless its row keeps it.
+pub fn on_avatar_changed(world: &mut World, player: Entity) -> Option<WidgetEffect> {
+    let config = slotted_toggle(world, player)?;
+    if config.keep_on_avatar_change || config.cd_after_trigger {
         return None;
     }
+    take_off(world, player)
+}
 
-    let effect = clear(world, player, &config);
-    // Official `takeoffUseAttachAbilityGroupWidget` tells the client even when nothing was on.
-    notify(world, player, material, false);
-    effect
+/// Official `onLoseItemEvent` of the quick-use widget, for a loss of its own material only.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::ItemsLost { items, .. } = &event.kind else {
+        return;
+    };
+    let player = event.player;
+    let Some(config) = slotted_toggle(world, player) else {
+        return;
+    };
+    if !items.iter().any(|line| line.item == config.material) {
+        return;
+    }
+
+    let mut effects = Vec::new();
+    if config.cd_after_trigger {
+        cooldown::start_and_notify(world, player, config.group, UseOutcome::Success);
+        effects.extend(take_off(world, player));
+    }
+    let used_up = item::count(world, player, config.material) == 0;
+    if config.consume == ConsumeMode::ConsumeOne && used_up {
+        effects.extend(detach_avatar(world, player, &config));
+    }
+    for effect in effects {
+        let uid = event.uid;
+        request(world, ApplyWidgetEffect { uid, effect });
+    }
+}
+
+/// Official `WidgetAttachAbilityGroup::onDetachAvatar`, which adds the first group, and its notify.
+fn detach_avatar(world: &mut World, player: Entity, config: &WidgetConfig) -> Option<WidgetEffect> {
+    let change = SlotChange {
+        tag: SlotTag::AttachAvatar,
+        op: WidgetSlotOp::DETACH,
+        material: config.material,
+    };
+    send_to(world, player, change_notify(change));
+    let group = config.ability_group.clone()?;
+    Some(WidgetEffect::AttachAbility {
+        group,
+        scope: AbilityScope::NoneFilter,
+    })
 }
 
 /// Official `doUpdateExtraCDGroup` up to the shared group the request must name.
@@ -176,10 +233,12 @@ fn cool_data(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::item::Cost;
     use open_shen_proto::game::{
-        QuickUseWidgetReq, SetWidgetSlotReq, SetWidgetSlotRsp, WidgetCoolDownNotify, WidgetSlotOp,
+        ActionReasonType, QuickUseWidgetReq, SetWidgetSlotReq, SetWidgetSlotRsp,
+        WidgetCoolDownNotify, WidgetSlotChangeNotify, WidgetSlotTag,
     };
-    use open_shen_types::{PermissionSet, SceneId, UnixMillis, Vec3};
+    use open_shen_types::{ItemCount, PermissionSet, SceneId, UnixMillis, Vec3};
 
     use super::*;
     use crate::testing::*;
@@ -296,6 +355,86 @@ mod tests {
         assert_eq!((toggle, told), (Some(detach), vec![false]));
         assert_eq!(bomb, None);
         assert!(harness.state().attached_groups.contains(&BOMB));
+    }
+
+    fn lose(harness: &mut Harness, material: ItemId) {
+        let line = ItemCount {
+            item: material,
+            count: 1,
+        };
+        let cost = Cost(vec![line]);
+        let reason = ActionReasonType::PLAYER_USE_ITEM;
+        let token = item::check_cost(&harness.world, harness.player, &cost, reason).unwrap();
+        item::pay(&mut harness.world, token);
+        harness.settle();
+    }
+
+    #[test]
+    fn taking_off_drops_an_attached_group_and_tells_the_client_either_way() {
+        let mut harness = Harness::new();
+        harness.give(TOGGLE, 1);
+        harness.slot(TOGGLE);
+        quick_use(&mut harness);
+        harness.sent();
+
+        let on = take_off(&mut harness.world, harness.player);
+        let first = changes(&mut harness);
+        let off = take_off(&mut harness.world, harness.player);
+        let second = changes(&mut harness);
+
+        let detach = WidgetEffect::DetachAbility {
+            group: TOGGLE_ABILITY.to_owned(),
+            scope: AbilityScope::NoneFilter,
+        };
+        assert_eq!((on, off), (Some(detach), None));
+        assert_eq!((first, second), (vec![false], vec![false]));
+    }
+
+    #[test]
+    fn losing_a_widget_that_waits_for_its_trigger_starts_its_group_and_takes_it_off() {
+        let mut harness = Harness::new();
+        harness.give(BOMB, 2);
+        harness.slot(BOMB);
+        quick_use(&mut harness);
+        harness.sent();
+
+        lose(&mut harness, BOMB);
+
+        let started = harness.sent_of::<WidgetCoolDownNotify>();
+        assert_eq!(started[0].group_cool_down_data_list[0].id, 18);
+        let detach = WidgetEffect::DetachAbility {
+            group: "Bomb_Test".to_owned(),
+            scope: AbilityScope::NoneFilter,
+        };
+        assert_eq!(harness.effects(), [detach]);
+        assert!(harness.state().attached_groups.is_empty());
+    }
+
+    #[test]
+    fn losing_the_last_consumed_widget_adds_its_first_group_and_detaches_the_avatar_slot() {
+        let mut harness = Harness::new();
+        harness.give(CAPTURE_NET, 1);
+        harness.give(TOGGLE, 1);
+        harness.slot(CAPTURE_NET);
+
+        lose(&mut harness, TOGGLE);
+        let other = harness.effects();
+        lose(&mut harness, CAPTURE_NET);
+
+        assert!(other.is_empty());
+        let attach = WidgetEffect::AttachAbility {
+            group: CAPTURE_ABILITY.to_owned(),
+            scope: AbilityScope::NoneFilter,
+        };
+        assert_eq!(harness.effects(), [attach]);
+        let notify = harness.sent_of::<WidgetSlotChangeNotify>();
+        let slot = notify[0].slot.clone().unwrap();
+        assert_eq!(notify[0].op, WidgetSlotOp::DETACH);
+        assert_eq!(
+            (slot.tag, slot.material_id),
+            (WidgetSlotTag::ATTACH_AVATAR, 0)
+        );
+        assert_eq!(harness.slots().quick_use, Some(CAPTURE_NET));
     }
 
     #[test]

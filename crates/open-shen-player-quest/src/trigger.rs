@@ -125,6 +125,11 @@ pub enum QuestTrigger {
     EnterVehicle {
         gadget_id: GadgetId,
     },
+    /// Official `CaptureSuccEvent`, to the player whose widget caught the monster.
+    CaptureSucc {
+        monster_id: MonsterId,
+        material_id: ItemId,
+    },
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.

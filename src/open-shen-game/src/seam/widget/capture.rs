@@ -1,0 +1,314 @@
+//! `WidgetCaptureAnimalReq`, official `PlayerWidgetComp::doCapture` and `onDoCapture`.
+
+use open_shen_ecs::prelude::*;
+use open_shen_feature_widget::capture::{self, CaptureLoot};
+use open_shen_feature_widget::config::{ConsumeMode, WidgetConfig};
+use open_shen_feature_widget::slot::WidgetSlots;
+use open_shen_lua::ScriptEvent;
+use open_shen_player_core::item::{self, ActionReason, Cost, CostToken};
+use open_shen_player_quest::QuestTrigger;
+use open_shen_proto::game::{
+    ActionReasonType, VisionType, WidgetCaptureAnimalReq, WidgetCaptureAnimalRsp,
+};
+use open_shen_resources::{MaterialType, drop};
+use open_shen_types::{DropId, EntityId, ItemCount, ItemId, MonsterId, Retcode, Uid, Vec3};
+use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
+use open_shen_world_gadget::monster::Monster;
+use open_shen_world_gadget::trifle::{self, Landed, Landing};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::group::FromGroup;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
+use open_shen_world_scene::ids::entity_by_id;
+use tracing::warn;
+
+use super::{avatar_pos, retcode};
+
+/// A refusal once the skill is checked: official keeps it armed only for these two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refusal {
+    KeepSkill(Retcode),
+    SpendSkill(Retcode),
+}
+
+/// What the scene says about the target, read before any decision.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Sighting {
+    target: Option<Vec3>,
+    monster: Option<MonsterId>,
+    avatar: Option<Vec3>,
+    reach: f32,
+}
+
+/// A monster found in the scene, still standing.
+#[derive(Clone, Copy, Debug)]
+struct Prey {
+    entity: Entity,
+    id: EntityId,
+    monster: MonsterId,
+}
+
+pub(super) fn on_capture_animal(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: WidgetCaptureAnimalReq,
+) -> WidgetCaptureAnimalRsp {
+    let mut rsp = WidgetCaptureAnimalRsp::default();
+    let result = capture_animal(world, ctx, &req, &mut rsp);
+    rsp.retcode = retcode(result);
+    rsp
+}
+
+/// Official `doCapture`, then `onDoCapture`; every refusal past the skill check disarms it but two.
+fn capture_animal(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &WidgetCaptureAnimalReq,
+    rsp: &mut WidgetCaptureAnimalRsp,
+) -> Result<(), Retcode> {
+    let material = ItemId(req.material_id);
+    let slotted = world
+        .get::<WidgetSlots>(ctx.player)
+        .and_then(|slots| slots.quick_use);
+    if slotted == Some(material) {
+        rsp.material_id = material.0;
+    }
+    let config = capture::check_capture(world, ctx.player, material)?;
+
+    let scene = world.get::<ScenePresence>(ctx.player).map(|at| at.scene);
+    let scene = scene.ok_or(Retcode::AVATAR_NOT_ON_SCENE)?;
+    rsp.pos = req.pos.clone();
+    if !capture::is_armed(world, ctx.player, material) {
+        return Err(Retcode::ITEM_IN_COOLDOWN);
+    }
+
+    let id = EntityId::from_raw(req.entity_id);
+    let target = (req.entity_id != 0)
+        .then(|| entity_by_id(world, scene, id))
+        .flatten();
+    let caught = match check_target(sight(world, ctx.player, target)) {
+        Ok(monster) => {
+            let prey = Prey {
+                entity: target.expect("a sighted monster has an entity"),
+                id,
+                monster,
+            };
+            catch(world, ctx, &config, prey, rsp)
+        }
+        Err(Refusal::KeepSkill(retcode)) => return Err(retcode),
+        Err(Refusal::SpendSkill(retcode)) => Err(retcode),
+    };
+    capture::disarm(world, ctx.player, material);
+
+    caught
+}
+
+fn sight(world: &World, player: Entity, target: Option<Entity>) -> Sighting {
+    let reach = world
+        .get_resource::<InteractDistance>()
+        .map_or(INTERACT_REJECT_FALLBACK_M, |distance| distance.reject_m);
+    let at = |entity: Entity| world.get::<Transform>(entity).map(|at| at.pos);
+    let monster = |entity: Entity| world.get::<Monster>(entity).map(|it| it.monster_id);
+    Sighting {
+        target: target.and_then(at),
+        monster: target.and_then(monster),
+        avatar: avatar_pos(world, player),
+        reach,
+    }
+}
+
+/// Official order: the entity, the avatar, its reach (a `NaN` is too far), then a monster.
+fn check_target(sighting: Sighting) -> Result<MonsterId, Refusal> {
+    let target = sighting.target.ok_or(Refusal::SpendSkill(
+        Retcode::WIDGET_CAPTURE_ANIMAL_NOT_EXIST,
+    ))?;
+    let avatar = sighting.avatar.ok_or(Refusal::KeepSkill(Retcode::FAIL))?;
+    let within = avatar.distance(target) <= sighting.reach;
+    if !within {
+        return Err(Refusal::KeepSkill(Retcode::DISTANCE_LONG));
+    }
+
+    let monster = sighting.monster;
+    monster.ok_or(Refusal::SpendSkill(
+        Retcode::WIDGET_CAPTURE_ANIMAL_CAN_NOT_CAPTURE,
+    ))
+}
+
+/// Official `onDoCapture` past the target: tags, stock, loot and the bag, then the capture itself.
+fn catch(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    config: &WidgetConfig,
+    prey: Prey,
+    rsp: &mut WidgetCaptureAnimalRsp,
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let material = config.material;
+    if !capture::can_capture(&data, material, prey.monster) {
+        return Err(Retcode::WIDGET_CAPTURE_ANIMAL_CAN_NOT_CAPTURE);
+    }
+    let cost = check_stock(world, ctx.player, config)?;
+    let loot = capture::loot(&data, material, prey.monster)?;
+    let items = roll(world, ctx.player, &loot.drops);
+    let reason = ActionReason::new(ActionReasonType::CAPTURE_ANIMAL_SUCC);
+    item::check_loose(world, ctx.player, &items, reason)
+        .map_err(|_| Retcode::WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT)?;
+
+    if let Some(cost) = cost {
+        item::pay(world, cost);
+    }
+    item::grant(world, ctx.player, &items, reason);
+    lay_trifles(world, ctx.uid, prey.entity, &loot);
+
+    let trigger = QuestTrigger::CaptureSucc {
+        monster_id: prey.monster,
+        material_id: material,
+    };
+    super::super::quest::raise(world, ctx.player, trigger);
+
+    let from = world.get::<FromGroup>(prey.entity).copied();
+    let monster_type = world
+        .get::<Monster>(prey.entity)
+        .map_or(0, |it| it.kind.code());
+    let event = ScriptEvent {
+        param1: material.0.into(),
+        param2: prey.monster.0.into(),
+        param4: monster_type.into(),
+        source_eid: Some(prey.id),
+        ..ScriptEvent::default()
+    };
+    raise(world, from, EventType::AnyMonsterCapture, event.clone());
+    rsp.entity_id = prey.id.raw();
+    let vision = VisionContext {
+        kind: VisionType::CAPTURE_DISAPPEAR,
+        param: ctx.uid.0,
+    };
+    despawn_entities(world, &[prey.entity], vision);
+    raise(world, from, EventType::AnyMonsterCaptureAndDisappear, event);
+
+    Ok(())
+}
+
+/// Official `checkSubItem` of one, for a consumed row only.
+fn check_stock(
+    world: &World,
+    player: Entity,
+    config: &WidgetConfig,
+) -> Result<Option<CostToken>, Retcode> {
+    if config.consume == ConsumeMode::Keep {
+        return Ok(None);
+    }
+    let line = ItemCount {
+        item: config.material,
+        count: 1,
+    };
+    let reason = ActionReasonType::USE_WIDGET_CAPTURE_ANIMAL;
+    let token = item::check_cost(world, player, &Cost(vec![line]), reason);
+
+    token.map(Some).map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)
+}
+
+/// Official `DropUtils::dropItems` per drop at the player's level; a broken drop yields nothing.
+fn roll(world: &mut World, player: Entity, drops: &[DropId]) -> Vec<ItemCount> {
+    let data = world.resource::<GameData>().0.clone();
+    let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
+    let mut rng = world.resource_mut::<WorldRng>();
+    let mut items = Vec::new();
+    for &drop_id in drops {
+        match drop::roll(&data, drop_id, 1, level, &mut |bound| rng.below(bound)) {
+            Ok(rolled) => items.extend(rolled),
+            Err(error) => warn!("capture drop {drop_id} granted nothing: {error}"),
+        }
+    }
+
+    items
+}
+
+/// Official `tryCreateTrifleGadget`: an unknown item or a fake absorbate ends the list.
+fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &CaptureLoot) {
+    let data = world.resource::<GameData>().0.clone();
+    let reason = ActionReasonType::CAPTURE_ANIMAL_SUCC;
+    let Some(origin) = trifle::drop_origin(world, monster, uid, reason) else {
+        return;
+    };
+
+    let mut lines = Vec::new();
+    for &item in &loot.trifles {
+        let row = data.item().materials.get(item);
+        if row.is_none_or(|row| row.material_type == MaterialType::FakeAbsorbate) {
+            warn!("capture trifle {item} is no droppable material, the rest are skipped");
+            break;
+        }
+        let item = ItemCount { item, count: 1 };
+        lines.push(Landed {
+            item,
+            landing: Landing::Ground,
+        });
+    }
+    trifle::spawn_world_drops(world, &origin, &lines);
+}
+
+fn raise(world: &mut World, from: Option<FromGroup>, kind: EventType, event: ScriptEvent) {
+    let Some(from) = from else {
+        return;
+    };
+    let target = GroupTarget::Group(from.group);
+    raise_now(world, GroupEvent::new(kind, target, event));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AVATAR: Vec3 = Vec3::new(0.0, 0.0, 0.0);
+    const CRAB: MonsterId = MonsterId(28030301);
+
+    fn sighting(target: Vec3) -> Sighting {
+        Sighting {
+            target: Some(target),
+            monster: Some(CRAB),
+            avatar: Some(AVATAR),
+            reach: 10.0,
+        }
+    }
+
+    #[test]
+    fn a_monster_within_reach_is_the_prey() {
+        let near = sighting(Vec3::new(3.0, 0.0, 4.0));
+
+        assert_eq!(check_target(near), Ok(CRAB));
+    }
+
+    #[test]
+    fn only_a_missing_avatar_or_a_long_reach_keeps_the_skill() {
+        let gone = Sighting {
+            target: None,
+            ..sighting(AVATAR)
+        };
+        let alone = Sighting {
+            avatar: None,
+            ..sighting(AVATAR)
+        };
+        let far = sighting(Vec3::new(30.0, 0.0, 0.0));
+        let lost = sighting(Vec3::new(f32::NAN, 0.0, 0.0));
+        let gadget = Sighting {
+            monster: None,
+            ..sighting(AVATAR)
+        };
+
+        let spent = |retcode| Err(Refusal::SpendSkill(retcode));
+        let kept = |retcode| Err(Refusal::KeepSkill(retcode));
+        assert_eq!(
+            check_target(gone),
+            spent(Retcode::WIDGET_CAPTURE_ANIMAL_NOT_EXIST)
+        );
+        assert_eq!(check_target(alone), kept(Retcode::FAIL));
+        assert_eq!(check_target(far), kept(Retcode::DISTANCE_LONG));
+        assert_eq!(check_target(lost), kept(Retcode::DISTANCE_LONG));
+        assert_eq!(
+            check_target(gadget),
+            spent(Retcode::WIDGET_CAPTURE_ANIMAL_CAN_NOT_CAPTURE)
+        );
+    }
+}

@@ -598,10 +598,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `NOT_UNLOCKED_RECIPE` | 3 | Refresh | `param_str` recipe id list | refresh `WorldReads::recipe_unlocked` only, needs feature-craft; built | M8+ | - |
 | `CITY_LEVEL_UP` | 2 | Event and refresh | city id, level | `QuestTrigger::CityLevelUp` (seam from 069 `CityLevelChanged`), refresh `WorldReads::city_level`, needs feature-exploration; built | M8+ | - |
 | `AVATAR_RENAME_COMPLETE` | 1 | State | avatar id | 056 rename (assumed) | M8+ | - |
-| `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list | leaf capture calls `trigger` | M8+ | - |
+| `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list, none for any | `QuestTrigger::CaptureSucc` (seam, a `WidgetCaptureAnimalReq` that caught, 072); built | M8+ | - |
 | `USE_WIDGET` | 1 | Event | widget material id | `QuestTrigger::UseWidget` (seam, a `WidgetDoBagReq` or `QuickUseWidgetReq` that went through); built | M8+ | - |
-| `CAPTURE_SUCC` | 0 | Event | capture id | leaf capture calls `trigger` | M8+ | - |
-| `CAPTURE_USE_CAPTURETAG_LIST` | 0 | Event | tag list | leaf capture calls `trigger` | M8+ | - |
+| `CAPTURE_SUCC` | 0 | Event | monster id list, none for any | `QuestTrigger::CaptureSucc` (seam, 072); built | M8+ | - |
+| `CAPTURE_USE_CAPTURETAG_LIST` | 0 | Event | tag list, none for any; matched against the widget's tags the monster also has | `QuestTrigger::CaptureSucc` (seam, 072); built | M8+ | - |
 | `SEAL_BATTLE_RESULT` | 0 | Event | win as 1 or 0, `param_str` `"scene,group,config"` | `QuestTrigger::SealBattle` (seam from world-play `SealBattleEnded`); built | M8+ | - |
 
 Notes on the content table (agent, each to verify against `Quest::isParamMatch` and
@@ -1032,6 +1032,16 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
 - [ ] Record the in-game items; full gate.
+- [x] `GetParentQuestVideoKeyReq` in `handlers.rs`, official 3.4 `getVideoKeyByParentQuestId`:
+  the player's parent record must be running (`ParentQuestState::None`) and its main row present,
+  else -1; the answer echoes `parent_quest_id` and carries the main's `video_key` from 017's
+  `Server/QuestVideoKey.json` overlay, 0 for a main the overlay leaves out, as official's default
+  (`079#parent-quest-video-keys`). Random parents, which official also refuses, are not built.
+  058's `parent_proto` carries the same key while the parent runs, as official
+  `ParentQuest::toClient`; 7.2's `ParentQuest` maps no such field, so 7.2 drops it. Base gives the
+  request stable command 1776. Neither message has a 7.2 cmd id (7.0 numbered the response 28560):
+  client recovery in 009, so a 7.2 client cannot reach the handler yet. Tests: a running parent
+  with and without a key, a finished and an unknown parent, the parent proto's key.
 
 ## Open questions
 
@@ -2075,3 +2085,13 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   pinned to a table) or a bare name (`Q7508301`), and nothing says whether it creates the vehicle
   or seats the player in one the quest made. Recovery needs the 7.2 client's handler or 079's
   capture of a quest that runs it (75083, 40206).
+- [11-23-2026] (04:56:02) From 072's `feat/feature-widget-rest`:
+  `QuestTrigger::CaptureSucc { monster_id, material_id }` (official `CaptureSuccEvent`) moves
+  `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST` and `CAPTURE_USE_CAPTURETAG_LIST` (official
+  `Quest::checkAndUpdateState`: any listed param matches, an empty list matches anything; the tag
+  list against the widget's tags the monster also has), raised by the seam's capture.
+- [11-23-2026] (05:00:48) `GetParentQuestVideoKeyReq` built test-first on
+  `feat/player-quest-video-keys` (task above), with base command 1776 for the request. Tests seen
+  failing on `todo!()` stubs, then passing. Gate: fmt and workspace clippy pass; `cargo test`
+  passes on resources, player-quest, feature-exploration, proto, proto-base, transport and game.
+  In-game check recorded on `handlers.rs`, unticked, blocked on the 7.2 cmd id.

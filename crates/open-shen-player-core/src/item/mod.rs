@@ -30,8 +30,8 @@ pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weap
 pub(crate) use equipment::{TrialGear, spawn_trial_equip, write_summaries};
 pub(crate) use grant::add_to_stack;
 pub use grant::{
-    GrantOrMail, GrantReport, ObtainedItem, check_grant, check_loose, grant, grant_equipment,
-    grant_or_mail, grant_with_stack_limit, room_for,
+    GrantOrMail, GrantReport, ObtainedItem, add_mcoin, check_grant, check_loose, grant,
+    grant_equipment, grant_or_mail, grant_with_stack_limit, room_for,
 };
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{flush_item_notifies, item_proto, notify_all};

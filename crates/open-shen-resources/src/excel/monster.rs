@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use open_shen_types::{DropId, FightProp, GadgetId, ItemCount, MonsterId};
+use open_shen_types::{DropId, FightProp, GadgetId, ItemCount, ItemId, MonsterId};
 use serde::{Deserialize, Deserializer};
 
 use crate::excel::avatar::{AvatarCurveRow, PropGrowCurve};
@@ -206,12 +206,16 @@ pub struct CaptureRow {
     pub tags: Vec<CaptureTag>,
 }
 
-/// Padding slots come as `{}`, capture type 0.
+/// Padding slots come as `{}`, capture type 0; a tag without a drop or trifle item reads 0.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct CaptureTag {
     #[serde(rename = "captureType", alias = "EHFBCOGJBMG")]
     pub capture_type: u32,
+    #[serde(rename = "dropID")]
+    pub drop_id: DropId,
+    #[serde(rename = "itemID")]
+    pub item_id: ItemId,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -332,6 +336,9 @@ mod tests {
         };
         assert_eq!(types(&rows[0]), [1001, 0]);
         assert_eq!(types(&rows[1]), [1003]);
+        assert_eq!(rows[0].tags[0].drop_id, DropId(21330001));
+        assert_eq!(rows[1].tags[0].item_id, ItemId(2800));
+        assert_eq!(rows[0].tags[1].drop_id, DropId(0));
     }
 
     #[test]

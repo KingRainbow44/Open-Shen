@@ -1820,3 +1820,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   from the client. Regenerating changes only the known field order of `cmd_dungeon`, `cmd_fight`
   and `cmd_item`, left out. Gap summary: 1294 of 1773 base commands have a 7.2 cmd id; 1112 base
   fields absent.
+- [11-23-2026] (05:00:48) Base gap for 059 (`feat/player-quest-video-keys`):
+  `GetParentQuestVideoKeyReq` gets stable command 1776 so `open-shen-player-quest` can answer it.
+  Neither it nor `GetParentQuestVideoKeyRsp` has a 7.2 cmd id (7.0 numbered the response 28560),
+  and 7.2's `ParentQuest` maps no `video_key`: client recovery, open.

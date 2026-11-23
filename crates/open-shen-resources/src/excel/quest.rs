@@ -107,6 +107,9 @@ pub struct MainQuestRow {
     pub reward_id_list: Vec<RewardId>,
     pub lua_path: Option<Box<str>>,
     pub series: u32,
+    /// Server-only, from `Server/QuestVideoKey.json`; 0 is official's default too.
+    #[serde(skip)]
+    pub video_key: u64,
 }
 
 /// `ChapterExcelConfigData`; a chapter without a begin or end quest never changes state there.

@@ -150,24 +150,29 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     Retcode::SUCC
 }
 
-/// Official `WidgetAbilityGroupGenerator::onLogin`: world-ability's groups start empty per world.
+/// Official `onLogin` of the generator, feather and trigger: world-ability's groups start empty.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
-    let slotted = world
+    let slots = world
         .get::<WidgetSlots>(player)
-        .and_then(|slots| slots.attach_avatar);
-    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
-    let (Some(material), Some(uid)) = (slotted, uid) else {
+        .cloned()
+        .unwrap_or_default();
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
 
     let data = world.resource::<GameData>().0.clone();
-    let change = SlotChange {
-        tag: SlotTag::AttachAvatar,
-        op: WidgetSlotOp::ATTACH,
-        material,
-    };
-    if let Some(effect) = ability_effect(&data, change) {
-        request(world, ApplyWidgetEffect { uid, effect });
+    for tag in [SlotTag::QuickUse, SlotTag::AttachAvatar] {
+        let Some(material) = slots.get(tag) else {
+            continue;
+        };
+        let change = SlotChange {
+            tag,
+            op: WidgetSlotOp::ATTACH,
+            material,
+        };
+        if let Some(effect) = ability_effect(&data, change) {
+            request(world, ApplyWidgetEffect { uid, effect });
+        }
     }
 }
 
@@ -209,7 +214,7 @@ fn take_off(
     attach_group::clear(world, player, &config)
 }
 
-fn change_notify(change: SlotChange) -> WidgetSlotChangeNotify {
+pub(crate) fn change_notify(change: SlotChange) -> WidgetSlotChangeNotify {
     // Official sends material 0 on a detach.
     let material = match change.op {
         WidgetSlotOp::DETACH => ItemId(0),
@@ -414,6 +419,29 @@ mod tests {
             scope: AbilityScope::Team,
         };
         assert_eq!(harness.effects(), [attach]);
+    }
+
+    #[test]
+    fn a_slotted_feather_gets_its_group_back_with_the_seelie_when_the_player_spawns() {
+        let mut harness = Harness::new();
+        let slots = WidgetSlots {
+            quick_use: Some(FEATHER),
+            attach_avatar: Some(SEELIE),
+            ..WidgetSlots::default()
+        };
+        harness.world.entity_mut(harness.player).insert(slots);
+
+        harness.spawned();
+
+        let feather = WidgetEffect::AttachAbility {
+            group: FEATHER_ABILITY.to_owned(),
+            scope: AbilityScope::Team,
+        };
+        let seelie = WidgetEffect::AttachAbility {
+            group: SEELIE_ABILITY.to_owned(),
+            scope: AbilityScope::Team,
+        };
+        assert_eq!(harness.effects(), [feather, seelie]);
     }
 
     #[test]

@@ -12,7 +12,8 @@ admin.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_shop`.
 - `proto/save.proto`: Save messages `ShopCompBin`, `BattlePassCompBin` and `RechargeCompBin` with
-  their records; pinned by `proto/schema.lock`.
+  their records (`RechargeCompBin`: cards and mcoin purchase counts); pinned by
+  `proto/schema.lock`.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
   (each option on its own),
@@ -43,10 +44,11 @@ admin.
     opens without a relog and lists its missions.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/recharge.rs`: `Product`, `grant_product` (cards and the paid pass; crystal products are
-  refused, and a card grants no crystals, as nothing adds genesis crystals yet), the card daily
-  primogems, the mall product lists, `PlayerRechargeDataNotify` (rank 2800: every product's price
-  tier and the Welkin card's days left), and the refused `RechargeReq` and
+- `src/recharge.rs`: `Product`, `grant_product` (crystal products with the first-purchase bonus
+  once per config id, cards with their crystals or, past `totalLimitDays`, the replacement
+  crystals, and the paid pass), the card daily primogems, the mall product lists with the mcoin
+  amounts and purchase counts, `PlayerRechargeDataNotify` (rank 2800: every product's price tier
+  and the Welkin card's days left), and the refused `RechargeReq` and
   `TakeResinCardDailyRewardReq`.
   - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
     prices, and the Recommended tab lists its products.
@@ -55,6 +57,11 @@ admin.
     selects the pack and nothing else happens).
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
+  - [ ] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive
+    with the card, and the shop's Welkin page shows its days left.
+  - [ ] **In-game:** run `recharge mcoin 6 @<uid>` twice on the console; the Genesis Crystals go
+    up by 12960, then by 8080, and the reopened Crystal Top-Up tab no longer shows the 6480
+    pack's first-purchase bonus.
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.

@@ -523,12 +523,16 @@ impl Row for ProductIdRow {
     }
 }
 
-/// The base and first-purchase crystal counts are obfuscated in 7.2 and not read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProductMcoinRow {
     pub config_id: u32,
     pub price_tier: String,
+    /// 7.2 scrambles this and `mcoin_first`; the two keys agree on every row, so either fits.
+    #[serde(alias = "JOFJIBOPADH")]
+    pub mcoin_num: u32,
+    #[serde(alias = "LLGFGIFNACC")]
+    pub mcoin_first: u32,
     pub mcoin_non_first: u32,
 }
 
@@ -756,6 +760,17 @@ mod tests {
         let row: BattlePassScheduleRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.cycle_point_upper_limit), (7200, 10000));
+    }
+
+    #[test]
+    fn a_7_2_mcoin_row_reads_its_scrambled_base_and_first_purchase_amounts() {
+        let json = r#"{"JOFJIBOPADH": 6480, "LLGFGIFNACC": 6480, "configId": 6,
+            "mcoinNonFirst": 1600, "priceTier": "Tier_60", "shopType": "SHOP_TYPE_MCOIN"}"#;
+
+        let row: ProductMcoinRow = serde_json::from_str(json).unwrap();
+
+        let amounts = (row.mcoin_num, row.mcoin_first, row.mcoin_non_first);
+        assert_eq!((row.config_id, amounts), (6, (6480, 6480, 1600)));
     }
 
     #[test]

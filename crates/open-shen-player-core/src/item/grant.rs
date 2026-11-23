@@ -445,6 +445,12 @@ fn relic_room(world: &World, player: Entity) -> u32 {
     soft.saturating_sub(relic_count(world, player))
 }
 
+/// Official `addMcoin`, recharge only: debt first, then the balance; props notify, no hint.
+pub fn add_mcoin(world: &mut World, player: Entity, mcoin: u32) {
+    let mut report = GrantReport::default();
+    store_currency(world, player, Currency::Genesis, mcoin, &mut report);
+}
+
 fn add_currency(
     world: &mut World,
     player: Entity,
@@ -452,15 +458,26 @@ fn add_currency(
     wanted: u32,
     report: &mut GrantReport,
 ) {
-    let item = currency.item_id();
     if currency == Currency::Genesis {
         warn!("{wanted} genesis crystals lost: official `addVirtualItem` never adds them");
         report.lost.push(ItemCount {
-            item,
+            item: currency.item_id(),
             count: wanted,
         });
         return;
     }
+    store_currency(world, player, currency, wanted, report);
+}
+
+/// Repays debt, then stores the rest up to the cap.
+fn store_currency(
+    world: &mut World,
+    player: Entity,
+    currency: Currency,
+    wanted: u32,
+    report: &mut GrantReport,
+) {
+    let item = currency.item_id();
     let added = wanted.min(currency_room(world, player, currency));
     if added < wanted {
         let count = wanted - added;

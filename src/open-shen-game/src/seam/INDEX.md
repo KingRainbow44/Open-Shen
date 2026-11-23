@@ -71,7 +71,8 @@ and info hooks, and the moderation callout.
   the same avatar reused, a refused grant taking the slot's others back) and fielded alone with
   `set_scene_team`, the last level's others recalled; lent on `CharAmusementTeamSwitch` (a slot
   once) and on joining the context's scene (after `specified::enter_scene`, the lent ones again
-  or the current level's); all recalled on `LeftScene`.
+  or the current level's); all recalled on `LeftScene`. With feature-activity, a won
+  `CharAmusementEnded` goes to 062's `char_amusement::finish_stage` with its cost time.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; in
     dungeon 5311 the party shows only the trial avatars 10000048 and 10000029 (level 9).
@@ -146,6 +147,21 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** from the 2026-11-30 reset (roster 1's first pool), `tp 609 228 1755 3` and
     press F at the weekly trial entrance (scene 3 point 271); the panel lists 110 to 113. During
     the empty pools (the weeks of 2026-11-16 and 2026-11-23) it lists nothing.
+- `effigy_v2.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_EFFIGY_CHALLENGE_V2`
+  kind (official `EffigyChallengeV2Gallery`) on 062's `ActivityDungeon::EffigyV2`: the start reads
+  the level's difficulty row (T uses), the dungeon creator as host and the room's skill (a normal
+  room's paired with the gallery id, a challenge room's picked); with a skill row the host's team
+  gets the overall row's T skill value and the skill's team ability group, again when the host
+  enters and off when the host leaves (no T uses left) or the room stops; the four score keys and
+  the info oneof (start time on the highest difficulty only); a `LuaSuccess` stop calls 062's
+  `effigy_v2::room_finished` for each gallery player in the room.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 2 3`; start
+    the challenge at the worktop of group 240061001. The gate trace shows a
+    `ServerGlobalValueChangeNotify` for `SGV_HypostasisChallenge_T_MaxTriggerCount` on the team
+    entity and `SceneGalleryInfoNotify` as monsters die; the timer and kill UI run (their 7.2
+    fields stay empty until 009 maps `SceneGalleryEffigyChallengeV2Info`), and a win settles the
+    room and ticks its finish challenge on the event page.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then
@@ -711,7 +727,8 @@ and info hooks, and the moderation callout.
     scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the
     watcher counts one. Interrupt a second run instead; it counts nothing.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
-  `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler) and `AnchorPointOpReq`:
+  `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler), `AnchorPointOpReq` and
+  `WidgetCaptureAnimalReq` (`widget/capture.rs`):
   a non-finite location or creator location `FLOAT_ERROR`, feature-widget's player-side checks,
   the world checks (a creator: dungeon, the `gadgetConfigMap` row, player cap, avatar,
   `distanceDestroyDistance`, combat nearby, its last four restarting the group as `Fail`; a
@@ -724,8 +741,9 @@ and info hooks, and the moderation callout.
   whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
   needs the own world; the `ApplyWidgetEffect` executor (a team server global value goes on the
   player's team entity in their scene); a player's widget gadgets go with `LeftScene`;
-  `AvatarSwitched` takes a quick-use attach ability group off, `TransferFinished` refreshes a
-  slotted weather wizard. A bag or quick use that went through raises the quest's `UseWidget`
+  `AvatarSwitched` takes a quick-use attach ability group off, so do `VehicleEntered` and
+  `TransferFinished`, which also refreshes a slotted weather wizard; a collector's quick use
+  answers its `client_collector_data`. A bag or quick use that went through raises the quest's `UseWidget`
   with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
@@ -764,6 +782,18 @@ and info hooks, and the moderation callout.
     `AllWidgetDataNotify`.
   - [ ] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
     and leave it; the waypoint gadget stands again where it was placed.
+  - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
+    Waverider at waypoint 1003 (`tp 4887 440 4703 3`); the serve ability comes off on boarding.
+- `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
+  feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
+  (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance
+  `DISTANCE_LONG`, which alone keep the skill armed, not a monster), `can_capture`, stock, `loot`
+  rolled and bag checked (`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`); then pay, drops to the bag,
+  trifles at the monster, quest's `CaptureSucc`, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
+  with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
+  - [ ] **In-game:** once a capture net's kind is recovered, slot it, fire its skill at a crab
+    within reach and catch it; the crab vanishes, its loot reaches the bag, and a second catch
+    before the skill fires again is refused.
 - `widget/detect.rs`: The gather point search (official
   `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
   main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any

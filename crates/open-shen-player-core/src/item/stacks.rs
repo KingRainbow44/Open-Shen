@@ -264,7 +264,7 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::Harness;
-    use crate::item::{Cost, GrantReport, check_cost, grant};
+    use crate::item::{Cost, GrantReport, add_mcoin, check_cost, grant};
 
     const UID: Uid = Uid(10001);
 
@@ -468,6 +468,21 @@ mod tests {
             .unwrap();
         assert_eq!(props[&PlayerProp::WaitSubHcoin.id()].val, 0);
         assert_eq!(props[&PlayerProp::Hcoin.id()].val, 25);
+    }
+
+    #[test]
+    fn add_mcoin_repays_the_debt_before_adding_crystals() {
+        let mut harness = in_debt(Currency::Genesis, 40);
+        let player = harness.player;
+
+        add_mcoin(&mut harness.world, player, 100);
+
+        let genesis = Currency::Genesis.item_id();
+        assert_eq!(count(&harness.world, player, genesis), 60);
+        assert_eq!(debt_of(&harness, Currency::Genesis), 0);
+        let props = props_sent(&mut harness);
+        assert_eq!(props[&PlayerProp::Mcoin.id()], 60);
+        assert_eq!(props[&PlayerProp::WaitSubMcoin.id()], 0);
     }
 
     fn props_sent(harness: &mut Harness) -> std::collections::HashMap<u32, i64> {

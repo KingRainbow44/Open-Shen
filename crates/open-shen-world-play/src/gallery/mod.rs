@@ -521,7 +521,7 @@ pub fn scene_info(world: &World, gallery: Entity) -> Option<SceneGalleryInfo> {
 }
 
 /// Queues the gallery's `SceneGalleryInfoNotify` for the end of the settle.
-pub(crate) fn mark_info(world: &mut World, gallery: Entity) {
+pub fn mark_info(world: &mut World, gallery: Entity) {
     if let Ok(mut entity) = world.get_entity_mut(gallery) {
         entity.insert(InfoPending);
     }
@@ -549,7 +549,7 @@ pub(crate) fn send_info_notifies(world: &mut World) {
 }
 
 /// The gallery's players standing in its scene, the receivers of every gallery notify.
-pub(crate) fn recipients(world: &World, gallery: Entity) -> Vec<Uid> {
+pub fn recipients(world: &World, gallery: Entity) -> Vec<Uid> {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return Vec::new();
     };

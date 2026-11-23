@@ -2,11 +2,11 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
-use open_shen_resources::InferenceTables;
+use open_shen_resources::QuestTables;
 use open_shen_types::{MainQuestId, QuestId, Uid};
 
 use crate::inference;
-use crate::state::{ParentQuest, QuestBook, SubQuest};
+use crate::state::{ParentQuest, ParentQuestState, QuestBook, SubQuest};
 use crate::tables;
 
 /// Official `Quest::toClient`; `quest_config_id` is the quest's own id outside random quests.
@@ -26,7 +26,7 @@ pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
 }
 
 /// Official `ParentQuest::toClient`: `is_finished` means some child state was recorded.
-pub fn parent_proto(parent: &ParentQuest, inference: &InferenceTables) -> wire::ParentQuest {
+pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQuest {
     let child_quest_list = parent
         .children
         .iter()
@@ -37,6 +37,10 @@ pub fn parent_proto(parent: &ParentQuest, inference: &InferenceTables) -> wire::
             ..Default::default()
         })
         .collect();
+    let video_key = match quest.mains.get(parent.id) {
+        Some(main) if parent.state == ParentQuestState::None => main.video_key,
+        _ => 0,
+    };
 
     wire::ParentQuest {
         parent_quest_id: parent.id.0,
@@ -47,7 +51,8 @@ pub fn parent_proto(parent: &ParentQuest, inference: &InferenceTables) -> wire::
         quest_var: parent.quest_vars.to_vec(),
         quest_var_seq: parent.quest_var_seq,
         time_var_map: parent.time_vars.clone(),
-        inference_page_list: inference::pages_proto(inference, parent),
+        inference_page_list: inference::pages_proto(&quest.inference, parent),
+        video_key,
         ..Default::default()
     }
 }
@@ -102,7 +107,7 @@ pub(crate) fn send_parent_update(world: &mut World, player: Entity, main: MainQu
     };
     let data = tables(world);
     let notify = wire::FinishedParentQuestUpdateNotify {
-        parent_quest_list: vec![parent_proto(parent, &data.quest().inference)],
+        parent_quest_list: vec![parent_proto(parent, data.quest())],
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
@@ -130,11 +135,11 @@ pub fn notify_all(world: &mut World, player: Entity) {
     };
     let to = Recipient::Player(uid);
     let data = tables(world);
-    let inference = &data.quest().inference;
+    let quest = data.quest();
     let parents = wire::FinishedParentQuestNotify {
         parent_quest_list: book
             .parents()
-            .map(|parent| parent_proto(parent, inference))
+            .map(|parent| parent_proto(parent, quest))
             .collect(),
         ..Default::default()
     };
@@ -159,8 +164,10 @@ fn book(world: &World, player: Entity) -> Option<&QuestBook> {
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_resources::{MainQuestRow, Table};
+
     use super::*;
-    use crate::state::{ParentQuestState, QuestState};
+    use crate::state::QuestState;
 
     #[test]
     fn a_quest_reaches_the_client_with_its_progress_and_times() {
@@ -194,7 +201,7 @@ mod tests {
         parent.quest_vars[1] = 7;
         parent.quest_var_seq = 3;
 
-        let open = parent_proto(&parent, &InferenceTables::default());
+        let open = parent_proto(&parent, &QuestTables::default());
         assert!(!open.is_finished);
         assert!(open.child_quest_list.is_empty());
         assert_eq!(open.quest_var, parent.quest_vars);
@@ -202,7 +209,7 @@ mod tests {
 
         parent.state = ParentQuestState::Finished;
         parent.children = BTreeMap::from([(QuestId(35100), QuestState::Finished)]);
-        let done = parent_proto(&parent, &InferenceTables::default());
+        let done = parent_proto(&parent, &QuestTables::default());
         assert!(done.is_finished);
         assert_eq!(done.parent_quest_state, 1);
         assert_eq!(done.parent_quest_id, 351);
@@ -218,7 +225,7 @@ mod tests {
         let mut parent = ParentQuest::new(MainQuestId(351));
         parent.time_vars = BTreeMap::from([(0, 1_795_003_200), (9, 1_795_003_260)]);
 
-        let wire = parent_proto(&parent, &InferenceTables::default());
+        let wire = parent_proto(&parent, &QuestTables::default());
 
         assert_eq!(wire.time_var_map, parent.time_vars);
     }
@@ -228,8 +235,29 @@ mod tests {
         let mut parent = ParentQuest::new(MainQuestId(351));
         parent.accept_time_secs = 1_795_003_200;
 
-        let wire = parent_proto(&parent, &InferenceTables::default());
+        let wire = parent_proto(&parent, &QuestTables::default());
 
         assert_eq!(wire.accept_time, 1_795_003_200);
+    }
+
+    #[test]
+    fn only_a_running_parent_carries_its_video_key() {
+        let main = MainQuestRow {
+            id: MainQuestId(351),
+            video_key: 1_099_511_627_781,
+            ..MainQuestRow::default()
+        };
+        let mains = Table::from_rows("mains", vec![main]).unwrap();
+        let quest = QuestTables::new(mains, Table::default(), Table::default(), Table::default());
+        let mut parent = ParentQuest::new(MainQuestId(351));
+
+        let running = parent_proto(&parent, &quest);
+        parent.state = ParentQuestState::Finished;
+        let finished = parent_proto(&parent, &quest);
+
+        assert_eq!(
+            (running.video_key, finished.video_key),
+            (1_099_511_627_781, 0)
+        );
     }
 }

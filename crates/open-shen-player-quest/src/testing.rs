@@ -61,6 +61,8 @@ pub(crate) const NEXT: QuestId = QuestId(90102);
 pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
 /// Made up: the profile picture `MAIN` unlocks.
 pub(crate) const MAIN_PICTURE: u32 = 990_901;
+/// Made up: `MAIN`'s cutscene key.
+pub(crate) const VIDEO_KEY: u64 = 9_007_199_254_740_993;
 /// `MAIN`'s reward: this much Mora.
 pub(crate) const REWARD: RewardId = RewardId(90001);
 pub(crate) const REWARD_MORA: u32 = 10;
@@ -500,7 +502,10 @@ pub(crate) fn test_tables() -> QuestTables {
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
     let mains = vec![
-        main_row(MAIN, PlayMode::All),
+        MainQuestRow {
+            video_key: VIDEO_KEY,
+            ..main_row(MAIN, PlayMode::All)
+        },
         main_row(SINGLE, PlayMode::Single),
         main_row(MainQuestId(904), PlayMode::All),
         main_row(REWIND_MAIN, PlayMode::All),
