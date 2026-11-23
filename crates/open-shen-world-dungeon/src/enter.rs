@@ -1009,7 +1009,13 @@ mod tests {
         harness.enter(OWNER, FIGHT);
         let player = harness.player(OWNER);
 
-        quit_request(&mut harness.world, player, Departure::AfterSettle, QuitReason::Client).unwrap();
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
         harness.settle();
 
         let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
@@ -1030,7 +1036,13 @@ mod tests {
         harness.enter(OWNER, FIGHT);
         let player = harness.player(OWNER);
 
-        quit_request(&mut harness.world, player, Departure::Immediate, QuitReason::Client).unwrap();
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::Immediate,
+            QuitReason::Client,
+        )
+        .unwrap();
         harness.settle();
 
         let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
@@ -1043,10 +1055,22 @@ mod tests {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
         let player = harness.player(OWNER);
-        quit_request(&mut harness.world, player, Departure::AfterSettle, QuitReason::Client).unwrap();
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
         harness.settle();
 
-        quit_request(&mut harness.world, player, Departure::AfterSettle, QuitReason::Client).unwrap();
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
 
         assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, BIG_WORLD);
     }

@@ -1439,7 +1439,13 @@ mod tests {
         let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
         let player = harness.player(OWNER);
 
-        quit_request(&mut harness.world, player, Departure::AfterSettle, QuitReason::Client).unwrap();
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
 
         let instance = harness.world.get::<DungeonScene>(scene).unwrap();
         let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);

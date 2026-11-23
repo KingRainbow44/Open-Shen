@@ -610,7 +610,9 @@ mod tests {
         revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
         harness.arrive(OWNER);
 
-        let entered = harness.world.get::<open_shen_world_scene::enter::ScenePresence>(player);
+        let entered = harness
+            .world
+            .get::<open_shen_world_scene::enter::ScenePresence>(player);
         assert_eq!(entered.unwrap().scene_id, DUNGEON_SCENE);
         assert_eq!(field_hp(&harness), [AVATAR_HP * 0.9, AVATAR_HP * 0.9]);
         for avatar in on_field(&harness.world, player) {
