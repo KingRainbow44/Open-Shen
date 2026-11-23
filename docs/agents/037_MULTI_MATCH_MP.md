@@ -957,7 +957,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 
 ## Tasks
 
-- [ ] Report to the lead: the catalogue lines for 011 in their partitioned form; for 018, the
+- [x] Report to the lead: the catalogue lines for 011 in their partitioned form; for 018, the
   `GCGRuleExcelConfigData` think time field and confirmation of the `MatchNewRuleExcelConfigData`
   candidates.
 - [ ] Confirm the `MatchNewRuleExcelConfigData` candidate fields (`IOIILDAEIBE`, `AGHPDAGFGBD`,
@@ -1162,3 +1162,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `a_settle_is_appended_once_its_pending_write_failed_every_try` was seen failing first;
   `a_halted_room_appends_its_settles_at_once` covers the stopped-writes case and fails without
   it.
+- [11-22-2026] (19:38:22) On `docs/m8-plan-tidy`, docs only: the report to the lead is ticked.
+  011's catalogue carries all 18 `R.multi.{part}` subjects of this plan, and 018 lists the
+  `GCGRuleExcelConfigData` think time (not found by value) and the
+  `MatchNewRuleExcelConfigData` candidates to confirm; their recovery stays on the next box.
