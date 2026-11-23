@@ -239,6 +239,8 @@ enum ProductKind { PRODUCT_KIND_NONE = 0; PRODUCT_KIND_MCOIN = 1; PRODUCT_KIND_C
 message GrantProductOp { ProductKind kind = 1; uint32 config_id = 2; }   // 064's Product
 message UnlockMapOp {}
 message GodmodeOp { bool on = 1; }
+// set: the clock reads it now; shift: added to the offset; reset: real time again
+message ClockOp { oneof change { uint64 set_unix_ms = 1; int64 shift_ms = 2; bool reset = 3; } }
 
 message AdminOp {
   oneof op {
@@ -259,6 +261,7 @@ message AdminOp {
     QuestReportOp quest_report = 15;
     AuditResult audit_result = 16;      // appended as an offline op
     ChargeBack charge_back = 17;        // appended as an offline op
+    ClockOp clock = 18;                 // the region's sdk setting
   }
 }
 
@@ -461,6 +464,20 @@ the grace; after it, sdk and dbgate have purged the row and answer
 | `UnlockMap`, `Godmode` | yes | locate; online: game (034) | `PlayerOffline` |
 | `OnlineCount` | no | `R.node.player.count` | none |
 | `Announce` | no | publish `R.game.server.announce` with a random nonzero `config_id` | none |
+| `Clock` | no | `G.sdk.setting.list` for `clock/<region>`, then `G.sdk.setting.put` of the new offset (below) | none |
+
+`Clock` (034's `time`) moves the region's game clock. `ClockOp.change` is `set_unix_ms` (the
+clock reads that instant now), `shift_ms` (added to the current offset) or `reset`. The router
+needs a region scope (`BadArgument("the clock belongs to a region")` otherwise), lists sdk's
+`clock/<region>` setting (transport's `ClockSetting { offset_ms }`; absent is 0), computes the new
+offset against its own real clock (`admin::clock::next_offset`), refuses one whose clock would
+read before 1970 or past `u32::MAX` seconds (the client keeps times in `u32` seconds), and puts
+it, an offset of 0 as the empty value that deletes the setting, so real time leaves nothing
+stored. It answers `region <r> clock reads <RFC 3339>, offset <+-n>s`, plus, when the offset went
+down, `worlds already running keep their later time until they unload; log every player out`. Two
+shifts at once may lose one (agent: an operator tool, one writer at a time). Every game reads the
+setting at start and every 60 s and follows `G.sdk.setting.changed` between (030). sdk lets games
+list and put settings for this (023, agent).
 
 Online means `PLAYER_PRESENCE_ONLINE` in `LocatePlayersRsp`. `PLAYER_PRESENCE_SAVE_WAIT` and
 absent are offline. A game
@@ -607,6 +624,7 @@ pub fn check_grant(held: &PermissionSet, granted: &PermissionSet, current: &Perm
 | custom | `CommandSpec.node` (checked by the game in `run_line`) |
 | quest with `force` | `command.quest` and `command.quest.force` (058) |
 | quest report | `command.questreport` (058, the console's `quest-report --live` node) |
+| clock | `command.time` (034's `time`) |
 | moderation verdict (`audit-result`) | `admin.player.audit` |
 | charge-back | `admin.player.chargeback` |
 | dead-letter list, show | `admin.offline_op.read` |
@@ -1025,6 +1043,8 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
   (`http://127.0.0.1@host`), which would hide the real host.
 - `run` quotes each word for the game's line grammar (`"` groups, `\"` is a quote) before joining
   them, so `run -- give "Mystic Enhancement Ore" 10` reaches the game as three words.
+  `run -- time set 2026-11-30T04:00:00Z`, `run -- time shift +7d` and `run -- time reset` move
+  the region's clock through 034's `time` (agent: no subcommand of its own).
 - `--cond KIND:P,...` is one condition of an activity or banner entry, a `NewActivityCondType`
   code and its params (062's and 063's kinds); every condition must hold.
 - `--payload FILE` is a banner entry's payload, the encoded bytes of 063's `BannerOverridesBin`
@@ -1079,6 +1099,11 @@ Unit tests:
   `audit_result_and_charge_back_need_their_admin_nodes_without_others`,
   `each_dead_letter_command_needs_its_own_node`, `proto_remap_and_schema_load_need_separate_nodes`,
   `a_star_minus_admin_set_refuses_every_admin_op`.
+- `transport/admin/clock.rs`: `set_shift_and_reset_give_the_new_offset`,
+  `a_clock_before_1970_or_past_2106_is_refused`,
+  `the_reply_names_the_time_and_warns_when_the_offset_went_down`.
+- `transport/settings.rs`: `a_clock_offset_round_trips_and_zero_is_no_setting`,
+  `an_unreadable_clock_value_is_an_error`.
 - `transport/admin/router.rs` (in-process broker, paused time, fake node, game, multi, dbgate):
   `an_online_grant_goes_to_the_game_holding_the_player`,
   `an_offline_grant_is_queued_through_multi`, `a_save_wait_player_counts_as_offline`,
@@ -1285,6 +1310,9 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   trip test.
 - [x] `open-shen-cli`: args and output tests, then `main.rs`.
 - [x] Create both `INDEX.md` files with the in-game items; run the full gate.
+- [ ] `ClockOp` (`AdminOp.clock = 18`) with its lock file entries; `admin/clock.rs` tests
+  (`next_offset`, `clock_lines`) with `todo!()` bodies, then the router's `Clock` row; transport's
+  `ClockSetting` round trip.
 
 ## Open questions
 
@@ -1452,3 +1480,9 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   `feat/feature-shop-battle-pass-unlock`: `convert.rs` maps it, the CLI's `player recharge <uid>
   battle-pass` needs no config id while `mcoin` and `card` still do. Gate passed; the in-game
   check is unticked, not run.
+- [11-23-2026] (12:37:42) Design on `feat/game-admin-clock-and-gm-commands`: `ClockOp` (`oneof
+  change { uint64 set_unix_ms = 1; int64 shift_ms = 2; bool reset = 3; }`) as `AdminOp.clock = 18`,
+  node `command.time`, untargeted; the router's `Clock` row and `admin/clock.rs`
+  (`next_offset`, `clock_lines`); transport's `CLOCK_PREFIX`, `clock_key` and `ClockSetting`
+  beside the maintenance ones. No API op or CLI subcommand: the CLI's `run -- time ...` reaches
+  034's `time` (agent).

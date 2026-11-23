@@ -137,6 +137,8 @@ src/open-shen-game/src/console/
   serve.rs      R.game.{id}.admin.command, R.game.{id}.admin.run, R.game.server.announce
   exec.rs       exec: AdminOp on a player entity, dispatch to owning crates
   combat.rs     the custom killall and energy commands
+  scene.rs      the custom suite, leveltag and dungeon commands
+  time.rs       the time command's parser into a Clock op
   commands.rs   the stock CommandSpec list and their parsers
 ```
 
@@ -251,6 +253,10 @@ pub enum CommandError {
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture\|cultivate <fungus_id>` | `command.fungus` | Online | custom | 062 |
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
+| `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
+| `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
+| `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
+| `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -337,6 +343,41 @@ pub enum KillScope { Scene, Group(GroupId), SeenBy(Entity) }
 pub fn kill_monsters(world: &mut World, scene: Entity, scope: KillScope,
     killer: Option<Entity>) -> usize;
 ```
+
+`time set <RFC 3339> | time shift <+-duration> | time reset` moves the region's game clock: the
+parser (`console/time.rs`) turns the line into 035's `AdminOp::Clock`, whose `ClockOp.change` is
+`SetUnixMs` (the instant the clock should read now; before 1970 is refused), `ShiftMs` (a signed
+sum of `<n>d`, `<n>h`, `<n>m` and `<n>s` groups, `+7d`, `-1d12h`, `90m`, the sign optional) or
+`Reset`. The router stores the result as sdk's `clock/<region>` setting (035) and every game of
+the region follows it into 030's `RuntimeClock` offset, so the console and the CLI's `run -- time
+...` (agent: no CLI subcommand of its own, `run` reaches it) share one path. Official 3.4 has no
+GM time command: `TimeUtils::setTimeOffsetFromFile` reads one offset in seconds from
+`../time_offset.txt` when the process starts, refuses a second set, and `getNow`/`getNowMs` add it
+to every game-rule clock read, the Lua `os.time` excepted. Ours is the same offset, held by the
+region instead of a file and changeable while running, as the request asks (agent). Moving it back
+leaves worlds already running at their later time (020's `WallClock` never steps back) until they
+unload, so the reply says to log the players out.
+
+`suite <group_id> <suite_id>` is official GM `GROUP_SUITE ADD_EXTRA` (`procGroupSuite`): the group
+must be loaded in the target's scene (`find_group`, official `Scene::findGroup`), else `group <id>
+is not loaded in the player's scene`, and gains the suite through 046's `add_extra_suite`, official
+`Group::addExtraGroupSuite`; a suite the script lacks is refused with 046's error. It answers
+`added suite <s> to group <g>`. Official's `REMOVE_EXTRA`, `KILL_EXTRA` and `GOTO` are not built.
+
+`leveltag <level_tag_id>` is official GM `LEVEL_TAG CHANGE` (`procLevelTag`):
+`changeToTargetLevelTag` with `is_check_cd` false, its default, so 039's `change_level_tag` on the
+row's scene without the series cooldown. The tags are the world owner's, so only a target in its
+own world (`<uid> is not in their own world`), as official changes the player's own; an id with no
+row is refused (`no level tag <id>`), an active one with 039's error. It answers `changed level tag
+to <id>`. Official `LEVEL_TAG LIST` is not built.
+
+`dungeon <dungeon_id>` is official GM `DUNGEON <id>` (`procDungeon`'s last branch):
+`PlayerDungeonComp::enterDungeon` with point 0 and no level config, so the seam's
+`enter_by_gm`: the same `enter_checked` a `PlayerEnterDungeonReq` runs (the player's own checks,
+then 050's), without the request's entrance check; leaving returns the player where they stood
+(050's return point without an entrance). It answers `entering dungeon <id>`, or `cannot enter dungeon <id>:
+<retcode>`. Official's position arguments and the `QUIT`, `CLEAR`, `COUNT` and other subcommands
+are not built.
 
 Other plans' permission nodes, checked by their own code and listed by `help` under
 "other nodes": `testing.widget.ignore_cd` (072, the widget cooldown bypass).
@@ -855,6 +896,11 @@ Unit tests:
   `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`,
   `killall_outside_a_scene_is_refused`, `energy_fills_every_field_avatar_and_leaves_the_bench`,
   `energy_takes_no_arguments`.
+- `time.rs`: `time_set_takes_an_rfc_3339_instant_after_1970`,
+  `time_shift_sums_day_hour_minute_and_second_groups`,
+  `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`,
+  `time_reset_takes_no_arguments`.
+- `scene.rs`: `suite_takes_a_group_and_a_suite_id`, `leveltag_and_dungeon_take_one_id`.
 - `tests/groups.rs` (the real group, gadget and script plugins):
   `killall_unlocks_the_camp_chest_through_the_death_pipeline`,
   `killall_runs_the_pipeline_for_monsters_spawned_without_hp`.
@@ -911,6 +957,23 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type
   `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full,
   the current avatar's burst castable at once.
+
+- [ ] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply
+  names the new time and, without a relog, the resin count rises by two.
+- [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock
+  runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset
+  countdown is a day shorter. `time reset`; the log says the clock is back to real time.
+- [ ] **In-game:** type `time set` with one minute past the coming Monday's reset (`[game.daily]`
+  `reset_hour` in its `timezone`, as RFC 3339), log out for 30 s and log in; the weekly boss
+  reward count is full again. Then `time reset`; the reply warns that running worlds keep the
+  later time, and after another 30 s logout the clock reads real time again.
+- [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), type
+  `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and worktop
+  441004 appears with its option.
+- [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches
+  from day to night. As a guest in another world it answers `<uid> is not in their own world`.
+- [ ] **In-game:** type `dungeon 2110 @<uid>`; the loading screen runs and the player stands in
+  dungeon 2110; leaving it returns the player where they typed it.
 
 ## References
 
@@ -973,6 +1036,10 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
 - [x] `combat.rs`: the stock `killall` and `energy` custom commands, with their tests.
 - [x] `commands.rs`: the stock `lockpoint` custom command over 057's `relock_points`.
+- [ ] `time.rs`: parser tests with `todo!()` bodies, watch them fail, then the `time` command
+  over 035's `AdminOp::Clock`.
+- [ ] `scene.rs`: argument tests, then the stock `suite`, `leveltag` and `dungeon` custom
+  commands (the seam's `enter_by_gm` for `dungeon`).
 
 ## Open questions
 
@@ -1347,3 +1414,7 @@ None.
 - [11-23-2026] (02:32:08) `recharge battle-pass` built on `feat/feature-shop-battle-pass-unlock`:
   the parser reads no config id, `exec` grants 064's `Product::BattlePass` and replies `granted
   the paid battle pass to <uid>`. Gate passed; the in-game check is unticked, not run.
+- [11-23-2026] (12:37:42) Design on `feat/game-admin-clock-and-gm-commands`, for the in-game test
+  plan's admin commands: the stock `time` (035's `AdminOp::Clock`, the region's `clock/<region>`
+  setting, 030's offset on `RuntimeClock`), and the custom `suite` (official `GROUP_SUITE
+  ADD_EXTRA`), `leveltag` (official `LEVEL_TAG CHANGE`) and `dungeon` (official `DUNGEON <id>`).

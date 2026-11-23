@@ -692,8 +692,9 @@ Each rpc answers only the service kinds 011's caller column names for it (human)
 gate; `account.get` game and admin; `account.set_permissions` and `account.replace_permissions`
 game and admin (assumed, recommended, 023#permissions-from-game: 034's `permission` command and
 035's `R.game.{id}.admin.run` send them from the game); `authkey.issue` game; `authkey.verify`
-game and sdk; `setting.list` dispatch and admin; `audit.append` admin and game; every other rpc
-admin alone. Any
+game and sdk; `setting.list` dispatch, game and admin; `setting.put` game and admin (agent, for
+034's `time`, which the game's router writes as `clock/<region>`); `audit.append` admin and game;
+every other rpc admin alone. Any
 other kind is refused before the handler runs with `FailStatus::BadRequest` and the text
 `"<kind> may not call <operation>"` (for example `game may not call account.ban`), logged at
 `warn!`, exactly as dbgate refuses (029). The kind is the sender identity the broker carries.
@@ -818,14 +819,14 @@ message Setting {
   uint64 updated_at_ms = 3;
   string updated_by = 4;      // the caller's audit form (035)
 }
-message ListSettingsReq {     // G.sdk.setting.list, dispatch and admin -> sdk
+message ListSettingsReq {     // G.sdk.setting.list, dispatch, game and admin -> sdk
   string prefix = 1;          // "" lists every setting
 }
 message ListSettingsRsp {
   int32 retcode = 1;
   repeated Setting settings = 2;
 }
-message PutSettingReq {       // G.sdk.setting.put, admin -> sdk
+message PutSettingReq {       // G.sdk.setting.put, game and admin -> sdk
   string key = 1;
   string value_json = 2;      // empty deletes the setting
   string updated_by = 3;
@@ -919,8 +920,10 @@ Every successful put, and every delete that removed a setting, publishes `Settin
 `G.sdk.setting.changed`. Within one sdk instance puts are serialised from commit to publish, and
 `updated_at_ms` is stamped under that lock, so that instance's last notify for a key carries its
 stored value; notifies from two instances can arrive out of commit order (open question). The
-only key family defined today is `maintenance/<region>` (`025_DISPATCH`: the value is its
-stop-server window; the admin maintenance command writes it, 035).
+key families defined today are `maintenance/<region>` (`025_DISPATCH`: the value is its
+stop-server window; the admin maintenance command writes it, 035) and `clock/<region>` (`{"offset_ms":
+<i64>}`, the region's admin clock offset; 034's `time` writes it through 035's router, every game
+follows it, 030).
 
 ### Audit (`audit.rs`)
 
@@ -1578,3 +1581,7 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   old revoked-token task is marked superseded. Plan 031's in-world ban check expects the gate's
   black-uid prompt. Plan 040 lists the empty vision overlay with the bad rows in its open
   question. The sdk index sort commit is reverted (another agent's entry).
+- [11-23-2026] (12:37:42) Design on `feat/game-admin-clock-and-gm-commands`: `setting.list` also
+  answers game and `setting.put` game too, for the `clock/<region>` key family (034's `time`, 035's
+  router in the game, 030's follower). A game could already set any account's permissions, so
+  this widens nothing an attacker on the broker lacks (agent).

@@ -106,7 +106,8 @@ src/open-shen-game/src/
   preset.rs           ProcessResources, WorldPreset: resources every new world starts with
   runtime/mod.rs      re-exports
   runtime/config.rs   RuntimeConfig
-  runtime/clock.rs    RuntimeClock: monotonic unix millis
+  runtime/clock.rs    RuntimeClock: monotonic unix millis plus the region's admin offset
+  runtime/clock_setting.rs  follows sdk's clock/<region> setting into that offset
   runtime/directory.rs  WorldKey, WorldHandle, WorldDirectory, WorldError
   runtime/sessions.rs SessionTable, Route, SessionRef, the tunnel reader
   runtime/task.rs     WorldTask, TaskState, the select loop
@@ -647,8 +648,19 @@ state follows `players()`.
 ### What each wake does
 
 Every wake starts the same way: set `WallClock` from `RuntimeClock::now()` (start unix millis plus
-`tokio::time::Instant` elapsed, so it is monotonic and follows paused test time), then
-`advance_clocks`. Then:
+`tokio::time::Instant` elapsed, so it is monotonic and follows paused test time, plus the region's
+admin offset), then `advance_clocks`. Then:
+
+`RuntimeClock::now` is the game-rule clock and the one function every world reads time through:
+`real_now` plus the offset 034's `time` sets, an `Arc<AtomicI64>` every clone shares, 0 unless an
+operator set one. `instant_at` maps a game time back through the current offset, so a timer
+wakes when `now` reaches it. `real_now` is for what is not a game rule: the account ban check at
+login. `clock_setting::follow` lists sdk's `clock/<region>` (035) at start and every 60 s and
+applies `G.sdk.setting.changed` between; a change to a non-zero offset logs at `warn!`, back to 0
+at `info!`, an unreadable value at `warn!` and keeps the offset. The offset only moves `now`: a
+world's `WallClock` never steps back (020), so after a lower offset a running world holds its time
+until the region clock passes it or the world unloads (agent). Official 3.4 reads one offset from
+`../time_offset.txt` at start into `TimeUtils`; Lua's `os.time` stays real time here as there.
 
 | Wake | Body (inside the panic guard) | Settles | Flushes |
 |---|---|---|---|
@@ -914,7 +926,8 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `the_coop_section_defaults_to_the_official_windows`,
   `the_team_section_defaults_to_four_presets_of_twenty_teams`,
   `the_sections_of_unbuilt_owners_load_only_while_empty`.
-- `runtime/clock.rs`: `now_follows_paused_tokio_time`, `instant_at_is_when_now_reaches_that_time`.
+- `runtime/clock.rs`: `now_follows_paused_tokio_time`, `instant_at_is_when_now_reaches_that_time`,
+  `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`.
 - `preset.rs` (with the preset): `two_worlds_share_one_quest_exec_failures_table`,
   `a_new_world_holds_script_inputs_with_the_lua_section_limits`,
   `every_new_world_holds_the_builder_activity_kinds`,
@@ -1000,6 +1013,8 @@ In-game checks, recorded in `src/open-shen-game/src/runtime/INDEX.md`, on `task.
 - [x] Create `src/open-shen-game/src/runtime/INDEX.md` with the in-game items; run the full gate.
 - [x] `runtime/flush.rs` and `task.rs`: the oversize frame drop, its kick and its metric, tests
   first.
+- [ ] `runtime/clock.rs`: offset tests with `todo!()` bodies, then the offset; `clock_setting.rs`
+  and its start in `GameServer::serve`; `real_now` for the login ban check.
 
 ## Open questions
 
@@ -1181,3 +1196,7 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-22-2026] (05:08:32) `[game.groups] unlisted_npc_born` (046, default false) maps to
   `GroupLoadConfig::unlisted_npc_born`; tests `unlisted_npc_born_groups_stay_off_unless_switched_on`
   and the preset's group section test.
+- [11-23-2026] (12:37:42) Design on `feat/game-admin-clock-and-gm-commands`: `RuntimeClock` gains
+  the region's admin offset (`now` shifted, `real_now`, `offset_ms`, `set_offset_ms`,
+  `instant_at` through the offset) and `runtime/clock_setting.rs` follows sdk's `clock/<region>`
+  into it; the login ban check reads `real_now`.
