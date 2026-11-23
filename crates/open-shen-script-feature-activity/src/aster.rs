@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::ConfigId;
-use open_shen_world_gadget::GeneralReward;
+use open_shen_world_gadget::{GeneralReward, RewardDrop};
 use open_shen_world_group::GroupError;
 use open_shen_world_group::api::spawn_by_config;
 use open_shen_world_group::group::MemberKind;
@@ -38,7 +38,16 @@ fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
     };
     let players = cx.world.resource::<PlayerIndex>().iter();
     let players = players.map(|(uid, _)| uid).collect();
-    let reward = GeneralReward::for_players(difficulty.reward_id, players);
+    let drop = RewardDrop {
+        drop_id: difficulty.drop_id.0,
+        drop_num: 1,
+        ..RewardDrop::default()
+    };
+    let reward = GeneralReward {
+        drop: Some(drop),
+        resin: difficulty.resin,
+        ..GeneralReward::for_players(difficulty.reward_id, players)
+    };
     cx.world.entity_mut(gadget).insert(reward);
 
     Ok(0)
@@ -61,18 +70,18 @@ mod tests {
 
     use open_shen_proto::game::GadgetGeneralRewardInfoNotify;
     use open_shen_types::{ConfigId, RewardId, Uid};
-    use open_shen_world_gadget::GeneralReward;
+    use open_shen_world_gadget::{GeneralReward, RewardDrop};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
 
-    use crate::testing::{ASTER_DIFFICULTY, ASTER_REWARD, CAMP_GADGET, Harness};
+    use crate::testing::{ASTER_DIFFICULTY, ASTER_DROP, ASTER_REWARD, CAMP_GADGET, Harness};
 
     fn create(params: &str) -> String {
         format!("Record(context, ScriptLib.CreateAsterMidGeneralRewardGadget(context, {params}))")
     }
 
     #[test]
-    fn create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_reward() {
+    fn create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_drop() {
         let mut harness = Harness::new(&create(&format!(
             "{{ config_id = {CAMP_GADGET}, difficulty_id = {ASTER_DIFFICULTY} }}"
         )));
@@ -82,7 +91,16 @@ mod tests {
         let gadget = harness.member_gadget(CAMP_GADGET).unwrap();
         let reward = harness.world.get::<GeneralReward>(gadget).unwrap();
         let players = BTreeSet::from([Uid(1)]);
-        let expected = GeneralReward::for_players(RewardId(ASTER_REWARD), players);
+        let drop = RewardDrop {
+            drop_id: ASTER_DROP.0,
+            drop_num: 1,
+            ..RewardDrop::default()
+        };
+        let expected = GeneralReward {
+            drop: Some(drop),
+            resin: 20,
+            ..GeneralReward::for_players(RewardId(ASTER_REWARD), players)
+        };
         assert_eq!(*reward, expected);
         assert!(
             harness
