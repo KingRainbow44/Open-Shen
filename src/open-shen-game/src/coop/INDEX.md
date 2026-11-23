@@ -15,8 +15,8 @@ and the world chat channel.
   with a `JoinPlayerFailNotify` or `JoinHomeWorldFailNotify` retcode), `host_admits` (rechecks the
   host, joins a host in a dungeon where it left the big world), `rejoin` (a held guest's relogin
   re-enters its unfinished entry, where it stands, else the host's join), `CoopReason` and
-  `coop_reason`, `arrived` (a guest's slot filled with its nickname, the others sent
-  `PlayerPreEnterMpNotify`, and its slot opened with the 300 s timer, `slot_expired`, that sends
+  `coop_reason`, `arrived` (a guest's slot filled with its nickname, the guest marked
+  world-scene's `Unentered`, the others sent `PlayerPreEnterMpNotify`, and its slot opened with the 300 s timer, `slot_expired`, that sends
   the others the TIMEOUT and a guest still unentered home), `arrived_home` (a home visitor's
   arriving slot freed), `has_pre_entered` (an open slot, official `isHasOtherPlayerPreEnter`),
   `pre_enter` (that notify's START or TIMEOUT), `entered` (the
