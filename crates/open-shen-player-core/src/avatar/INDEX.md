@@ -77,7 +77,7 @@ the avatar save part and the avatar login notifies.
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
   seam's reader of the avatar's scene entity id, 0 when unset or off field, its scene entity, and
   its fill of the world-owned fields).
-  - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
+  - [x] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
     traveler's level 1 base HP, ATK and DEF.

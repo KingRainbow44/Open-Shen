@@ -11,7 +11,7 @@ retcodes, session values and permission sets.
 
 - `entity.rs`: `EntityId` (neutral `category << 27 | index`), `EntityCategory`, `to_wire` and
   `from_wire` per client shift, `is_client_allocated`, `i64` conversions for Lua.
-  - [ ] **In-game:** log in fresh with the 7.2 client; the avatar spawns, can be switched to its
+  - [x] **In-game:** log in fresh with the 7.2 client; the avatar spawns, can be switched to its
     team mates, and the team bar shows every member (the v72 serializer writes avatar and team
     ids at shift 27).
   - [ ] **In-game:** walk to an enemy camp and attack a monster; the hit registers and the gate's
