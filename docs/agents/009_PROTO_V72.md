@@ -1877,3 +1877,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   the notify's 5 and 8), since which one is `last_refresh_time` was not recovered. v65, v66 and
   v70 do not map them yet. Golden tests seen failing before the regeneration. Gap summary: 1307 of
   1778 base commands have a 7.2 cmd id; 1116 base fields absent.
+- [11-23-2026] (06:59:56) Base gap for 059 (`feat/feature-craft-escoffier-and-video-key-text`):
+  base `string video_key_text` on `GetParentQuestVideoKeyRsp` (4) and `ParentQuest` (13), named in
+  `names.toml`, lock blessed, mapped in `overrides.json` to the 7.2 strings 4 and 395 that batch 2
+  found the client parsing as the decimal key (orchestrator decision, banked for the human). The
+  second strings, 3 and 773, stay unmapped. Golden tests
+  `v72_get_parent_quest_video_key_rsp_carries_the_key_text_at_4` and
+  `v72_parent_quest_carries_the_key_text_at_395`. Regenerating also reorders fields of
+  `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number change; left out of the commits.

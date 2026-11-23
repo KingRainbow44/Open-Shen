@@ -25,6 +25,14 @@ pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
     }
 }
 
+/// The 7.2 client parses the key from decimal text; 0 stays off the wire, as the uint64 did.
+pub(crate) fn video_key_text(video_key: u64) -> String {
+    if video_key == 0 {
+        return String::new();
+    }
+    video_key.to_string()
+}
+
 /// Official `ParentQuest::toClient`: `is_finished` means some child state was recorded.
 pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQuest {
     let child_quest_list = parent
@@ -53,6 +61,7 @@ pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQu
         time_var_map: parent.time_vars.clone(),
         inference_page_list: inference::pages_proto(&quest.inference, parent),
         video_key,
+        video_key_text: video_key_text(video_key),
         ..Default::default()
     }
 }
@@ -259,5 +268,14 @@ mod tests {
             (running.video_key, finished.video_key),
             (1_099_511_627_781, 0)
         );
+        assert_eq!(running.video_key_text, "1099511627781");
+        assert_eq!(finished.video_key_text, "");
+    }
+
+    #[test]
+    fn a_video_key_goes_out_as_decimal_text_and_no_key_as_empty_text() {
+        assert_eq!(video_key_text(1_099_511_627_781), "1099511627781");
+        assert_eq!(video_key_text(u64::MAX), "18446744073709551615");
+        assert_eq!(video_key_text(0), "");
     }
 }
