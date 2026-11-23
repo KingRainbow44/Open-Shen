@@ -5,9 +5,10 @@ use open_shen_proto::game::{
     TowerBuffSelectReq, TowerBuffSelectRsp, TowerEnterLevelRsp, TowerSurrenderReq,
     TowerSurrenderRsp,
 };
-use open_shen_resources::TowerTables;
+use open_shen_resources::{TowerLevelRow, TowerTables};
 use open_shen_types::{DungeonId, Guid, Retcode, Uid, UnixMillis};
 
+use crate::record::TowerRecords;
 use crate::{TowerBuffId, TowerFloorId, handlers, schedule, team};
 
 const LASTING_FLOOR: &str = "TOWER_BUFF_LASTING_FLOOR";
@@ -29,8 +30,6 @@ pub struct TowerProgress {
     pub last_team_select: UnixMillis,
     /// Runtime only: the entry 050 runs, 0 for none; a settle of another one is stale.
     pub attempt: u32,
-    /// Runtime only: this level's buff offers, rolled at its first entry.
-    pub offers: Vec<TowerBuffId>,
     /// Runtime only: official `cur_tower_buff_id`, cleared on every entry, a retry included.
     pub level_buff: Option<TowerBuffId>,
 }
@@ -115,7 +114,49 @@ pub(crate) fn next_level(tables: &TowerTables, run: &mut TowerProgress) {
         run.buffs.push(buff);
     }
     run.level_index += 1;
-    run.offers.clear();
+}
+
+/// Official `getRandomLevelBuffs`: the level's offers rolled today, else a roll kept for the day.
+fn level_offers(world: &mut World, player: Entity, level: &TowerLevelRow) -> Vec<TowerBuffId> {
+    let cached = world
+        .get::<TowerRecords>(player)
+        .and_then(|records| records.daily_offers.levels.get(&level.level_id).cloned());
+    if let Some(offers) = cached {
+        return offers;
+    }
+
+    let lists = &level.tower_buff_config_str_list;
+    let offers = roll_offers(&mut world.resource_mut::<WorldRng>(), lists);
+    let mut entity = world.entity_mut(player);
+    let mut records = entity.entry::<TowerRecords>().or_default().into_mut();
+    records
+        .daily_offers
+        .levels
+        .insert(level.level_id, offers.clone());
+
+    offers
+}
+
+/// Whether `buff` is among the offers the run's current level rolled today.
+fn is_offered(
+    world: &World,
+    player: Entity,
+    tables: &TowerTables,
+    run: &TowerProgress,
+    buff: TowerBuffId,
+) -> bool {
+    let level = run
+        .floor
+        .and_then(|floor| tables.floors.get(floor.0))
+        .and_then(|row| schedule::level_row(tables, row.level_group_id, run.level_index));
+    let Some(level) = level else {
+        return false;
+    };
+
+    let records = world.get::<TowerRecords>(player);
+    let offers = records.and_then(|records| records.daily_offers.levels.get(&level.level_id));
+
+    offers.is_some_and(|offers| offers.contains(&buff))
 }
 
 /// Official `enterTowerLevelDungeon`'s checks; 032 answers the request and runs 050's entry.
@@ -142,10 +183,7 @@ pub fn enter_level(
     let level = schedule::level_row(tables, floor_row.level_group_id, run.level_index)
         .ok_or(Retcode::FAIL)?;
 
-    if run.offers.is_empty() {
-        let mut rng = world.resource_mut::<WorldRng>();
-        run.offers = roll_offers(&mut rng, &level.tower_buff_config_str_list);
-    }
+    let offers = level_offers(world, player, level);
     let mut entity = world.entity_mut(player);
     let mut attempts = entity.entry::<Attempts>().or_default().into_mut();
     attempts.0 += 1;
@@ -165,7 +203,7 @@ pub fn enter_level(
         monster_level: level.monster_level,
     };
     let rsp = TowerEnterLevelRsp {
-        tower_buff_id_list: run.offers.iter().map(|buff| buff.0).collect(),
+        tower_buff_id_list: offers.iter().map(|buff| buff.0).collect(),
         floor_id: floor.0,
         level_index: run.level_index,
         ..TowerEnterLevelRsp::default()
@@ -191,11 +229,12 @@ pub fn select_buff(world: &mut World, player: Entity, buff: TowerBuffId) -> Resu
     if run.level_buff.is_some() {
         return Err(Retcode::ALREADY_HAS_TOWER_BUFF);
     }
-    if !run.offers.contains(&buff) {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.tower();
+    if !is_offered(world, player, tables, &run, buff) {
         return Err(Retcode::FAIL);
     }
-    let data = world.resource::<GameData>().0.clone();
-    if !data.tower().buffs.contains(buff.0) {
+    if !tables.buffs.contains(buff.0) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
 
@@ -321,10 +360,61 @@ mod tests {
         );
         assert_eq!((entered.uid, entered.attempt), (UID, 1));
         assert_eq!(entered.dungeon_id, DungeonId(9101));
-        assert_eq!((entered.level_id, entered.enter_point_id), (9101, 7));
+        assert_eq!((entered.level_id, entered.enter_point_id), (LEVEL_1, 7));
         assert_eq!(entered.monster_level, 21);
         assert_eq!(entered.teams, run(&harness).teams);
         assert_eq!(run(&harness).state, RunState::InLevel);
+    }
+
+    fn cache_offers(harness: &mut Harness, offers: Vec<TowerBuffId>) {
+        let mut records = harness
+            .world
+            .get_mut::<TowerRecords>(harness.player)
+            .unwrap();
+        records.daily_offers.levels.insert(LEVEL_1, offers);
+    }
+
+    #[test]
+    fn entering_keeps_the_offers_by_level_id() {
+        let mut harness = Harness::new();
+        harness.choose_teams(FLOOR_1);
+
+        let (rsp, _) = enter_level(&mut harness.world, harness.player, 0).unwrap();
+
+        let records = harness.world.get::<TowerRecords>(harness.player).unwrap();
+        let cached = &records.daily_offers.levels;
+        assert_eq!(cached.len(), 1);
+        assert_eq!(cached[&LEVEL_1], [FLOOR_BUFF, LEVEL_BUFF]);
+        assert_eq!(rsp.tower_buff_id_list, [FLOOR_BUFF.0, LEVEL_BUFF.0]);
+    }
+
+    #[test]
+    fn a_new_team_select_the_same_day_offers_the_same_buffs() {
+        let mut harness = Harness::new();
+        cache_offers(&mut harness, vec![LEVEL_BUFF]);
+        harness.choose_teams(FLOOR_1);
+        let (first, _) = enter_level(&mut harness.world, harness.player, 0).unwrap();
+        surrender(&mut harness.world, harness.player);
+        harness.choose_teams(FLOOR_1);
+
+        let (again, _) = enter_level(&mut harness.world, harness.player, 0).unwrap();
+
+        assert_eq!(first.tower_buff_id_list, [LEVEL_BUFF.0]);
+        assert_eq!(again.tower_buff_id_list, first.tower_buff_id_list);
+    }
+
+    #[test]
+    fn a_pick_must_be_among_the_cached_offers() {
+        let mut harness = Harness::new();
+        cache_offers(&mut harness, vec![LEVEL_BUFF]);
+        harness.choose_teams(FLOOR_1);
+        let player = harness.player;
+        enter_level(&mut harness.world, player, 0).unwrap();
+
+        let not_cached = select_buff(&mut harness.world, player, FLOOR_BUFF);
+        let cached = select_buff(&mut harness.world, player, LEVEL_BUFF);
+
+        assert_eq!((not_cached, cached), (Err(Retcode::FAIL), Ok(())));
     }
 
     #[test]

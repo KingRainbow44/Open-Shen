@@ -23,6 +23,8 @@ message MonthlySummaryBin
   field 5 combat FightSummaryBin implicit
 message TeamBin
   field 1 avatar_guids uint64 repeated
+message TowerBuffListBin
+  field 1 buffs uint32 repeated
 message TowerCompBin
   field 1 schedule_id uint32 implicit
   field 2 floors FloorRecordBin repeated
@@ -30,6 +32,8 @@ message TowerCompBin
   field 4 first_interact_done bool implicit
   field 5 progress TowerProgressBin implicit
   field 6 fight FightStatisticBin implicit
+  field 7 daily_offers map<uint32,TowerBuffListBin> repeated
+  field 8 daily_offers_cleared_ms uint64 implicit
 message TowerProgressBin
   field 1 floor_id uint32 implicit
   field 2 level_index uint32 implicit

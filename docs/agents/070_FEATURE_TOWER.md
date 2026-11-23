@@ -96,6 +96,13 @@ pub struct TowerRecords {
     pub floors: BTreeMap<TowerFloorId, FloorRecord>,
     pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,   // at most 12, lowest id dropped
     pub first_interact_done: bool,
+    pub daily_offers: DailyOffers,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DailyOffers {
+    pub levels: BTreeMap<u32, Vec<TowerBuffId>>,  // level id -> offers rolled today
+    pub cleared: UnixMillis,                      // official last_daily_reward_time
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -129,8 +136,9 @@ pub enum RunState { #[default] Idle, TeamsChosen, InLevel }
 `TowerRecords` mirrors the official floor and monthly maps; `TowerProgress` mirrors
 `cur_level_record` (named so it does not collide with 050's runtime `TowerRun`). HP and energy carry
 between levels on their own, since the avatars are the player's own entities (050). The official
-daily reward fields (`last_daily_reward_time`, `daily_floor_index`) belong to a removed corridor
-reward and are not modelled (agent).
+daily reward fields `daily_floor_index` and `daily_level_index` belong to a removed corridor
+reward and are not modelled (agent); `last_daily_reward_time` also stamps the daily offers clear
+and is kept as `DailyOffers::cleared`.
 
 ### Schedule (`schedule.rs`)
 
@@ -273,13 +281,29 @@ pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Op
   group member's level; the floor's `overrideMonsterLevel` equals chamber 1's `monsterLevel` + 1
   and the server never reads it.
 - Offers (official `getRandomLevelBuffs`): one weighted pick from each
-  `towerBuffConfigStrList` entry (`id:weight` pairs). Official caches them per level for the
-  day; here they are kept, runtime only, until the run moves to another level or resets.
-- `TowerProgress` gains runtime `attempt`, `offers` and `level_buff`, the official
+  `towerBuffConfigStrList` entry (`id:weight` pairs), rolled at a level's first entry of the day
+  and kept in `TowerRecords::daily_offers` by level id (official `daily_level_buff_map`, saved),
+  so a retry, a new team select or a relog the same day offers the same buffs.
+- Daily clear (official `checkAndRefreshDailyReward`, the first step of `checkAndRefresh`):
+  `record::check_and_refresh` runs it before the schedule refresh at login, on
+  `TowerAllDataReq`, on the tower opening and on 054's `PlayerEventKind::DailyRefresh`. When
+  `cleared` falls before today's reset boundary (054's `DailyRules`) and the run is not `InLevel`,
+  the offers empty and `cleared` becomes now; inside a level nothing changes until the next
+  check. The schedule timer and the refresh after a settle skip it, as official, whose
+  `onDungeonSettle` does not call `checkAndRefresh`.
+
+```rust
+pub fn daily_offers_due(offers: &DailyOffers, run: &TowerProgress, now: UnixMillis,
+    rules: DailyRules) -> bool;
+pub(crate) fn check_and_refresh(world: &mut World, player: Entity);
+```
+
+- `TowerProgress` gains runtime `attempt` and `level_buff`, the official
   `cur_tower_buff_id`, which every entry clears, a retry included (official
   `resetCurLevelMirrorAvatarBeforeEnterLevel`).
 - `TowerBuffSelectReq` (official `selectTowerBuff`): not `InLevel` `NOT_IN_TOWER_LEVEL`, no run
-  `TOWER_NOT_RECORD`, a pick already made `ALREADY_HAS_TOWER_BUFF`, an id not offered `FAIL`, no
+  `TOWER_NOT_RECORD`, a pick already made `ALREADY_HAS_TOWER_BUFF`, no level row, no cached offers
+  for the level or an id not among them `FAIL`, no
   `TowerBuffExcelConfigData` row `NOT_FOUND_CONFIG`; else `level_buff` is set and
   `SelectTowerBuff` pushed. The response echoes the id.
 - Applied buffs: `buffs` (carried `TOWER_BUFF_LASTING_FLOOR` picks) plus `level_buff` unless its
@@ -290,7 +314,7 @@ pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Op
 - 050's `TowerEnterFailed { uid, attempt, live }` reaches `on_enter_failed` through 032; the
   current attempt goes back to the attempt `live` names (a level not yet settled that the player
   stands in or is heading to), staying `InLevel`, else to `TeamsChosen`.
-- Not built: the mirror team half (`is_upper_part` stays true), the daily offers cache.
+- Not built: the mirror team half (`is_upper_part` stays true).
 
 ### Settle (`settle.rs`)
 
@@ -316,7 +340,7 @@ no separate `TowerLevelEndNotify` is sent. A surrender settles as `Cancel`, as o
    with no record before is a first pass and grants the chamber reward (below) with
    `TOWER_FIRST_PASS_REWARD` through `grant_or_mail` into `reward_item_list`. The last level
    finishes the floor and the run goes `Idle`; otherwise `level_index` moves on, a
-   `TOWER_BUFF_LASTING_FLOOR` pick joins `buffs` and the offers clear. The next floor gets a
+   `TOWER_BUFF_LASTING_FLOOR` pick joins `buffs`. The next floor gets a
    record once `check_floor_enterable` passes. `TowerCurLevelRecordChangeNotify` and
    `TowerFloorRecordChangeNotify` (the floor and the next) go out. `continue_state` is 1 inside
    the floor; at its end 2 with `next_floor_id` when the next floor has a record, else 0.
@@ -413,8 +437,11 @@ message TowerCompBin {
   bool first_interact_done = 4;
   TowerProgressBin progress = 5;
   FightStatisticBin fight = 6;
+  map<uint32, TowerBuffListBin> daily_offers = 7;   // level id -> offers
+  uint64 daily_offers_cleared_ms = 8;
 }
 message FightStatisticBin { map<uint32, uint32> reveals = 1; }
+message TowerBuffListBin { repeated uint32 buffs = 1; }
 message FloorRecordBin { uint32 floor_id = 1; map<uint32, uint32> level_stars = 2;
                          uint32 star_reward_progress = 3; }
 message MonthlySummaryBin { uint32 schedule_id = 1; uint32 best_floor_index = 2;
@@ -438,7 +465,8 @@ as official, since the official server tears the dungeon down on logout.
 - Consumed through the seam: `DungeonSettled` (as `on_dungeon_settled`), 050's
   `TowerEnterFailed` (as `on_enter_failed`).
 - Consumed directly: `PlayerEventKind::OpenStateChanged` for `open::TOWER`, `OpenStateId(42)`
-  (sends `TowerBriefDataNotify`).
+  (sends `TowerBriefDataNotify`), and `PlayerEventKind::DailyRefresh` (official `onDailyRefresh`),
+  both into `record::check_and_refresh`.
 - Published events: none. Achievements and activities see tower progress through the watcher
   reports and the quest trigger listed under settle.
 
@@ -493,7 +521,10 @@ Unit tests:
   `the_trim_never_drops_the_summary_just_started`,
   `a_run_left_in_a_level_at_rollover_resets_once_out_of_it` (on a floor both schedules list),
   `a_run_on_an_entrance_floor_survives_a_rollover`, `a_pending_reset_waits_for_the_level_to_end`,
-  `a_chosen_run_with_no_rollover_survives_every_refresh`.
+  `a_chosen_run_with_no_rollover_survives_every_refresh`,
+  `offers_cleared_today_are_not_due_again`, `offers_from_yesterday_are_due_after_the_reset_hour`,
+  `offers_are_never_due_inside_a_level`, `the_daily_refresh_clears_the_offers_and_stamps_now`,
+  `a_daily_refresh_inside_a_level_keeps_the_offers`.
 - `team.rs`: `a_team_count_other_than_the_floor_team_num_is_refused`,
   `an_avatar_in_both_halves_is_refused`, `an_avatar_outside_the_roster_is_refused`,
   `team_select_starts_the_run_at_the_first_level`,
@@ -503,6 +534,8 @@ Unit tests:
   `a_guest_world_refuses_the_entry`, `a_retry_keeps_the_offers_and_takes_a_new_attempt`,
   `a_retry_drops_the_pick_and_takes_a_new_one`,
   `a_buff_is_picked_once_per_level_from_the_offers`,
+  `entering_keeps_the_offers_by_level_id`, `a_new_team_select_the_same_day_offers_the_same_buffs`,
+  `a_pick_must_be_among_the_cached_offers`,
   `surrender_in_a_level_cancels_it_and_resets_the_run`,
   `a_failed_entry_goes_back_to_the_chosen_teams_unless_stale`,
   `a_failed_entry_from_a_live_level_goes_back_to_that_level`.
@@ -522,7 +555,7 @@ Unit tests:
 - player-quest `content/dungeon.rs`: `finish_tower_level_matches_its_floor_and_level`.
 - `reward.rs`: `the_reward_group_row_wins_over_the_floor_row`,
   `claiming_star_rewards_drains_every_reached_tier`, `a_claimed_tier_is_never_granted_twice`.
-- `persist.rs`: `tower_records_round_trip` (the statistic included),
+- `persist.rs`: `tower_records_round_trip` (the statistic and the daily offers included),
   `a_saved_in_level_run_loads_as_teams_chosen`.
 
 In-game checks, recorded in the crate's `INDEX.md`:
@@ -547,6 +580,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   floor 9 stays locked. Pass chamber 3; floor 9 opens.
 - [ ] **In-game:** enter a chamber whose level lists buffs; record whether the client shows a
   buff choice, and if it does, pick one and see it applied in the chamber.
+- [ ] **In-game:** enter chamber 1 of a floor and note the blessings offered; surrender, pick the
+  teams again, relog and enter chamber 1 again; the same blessings show. After the daily reset
+  (admin-set clock) and reopening the Abyss menu, chamber 1 rolls a new offer (it may repeat).
 - [ ] **In-game:** log out inside a chamber and log back in; the chamber is abandoned, no stars
   are recorded and the teams stay chosen.
 - [ ] **In-game:** with records from the previous period (admin-set clock), log in after the
@@ -598,6 +634,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `persist.rs` with round trips; handbook handler; login notify through `login_notify` at
   rank 2600.
 - [x] Record the in-game items; full gate.
+- [ ] `record.rs`, `progress.rs`, `persist.rs`: the daily offers cache (official
+  `daily_level_buff_map`), cleared by `check_and_refresh` on a new day, saved with the tower.
 
 ## Open questions
 
@@ -711,6 +749,14 @@ None.
   the 7.2 pack, so the server side is unchanged. Official also sends `valid_tower_record_num`
   (the monthly summary count) and `daily_floor_id`/`daily_level_index`; this plan fills neither
   yet.
+- [11-22-2026] (17:10:56) Daily offers cache built on `feat/feature-tower-daily-offers`, from
+  official 3.4 `daily_level_buff_map_`, `getRandomLevelBuffs` and `checkAndRefreshDailyReward`:
+  the offers sit in `TowerRecords::daily_offers` by level id and are saved (`TowerCompBin` fields 7 and 8),
+  so a retry, a new team select or a relog the same day offers the same buffs; a buff pick is
+  checked against them. `check_and_refresh` clears them on a new day outside a level, at login,
+  on `TowerAllDataReq`, the tower opening and 054's `DailyRefresh`; the schedule timer and the
+  refresh after a settle skip it, as official. The day is 054's `DailyRules` boundary (official
+  reads its own time offset). `TowerProgress` loses the runtime `offers`.
 - [11-22-2026] (19:10:45) Settle remainder built on `feat/feature-tower-stats-reports`, from
   official 3.4: `TOWER_STARS_NUM` (the stars a pass added), `DONE_TOWER_STARS` (entrance stars,
   refreshed on add) and `FINISH_TOWER_LEVEL` as player-watcher leaves reported from

@@ -9,12 +9,19 @@ message TowerCompBin {
   bool first_interact_done = 4;
   TowerProgressBin progress = 5;
   FightStatisticBin fight = 6;
+  // Level id to the offers it rolled today.
+  map<uint32, TowerBuffListBin> daily_offers = 7;
+  uint64 daily_offers_cleared_ms = 8;
 }
 
 // Official `TowerFightStatisticBin`; only the reveals are counted so far.
 message FightStatisticBin {
   // Avatar id to the levels it passed past the entrance.
   map<uint32, uint32> reveals = 1;
+}
+
+message TowerBuffListBin {
+  repeated uint32 buffs = 1;
 }
 
 message FloorRecordBin {

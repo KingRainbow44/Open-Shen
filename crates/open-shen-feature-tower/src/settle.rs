@@ -508,7 +508,7 @@ mod tests {
 
         let run = run(&harness);
         assert_eq!(run.buffs, [FLOOR_BUFF]);
-        assert_eq!((run.level_buff, run.offers.len()), (None, 0));
+        assert_eq!(run.level_buff, None);
     }
 
     #[test]
