@@ -225,3 +225,6 @@ None.
 - [11-22-2026] (12:11:18) Custom dungeon play state designed as not built on
   `feat/script-ugc-home-records`: no request enters a custom dungeon and its tables and stages
   have no source (079); 053's five custom dungeon reads answer official's values with none.
+- [11-23-2026] (02:59:37) 053's `open-shen-script-feature-ugc` built and gated on
+  `feat/script-ugc-home-records`: the five custom dungeon reads answer official's values with no
+  custom dungeon.

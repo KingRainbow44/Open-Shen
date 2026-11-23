@@ -3157,7 +3157,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `region_search`; tests first.
 - [x] `fungus_fighter.rs` in `open-shen-script-feature-activity` with the five names, as designed
   under "M8 fungus fighter bindings", on 062's `fungus_fighter.rs`; tests first.
-- [ ] Batch 22: `open-shen-script-feature-ugc` with the five custom dungeon names and
+- [x] Batch 22: `open-shen-script-feature-ugc` with the five custom dungeon names and
   `UpdateStakeHomePlayRecord` in `open-shen-script-world-home`, as designed under "M8 custom
   dungeon and stake record bindings", with their facade and game features; tests first.
 
@@ -4089,3 +4089,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `open-shen-script-world-home` (orchestrator picks, pending human review), each answering
   official's value with no custom dungeon and no home group record, both blocked on data no
   source has (079); `Retcode::NOT_IN_CUSTOM_DUNGEON`.
+- [11-23-2026] (02:59:37) Batch 22 built on `feat/script-ugc-home-records` as designed, with the
+  `script-feature-ugc` and `script-world-home` features, and gated (fmt, clippy, the touched
+  crates' tests). Both crates have an `INDEX.md`; no in-game check, as no 7.2 script calls the six.

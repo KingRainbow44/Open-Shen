@@ -1184,3 +1184,6 @@ None.
 - [11-22-2026] (12:11:18) The stake record's official rules written under "Home galleries" on
   `feat/script-ugc-home-records`; `HomeGroupRecords` stays unbuilt, so 053's
   `UpdateStakeHomePlayRecord` answers -1 (079 home furniture group configs).
+- [11-23-2026] (02:59:37) 053's `open-shen-script-world-home` built and gated on
+  `feat/script-ugc-home-records`: `UpdateStakeHomePlayRecord` answers -1 until `HomeGroupRecords`
+  and the group to furniture link exist.
