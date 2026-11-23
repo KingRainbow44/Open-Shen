@@ -146,8 +146,8 @@ pub use excel::fireworks::{
     FireworksRow,
 };
 pub use excel::fungus_fighter::{
-    FungusBaseRow, FungusCampRow, FungusPlotDungeonRow, FungusRow, FungusTables,
-    FungusTrainingDungeonRow,
+    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
+    FungusTables, FungusTrainingDungeonRow,
 };
 pub use excel::gacha::{
     GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,

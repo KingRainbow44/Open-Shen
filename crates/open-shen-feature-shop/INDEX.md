@@ -16,11 +16,12 @@ admin.
   `proto/schema.lock`.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
-  (each option on its own, from the rows of the plans held; a level pays under one plan only),
-  `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to all five tiers),
-  `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
-  client command) and `unlock_paid` for the admin grant; every schedule offers each tier's plan,
-  plan 1 until one is chosen.
+  (each option on its own, from the rows of the plans held; a level's track pays at most one
+  plan's list), `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to all five
+  tiers; the reply, then the schedule notify), `GetBattlePassProductReq` (no product id: play type
+  codes are unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant;
+  every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
+  chosen.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
@@ -29,6 +30,12 @@ admin.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
     a reached level's plan 2 free reward can be claimed.
+  - [ ] **In-game:** set a `battle-pass` calendar entry on schedule 3000 through admin and reach
+    level 1 without choosing a plan; the track shows plan 3's rewards (`1003001` free) and the
+    level 1 free reward can be claimed.
+  - [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
+    choose plan 2; claiming level 1's plan 2 paid reward adds nothing to the bag, while its plan 2
+    free reward still arrives.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
@@ -48,7 +55,8 @@ admin.
     opens without a relog and lists its missions.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/recharge.rs`: `Product`, `grant_product` (official `processOrder`'s purchase count clear
+- `src/recharge.rs`: `Product`, `grant_product` (an unknown product refused before anything
+  else, then official `processOrder`'s purchase count clear
   at `CONST_VALUE_PRODUCT_PARAM` slot 4 and the day's card primogems first, then crystal products
   with the first-purchase bonus once per config id, cards with their crystals or, past
   `totalLimitDays`, the replacement crystals, and the paid pass; `OrderFinishNotify.add_mcoin`

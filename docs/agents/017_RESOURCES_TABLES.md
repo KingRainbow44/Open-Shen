@@ -1597,3 +1597,8 @@ In-game checks:
   yet seen failing.
 - [11-23-2026] (07:41:00) The salvage bundle lookup test seen failing against a `todo!()` stub
   first; resources tests pass with the 7.2 pack, the real pack's salvage rows among them.
+- [11-23-2026] (07:45:48) For 062's GM fungus cultivation (integration L review fix, on
+  `fix/game-integration-l-review`): `FungusTables` gains `cultivates`
+  (`FungusCultivateExcelConfigData` `cultivateId`, `fungusId`, `taskId`, optional). Tests: the row
+  shape, and the real pack's 10 rows with cultivate 1 on fungus 1 and task 4008120.
+  Seen failing on a `todo!()` stub first; resources tests pass.

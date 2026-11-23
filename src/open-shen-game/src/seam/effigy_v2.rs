@@ -292,7 +292,7 @@ fn on_left_scene(world: &mut World, event: &LeftScene) {
     }
 }
 
-/// 039's `despawning` hook: the host's group off when its leave despawned the room first.
+/// Scene `despawning` hook: the host's group off when its leave despawned the room first.
 fn on_scene_despawning(world: &mut World, scene: Entity) {
     let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
         return;

@@ -127,8 +127,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   register per scene at start, login and each daily refresh (vintage's `unregister` and
   `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
   Each login counts every finished camp's `taskId` once (official
-  `updateFinishedCampQuestProgress`). Cultivation, the training runtime and round settle are not
-  built.
+  `updateFinishedCampQuestProgress`), and the GM's first cultivation of a fungus its cultivate
+  row's `taskId`. Cultivation by request, the training runtime and round settle are not built.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
     <end>` with `<begin>` today's 04:00 reset and `<end>` a month later (both like
     `2026-11-22T04:00:00Z`), log in, then `tp -858 235 3897 3`; group 133301512 (camp 5, open
@@ -142,6 +142,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     `2026-11-22T05:00:00Z`), log in and open the event page of activity 2017; in chat
     `fungus capture 1` and `fungus cultivate 1`, then reopen the page; fungus 1 shows as owned
     and cultivated, still after a relog.
+  - [ ] **In-game:** with the same calendar entry and sub quest 4008116 (waiting on
+    `ACTIVITY_TRIGGER_UPDATE [2017, 4008120]`) in progress, in chat `fungus capture 1` and
+    `fungus cultivate 1`; the step finishes.
 - `src/group_bundle.rs`: `RegisterGroupBundle` (069's `register`, run by the seam),
   `GroupBundleReads` (069's held and finished answers) and the kinds' `register`, which skips a
   bundle held or finished under the activity.
