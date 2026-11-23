@@ -74,13 +74,16 @@ pub(crate) const OLD_MISSION: u32 = 1003;
 pub(crate) const CROSS_MISSION: u32 = 1004;
 pub(crate) const CYCLE_MISSION: u32 = 1005;
 pub(crate) const DISUSED_MISSION: u32 = 1006;
-/// Level 1: 10 gems free, one limited item paid. Level 2: 5 gems free.
+/// Level 1: 10 gems free, one limited item and a gem paid. Level 2: 5 gems free.
 pub(crate) const FREE_REWARD: RewardId = RewardId(50001);
 pub(crate) const PAID_REWARD: RewardId = RewardId(50002);
 pub(crate) const LEVEL_2_REWARD: RewardId = RewardId(50003);
-/// Level 1 of reward plan 2: 20 gems free.
+/// Level 1 of reward plan 2: 20 gems free, 2 gems and the shared gem paid.
 pub(crate) const PLAN_2: u32 = 2;
 pub(crate) const PLAN_2_REWARD: RewardId = RewardId(50004);
+pub(crate) const PLAN_2_PAID_REWARD: RewardId = RewardId(50005);
+/// On the paid list of level 1 in both plans, as 7.2's `1010001`.
+pub(crate) const SHARED_PAID_REWARD: RewardId = RewardId(50006);
 pub(crate) const SEASON: u32 = 41;
 
 /// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead; 330 crystals past it.
@@ -268,9 +271,14 @@ fn battle_pass_tables() -> ShopTables {
         paid_reward_id_list: paid.to_vec(),
     };
     let rewards = vec![
-        reward(1, 1, &[FREE_REWARD], &[PAID_REWARD]),
+        reward(1, 1, &[FREE_REWARD], &[PAID_REWARD, SHARED_PAID_REWARD]),
         reward(1, 2, &[LEVEL_2_REWARD], &[]),
-        reward(PLAN_2, 1, &[PLAN_2_REWARD], &[]),
+        reward(
+            PLAN_2,
+            1,
+            &[PLAN_2_REWARD],
+            &[PLAN_2_PAID_REWARD, SHARED_PAID_REWARD],
+        ),
     ];
 
     let card = ProductCardRow {
@@ -331,6 +339,8 @@ fn drop_tables() -> DropTables {
         row(PAID_REWARD, LIMITED_ITEM, 1),
         row(LEVEL_2_REWARD, GEM, 5),
         row(PLAN_2_REWARD, GEM, 20),
+        row(PLAN_2_PAID_REWARD, GEM, 2),
+        row(SHARED_PAID_REWARD, GEM, 1),
     ];
     DropTables {
         rewards: Table::from_rows("rewards", rows).unwrap(),
