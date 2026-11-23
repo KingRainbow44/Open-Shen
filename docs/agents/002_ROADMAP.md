@@ -189,3 +189,32 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
 - [11-19-2026] (23:11:12) Human request: a final step after M8, the message catalogue (above), a
   component-by-component multi-agent analysis of the messages the server uses, merged into one
   master artifact for recovering messages from the client.
+- [11-22-2026] (11:33:43) M0 exit seen in-game on the all-in-one with the patched 7.2 client: the
+  patch log names the fetched keys with 9 hooks patched, the server log shows the patch config,
+  region list, SDK login and current region requests, and the door screen shows.
+- [11-22-2026] (11:33:43) M1 regression run seen in-game on uid 100000005: teleported, walked,
+  closed the client and logged back in on the same spot. `/metrics` shows 1 online player and a
+  rising input counter. Fresh-account creation was not re-run (seen 11-18).
+- [11-22-2026] (11:33:43) M2 exit seen in-game: camp 133001073 unloads out of range and loads
+  once on return, `killall` on it makes chest 1761 openable and its loot reaches the bag, and a
+  picked Mint respawns after `respawn_after_ms`. The locked chest was not captured before the
+  kills, so the unlock was seen only from the prompt and the state notify.
+- [11-22-2026] (11:33:43) M3 exit seen in-game: hilichurls take damage and die, Amber's skill and
+  burst work with particles, camp drops land and pick into the bag, the team dies and revives at
+  a waypoint with a third of its HP, and challenge 180 is won and lost. The fail banner was not on
+  screen (the client was loading); the fail was seen in the log and the worktop returning.
+- [11-22-2026] (12:00:05) M4 exit seen in-game on uid 100000005 with Amber: Hero's Wit to 20/20
+  and the ascension to 20/40 raise HP, ATK and DEF on the attributes page; the Recurve Bow and
+  two Gladiator pieces take ATK from 85 to 185 with the 2-piece bonus active; normal attacks go
+  from 7 to 32 or more; waypoints 59 and 60 unlock with the toast, the map teleports between
+  them and waypoint 6, and 60 stays unlocked after a relog; Sweet Madame heals exactly 22% plus
+  1200. The equip button first refused with "Cannot equip during combat": the open menu pauses
+  the client's combat checks. Teyvat Fried Egg revives to 101 HP instead of 100, a bug.
+- [11-22-2026] (21:31:47) M5 exit, human-approved ("mark M5 off for now", full story run later):
+  the prologue chain was played on uid 100000005 from 351 through 396, the end of Act III, with
+  every parent finishing and the domains 1001, 1, 1003, 10, 2001 and 2002 settling. `quest-report
+  --live` lists the 104 startable mains and names the missing data or unrecoverable type that gates
+  each other one. Steps still forced from the console, each with a fix in flight: 39805 and 39806
+  (an `ADD_QUEST_PROGRESS` made before its consumer is accepted is lost), 39808 (no chair lock
+  handler), 38101 (dungeon quit order) and 46904 (469 has no accept data). The Holy Lyre repair
+  page in 37903 and 38303 sticks client-side and needs a relog.

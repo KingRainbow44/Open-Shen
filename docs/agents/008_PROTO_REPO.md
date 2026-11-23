@@ -831,8 +831,8 @@ In-game checks:
 - [x] Write `base/tests/entity_ids.rs`; mark or exempt every field it reports.
 - [x] Add the payload mapping annotations; check the compiler accepts them.
 - [x] Write the `detect` tests with a `todo!()` body, watch them fail, implement.
-- [ ] Write `tests/versions.rs`.
-- [ ] Add `.github/workflows/ci.yml`.
+- [x] Write `tests/versions.rs`. Built: `crates/open-shen-proto/tests/versions.rs`.
+- [x] Add `.github/workflows/ci.yml`. Built: `crates/open-shen-proto/.github/workflows/ci.yml`.
 - [ ] Add the submodule check and the cloning line to `docs/wiki/DEV_SETUP.md` (coordinate with
   038_COMPOSE_DEPLOY, which owns the wiki stubs).
 - [x] Report to the lead that `rust.md`'s empty crate folder rule needs its submodule exception
@@ -1109,3 +1109,9 @@ In-game checks:
   that every non-zero mark be equal stays (the common mark is still the fallback). Tests:
   `every_manifest_version_has_its_client_mark_by_name` (golden: v65, v66, v70 0, v72 0x7E00000)
   and the fixtures' `client_codes_are_listed_per_manifest_version`.
+- [11-22-2026] (11:03:58) Task boxes synced with main (submodule `f8f732e`): `tests/versions.rs` and
+  `.github/workflows/ci.yml` ticked, both in `crates/open-shen-proto/`. Left open: the public
+  repository (it exists with every listed file but is not published yet); `DEV_SETUP.md`, which has
+  the cloning line and `git submodule update --init` but not the `git submodule status` check;
+  `default = ["v72"]`, which is set in `crates/open-shen-proto/Cargo.toml` while the in-game checks
+  above are still unticked in `crates/open-shen-proto/INDEX.md`. Docs only.

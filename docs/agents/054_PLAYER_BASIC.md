@@ -1448,23 +1448,31 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   the crate and `src/basic/`.
 - [x] `event.rs` and `intent.rs` with the types above (no tests; plain data).
 - [x] 017 rows for player level, level lock, open state, const values, profile pictures.
-- [ ] `guid.rs`, `props.rs`: tests, then code, including the batching react system.
-- [ ] `profile.rs`: tests, then code and handlers.
+- [x] `guid.rs`, `props.rs`: tests, then code, including the batching react system. Built:
+  `crates/open-shen-player-core/src/basic/{guid,props}.rs`.
+- [x] `profile.rs`: tests, then code and handlers. Built:
+  `crates/open-shen-player-core/src/basic/profile.rs`.
   - [x] `ByCostume` pictures and the friendship level 10 name card (through 056's fetter reward
     grant).
-- [ ] `audit.rs`: tests, then `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`,
+- [x] `audit.rs`: tests, then `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`,
   the `AuditResult` offline op handler and the `[game.audit]` rules; hand 032 the `SubmitAudit`
-  and `BornAudit` contracts, 031 the born sequence and 035 the verdict command.
-- [ ] `cond.rs`, `open_state.rs`: tests, then code and `SetOpenStateReq`.
+  and `BornAudit` contracts, 031 the born sequence and 035 the verdict command. Built:
+  `crates/open-shen-player-core/src/basic/audit.rs`, the `AuditResult` handler registered in
+  `src/open-shen-game/src/builder.rs`.
+- [x] `cond.rs`, `open_state.rs`: tests, then code and `SetOpenStateReq`. Built:
+  `crates/open-shen-player-core/src/basic/{cond,open_state}.rs`.
 - [x] `level.rs`: golden table tests, then `apply_exp`, `overflow_items`, `level_limits`,
   `add_exp`, rewards, world level adjust; 018 name map entry for `transformBaseCount`.
-- [ ] `resin.rs`: pure `regen` tests, timer tests on the `WallClock` with `fire_due`, then code
-  (needs 055's `grant` and `pay`; stub them with `todo!()` until 055 lands).
+- [x] `resin.rs`: pure `regen` tests, timer tests on the `WallClock` with `fire_due`, then code
+  (needs 055's `grant` and `pay`; stub them with `todo!()` until 055 lands). Built:
+  `crates/open-shen-player-core/src/basic/resin.rs`.
   - [x] Regen, the wall timer, `on_changed`, `buy`, and the regen's stop and restart on
     `OPEN_STATE_RESIN` with the opening gift.
   - [x] The `BuyResinReq` handler, on its 7.2 id 20545.
-- [ ] `daily.rs`, `time.rs`: tests, then code and handlers.
-- [ ] `persist.rs`: golden test, then `BASIC`; `notify.rs`; `born.rs`.
+- [x] `daily.rs`, `time.rs`: tests, then code and handlers. Built:
+  `crates/open-shen-player-core/src/basic/{daily,time}.rs`.
+- [x] `persist.rs`: golden test, then `BASIC`; `notify.rs`; `born.rs`. Built:
+  `crates/open-shen-player-core/src/basic/{persist,notify,born}.rs`.
 - [ ] Record the in-game items; run the full gate.
 
 ## Open questions
@@ -1880,3 +1888,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   04:00 local across DST (`a_cycle_ends_at_four_local_across_both_dst_changes`). 030's preset now
   inserts `HomeWeekClock` from `[game.daily] timezone`; before, the home limited shop stayed on
   UTC whatever the config said.
+- [11-22-2026] (11:10:04) Task boxes synced with main, each built under
+  `crates/open-shen-player-core/src/basic/`: `guid.rs` and `props.rs`, `profile.rs`, `audit.rs`
+  (with the game's `AuditResult` offline op handler), `cond.rs` and `open_state.rs`, `resin.rs`,
+  `daily.rs` and `time.rs`, and `persist.rs`, `notify.rs` and `born.rs` ticked. Left open: the
+  in-game items and full gate task, since no gate was run for this sync. Docs only.

@@ -155,9 +155,10 @@ seam's gadget checks) and the older `BinOutput/Widget/ConfigWidget.json`. Offici
 for every material whatever its kind. Only `$type` is obfuscated. Each `$type` hash is resolved to
 its config class name by analysis of the 7.2 client, recorded in 018's name map with how it was
 obtained; a kind is never inferred from field shapes. Until then the fallback kind map is the
-legacy `ConfigWidget.json`: the material's named `$type` there (25 of 104 materials resolve; the
-blessing camera's class has no kind). `kind_of_type` reads both the 3.4 `ConfigWidgetToy*` names
-and the legacy `ConfigWidget*` ones. 3.4 has no attach avatar class, and the 7.2 file gives the
+legacy `ConfigWidget.json`: the material's named `$type` there (26 of 104 materials resolve,
+counting the 7.2 teapot's alias in `kind.rs`; the blessing camera's class has no kind).
+`kind_of_type` reads both the 3.4 `ConfigWidgetToy*` names and the legacy `ConfigWidget*` ones.
+3.4 has no attach avatar class, and the 7.2 file gives the
 legacy `ConfigWidgetAttachAvatar` rows the same `$type` hash as the ability group generator, so
 legacy `AttachAvatar` reads as `AbilityGroupGenerator`. A recovered name that disagrees with the
 legacy one leaves the material without a kind (the pack build's own cross-check is 018's). A material with no kind is
@@ -384,7 +385,7 @@ Registered with feature-widget and world-gadget. Handlers (each answers its Rsp 
   `NOT_IN_SELF_SCENE` (official `removeAnchorPoint`); a teleport reads the world owner's anchors,
   or the player's own in a home (official `transferToAnchorPoint`). An anchor gone from the list,
   removed or expired, takes its gadget with vision `MISS` (official `refreshAnchorPoints`). 7.2
-  maps no id for the request yet.
+  maps the request to 27029 (009).
 - `ApplyWidgetEffect` intent: the effect for the uid's player, refusals logged at `debug!`.
 
 World checks before `apply_use` (pure functions, tested):
@@ -567,7 +568,8 @@ Unit tests:
   `an_obfuscated_type_falls_back_to_the_legacy_name`,
   `a_recovered_name_that_disagrees_with_the_old_config_has_no_kind`,
   `the_legacy_attach_avatar_is_the_ability_group_generator`,
-  `the_adepti_abode_is_a_gadget_creator`, `a_material_with_no_known_kind_has_no_kind`.
+  `the_adepti_abode_is_a_gadget_creator`, `the_7_2_teapot_type_is_a_gadget_creator`,
+  `a_material_with_no_known_kind_has_no_kind`.
 - `slot.rs`: `setting_quick_use_needs_an_owned_widget_with_a_config`,
   `an_activity_widget_still_takes_its_slot`,
   `a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot`,
@@ -597,14 +599,20 @@ Unit tests:
   `a_gadget_creator_creates_where_the_request_says_behind_its_group_cooldown`,
   `retract_and_create_asks_to_retract_the_oldest_first`,
   `a_creator_retract_needs_an_entity_and_skips_the_group_cooldown`,
-  `a_gadget_creator_without_its_creator_param_fails`;
+  `a_gadget_creator_without_its_creator_param_fails`,
+  `an_anchor_point_outside_the_players_own_world_is_refused`;
   `a_use_triggers_the_use_widget_quest_trigger` waits on 059.
 - 017 `binout/widget.rs`: `a_widget_gadget_row_reads_its_caps_and_distances`.
 - Game `seam/widget.rs`: `a_non_finite_location_is_a_float_error`,
   `the_creator_is_refused_in_a_dungeon_and_past_the_player_cap`,
   `a_place_beyond_the_destroy_distance_is_too_long`,
   `a_fighting_player_nearby_refuses_a_combat_destroyed_gadget`,
-  `the_oldest_widget_gadget_is_the_first_placed`.
+  `the_oldest_widget_gadget_is_the_first_placed`,
+  `a_creator_location_is_float_checked_like_a_plain_one`,
+  `the_avatar_is_checked_before_the_home_scene`,
+  `a_gadget_builder_is_refused_past_its_reach_and_caps_and_retracts_nothing`,
+  `a_remove_needs_the_own_world_and_a_teleport_reads_the_hosts_anchors`,
+  `only_a_gadget_whose_anchor_is_gone_is_orphaned`.
 - `anchor.rs`: `placing_past_the_anchor_cap_is_refused`,
   `an_expired_anchor_no_longer_counts_toward_the_cap`, `expired_anchors_are_dropped_at_login`,
   `using_an_anchor_returns_a_transfer_effect`.
@@ -773,3 +781,12 @@ None.
   answers `SUCC`. Tests seen failing on `todo!()` first. Agent pick: a creator location that is
   not finite is `FLOAT_ERROR` before official's `DISTANCE_LONG` would catch it, so a `NaN`
   rotation never reaches the scene.
+- [11-22-2026] (11:01:28) Second review fixes on `feat/game-widget-use`, docs only: the kind map
+  count says 26 of 104 with the teapot alias, the test lists carry the round's seven new tests,
+  and 041 lists `TransferReason::AnchorPoint` (60). Commit `ed3c39be` alone does not build: its
+  `UseContext::in_own_world` and `SpawnGadget.anchor` reach the seam only in `6b2b79e2`.
+- [11-22-2026] (18:32:08) `fix/proto-v72-widget-ids` (009): v72 maps `AnchorPointOpReq` 27029
+  (op 2, id 15), `AnchorPointOpRsp`'s op 12 and id 9, `GetWidgetQuickSlotListRsp` 9610,
+  `SetWidgetQuickSlotListReq` 7927 and `SetWidgetQuickSlotListRsp` 29311, all from the 7.2
+  client, so the anchor op and the quick slot list handlers reach the 7.2 client. No code change
+  here; the in-game checks are unticked in the protocol's `v72/INDEX.md`.

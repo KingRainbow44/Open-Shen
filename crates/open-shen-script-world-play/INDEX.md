@@ -1,7 +1,7 @@
 # Index of `open-shen-script-world-play/`
 
-The binding crate for world-play (plan 053): the gallery, seal battle and multistage `ScriptLib`
-functions, bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
+The binding crate for world-play (plan 053): the gallery, seal battle, multistage and tower
+defense `ScriptLib` functions, bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 ## Notes
 
@@ -27,6 +27,15 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
     x -4739, z -3708); the server sends `GalleryStartNotify` for gallery 9001 and logs no
     "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
     `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line.
+- `src/hide_and_seek.rs`: `GetHideAndSeekHunter`, `GetHideAndSeekMap`,
+  `GetHideAndSeekPlayGalleryId` and `GetHideAndSeekPreyUidList` on the frame group's hide and
+  seek play (0 or `{}` without one).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
+    `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; group 133002118
+    (`V3_3/HideAndSeek_Gallery_V3`) loads and both players land on its born points; 80 s later,
+    as the hide stage starts, the server log shows `LF_Assign_Character_Card is called` and no
+    "ScriptLib.GetHideAndSeek" line saying "is not bound".
 - `src/kinds.rs`: The kind calls: `SetHandballGalleryBallPosAndRot`,
   `GetCoinCollectGalleryPlayerSkillInfo` (`{}` until something fills the choices),
   `InstableSprayRandomBuffs` (always `{}`, its gacha table is server-only) and
@@ -42,7 +51,7 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
   values through `Scene::findGroup`; `CharAmusementMultistagePlaySwitchTeam`,
   `CharAmusementUpdateScore` (always nil), `GetCharAmusementGalleryTarget` and
   `GetCharAmusementMultistagePlayGalleryIdVec` by the key alone; official failure values.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; in
     dungeon 5311 (scene 51008) group 251008007 inits play 1 with no
     "ScriptLib.InitSceneMultistagePlay" line in the server log, the wait stage `WaitStage_1`
@@ -63,4 +72,10 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
   handball, coin collect, instable spray, char amusement football), the general row's four ability
   group lists and their groups, two coin collect skills and one instable spray buff, char amusement
   stage 1 with its three levels and `put_amusement_context`, the multistage stage event probes and
-  the `Record` probe.
+  the `Record` probe; mechanicus dungeon 7001 on scene 3 (`make_dungeon`) and group 9 gadget 93
+  outside its suite.
+- `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
+  the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
+  card is picked) and `CreateFoundation` (spawns into the frame's group); the chess calls and
+  `CreateFoundations` answer official's failure, as no tower defense play is built. No in-game
+  check: no 7.2 script inits a mechanicus or chess play.

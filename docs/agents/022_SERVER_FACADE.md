@@ -198,6 +198,7 @@ instructions_per_call = 5000000
 [game.world]                  # 039, 049
 area_polygon_check = false
 strict_point_scene = false
+strict_force_sync = false
 world_spawns = false
 [game.world.speed_check]      # 039
 enforce = false
@@ -552,7 +553,7 @@ Rules:
    wherever the server can run on defaults.
 7. Every `[game.*]` section is a field of 030's `GameConfig`, listed with its keys, defaults and
    owner in 030's section table: `[game.lua]` (019's `VmLimits`), `[game.world]`
-   (`area_polygon_check`, `strict_point_scene`, `world_spawns`), `[game.world.speed_check]` (`enforce`, `kick`),
+   (`area_polygon_check`, `strict_point_scene`, `strict_force_sync`, `world_spawns`), `[game.world.speed_check]` (`enforce`, `kick`),
    `[game.world.drop]` (`max_split_count`), `[game.combat]`, `[game.ability]`, `[game.groups]`,
    `[game.audit]`, `[game.daily]`, `[game.player.bag]`, `[game.shop]`, `[game.gcg]`,
    `[game.home]` and `[game.mail]`. The game's world preset (030) turns them into world resources
@@ -1192,11 +1193,13 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [x] `logging.rs`, `shutdown.rs`, `health.rs`, `entry.rs::main`.
 - [x] `http.rs` behind feature `http`: `HttpService`, `serve_http`.
 - [x] `serve_http` with connect info, `handlers_see_the_peer_address` first.
-- [ ] Convert every existing `src/open-shen-*/src/main.rs` to the three-line form as each server
-  lib gains `load_config` and `run` (each server plan's own task; this one lands the helper).
-- [ ] `src/open-shen-game/src/builder.rs`: builder tests with test plugins, then `GameBuilder`
+- [x] Convert every existing `src/open-shen-*/src/main.rs` to the three-line form as each server
+  lib gains `load_config` and `run` (each server plan's own task; this one lands the helper). Built:
+  every server `main.rs` calls `open_shen_bootstrap::main`; `src/open-shen-game/src/main.rs` first
+  routes the 058 and 061 report subcommands.
+- [x] `src/open-shen-game/src/builder.rs`: builder tests with test plugins, then `GameBuilder`
   (with `activity_kind`), `stock_plugins`, `BuildError`; mirror the logic and script features in
-  the game crate's `Cargo.toml`.
+  the game crate's `Cargo.toml`. Built: `src/open-shen-game/src/builder.rs`.
   - [x] `activity_kind`, `BuildError::DuplicateActivityKind` and the `feature-activity` mirror,
     with `an_activity_kind_registered_twice_is_a_build_error`.
 - [x] `src/open-shen/Cargo.toml` features and `src/lib.rs` re-exports, with
@@ -1464,3 +1467,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-21-2026] (23:07:51) `script-feature-activity` joins `all-scripts` with its optional binding crate
   dependency, needing `world-group` and `feature-activity` (053).
 - [11-21-2026] (23:16:38) `script-feature-widget` joins `all-scripts` (053's widget binding crate).
+- [11-22-2026] (11:04:43) Task boxes synced with main: the three-line `main.rs` conversion (every
+  server under `src/open-shen-*/src/main.rs`) and `src/open-shen-game/src/builder.rs` ticked. Left
+  open: the in-game checks are recorded in `src/open-shen/INDEX.md` but only the `/metrics` one is
+  ticked; the full gate was not run for this sync. Docs only.

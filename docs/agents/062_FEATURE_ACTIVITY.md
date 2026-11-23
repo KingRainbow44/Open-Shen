@@ -75,9 +75,8 @@ to add).
 - 056_PLAYER_AVATAR: `SnapshotKind`, `mirror::snapshot(&mut World, Entity, source: Guid,
   SnapshotKind) -> Result<Guid, Retcode>`, `mirror::remove_kind(&mut World, Entity, SnapshotKind)
   -> u32`, for activities that lend avatars.
-- 057_PLAYER_TEAM_PROGRESS: `team::push_override(&mut World, Entity, Override)`,
-  `team::pop_override(&mut World, Entity, OverrideSource) -> bool`, `Override { source, avatars,
-  current }`, `OverrideSource::Activity(u32)`.
+- 057_PLAYER_TEAM_PROGRESS: `team::specified::set_scene_team(&mut World, Entity, &[Guid])`, the
+  scene team a kind fields its lent avatars in.
 - 058_QUEST_CORE: `is_quest_finished(&World, Entity, QuestId) -> bool`,
   `quest_global_var(&World, Entity, u32) -> i32`, event `QuestStateChanged { uid, quest_id,
   state }`.
@@ -476,11 +475,13 @@ plugin; the stubs below are fallbacks, so a request some plugin handles never re
 
 An activity that lends avatars (the official rogue, mist trial and team chain activities) does it
 in its kind's hooks: it takes a frozen copy of each formal avatar with 056's
-`mirror::snapshot(world, player, source, kind.lends)` and puts the mirrors in a team with 057's
-`team::push_override(Override { source: OverrideSource::Activity(activity_id), .. })`, so the
-player's own teams are untouched. When the record settles or is dropped, the base pops that
-override with `team::pop_override(OverrideSource::Activity(activity_id))` and, when `lends` is
-set, calls `mirror::remove_kind(world, player, kind)`, so no lent avatar outlives its activity. A
+`mirror::snapshot(world, player, source, kind.lends)` and fields the mirrors as the scene's team
+with 057's `team::specified::set_scene_team`, as official mist trial and team chain hand them to
+the dungeon's enter list and the rogue calls `setSceneTeamAndAddToScene`, so the player's own
+teams are untouched and the next scene entry replaces that team. When the record settles or is
+dropped and `lends` is set, the base calls `mirror::remove_kind(world, player, kind)`, which
+takes the mirrors off the team, so no lent avatar outlives its activity; there is no team
+override to pop, as official 3.4 keeps none. A
 kind whose mirrors must outlive settle (official `isMirrorAvatarOrSnapshotNeedToKeep`, team chain
 mirrors while their dungeon runs) leaves `lends` empty and releases them itself. `base` has no
 lent avatars.
@@ -1254,6 +1255,59 @@ holds or on requests 7.2 cannot send, so 053 binds the names on official's no-ru
   curses, the diary's rounds, rooms, tiredness, repair and revive, and every request (stubbed,
   or unanswered where the base schema gives no response command).
 
+### Hide and seek (`hide_and_seek.rs`, agent, 053 batch 14)
+
+For 053's hide and seek names (batch 14; human, 2026-11-21: every `ScriptLib` function), read
+against official 3.4 `HideAndSeekActivity` and `ActivityHideAndSeekExcelConfigMgr`. The
+`HIDEANDSEEK` kind (1504) keeps the play counter and in-play state its scripts and its start
+read; 051 runs the play itself.
+
+```rust
+pub(crate) const KIND: ActivityKind;   // HIDEANDSEEK: on_start and on_settle clear the state
+
+/// Official `play_index_`, `cur_map_id_` and `is_in_play_`: runtime only, as official.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HideAndSeekState { pub play_index: u32, pub cur_map_id: u32, pub in_play: bool }
+
+pub fn opening_hide_and_seek(world: &World, player: Entity) -> Option<ActivityId>;
+pub fn state(world: &World, player: Entity, activity: ActivityId) -> HideAndSeekState;
+/// Official `initHideAndSeekPlay`'s counter: refused in play, else the next play index.
+pub fn next_play_index(world: &mut World, player: Entity, activity: ActivityId) -> Result<u32, Retcode>;
+pub fn set_in_play(world: &mut World, player: Entity, activity: ActivityId, map_id: u32);
+/// Official `onHideAndSeekEnd` on the opening activity.
+pub fn end_play(world: &mut World, player: Entity);
+/// Official `getPersonal{Hunter,Hider}SkillGalleryIndexVec`; `None` when a slot's skill has no
+/// gallery index, which no 7.2 skill row has (079).
+pub fn skill_gallery_indexes(data: &ResourcePack, activity: ActivityId, camp: HideAndSeekCamp) -> Option<Vec<u32>>;
+```
+
+- `next_play_index` refuses (`FAIL`) while `in_play` or `cur_map_id` is set, else adds 1 and
+  answers it; official counts a play whose start then fails, so the seam calls it after its own
+  checks and before 051's `start`.
+- The personal skills are, per slot `COMMON`, `SKILL1`, `SKILL2`, the activity's default: the
+  first skill of its `ActivityHideAndSeekBasicConfigData.skillList` that is `isDefault` with that
+  camp and slot (official `getDefaultSkillConfigId`). Official prefers a selected skill, which
+  only `HideAndSeekSelectSkillReq` records; that request is not built, so the defaults are all
+  there is.
+- Not built: map unlocks and choices, skill selection, avatar selection, ready, hider counts
+  (the hunter pick uses them; 032 picks the lowest uid), disappear times, the detail info's map
+  and skill lists, the draft and match starts (071 refuses activity draft execs), and the GM
+  sub-commands other than 034's `hideandseek`.
+- Tests: the counter, its refusal in play, the clear on a new schedule; the defaults of 5111's
+  skill list per camp; `None` for a skill without an index.
+
+### Chess (not built, 053 batch 19)
+
+For 053's chess names (`AddChessBuildingPoints`, `GetChessBuildingPoints`,
+`GetChessMonsterPoolIdVecByRound`, `SetChessMystery`, `CreateFoundations`). `CHESS` gets no
+`KINDS` entry (agent, pending review): 051's chess play (official `ChessMultistagePlay`,
+multistage type 5) would read each
+team player's opening `ChessActivity` level (`getLevel`, from its exp) for
+`ActivityChessLevelExcelConfigData.initialBuild` and the card pools, but nothing in 7.2 or the
+references inits a type 5 play (`079#tower-defense-controller-scripts`), so the activity's
+level, exp, map unlocks and settle stay unbuilt with it. 053 binds the names on official's
+no-play failure.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -1570,8 +1624,7 @@ Unit tests:
 - `score.rs`: `take_all_grants_every_reached_row_in_id_order`,
   `a_score_reward_above_the_score_is_not_claimable`.
 - `lifecycle.rs` for lent avatars: `settling_a_lending_kind_removes_its_mirrors`,
-  `a_kind_without_lends_keeps_its_mirrors_at_settle`, and, once 057 has `team::pop_override`,
-  `settling_pops_the_activity_override_and_removes_its_mirrors`.
+  `a_kind_without_lends_keeps_its_mirrors_at_settle`.
 - `play.rs`: `a_dungeon_settle_reaches_the_activity_that_lists_the_dungeon`,
   `a_settle_no_open_activity_owns_is_dropped`.
 - `save.rs`: `activities_round_trip_through_the_save_part`,
@@ -1645,10 +1698,11 @@ entry, set through admin):
 
 ## Tasks
 
-- [ ] Report to the lead: the 032 rows (route, fact writer, `StartGallery` and
+- [x] Report to the lead: the 032 rows (route, fact writer, `StartGallery` and
   `SetActivityCondState` executors, the `on_play_settled` rename), the 018 name map entry for the
   cond `param` key, the `Server/ActivitySchedule` overlay table for 018 and 036, the `Activity`
-  entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`.
+  entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`. Each is in its
+  owner's plan; building the 032 rows is 032's open `activity.rs` task.
 - [ ] Recover the 128 missing activity type codes from the 7.2 client; write them in
   Open-Shen-Protocol's `v72/client_codes.toml`, family `"activity_type"`, with how each was read
   (009).
@@ -1662,9 +1716,9 @@ entry, set through admin):
 - [x] `cond.rs`: tests, then `eval_item`, `eval_group`, `update_conds`.
 - [x] `lifecycle.rs`: tests, then `refresh`, `open_activity`, `settle_activity`, hooks, and the
   mirror release of a lending kind at settle and drop.
-  - [ ] Pop the `OverrideSource::Activity` team override at settle and drop, with
-    `settling_pops_the_activity_override_and_removes_its_mirrors`; waits on 057's
-    `team::pop_override`.
+  - [x] Pop the `OverrideSource::Activity` team override at settle and drop: superseded, not
+    built. Official 3.4 has no override stack; lent mirrors are a scene team and leave it through
+    `mirror::remove_kind`, already called at settle and drop (11-22 17:42).
 - [x] `watcher.rs` and `score.rs`: tests, then claims.
 - [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
@@ -1688,7 +1742,10 @@ entry, set through admin):
   "Exhibitions"; tests first.
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
-  - [ ] The expedition paths, assists and their requests; still stubbed.
+  - [ ] The expedition paths, assists and their requests; still stubbed. Client recovery:
+    `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and
+    `GetExpeditionAssistInfoListReq` have no 7.2 command id (the 7.2 schema has only
+    `GetExpeditionAssistInfoListRsp`'s fields, without one), so the 7.2 client cannot reach them.
 - [x] `lantern_rite.rs`, `vintage.rs` and `luminance.rs`, three `KINDS` entries, as designed
   under "Lantern Rite, vintage presents and luminance stone stages"; 017's present and stage
   rows; tests first.
@@ -1881,3 +1938,17 @@ None.
   requests have no 7.2 command id), so the bindings take official's no-runtime path.
 - [11-22-2026] (04:55:32) The test harness of `open-shen-script-feature-activity` gains a
   `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY` activity for 053's batch 17; this crate is unchanged.
+- [11-22-2026] (10:50:48) Built `hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as designed. Its
+  tests were written alongside the code (no compile slot for a failing run first). Not run
+  in-game.
+- [11-22-2026] (17:42:19) On `feat/player-core-team-override-stack`: the settle pop of
+  `OverrideSource::Activity` is superseded. Official 3.4 lends mirrors as the scene's team (mist
+  trial and team chain through `Player::initEnterSceneAvatar`'s dungeon list, the rogue through
+  `setSceneTeamAndAddToScene`) and its settle only deletes them, so 057 drops its override stack
+  and "Lent avatars" uses `specified::set_scene_team`. The built `remove_kind` at settle and drop
+  already takes the mirrors off the team; nothing else changes in this crate. Docs only.
+- [11-22-2026] (19:38:22) Tasks tidied on `docs/m8-plan-tidy`, docs only: the report to the lead
+  is ticked, since every row it names is on main in its owner's plan (032's Design and its open
+  `activity.rs` task, 018's overlay and name map rows, 036's and 035's `Activity` entry,
+  022's `activity_kind`, built). The expedition paths line now records its client recovery: none
+  of its four requests has a 7.2 command id.

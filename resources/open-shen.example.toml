@@ -89,6 +89,7 @@ instructions_per_call = 5000000
 [game.world]
 area_polygon_check = false
 strict_point_scene = false
+strict_force_sync = false
 world_spawns = false
 
 [game.world.speed_check]
@@ -151,7 +152,7 @@ tribal_open_when_unresolved = true
 
 [game.coop]
 applying_window_ms = 10000
-apply_ttl_ms = 20000
+apply_ttl_ms = 10000
 enter_ttl_ms = 60000
 
 [game.console]

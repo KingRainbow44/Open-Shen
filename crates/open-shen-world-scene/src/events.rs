@@ -83,6 +83,14 @@ pub struct LeftQuestSceneRange {
 
 impl Event for LeftQuestSceneRange {}
 
+/// The uid's own avatar moved outside the scene's layout; world-combat kills the team.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvatarOutOfBounds {
+    pub uid: Uid,
+}
+
+impl Event for AvatarOutOfBounds {}
+
 /// Emitted only with `[game.world.speed_check] kick` on; the game kicks the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpeedKick {

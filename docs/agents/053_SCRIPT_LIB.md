@@ -1669,7 +1669,7 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
   `cause_dungeon_success_settles_a_running_instance_once` (a second call and a later fail answer
   0 and leave `Settled(Success)`, one `DungeonSettled`),
   `cause_dungeon_fail_settles_a_running_instance_as_a_script_fail`,
-  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled`,
+  `cause_dungeon_success_settles_a_created_instance_once`,
   `get_dungeon_id_reads_the_scenes_instance_and_0_elsewhere`;
   `activate_dungeon_check_point_answers_0_off_a_dungeon_and_minus_1_for_a_bad_point`,
   `activate_dungeon_check_point_activates_a_way_point_once_and_a_slip_point`,
@@ -2407,8 +2407,8 @@ uid value calls, and only the key for the char amusement calls.
 | `GetCharAmusementMultistagePlayGalleryIdVec` | `(group_id, play_index)` | the play's gallery ids; `{}` without a char amusement play |
 
 - `uid_list` is official `getTableValueAsSet<uint32>`: every value a whole number, else -1.
-  `param_table` of the init is unread (official `initByParamTable` ignores it for char
-  amusement). A stage's `param_table` is read as its string keys with whole number values.
+  The init's `param_table` is passed as its string keys with whole number values; only the
+  mechanicus kind reads it (batch 19). A stage's `param_table` is read the same way.
 - Catalogue: the thirteen names already name this crate; their fallbacks move to official's
   failure values (-1 for the status calls, 0 for `GetSceneMultiStagePlayUidValue` and
   `GetCharAmusementGalleryTarget`). `unimplemented.rs`' nil fallback test moves to another nil
@@ -2520,6 +2520,135 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
   way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.
 
+### M8 hide and seek bindings (batch 14, `hide_and_seek.rs` in two crates)
+
+Each matches official 3.4 `script_lib.cpp`. The four play reads are in
+`open-shen-script-world-play` over 051's hide and seek kind; the two activity reads are in
+`open-shen-script-feature-activity` over 062's `hide_and_seek.rs`, as they need the activity
+(agent pick: the survey placed all six in the play crate, which has no activity dependency).
+"The frame's play" is official `findPlay<HideAndSeekMultistagePlay>(frame group, play_index)`:
+the frame's group, then the hide and seek play keyed by it and `play_index` in the frame's
+scene. Every name answers its failure value, never raising, as official logs and returns.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetHideAndSeekHunter` | `(play_index)` | the hunter's uid; 0 without the frame's group or play |
+| `GetHideAndSeekMap` | `(play_index)` | the play's map id; 0 as above |
+| `GetHideAndSeekPlayGalleryId` | `(play_index)` | the map's gallery id; 0 as above |
+| `GetHideAndSeekPreyUidList` | `(play_index)` | the entered players but the hunter; `{}` as above |
+| `GetHideAndSeekPlayIndex` | `()` | the scene owner's opening `HIDEANDSEEK` play index; 0 without the owner or the activity |
+| `GetHideAndSeekPlayerSkillList` | `(play_index, uid)` | `uid`'s camp's three gallery ability indexes; `{}` without `uid` in the scene, its opening activity, the frame's group or play, a camp, or an index (079) |
+
+- `GetHideAndSeekPlayerSkillList` reads `uid`'s own activity (official `Scene::findPlayer`), not
+  the owner's. Official answers 0 for a skill with no index; no 7.2 skill row has one, so here the
+  whole list is `{}` (agent pick, 079#hide-and-seek-skill-gallery-indexes), and the 7.2 script's
+  `AttachGalleryAbilityGroup` loop attaches nothing instead of index 0 three times.
+- Catalogue: `GetHideAndSeekHunter`, `GetHideAndSeekMap` and `GetHideAndSeekPlayGalleryId` keep
+  this crate with 0 fallbacks (were -1, official is `uint32_t`); `GetHideAndSeekPlayIndex` (0)
+  and `GetHideAndSeekPlayerSkillList` (`{}`) move to `open-shen-script-feature-activity`;
+  `GetHideAndSeekPreyUidList` stays `{}`.
+- Tests (`open-shen-script-world-play`'s `hide_and_seek.rs`, through Lua on the crate harness with
+  a map row on group 9): `the_play_reads_answer_0_and_empty_without_a_play`,
+  `the_play_reads_follow_the_started_play`, `the_prey_list_holds_entered_players_but_the_hunter`;
+  (`open-shen-script-feature-activity`'s `hide_and_seek.rs`, with a `HIDEANDSEEK` activity):
+  `the_play_index_reads_the_owners_activity_counter`,
+  `the_skill_list_is_empty_without_the_activity_play_or_camp`,
+  `the_skill_list_answers_the_camps_indexes_and_empty_without_one`.
+- In-game, on `hide_and_seek.rs` in each crate's `INDEX.md`: group 133002118 (scene 3,
+  `V3_3/HideAndSeek_Gallery_V3`, map 1001039, gallery 7055) run with 034's `hideandseek start`
+  under a scheduled `HIDEANDSEEK` 5111 with two players in one world.
+
+### M8 tower defense bindings (batch 19, `open-shen-script-world-play`, `tower_defense.rs`)
+
+Each matches official 3.4 `script_lib.cpp` over 051's mechanicus kind ("Mechanicus kind").
+"The mechanicus play" is official `findPlay<MechanicusMultistagePlay>`: the play keyed
+`(group_id, play_index)` in the frame's scene, of type 1, with no group lookup. The chess and
+foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefensePlay` or
+`TowerDefensePlayBase` part, which only the unbuilt chess and Irodori kinds add.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `AddMechanicusBuildingPoints` | `(group_id, play_index, uid, delta)` | 0; -1 without the mechanicus play, or refused (uid not in it, an overflow, too few points) |
+| `GetMechanicusBuildingPoints` | `(group_id, play_index, uid)` | the uid's points; 0 without the play or the uid |
+| `SetMechanicusMonsterPoolVec` | `(group_id, play_index, pool)` | 0; -1 for a pool that is not a list of whole numbers (read first), or without the play |
+| `GetMechanicusMonsterPoolVec` | `(group_id, play_index)` | the pool; `{}` without the play |
+| `SetMechanicusChallengeState` | `(group_id, play_index, card_id, effect_id, state)` | -1: without the play, and with it, since no card is ever picked |
+| `CreateFoundation` | `(param_list, config_id, point_config_id, main_group_id, play_index)` | 0 once the frame's group spawns `config_id`; -1 without the frame's group, the mechanicus play keyed `(main_group_id, play_index)`, or a spawn (already spawned, a dead one-off, no such config) |
+| `CreateFoundations` | `(config_id_2_point, main_group_id, play_index)` | -1: no built kind has a tower defense part |
+| `AddChessBuildingPoints` | `(group_id, play_index, uid, delta)` | -1, as above |
+| `GetChessBuildingPoints` | `(group_id, play_index, uid)` | 0, as above |
+| `GetChessMonsterPoolIdVecByRound` | `(group_id, play_index, round)` | `{}`: no chess play exists |
+| `SetChessMystery` | `(group_id, play_index, mystery)` | -1, as above |
+
+- `CreateFoundation` follows official's five arguments; `param_list` and `point_config_id` are
+  unread (the point feeds the foundation part of the gadget, 048's unbuilt `FoundationComp`, and
+  official's `onFoundationCreated` only logs without one). AnimeGamesLua binds four.
+- The chess and foundation calls answer their failure without reading the arguments: the play
+  they need cannot exist (051, chess unbuilt). Each logs its failure as any refused call.
+- `InitSceneMultistagePlay` now passes its `param_table` to 051's `init` as string keys with
+  whole number values; the mechanicus kind reads `rounds` and `init_building_points`.
+- Catalogue: `CreateFoundation` and `CreateFoundations` move from the gadget crate to this one.
+  Fallbacks become official's failure values: `GetMechanicusBuildingPoints` and
+  `GetChessBuildingPoints` 0 (were -1); `AddMechanicusBuildingPoints`,
+  `SetMechanicusChallengeState`, `SetMechanicusMonsterPoolVec`, `AddChessBuildingPoints`,
+  `SetChessMystery`, `CreateFoundation` and `CreateFoundations` -1 (were 0); the two pool reads
+  stay `{}`.
+- Tests (`tower_defense.rs`, through Lua on the crate's harness, which gains a dungeon row for
+  scene 3 and a group 9 gadget outside its suite):
+  `mechanicus_init_reads_its_table_and_needs_a_dungeon`,
+  `mechanicus_building_points_are_added_subtracted_and_read`,
+  `the_mechanicus_monster_pool_is_set_and_read_whole`,
+  `set_mechanicus_challenge_state_finds_no_card`,
+  `create_foundation_spawns_into_the_frames_group_under_the_play`,
+  `the_chess_and_foundation_calls_answer_officials_failure`.
+- In-game: none. 7.2 keeps the mechanicus and chess dungeons (7000 to 7013, 57, 7400 to 7411)
+  but their controller module, `Common/V2_0/TowerDefense_Challenge_V2.0`, is empty, so nothing
+  inits type 1 or 5 (079#tower-defense-controller-scripts).
+### M8 death zone and regional play bindings (`open-shen-script-feature-exploration`, `regional_play.rs`)
+
+Batch 2 of the M8 bindings. Official 3.4 serves all six from `PlayerRegionalPlayComp`, whose
+death zone map, regional plays and play vars are built only from the server JSON configs
+`death_zone/ConfigDeathZone.json` and `regional_play/ConfigRegionalPlay.json`, which no source
+has (`079#death-zone-and-regional-play-configs`). Without them official's death zone map and var
+maps stay empty and no play is ever created, so each name answers what official answers in that
+state, and nothing is built behind them (069, `regional_play`). The owner is official
+`Scene::getOwnPlayer`, the frame's `owner_uid` in the world.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetDeathZoneStatus` | `(death_zone_id)` | -1: id 0 is official `findDeathZoneIdByGroupId` on the frame's group, any other id `findDeathZoneData` on the owner, and neither finds a zone |
+| `ChangeDeathZone` | `(death_zone_id, {is_open})` | -1 for id 0 (as above), without the owner, with a boolean `is_open` (`setDeathZoneSwitch` fails on `findDeathZoneConfig`), or with a non-boolean `is_open` (official's throwing cast); **0** for any other id when the param is nil or no table, or has no `is_open`, which official skips |
+| `GetRegionalPlayVarValue` | `(uid, var_type)` | **0.0**, a Lua float: official's `float`, 0.0 for an offline uid and for a var no play set |
+| `SetRegionalPlayVarValue` | `(uid, var_type, value)` | -1: no play owns the var type (`findRegionalPlayVarJsonConfig`) |
+| `AddRegionalPlayVarValue` | `(uid, var_type, value)` | -1, as above; official adds a positive value, subtracts a negative one and refuses 0, all through the same set |
+| `SetDarkPressureLevel` | `(level)` | -1: the context uid's player has no last regional play, so no Michiae Matsuri play |
+
+- The uid arguments are not looked up: official answers the same for an offline uid.
+- `GetRegionalPlayVarValue` returns `f32`. The core's `Ret` gains `f32`, failing with 0.0 as
+  `GetRegionalPlayVarValue` and the ability float getters do; `GetGadgetHpPercent` fails with
+  -1.0, so not through it (test `a_failing_float_getter_returns_0` in `bind.rs`).
+- Nothing is sent: `DeathZoneInfoNotify` lists the owner's death zone map and
+  `PlayerDeathZoneNotify` the zone the player stands in, both empty without the config, and
+  `EVENT_DEATH_ZONE_STATUS_CHANGE` follows only a switch. 7.2 maps no
+  `MichiaeMatsuriDarkPressureLevelUpdateNotify`.
+- Catalogue: the six names move from `stub only` to `open-shen-script-feature-exploration`.
+  Fallbacks become official's failure values: `GetRegionalPlayVarValue` integer 0, the nearest
+  `Fallback` to official's 0.0 float (was -1), `GetDeathZoneStatus` stays -1, the other four -1
+  (were 0).
+- Tests (`regional_play.rs`, through Lua on the crate's harness):
+  `death_zone_status_is_minus_one_for_the_groups_zone_and_any_id`,
+  `change_death_zone_is_0_only_for_an_id_without_is_open`,
+  `change_death_zone_is_minus_one_without_the_scene_owner`,
+  `regional_play_vars_read_a_float_0_and_refuse_every_write`,
+  `set_dark_pressure_level_is_minus_one`.
+- In-game, on `regional_play.rs` in the crate's `INDEX.md`: a `V3_0/DeathFieldStandard` group
+  (133301142, scene 3) loads and logs that it has no death zone; the `V3_0/DeathFieldPlay` group
+  133301302 (scene 3) adds its chest suite 4 when the core is used, and refreshes to its end suite
+  3 only on its next load, with `ChangeDeathZone` refused both times. The Michiae
+  Matsuri var add of group 177007001 (scene 7) waits on its server-only quest register exec.
+  `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue` and `SetDarkPressureLevel` have no live
+  7.2 caller.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -2603,7 +2732,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `EnterPersistentDungeon` | an arrival position on 050's `EnterPlan` and the seam's player-side entry checks (032) | M7 |
 | `GetOpeningDungeonListByRosterId` | a player-side dungeon roster read (official `PlayerDungeonComp::getDungeonSetByRosterID`) | M7 |
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
-| `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`: a gadget whose config has a `vehicle.vehicle_type`, owned by the player, answering its gadget id) and their requests, 048 | M8 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
@@ -2787,14 +2915,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `IsGroupDead`, `RecoverDeadGroup`, `IsGroupRegisteredInCurScene`, `GetCurTriggerCount`,
   `CheckIsInGroup`, `GetGroupSuite`, the three group temp value calls, `CreateGroupTrigger`, and
   `Scene::findGroup` loading for by-group calls and `ExecuteGroupLua`.
-- [ ] Stage 1 challenge class with 047.
+- [x] Stage 1 challenge class with 047. Built: `crates/open-shen-script/src/fns/challenge.rs`.
 - [x] Flow suite calls, logic state calls and `GoBackGroupSuite` in `fns/group.rs`, tests first.
 - [x] The gadget crate's by-group calls load a registered group (`load_group_or_own`,
   `load_group_in_scene`); 1 test, seen failing first.
 - [x] Persistent `CreateMonster` through 046's `persistent_extra`; 1 test, seen failing first.
-- [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
-- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
-  `suite_disk`).
+- [x] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
+  Duplicate of the ticked line below; built in `crates/open-shen-script/src/fns/client.rs`.
+- [x] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
+  `suite_disk`). Built: `crates/open-shen-script/src/fns/challenge.rs` and the flow suite calls in
+  `fns/group.rs`.
 - [x] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
 - [x] The other buildable catalogue-M2 names: `ShowClientGuide`, `ShowClientTutorial`,
@@ -2877,8 +3007,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `ForbidPlayerRegionVision`, `RevertPlayerRegionVision`, `AssignPlayerUidOpNotify`,
   `DelAllSubEntityByOriginOwnerConfigId`, `ActiveGadgetItemGiving` and `CreateGadgetWave`, as
   designed under "Player vision, sub-entity, giving and wave bindings"; tests first.
-- [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
-  `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
+- [x] Pack-gated catalogue test (`tests/catalogue.rs`); `crates/open-shen-script/INDEX.md` and
+  each binding crate's `INDEX.md`.
+- [ ] Full gate over the workspace, which builds the core alone and every binding crate.
 - [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
@@ -3770,3 +3901,40 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
   and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
   records the dungeon per level from `PlayerEnterSceneNotify`.
+- [11-22-2026] (10:50:48) Batch 14 built on `feat/script-hide-and-seek-bindings`: the four play reads in
+  `open-shen-script-world-play`, `GetHideAndSeekPlayIndex` and `GetHideAndSeekPlayerSkillList`
+  in `open-shen-script-feature-activity`, catalogue rows as designed. Tests written alongside the
+  code, not seen failing first (no compile slot). The skill list answers `{}` on 7.2 data
+  (079). In-game checks added unticked on both crates' indexes; not run.
+- [11-22-2026] (10:22:44) Batch 19 built on `feat/script-tower-defense-bindings`: the mechanicus
+  calls and `CreateFoundation` in `tower_defense.rs`, the chess calls and `CreateFoundations` on
+  official's failure, the catalogue's fallbacks. Tests seen failing first. No in-game check: no
+  7.2 script inits a mechanicus or chess play (079#tower-defense-controller-scripts).
+- [11-22-2026] (11:09:38) Task boxes synced with main: the three stale duplicate stage 1 lines
+  ticked (the challenge class in `crates/open-shen-script/src/fns/challenge.rs`, flow suites in
+  `fns/group.rs` over 019's `io_type` and `suite_disk`, and the cut-off `BeginCameraSceneLook` copy,
+  built in `fns/client.rs`). Left open: the stage 1 bindings box, since four catalogue-M2 names stay
+  blocked (see the M2 notes); the per-provider skeleton task, which runs as each provider is needed;
+  the "Unbuilt names by milestone" table is stale for its M5 and M7 rows and is not a task box, so
+  it is left to this plan's owner. Docs only.
+- [11-22-2026] (10:40:55) Batch 2 designed on `feat/script-death-zones-bindings`: the six death
+  zone and regional play names bound in `open-shen-script-feature-exploration` with official's
+  values for an empty config, as both configs are server-only (079); `Ret` for `f32`.
+- [11-22-2026] (11:22:12) Batch 2 review fixes: `ChangeDeathZone` answers -1 for a non-boolean
+  `is_open` (official's throwing cast); the float `Ret` comment, the fallback wording and the
+  `DeathFieldPlay` in-game check match official.
+- [11-22-2026] (11:47:01) Batch 2 second review fixes: `ChangeDeathZone` answers 0 for a nil or
+  non-table param (a missing one is luabind's arity mismatch); the `DeathFieldPlay` check kills
+  elite 302016.
+- [11-22-2026] (11:58:40) From 050's `fix/world-dungeon-settle-created`: world-dungeon's `settle`
+  takes a `Created` instance, as official, so `CauseDungeonSuccess` and `CauseDungeonFail` settle
+  one; `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` becomes
+  `cause_dungeon_success_settles_a_created_instance_once`.
+- [11-22-2026] (19:38:22) On `docs/m8-plan-tidy`, docs only: the catalogue test and index task
+  is ticked and the full gate split onto its own box. Main has
+  `every_function_the_pack_calls_is_in_the_catalogue`, gated on `OPEN_SHEN_TEST_PACK`, and a
+  read of the 7.2.0 pack's scripts against main's catalogue finds 328 functions and 246,783
+  calls, none uncatalogued (`EnterCurve` and `TrySetPlayerEyePoint` are the called
+  `Unrecovered` ones); the test itself was not run here. The core and all eight binding crates
+  have an `INDEX.md` listing their source files, and the index check passes.
+  `open-shen-script-world-home` is not on main yet (stage 6), so it has none.

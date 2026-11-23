@@ -17,6 +17,9 @@ use crate::{OPEN_STATE, StarMask, TowerFloorId, TowerScheduleId, handlers};
 /// Summaries kept for the handbook; the lowest schedule id goes first, never the running one.
 pub const MAX_SUMMARIES: usize = 12;
 
+/// Official `updateAllData` keeps four avatars in `most_reveal_avatar_list`.
+const MOST_REVEALED: usize = 4;
+
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TowerRecords {
     pub schedule: Option<TowerScheduleId>,
@@ -24,6 +27,19 @@ pub struct TowerRecords {
     pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,
     /// Official `is_interact_this_schedule`: cleared when the schedule changes.
     pub first_interact_done: bool,
+    /// Official `tower_fight_statisic_`: the running schedule's, cleared when it changes.
+    pub fight: FightStatistic,
+}
+
+impl TowerRecords {
+    /// Official `queryTotalStarsOfEntrance`.
+    pub fn entrance_stars(&self, entrance: &[TowerFloorId]) -> u32 {
+        self.floors
+            .iter()
+            .filter(|(floor, _)| entrance.contains(floor))
+            .map(|(_, record)| record.stars())
+            .sum()
+    }
 }
 
 /// A floor the player may enter; it holds only the levels passed.
@@ -66,6 +82,35 @@ pub struct FightPair {
     pub value: u32,
 }
 
+/// Official `TowerFightStatistic`; its other sums wait on 050's dungeon statistic.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FightStatistic {
+    /// Official `avatar_reveal_count_map`: levels passed past the entrance, per avatar.
+    pub reveals: BTreeMap<AvatarId, u32>,
+}
+
+impl FightStatistic {
+    /// Official `updateFightStatistic`'s reveals: one per avatar of every chosen team.
+    pub fn add_level(&mut self, avatars: &[AvatarId]) {
+        for avatar in avatars {
+            *self.reveals.entry(*avatar).or_default() += 1;
+        }
+    }
+
+    /// Official `updateAllData`: the four most revealed, most first, a tie by avatar id (agent).
+    pub fn most_revealed(&self) -> Vec<FightPair> {
+        let mut pairs: Vec<FightPair> = self
+            .reveals
+            .iter()
+            .map(|(&avatar, &value)| FightPair { avatar, value })
+            .collect();
+        // Stable, so equal counts keep the map's avatar id order.
+        pairs.sort_by_key(|pair| std::cmp::Reverse(pair.value));
+        pairs.truncate(MOST_REVEALED);
+        pairs
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScheduleChange {
     Unchanged,
@@ -91,6 +136,7 @@ pub fn refresh_schedule(
 
     records.floors.retain(|floor, _| entrance.contains(floor));
     records.first_interact_done = false;
+    records.fight = FightStatistic::default();
     records.schedule = current;
 
     // Entrance floors keep their records, so a run on one outlives the rollover.
@@ -259,6 +305,9 @@ mod tests {
             floors,
             summaries: BTreeMap::from([(TowerScheduleId(schedule), MonthlySummary::default())]),
             first_interact_done: true,
+            fight: FightStatistic {
+                reveals: BTreeMap::from([(KEQING, 2)]),
+            },
         }
     }
 
@@ -577,5 +626,47 @@ mod tests {
         let change = refresh(&mut harness.world, harness.player);
 
         assert_eq!(change, ScheduleChange::Unchanged);
+    }
+
+    #[test]
+    fn a_schedule_change_clears_the_statistic() {
+        let mut records = with_floors(PREVIOUS_SCHEDULE);
+        let next = Some(TowerScheduleId(SCHEDULE));
+
+        refresh_schedule(&mut records, &mut chosen(), next, &entrance());
+
+        assert_eq!(records.fight, FightStatistic::default());
+    }
+
+    #[test]
+    fn entrance_stars_count_only_the_entrance_floors() {
+        let mut records = with_floors(SCHEDULE);
+        let floor_2 = records.floors.get_mut(&TowerFloorId(FLOOR_2)).unwrap();
+        floor_2.levels.insert(2, StarMask(0b011));
+
+        assert_eq!(records.entrance_stars(&entrance()), 3 + 5);
+        assert_eq!(TowerRecords::default().entrance_stars(&entrance()), 0);
+    }
+
+    #[test]
+    fn the_four_most_revealed_come_most_first() {
+        let mut fight = FightStatistic::default();
+        fight.add_level(&[KEQING, BENNETT]);
+        fight.add_level(&[XIANGLING, BENNETT]);
+        fight.add_level(&[AvatarId(10000904), AvatarId(10000905), BENNETT]);
+
+        let pair = |avatar, value| FightPair { avatar, value };
+        let most = fight.most_revealed();
+
+        assert_eq!(fight.reveals[&BENNETT], 3);
+        assert_eq!(
+            most,
+            [
+                pair(BENNETT, 3),
+                pair(KEQING, 1),
+                pair(XIANGLING, 1),
+                pair(AvatarId(10000904), 1),
+            ]
+        );
     }
 }

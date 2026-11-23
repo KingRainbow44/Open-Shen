@@ -32,9 +32,9 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::group::{Group, MemberKind};
+use open_shen_world_group::load;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::scripts::SceneScripts;
-use open_shen_world_group::vm::ScriptInputs;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::scene_entity;
@@ -347,8 +347,11 @@ fn vector(at: Vec3) -> Vector {
     }
 }
 
-/// Keep the path in sync with world-group's `cached_script`.
-fn group_script(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<Arc<GroupScript>> {
+fn group_script(
+    world: &mut World,
+    scene_id: SceneId,
+    group_id: GroupId,
+) -> Option<Arc<GroupScript>> {
     let loaded = scene_entity(world, scene_id)
         .and_then(|scene| find_group(world, scene, group_id))
         .and_then(|group| world.get::<Group>(group))
@@ -356,8 +359,8 @@ fn group_script(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<A
     if loaded.is_some() {
         return loaded;
     }
-    let path = format!("Scene/{scene_id}/scene{scene_id}_group{group_id}.lua");
-    world.get_resource::<ScriptInputs>()?.cache.group(&path)
+
+    load::group_script(world, scene_id, group_id).ok()
 }
 
 /// Official `isGroupMonsterAlive`, plus one-off kills (agent: they never respawn here).
@@ -375,7 +378,7 @@ fn is_alive(world: &World, scene_id: SceneId, group_id: GroupId, config: ConfigI
     })
 }
 
-fn candidates(world: &World, player: Entity, row: &InvestigationMonsterRow) -> Vec<Candidate> {
+fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) -> Vec<Candidate> {
     let scripts = world.resource::<SceneScripts>().0.clone();
     let mut found = Vec::new();
     for &group_id in &row.group_id_list {
@@ -505,6 +508,8 @@ fn on_get_investigation_monster(
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use open_shen_ecs::persist::WorldRole;
     use open_shen_ecs::world::WorldInit;
     use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
@@ -519,8 +524,9 @@ mod tests {
     use open_shen_world_gadget::kill_monster;
     use open_shen_world_group::api::member;
     use open_shen_world_group::group::GroupOrigin;
-    use open_shen_world_group::load::{GroupLoadConfig, load_group};
+    use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
     use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
+    use open_shen_world_group::vm::ScriptInputs;
     use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
     use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
 
@@ -904,6 +910,17 @@ suites = {
     #[test]
     fn an_enemy_with_no_place_in_any_group_script_is_left_out() {
         let mut harness = Harness::new();
+
+        assert_eq!(harness.enemies(), [ENEMY_IN_CAMP]);
+    }
+
+    #[test]
+    fn an_enemy_in_an_unloaded_group_stays_listed_after_an_eviction() {
+        let mut harness = Harness::new();
+        unload_group(&mut harness.world, harness.camp, UnloadReason::OutOfRange);
+        harness.settle();
+        let cache = harness.world.resource::<ScriptInputs>().cache.clone();
+        cache.evict_idle(Duration::ZERO, Instant::now());
 
         assert_eq!(harness.enemies(), [ENEMY_IN_CAMP]);
     }

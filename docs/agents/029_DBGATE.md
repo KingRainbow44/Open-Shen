@@ -89,7 +89,7 @@ reactivation, then a purge.
   `035_ADMIN` builds the operator commands over them and deletes the blocks an import does not
   carry.
 - `063_FEATURE_GACHA`: the `AppendGachaRecords` intent the game turns into `R.dbgate.gacha.append`,
-  and the history page's `R.dbgate.gacha.list { uid, gacha_type, page, size, since_ms }`; records
+  and the history page's `R.dbgate.gacha.list { uid, gacha_types, page, size, since_ms }`; records
   are kept forever and deleted only by the player purge.
 - `024_SDK_ENDPOINTS`: the history page sends that list and computes `since_ms` as now minus
   `[sdk] gacha_history_days` (180 by default, 0 for everything).
@@ -171,7 +171,7 @@ in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues a
 | `R.dbgate.player.delete` | `UidReq` | admin | player | `mark_player_deleted` |
 | `R.dbgate.player.reactivate` | `UidReq` | admin | player | `reactivate_player` |
 | `R.dbgate.gacha.append` | `AppendGachaRecordsReq` | game | player | `append_gacha_records` |
-| `R.dbgate.gacha.list` | `ListGachaRecordsReq` | sdk | player | `gacha_records(uid, gacha_type, since, page * size, size)` |
+| `R.dbgate.gacha.list` | `ListGachaRecordsReq` | sdk | player | `gacha_records(uid, &gacha_types, since, page * size, size)` |
 
 Every subject is served with `Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate))`.
 Export of an offline save is `player.load` plus `block.load` pages; it needs no operation of its
@@ -306,8 +306,12 @@ message AppendGachaRecordsReq {
 }
 message AppendGachaRecordsRsp { int32 retcode = 1; }
 message ListGachaRecordsReq {
-  uint32 uid = 1; uint32 gacha_type = 2; uint32 page = 3; uint32 size = 4;
+  uint32 uid = 1;
+  // Was the single gacha_type, before a tab listed two types.
+  reserved 2;
+  uint32 page = 3; uint32 size = 4;
   uint64 since_ms = 5;             // 0: every record; the page sends now minus six months
+  repeated uint32 gacha_types = 6; // listed together, newest first; 1 to 8 of them
 }
 message ListGachaRecordsRsp {
   int32 retcode = 1; repeated GachaRecordData records = 2; bool more = 3;
@@ -351,6 +355,8 @@ pub enum InvalidRequest {
     ReasonTooLong(usize),
     #[error("park without a replay request id")]
     ZeroReplayRequest,
+    #[error("{0} gacha types in one list, not 1 to 8")]
+    GachaTypes(usize),
 }
 
 pub(crate) fn player_write(req: SavePlayerReq) -> Result<PlayerWrite, InvalidRequest>;
@@ -835,6 +841,7 @@ Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 - `a_moved_row_without_a_request_id_gets_a_replay_request`
 - `the_game_can_append_with_a_request_id`
 - `gacha_list_reads_the_page_at_offset_page_times_size`
+- `gacha_types_must_number_one_to_eight` (`convert.rs`)
 
 Service tests in `tests/service.rs`, in-process broker, paused time:
 
@@ -903,12 +910,15 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   `delete_blocks`, the dead-letter methods, the moving `trim_offline_ops` and `gacha_records` with
   `since`, then migration `0004_offline_op_request` for both backends and the store methods (with
   015's `0006_offline_op_dead`).
-- [ ] `convert.rs`: validation tests with `todo!()` bodies, watch them fail, implement.
+- [x] `convert.rs`: validation tests with `todo!()` bodies, watch them fail, implement. Built:
+  `src/open-shen-dbgate/src/convert.rs`.
 - [x] `lanes.rs`: ordering, full-lane and supersede tests on paused time, then `Lanes` and
   `SupersedeTable`.
 - [x] `paging.rs`: tests, then the cursor rules.
-- [ ] `ops.rs`: the integration suite red, then each operation until green.
-- [ ] `purge.rs`: purge tests on paused time, then the task.
+- [x] `ops.rs`: the integration suite red, then each operation until green. Built:
+  `src/open-shen-dbgate/src/ops.rs`, `tests/ops.rs`.
+- [x] `purge.rs`: purge tests on paused time, then the task. Built:
+  `src/open-shen-dbgate/src/purge.rs` (on real time, see 11-16).
 - [x] `service.rs` and `run`: service tests on the in-process broker, then the serve loop,
   presence, drain and the metrics.
 - [x] `R.dbgate.multi.{load,save,delete}` over 036's store methods: convert and service tests
@@ -1035,3 +1045,9 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   multi's plain mail send to a player allocated a uid but never saved succeeds as official.
   `player.find` drops multi from its callers, since multi no longer calls it. The service test
   was seen failing on `todo!()` first. No in-game check here (036 holds the mail one).
+- [11-22-2026] (11:03:25) Task boxes synced with main: `convert.rs`, `ops.rs` and `purge.rs` ticked,
+  each built under `src/open-shen-dbgate/`. Docs only.
+- [11-22-2026] (22:44:30) `ListGachaRecordsReq` lists several gacha types together
+  (`gacha_types`, field 6; field 2 reserved), checked as 1 to 8 by `convert::gacha_types`, so
+  063's history lists both character event banners while each record keeps its own type. Written
+  without a compile; the gate has not run.

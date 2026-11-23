@@ -32,17 +32,18 @@ pub use enter::{
 };
 pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};
-pub use instance::{DungeonPhase, DungeonScene, TowerTime, dungeon_of, pass_input};
+pub use instance::{DungeonPhase, DungeonScene, TowerTime, apply_input, dungeon_of, pass_input};
 pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
 pub use persistent::{PERSISTENT_ENTRY, PersistentDungeons, PersistentState};
 pub use points::activate_check_point;
 pub use revive::{
-    DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revives_left, revives_used,
+    DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revive_by_slip, revives_left,
+    revives_used,
 };
 pub use settle::{
     DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,
 };
-pub use statue::{StatueClaims, StatuePlan};
+pub use statue::StatuePlan;
 pub use tower::{
     Moment, StarCond, TowerEnterFailed, TowerLevelPlan, TowerOutcome, TowerRun, TowerTeamSetUp,
     add_buff, count_time, enter_level, outcome, set_up_team, star_met, surrender,
@@ -81,6 +82,7 @@ fn build(r: &mut Registrar) {
     r.on_request(candidate::on_set_changing_avatar);
     r.on_request(candidate::on_set_ready);
     r.on_request(handlers::on_die_option);
+    r.on_request(handlers::on_player_die);
     r.on_request(handlers::on_quit);
     r.on_request(handlers::on_restart);
     r.on_request(points::on_slip_revive_point_activate);
@@ -92,6 +94,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<DungeonConfig>();
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.despawning.push(instance::on_scene_despawning);
+    hooks.dungeon_id.push(instance::scene_dungeon_id);
     // Ahead of world-group's hook, which drops a dungeon's groups unsaved.
     hooks.despawning.insert(0, persistent::on_scene_despawning);
 }

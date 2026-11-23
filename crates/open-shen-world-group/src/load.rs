@@ -5,7 +5,9 @@ use std::time::Duration;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
+use open_shen_lua::{
+    BlockGroupEntry, ChunkKey, GroupScript, ScriptEvent, group_script_in_call, load_group_chunk,
+};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, GroupId, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3};
@@ -24,7 +26,7 @@ use tracing::{debug, error};
 use crate::consts::EventType;
 use crate::dynamic::{DynamicGroups, PatternScripts};
 use crate::error::GroupError;
-use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
+use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, dispatch, raise, raise_now};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
     PatternGroupIndex,
@@ -45,7 +47,7 @@ use crate::tide::MonsterTides;
 use crate::timer::cancel_group_timers;
 use crate::trigger::TriggerTable;
 use crate::variable::{TempValues, Variables, reset_variables};
-use crate::vm::{RunningLua, ScriptInputs, ScriptVm, lua_running, with_vm};
+use crate::vm::{RunningLua, ScriptVm, lua_running, with_vm};
 
 /// Official `GroupLoadStrategy` codes, as block scripts write `load_strategy`.
 const GROUP_LOAD_SINGLE: u32 = 1;
@@ -138,6 +140,10 @@ pub enum UnloadReason {
 pub(crate) struct FinishUnload(pub Entity);
 
 impl Event for FinishUnload {}
+
+/// Unloaded inside a Lua call: will-unload runs when the unload finishes, whoever finishes it.
+#[derive(Component, Debug)]
+pub(crate) struct WillUnloadPending;
 
 /// Official "marked unregister cleared": its unload clears the save instead of storing it.
 #[derive(Component, Debug)]
@@ -521,6 +527,26 @@ pub fn load_group(
     group_id: GroupId,
     origin: GroupOrigin,
 ) -> Result<Entity, GroupError> {
+    load_raising(world, scene, group_id, origin, raise)
+}
+
+/// Official `Scene::findGroup` starts the group it loads, so `GROUP_LOAD` runs before it returns.
+pub(crate) fn load_group_now(
+    world: &mut World,
+    scene: Entity,
+    group_id: GroupId,
+    origin: GroupOrigin,
+) -> Result<Entity, GroupError> {
+    load_raising(world, scene, group_id, origin, raise_now)
+}
+
+fn load_raising(
+    world: &mut World,
+    scene: Entity,
+    group_id: GroupId,
+    origin: GroupOrigin,
+    raise_load: fn(&mut World, GroupEvent),
+) -> Result<Entity, GroupError> {
     let key = GroupKey {
         scene,
         group: group_id,
@@ -569,7 +595,7 @@ pub fn load_group(
         ))
         .id();
     if deferred {
-        load_chunk_in_call(world, group, scene_id, group_id);
+        emit(world, LoadChunk(group));
     }
     // Official saves no pattern group, and its id may equal a block group's.
     let envelope = if origin.is_pattern() {
@@ -626,7 +652,7 @@ pub fn load_group(
         param1: i64::from(expired),
         ..ScriptEvent::default()
     };
-    raise(
+    raise_load(
         world,
         GroupEvent::new(EventType::GroupLoad, GroupTarget::Group(group), loaded),
     );
@@ -634,7 +660,7 @@ pub fn load_group(
     Ok(group)
 }
 
-/// A block or overlay group's entry and script; true when a running Lua call defers its chunk.
+/// A block or overlay group's entry and script; true when the `Vm` adopts the chunk after a call.
 fn block_source(
     world: &mut World,
     groups: &SceneGroups,
@@ -648,7 +674,7 @@ fn block_source(
     let deferred = scripted && lua_running(world);
     let script = match overlay_group(world, scene_id, group_id) {
         Some(overlay) if !scripted => overlay.script.clone(),
-        _ if deferred => cached_script(world, scene_id, group_id)?,
+        _ if deferred => script_in_call(world, scene_id, group_id)?,
         _ => with_vm(world, |vm| vm.load_group(scene_id, group_id))?
             .map_err(|error| GroupError::Lua(group_id, error))?,
     };
@@ -674,8 +700,8 @@ fn pattern_source(
     Ok((BlockId(0), entry, pattern.script.clone(), false))
 }
 
-/// Official `LuaConfigMgr` by group id alone: the cached script of any scene's block group.
-pub fn block_group_script(world: &World, group: GroupId) -> Option<Arc<GroupScript>> {
+/// Official `LuaConfigMgr` by group id alone: the script of any scene's block group.
+pub fn block_group_script(world: &mut World, group: GroupId) -> Option<Arc<GroupScript>> {
     let scripts = world.get_resource::<SceneScripts>()?;
     let scene = scripts
         .0
@@ -683,29 +709,34 @@ pub fn block_group_script(world: &World, group: GroupId) -> Option<Arc<GroupScri
         .find(|(_, groups)| groups.entries.contains_key(&group))
         .map(|(scene, _)| *scene)?;
 
-    cached_script(world, scene, group).ok()
+    group_script(world, scene, group).ok()
 }
 
-/// The startup load cached every group; keep the path in sync with 019's `Vm::load_group`.
-fn cached_script(
+/// A group's script, not loaded: the cache drops idle ones, so a miss runs the chunk again.
+pub fn group_script(
+    world: &mut World,
+    scene: SceneId,
+    group: GroupId,
+) -> Result<Arc<GroupScript>, GroupError> {
+    let script = match world.get_resource::<RunningLua>() {
+        Some(RunningLua(lua)) => group_script_in_call(lua, scene, group),
+        None => with_vm(world, |vm| vm.group_script(scene, group))?,
+    };
+
+    script.map_err(|error| GroupError::Lua(group, error))
+}
+
+/// Official loads the chunk with the group, so an `ExecuteGroupLua` on it runs in the same call.
+fn script_in_call(
     world: &World,
     scene: SceneId,
     group: GroupId,
 ) -> Result<Arc<GroupScript>, GroupError> {
-    let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
-    let inputs = world
-        .get_resource::<ScriptInputs>()
-        .ok_or(GroupError::NoScriptInputs)?;
-    inputs.cache.group(&path).ok_or(GroupError::LuaRunning)
-}
+    let RunningLua(lua) = world
+        .get_resource::<RunningLua>()
+        .ok_or(GroupError::LuaRunning)?;
 
-/// Official loads the chunk with the group, so an `ExecuteGroupLua` on it runs in the same call.
-fn load_chunk_in_call(world: &mut World, group: Entity, scene_id: SceneId, group_id: GroupId) {
-    if let Some(RunningLua(lua)) = world.get_resource::<RunningLua>().cloned() {
-        // 019 logs a failed load once per path; `LoadChunk` tries again after the call.
-        let _ = load_group_chunk(&lua, scene_id, group_id);
-    }
-    emit(world, LoadChunk(group));
+    load_group_chunk(lua, scene, group).map_err(|error| GroupError::Lua(group, error))
 }
 
 /// Private: the `Vm` takes in the chunk of a group loaded while a Lua call held it.
@@ -900,19 +931,35 @@ pub fn unload_group(world: &mut World, group: Entity, reason: UnloadReason) -> b
     }
     held.life = GroupLife::Unloading;
     debug!("group {} unloading: {reason:?}", held.key.group);
-    let will_unload = GroupEvent::new(
-        EventType::GroupWillUnload,
-        GroupTarget::Group(group),
-        ScriptEvent::default(),
-    );
-    handle_now(world, will_unload);
+    if lua_running(world) {
+        world.entity_mut(group).insert(WillUnloadPending);
+    } else {
+        dispatch(world, &will_unload(group));
+    }
     cancel_group_timers(world, group);
     emit(world, FinishUnload(group));
     true
 }
 
+fn will_unload(group: Entity) -> GroupEvent {
+    GroupEvent::new(
+        EventType::GroupWillUnload,
+        GroupTarget::Group(group),
+        ScriptEvent::default(),
+    )
+}
+
+/// Never inside a Lua call while the group's will-unload is still pending.
 pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     let group = finish.0;
+    let pending = world
+        .get_entity_mut(group)
+        .ok()
+        .and_then(|mut entity| entity.take::<WillUnloadPending>());
+    if pending.is_some() {
+        dispatch(world, &will_unload(group));
+    }
+
     let Some(held) = world.get::<Group>(group) else {
         return;
     };
@@ -1234,6 +1281,8 @@ fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_scene::aoi::{SceneSight, add_group_vision_types};
     use open_shen_world_scene::events::SceneEnterDone;
@@ -1248,6 +1297,7 @@ mod tests {
     use crate::suite::set_suite;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
     use crate::variable::{set_variable, variable};
+    use crate::vm::{ScriptInputs, run_lua_call};
 
     const PLAIN: &str = r#"
 gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
@@ -1303,6 +1353,20 @@ suites = { { npcs = { 1 }, rand_weight = 100 } }
 
     fn secs(seconds: u64) -> Duration {
         Duration::from_secs(seconds)
+    }
+
+    #[test]
+    fn a_block_group_script_inside_a_lua_call_survives_an_eviction() {
+        let (mut harness, _) = harness(&[(7, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        let cache = harness.world.resource::<ScriptInputs>().cache.clone();
+        cache.evict_idle(Duration::ZERO, Instant::now());
+
+        let script = run_lua_call(&mut harness.world, |_, world| {
+            block_group_script(world, GroupId(7))
+        });
+
+        let gadgets = script.unwrap().map(|script| script.gadgets.len());
+        assert_eq!(gadgets, Some(1));
     }
 
     #[test]
