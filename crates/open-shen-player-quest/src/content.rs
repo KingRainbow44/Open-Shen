@@ -346,9 +346,9 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         update: craft::not_unlocked_recipe,
         refresh: Some(craft::not_unlocked_recipe_now),
     },
+    official(QuestContentType::FishingSucc, items::fishing_succ, None),
     official(QuestContentType::UseWidget, items::use_widget, None),
     official(QuestContentType::CaptureSucc, items::capture_succ, None),
-    official(QuestContentType::FishingSucc, items::fishing_succ, None),
     official(
         QuestContentType::CaptureUseCapturetagList,
         items::capture_use_capture_tag_list,
