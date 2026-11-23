@@ -41,16 +41,18 @@ pub struct Caught {
     pub feature_tags: Vec<u32>,
 }
 
-/// `choose` is the traveler; it joins the end and leads, the first leaves past `allowed`.
+/// `choose` is the traveler; it leads, and if it joins, the first leaves past `allowed`.
 pub fn fishing_team(team: &[Guid], current: Guid, choose: Guid, allowed: u32) -> FishingTeam {
     if current == choose {
         return FishingTeam::Keep;
     }
     let mut team = team.to_vec();
-    if !team.contains(&choose) {
+    let joined = !team.contains(&choose);
+    if joined {
         team.push(choose);
     }
-    if team.len() > allowed as usize && team.len() > 1 {
+    // Official trims only on a join, so a held traveler keeps an oversized co-op team.
+    if joined && team.len() > allowed as usize && team.len() > 1 {
         team.remove(0);
     }
 
@@ -247,7 +249,10 @@ mod tests {
     fn the_traveler_already_current_keeps_the_team() {
         let team = guids(&[1, 10, 2]);
 
-        assert_eq!(fishing_team(&team, TRAVELER, TRAVELER, 4), FishingTeam::Keep);
+        assert_eq!(
+            fishing_team(&team, TRAVELER, TRAVELER, 4),
+            FishingTeam::Keep
+        );
     }
 
     #[test]
@@ -282,6 +287,17 @@ mod tests {
         };
         assert_eq!(full, swapped);
         assert_eq!(alone, only);
+    }
+
+    #[test]
+    fn a_held_traveler_keeps_a_team_over_the_allowed_size() {
+        let held = fishing_team(&guids(&[1, 10, 2]), Guid(2), TRAVELER, 2);
+
+        let kept = FishingTeam::Swap {
+            team: guids(&[1, 10, 2]),
+            lead: TRAVELER,
+        };
+        assert_eq!(held, kept);
     }
 
     fn succ_config(params: [&str; 3]) -> WatcherConfig {
