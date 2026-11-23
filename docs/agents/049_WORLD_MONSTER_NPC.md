@@ -227,6 +227,16 @@ as official `WeaponGadget::toClient`. No `GroupVisionType` is inserted: 040 has 
 `ai_config_id`, `level_route_id`, and `monster_route` from the route section below.
 `summon_tag_map` and `fish_info` stay empty until their milestones.
 
+A group member's `title_id` and `special_name_id` come from `group_names`, official
+`Group::createMonster`: the describe row's `titleID` and a random name of its `specialNameLabID`,
+a nonzero script value winning over either. The describe row is official's digit rule
+(`type_describe`, digits 2 to 6 of the monster id); only when that finds no row does the monster
+row's own 7.2 `describeId` column name it (deviation: official has no fallback). Where the two
+disagree (241 monsters in 7.2) the digit rule stays. In the 7.2 pack the column adds a row for
+26050501 alone (describe 60501), whose three pool entries already set their own names; of the
+other group monsters the digit rule misses, 25135301 has no `describeId` and 28020304, 28020309
+and 28020315 name 28020304, an animal describe with no title, so they stay untitled.
+
 ### Monster routes (`monster/route.rs`)
 
 Official 3.4 `Monster::setupMonsterRoute`: a script gives a monster a point array route through
@@ -1469,3 +1479,11 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `room` (046's `spawn_member`), so `SceneNpcInfo.room_id` reports it. Not built: official
   `Monster::checkPosition` zeroes a non-boss monster's HP (`CHANGE_HP_SUB_ABYSS`) when a move or
   force sync takes it out of the scene; here it is only refused.
+- [11-23-2026] (12:53:28) Monster titles: a group monster the digit rule leaves without a
+  describe row falls back to its row's 7.2 `describeId` column (`name_describe` in
+  `monster/mod.rs`), the digit rule still first; see the naming paragraph under the M2 shape. Of
+  the five group monsters that sent title 0 (25135301, 26050501, 28020304, 28020309, 28020315),
+  only 26050501 has a describe row through the column, and its pool entries set their own title,
+  so nothing changes on screen with the 7.2 pack. Test:
+  `a_monster_the_digit_rule_misses_falls_back_to_its_describe_id_column`. No in-game check: no
+  7.2 spawn shows the difference.

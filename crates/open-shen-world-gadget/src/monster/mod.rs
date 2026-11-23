@@ -142,7 +142,7 @@ pub(crate) fn group_names(
     script: &MonsterScript,
     pick: impl FnOnce(u32) -> u32,
 ) -> MonsterNames {
-    let describe = tables.type_describe(monster_id);
+    let describe = name_describe(tables, monster_id);
     let title_id = script
         .title_id
         .filter(|id| *id != 0)
@@ -155,6 +155,15 @@ pub(crate) fn group_names(
         title_id,
         special_name_id,
     }
+}
+
+/// Official's digit rule, else the 7.2 `describeId` column for the few group monsters it misses.
+fn name_describe(tables: &MonsterTables, monster_id: MonsterId) -> Option<&MonsterDescribeRow> {
+    let by_type = tables.type_describe(monster_id);
+    by_type.or_else(|| {
+        let row = tables.monsters.get(monster_id)?;
+        tables.describes.get(row.describe_id)
+    })
 }
 
 /// Official refuses the spawn on an empty lab; a missing name costs less than a missing monster.
@@ -464,7 +473,9 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::SceneEntityAppearNotify;
-    use open_shen_resources::{MonsterSpecialNameRow, MultiTable, Table as ResourceTable};
+    use open_shen_resources::{
+        MonsterRow, MonsterSpecialNameRow, MultiTable, Table as ResourceTable,
+    };
     use open_shen_types::{ConfigId, GroupId};
     use open_shen_world_group::spawn::spawn_member;
 
@@ -505,8 +516,19 @@ mod tests {
             special_name_id,
             special_name_lab_id: 1201,
         };
-        let describes = vec![describe(201, 1201, 1201), describe(10101, 3001, 4040)];
+        let monster = |id, describe_id| MonsterRow {
+            id: MonsterId(id),
+            describe_id,
+            ..MonsterRow::default()
+        };
+        let describes = vec![
+            describe(201, 1201, 1201),
+            describe(10101, 3001, 4040),
+            describe(60501, 8003, 1201),
+        ];
+        let monsters = vec![monster(20020101, 60501), monster(26050501, 60501)];
         MonsterTables {
+            monsters: ResourceTable::from_rows("monsters", monsters).unwrap(),
             describes: ResourceTable::from_rows("describes", describes).unwrap(),
             special_names: MultiTable::from_rows("names", vec![name(2120101), name(2120102)]),
             ..MonsterTables::default()
@@ -568,6 +590,21 @@ mod tests {
         let zeros = script(Some(0), Some(0));
         let names = group_names(&tables, MonsterId(20020101), &zeros, |_| 0);
         assert_eq!((names.title_id, names.special_name_id), (1201, 2120101));
+    }
+
+    #[test]
+    fn a_monster_the_digit_rule_misses_falls_back_to_its_describe_id_column() {
+        let tables = name_tables();
+
+        let unnamed = script(None, None);
+        let fallback = group_names(&tables, MonsterId(26050501), &unnamed, |_| 0);
+        let official = group_names(&tables, MonsterId(20020101), &unnamed, |_| 0);
+
+        assert_eq!(
+            (fallback.title_id, fallback.special_name_id),
+            (8003, 2120101)
+        );
+        assert_eq!(official.title_id, 1201);
     }
 
     #[test]
