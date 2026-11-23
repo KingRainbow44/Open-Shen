@@ -15,9 +15,9 @@ admin.
   their records (`RechargeCompBin`: cards, mcoin purchase counts and their last clear); pinned by
   `proto/schema.lock`.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
-  `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
-  (each option on its own, from the plans the schedule's options are drawn with; a level's track
-  pays at most one plan's list),
+  `TakeBattlePassMissionPointReq` (capped at the cycle point limit; the schedule notify even when
+  nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
+  schedule's options are drawn with; a level's track pays at most one plan's list),
   `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every option value
   the schedule offers; the reply listing them, then the schedule notify),
   `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no

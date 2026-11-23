@@ -243,24 +243,30 @@ fn save(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `takeMissionPoint`: finished missions only; none taken answers `FAIL`.
+/// Official `takeMissionPoint`: finished missions only, the schedule resent even for none.
 pub(crate) fn on_take_mission_point(
     world: &mut World,
     ctx: &HandlerCtx,
     req: TakeBattlePassMissionPointReq,
 ) -> TakeBattlePassMissionPointRsp {
     let player = ctx.player;
-    let taken = take_mission_points(world, player, &req.mission_id_list);
-    if taken.is_empty() {
-        return TakeBattlePassMissionPointRsp {
-            retcode: Retcode::FAIL.0,
-            ..TakeBattlePassMissionPointRsp::default()
-        };
+    let failed = TakeBattlePassMissionPointRsp {
+        retcode: Retcode::FAIL.0,
+        ..TakeBattlePassMissionPointRsp::default()
+    };
+    if current(world, player).is_none() || req.mission_id_list.is_empty() {
+        return failed;
     }
 
+    let taken = take_mission_points(world, player, &req.mission_id_list);
     send_missions(world, player, &taken);
     send_cur_schedule(world, player);
+    if taken.is_empty() {
+        return failed;
+    }
+
     save(world, player);
+
     TakeBattlePassMissionPointRsp {
         mission_id_list: taken,
         ..TakeBattlePassMissionPointRsp::default()
@@ -690,6 +696,21 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
         assert_eq!(harness.pass().point, 0);
+    }
+
+    #[test]
+    fn a_mission_point_claim_taking_nothing_still_resends_the_schedule() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.sent();
+
+        let rsp = take_points(&mut harness, &[SCHEDULE_MISSION]);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        let sent = harness.sent();
+        let [Packet::BattlePassCurScheduleUpdateNotify(_)] = &sent[..] else {
+            panic!("one schedule notify expected: {sent:?}");
+        };
     }
 
     #[test]
