@@ -228,6 +228,7 @@ fn create(
                 born,
                 owner: ctx.uid,
                 reason: ActionReasonType::QUEST_ITEM,
+                room: info.room_id,
             };
             let one = ItemCount { item, count: 1 };
             spawn_trifle(world, &origin, one, false, None).ok_or("trifle spawn failed")?

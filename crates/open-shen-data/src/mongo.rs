@@ -1365,7 +1365,7 @@ impl MongoStore {
     pub async fn gacha_records(
         &self,
         uid: Uid,
-        gacha_type: u32,
+        gacha_types: &[u32],
         since: UnixMillis,
         offset: u32,
         limit: u32,
@@ -1373,9 +1373,13 @@ impl MongoStore {
         let Some(limit) = page(limit) else {
             return Ok(Vec::new());
         };
+        let types: Vec<i64> = gacha_types
+            .iter()
+            .map(|&gacha_type| i64::from(gacha_type))
+            .collect();
         let filter = doc! {
             "uid": i64::from(uid.0),
-            "gacha_type": i64::from(gacha_type),
+            "gacha_type": { "$in": types },
             "at": { "$gte": stored_millis(since) },
         };
         let cursor = self

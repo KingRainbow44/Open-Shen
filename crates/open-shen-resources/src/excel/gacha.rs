@@ -189,7 +189,7 @@ pub struct GachaGuaranteeRow {
     pub reset: GuaranteeReset,
 }
 
-/// A banner definition; its windows are operator calendar entries, never pack rows.
+/// A banner definition; operator calendar entries give its windows unless it is permanent.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaBannerRow {
@@ -216,6 +216,9 @@ pub struct GachaBannerRow {
     /// `{schedule}`, `{type}` and `{banner}` are filled in per banner.
     pub record_url: String,
     pub prob_url: String,
+    /// Set: open for everyone at all times under this schedule id, with no calendar entry.
+    #[serde(default)]
+    pub permanent_schedule_id: Option<u32>,
 }
 
 impl Row for GachaBannerRow {
@@ -332,6 +335,21 @@ mod tests {
         assert_eq!(row.up[0].items, [ItemId(10000089)]);
         assert_eq!(row.guarantees[0].kind, GuaranteeKind::SpecifiedCount);
         assert_eq!(row.guarantees[0].rarity, GachaItemParentType::S4);
+        assert_eq!(row.permanent_schedule_id, None);
+    }
+
+    #[test]
+    fn a_permanent_banner_row_reads_its_schedule_id() {
+        let json = r#"{ "id": 22, "gachaType": "GACHA_TYPE_STANDARD", "sortId": 1000,
+            "costItemId": 224, "costItemNum": 1, "tenCostItemId": 224, "tenCostItemNum": 10,
+            "poolId": 22, "probRuleId": 1, "gachaTimesLimit": 0, "wishMaxProgress": 0,
+            "up": [], "displayUp4": [], "displayUp5": [], "guarantees": [],
+            "prefabPath": "", "previewPrefabPath": "", "titleTextmap": "",
+            "recordUrl": "", "probUrl": "", "permanentScheduleId": 893 }"#;
+
+        let row: GachaBannerRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.permanent_schedule_id, Some(893));
     }
 
     #[test]
