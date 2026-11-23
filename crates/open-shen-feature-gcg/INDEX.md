@@ -15,8 +15,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `proto/schema.lock`.
 - `src/challenge.rs`: `Settle` and `DuelStats` (multi's settle as plain values), challenge
   judgement against the settle's counters, `settle` (a win finishes each challenge once and
-  returns its reward; proficiency as official, a level kind only on its first win and never with
-  a fixed deck), `unfinished_rewards` (the rewards of a level's challenges not yet done),
+  returns its reward, never a forbidden one; proficiency as official, a level kind only on its
+  first win and never with a fixed deck), `unfinished_challenges` and `unfinished_rewards` (a
+  level's challenges not yet done, and their rewards),
   `is_unlocked` over a level's `condList` (`GCG_LEVEL`, `FINISH_LEVEL_CHALLENGE`).
   - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
     stay done after a relog.
@@ -43,8 +44,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `startWorldLevel` and `startBossLevel` first: 3307 or 3306 open, the world challenge or the
   boss's unlocked level by `config_id`), `on_created` (answers
   the start request with its own reply), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
-  (notifies the winner's controller and ends only the matching duel, then reports the settle to
-  the watchers and quests);
+  (forbids the unfinished challenges whose reward the bag refuses, notifies them and the winner's
+  controller and ends only the matching duel, then reports the settle to the watchers and quests);
   the start, init finish, ask, back and settle option
   (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
   unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;
@@ -62,6 +63,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     start a world NPC duel; the start screen shows both players, the duel table loads, and a win
     shows the settle screen with the newly finished challenges and their rewards, in the bag
     afterwards.
+  - [ ] **In-game:** fill a material stack that a world NPC duel's unfinished challenge rewards,
+    start the duel past the exceeded-items dialog and win it; the settle screen shows that
+    challenge as not finishable, and it stays unfinished in the challenge list.
   - [ ] **In-game:** once `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by
     relogging, then decline the prompt to go back; the client closes the prompt and stays in the
     world, and a new duel can be started.

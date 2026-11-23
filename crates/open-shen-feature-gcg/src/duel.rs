@@ -26,8 +26,8 @@ use crate::intent::{
     AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, LeaveDungeon,
 };
 use crate::model::{
-    BusinessType, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem, GcgDuelLink,
-    GcgProgress, GcgTavern, LinkState, StartRequest,
+    BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem,
+    GcgDuelLink, GcgProgress, GcgTavern, LinkState, StartRequest,
 };
 use crate::{unlock, watchers};
 
@@ -601,6 +601,10 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         .get::<GcgChallenges>(player)
         .cloned()
         .unwrap_or_default();
+    let settle = &Settle {
+        forbid_finish_challenges: forbidden_challenges(world, player, &ch, settle.game_id),
+        ..settle.clone()
+    };
     let result = challenge::settle(&mut ch, settle, data.gcg());
     world.entity_mut(player).insert(ch);
     if BusinessType::from_wire(settle.business_type) == Some(BusinessType::TavernChallenge) {
@@ -633,6 +637,28 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     watchers::report_settle(world, player, settle);
 }
 
+/// Official `getUnfinishedCanTakeRewardChallengeSet`'s exceeded set; checked at the settle.
+fn forbidden_challenges(
+    world: &World,
+    player: Entity,
+    ch: &GcgChallenges,
+    level: GameId,
+) -> Vec<ChallengeId> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut forbidden = Vec::new();
+    for (challenge, reward_id) in challenge::unfinished_challenges(ch, level, data.gcg()) {
+        let Ok(items) = reward::items(&data, reward_id) else {
+            continue;
+        };
+        let fits = loose_exceeded(world, player, &items).is_ok_and(|exceeded| exceeded.is_empty());
+        if !fits {
+            forbidden.push(challenge);
+        }
+    }
+
+    forbidden
+}
+
 /// Official `onOfflineOpExec` for the active duel: the duel ends and the client is told.
 fn end_duel(
     world: &mut World,
@@ -647,6 +673,11 @@ fn end_duel(
         .remove::<(GcgActiveDuel, GcgDuelLink)>();
 
     let notify = GCGSettleNotify {
+        forbid_finish_challenge_list: settle
+            .forbid_finish_challenges
+            .iter()
+            .map(|id| id.0)
+            .collect(),
         finished_challenge_id_list: result.newly_finished.iter().map(|id| id.0).collect(),
         reward_item_list: rewarded
             .iter()
@@ -1343,6 +1374,33 @@ mod tests {
         assert_eq!(answers, [(Retcode::FAIL, GCGLevelType::WORLD, 0, 33)]);
         assert!(harness.captured().creates.is_empty());
         assert_eq!(link_state(&harness), None);
+    }
+
+    #[test]
+    fn a_settle_forbids_the_challenges_the_bag_refuses_and_names_the_winner() {
+        let mut harness = Harness::new();
+        with_unfinished_reward_of_unknown_item(&mut harness);
+        let player = harness.player;
+        let link = GcgDuelLink::new(LinkState::Running, None);
+        harness.world.entity_mut(player).insert((active(5), link));
+        let business = u32::try_from(BusinessType::WorldChallenge.wire().0).unwrap();
+        let settle = Settle {
+            duel_id: 5,
+            verify_code: 7,
+            business_type: business,
+            game_id: GameId(1),
+            is_win: true,
+            winner_controller: 1,
+            ..Settle::default()
+        };
+
+        apply_settle(&mut harness.world, UID, &settle);
+
+        let [notify] = &harness.sent_of::<GCGSettleNotify>()[..] else {
+            panic!("one settle notify expected");
+        };
+        assert_eq!(notify.forbid_finish_challenge_list, [1]);
+        assert_eq!(notify.win_controller_id, 1);
     }
 
     fn with_unfinished_reward_of_unknown_item(harness: &mut Harness) {

@@ -28,6 +28,8 @@ pub struct Settle {
     pub character_cards: Vec<GcgCardId>,
     /// `GCGControllerValue`; 0 when nobody won.
     pub winner_controller: u32,
+    /// Official `forbid_finish_challenge_list`: multi leaves it empty, `apply_settle` fills it.
+    pub forbid_finish_challenges: Vec<ChallengeId>,
 }
 
 /// The settled player's own counters.
@@ -100,7 +102,8 @@ pub fn settle(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> Se
     for entry in &level.challenge_reward_list {
         let id = ChallengeId(entry.challenge_id);
         let row = tables.challenges.get(entry.challenge_id);
-        if finished.contains(&id) || !row.is_some_and(|row| judge(row, settle)) {
+        let forbidden = settle.forbid_finish_challenges.contains(&id);
+        if forbidden || finished.contains(&id) || !row.is_some_and(|row| judge(row, settle)) {
             continue;
         }
         finished.insert(id);
@@ -138,8 +141,21 @@ pub fn unfinished_rewards(
     level: GameId,
     tables: &GcgTables,
 ) -> BTreeSet<RewardId> {
+    let unfinished = unfinished_challenges(ch, level, tables);
+    unfinished
+        .into_iter()
+        .map(|(_, reward_id)| reward_id)
+        .collect()
+}
+
+/// The level's challenges not yet done, each with its reward.
+pub fn unfinished_challenges(
+    ch: &GcgChallenges,
+    level: GameId,
+    tables: &GcgTables,
+) -> Vec<(ChallengeId, RewardId)> {
     let Some(row) = tables.game_rewards.get(level.0) else {
-        return BTreeSet::new();
+        return Vec::new();
     };
     let finished = ch.finished.get(&level);
     let is_finished =
@@ -148,7 +164,7 @@ pub fn unfinished_rewards(
     row.challenge_reward_list
         .iter()
         .filter(|entry| !is_finished(entry.challenge_id))
-        .map(|entry| entry.reward_id)
+        .map(|entry| (ChallengeId(entry.challenge_id), entry.reward_id))
         .collect()
 }
 
@@ -312,6 +328,22 @@ mod tests {
 
         assert!(!judge(&one_hit, &settle));
         assert!(!judge(&tagged, &settle));
+    }
+
+    #[test]
+    fn a_forbidden_challenge_stays_unfinished_and_pays_nothing() {
+        let mut ch = GcgChallenges::default();
+        let forbidden = Settle {
+            forbid_finish_challenges: vec![ChallengeId(13)],
+            ..won(3)
+        };
+
+        let result = settle(&mut ch, &forbidden, &tables());
+
+        assert_eq!(result.newly_finished, [ChallengeId(1)]);
+        assert_eq!(result.rewards, [RewardId(41)]);
+        let left: BTreeSet<RewardId> = [42, 43].map(RewardId).into();
+        assert_eq!(unfinished_rewards(&ch, GameId(11002), &tables()), left);
     }
 
     #[test]
