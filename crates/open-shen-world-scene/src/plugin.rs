@@ -1,8 +1,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ChangeGameTimeReq, ChangeGameTimeRsp, CombatInvocationsNotify, CombatTypeArgument,
-    CutSceneFinishNotify, EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq,
-    EnterSceneReadyRsp, EnterWorldAreaReq, EnterWorldAreaRsp, EntityMoveRoomNotify,
+    ChangeGameTimeReq, ChangeGameTimeRsp, ClientSetGameTimeReq, ClientSetGameTimeRsp,
+    CombatInvocationsNotify, CombatTypeArgument, CutSceneFinishNotify, EnterSceneDoneReq,
+    EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp, EnterWorldAreaReq,
+    EnterWorldAreaRsp, EntityForceSyncReq, EntityForceSyncRsp, EntityMoveRoomNotify,
     PostEnterSceneReq, PostEnterSceneRsp, SceneInitFinishReq, SceneInitFinishRsp,
 };
 use open_shen_types::SceneId;
@@ -22,12 +23,16 @@ use crate::ids::EntityIndex;
 use crate::info::{InfoHooks, sync_avatar_look, sync_team_resonance};
 use crate::invoke::{CombatInvokeRoutes, on_combat_invocations};
 use crate::location::{LOCATION_PERIOD, broadcast_locations};
-use crate::movement::{MoveSpeedLimits, on_entity_move, on_force_set_pos, on_sync_transform};
+use crate::movement::{
+    MoveSpeedLimits, on_entity_force_sync, on_entity_move, on_force_set_pos, on_sync_transform,
+};
 use crate::peer::{Peers, assign_peer};
 use crate::persist;
 use crate::scene::{SceneDummyPoints, SceneIndex, SceneLayouts};
 use crate::team::sync_scene_team;
-use crate::time::{self, TIME_SYNC_PERIOD, on_change_game_time, sync_game_time};
+use crate::time::{
+    self, TIME_SYNC_PERIOD, on_change_game_time, on_client_set_game_time, sync_game_time,
+};
 use crate::weather::{WEATHER_CHECK_PERIOD, WeatherCells, check_weather};
 use crate::world::{WorldMode, WorldRoot, WorldState};
 
@@ -64,7 +69,9 @@ fn build(r: &mut Registrar) {
     r.on_notify::<EntityMoveRoomNotify>(on_entity_move_room);
     r.on_notify::<CutSceneFinishNotify>(on_cut_scene_finish);
     r.on_request::<ChangeGameTimeReq, ChangeGameTimeRsp>(on_change_game_time);
+    r.on_request::<ClientSetGameTimeReq, ClientSetGameTimeRsp>(on_client_set_game_time);
     r.on_request::<EnterWorldAreaReq, EnterWorldAreaRsp>(on_enter_world_area);
+    r.on_request::<EntityForceSyncReq, EntityForceSyncRsp>(on_entity_force_sync);
     r.on_request::<EnterSceneReadyReq, EnterSceneReadyRsp>(on_enter_scene_ready);
     r.on_request::<SceneInitFinishReq, SceneInitFinishRsp>(on_scene_init_finish);
     r.on_request::<EnterSceneDoneReq, EnterSceneDoneRsp>(on_enter_scene_done);

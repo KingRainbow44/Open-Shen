@@ -1032,7 +1032,7 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] 033's admission call.
 - [x] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
   the 7.2 pack carries `HomeWorldLeastShopExcelConfigData`.
-- [ ] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
+- [x] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
   instead of `HomeArrangementSaved`, that trust rank level and exp live here (`AddHomeExp`,
   `HomeLevelChanged`), and that the limited shop publishes `HomeShopRefreshed`.
 - [ ] Recover `ConfigHomeBlock` (block bounds) from the 7.2 client, then turn on validation step 12.
@@ -1166,3 +1166,8 @@ None.
   is not saved on the owner's leave. Not built: plant sprout and gather gadgets and harvest, and
   `fish.rs` (kept out of this branch; `HomePlantSeedReq`, `HomeGetFishFarmingInfoReq` and
   `HomeUpdateFishFarmingInfoRsp` have no 7.2 ids). Not compiled or run in-game yet.
+- [11-22-2026] (19:38:22) On `docs/m8-plan-tidy`, docs only: the "tell 075" box is ticked. 075's
+  Depends on and `snapshot.rs` design take `HomeArrangementChanged`, `HomeComfortChanged`,
+  `HomeLevelChanged`, `HomeShopRefreshed` and this side's `AddHomeExp`, and main's
+  `feature-home` has `snapshot::on_arrangement`, `on_comfort`, `on_level` and
+  `shop::on_refreshed`.

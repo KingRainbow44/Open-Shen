@@ -58,25 +58,6 @@ pub(super) fn unlock_avatar_team(cx: &mut ExecCx, _: &QuestExec) -> Result<(), E
     Ok(())
 }
 
-/// Recovered; only the unrecovered `LOCK_MIRROR_AVATAR_TEAM` lends one, so nothing is held.
-pub(super) fn unlock_mirror_avatar_team(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
-    debug!("quest {} unlocks a mirror team, none is lent", cx.quest.0);
-    Ok(())
-}
-
-/// Recovered: `params[0]` the dungeon; as above, no mirror team of its lock is ever held.
-pub(super) fn unlock_dungeon_mirror_avatar_team(
-    cx: &mut ExecCx,
-    exec: &QuestExec,
-) -> Result<(), ExecError> {
-    let dungeon = ExecParams::of(exec).u32(0)?;
-    debug!(
-        "quest {} unlocks dungeon {dungeon}'s mirror team, none is lent",
-        cx.quest.0
-    );
-    Ok(())
-}
-
 /// Official `setUpTrialAvatarInTeamAndLockTeam`: the granted avatar is the whole lock team.
 pub(super) fn grant_trial_avatar_and_lock_team(
     cx: &mut ExecCx,
@@ -236,39 +217,6 @@ mod tests {
         let unlocked = run_exec(&mut harness, QUEST, MAIN, unlock_avatar_team, &[]);
 
         assert!(unlocked.is_ok());
-        assert!(harness.sent().is_empty());
-        assert!(harness.intents().is_empty());
-    }
-
-    #[test]
-    fn unlock_mirror_avatar_team_leaves_the_quest_team_lock_alone() {
-        let mut harness = Harness::with_live_quest();
-        run_exec(&mut harness, QUEST, MAIN, grant_trial_avatar, &["1"]).unwrap();
-        run_exec(&mut harness, QUEST, MAIN, lock_avatar_team, &["10000021"]).unwrap();
-        let held = locked(&harness);
-        harness.sent();
-
-        let unlocked = run_exec(&mut harness, QUEST, MAIN, unlock_mirror_avatar_team, &[]);
-
-        assert!(unlocked.is_ok());
-        assert_eq!(locked(&harness), held);
-        assert!(harness.sent().is_empty());
-        assert!(harness.intents().is_empty());
-    }
-
-    #[test]
-    fn unlock_dungeon_mirror_avatar_team_reads_the_dungeon_and_changes_nothing() {
-        let mut harness = Harness::with_live_quest();
-        harness.sent();
-        let unlock = unlock_dungeon_mirror_avatar_team;
-
-        let unlocked = run_exec(&mut harness, QUEST, MAIN, unlock, &["1345"]);
-        let missing = run_exec(&mut harness, QUEST, MAIN, unlock, &[]);
-        let bad = run_exec(&mut harness, QUEST, MAIN, unlock, &["x"]);
-
-        assert!(unlocked.is_ok());
-        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
-        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
         assert!(harness.sent().is_empty());
         assert!(harness.intents().is_empty());
     }

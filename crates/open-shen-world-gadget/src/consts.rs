@@ -141,6 +141,20 @@ gadget_types! {
     CoinCollectLevelGadget = 72,
 }
 
+impl GadgetType {
+    /// Official `Entity::isMovable` is false for these types alone.
+    pub const IMMOVABLE: [Self; 8] = [
+        Self::Chest,
+        Self::ElemCrystal,
+        Self::Worktop,
+        Self::SealGadget,
+        Self::RewardStatue,
+        Self::MpPlayRewardPoint,
+        Self::ViewPoint,
+        Self::GeneralRewardPoint,
+    ];
+}
+
 /// Official 3.4 `script_lib_base` `RouteType`, the codes of `platform::RouteType`.
 pub const ROUTE_TYPE: ConstTable = ConstTable {
     name: "RouteType",
@@ -250,6 +264,12 @@ mod tests {
         for (name, value) in extra {
             assert_eq!(member(name), Some(value), "{name}");
         }
+    }
+
+    #[test]
+    fn the_immovable_gadget_types_match_official_is_movable() {
+        let codes = GadgetType::IMMOVABLE.map(GadgetType::code);
+        assert_eq!(codes, [26, 28, 30, 35, 41, 44, 45, 47]);
     }
 
     #[test]
