@@ -30,16 +30,16 @@ the avatar save part and the avatar login notifies.
   `item_list` and the 7.2 `item_data_list`, one entry per avatar taken; a refused avatar keeps
   its reward and its retcode goes into `retcode_list`) and the login burst notify listing every
   formal avatar.
-  - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point
+  - [x] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point
     7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers'
     Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between,
     the avatar shows as done, the reward is collected and the avatar is free again. Call back a
     second one early; it returns with no reward. Both states hold after a relog.
-  - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items
+  - [x] **In-game:** collect a finished expedition's reward; the reward screen lists the items
     granted.
-  - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and
+  - [x] **In-game:** send two characters on expeditions at once; both show as dispatched, and
     after their time both rewards can be collected.
-  - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
+  - [x] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
     both avatars come back free and the reward screen lists both rewards.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
@@ -138,7 +138,7 @@ the avatar save part and the avatar login notifies.
     the roster and the current team, and the reward popup shows his card. Same for 308 and Lisa.
   - [x] **In-game:** obtain an avatar through a command, then again; a constellation item
     appears in the bag and the card screen shows it as the transfer item.
-  - [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
+  - [x] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
     Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
   - [x] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
     item is added and the card screen shows no transfer item.

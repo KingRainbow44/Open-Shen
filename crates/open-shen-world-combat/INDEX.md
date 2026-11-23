@@ -199,12 +199,12 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     hold; the party and attributes pages show the same damaged HP as the field HP bar.
 - `src/props/recalc.rs`: `CombatSet`, `InCombat`, `Refresh`, `refresh`, the
   `recalc_fight_props` react system; an avatar's first sum sends `AvatarFightPropNotify`.
-  - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
+  - [x] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
     crit rate and energy recharge equal the values computed by hand from the 7.2 tables for that
     level and gear.
-  - [ ] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
+  - [x] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
     the attributes page and the HP bar keeps the same fraction.
-  - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
+  - [x] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
 - `src/recompute.rs`: `server_damage`, official 3.4 `Creature::onBeingHit` (defense,
