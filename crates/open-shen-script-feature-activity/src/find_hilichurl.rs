@@ -45,7 +45,7 @@ fn refused(message: &str) -> ScriptError {
 mod tests {
     use open_shen_proto::game::CommonPlayerTipsNotify;
 
-    use crate::testing::{Harness, HILICHURL};
+    use crate::testing::{HILICHURL, Harness};
 
     const FINISH: &str = "Record(context, ScriptLib.FinishFindHilichurlLevel(context))";
 
@@ -58,7 +58,10 @@ mod tests {
         assert_eq!(harness.call(), ["0"]);
         let tips = harness.sent_of::<CommonPlayerTipsNotify>();
         assert_eq!(tips.len(), 1);
-        assert_eq!(tips[0].text_map_id_list, ["UI_ACTIVITY_MIMITOMO_CHALLENGFINISH"]);
+        assert_eq!(
+            tips[0].text_map_id_list,
+            ["UI_ACTIVITY_MIMITOMO_CHALLENGFINISH"]
+        );
         assert_eq!(harness.call(), ["-1"]);
         assert!(harness.sent_of::<CommonPlayerTipsNotify>().is_empty());
     }

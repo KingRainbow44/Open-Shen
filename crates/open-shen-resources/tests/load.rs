@@ -3484,7 +3484,10 @@ fn the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_
         [2, 14, 2, 4]
     );
     let map = treasure.maps.get(5011).unwrap();
-    assert_eq!((map.spot_revise_level_id, map.unit_token_drop_id), (8, 200020003));
+    assert_eq!(
+        (map.spot_revise_level_id, map.unit_token_drop_id),
+        (8, 200020003)
+    );
     let region = treasure.regions.get(1).unwrap();
     assert_eq!(region.group_list.len(), 31);
     assert_eq!(region.token_num_list, [20, 8, 4]);
@@ -3496,7 +3499,10 @@ fn the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_
     let camp = &tables.winter_camp;
     assert_eq!([camp.explores.len(), camp.battles.len()], [8, 8]);
     let explore = camp.explores.get(1).unwrap();
-    assert_eq!((explore.group_id, explore.group_link_id), (GroupId(133001061), 20090102));
+    assert_eq!(
+        (explore.group_id, explore.group_link_id),
+        (GroupId(133001061), 20090102)
+    );
     assert_eq!(explore.drop_groups.len(), 5);
     assert_eq!(camp.battles.get(1).unwrap().group_link_id, 20090201);
 

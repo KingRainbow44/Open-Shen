@@ -88,7 +88,10 @@ mod tests {
 
         let row: WinterCampExploreRow = serde_json::from_str(json).unwrap();
 
-        assert_eq!((row.group_id, row.group_link_id), (GroupId(133001061), 20090102));
+        assert_eq!(
+            (row.group_id, row.group_link_id),
+            (GroupId(133001061), 20090102)
+        );
         assert_eq!((row.open_day, row.priority), (1, 1));
         assert_eq!(row.drop_groups.len(), 2);
         assert_eq!(row.drop_groups[0].drop_id, [21801001, 21801011]);

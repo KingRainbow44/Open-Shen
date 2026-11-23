@@ -779,7 +779,10 @@ mod tests {
 
         assert_eq!((row.id, row.day_index), (5024002, 2));
         assert_eq!(row.group_id, GroupId(133107170));
-        assert_eq!((activity.key(), activity.level_ids), (5024, vec![5024001, 5024002]));
+        assert_eq!(
+            (activity.key(), activity.level_ids),
+            (5024, vec![5024001, 5024002])
+        );
     }
 
     #[test]

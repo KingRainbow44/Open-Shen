@@ -34,7 +34,12 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "CreateTreasureMapSpotRewardGadget",
         create_spot_reward_gadget,
     )?;
-    bind(lua, lib, "GetBonusTreasureMapSolution", bonus_treasure_solution)
+    bind(
+        lua,
+        lib,
+        "GetBonusTreasureMapSolution",
+        bonus_treasure_solution,
+    )
 }
 
 /// `{}` for a group no solution was drawn for, as official.
@@ -68,7 +73,11 @@ fn create_spot_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
     let drop = RewardDrop {
         drop_id: row.unit_token_drop_id,
         drop_num: reward.tokens,
-        drop_map: reward.misc_drop.map(|drop_id| (drop_id, 1)).into_iter().collect(),
+        drop_map: reward
+            .misc_drop
+            .map(|drop_id| (drop_id, 1))
+            .into_iter()
+            .collect(),
     };
 
     let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, ConfigId(config_id))?;
@@ -98,10 +107,16 @@ fn spawn_pool_monsters(cx: &mut ScriptCx, drop_tag: &str) -> Result<(), ScriptEr
     let row = data.activity().treasure_map.maps.get(activity.0);
     let row = row.ok_or_else(|| refused("no treasure map row for the activity"))?;
     let script = cx.world.get::<Group>(group);
-    let script = script.ok_or(ScriptError::NoGroup(cx.frame.group_id))?.script.clone();
+    let script = script
+        .ok_or(ScriptError::NoGroup(cx.frame.group_id))?
+        .script
+        .clone();
 
     let Some(pool_id) = pick_pool(cx.world, &script.monster_pools) else {
-        debug!("group {} has no monster pool to spawn from", cx.frame.group_id.0);
+        debug!(
+            "group {} has no monster pool to spawn from",
+            cx.frame.group_id.0
+        );
         return Ok(());
     };
     let held = cx.world.get_resource::<MonsterPools>();
