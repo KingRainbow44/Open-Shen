@@ -2115,7 +2115,7 @@ mod tests {
 
         let attach = ability(UID, AbilityChange::Attach);
         let detach = ability(UID, AbilityChange::Detach);
-        assert_eq!(before_claim, [attach.clone()]);
+        assert_eq!(before_claim, std::slice::from_ref(&attach));
         assert_eq!(
             harness.intents_of::<HuntingAbilityGroup>(),
             [attach, detach]
