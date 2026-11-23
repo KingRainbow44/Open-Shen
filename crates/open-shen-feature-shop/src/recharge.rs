@@ -57,6 +57,7 @@ pub struct Recharge {
 /// Admin only: the admin command and API call this after their own permission check.
 pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Result<(), Retcode> {
     refresh_mcoin_limits(world, player);
+    card_daily_reward(world, player);
     match product {
         Product::Mcoin { config_id } => grant_mcoin(world, player, config_id),
         Product::Card { config_id } => grant_card(world, player, config_id),
@@ -528,6 +529,23 @@ mod tests {
         let finish = harness.sent_of::<OrderFinishNotify>();
         assert_eq!(finish.len(), 1);
         assert_eq!(finish[0].card_product_remain_days, 209);
+    }
+
+    #[test]
+    fn a_card_grant_past_the_total_limit_still_pays_the_unclaimed_days_primogems() {
+        let mut harness = Harness::new();
+        for _ in 0..7 {
+            grant_card(&mut harness).unwrap();
+        }
+        harness.set_now(at("2026-11-19 12:00:00"));
+        harness.sent();
+
+        grant_card(&mut harness).unwrap();
+
+        assert_eq!(harness.count(PRIMOGEM), 180);
+        assert_eq!(harness.count(GENESIS), 7 * 300 + 330);
+        let finish = harness.sent_of::<OrderFinishNotify>();
+        assert_eq!(finish[0].card_product_remain_days, 208);
     }
 
     #[test]
