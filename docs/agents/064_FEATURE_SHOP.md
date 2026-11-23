@@ -408,11 +408,11 @@ A new season resets the plans with the rest of the pass.
 
 Claims follow the plan: `TakeBattlePassRewardReq` accepts a reward from the level's row of any plan
 a tier holds, the same plans the options tell the client, since the 7.2 reward rows are indexed
-by plan and the level ranges of the tiers are unrecovered. A claim is refused when the rewards
-already taken on that level and track plus this one fit no single plan's list of it, so changing
-plans never pays a level's free or paid rewards from two plans, and a reward of the new plan
-that keeps the track within one plan's list (7.2's paid `1010xxx`, shared by every plan) still
-pays (agent pick; AstaPS accepts any plan's row).
+by plan and the level ranges of the tiers are unrecovered. Taken rewards are kept by level,
+track and reward id, so after a plan change the new plan's untaken rewards of a level already
+claimed pay as well, and a reward shared by both plans (7.2's paid `1010xxx`) stays taken. This is
+AstaPS's rule (official 3.4 has no plans); refusing it left the 7.2 client's red dot on such a
+reward for good, as it is missing from `reward_taken_list`.
 `SetBattlePassViewedReq` is 21064 with `schedule_id` at 6, read from the 7.2 client's packet.
 Test: a unit test that the login notify's schedule carries the five options; the drawn track is
 an in-game check. With a plan row: `a_plan_row_sends_its_options_and_its_plan`,
@@ -457,8 +457,10 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   empty. The resin card notify official sends first is skipped: 7.2 has no resin card product.
   The products of the tables 017 does not load (battle pass, gacha ticket, concert) are not
   listed.
-- `RechargeReq` always answers `RechargeRsp { retcode: FAIL }` and grants nothing; the in-game
-  check confirms the client shows a failure for it without hanging.
+- `RechargeReq` always answers `RechargeRsp { retcode: FEATURE_CLOSED }` (142) with no
+  `product_id` and grants nothing: official `onRecharge` with its recharge system switched off
+  (`isRechargeSystemClosed`), as no payment provider is wired. The 7.2 client showed nothing for
+  `FAIL`; the in-game check confirms it shows a refusal for 142 without hanging.
 - `grant_product(Mcoin)` is official `takeMcoinProduct`: `mcoinNum` crystals plus `mcoinFirst`
   when the config id's `mcoin_bought` is 0, `mcoinNonFirst` otherwise, through 055's
   `add_mcoin` (official `addMcoin`, whose reason only logs); the count goes up by one, then
@@ -672,10 +674,10 @@ Unit tests:
   `choosing_a_plan_answers_then_redraws_the_schedule_on_every_tier`,
   `a_plan_the_pack_lacks_or_a_choice_without_a_season_is_refused`,
   `a_reward_follows_the_chosen_plan`,
-  `a_level_paid_under_one_plan_is_not_paid_again_under_another`,
-  `a_track_pays_one_plans_list_of_a_level_and_leaves_the_other_track_open`,
+  `a_level_taken_under_one_plan_pays_the_new_plans_reward_after_a_switch`,
+  `a_switched_plan_pays_its_own_paid_list_but_not_a_shared_reward_twice`,
   `a_schedule_on_another_reward_index_offers_and_pays_that_plan`.
-- `recharge.rs`: `recharge_req_is_always_refused`,
+- `recharge.rs`: `a_recharge_is_refused_as_a_closed_recharge_system`,
   `the_recharge_data_lists_every_product_by_id_with_its_tier`,
   `product_tiers_skip_rows_without_an_id_and_keep_the_first_of_a_shared_one`,
   `the_recharge_data_carries_the_welkin_days_left`,
@@ -704,7 +706,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows
   the limit and nothing is charged.
 - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show with
-  prices, and choosing one shows a failure without charging or hanging.
+  prices, and choosing one shows a refusal without charging or hanging.
 - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
   and the Recommended tab lists its products.
 - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
@@ -736,8 +738,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   level 1 without choosing a plan; the track shows plan 3's rewards (`1003001` free) and the
   level 1 free reward can be claimed.
 - [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
-  choose plan 2; claiming level 1's plan 2 paid reward adds nothing to the bag, while its plan 2
-  free reward still arrives.
+  choose plan 2; level 1's plan 2 paid reward can be claimed, while a paid reward shared by both
+  plans stays claimed.
+- [ ] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's plan
+  2 free reward shows a red dot, claiming it adds its items and clears the dot, and it stays
+  claimed after a relog.
 - [ ] **In-game:** with a `Server/BattlePassRewardPlan.json` row for the running season's schedule
   (say plan 2 on every option), open the level page without choosing a plan; the track draws
   plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
@@ -821,6 +826,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   and the reply lists them, one function draws the plans for the track and the claims, a calendar
   fetch that moves no season notifies only changed passes, and a mission point claim taking
   nothing still sends the schedule notify; tests first.
+- [x] Tester 4 fixes: a switched plan's untaken rewards of a claimed level pay (AstaPS), and
+  `RechargeReq` answers official's closed recharge system, `FEATURE_CLOSED`; tests first.
 - [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
   `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
   bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
@@ -1003,3 +1010,13 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   pass module and matches the 7.0 client's sender for the battle pass shop page. The other message
   of that shape, at 12, is built by a newer battle pass purchase page that base has no field for; it
   stays unmapped. The in-game check is recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (09:48:51) Tester fixes on `fix/feature-shop-tester4-findings` (run on
+  `03a4ce4fd`): after level 1's plan 1 free reward and a switch to plan 2, the 7.2 client drew a
+  red dot on level 1's plan 2 free reward that the one-plan rule refused with `FAIL`, so it never
+  cleared. AstaPS, the reference for plans, keys taken rewards by reward id and pays any plan's
+  row, so the one-plan rule (an agent pick) is gone and the dot and the claim agree. The crystal
+  top-up answered `FAIL` and the client showed nothing; official `onRecharge` answers a closed
+  recharge system with `FEATURE_CLOSED` (142) before reading the product, which `RechargeReq` now
+  sends. The three rewritten tests were seen failing against the old rules first. Gate: fmt,
+  workspace clippy with `-D warnings` and workspace tests pass. The three new or changed in-game
+  checks and the unticked plan 2 claim check are not run.

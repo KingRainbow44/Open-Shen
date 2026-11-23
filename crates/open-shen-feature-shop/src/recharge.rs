@@ -220,10 +220,10 @@ pub fn remain_days(card: Card, now: UnixMillis, rules: DailyRules) -> u32 {
     u32::try_from(left.max(0)).unwrap_or(u32::MAX)
 }
 
-/// No purchase reaches a payment provider; the client shows the failure.
+/// Official `onRecharge` with its recharge system switched off: no payment provider is wired.
 pub(crate) fn on_recharge(_: &mut World, _: &HandlerCtx, _: RechargeReq) -> RechargeRsp {
     RechargeRsp {
-        retcode: Retcode::FAIL.0,
+        retcode: Retcode::FEATURE_CLOSED.0,
         ..RechargeRsp::default()
     }
 }
@@ -464,13 +464,15 @@ mod tests {
     }
 
     #[test]
-    fn recharge_req_is_always_refused() {
+    fn a_recharge_is_refused_as_a_closed_recharge_system() {
         let mut harness = Harness::new();
         let ctx = harness.ctx();
 
         let rsp = on_recharge(&mut harness.world, &ctx, RechargeReq::default());
 
-        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(rsp.retcode, Retcode::FEATURE_CLOSED.0);
+        assert!(rsp.product_id.is_empty());
+        assert_eq!(harness.count(GENESIS), 0);
     }
 
     #[test]
