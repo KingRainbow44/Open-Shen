@@ -121,8 +121,10 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [ ] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's
     screen each hilichurl still turns to and attacks its target (argument 4 still forwarded).
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
-  `AvatarDied`, `drown_team` (official `allAvatarDie(PLAYER_DIE_DRAWN)`: living field avatars
-  dead with HP kept, `LastDeath` `DRAWN`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
+  `AvatarDied`, `all_avatar_die` (official `allAvatarDie`: living field avatars dead with HP
+  kept under the reason's die type, `DRAWN` or `ABYSS`, then `LastDeath`; `FAIL` without a
+  current avatar in a scene), the `AvatarOutOfBounds` answer (official `Avatar::checkPosition`:
+  the team down with `ABYSS`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
   the player, official `findOriginalPlayer`), `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
@@ -239,7 +241,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler. `change_avatar_stamina` (official `Avatar::changeStamina`,
   for the motion change, swim dash tick and step costs here, and world-ability's ability costs and
-  the console's GM stamina set outside) drowns the team (`drown_team`) when a
+  the console's GM stamina set outside) drowns the team (`all_avatar_die`) when a
   swimming avatar's stamina reaches zero, or any avatar's with `force_zero_die`.
   - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.

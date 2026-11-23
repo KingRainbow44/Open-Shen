@@ -6,10 +6,12 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::MotionState;
 use open_shen_resources::{ConstValues, KillSelfType};
-use open_shen_types::{EntityCategory, EntityId, Guid, PlayerDieType, Uid, UnixMillis};
+use open_shen_types::{EntityCategory, EntityId, Guid, PlayerDieType, Retcode, Uid, UnixMillis};
 use open_shen_world_scene::entity::{EntityKind, PlayerOwned};
+use open_shen_world_scene::events::AvatarOutOfBounds;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::{current_avatar, on_field};
+use tracing::debug;
 
 use crate::energy::zero_energy;
 use crate::hp::{HpChange, HpOutcome, HpReason, change_hp, die_info, forced_die_type};
@@ -203,24 +205,25 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
     }
 }
 
-/// Official `allAvatarDie(PLAYER_DIE_DRAWN)`: each living field avatar dead with its HP kept.
-pub(crate) fn drown_team(world: &mut World, player: Entity) {
+/// Official `allAvatarDie`: each living field avatar dead with its HP kept, `reason`'s die type.
+pub fn all_avatar_die(world: &mut World, player: Entity, reason: HpReason) -> Result<(), Retcode> {
     let current = current_avatar(world, player);
     if current.is_none_or(|current| world.get::<InScene>(current).is_none()) {
-        return;
+        return Err(Retcode::FAIL);
     }
     let living: Vec<Entity> = on_field(world, player)
         .into_iter()
         .filter(|avatar| is_alive(world, *avatar))
         .collect();
     if living.is_empty() {
-        return;
+        return Ok(());
     }
 
+    let die_type = forced_die_type(reason).unwrap_or_default();
     // Official's context has reason `NONE`, which `HpReason` lacks.
     let change = HpChange {
-        die_type: PlayerDieType::Drawn,
-        ..HpChange::new(0.0, HpReason::SubDrawn)
+        die_type,
+        ..HpChange::new(0.0, reason)
     };
     for avatar in living {
         let info = die_info(world, avatar, &change);
@@ -230,10 +233,25 @@ pub(crate) fn drown_team(world: &mut World, player: Entity) {
     }
 
     let last = LastDeath {
-        die_type: PlayerDieType::Drawn,
+        die_type,
         murderer: None,
     };
     world.entity_mut(player).insert(last);
+
+    Ok(())
+}
+
+/// Official `Avatar::checkPosition`: an avatar moved out of the scene takes its team down.
+pub(crate) fn on_avatar_out_of_bounds(world: &mut World, event: &AvatarOutOfBounds) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    if let Err(retcode) = all_avatar_die(world, player, HpReason::SubAbyss) {
+        debug!(
+            "{} fell out of the scene with no current avatar in it: {retcode:?}",
+            event.uid
+        );
+    }
 }
 
 /// Official `Creature::findOriginalPlayer`: up the gadget owners, then an owned uid or `ChildOf`.
@@ -632,11 +650,11 @@ mod tests {
         let second = scene.avatar_with(Guid::new(OWNER, 8), props());
         scene.field(first, 0);
         scene.field(second, 1);
-        drown_team(&mut scene.world, scene.player);
+        all_avatar_die(&mut scene.world, scene.player, HpReason::SubDrawn).unwrap();
         assert_eq!(scene.events::<AvatarDied>().len(), 2);
         scene.clear();
 
-        drown_team(&mut scene.world, scene.player);
+        all_avatar_die(&mut scene.world, scene.player, HpReason::SubDrawn).unwrap();
 
         assert!(scene.events::<AvatarDied>().is_empty());
         assert!(scene.kinds().is_empty());
@@ -657,12 +675,54 @@ mod tests {
         scene.events::<AvatarDied>();
         scene.clear();
 
-        drown_team(&mut scene.world, scene.player);
+        all_avatar_die(&mut scene.world, scene.player, HpReason::SubDrawn).unwrap();
 
         assert!(scene.events::<AvatarDied>().is_empty());
         assert!(scene.kinds().is_empty());
         let last = scene.world.get::<LastDeath>(scene.player).unwrap();
         assert_eq!(last.die_type, PlayerDieType::KillByMonster);
+    }
+
+    #[test]
+    fn an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp() {
+        let mut scene = Scene::new();
+        let first = scene.avatar(props());
+        let second = scene.avatar_with(Guid::new(OWNER, 8), props());
+        scene.field(first, 0);
+        scene.field(second, 1);
+        let mut hurt = scene.world.get_mut::<FightProps>(second).unwrap();
+        hurt.set_cur(FightProp::CurHp, 40.0);
+
+        on_avatar_out_of_bounds(&mut scene.world, &AvatarOutOfBounds { uid: OWNER });
+
+        for (avatar, hp) in [(first, 100.0), (second, 40.0)] {
+            let life = scene.world.get::<Life>(avatar).unwrap();
+            assert_eq!(
+                (life.state, life.die_type),
+                (LifeState::Dead, PlayerDieType::Abyss)
+            );
+            assert_eq!(scene.world.get::<FightProps>(avatar).unwrap().cur_hp(), hp);
+        }
+        let last = scene.world.get::<LastDeath>(scene.player).copied();
+        let expected = LastDeath {
+            die_type: PlayerDieType::Abyss,
+            murderer: None,
+        };
+        assert_eq!(last, Some(expected));
+    }
+
+    #[test]
+    fn a_team_whose_current_avatar_is_in_no_scene_fails_and_lives() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(props());
+        scene.field(avatar, 0);
+        scene.world.entity_mut(avatar).remove::<InScene>();
+
+        let result = all_avatar_die(&mut scene.world, scene.player, HpReason::SubAbyss);
+
+        assert_eq!(result, Err(Retcode::FAIL));
+        let life = scene.world.get::<Life>(avatar).unwrap();
+        assert_eq!(life.state, LifeState::Alive);
     }
 
     #[derive(Component)]

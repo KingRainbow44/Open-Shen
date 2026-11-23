@@ -9,7 +9,7 @@ use tracing::{debug, trace, warn};
 
 use crate::config::WorldSceneConfig;
 use crate::entity::{EntityKind, Motion, Transform};
-use crate::events::SpeedKick;
+use crate::events::{AvatarOutOfBounds, SpeedKick};
 use crate::ids::{InScene, entity_by_id};
 use crate::invoke::{InvokeCtx, InvokeVerdict, controls};
 use crate::location::{LastValidTimer, PlayerLocation, check_quest_ranges};
@@ -216,8 +216,9 @@ pub(crate) fn on_entity_move(
     };
     let current = is_current_avatar(world, ctx.player, entity);
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
+        // Official `Avatar::checkPosition` kills the team with `PLAYER_DIE_ABYSS`.
         if owns_avatar(world, ctx, entity) {
-            drag_to_last_valid(world, ctx, entity);
+            emit(world, AvatarOutOfBounds { uid: ctx.uid });
         }
         return InvokeVerdict::Drop;
     }
@@ -344,53 +345,6 @@ fn is_current_avatar(world: &World, player: Entity, entity: Entity) -> bool {
 fn owns_avatar(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
     world.get::<Avatar>(entity).is_some()
         && owner_of(world, entity).is_some_and(|(_, uid)| uid == ctx.uid)
-}
-
-/// Out of bounds: snap to the last valid position; official kills with `PLAYER_DIE_ABYSS`.
-fn drag_to_last_valid(world: &mut World, ctx: &InvokeCtx, avatar: Entity) {
-    let Some(in_scene) = world.get::<InScene>(avatar).copied() else {
-        return;
-    };
-    let location = world
-        .get::<PlayerLocation>(ctx.player)
-        .copied()
-        .unwrap_or_default();
-    if location.last_valid_scene != Some(ctx.scene) {
-        debug!(
-            "{} has no last valid position in this scene, not dragged",
-            ctx.uid
-        );
-        return;
-    }
-    let scene_time = world
-        .get::<PausableClock>(ctx.scene)
-        .map_or(0, |clock| u32::try_from(clock.now_ms()).unwrap_or(u32::MAX));
-    let notify = ForceDragAvatarNotify {
-        entity_id: in_scene.id.raw(),
-        motion_info: Some(MotionInfo {
-            pos: Some(to_vector(location.last_valid_pos)),
-            rot: Some(to_vector(location.last_valid_rot)),
-            ..MotionInfo::default()
-        }),
-        scene_time,
-        is_first_valid: true,
-        ..ForceDragAvatarNotify::default()
-    };
-    send(world, Recipient::Player(ctx.uid), notify);
-    let transform = Transform {
-        pos: location.last_valid_pos,
-        rot: location.last_valid_rot,
-    };
-    world.entity_mut(avatar).insert(transform);
-    if is_current_avatar(world, ctx.player, avatar) {
-        let mut player = world.entity_mut(ctx.player);
-        player.insert(PlayerLocation {
-            pos: transform.pos,
-            rot: transform.rot,
-            ..location
-        });
-        player.remove::<SpeedSamples>();
-    }
 }
 
 /// Official `Avatar` drag-back state, on the player: wall ms of the last checked move.
@@ -720,50 +674,26 @@ mod tests {
     }
 
     #[test]
-    fn an_out_of_bounds_own_avatar_move_drags_back_to_the_last_valid_position() {
+    fn an_own_avatar_move_out_of_bounds_or_into_the_void_reports_it_and_stays_put() {
         let mut harness = testing::harness();
         with_bounds(&mut harness);
         let scene = harness.big_world();
         let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         let player = harness.player(harness.owner);
-        harness
-            .world
-            .get_mut::<PlayerLocation>(player)
-            .unwrap()
-            .last_valid_pos = Vec3::new(1.0, 2.0, 3.0);
+        let at = Vec3::new(1.0, 0.0, 0.0);
+        harness.walk(harness.owner, avatar, at, MotionState::RUN);
+        harness.sent::<CombatInvocationsNotify>();
 
-        harness.walk(
-            harness.owner,
-            avatar,
-            Vec3::new(1.0, 0.0, 0.0),
-            MotionState::RUN,
-        );
-        harness.walk(
-            harness.owner,
-            avatar,
-            Vec3::new(5000.0, 0.0, 0.0),
-            MotionState::RUN,
-        );
+        for out in [Vec3::new(5000.0, 0.0, 0.0), Vec3::new(1.0, -100.0, 0.0)] {
+            harness.walk(harness.owner, avatar, out, MotionState::DROP);
+        }
+        harness.settle();
 
-        let dragged_to = Vec3::new(1.0, 2.0, 3.0);
-        assert_eq!(
-            harness.world.get::<Transform>(avatar).unwrap().pos,
-            dragged_to
-        );
-        let location = harness.world.get::<PlayerLocation>(player).unwrap();
-        assert_eq!(location.pos, dragged_to);
-        assert!(harness.world.get::<SpeedSamples>(player).is_none());
-        let drags = harness.sent::<ForceDragAvatarNotify>();
-        assert_eq!(drags.len(), 1);
-        assert_eq!(drags[0].0, Recipient::Player(harness.owner));
-        let drag = &drags[0].1;
-        assert!(drag.is_first_valid);
-        assert_eq!(
-            drag.entity_id,
-            harness.world.get::<InScene>(avatar).unwrap().id.raw()
-        );
-        let pos = drag.motion_info.clone().unwrap().pos.unwrap();
-        assert_eq!(from_vector(&pos), Vec3::new(1.0, 2.0, 3.0));
+        let reported = AvatarOutOfBounds { uid: harness.owner };
+        assert_eq!(harness.events::<AvatarOutOfBounds>(), [reported, reported]);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, at);
+        assert_eq!(harness.world.get::<PlayerLocation>(player).unwrap().pos, at);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
         assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
     }
 
@@ -836,31 +766,24 @@ mod tests {
     }
 
     #[test]
-    fn an_out_of_bounds_move_never_drags_to_an_unset_or_foreign_last_valid() {
+    fn an_out_of_bounds_move_of_a_monster_or_of_anothers_avatar_reports_nothing() {
         let mut harness = testing::harness();
         with_bounds(&mut harness);
         let scene = harness.big_world();
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
-        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
-        let player = harness.player(harness.owner);
+        let owner_avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let void = Vec3::new(0.0, -500.0, 0.0);
 
-        for last_valid_scene in [None, Some(dungeon)] {
-            harness
-                .world
-                .get_mut::<PlayerLocation>(player)
-                .unwrap()
-                .last_valid_scene = last_valid_scene;
-            harness.walk(
-                harness.owner,
-                avatar,
-                Vec3::new(5000.0, 0.0, 0.0),
-                MotionState::RUN,
-            );
-            assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
-            assert_eq!(
-                harness.world.get::<Transform>(avatar).unwrap().pos,
-                Vec3::ZERO
-            );
+        harness.walk(harness.owner, monster, void, MotionState::RUN);
+        harness.walk(Uid(20), owner_avatar, void, MotionState::RUN);
+        harness.settle();
+
+        assert!(harness.events::<AvatarOutOfBounds>().is_empty());
+        for entity in [monster, owner_avatar] {
+            let pos = harness.world.get::<Transform>(entity).unwrap().pos;
+            assert_eq!(pos, Vec3::ZERO);
         }
     }
 

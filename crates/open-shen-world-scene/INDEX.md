@@ -186,8 +186,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   one viewer's notify out.
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
-- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
-  `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
+- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`,
+  `AvatarOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
   `WorldSceneListSent`, and the enter and team events (`EnteredScene`, `TransferFinished` and
   others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
@@ -217,10 +217,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
 - `src/movement.rs`: Entity move, sync transform and forced position handlers, `place_player`,
-  `set_last_valid` (the script `UpdatePlayerValidPos` checks),
-  bounds and speed drag-backs, the official speed check (`MoveType`, `speed_step`,
-  `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official `isPosValid` and
-  `isValidRot`).
+  `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
+  avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
+  team killed in world-combat), the speed drag-back, the official speed check (`MoveType`,
+  `speed_step`, `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official
+  `isPosValid` and `isValidRot`).
   - [ ] **In-game:** log in and walk, sprint, climb and glide for two minutes; no
     rubber-banding, and after a relog the avatar stands where it stopped.
   - [ ] **In-game:** in co-op, the partner walks around; their avatar moves smoothly on this
@@ -230,6 +231,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
     limits are 1, sprint; the avatar snaps back to where it stood, and walking slowly afterwards
     is accepted with no second snap.
+  - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), jump off a platform's edge into the
+    void; once the avatar drops below y 105 the whole team dies, and after the death animation
+    it stands back at its last ground position with a tenth of its max HP less.
 - `src/peer.rs`: `Peer`, `Peers`, `assign_peer`, `release_peer`, `host_peer`, `peer_of`.
 - `src/persist.rs`: `PRESENCE` and `OWNED_WORLD` persist entries; a transient dungeon's tag ops
   are never saved.
@@ -239,7 +243,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `BIG_WORLD_MAIN_SCENE`, scene 3, which the game seam also reads.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
-  `SceneLayout(s)`, `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene` (kind from the
+  `SceneLayout(s)` (`contains`: the rectangle, edges in, and above `die_y`), `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene` (kind from the
   scene row) and `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
   `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops),
   `players_in_scene`.
