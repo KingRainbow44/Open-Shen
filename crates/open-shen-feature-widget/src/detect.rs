@@ -101,7 +101,11 @@ fn settle_find(
 
     GatherAnswer {
         result: Ok(()),
-        data: Some(detector_data(config.material, Some(&hint), config.hint_radius)),
+        data: Some(detector_data(
+            config.material,
+            Some(&hint),
+            config.hint_radius,
+        )),
     }
 }
 
@@ -255,9 +259,21 @@ mod tests {
         let no_avatar = search(&mut harness, DETECTOR, GatherFound::NoAvatar);
 
         let nearby_retcode = Retcode::WIDGET_ALREADY_WITHIN_NEARBY_RADIUS;
-        assert_eq!(nearby, GatherAnswer { result: Err(nearby_retcode), data: None });
+        assert_eq!(
+            nearby,
+            GatherAnswer {
+                result: Err(nearby_retcode),
+                data: None
+            }
+        );
         let no_avatar_retcode = Retcode::AVATAR_NOT_ON_SCENE;
-        assert_eq!(no_avatar, GatherAnswer { result: Err(no_avatar_retcode), data: None });
+        assert_eq!(
+            no_avatar,
+            GatherAnswer {
+                result: Err(no_avatar_retcode),
+                data: None
+            }
+        );
         assert_eq!(harness.count(DETECTOR), 2);
         assert_eq!(cooldown_sent(&mut harness), (1, false));
     }
