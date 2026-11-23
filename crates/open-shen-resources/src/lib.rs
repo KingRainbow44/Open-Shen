@@ -37,6 +37,7 @@ pub use binout::ability::action::{
     ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
     ShieldParams, SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
     TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
+    UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, ClampDamageParams, DamageClampType, ModifiedBy, ModifyDamageParams,

@@ -50,6 +50,7 @@ pub enum ActionKind {
     LoseHp,
     ReduceHpDebts,
     RemoveServerBuff,
+    RequestEscoffierFood,
     ResetAbilitySpecial,
     ReviveAvatar,
     ReviveDeadAvatar,
@@ -70,13 +71,14 @@ pub enum ActionKind {
     TriggerCreateGadgetToEquipPart,
     TriggerDropEquipParts,
     TriggerThrowEquipPart,
+    UseItem,
     Other,
 }
 
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 44] = [
+    pub const SERVER: [Self; 46] = [
         Self::AddHpDebts,
         Self::AddServerBuff,
         Self::AttackByEnergy,
@@ -101,6 +103,7 @@ impl ActionKind {
         Self::LoseHp,
         Self::ReduceHpDebts,
         Self::RemoveServerBuff,
+        Self::RequestEscoffierFood,
         Self::ResetAbilitySpecial,
         Self::ReviveAvatar,
         Self::ReviveDeadAvatar,
@@ -121,6 +124,7 @@ impl ActionKind {
         Self::TriggerCreateGadgetToEquipPart,
         Self::TriggerDropEquipParts,
         Self::TriggerThrowEquipPart,
+        Self::UseItem,
     ];
 
     pub fn from_type(name: &str) -> Self {
@@ -156,6 +160,7 @@ impl ActionKind {
             Self::LoseHp => "LoseHP",
             Self::ReduceHpDebts => "ReduceHPDebts",
             Self::RemoveServerBuff => "RemoveServerBuff",
+            Self::RequestEscoffierFood => "RequestEscoffierFood",
             Self::ResetAbilitySpecial => "ResetAbilitySpecial",
             Self::ReviveAvatar => "ReviveAvatar",
             Self::ReviveDeadAvatar => "ReviveDeadAvatar",
@@ -176,6 +181,7 @@ impl ActionKind {
             Self::TriggerCreateGadgetToEquipPart => "TriggerCreateGadgetToEquipPart",
             Self::TriggerDropEquipParts => "TriggerDropEquipParts",
             Self::TriggerThrowEquipPart => "TriggerThrowEquipPart",
+            Self::UseItem => "UseItem",
             Self::Other => "Other",
         }
     }
@@ -237,6 +243,7 @@ pub enum ActionParams {
     DropEquipParts(DropEquipPartsParams),
     /// `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart`.
     EquipPart(EquipPartParams),
+    UseItem(UseItemParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -727,6 +734,13 @@ pub struct EquipPartParams {
     pub gadget_id: GadgetId,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UseItemParams {
+    pub item_id: ItemId,
+    pub item_num: u32,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -805,7 +819,11 @@ impl ActionParams {
             ActionKind::TriggerThrowEquipPart | ActionKind::TriggerCreateGadgetToEquipPart => {
                 typed(object).map(Self::EquipPart)
             }
-            ActionKind::DebugLog | ActionKind::ServerMonsterLog | ActionKind::Other => {
+            ActionKind::UseItem => typed(object).map(Self::UseItem),
+            ActionKind::DebugLog
+            | ActionKind::ServerMonsterLog
+            | ActionKind::RequestEscoffierFood
+            | ActionKind::Other => {
                 return Self::None;
             }
         };
@@ -1554,6 +1572,28 @@ mod tests {
         };
         assert_eq!(tag, expected(true));
         assert_eq!(untag, expected(false));
+    }
+
+    #[test]
+    fn the_item_and_cook_actions_read_their_fields() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+            (kind, ActionParams::parse(kind, &object))
+        };
+
+        let use_item = parse(r#"{ "$type": "UseItem", "itemId": 100084, "itemNum": 1 }"#);
+        let cook = parse(r#"{ "$type": "RequestEscoffierFood" }"#);
+
+        let expected = UseItemParams {
+            item_id: ItemId(100084),
+            item_num: 1,
+        };
+        assert_eq!(
+            use_item,
+            (ActionKind::UseItem, ActionParams::UseItem(expected))
+        );
+        assert_eq!(cook, (ActionKind::RequestEscoffierFood, ActionParams::None));
     }
 
     #[test]
