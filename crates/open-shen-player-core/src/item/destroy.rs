@@ -210,17 +210,21 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        AQUILA_FAVONIA, DULL_BLADE, HUNTERS_BOW, Harness, ORE, PROMOTE_ORE, SINGLE,
+        AQUILA_FAVONIA, DULL_BLADE, HUNTERS_BOW, Harness, ORE, PROMOTE_ORE, RELIC, SINGLE,
     };
-    use crate::item::{EquipInit, EquipLock, count, grant_equipment};
+    use crate::item::{Currency, EquipInit, EquipLock, count, grant_equipment};
 
     fn weapon(harness: &mut Harness, item: ItemId, lock: EquipLock) -> Guid {
-        let player = harness.player;
         let init = EquipInit::Weapon {
             level: 1,
             promote_level: 0,
             refinement: 0,
         };
+        equipment(harness, item, init, lock)
+    }
+
+    fn equipment(harness: &mut Harness, item: ItemId, init: EquipInit, lock: EquipLock) -> Guid {
+        let player = harness.player;
         let report = grant_equipment(&mut harness.world, player, item, init);
         let guid = report.obtained[0].guid.unwrap();
         let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
@@ -275,6 +279,30 @@ mod tests {
         );
         assert!(!exists(&harness, blade));
         assert_eq!(count(&harness.world, harness.player, ORE), 1);
+    }
+
+    #[test]
+    fn destroying_an_artifact_removes_it_and_returns_its_mora() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mora = Currency::Mora.item_id();
+        let relic = equipment(
+            &mut harness,
+            RELIC,
+            EquipInit::NEW_RELIQUARY,
+            EquipLock::Unlocked,
+        );
+        let before = count(&harness.world, player, mora);
+
+        let rsp = request(&mut harness, &[(relic, 1)]);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(
+            (rsp.item_id_list, rsp.item_count_list),
+            (vec![mora.0], vec![420])
+        );
+        assert!(!exists(&harness, relic));
+        assert_eq!(count(&harness.world, player, mora), before + 420);
     }
 
     #[test]

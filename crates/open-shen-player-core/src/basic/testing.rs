@@ -32,6 +32,7 @@ use super::resin::ResinRules;
 use crate::avatar::{CostumeId, TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
+use crate::item::Currency;
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -398,7 +399,12 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
         ..ReliquaryRow::default()
     };
     vec![
-        relic(RELIC, 9000, EquipType::Bracer),
+        ReliquaryRow {
+            destroy_rule: DestroyRule::ReturnMaterial,
+            destroy_return_material: vec![Currency::Mora.item_id()],
+            destroy_return_material_count: vec![420],
+            ..relic(RELIC, 9000, EquipType::Bracer)
+        },
         relic(UNWEIGHTED_RELIC, 9001, EquipType::Bracer),
         relic(RELIC_NECKLACE, 9000, EquipType::Necklace),
     ]
