@@ -1,5 +1,6 @@
 //! Widget uses that change the world: the use requests, widget gadgets and `ApplyWidgetEffect`.
 
+mod capture;
 mod detect;
 
 use std::collections::BTreeMap;
@@ -12,6 +13,7 @@ use open_shen_feature_widget::attach_group;
 use open_shen_feature_widget::config::AbilityScope;
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
 use open_shen_feature_widget::kind::WidgetKind;
+use open_shen_feature_widget::report::collector_data;
 use open_shen_feature_widget::slot::WidgetSlots;
 use open_shen_feature_widget::state::{AnchorPoint, WidgetState};
 use open_shen_feature_widget::use_plan::{
@@ -21,11 +23,11 @@ use open_shen_feature_widget::weather_wizard;
 use open_shen_feature_widget::{AnchorPointsExpired, ApplyWidgetEffect};
 use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
-    AnchorPointOpReq, AnchorPointOpRsp, GadgetBornType, OneoffGatherPointDetectorData,
-    QuickUseWidgetReq, QuickUseWidgetRsp, UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp,
-    VisionType, WidgetCreateLocationInfo, WidgetCreatorInfo, WidgetCreatorOpType, WidgetDoBagReq,
-    WidgetDoBagRsp, WidgetGadgetAllDataNotify, WidgetGadgetData, WidgetGadgetDataNotify,
-    WidgetGadgetDestroyNotify, quick_use_widget_req, quick_use_widget_rsp, widget_do_bag_req,
+    AnchorPointOpReq, AnchorPointOpRsp, GadgetBornType, QuickUseWidgetReq, QuickUseWidgetRsp,
+    UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp, VisionType, WidgetCreateLocationInfo,
+    WidgetCreatorInfo, WidgetCreatorOpType, WidgetDoBagReq, WidgetDoBagRsp,
+    WidgetGadgetAllDataNotify, WidgetGadgetData, WidgetGadgetDataNotify, WidgetGadgetDestroyNotify,
+    quick_use_widget_req, quick_use_widget_rsp, widget_do_bag_req,
 };
 use open_shen_resources::WidgetGadgetRow;
 use open_shen_types::{GadgetId, PermissionSet, Retcode, SceneId, Uid, UnixMillis, Vec3};
@@ -34,6 +36,7 @@ use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability
 use open_shen_world_combat::{BuffId, InCombat, add_avatar_buff};
 use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
+use open_shen_world_gadget::vehicle::VehicleEntered;
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
 use open_shen_world_scene::events::{AvatarSwitched, LeftScene, TransferFinished};
@@ -51,6 +54,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_do_bag);
     r.on_request(on_create_gadget);
     r.on_request(on_anchor_point_op);
+    r.on_request(capture::on_capture_animal);
     r.on_intent(apply_widget_effect);
     r.on_event(left_scene);
     r.on_event(detect::gathered);
@@ -58,6 +62,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(respawn_anchor_gadgets);
     r.on_event(anchors_expired);
     r.on_event(avatar_switched);
+    r.on_event(vehicle_entered);
     r.on_event(transfer_finished);
     r.login_notify(RANK_WIDGET, notify_all_gadget_data);
     r.react(|schedule| {
@@ -122,22 +127,22 @@ fn on_quick_use(world: &mut World, ctx: &HandlerCtx, req: QuickUseWidgetReq) -> 
         .get::<WidgetSlots>(ctx.player)
         .and_then(|slots| slots.quick_use)
         .unwrap_or_default();
-    let mut detector = None;
-    let result = quick_use(world, ctx, &req, &mut detector);
+    let mut param = None;
+    let result = quick_use(world, ctx, &req, &mut param);
     QuickUseWidgetRsp {
         material_id: material.0,
         retcode: retcode(result),
-        param: detector.map(quick_use_widget_rsp::Param::DetectorData),
+        param,
         ..QuickUseWidgetRsp::default()
     }
 }
 
-/// Official `onQuickUseWidgetReq`, then `quickUseWidgetNew`; a gather detector fills `detector`.
+/// Official `onQuickUseWidgetReq`, then `quickUseWidgetNew`; a detector or collector fills `param`.
 fn quick_use(
     world: &mut World,
     ctx: &HandlerCtx,
     req: &QuickUseWidgetReq,
-    detector: &mut Option<OneoffGatherPointDetectorData>,
+    param: &mut Option<quick_use_widget_rsp::Param>,
 ) -> Result<(), Retcode> {
     if quick_use_location(req).is_some_and(|location| !is_finite(location)) {
         return Err(Retcode::FLOAT_ERROR);
@@ -150,7 +155,7 @@ fn quick_use(
     let used = match plan.effect {
         WidgetEffect::FindGatherPoint { .. } => {
             let answer = detect::find_gather_point(world, ctx.player, cx.in_own_world, plan);
-            *detector = answer.data;
+            *param = answer.data.map(quick_use_widget_rsp::Param::DetectorData);
             answer.result
         }
         WidgetEffect::DetectTreasureSpots { .. } => {
@@ -164,6 +169,11 @@ fn quick_use(
         _ => use_widget(world, ctx.player, ctx.uid, plan),
     };
     used?;
+
+    let collector = collector_data(world, ctx.player, material_id);
+    if let Some(collector) = collector {
+        *param = Some(quick_use_widget_rsp::Param::ClientCollectorData(collector));
+    }
 
     super::quest::raise(world, ctx.player, QuestTrigger::UseWidget { material_id });
 
@@ -308,9 +318,15 @@ fn avatar_switched(world: &mut World, event: &AvatarSwitched) {
     apply_for(world, event.uid, attach_group::on_avatar_changed);
 }
 
-/// Official `onPostEnterSceneEvent` of a slotted weather wizard, same-scene entries included.
+/// Official `onEnterVehicleEvent`: the quick-use widget's toggled group comes off.
+fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
+    apply_for(world, event.uid, attach_group::take_off);
+}
+
+/// Official `onPostEnterSceneEvent` of the weather wizard and the widget comp's take-off.
 fn transfer_finished(world: &mut World, event: &TransferFinished) {
     apply_for(world, event.uid, weather_wizard::refresh);
+    apply_for(world, event.uid, attach_group::take_off);
 }
 
 fn apply_for(
