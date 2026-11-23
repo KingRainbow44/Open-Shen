@@ -2078,3 +2078,8 @@ None.
   `WorldReads::gcg_exp_overflow`; the `QuestFacts.gcg_exp_overflow` design is dropped, since
   official's cond reads a level, not a flag. Wiring only, no test (the planned
   `gcg_exp_overflow_sets_the_quest_fact` is gone with the fact).
+- [11-23-2026] (08:45:27) From 050 (`fix/game-tester3-findings`): `seam/dungeon.rs`'s
+  `DungeonLeft` route drops the candidate team lock through player-core's `unlock_without_sync`
+  instead of the quest `unlock`, so a member's co-op team from before the entry fields again
+  (official's dungeon scene team never replaces the world's). In-game check on the seam index,
+  unticked.

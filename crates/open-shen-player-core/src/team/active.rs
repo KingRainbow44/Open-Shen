@@ -802,6 +802,34 @@ mod tests {
     }
 
     #[test]
+    fn unlocking_without_sync_in_co_op_fields_the_co_op_team_held_before_the_lock() {
+        let mut harness = Harness::spawned();
+        let [traveler, other, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        let world = &mut harness.world;
+        set_mp_team(world, player, &[traveler, lumine], lumine, 2, |_| true).unwrap();
+        let unlocked_early = lock::unlock_without_sync(world, player);
+        lock::lock_guids(world, player, &[other]).unwrap();
+
+        let unlocked = lock::unlock_without_sync(&mut harness.world, player);
+
+        assert!(!unlocked_early);
+        assert!(unlocked);
+        assert!(!lock::is_locked(&harness.world, player));
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert_eq!(shared.avatars, [traveler, lumine]);
+        assert_eq!(shared.lead, lumine);
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.avatars, [aether, lumine_entity]);
+        assert_eq!(active.current, lumine_entity);
+        let teams = harness.world.get::<Teams>(player).unwrap();
+        assert_eq!(teams.presets[&TeamId::FIRST].last_current, Some(lumine));
+    }
+
+    #[test]
     fn a_trial_granted_in_co_op_joins_the_field_and_leads() {
         let mut harness = Harness::spawned();
         let [_, _, lumine] = party(&mut harness);

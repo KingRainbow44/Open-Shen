@@ -1269,3 +1269,8 @@ None.
   mirror door check are on the indexes. New tests seen failing on `todo!()` stubs, then passing;
   fmt and clippy green; workspace tests green but `the_real_pack_vision_rows_match_the_seed` (the
   real pack's vision overlay, untouched here). In-game checks unticked, not run.
+- [11-23-2026] (08:45:27) For 050's candidate team stand-in (`fix/game-tester3-findings`):
+  `lock.rs` gains `unlock_without_sync`, which drops a `QuestTeamLock` and rewrites the active
+  team, without `unlock`'s preset sync into the co-op team or its preset lead. The quest unlock is
+  unchanged. Test in `active.rs`:
+  `unlocking_without_sync_in_co_op_fields_the_co_op_team_held_before_the_lock`.

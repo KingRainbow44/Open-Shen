@@ -177,9 +177,10 @@ fn dungeon_left(world: &mut World, left: &DungeonLeft) {
         return;
     };
 
+    // Official's dungeon has its own scene team, so the world's co-op team stays as it was.
     let locked = world.entity_mut(player).take::<CandidateTeamLocked>();
     if locked.is_some() {
-        lock::unlock(world, player);
+        lock::unlock_without_sync(world, player);
     }
 }
 
