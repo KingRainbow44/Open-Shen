@@ -61,6 +61,13 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and `refresh_quest` (official `refreshProgress`, on start and at login).
   - [ ] **In-game:** accept the first Archon quest on a fresh account and advance one talk step;
     the objective moves to the next step.
+- `content/activity.rs`: Through `WorldReads`, each needing feature-activity:
+  `ACTIVITY_TRIGGER_UPDATE` (exactly the activity and key; refreshed to the record's count while
+  it is opening) and `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built).
+  - [ ] **In-game:** with activity 2017 scheduled as in feature-activity's fungus checks, accept
+    the quest whose step waits on `ACTIVITY_TRIGGER_UPDATE` [2017, 4008106], in chat
+    `fungus capture <id>` for every fungus of camp 1, then relog; the step finishes after the
+    relog and not before.
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
@@ -389,8 +396,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
-  reputation request, Aranara state, activity cond, activity schedule, learned recipe and current
-  vehicle reads the seam installs.
+  reputation request, Aranara state, activity cond, activity schedule, activity quest content,
+  learned recipe and current vehicle reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
   failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one
@@ -444,7 +451,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
-  battle ends, widget uses and vehicle boardings too), `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings and activity trigger counts too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

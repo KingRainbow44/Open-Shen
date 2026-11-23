@@ -125,6 +125,15 @@ pub enum QuestTrigger {
     EnterVehicle {
         gadget_id: GadgetId,
     },
+    /// Official `ActivityTriggerUpdateQuestEvent`: a kind counted `key` on its record.
+    ActivityTriggerUpdate {
+        activity_id: u32,
+        key: u32,
+    },
+    /// Official `ActivityTriggerQuestEvent`, from the delivery kind's failed watcher.
+    ActivityTriggerFailed {
+        activity_id: u32,
+    },
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.

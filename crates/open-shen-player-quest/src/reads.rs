@@ -43,6 +43,8 @@ pub struct WorldReads {
     pub recipe_unlocked: fn(&World, Entity, u32) -> Option<bool>,
     /// Official `getCurVehicle`: the gadget id of the vehicle the player rides.
     pub cur_vehicle: fn(&World, Entity) -> Option<GadgetId>,
+    /// Official `getQuestContentValue` by activity and key; `None` unless the record is opening.
+    pub activity_quest_content: fn(&World, Entity, u32, u32) -> Option<u32>,
 }
 
 impl Default for WorldReads {
@@ -67,6 +69,7 @@ impl Default for WorldReads {
             activity_schedule_ended: |_, _| false,
             recipe_unlocked: |_, _, _| None,
             cur_vehicle: |_, _| None,
+            activity_quest_content: |_, _, _, _| None,
         }
     }
 }

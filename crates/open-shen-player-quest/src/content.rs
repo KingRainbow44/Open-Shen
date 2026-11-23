@@ -1,5 +1,6 @@
 //! Finish and fail content handlers, keyed by `QuestContentType`, and the progress they move.
 
+mod activity;
 mod client;
 mod craft;
 mod dungeon;
@@ -17,7 +18,7 @@ use open_shen_proto::game as wire;
 use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
-use crate::handler::{CRAFT, EXPLORATION, Handlers, Needs, Provenance, TOWER};
+use crate::handler::{ACTIVITY, CRAFT, EXPLORATION, Handlers, Needs, Provenance, TOWER};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
@@ -283,6 +284,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     },
     official(QuestContentType::BargainSucc, bargain::bargain_succ, None),
     official(QuestContentType::BargainFail, bargain::bargain_fail, None),
+    ContentHandler {
+        kind: QuestContentType::ActivityTriggerFailed,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Official,
+        update: activity::activity_trigger_failed,
+        refresh: None,
+    },
     official(
         QuestContentType::AnyManualTransport,
         scene::any_manual_transport,
@@ -354,6 +362,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         scene::leave_scene_range,
         Some(scene::leave_scene_range_now),
     ),
+    ContentHandler {
+        kind: QuestContentType::ActivityTriggerUpdate,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Official,
+        update: activity::activity_trigger_update,
+        refresh: Some(activity::activity_trigger_update_now),
+    },
     official(
         QuestContentType::GadgetStateChange,
         group::gadget_state_change,

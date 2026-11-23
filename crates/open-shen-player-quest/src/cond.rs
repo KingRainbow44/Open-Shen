@@ -335,6 +335,11 @@ mod tests {
         QuestCondType::ActivityScheduleOpenAndCond,
     ];
 
+    const ACTIVITY_CONTENTS: [QuestContentType; 2] = [
+        QuestContentType::ActivityTriggerFailed,
+        QuestContentType::ActivityTriggerUpdate,
+    ];
+
     const ACTIVITY_EXECS: [QuestExecType; 2] = [
         QuestExecType::ActiveActivityCondState,
         QuestExecType::InactiveActivityCondState,
@@ -511,6 +516,7 @@ mod tests {
                 + CRAFT_CONTENTS.len()
                 + TOWER_CONTENTS.len()
                 + LEAF_CONTENTS.len()
+                + ACTIVITY_CONTENTS.len()
         );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
@@ -613,6 +619,12 @@ mod tests {
         for kind in ACTIVITY_CONDS {
             let entry = handlers
                 .cond(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+        for kind in ACTIVITY_CONTENTS {
+            let entry = handlers
+                .content(kind)
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
         }
