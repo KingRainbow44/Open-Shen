@@ -11,8 +11,8 @@ use open_shen_proto::game::battle_pass_mission::MissionStatus as ProtoMissionSta
 use open_shen_proto::game::{
     ActionReasonType, BattlePassAllDataNotify, BattlePassBuySuccNotify,
     BattlePassCurScheduleUpdateNotify, BattlePassCycle, BattlePassMission,
-    BattlePassMissionDelNotify, BattlePassMissionUpdateNotify, BattlePassRewardTag,
-    BattlePassRewardTakeOption, BattlePassSchedule, BattlePassUnlockStatus,
+    BattlePassMissionDelNotify, BattlePassMissionUpdateNotify, BattlePassRewardPlanOption,
+    BattlePassRewardTag, BattlePassRewardTakeOption, BattlePassSchedule, BattlePassUnlockStatus,
     GetBattlePassProductReq, GetBattlePassProductRsp, ItemParam, SetBattlePassViewedReq,
     SetBattlePassViewedRsp, TakeBattlePassMissionPointReq, TakeBattlePassMissionPointRsp,
     TakeBattlePassRewardReq, TakeBattlePassRewardRsp,
@@ -24,6 +24,12 @@ use super::points::add_points;
 use super::schedule::{BattlePassWindows, Season, cycle_at};
 use super::{BattlePass, MissionStatus, RewardTag, Track, refresh_code};
 use crate::send_to;
+
+/// AstaPS's tier count; the 7.2 client draws no level track without an option per tier.
+const REWARD_PLAN_TIERS: u32 = 5;
+
+/// Agent pick, as AstaPS: plan 1 on every tier, since no player can choose one yet.
+const DEFAULT_REWARD_PLAN: u32 = 1;
 
 /// Rank 3000 of the login burst: the running season, if any, and every live mission.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
@@ -107,8 +113,20 @@ fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
             end_time: secs(cycle.end),
             ..BattlePassCycle::default()
         }),
+        reward_plan_option_list: reward_plan_options(),
         ..BattlePassSchedule::default()
     })
+}
+
+/// Tiers 1 to 5 in `option_value` and the flag clear: AstaPS's values (agent pick).
+fn reward_plan_options() -> Vec<BattlePassRewardPlanOption> {
+    let option = |tier| BattlePassRewardPlanOption {
+        option_value: tier,
+        battle_pass_plan: DEFAULT_REWARD_PLAN,
+        ..BattlePassRewardPlanOption::default()
+    };
+
+    (1..=REWARD_PLAN_TIERS).map(option).collect()
 }
 
 /// Official `fillMissionProto` for `ids`, or every mission whose row is in use.
@@ -691,5 +709,25 @@ mod tests {
         assert_eq!((schedule.schedule_id, schedule.level), (SCHEDULE, 1));
         assert_eq!(schedule.cur_cycle.as_ref().unwrap().cycle_idx, 1);
         assert_eq!(notify.mission_list.len(), 4);
+    }
+
+    #[test]
+    fn the_schedule_offers_plan_one_on_every_tier() {
+        let mut harness = at_level(0);
+        let player = harness.player;
+
+        notify_all(&mut harness.world, player);
+
+        let [notify] = &harness.sent_of::<BattlePassAllDataNotify>()[..] else {
+            panic!("one notify expected");
+        };
+        let schedule = notify.cur_schedule.as_ref().unwrap();
+        let plan_one = |tier| BattlePassRewardPlanOption {
+            option_value: tier,
+            battle_pass_plan: 1,
+            ..BattlePassRewardPlanOption::default()
+        };
+        let expected: Vec<_> = (1..=5).map(plan_one).collect();
+        assert_eq!(schedule.reward_plan_option_list, expected);
     }
 }
