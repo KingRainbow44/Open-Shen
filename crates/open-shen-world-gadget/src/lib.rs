@@ -10,6 +10,7 @@ mod elem_ball;
 pub mod env_animal;
 pub mod equip_parts;
 pub mod error;
+pub mod fish_pool;
 pub mod gadget;
 pub mod gather;
 pub mod gear;
@@ -129,6 +130,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(kill_self::on_leave);
     r.on_event(vehicle::on_left_scene);
+    r.on_event(fish_pool::on_creature_hurt);
     r.persist(persist::GADGET_PARTS);
     r.persist(persist::MONSTER_PARTS);
 }
@@ -167,10 +169,14 @@ fn init(world: &mut World, _: &WorldInit) {
         monster::scene_monster_info,
         npc::scene_npc_info,
         vehicle::avatar_vehicle_info,
+        fish_pool::fish_pool_info,
+        fish_pool::fish_info,
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
     info_hooks.player_leaving.push(vehicle::on_leaving);
+    info_hooks.player_leaving.push(fish_pool::on_player_leaving);
     info_hooks.leaving.push(vehicle::exit_all);
+    info_hooks.leaving.push(fish_pool::on_leaving);
     info_hooks.despawning.push(vehicle::on_scene_despawning);
     info_hooks.movable.push(gadget::movable);
     let mut view_hooks = world.resource_mut::<ViewHooks>();
@@ -184,6 +190,12 @@ fn init(world: &mut World, _: &WorldInit) {
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
+    let fishing = fish_pool::FishingRules::from_const_values(&data.item().const_values)
+        .unwrap_or_else(|| {
+            debug!("no CONST_VALUE_FISHING; a test world, so fish pools take the 7.2 row");
+            fish_pool::FishingRules::default()
+        });
+    world.insert_resource(fishing);
     match env_animal::EnvAnimalRules::from_const_values(&data.item().const_values) {
         Ok(rules) => {
             world.insert_resource(rules);

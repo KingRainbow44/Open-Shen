@@ -57,7 +57,7 @@ pub use binout::ability::{
 pub use binout::ability_group::{AbilityGroup, AbilityGroupTable};
 pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
 pub use binout::gadget::{
-    GadgetCombatProperty, GadgetConfigs, LevelOption, VehicleConfig, VehicleType,
+    FishingZone, GadgetCombatProperty, GadgetConfigs, LevelOption, VehicleConfig, VehicleType,
 };
 pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::level_entity::LevelEntity;
@@ -145,6 +145,9 @@ pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::fireworks::{
     FireworksLaunchParam, FireworksLaunchRow, FireworksReformParam, FireworksReformRow,
     FireworksRow,
+};
+pub use excel::fish::{
+    FishBaitFeature, FishBaitRow, FishPoolRow, FishRow, FishStockLimit, FishStockRow, FishStockType,
 };
 pub use excel::fleur_fair::FleurFairDungeonRow;
 pub use excel::fungus_fighter::{

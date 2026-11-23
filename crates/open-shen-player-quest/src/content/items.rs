@@ -198,6 +198,24 @@ pub(super) fn capture_use_capture_tag_list(
     tag_listed(content, widget_tags, &monster_tags).then_some(Step::Add(1))
 }
 
+/// Official `FISHING_SUCC`: param 0 is 1 to refuse furniture fish, 2 to refuse the rest.
+pub(super) fn fishing_succ(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::FishingSucc { furniture, .. }) = *event else {
+        return None;
+    };
+    let refused = match *content.params.first()? {
+        1 => furniture,
+        2 => !furniture,
+        _ => false,
+    };
+
+    (!refused).then_some(Step::Add(1))
+}
+
 /// Official reads every param, not only the first; no param at all matches anything.
 fn listed(content: &QuestContent, value: u32) -> bool {
     content.params.is_empty() || content.params.contains(&i64::from(value))
@@ -441,6 +459,34 @@ mod tests {
         assert_eq!(other, None);
         assert_eq!(any, Some(Step::Add(1)));
         assert_eq!(net, Some(Step::Add(1)));
+    }
+
+    #[test]
+    fn fishing_succ_filters_furniture_by_param_0_and_an_empty_list_never_counts() {
+        let harness = Harness::new();
+        let caught = |furniture| {
+            ContentEvent::World(QuestTrigger::FishingSucc {
+                fish_id: 1,
+                furniture,
+            })
+        };
+        let step = |params: &[i64], furniture| {
+            let fishing = content(QuestContentType::FishingSucc, params);
+            fishing_succ(&cx(&harness), &fishing, &caught(furniture))
+        };
+
+        assert_eq!(step(&[0, 0], true), Some(Step::Add(1)));
+        assert_eq!(step(&[0, 0], false), Some(Step::Add(1)));
+        assert_eq!(step(&[1, 0], true), None);
+        assert_eq!(step(&[1, 0], false), Some(Step::Add(1)));
+        assert_eq!(step(&[2, 0], true), Some(Step::Add(1)));
+        assert_eq!(step(&[2, 0], false), None);
+        assert_eq!(step(&[], false), None);
+        let other = ContentEvent::World(QuestTrigger::UseWidget {
+            material_id: ItemId(220009),
+        });
+        let any = content(QuestContentType::FishingSucc, &[0, 0]);
+        assert_eq!(fishing_succ(&cx(&harness), &any, &other), None);
     }
 
     #[test]

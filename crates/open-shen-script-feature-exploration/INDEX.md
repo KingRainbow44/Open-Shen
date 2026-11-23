@@ -22,8 +22,8 @@ records, `StopFishing`, and the death zone and regional play functions.
     and kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
     375006)` and the chest appears at config 375006 with its resin prompt, as the script's
     gadget 70210106.
-- `src/fishing.rs`: `StopFishing`, 0 for a player in the frame's scene (no fish pool is built,
-  so there is none to leave) and -1 otherwise.
+- `src/fishing.rs`: `StopFishing`, 0 for a player in the frame's scene after world-gadget's
+  fish pool exit with its notify (official `exitCurFishPool`), -1 otherwise.
 - `src/group_link.rs`: `ActivateGroupLinkBundle`, `DeactivateGroupLinkBundle`,
   `FinishGroupLinkBundle`, their `ByBundleId` forms and `updateBundleMarkShowStateByGroupId` on
   069's `group_link` for the scene owner, a group read through `bundle_of_group`.

@@ -466,6 +466,16 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
 - `GadgetChainRow` (`excel/gadget.rs`, 057) from `GadgetChainExcelConfigData` (11 rows in 7.2,
   plain keys): `chain_id` (`chainId`), `init_level`, `max_level` and `is_allow_lua_revise`, each
   0 or false when absent; `buffList` is not read. In `GadgetTables.chains`, keyed by chain id.
+- Fish rows (`excel/fish.rs`, 048 and 069), optional, plain 7.2 keys: `FishPoolRow`
+  (`FishPoolExcelConfigData`: `id`, `abilityGroup`, `teamAbilityGroup`, `maxNum`,
+  `stockLimitList` of `{stockType, minNum, maxNum}`, `stockList`, `stockGuarantee` (stock id to
+  count), `dailyLimitNum`, `dropIdList`, `excludeFish`, `cityId`), `FishRow` (`FishExcelConfigData`:
+  `id`, `monsterId`, `initPose`, `attractRange`, `fleeRange`, `biteTimeout`, `rewardId`,
+  `compoundId`, `fishCateId`, `itemId`), `FishStockRow` (`FishStockExcelConfigData`: `id`, `type`,
+  `fishWeight`), `FishBaitRow` (`FishBaitExcelConfigData`: `id`, `featureList` of `{featureTag,
+  weight, bonusRange}`, `poolIdList`) and `FishStockType` (`FISH_STOCK_TYPE_ANY`, `_DAY`,
+  `_NIGHT`). In `GadgetTables` as `fish_pools`, `fish`, `fish_stocks` and `fish_baits`. The
+  gadget config's `fishingZone` (`bornRadius`, `fleeRadius`) through `GadgetConfigs::fishing_zone`.
 - `ConstValueExcelConfigData` through `ConstValues`: `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` as
   `SpeedLimits` (039); `CONST_VALUE_RARE_GROWTH_PARAM` (056, 063; all slots);
   `CONST_VALUE_MATERIAL_ITEM_LIMIT`, `CONST_VALUE_WEAPON_ITEM_LIMIT`,
@@ -973,6 +983,8 @@ In-game checks:
   `079#death-zone-and-regional-play-configs`); a zone listed twice, or a group two zones list
   (official `rewriteDeathZoneConfig`), fails the load. The file keeps official's name under
   `Server/`, as 018's overlay rule 1 wants every overlay there (agent pick).
+- [x] Fish rows and the gadget `fishingZone` for 048 and 069, as listed under "Rows and fields
+  other plans declare"; tests first.
 - [x] Server-only overlays for 052, 051 and 062, tests first, all optional:
   `Server/HomeworldGroup/<jsonName>.json`, official `ConfigHomeworldGroup` for each
   `GroupFurnitrue` row (`radius` and `height` optional, `sceneGroupMap`, `groupUnits`), as
@@ -1635,8 +1647,13 @@ In-game checks:
   `ChannellerSlabLoopDungeonPreviewExcelConfigData`: `activityId` as the key, `openDay`), all
   named in 7.2. Test: `slab_previews_read_the_stay_time_and_the_loop_dungeon_open_day`; the real
   pack holds 2 rows of each. Compiled; resources tests pass with the 7.2 pack.
+- [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: the fish rows and the gadget
+  `fishingZone` designed for 048's fish pools and 069's fishing.
 - [11-23-2026] (11:40:27) Built the home group, day exec and fleur fair section loaders on
   `feat/resources-home-group-and-fleur-fair-overlays` for 052, 051 and 062, with golden row tests
   and the temp pack load tests, each seen failing on a `todo!()` stub first (the serde refusal
   tests pass on the derive alone). Gate: fmt, workspace clippy with `-D warnings` and workspace
   tests pass.
+- [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: built the fish rows (`excel/fish.rs`) and `GadgetConfigs::fishing_zone`. `FishStockType` keeps
+  `None` as its last variant, as serde's `other` must be. Tests seen failing on `todo!()` stubs
+  of `feature_for` and the stock type codes first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
