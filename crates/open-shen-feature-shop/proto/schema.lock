@@ -30,6 +30,7 @@ message MissionBin
 message RechargeCompBin
   field 1 cards CardBin repeated
   field 2 mcoins McoinBin repeated
+  field 3 mcoin_refreshed_ms uint64 implicit
 message RewardTakenBin
   field 1 level uint32 implicit
   field 2 track uint32 implicit

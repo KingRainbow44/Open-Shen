@@ -964,10 +964,8 @@ pub fn add_progress(
         return Ok(None);
     }
 
-    let uid = uid_of(world, owner);
-    if let (Some(uid), Some(reward)) = (uid, bag_reward(refresh, camp.world_level)) {
+    if let Some(reward) = bag_reward(refresh, camp.world_level) {
         let bag = GrantBlossomBagReward {
-            uid,
             group_id: group,
             reward,
         };

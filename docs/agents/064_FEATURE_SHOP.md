@@ -372,6 +372,7 @@ pub enum Product { Mcoin { config_id: u32 }, Card { config_id: u32 }, BattlePass
 pub struct Recharge {
     pub cards: BTreeMap<u32, Card>,                         // by card config id
     pub mcoin_bought: BTreeMap<u32, u32>,                   // purchases by mcoin config id
+    pub mcoin_refreshed: UnixMillis,                        // when mcoin_bought last cleared
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Card { pub expire: UnixMillis, pub last_reward: UnixMillis }
@@ -404,16 +405,23 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
 - `grant_product(Mcoin)` is official `takeMcoinProduct`: `mcoinNum` crystals plus `mcoinFirst`
   when the config id's `mcoin_bought` is 0, `mcoinNonFirst` otherwise, through 055's
   `add_mcoin` (official `addMcoin`, whose reason only logs); the count goes up by one, then
-  `OrderFinishNotify` carries the product id and the Welkin card's days left. An unknown config id
+  `OrderFinishNotify` carries the product id, the crystals added (`add_mcoin`, which 7.2 maps to
+  no field) and the Welkin card's days left. An unknown config id
   is `FAIL`. The base and first-purchase amounts sit under the scrambled keys `JOFJIBOPADH` and
   `LLGFGIFNACC`, equal on all six 7.2 rows (60, 300, 980, 1980, 3280, 6480), so 017 reads one into
   each by alias and which is which does not matter.
 - `grant_product(Card)` is official `takeCardProduct`: it adds `days` to `remain_days`, grants
   `mcoinBase` crystals, then the day's primogems. A running card whose claim days left already
   pass `totalLimitDays` adds no days: it grants `replaceMcoinNum` crystals instead (official
-  `replaceCardProductWithMcoin`), pays no primogems, and the order still finishes. On `Login`
-  and 054's `DailyRefresh` an active card grants `hcoinPerDay` primogems once per reset day and
-  sends `CardProductRewardNotify`.
+  `replaceCardProductWithMcoin`) and the order still finishes. On `Login` and 054's
+  `DailyRefresh` an active card grants `hcoinPerDay` primogems once per reset day and sends
+  `CardProductRewardNotify`; `OrderFinishNotify.add_mcoin` is the crystals paid.
+- Every `grant_product` first runs official `processOrder`'s `refreshProductLimit` and
+  `tryGrantCardProductDailyReward`, so a card past its limit still pays the day's unclaimed
+  primogems. `refreshProductLimit` (also on `Login`, `DailyRefresh` and in the mall list) clears
+  every `mcoin_bought` count and sets `mcoin_refreshed` to now once `CONST_VALUE_PRODUCT_PARAM`
+  slot 4 (official `mcoin_product_refresh_time_`, unix seconds; 1790118000 in 7.2) is newer than
+  `mcoin_refreshed` and already passed; without the const nothing clears.
 - `grant_product(BattlePass)` sets `BattlePass.track` to `Paid`, sends `BattlePassBuySuccNotify`
   and `BattlePassCurScheduleUpdateNotify`; refused with `BATTLE_PASS_NO_SCHEDULE` when no season
   runs for the player and `FAIL` when the track is already paid. Admin names it with 035's
@@ -467,9 +475,7 @@ Official 3.4 over the text above, where they differ:
   logic only.
 - Recharge: crystals go through 055's `add_mcoin` (official `addMcoin`: debt first, the props
   notify only, no item hint), since `grant` refuses Genesis as official `addVirtualItem` does. The
-  save keeps cards and mcoin purchase counts by config id. Official also clears every purchase
-  count once the const `McoinProductRefreshTime` passes (`refreshProductLimit`); not built, as
-  nothing sets that time here.
+  save keeps cards, mcoin purchase counts by config id and the time they last cleared.
 - `[game.shop] rotate_anchor` is parsed at config load (not RFC 3339, or before 1970, refuses the
   start); the game's world preset inserts it as `ShopRules`, and the plugin's init only fills in
   the default when no preset did.
@@ -507,7 +513,11 @@ message BattlePassCompBin {
 }
 message RewardTakenBin { uint32 level = 1; uint32 track = 2; uint32 reward_id = 3; }
 message MissionBin { uint32 mission_id = 1; uint32 status = 2; }
-message RechargeCompBin { repeated CardBin cards = 1; repeated McoinBin mcoins = 2; }
+message RechargeCompBin {
+  repeated CardBin cards = 1;
+  repeated McoinBin mcoins = 2;
+  uint64 mcoin_refreshed_ms = 3;
+}
 message CardBin { uint32 config_id = 1; uint64 expire_ms = 2; uint64 last_reward_ms = 3; }
 message McoinBin { uint32 config_id = 1; uint32 bought = 2; }
 ```
@@ -601,6 +611,8 @@ Unit tests:
   `the_welkin_card_is_listed_as_an_hcoin_card`,
   `a_card_grant_runs_the_card_and_gives_its_crystals_and_todays_primogems`,
   `a_card_grant_past_the_total_limit_gives_its_replacement_crystals`,
+  `a_card_grant_past_the_total_limit_still_pays_the_unclaimed_days_primogems`,
+  `the_const_refresh_time_clears_the_purchase_counts_once`,
   `the_card_daily_reward_is_granted_once_per_reset_day`,
   `an_mcoin_grant_adds_the_first_purchase_bonus_once_then_the_non_first_bonus`,
   `an_mcoin_order_finish_carries_the_welkin_days_left`,
@@ -708,6 +720,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [x] Create `crates/open-shen-feature-shop/INDEX.md` with the in-game items; full gate.
 - [x] The 7.2 reward plans (Battle pass, Reward plans): plan 1 options on every schedule, the
   proto repository's 7.2 numbering and `SetBattlePassViewedReq`'s 7.2 cmd id.
+- [x] Review fixes: `refreshProductLimit` at the const time, the pre-take card daily reward and
+  `OrderFinishNotify.add_mcoin`.
 - [ ] `BattlePassSetRewardPlanReq`/`Rsp` and a saved plan per tier, once their 7.2 cmd ids are
   read from the client and the default plan is settled (open question below).
 - [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
@@ -814,3 +828,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   neither message, so neither is mapped: the request is 25062 with a uint32 at 7 and a bool at 10;
   the reply is 3808, whose handler reads a retcode, a bool that fires one UI event and a repeated
   uint32 it splits into tier entries for another; their field numbers were not read from its parser.
+- [11-23-2026] (06:08:27) Integration I and J review fixes on `fix/game-integration-ij-review`:
+  `refreshProductLimit` clears the mcoin purchase counts once `CONST_VALUE_PRODUCT_PARAM` slot 4
+  passes (saved as `RechargeCompBin.mcoin_refreshed_ms`, field 3), every grant first pays the
+  day's unclaimed card primogems as `processOrder`, and `OrderFinishNotify.add_mcoin` carries the
+  crystals. The battle pass plan findings stay as built: nothing recovered says what the
+  notifies' own `battle_pass_plan` or the option count means, and 50 levels make five tiers of
+  ten as plausible as four plans. The new tests were seen failing on `todo!()` stubs first; fmt,
+  workspace clippy and the feature-shop and game tests pass.

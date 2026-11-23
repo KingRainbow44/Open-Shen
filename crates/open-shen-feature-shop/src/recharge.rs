@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     ProductPriceTier, RechargeReq, RechargeRsp, ShopCardProduct, ShopMcoinProduct,
     TakeResinCardDailyRewardReq, TakeResinCardDailyRewardRsp,
 };
-use open_shen_resources::{CardProductType, ProductCardRow};
+use open_shen_resources::{CardProductType, ProductCardRow, ResourcePack};
 use open_shen_types::{ItemCount, Retcode, UnixMillis};
 use tracing::debug;
 
@@ -26,6 +26,10 @@ pub const SHOP_TYPE_MCOIN: u32 = 903;
 
 /// Official `CARD_PRODUCT_TYPE_HCOIN`; at 0 the 7.2 client leaves the card's counts blank.
 const CARD_PRODUCT_TYPE_HCOIN: u32 = 1;
+
+const PRODUCT_PARAM: &str = "CONST_VALUE_PRODUCT_PARAM";
+/// Official `mcoin_product_refresh_time_`, in unix seconds.
+const MCOIN_REFRESH_SLOT: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Product {
@@ -46,10 +50,14 @@ pub struct Recharge {
     pub cards: BTreeMap<u32, Card>,
     /// Purchases by mcoin config id; only the first carries `mcoinFirst`.
     pub mcoin_bought: BTreeMap<u32, u32>,
+    /// Official `mcoin_product_refresh_time_`: when `mcoin_bought` was last cleared.
+    pub mcoin_refreshed: UnixMillis,
 }
 
 /// Admin only: the admin command and API call this after their own permission check.
 pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Result<(), Retcode> {
+    refresh_mcoin_limits(world, player);
+    card_daily_reward(world, player);
     match product {
         Product::Mcoin { config_id } => grant_mcoin(world, player, config_id),
         Product::Card { config_id } => grant_card(world, player, config_id),
@@ -73,9 +81,10 @@ fn grant_mcoin(world: &mut World, player: Entity, config_id: u32) -> Result<(), 
     *bought = bought.saturating_add(1);
     world.entity_mut(player).insert(state);
 
-    add_mcoin(world, player, row.mcoin_num.saturating_add(bonus));
+    let mcoin = row.mcoin_num.saturating_add(bonus);
+    add_mcoin(world, player, mcoin);
     let card_days = welkin_remain_days(world, player);
-    finish_order(world, player, config_id, card_days);
+    finish_order(world, player, config_id, mcoin, card_days);
 
     Ok(())
 }
@@ -94,8 +103,9 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
     let running = running.filter(|card| today < refresh::day_index(card.expire, rules));
     let past_limit = running.filter(|card| remain_days(*card, now, rules) > row.total_limit_days);
     if let Some(card) = past_limit {
+        let card_days = remain_days(card, now, rules);
         add_mcoin(world, player, row.replace_mcoin_num);
-        finish_order(world, player, config_id, remain_days(card, now, rules));
+        finish_order(world, player, config_id, row.replace_mcoin_num, card_days);
         return Ok(());
     }
 
@@ -118,19 +128,21 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
     let rewarded = world.get::<Recharge>(player);
     let card = rewarded.and_then(|state| state.cards.get(&config_id).copied());
     let card = card.unwrap_or(renewed);
-    finish_order(world, player, config_id, remain_days(card, now, rules));
+    let card_days = remain_days(card, now, rules);
+    finish_order(world, player, config_id, row.mcoin_base, card_days);
     Ok(())
 }
 
 const DAY_MS: u64 = 86_400_000;
 
 /// Official `processOrder`'s notify, then the save every grant asks for.
-fn finish_order(world: &mut World, player: Entity, config_id: u32, card_days: u32) {
+fn finish_order(world: &mut World, player: Entity, config_id: u32, mcoin: u32, card_days: u32) {
     let data = world.resource::<GameData>().0.clone();
     let product_id = data.shop().product_id(config_id).unwrap_or_default();
     let notify = OrderFinishNotify {
         product_id: product_id.to_owned(),
         card_product_remain_days: card_days,
+        add_mcoin: mcoin,
         ..OrderFinishNotify::default()
     };
 
@@ -149,6 +161,30 @@ fn welkin_remain_days(world: &World, player: Entity) -> u32 {
     let card = welkin.and_then(|row| state?.cards.get(&row.config_id).copied());
 
     card.map_or(0, |card| remain_days(card, now, rules))
+}
+
+/// Official `refreshProductLimit`: every purchase count clears once the const's time passes.
+fn refresh_mcoin_limits(world: &mut World, player: Entity) {
+    let data = world.resource::<GameData>().0.clone();
+    let now = world.resource::<WallClock>().now();
+    let mut state = world.get::<Recharge>(player).cloned().unwrap_or_default();
+    if !mcoin_refresh_due(&state, &data, now) {
+        return;
+    }
+
+    state.mcoin_bought.clear();
+    state.mcoin_refreshed = now;
+    world.entity_mut(player).insert(state);
+}
+
+/// The const time is newer than the last clear and already passed; never without the const.
+fn mcoin_refresh_due(state: &Recharge, data: &ResourcePack, now: UnixMillis) -> bool {
+    let refresh_s = data
+        .item()
+        .const_values
+        .u32_at(PRODUCT_PARAM, MCOIN_REFRESH_SLOT);
+    let refresh = refresh_s.map(|secs| UnixMillis(u64::from(secs) * 1000));
+    refresh.is_some_and(|at| at > state.mcoin_refreshed && at <= now)
 }
 
 fn save(world: &mut World, player: Entity) {
@@ -187,11 +223,13 @@ pub(crate) fn on_take_resin_card_daily_reward(
 }
 
 pub(crate) fn on_login(world: &mut World, player: Entity) {
+    refresh_mcoin_limits(world, player);
     card_daily_reward(world, player);
 }
 
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
+        refresh_mcoin_limits(world, event.player);
         card_daily_reward(world, event.player);
     }
 }
@@ -298,7 +336,10 @@ pub(crate) fn mcoin_products(
 ) -> Vec<ShopMcoinProduct> {
     let data = &world.resource::<GameData>().0;
     let tables = data.shop();
+    let now = world.resource::<WallClock>().now();
     let state = world.get::<Recharge>(player);
+    // Official lists after `refreshProductLimit`, so a due clear already shows.
+    let state = state.filter(|state| !mcoin_refresh_due(state, data, now));
     let bought = |config_id: u32| state.and_then(|state| state.mcoin_bought.get(&config_id));
     let rows = tables.mcoin_products.iter();
     let rows = rows.filter(|row| listed(row.config_id));
@@ -433,7 +474,10 @@ mod tests {
             panic!("an order finish notify expected");
         };
         assert_eq!(finish.product_id, CARD_PRODUCT);
-        assert_eq!(finish.card_product_remain_days, 29);
+        assert_eq!(
+            (finish.add_mcoin, finish.card_product_remain_days),
+            (300, 29)
+        );
     }
 
     #[test]
@@ -491,7 +535,30 @@ mod tests {
         assert_eq!(harness.count(GENESIS), 7 * 300 + 330);
         let finish = harness.sent_of::<OrderFinishNotify>();
         assert_eq!(finish.len(), 1);
-        assert_eq!(finish[0].card_product_remain_days, 209);
+        assert_eq!(
+            (finish[0].add_mcoin, finish[0].card_product_remain_days),
+            (330, 209)
+        );
+    }
+
+    #[test]
+    fn a_card_grant_past_the_total_limit_still_pays_the_unclaimed_days_primogems() {
+        let mut harness = Harness::new();
+        for _ in 0..7 {
+            grant_card(&mut harness).unwrap();
+        }
+        harness.set_now(at("2026-11-19 12:00:00"));
+        harness.sent();
+
+        grant_card(&mut harness).unwrap();
+
+        assert_eq!(harness.count(PRIMOGEM), 180);
+        assert_eq!(harness.count(GENESIS), 7 * 300 + 330);
+        let finish = harness.sent_of::<OrderFinishNotify>();
+        assert_eq!(
+            (finish[0].add_mcoin, finish[0].card_product_remain_days),
+            (330, 208)
+        );
     }
 
     #[test]
@@ -508,6 +575,25 @@ mod tests {
         let finish = harness.sent_of::<OrderFinishNotify>();
         assert_eq!(finish.len(), 2);
         assert_eq!(finish[0].product_id, "mcoin_product");
+        assert_eq!((finish[0].add_mcoin, finish[1].add_mcoin), (600, 330));
+    }
+
+    #[test]
+    fn the_const_refresh_time_clears_the_purchase_counts_once() {
+        let mut harness = Harness::new();
+        grant_mcoin(&mut harness).unwrap();
+        grant_mcoin(&mut harness).unwrap();
+        harness.set_now(at("2026-11-26 12:00:00"));
+
+        let listed = mcoin_products(&harness.world, harness.player, |_| true);
+        grant_mcoin(&mut harness).unwrap();
+        grant_mcoin(&mut harness).unwrap();
+
+        assert_eq!(listed[0].bought_num, 0);
+        assert_eq!(harness.count(GENESIS), 2 * (600 + 330));
+        let state = harness.world.get::<Recharge>(harness.player).unwrap();
+        assert_eq!(state.mcoin_bought[&MCOIN], 2);
+        assert_eq!(state.mcoin_refreshed, at("2026-11-26 12:00:00"));
     }
 
     #[test]

@@ -62,8 +62,6 @@ impl Event for BlossomProgressFinished {}
 /// Official `tryGrantBagReward`'s player loop: each player near the camp's group takes the roll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GrantBlossomBagReward {
-    /// The camp owner, whose world holds the group.
-    pub uid: Uid,
     pub group_id: GroupId,
     pub reward: BagReward,
 }

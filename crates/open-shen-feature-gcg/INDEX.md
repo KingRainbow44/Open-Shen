@@ -41,7 +41,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   (notifies and ends only the matching duel, then reports the settle to the watchers and quests);
   the start, init finish, ask, back and settle option
   (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
-  unfinished challenge's reward; guide, break and quest levels unchecked), unmapped on 7.2.
+  unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;
+  guide, break and quest levels unchecked), unmapped on 7.2.
   An ask or back with no duel is refused at once; every other back is forwarded, since 7.2's
   `is_back` is unmapped. A forwarded ask is answered by multi's reply, a forwarded back by none
   yet (`on_back_reply` sets state).
@@ -59,7 +60,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     tavern NPC; the card table loads and the first turn plays.
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, fill the material
     bag, then challenge a level whose unfinished challenge reward holds a new material; the
-    exceeded-items prompt opens instead of the duel, and confirming it starts the duel.
+    exceeded-items prompt opens naming the material bag instead of the duel, and confirming it
+    starts the duel.
   - [ ] **In-game:** once `GCGSettleNotify` and `GCGSettleOptionReq.option` have 7.2 numbers,
     after a win pick exit on the settle screen; the player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,

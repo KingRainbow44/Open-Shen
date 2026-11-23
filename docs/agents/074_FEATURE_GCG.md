@@ -385,11 +385,11 @@ NPC duel (world, boss, character, quest, guide levels):
    `onGCGStartChallengeByCheckRewardReq`: guide, break and quest levels start at once; level 0
    answers `FAIL`; any other level first checks each reward of its unfinished challenges
    (`challenge::unfinished_rewards`, official `getUnfinishedChallengeRewardIdSet`) with 055's
-   `check_loose` (official `checkFrontLooseGrantRewards`, the same front-loose batch check) under
-   `GCG_CHALLENGE_FINISH` with the exceed notify off, since the reply's dialog shows it; the
-   first refusal answers `GCGStartChallengeByCheckRewardRsp` with its retcode at once and starts
-   nothing. The reply's `exceeded_item_list` and `exceeded_item_type_list` stay empty: 055 does
-   not hand back what it found (7.2 reads them at 3 and 6). A reward id the pack lacks is
+   `loose_exceeded` (official `checkFrontLooseGrantRewards` with its `FrontLooseCheckResult`, the
+   same front-loose batch check as `check_loose`, with no exceed notify since the reply's dialog
+   shows it). Every reward is checked: the refusals' items and stores add up into the reply's
+   `exceeded_item_list` and `exceeded_item_type_list`, the last refusal's retcode answers
+   `GCGStartChallengeByCheckRewardRsp` at once, and nothing starts. A reward id the pack lacks is
    skipped, as the settle skips it (agent). Otherwise it starts as below, answered by
    `GCGStartChallengeByCheckRewardRsp` in step 4.
    `GCGStartChallengeReq { level_id, config_id, level_type }` (or `GCGTCInviteReq` for a tavern
@@ -712,7 +712,8 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   NPC; the card table loads and the first turn plays.
 - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, fill the material
   bag, then challenge a level whose unfinished challenge reward holds a new material; the
-  exceeded-items prompt opens instead of the duel, and confirming it starts the duel.
+  exceeded-items prompt opens naming the material bag instead of the duel, and confirming it
+  starts the duel.
 
 ## References
 
@@ -955,3 +956,10 @@ None.
   and 12, not told apart: only the UI reads them), `game_id` (15 by elimination only) and the settle
   detail oneof (four 7.2 message fields, two of one shape). With the 834 handler now on main, a 7.2
   client's NPC duel request reaches it.
+- [11-23-2026] (06:08:27) Integration I and J review fix on `fix/game-integration-ij-review`:
+  `GCGStartChallengeByCheckRewardReq` checks every unfinished reward with 055's new
+  `loose_exceeded` and fills the reply's `exceeded_item_list` and `exceeded_item_type_list`, the
+  last refusal's retcode answering, as official. The two lists reach the 7.2 client once the
+  open-shen proto pointer carries the protocol repository's 7.2 numbers 3 and 6. The new test
+  was seen failing on a `todo!()` stub first; fmt, workspace clippy and the feature-gcg tests
+  pass.

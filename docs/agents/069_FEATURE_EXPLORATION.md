@@ -237,7 +237,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, refresh_type: u32);
 pub struct BagReward { pub drop_id: DropId, pub reason: ActionReasonType }
 fn bag_reward(row: &BlossomRefreshRow, world_level: u32) -> Option<BagReward>;
 // events.rs
-pub struct GrantBlossomBagReward { pub uid: Uid, pub group_id: GroupId, pub reward: BagReward }
+pub struct GrantBlossomBagReward { pub group_id: GroupId, pub reward: BagReward }
 impl Intent for GrantBlossomBagReward {}
 ```
 
@@ -1777,3 +1777,6 @@ None.
   `Leaf` entry or report on main. Still open: the blossom activity conds (062's cond facts are on
   main now, the blossom refresh still never reads them), `feat/pack-reputation-request-names`
   (unmerged in Open-Shen-Resources), and the client recovery and fish pool tasks.
+- [11-23-2026] (06:08:27) Integration I and J review fix on `fix/game-integration-ij-review`:
+  `GrantBlossomBagReward` drops its `uid`, which the seam's executor never read (it pays the
+  players of the world it runs in).

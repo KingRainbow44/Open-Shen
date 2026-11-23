@@ -82,6 +82,8 @@ pub(crate) const SEASON: u32 = 41;
 pub(crate) const CARD: u32 = 101;
 pub(crate) const CARD_PRODUCT: &str = "card_product";
 pub(crate) const MCOIN: u32 = 2;
+/// 2026-11-25 00:00 UTC, the mcoin purchase counts' const refresh time.
+const MCOIN_REFRESH_S: u32 = 1_795_564_800;
 
 pub(crate) fn at(text: &str) -> UnixMillis {
     LocalTime::parse(text).unwrap().in_zone(TimeZone::default())
@@ -332,9 +334,16 @@ fn item_tables() -> ItemTables {
         name: "CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT".to_owned(),
         value: vec![BATCH_LIMIT_IN_TESTS.to_string()],
     };
+    let mut product_param = vec![String::new(); 4];
+    product_param.push(MCOIN_REFRESH_S.to_string());
+    let product = ConstValueRow {
+        name: "CONST_VALUE_PRODUCT_PARAM".to_owned(),
+        value: product_param,
+    };
+    let const_values = ConstValues::from_rows("const values", vec![batch, product]).unwrap();
     ItemTables {
         materials: Table::from_rows("materials", ids.into_iter().map(material).collect()).unwrap(),
-        const_values: ConstValues::from_rows("const values", vec![batch]).unwrap(),
+        const_values,
         ..ItemTables::default()
     }
 }

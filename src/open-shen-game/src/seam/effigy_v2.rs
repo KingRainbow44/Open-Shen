@@ -18,6 +18,7 @@ use open_shen_world_play::{
 };
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::debug;
 
@@ -37,7 +38,12 @@ const DEF: GalleryKindDef = GalleryKindDef {
 };
 
 pub(super) fn register(r: &mut Registrar) {
-    r.init_world(|world, _| register_gallery_kind(world, DEF));
+    r.init_world(|world, _| {
+        register_gallery_kind(world, DEF);
+        // Ahead of world-play's hook, which despawns the galleries.
+        let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.despawning.insert(0, on_scene_despawning);
+    });
     r.on_event(on_left_scene);
 }
 
@@ -271,9 +277,7 @@ fn on_left_scene(world: &mut World, event: &LeftScene) {
         return;
     };
     for gallery in galleries.0.into_values() {
-        let started = world.get::<Gallery>(gallery).is_some_and(|held| {
-            matches!(held.stage, GalleryStage::Started { .. }) && held.players.contains(&event.uid)
-        });
+        let started = started_with(world, gallery, event.uid);
         let Some(mut state) = world.get_mut::<EffigyV2Gallery>(gallery) else {
             continue;
         };
@@ -286,6 +290,33 @@ fn on_left_scene(world: &mut World, event: &LeftScene) {
         remove_host_group(world, player, skill_no);
         mark_info(world, gallery);
     }
+}
+
+/// 039's `despawning` hook: the host's group off when its leave despawned the room first.
+fn on_scene_despawning(world: &mut World, scene: Entity) {
+    let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
+        return;
+    };
+    for gallery in galleries.0.into_values() {
+        let Some((state, _)) = state_and_scene(world, gallery) else {
+            continue;
+        };
+        let Some(host) = world.resource::<PlayerIndex>().get(state.host) else {
+            continue;
+        };
+        let left_earlier = world
+            .get::<ScenePresence>(host)
+            .is_some_and(|presence| presence.scene != scene);
+        if started_with(world, gallery, state.host) && !left_earlier {
+            remove_host_group(world, host, state.skill_no);
+        }
+    }
+}
+
+fn started_with(world: &World, gallery: Entity, uid: Uid) -> bool {
+    world.get::<Gallery>(gallery).is_some_and(|held| {
+        matches!(held.stage, GalleryStage::Started { .. }) && held.players.contains(&uid)
+    })
 }
 
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {

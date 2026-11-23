@@ -54,6 +54,7 @@ message RechargeCompBin {
   repeated CardBin cards = 1;
   // Ascending config id.
   repeated McoinBin mcoins = 2;
+  uint64 mcoin_refreshed_ms = 3;
 }
 
 message CardBin {

@@ -1143,7 +1143,10 @@ impl EffigyV2Gallery {
 - `on_player_enter`: a uid not yet among the gallery's players joins them and queues the info;
   the host joining gets the T skill value and the team ability group again.
 - The host leaving the gallery's scene while it runs loses the team ability group and the
-  remaining T uses (0), and the info is queued (world-scene's `LeftScene`).
+  remaining T uses (0), and the info is queued (world-scene's `LeftScene`). When that leave
+  empties the room, 039 despawns it before the queued `LeftScene` runs and world-play's own hook
+  drops the galleries with no stop, so a `despawning` hook inserted ahead of world-play's takes
+  the group off a host who was in the room or on its way out.
 - `on_stop`: the host's team ability group comes off when the host is in the scene. On
   `StopReason::LuaSuccess` (official `GALLERY_STOP_LUA_INTERRUPT_SUCCESS`, 3) each gallery player
   in the scene raises official `GalleryEffigyChallengeV2SettleEvent`: 062's
@@ -1497,3 +1500,9 @@ None.
   `crates/open-shen-world-play/src/lib.rs`). Still blocked: `BackRebornGalleryReq`, the Stage A
   score notify ids, `MIST_TRIAL`, the mechanicus and chess stages (079) and the fleur fair and
   Irodori chess kinds.
+- [11-23-2026] (06:08:27) Integration I and J review fix on `fix/game-integration-ij-review`:
+  the effigy V2 kind takes the host's team ability group off in a 039 `despawning` hook ahead of
+  this crate's, since a host leaving a room alone despawns it before `LeftScene` runs and the
+  group stayed on into the open world. The finding on official `onStop`'s best cost time is the
+  known gap under "Effigy challenge V2 kind". The hook is wiring with no unit test; fmt,
+  workspace clippy and the game tests pass. Its in-game check is on the seam index, unticked.
