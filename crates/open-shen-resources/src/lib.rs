@@ -81,9 +81,9 @@ pub use excel::achievement::{
 };
 pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
-    ActivityTables, ActivityWatcherRow, CoinCollectSkillRow, ExpeditionChallengeRow,
-    InstableSprayBuffRow, LuminanceStageRow, NewActivityCondType, NewActivityRow, NewActivityType,
-    ScoreRewardRow, TreasureSeelieRegionRow, VintagePresentRow,
+    ActivityTables, ActivityWatcherRow, AsterMidDifficultyRow, CoinCollectSkillRow,
+    ExpeditionChallengeRow, InstableSprayBuffRow, LuminanceStageRow, NewActivityCondType,
+    NewActivityRow, NewActivityType, ScoreRewardRow, TreasureSeelieRegionRow, VintagePresentRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{

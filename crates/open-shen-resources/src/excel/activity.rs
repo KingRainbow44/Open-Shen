@@ -1,4 +1,4 @@
-use open_shen_types::{DungeonId, GroupId, RewardId};
+use open_shen_types::{DropId, DungeonId, GroupId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -27,6 +27,7 @@ const LUMINANCE_STAGE_EXCEL: &str =
     "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
 const MIST_TRIAL_LEVEL_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialLevelDataExcelConfigData.json";
+const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -495,6 +496,24 @@ impl Row for ActivityMistTrialLevelRow {
     }
 }
 
+/// `AsterMidDifficultyExcelConfigData`, read by `CreateAsterMidGeneralRewardGadget`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AsterMidDifficultyRow {
+    pub id: u32,
+    pub drop_id: DropId,
+    pub reward_id: RewardId,
+    pub resin: u32,
+}
+
+impl Row for AsterMidDifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `Area::Activity`; every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
@@ -511,6 +530,7 @@ pub struct ActivityTables {
     pub vintage_presents: Table<VintagePresentRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
+    pub aster_mid_difficulties: Table<AsterMidDifficultyRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
@@ -533,6 +553,7 @@ impl ActivityTables {
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
+            aster_mid_difficulties: table(pack, ASTER_MID_DIFFICULTY_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
@@ -559,6 +580,7 @@ impl ActivityTables {
             self.vintage_presents.len(),
             self.luminance_stages.len(),
             self.mist_trial_levels.len(),
+            self.aster_mid_difficulties.len(),
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
@@ -711,6 +733,18 @@ mod tests {
         assert_eq!(row.schedule_id, 5_114_001);
         assert_eq!(row.dungeon_id, DungeonId(8303));
         assert_eq!(row.server_global_value_key, "SGV_ABILITY_Mist_Level");
+    }
+
+    #[test]
+    fn an_aster_mid_difficulty_reads_its_drop_reward_and_resin() {
+        let json = r#"{"dropId": 210010000, "id": 1, "monsterLevel": 14, "recommendLevel": 15,
+            "resin": 20, "rewardId": 9101, "worldLevelVec": [1]}"#;
+
+        let row: AsterMidDifficultyRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.id, 1);
+        assert_eq!(row.drop_id, DropId(210_010_000));
+        assert_eq!((row.reward_id, row.resin), (RewardId(9101), 20));
     }
 
     #[test]
