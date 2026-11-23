@@ -195,7 +195,7 @@ and info hooks, and the moderation callout.
   `fight_prop_map`.
   - [x] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
     the weapon appears in the avatar's hand on the field, and the response carries retcode 0.
-  - [ ] **In-game:** feed Hero's Wit to a level 1 avatar in the character screen; it levels up
+  - [x] **In-game:** feed Hero's Wit to a level 1 avatar in the character screen; it levels up
     and the books leave the bag.
   - [ ] **In-game:** once 042 sends `AvatarFightPropNotify` before the response, level an avatar
     with exp books; the level-up screen shows the old and new HP, ATK and DEF. The 7.2
@@ -475,7 +475,7 @@ and info hooks, and the moderation callout.
   `add_satiation`.
   - [ ] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish
     (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
-  - [ ] **In-game:** standing in the open world, level a weapon and an artifact from the bag; both
+  - [x] **In-game:** standing in the open world, level a weapon and an artifact from the bag; both
     level up, so the on-scene check lets a player on the field through.
   - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
     and the response carries retcode 0 (its heal is 0 HP).
@@ -717,7 +717,7 @@ and info hooks, and the moderation callout.
     and a second press within a second is refused.
   - [ ] **In-game:** set up team two, then pick it on the party setup screen; its first avatar
     takes the field, and the choice survives a relog.
-  - [ ] **In-game:** add a backup team from the party setup screen, then delete it; the screen
+  - [x] **In-game:** add a backup team from the party setup screen, then delete it; the screen
     shows it appear and go.
   - [ ] **In-game:** in co-op with a guest, as the host with four avatars in the team, press
     the number key of an avatar outside your two on the field; nothing switches.

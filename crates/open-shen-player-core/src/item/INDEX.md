@@ -33,9 +33,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `destroy` (pays with `DESTROY_MATERIAL`, then each summed return whole when the bag takes it,
   else cut to its stack room, an unknown id left out, no exceed notify) and
   `on_destroy_material`, whose response lists the returns with a count.
-  - [ ] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's
+  - [x] **In-game:** `give 11301 1 @100000005` (Cool Steel), then destroy it from the bag's
     weapon page; it leaves the bag and three Enhancement Ore (104011) are added.
-  - [ ] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page;
+  - [x] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page;
     three are left and nothing is added.
   - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and
     `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then
