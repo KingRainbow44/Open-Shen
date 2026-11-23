@@ -21,7 +21,8 @@ map pins and gadget chain levels a player owns.
 - `mod.rs`: `SceneProgress` (`iter`), `is_point_unlocked` (official `Scene::isPointUnlocked`),
   `is_area_unlocked`, `check_client_unlock`, `unlock_point` with `ScenePointUnlockNotify`,
   `unlock_area` with `SceneAreaUnlockNotify`, `unlock_all` (leaves a door to its quest when a
-  step locks it or each dungeon is a story one or a step's `ENTER_DUNGEON` goal),
+  step locks it or each dungeon is a story one or a step's `ENTER_DUNGEON` goal; returns
+  `Unlocked`, whose `events` the caller emits),
   `set_point_hidden`, `set_points_hidden` (one notify for the list),
   `lock_point`, `lock_points` (one notify for the list, none when a point fails),
   `relock_points` (drops unlock records back to the config's lock and counts them, for the

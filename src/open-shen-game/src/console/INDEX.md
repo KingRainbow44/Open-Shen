@@ -120,7 +120,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   skipped with `--force`) or `force_finish`, refused for a step that is not running, or for
   `quest clear <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`). `heal` revives and refills every field avatar of
   the player through world-combat's `revive` and `heal` under `AddGm`. `unlockmap` is
-  player-core's `unlock_all` on every scene of the scene table, quest doors left out, then
+  player-core's `unlock_all` on every scene of the scene table, quest doors left out, each
+  point and area event in its own deferred call so the settle guard never drops one, then
   `open_all` on the map areas.
   `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode;
   `recharge battle-pass` grants the paid battle pass track.
@@ -131,6 +132,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     paid track unlocked without a relog.
   - [ ] **In-game:** on a fresh account, type `unlockmap @<uid>` on stdin; the map shows every
     waypoint unlocked and no fog, and teleporting to a far waypoint works.
+  - [ ] **In-game:** on a fresh account with the Achievements menu opened once, type
+    `unlockmap @<uid>` on stdin; "Brush of a Thousand Winds" (80031) pops up finished at 23/23
+    without a relog, and the server log shows no `settle guard tripped` line.
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply
     says `healed <n> avatars` and every team member's HP bar is full again.
   - [x] **In-game:** let one team member fall, switch away, type `heal @<uid>` on stdin; its

@@ -106,7 +106,7 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
 - `054_PLAYER_BASIC`: `PlayerProp::from_name(&str) -> Option<PlayerProp>`, `PlayerProp::bounds(self)
   -> Option<(i64, i64)>`, `set_prop(world, player, PlayerProp, i64)` (infallible).
 - `055_PLAYER_ITEM`: `item::grant(world, player, &[ItemCount], ActionReason) -> GrantReport`.
-- `057_PLAYER_TEAM_PROGRESS`: `scene_progress::unlock_all(world, player, scene) -> UnlockCount` and
+- `057_PLAYER_TEAM_PROGRESS`: `scene_progress::unlock_all(world, player, scene) -> Unlocked` and
   `map_area::open_all(world, player) -> u32`; 017's scene table lists the scenes to unlock.
 - `058_QUEST_CORE`: `force_accept(world, player, QuestId, Gate) -> Result<(), QuestError>` and
   `force_finish(world, player, QuestId) -> Result<(), Retcode>`, with `Gate::{Honour, Skip}`;
@@ -720,7 +720,7 @@ changes nothing:
 | `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
 | `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
 | `SetProp` | bounds check, then `set_prop`, a currency or debt prop, or a stamina prop (below) | `set PROP_PLAYER_LEVEL to 60`, the value read back |
-| `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` (every point but the doors a quest owns) for every scene of 017's scene table, summing the `UnlockCount`s, then `scene_progress::open_all` | `unlocked 312 points, 94 areas, 40 map areas` |
+| `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` (every point but the doors a quest owns) for every scene of 017's scene table, summing the points and areas, each of its `Unlocked::events` emitted from its own `defer` call so the settle guard drops none, then `scene_progress::open_all` | `unlocked 312 points, 94 areas, 40 map areas` |
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
 | `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
 | `Heal` | per field avatar of the player (041's `team::on_field`, official GM `REVIVE`'s team): `revive(e, ReviveHp::Ratio(1.0), HpReason::AddGm)` when dead, then `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` | `healed 4 avatars` |
@@ -1040,6 +1040,8 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   over 035's `AdminOp::Clock`.
 - [x] `scene.rs`: argument tests, then the stock `suite`, `leveltag` and `dungeon` custom
   commands (the seam's `enter_by_gm` for `dungeon`).
+- [ ] `exec.rs`: `unlockmap` emits each point and area event from its own deferred call (the
+  full map tripped the settle guard and left achievement 80031 at 0/23); compile and gate.
 
 ## Open questions
 
@@ -1421,3 +1423,8 @@ None.
 - [11-23-2026] (13:09:19) Built on `feat/game-admin-clock-and-gm-commands`: `time.rs` and
   `scene.rs` with their tests, the seam's `enter_by_gm`; gate green. The stubs were written
   before a compile slot was free, so the red run was never seen.
+- [11-23-2026] (15:58:10) Lead in-game R02.2 failed: `unlockmap` on a fresh account sent no
+  `AchievementUpdateNotify` and 80031 stayed at 0/23 until a relog, because 057's `unlock_all`
+  emitted 1,803 `PointUnlocked` in one call and the settle guard dropped 3,245 signals.
+  `unlock_map` now defers each `Unlocked::events` entry (`fix/game-ingame-r01-r03-fails`); the
+  in-game check is in `console/INDEX.md`, not run.
