@@ -1,14 +1,21 @@
 //! Routes from quest and world events into player-watcher's `feed`.
 
-use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, Registrar, World};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, Registrar, World, WorldOwner};
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
-use open_shen_player_watcher::{SceneClass, WatcherEvent, feed};
-use open_shen_types::Uid;
+use open_shen_player_watcher::{ChallengeSuccess, SceneClass, WatcherEvent, feed};
+use open_shen_types::{DungeonId, SceneId, Uid};
 use open_shen_world_combat::AvatarDied;
+use open_shen_world_dungeon::DungeonScene;
+use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::{BossKilledByHate, Gadget, Monster, MonsterDied};
+use open_shen_world_group::api::find_group;
+use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
+use open_shen_world_group::group::Group;
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::scene_entity;
 use tracing::trace;
 
 /// Official `findTopOwner` gives up after ten owners.
@@ -24,6 +31,8 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(boss_killed_by_hate);
     r.on_event(entered_scene);
     r.on_event(avatar_died);
+    r.on_event(challenge_finished);
+    r.on_event(chest_opened);
 }
 
 fn quest_state_changed(world: &mut World, event: &QuestStateChanged) {
@@ -109,6 +118,62 @@ fn top_owner_or_self(world: &World, entity: Entity) -> Entity {
     if owner(top).is_none() { top } else { entity }
 }
 
+/// Official `ChallengeFinishEvent` and `DungeonChallengeSuccessEvent` reach the group's owner.
+fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
+    let dungeon_id = scene_entity(world, event.scene_id)
+        .and_then(|scene| world.get::<DungeonScene>(scene))
+        .map(|dungeon| dungeon.def.id);
+    let Some(input) = challenge_success(event, dungeon_id) else {
+        return;
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    feed_uid(world, owner, &input);
+}
+
+pub(crate) fn challenge_success(
+    event: &ChallengeFinished,
+    dungeon_id: Option<DungeonId>,
+) -> Option<WatcherEvent> {
+    if event.result != ChallengeResult::Success {
+        return None;
+    }
+    let success = ChallengeSuccess {
+        dungeon_id,
+        scene_id: event.scene_id,
+        group_id: event.group_id,
+        challenge_id: event.challenge_id.0,
+        index: event.index.0,
+        duration_s: event.time_cost_s,
+        left_time_s: event.left_time_s,
+    };
+    Some(WatcherEvent::ChallengeSucceeded(success))
+}
+
+/// Official `ChestOpenEvent` reaches the scene's own player with the chest's script area.
+fn chest_opened(world: &mut World, event: &ChestOpened) {
+    let Some(opener) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let scene_id = WorldFacts::of(world, opener).scene_id;
+    let input = WatcherEvent::ChestOpened {
+        scene_id,
+        gadget_id: event.gadget_id,
+        area_id: chest_area(world, scene_id, event).unwrap_or(0),
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    feed_uid(world, owner, &input);
+}
+
+/// Official `Gadget::getAreaId`: its group script entry's area, none outside a group.
+fn chest_area(world: &World, scene_id: SceneId, event: &ChestOpened) -> Option<u32> {
+    let scene = scene_entity(world, scene_id)?;
+    let group = world.get::<Group>(find_group(world, scene, event.group_id)?)?;
+    let mut gadgets = group.script.gadgets.iter();
+    gadgets
+        .find(|gadget| gadget.config_id == event.config_id)?
+        .area_id
+}
+
 fn feed_uid(world: &mut World, uid: Uid, input: &WatcherEvent) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         trace!("watcher route for {uid}, who is not in this world, skipped");
@@ -123,8 +188,9 @@ mod tests {
 
     use open_shen_proto::game::{GadgetBornType, MonsterBornType};
     use open_shen_resources::{MonsterDescribeRow, MonsterTables, ResourcePack, Table};
-    use open_shen_types::{GadgetId, MonsterId};
+    use open_shen_types::{GadgetId, GroupId, MonsterId, SceneId};
     use open_shen_world_gadget::{Gadget, GadgetType, MonsterKind};
+    use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex};
 
     use super::*;
 
@@ -186,6 +252,40 @@ mod tests {
         assert_eq!(killed_by(&world, Some(monster)), hilichurl);
         assert_eq!(killed_by(&world, Some(shard)), hilichurl);
         assert_eq!(killed_by(&world, Some(stray)), None);
+    }
+
+    #[test]
+    fn only_a_successful_challenge_reaches_the_watchers() {
+        let finished = |result| ChallengeFinished {
+            scene_id: SceneId(3),
+            group_id: GroupId(133_220_053),
+            index: ChallengeIndex(101),
+            challenge_id: ChallengeId(111_167),
+            trans_no: String::new(),
+            result,
+            time_cost_s: 100,
+            left_time_s: 60,
+            uids: Vec::new(),
+        };
+        let success = ChallengeSuccess {
+            dungeon_id: Some(DungeonId(6131)),
+            scene_id: SceneId(3),
+            group_id: GroupId(133_220_053),
+            challenge_id: 111_167,
+            index: 101,
+            duration_s: 100,
+            left_time_s: 60,
+        };
+        let dungeon = Some(DungeonId(6131));
+
+        assert_eq!(
+            challenge_success(&finished(ChallengeResult::Success), dungeon),
+            Some(WatcherEvent::ChallengeSucceeded(success))
+        );
+        assert_eq!(
+            challenge_success(&finished(ChallengeResult::Fail), dungeon),
+            None
+        );
     }
 
     #[test]
