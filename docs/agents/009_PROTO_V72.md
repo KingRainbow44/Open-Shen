@@ -1997,3 +1997,36 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `unknown_01`; 056 open question). The 7.2 basic info has no `start_time`. Regenerating also
   reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number change; left out of
   the commits. Gap summary: 1323 of 1779 base commands have a 7.2 cmd id; 1102 base fields absent.
+- [11-23-2026] (12:59:14) `fix/proto-v72-client-recovered-ids-6`, client recovery batch 6 from
+  static analysis of the 7.2 client (input 7), with the 6.7 client's named senders and handlers as
+  the match; evidence in `overrides.json`, golden tests in `v72/tests/golden.rs`.
+  - Mapped, fishing (069): `StartFishingReq` 28310 (`fish_pool_id` 13, `rod_entity_id` 7),
+    `ExitFishingReq` 27833 (empty), `FishCastRodReq`'s `bait_id` 3, `rod_entity_id` 4 and `rod_id`
+    6, `FishBattleEndRsp`'s `drop_item_list` 6 and `talent_item_list` 2. The 7.2 start sender, like
+    the 6.7 one, never fills the rod entity. Every other fishing message the seam handles was
+    already fully mapped.
+  - Mapped, home (052): `HomeSceneJumpRsp` 6728 (`is_enter_room_scene` 7, `retcode` 11) and
+    `HomeTransferReq` 20057 (`guid` 11). The transfer's two bools at 9 and 2 carry the obfuscated
+    names of `TryEnterHomeReq`'s unmapped 14 and 2, but which is the main house and which the safe
+    point was not recovered, so both stay unmapped in both messages.
+  - Base: `EnterFishingReq.fish_pool_id`, `FishChosenNotify.fish_id`,
+    `FishEscapeNotify.fish_id_list` and `FishAttractNotify.fish_id_list` are marked entity ids (and
+    added to the port's hand list); the lock does not record the mark.
+  - Found, nothing to map: 7.2's `AvatarUpgradeRsp` has only the guid, the two levels and the
+    retcode; it carries no fight prop maps (056).
+  - Not recovered, as batch 5 left them: the login flags, `RedeemLegendaryKeyReq`,
+    `HomeSceneInitFinishReq`, `AdjustWorldLevelReq` and the `FurnitureMakeReq` trio. Not reached:
+    `HomeLimitedShopGoodsListReq` (the 6.7 client sends it from the shop page for shop 1049; the
+    7.2 sender was not found), `HomePlantSeedRsp`, `HomeGetArrangementInfoReq` and the
+    `ActivityInfo` cond lists. The Abyss failure screen question was not settled: 7.2 maps every
+    base `DungeonSettleNotify` and `TowerLevelEndNotify` field, and the client's settle handler
+    was not read.
+  - Mapped, battle pass (064), from the in-game lead's logged packets confirmed by the client's
+    getters and writers: `GetBattlePassProductReq` 21283 (`battle_pass_product_play_type` 12, the
+    obfuscated name of the reply's play type) and `BuyBattlePassLevelReq` 4815 (`buy_level` 13),
+    for which base gives the message command 1782 (lock blessed). Both replies were already mapped.
+  - Base also marks `EnterFishingRsp.fish_pool_id` and `StartFishingReq`'s and `StartFishingRsp`'s
+    `fish_pool_id`, the pool id the seam echoes; v70's shift tests pin a shift 21 pool and fish.
+  - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1329 of 1780 base commands have a 7.2 cmd id;
+    1099 base fields absent.

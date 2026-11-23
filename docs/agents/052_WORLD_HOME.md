@@ -1215,3 +1215,11 @@ None.
   loading the home group set with override poses is world-group's. Tests seen failing on a
   `todo!()` stub first; fmt, workspace clippy and workspace tests pass. Both in-game checks
   recorded, not run.
+- [11-23-2026] (12:59:14) Client recovery batch 6 on `fix/proto-v72-client-recovered-ids-6` (009):
+  `HomeSceneJumpRsp` is 7.2 6728 (`is_enter_room_scene` 7, `retcode` 11), so the jump handler's
+  answer reaches a 7.2 client; `HomeTransferReq` is 20057 with `guid` at 11. Its two flags (9 and
+  2, named like `TryEnterHomeReq`'s 14 and 2) were not told apart and stay unmapped, so a 7.2
+  main house teleport arrives as a guid 0 transfer and answers `HOME_CLIENT_PARAM_INVALID`. Not
+  recovered:
+  `HomeGetArrangementInfoReq`, `HomeLimitedShopGoodsListReq`, `HomePlantSeedRsp`,
+  `HomeSceneInitFinishReq`. The in-game checks are recorded in the v72 `INDEX.md`, not run.
