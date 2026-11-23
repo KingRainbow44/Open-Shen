@@ -161,7 +161,11 @@ mod tests {
     fn a_report_during_a_transfer_is_refused_and_kills_nobody() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
-        let quit: PlayerQuitDungeonRsp = harness.request(OWNER, PlayerQuitDungeonReq::default());
+        let req = PlayerQuitDungeonReq {
+            is_quit_immediately: true,
+            ..PlayerQuitDungeonReq::default()
+        };
+        let quit: PlayerQuitDungeonRsp = harness.request(OWNER, req);
         assert_eq!(quit.retcode, 0);
         assert!(harness.entering(OWNER).is_some());
 
