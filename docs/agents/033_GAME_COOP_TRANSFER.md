@@ -930,7 +930,10 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
   listing and stops refreshing it. `enterable` runs official's checks in order: a current
   (`ScenePresence`) or destination (`Entering`) scene whose `SceneExcelConfigData.mpType` is
   `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` (1248, `MP_OWNER_IN_SINGLE_SCENE`; scene 1068 in 7.2,
-  `SceneRow.mp_type`); neither a current nor a destination scene (-1); then
+  `SceneRow.mp_type`); neither a current nor a destination scene (-1); with world-play, a hide and
+  seek or char amusement multistage play in the current scene, else the spawned destination
+  (1240, `MP_IS_IN_MULTISTAGE`: official asks each play with uid 0, which no play's team holds,
+  and the mechanicus play never refuses); then
   `checkMyWorldEnterable`: a world that is not a big world (-1, official's scene without a player
   world), a player that does not own
   the world (-1, every guest), `OPEN_STATE_MULTIPLAYER` not open (1223), `mp_mode_available` failing
@@ -941,17 +944,20 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion);
   is listed again at the rebind), an owner leaving for
   a world someone else owns (`LeavingWorld` with the `CrossWorldTransfer` destination owner kept as
   `LeavingFor`, 1215: official's destination scene owned by someone else, so a move to the owner's
-  own home keeps the listing) and a dungeon while the world is in single mode (1236). Any failure
+  own home keeps the listing), a draft invite out (`ActiveInvite`, 1235, `MP_HAS_ACTIVE_DRAFT`),
+  a dungeon while the world is in single mode (1236) and, with world-play, a gallery running or
+  preparing in any scene of the world (1233, `MP_CUR_WORLD_NOT_ENTERABLE`, official
+  `isForbidOtherPlayerEnter`). Any failure
   but 1205 removes the listing in the react pass where it starts and republishes when it passes
   again. 1205 keeps a listing that is up (`Held`): it is not refreshed, so multi drops it after
   180 s, a later failure of any other check sends nothing either (official acts only when
   enterable flips), and the first pass that passes again republishes it even when unchanged, as
   official's edge does. A player who logs in with `NO_ENTER`
   is never listed.
-- Off, no fact on this server for them: the multistage, gallery and transfer guard blocks (1240,
-  1233, 1251), the mp block (1226), a battle with a direct type
-  (1227), a draft (1235) and a world that forbids other players (1233,
-  `isForbidOtherPlayerEnter`). 1212 (the owner missing from its own world) cannot fail here.
+- Off, no fact on this server for them: the gallery transfer awaiter (1233, official
+  `isForbidPlayerEnterBySceneTransferAwaiter`, which only the island party galleries set), the
+  transfer guard (1251), the mp block (1226) and a battle with a direct type (1227). 1212 (the
+  owner missing from its own world) cannot fail here.
 
 The handlers, `search.rs`, both `on_notify`, answered once multi replies:
 
@@ -1000,6 +1006,7 @@ Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
 `a_held_listing_stays_up_when_an_earlier_check_fails_too`,
 `a_player_logging_in_with_no_enter_is_never_listed`,
 `a_full_world_unlists_its_host_unless_no_enter_holds_it_first`, `a_player_in_no_scene_is_unlisted`,
+`an_owner_with_a_draft_invite_out_is_unlisted_until_it_settles`,
 `a_disconnected_owner_is_unlisted_until_it_logs_in_again`,
 `no_enter_keeps_a_disconnected_owners_listing_held`,
 `an_owner_leaving_for_another_world_is_unlisted`,
@@ -1353,9 +1360,13 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] `multi/mp.rs`: the unconnected listing condition, 1210, from `save`'s reconnect hold; each
   test seen failing first. Built: `src/open-shen-game/src/multi/mp.rs`,
   `src/open-shen-game/src/save/mod.rs`, `crates/open-shen-types/src/retcode.rs`.
-- [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: multistage 1240,
-  gallery 1233, transfer guard 1251, mp block 1226, direct battle 1227, draft 1235, world
-  forbidding entry 1233.
+- [x] `multi/mp.rs`: the listing conditions whose facts are now on main: multistage 1240 and the
+  world forbidding entry 1233 (both with world-play), draft 1235 (feature-match's
+  `ActiveInvite`). Built: `src/open-shen-game/src/multi/mp.rs`,
+  `crates/open-shen-types/src/retcode.rs`.
+- [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: the gallery
+  transfer awaiter 1233 (island party galleries only), transfer guard 1251, mp block 1226, direct
+  battle 1227.
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
@@ -1972,3 +1983,10 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   the guest went home only after the two-minute hold. Mapped in the protocol and handled in 031's
   `save::on_force_exit` as a `Logout` leave, which sends the guest home at once
   (`KICK_BY_HOST_LOGOUT`). No change here; in-game check on `save/INDEX.md`, not run.
+- [11-23-2026] (09:01:12) On `feat/game-match-m6-m7-closure-gaps`: the listing conditions 1240
+  (a hide and seek or char amusement play in the player's scene), 1235 (a draft invite out) and
+  1233 (a gallery running in the world, official `isForbidOtherPlayerEnter`), in official's order.
+  Official's other 1233, the gallery transfer awaiter, is set only by island party galleries,
+  which are not built, so it stays open with 1251, 1226 and 1227. The draft test was seen failing
+  first; the gate passed (fmt, workspace clippy, the touched crates' tests). In-game check
+  recorded, not run.
