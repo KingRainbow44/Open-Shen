@@ -228,6 +228,17 @@ pub fn finish_raw(world: &mut World, player: Entity, id: u32) {
     }
 }
 
+/// Official `tryAddWatcherProgress` for a bare row id: every live watcher with that id steps.
+pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32) {
+    let ids = live_with_raw_id(world, player, id);
+    if ids.is_empty() {
+        debug!("progress for watcher {id}, which is not live, ignored");
+    }
+    for id in ids {
+        apply(world, player, id, Step::Add(delta));
+    }
+}
+
 /// Every kind's live watcher whose row id is `id`.
 fn live_with_raw_id(world: &World, player: Entity, id: u32) -> Vec<WatcherId> {
     let Some(watchers) = world.get::<Watchers>(player) else {
@@ -355,6 +366,20 @@ mod tests {
 
         assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 10);
         assert_eq!(harness.progress(activity).unwrap().cur, 5);
+    }
+
+    #[test]
+    fn add_raw_steps_every_kind_with_that_id_and_ignores_an_unknown_id() {
+        let mut harness = Harness::new();
+        let activity = WatcherId::new(WatcherKind::Activity, ACHIEVEMENT.id);
+        harness.add(ACHIEVEMENT, &obtain(10));
+        harness.add(activity, &obtain(5));
+
+        harness.run(|world, player| add_raw(world, player, ACHIEVEMENT.id, 1));
+        harness.run(|world, player| add_raw(world, player, ACHIEVEMENT.id + 1, 1));
+
+        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 1);
+        assert_eq!(harness.progress(activity).unwrap().cur, 1);
     }
 
     #[test]
