@@ -17,7 +17,7 @@ admin.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit; the schedule notify even when
   nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
-  schedule's options are drawn with; a level's track pays at most one plan's list),
+  schedule's options are drawn with, a switched plan's untaken rewards included),
   `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every option value
   the schedule offers; the reply listing them, then the schedule notify),
   `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
@@ -37,8 +37,11 @@ admin.
     level 1 without choosing a plan; the track shows plan 3's rewards (`1003001` free) and the
     level 1 free reward can be claimed.
   - [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
-    choose plan 2; claiming level 1's plan 2 paid reward adds nothing to the bag, while its plan 2
-    free reward still arrives.
+    choose plan 2; level 1's plan 2 paid reward can be claimed, while a paid reward shared by both
+    plans stays claimed.
+  - [ ] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's
+    plan 2 free reward shows a red dot, claiming it adds its items and clears the dot, and it
+    stays claimed after a relog.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
     schedule plan 2 on every option, open the level page without choosing a plan; the track draws
     plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
@@ -82,13 +85,13 @@ admin.
   `totalLimitDays`, the replacement crystals, and the paid pass; `OrderFinishNotify.add_mcoin`
   the crystals paid), the card daily primogems, the mall product lists with the mcoin
   amounts and purchase counts, `PlayerRechargeDataNotify` (rank 2800: every product's price tier
-  and the Welkin card's days left), and the refused `RechargeReq` and
-  `TakeResinCardDailyRewardReq`.
+  and the Welkin card's days left), and the refused `RechargeReq` (official's closed recharge
+  system, `FEATURE_CLOSED`) and `TakeResinCardDailyRewardReq`.
   - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
     prices, and the Recommended tab lists its products.
   - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show
-    with prices, and choosing one shows a failure without charging or hanging (seen: a click
-    selects the pack and nothing else happens).
+    with prices, and choosing one shows a refusal without charging or hanging (seen with `FAIL`
+    instead of `FEATURE_CLOSED`: a click selects the pack and nothing else happens).
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
   - [ ] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive

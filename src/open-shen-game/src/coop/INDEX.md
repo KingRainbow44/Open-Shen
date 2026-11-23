@@ -185,15 +185,11 @@ and the world chat channel.
   - [ ] **In-game:** with A and B on two game servers, B hosting a domain match and A matched in,
     A accepts; A gets the agreed result, loads into B's world next to B, and the gate log shows
     A's session re-pointed to B's server.
-  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get
-    cmd ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): B
-    starts a domain match from the co-op matching screen and A is matched in; B's screen reloads in
-    place when the match succeeds, A arrives in B's world, and neither is sent into the domain
-    until B opens the candidate team at the entrance.
-  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get
-    cmd ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): A is
-    offered to B's domain match, enters a domain of its own, then accepts; A's prompt closes with
-    the "cannot join" notice and A stays in its domain.
+  - [ ] **In-game:** B starts a domain match from the co-op matching screen and A is matched in;
+    B's screen reloads in place when the match succeeds, A arrives in B's world, and neither is
+    sent into the domain until B opens the candidate team at the entrance.
+  - [ ] **In-game:** A is offered to B's domain match, enters a domain of its own, then accepts;
+    A's prompt closes with the "cannot join" notice and A stays in its domain.
 - `search.rs`: `GetWorldMpInfoReq` (in co-op from the world mode), and `GetOnlinePlayerInfoReq`
   and `GetOnlinePlayerListReq`, answered from multi's co-op directory (`mp.status.get`,
   `mp.status.list`): the target's retcode in official order and the `OnlinePlayerInfo` card built

@@ -734,9 +734,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `persist.rs` with round trips; handbook handler; login notify through `login_notify` at
   rank 2600.
 - [x] Record the in-game items; full gate.
-- [ ] `mirror.rs`: tests, then `AvatarState`, `OverworldAvatars`, `TowerProgress.mirror` and the
+- [x] `mirror.rs`: tests, then `AvatarState`, `OverworldAvatars`, `TowerProgress.mirror` and the
   save fields; 032 keeps, puts on and puts back the values in the seam's `tower.rs`.
-- [ ] `record.rs`, `progress.rs`, `persist.rs`: the daily offers cache (official
+- [x] `record.rs`, `progress.rs`, `persist.rs`: the daily offers cache (official
   `daily_level_buff_map`), cleared by `check_and_refresh` on a new day, saved with the tower.
 
 ## Open questions

@@ -153,21 +153,17 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     and the game's `StartMatch` executor, which refuses card game matches until then. Two
     clients start card game matching; both get the confirm prompt, both accept and both load
     into one duel table.
-  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
-    Two clients start the general match of an open minigame event; both get the confirm prompt,
-    and after both accept the team forms.
-  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
-    Two clients start general match 103801 (a ley line challenge row); both get the confirm
-    prompt with two players queued, and the team forms without a third or fourth.
-  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
-    Clients A, B, C each start co-op matching for the same domain; one becomes the host and the
-    other two get the confirm prompt; after they accept, they load into the host's world, the
-    host opens the domain team at the entrance, and all three enter together.
-  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription. In
-    the same setup, C declines; C's matching stops and the host keeps matching.
-  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
-    Clients A, B, C each start co-op matching for the same `DUNGEON_CHESS` domain; only one guest
-    is offered to the host, and the third player waits for another match.
+  - [ ] **In-game:** Two clients start the general match of an open minigame event; both get
+    the confirm prompt, and after both accept the team forms.
+  - [ ] **In-game:** Two clients start general match 103801 (a ley line challenge row); both get
+    the confirm prompt with two players queued, and the team forms without a third or fourth.
+  - [ ] **In-game:** Clients A, B, C each start co-op matching for the same domain; one becomes
+    the host and the other two get the confirm prompt; after they accept, they load into the
+    host's world, the host opens the domain team at the entrance, and all three enter together.
+  - [ ] **In-game:** In the same setup, C declines; C's matching stops and the host keeps
+    matching.
+  - [ ] **In-game:** Clients A, B, C each start co-op matching for the same `DUNGEON_CHESS`
+    domain; only one guest is offered to the host, and the third player waits for another match.
 - `src/matching/unit.rs`: `MatchUnitId`, `MatchKind`, `MatchPlayer`, `Identity`, `Slot`,
   `GcgUnit`, `MatchUnit`, `NewPlayerRule` and `PoolRules`.
 - `src/metrics.rs`: Metric names and recorders: requests, failures and in-flight per service and

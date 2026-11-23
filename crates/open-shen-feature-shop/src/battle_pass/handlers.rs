@@ -389,10 +389,10 @@ fn check_reward(
     let plans: BTreeSet<u32> = options.iter().map(|o| o.battle_pass_plan).collect();
     let rows = tables.battle_pass_rewards.get(tag.level);
     let mut held = rows.iter().filter(|row| plans.contains(&row.index_id));
+    // AstaPS: a switched plan's untaken rewards pay, as the client's red dot says.
     let on_held_plan = held.any(|row| track_list(row, tag.track).contains(&tag.reward_id));
     let open = pass.track >= tag.track && pass.level >= tag.level;
-    let one_plan = within_one_plan(rows, &pass.taken, tag);
-    if !open || !on_held_plan || !one_plan || pass.taken.contains(&tag) {
+    if !open || !on_held_plan || pass.taken.contains(&tag) {
         return Err(Retcode::FAIL);
     }
 
@@ -400,26 +400,6 @@ fn check_reward(
     let reason = ActionReason::new(ActionReasonType::BATTLE_PASS_LEVEL_REWARD);
     check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
     Ok((tag, items))
-}
-
-/// Agent pick: a level's track never pays past what one plan's row of it lists.
-fn within_one_plan(
-    rows: &[BattlePassRewardRow],
-    taken: &BTreeSet<RewardTag>,
-    tag: RewardTag,
-) -> bool {
-    let same_slot = taken
-        .iter()
-        .filter(|other| (other.level, other.track) == (tag.level, tag.track));
-    let claimed: Vec<RewardId> = same_slot
-        .map(|other| other.reward_id)
-        .chain([tag.reward_id])
-        .collect();
-
-    rows.iter().any(|row| {
-        let list = track_list(row, tag.track);
-        claimed.iter().all(|id| list.contains(id))
-    })
 }
 
 fn track_list(row: &BattlePassRewardRow, track: Track) -> &[RewardId] {
@@ -1029,23 +1009,34 @@ mod tests {
     }
 
     #[test]
-    fn a_level_paid_under_one_plan_is_not_paid_again_under_another() {
+    fn a_level_taken_under_one_plan_pays_the_new_plans_reward_after_a_switch() {
         let mut harness = at_level(1);
 
         take(&mut harness, vec![option(1, Track::Free, FREE_REWARD)]);
         choose_plan(&mut harness, PLAN_2);
-        let again = take(&mut harness, vec![option(1, Track::Free, PLAN_2_REWARD)]);
+        let switched = take(&mut harness, vec![option(1, Track::Free, PLAN_2_REWARD)]);
 
-        assert_eq!(again.retcode, Retcode::FAIL.0);
-        assert_eq!(harness.count(GEM), 10);
+        assert_eq!(switched.retcode, 0);
+        assert_eq!(harness.count(GEM), 30);
+        let schedules = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
+        let schedule = schedules.last().unwrap().cur_schedule.clone().unwrap();
+        let tags = schedule.reward_taken_list.iter();
+        let taken: Vec<_> = tags.map(|tag| tag.reward_id).collect();
+        assert_eq!(taken, [FREE_REWARD.0, PLAN_2_REWARD.0]);
     }
 
     #[test]
-    fn a_track_pays_one_plans_list_of_a_level_and_leaves_the_other_track_open() {
+    fn a_switched_plan_pays_its_own_paid_list_but_not_a_shared_reward_twice() {
         let mut harness = at_level(1);
         harness.pass_mut().track = Track::Paid;
 
-        take(&mut harness, vec![option(1, Track::Paid, PAID_REWARD)]);
+        let first_list = take(
+            &mut harness,
+            vec![
+                option(1, Track::Paid, PAID_REWARD),
+                option(1, Track::Paid, SHARED_PAID_REWARD),
+            ],
+        );
         choose_plan(&mut harness, PLAN_2);
         let shared = take(
             &mut harness,
@@ -1055,11 +1046,10 @@ mod tests {
             &mut harness,
             vec![option(1, Track::Paid, PLAN_2_PAID_REWARD)],
         );
-        let free = take(&mut harness, vec![option(1, Track::Free, PLAN_2_REWARD)]);
 
-        assert_eq!(shared.retcode, 0);
-        assert_eq!(second_list.retcode, Retcode::FAIL.0);
-        assert_eq!(free.retcode, 0);
+        assert_eq!(first_list.take_option_list.len(), 2);
+        assert_eq!(shared.retcode, Retcode::FAIL.0);
+        assert_eq!(second_list.retcode, 0);
     }
 
     #[test]
