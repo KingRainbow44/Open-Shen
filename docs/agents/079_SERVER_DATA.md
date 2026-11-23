@@ -164,6 +164,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/game-tester-archive-aranyaka-realm`).
 - [11-23-2026] (08:54:38) A dated line under the battle pass reward plans entry: the notifies'
   plan after a choice (064, `fix/game-integration-n-review`).
+- [11-23-2026] (11:24:23) The fish catch drops entry (069 and 048,
+  `feat/feature-exploration-fishing`).
 
 ## Entries
 
@@ -2236,3 +2238,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: dish lists and counts; which dish belongs to which tree and the
   weights inside a tree are estimates.
 - **Recorded:** `[11-23-2026]` plan 068, `feat/feature-craft-escoffier-and-video-key-text`.
+
+### Fish catch drops
+
+- **Plans:** `069_FEATURE_EXPLORATION.md` (the seam's `seam/fishing.rs`), `048_WORLD_GADGET.md`
+  (`fish_pool.rs`).
+- **Missing:** official `FishExcelConfigData.dropIdList`, the drops a caught fish adds beside its
+  `rewardId` row. No 7.2 fish row has the column, so a catch grants only the reward row and the
+  pool's `dropIdList` (14 of 162 7.2 pool rows carry one, all three ids in the pack's
+  `Server/DropTable.json`).
+- **Why server-side:** a server-only excel column; the client reads a fish's reward row only.
+- **Packets:**
+  - `FishBattleEndRsp` (down, 2697): `reward_item_list` (15), `is_got_reward` (11),
+    `no_reward_reason` (8); the 3.4 `drop_item_list` and `talent_item_list` are unmapped in 7.2
+    (069's client recovery), so a 7.2 reply may merge them into `reward_item_list`.
+  - `ItemAddHintNotify` (down, 5662) right after it, with the items as granted.
+  - `FishChosenNotify` (down, 29721) and the fish's `SceneEntityAppearNotify` (its
+    `SceneMonsterInfo.fish_info.fish_id`), to know which fish bit; `EnterFishingRsp` (down,
+    20313) for the pool entity, whose appear carries `fish_pool_info.pool_id`.
+- **Derivation:** per catch, take the granted items, remove the fish's reward row lines and the
+  pool's drop rolls; what is left recurring for one fish id is that fish's drops. Tens of catches
+  per fish id to tell a fixed drop from a rolled one; a talent catch (Inazuma pools) adds one to
+  each reward line and is not a drop.
+- **Recoverable:** partial: drop items and rough chances; the drop tree ids stay guesses.
+- **Recorded:** `[11-23-2026]` plan 069, `feat/feature-exploration-fishing`.

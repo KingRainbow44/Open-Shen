@@ -315,7 +315,7 @@ pub enum QuestTrigger {
     GcgLevelSettle { level_id: u32, won: bool },
     GcgExpOverflow,
     RecipeUnlocked { recipe_id: u32 },
-    FishingSucc { fish_id: u32 },
+    FishingSucc { fish_id: u32, furniture: bool },
     UseWidget { widget_id: u32 },
     Capture { capture_id: u32, tags: Vec<u32>, materials: Vec<ItemId> },
     SealBattle { id: u32, result: Arc<str> },
@@ -589,7 +589,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity id | `QuestTrigger::ActivityTriggerFailed` (sets 1), needs feature-activity; built, but 062's delivery kind that raises it is not | M8+ | - |
 | `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list in `param_str` | `EnterScene` with `Entered::MyHomeWorld` (the owner's own home world scene); built | M8+ | - |
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id, 0 for any | `QuestTrigger::EnterVehicle` (seam from 048's `VehicleEntered`), refresh `WorldReads::cur_vehicle` (riding a match sets 1); built | M8+ | GA |
-| `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
+| `FISHING_SUCC` | 4 | Event | param 0: 1 refuses a furniture fish, 2 refuses any other, else any; an empty list never counts (official); param 1 unread | `QuestTrigger::FishingSucc` (069's seam on each caught fish, `furniture` from the fish row's `fishCateId`); +1 | M8+ | - |
 | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
 | `UNLOCKED_RECIPE` | 4 | Event and refresh | `param_str` recipe id list | `QuestTrigger::RecipeUnlocked` (seam from 068 `RecipeUnlocked`), refresh `WorldReads::recipe_unlocked`, needs feature-craft; built | M8+ | - |
 | `IRODORI_POETRY_FINISH_FILL_POETRY` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
@@ -1071,8 +1071,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
   - [ ] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
-  - [ ] `FISHING_SUCC` with 048's fish pool, and the three `IRODORI_*` contents with 062's
-    Irodori kinds.
+  - [x] `FISHING_SUCC` with 048's fish pool (069's seam raises it); tests first.
+  - [ ] The three `IRODORI_*` contents with 062's Irodori kinds.
   - [x] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` with 062's quest contents, and
     `AVATAR_RENAME_COMPLETE` with `QuestRenameAvatarReq` and 056's renames, as designed under
     "Quest avatar rename"; tests first.
@@ -2204,3 +2204,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   content to two params. Tests seen failing on `todo!()` stubs first; fmt, workspace clippy and the
   resources, feature-shop, player-core, player-quest, feature-activity and game (all features) tests
   pass.
+- [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: `FISHING_SUCC` designed with
+  `furniture` on its trigger (official `isFurnitureFish` against param 0); 069's seam raises it.
+- [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: `FISHING_SUCC` built (`content/items.rs`, raised by 069's seam), its test seen
+  failing on a `todo!()` stub first; in-game check on world quest 70661, unticked. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

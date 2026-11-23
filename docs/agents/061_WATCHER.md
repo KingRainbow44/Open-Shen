@@ -979,10 +979,12 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
 - [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner: the
   three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051, scene play battle
-  requests missing), the fishing kinds (048's fish pool), `HOME_GATHER_COUNT`,
+  requests missing), `HOME_GATHER_COUNT`,
   `HOME_FIELD_GATHER_COUNT`, `HOME_DO_PLANT` and `OBTAIN_WOOD_*` (052 and 075), the custom dungeon
   and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
   vehicle kinds, the two blossom kinds 069 lists, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
+- [x] M8 fishing entries: `FISHING_SUCC_NUM`, `EMPTY_FISH_POOL`, `FISHING_FAIL_NUM` and
+  `SHOCK_FISH_NUM` as `Leaf` entries 069 reports; `FISHING_KEEP_BONUS` stays a client entry.
 - [x] Record the in-game items; full gate.
 - [x] M8 card game entries: the ten `GCG_*` kinds 074 reports as `Leaf` entries with refreshes;
   tests first. `GCG_OBTAIN_COIN`, `GCG_FINISH_WEEK_CHALLENGE` and `GCG_CHALLENGE_PROGRESS` stay
@@ -1324,3 +1326,8 @@ None.
 - [11-23-2026] (06:51:10) Review fixes of integration K: the world star and boss watchers read
   unlock sets nothing wrote; 074's `unlock.rs` now fills them as official, so they move. The hard
   character watcher still counts 0 until 074's stage 2 tavern characters.
+- [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: the four fishing kinds designed
+  as `Leaf` entries over 069's reports.
+- [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: the four fishing kinds are `Leaf` entries reported by 069's `fishing`;
+  `FISHING_KEEP_BONUS` stays a client entry. Test
+  `the_fishing_counts_are_leaves_and_keep_bonus_stays_client`. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

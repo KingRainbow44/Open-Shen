@@ -99,6 +99,9 @@ pub struct GadgetScript {
     /// Official `argument_vec`, read by `GetGadgetArguments`.
     pub arguments: Vec<u32>,
     pub is_guest_can_operate: bool,
+    /// A fish pool's `FishPoolExcelConfigData` id.
+    pub fishing_id: Option<u32>,
+    pub fishing_areas: Vec<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -429,6 +432,8 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         worktop_config: worktop_config(reader)?,
         arguments: reader.ids("arguments")?,
         is_guest_can_operate: reader.flag("is_guest_can_operate")?,
+        fishing_id: reader.opt("fishing_id")?,
+        fishing_areas: reader.ids("fishing_areas")?,
     })
 }
 
@@ -1230,6 +1235,23 @@ gadgets = {
         assert!(group.gadgets[0].is_guest_can_operate);
         assert!(group.gadgets[1].arguments.is_empty());
         assert!(!group.gadgets[1].is_guest_can_operate);
+    }
+
+    #[test]
+    fn a_fish_pool_gadget_reads_its_fishing_id_and_areas() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 108001, gadget_id = 70950099, pos = { x = 0, y = 0, z = 0 }, persistent = true, fishing_id = 23, fishing_areas = { 100025 } },
+	{ config_id = 2, gadget_id = 70360001, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        assert_eq!(group.gadgets[0].fishing_id, Some(23));
+        assert_eq!(group.gadgets[0].fishing_areas, [100025]);
+        assert_eq!(group.gadgets[1].fishing_id, None);
+        assert!(group.gadgets[1].fishing_areas.is_empty());
     }
 
     #[test]

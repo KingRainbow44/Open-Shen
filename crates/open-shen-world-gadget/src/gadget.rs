@@ -39,6 +39,7 @@ use crate::consts::{GadgetState, GadgetType};
 use crate::death::DieDrop;
 use crate::env_animal;
 use crate::error::SpawnError;
+use crate::fish_pool::SavedFishPool;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::gear::Gear;
 use crate::monster::level::group_spawn_level;
@@ -362,6 +363,7 @@ fn insert_kind(
         GadgetType::Vehicle => {
             world.entity_mut(entity).insert(Vehicle::default());
         }
+        GadgetType::FishPool => crate::fish_pool::attach(world, entity, script),
         _ => {}
     }
 }
@@ -420,6 +422,11 @@ pub(crate) fn build_member(
         }
         if let Some(platform) = part.platform {
             world.entity_mut(spec.entity).insert(platform);
+        }
+        if let Some(fish_pool) = part.fish_pool {
+            world
+                .entity_mut(spec.entity)
+                .insert(SavedFishPool(fish_pool));
         }
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
