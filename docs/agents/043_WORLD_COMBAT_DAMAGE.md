@@ -74,6 +74,7 @@ crates/open-shen-world-combat/src/
   invoke.rs           SkillAnchor, AttackTarget: the two routes official stores from
   evt.rs              EvtBeingHitNotify, EvtBeingHitsCombineNotify: hits taken, then forwarded
   forward.rs          the combat notifies official only forwards (trait Forwarded)
+  chair.rs            SitOnChair: the co-op chair lock, sit-down and stand-up
   hit.rs              CombatLimits, HitVerdict, validate_hit, take_hit, PendingHits,
                       apply_pending_hits, CreatureDamaged, AvatarBeaten
   recompute.rs        server_damage: the official onBeingHit formula, behind recompute_damage
@@ -164,9 +165,9 @@ attack target pos, rush to pos), `EvtSetAttackTargetNotify` (its target cached f
 official `onEvtSetAttackTargetNotify`), and `EvtDoSkillSuccNotify` (forward
 vector; about its caster only when the caster is an avatar). `EntityAiSyncNotify` goes to
 every other player in the sender's scene (official `Scene::notifyAllPlayer` excluding the
-sender), and `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to every player in it, sender
-included (`notifyAllPlayer` excluding nobody); official's sit-down watcher trigger and the
-avatar's sit-on chair id have no reader yet and are not built. `EvtAiSyncSkillCdNotify` is never
+sender), and `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify`, through `chair.rs` (below),
+to every player in it, sender included (`notifyAllPlayer` excluding nobody); official's sit-down
+watcher trigger is not built. `EvtAiSyncSkillCdNotify` is never
 forwarded and only feeds the AI skill CD cache, so it is not handled. Not built, for want of a
 reader: the `is_server_cache` animator parameter and renderer caches, `EvtDoSkillSuccNotify`'s `SkillEvent` and the AI sync's alert sets.
 
@@ -203,6 +204,42 @@ is cut to those 50 first, so no unchecked hit reaches the peers. A hit `take_hit
 `NonFinite` one is forwarded as sent, as official.
 
 `EvtCreateGadgetNotify`, `EvtDestroyGadgetNotify` and `EvtDestroyServerGadgetNotify` are 048's.
+
+### Chairs (`chair.rs`)
+
+Official 3.4 `FightHandler` and `Avatar::sit_on_chair_id_`. The chair id sits on the avatar as
+`SitOnChair`; no component is chair 0. Official's three-second `unlock_chair_timer_ptr_` is kept
+as a deadline on the wall clock (official `PlayerUnixTimer`), read when a lock checks the chair.
+
+- `EvtAvatarLockChairReq` (official `onEvtAvatarLockChairReq`) answers `EvtAvatarLockChairRsp`
+  with the request's chair id and position and the current avatar's entity id. No current
+  avatar or no scene is `FAIL`. Outside co-op (official `Scene::isInMpMode`: the world in
+  `WorldMode::Multi`, or a home, as `HomeWorld::isInMpMode` is always true; the matched dungeon
+  team's mode is not built) it is `SUCC` and nothing is held. In co-op, a chair the current avatar
+  of any player in the scene holds, the asker's own included, is `FAIL`; else the asker's current
+  avatar holds it, locked for three seconds.
+- `EvtAvatarSitDownNotify` (official `onEvtAvatarSitDownNotify`) seats the current avatar on its
+  chair id with no deadline, in co-op or not, then goes to the whole scene. Its watcher
+  `triggerSitDown` is not built (061 routes `SIT_DOWN_IN_POINT` elsewhere).
+- `EvtAvatarStandUpNotify` (official `onEvtAvatarStandUpNotify`) clears the chair, then goes to
+  the whole scene. Both notifies are dropped without a scene or a current avatar, as official.
+- An avatar leaving the scene drops its chair (039's `InfoHooks::avatar_left`, official
+  `clearMotionState` from `Scene::entityDisappear`).
+
+```rust
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SitOnChair { chair_id: u64, unlock_at: Option<UnixMillis> }
+const UNLOCK_CHAIR_AFTER: Duration = Duration::from_secs(3);
+fn on_lock_chair(world: &mut World, ctx: &HandlerCtx, req: EvtAvatarLockChairReq)
+    -> EvtAvatarLockChairRsp;
+fn on_sit_down(world: &mut World, ctx: &HandlerCtx, msg: EvtAvatarSitDownNotify);
+fn on_stand_up(world: &mut World, ctx: &HandlerCtx, msg: EvtAvatarStandUpNotify);
+pub(crate) fn on_avatar_left(world: &mut World, avatar: Entity);
+```
+
+The 7.2 client's lock request carries a varint field 11 (seen as 1) that the 7.2 protocol and
+its name translation leave unnamed; official 3.4's request has no such field, so the server
+reads only the chair id and position.
 
 ### Hit processing (`hit.rs`)
 
@@ -813,7 +850,8 @@ Player-core's `AddServerBuff` and `DelServerBuff` intents have no executor yet (
 ## Packets
 
 Handled: the `CombatInvocationsNotify` arguments in the route table (through 039's handler);
-`EvtBeingHitNotify`, `EvtBeingHitsCombineNotify` and the forwarded `Evt*Notify` list (`on_notify`).
+`EvtBeingHitNotify`, `EvtBeingHitsCombineNotify` and the forwarded `Evt*Notify` list (`on_notify`);
+`EvtAvatarLockChairReq` (`chair.rs`).
 
 Sent:
 
@@ -822,6 +860,7 @@ Sent:
 - Then, per accepted hit: 042's fight prop notifies, change-reason notify and, on death, the life
   state notifies.
 - `ServerBuffChangeNotify`, `AvatarSatiationDataNotify`. Not `AllShareCDDataNotify` (share_cd.rs).
+- `EvtAvatarLockChairRsp`.
 - HP debts: `EntityFightPropUpdateNotify` and `EntityFightPropChangeReasonNotify` for
   `CUR_HP_DEBTS`, `CUR_HP_PAID_DEBTS` and `CUR_HP`, in `heal_paying_debts`' order (debt, paid
   debt, debt reason, paid debt reset, HP, HP reason). The `BEING_HEALED_NTF` entry is not built.
@@ -850,6 +889,14 @@ Unit tests:
   `set_attack_target_stores_the_target_and_leaves_the_forward_to_039`,
   `an_attack_target_on_an_avatar_is_not_stored`. No route test for row 16: it has no handler
   here (039's own drop).
+- `chair.rs`: `a_lock_frees_its_chair_three_seconds_on_unless_seated`,
+  `a_solo_lock_echoes_the_chair_and_holds_nothing`, `a_lock_without_a_current_avatar_fails`,
+  `in_coop_a_locked_chair_refuses_everyone_until_its_timer_runs_out`,
+  `a_sit_down_holds_the_chair_until_the_stand_up`,
+  `a_sit_down_and_a_stand_up_reach_the_whole_scene`,
+  `a_sit_down_without_a_current_avatar_is_dropped`,
+  `an_avatar_leaving_the_scene_frees_its_chair`. In-game: sitting at quest 398's bench by Amber,
+  and the co-op sit and seat refusal (`INDEX.md`).
 - `forward.rs`: one test per forwarding rule (by type about the entity, non-finite vector,
   bullet hit peer, skill caster, AI sync to the rest of the scene, sit down and stand up to the
   whole scene, sender outside any scene).
@@ -1056,6 +1103,8 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [x] `invoke.rs`: handler tests, then `on_set_attack_target` and `on_skill_anchor` registered in
   `init` (rows 0 and 16 left to 039).
 - [x] `forward.rs`: one forwarding test per rule, then the handlers.
+- [x] `chair.rs`: lock bookkeeping tests, then `SitOnChair`, the `EvtAvatarLockChairReq` handler
+  and the sit-down and stand-up handlers moved out of `forward.rs`.
 - [x] `element.rs`: tests, then the component and `record_reaction`.
 - [x] 017 additions: `BuffRow`, `ShareCdRow`, satiation params.
 - [x] `buff.rs`: tests, then the component, timers, notifies, persistence fields.
@@ -1513,3 +1562,12 @@ None.
   are built: 039's `AvatarOutOfBounds` (answered in `kill.rs`) and 050's `DungeonPlayerDieReq`.
   Tests: the abyss death keeps each avatar's HP and sets `LastDeath` `ABYSS`; no current avatar in
   a scene fails. Not run in-game.
+- [11-23-2026] (02:26:23) Chairs built on `feat/world-avatar-lock-chair`, in `chair.rs`, against
+  official 3.4: the 7.2 client's `EvtAvatarLockChairReq` had no handler, so it never got its
+  `EvtAvatarLockChairRsp` and the avatar never sat (quest 398's seat by Amber). The lock answers
+  with the chair, position and current avatar; outside co-op it always succeeds and holds
+  nothing, in co-op a chair a current avatar in the scene holds is `FAIL`, else held for three
+  seconds or until the sit-down. The sit-down and stand-up set and clear the chair before going to
+  the whole scene, and are dropped without a current avatar. Not built: the sit-down watcher
+  trigger, the matched dungeon team's co-op mode. The 7.2 request's unnamed field 11 is not
+  mapped. Not run in-game.

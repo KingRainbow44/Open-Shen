@@ -22,6 +22,18 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   notifies, `record_modifier_added` and `buff_modifier_id`.
   - [ ] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows
     once, with the second dish's duration; log out and in, the buff is still there.
+- `src/chair.rs`: Official `onEvtAvatarLockChairReq`, `onEvtAvatarSitDownNotify` and
+  `onEvtAvatarStandUpNotify`: `SitOnChair` on the current avatar (a lock's three-second unlock
+  timer kept as a deadline), held and checked only in co-op (`Scene::isInMpMode`: the world's
+  mode, or a home), `FAIL` for a chair another current avatar in the scene holds or without a
+  current avatar; the sit-down and stand-up then go to the whole scene, sender included. Leaving
+  the scene frees the chair (`InfoHooks::avatar_left`).
+  - [ ] **In-game:** on quest 398's "Take a seat by Amber" step, walk to the bench near
+    (2242, 216, -895) in scene 3 and sit; the avatar sits down and the quest step completes.
+  - [ ] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host
+    sit down and stand up, and the host's own avatar does both as before.
+  - [ ] **In-game:** in co-op, the host sits on a bench and the guest tries the same seat; the
+    guest's avatar does not sit. Once the host stands up, the guest can sit there.
 - `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
 - `src/debt.rs`: HP debts on avatars (Starlight rules): `HpDebtLimit`, `split_heal`,
   `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`.
@@ -69,8 +81,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   focus, rush move, animator, forced air move, renderers, attack target (cached on its monster
   first), die end, `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite
   vector, else sent to the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` hands its
-  alert list to world-gadget as `AiSyncAlerts` and goes to the rest of the sender's scene; `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to the
-  whole scene, sender included, as is `MassiveEntityElementOpBatchNotify` unless its durability
+  alert list to world-gadget as `AiSyncAlerts` and goes to the rest of the sender's scene;
+  `MassiveEntityElementOpBatchNotify` to the whole scene, sender included, unless its durability
   or shape is not finite (no `op_idx`: 7.2 maps no field for it).
   - [x] **In-game:** in co-op, A sets a grass bush on fire with Amber near B; B sees the bush
     burn too.
@@ -83,8 +95,6 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     `has_path_to_target`. Expected to fail with a 6.5 to 7.0 guest, whose flags are unmapped.
   - [ ] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a
     stealth or dive skill); the guest sees the model hide and return with the host's.
-  - [ ] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host
-    sit down and stand up, and the host's own avatar does both as before.
 - `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
   lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
   - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
