@@ -160,10 +160,6 @@ fn build(r: &mut Registrar) {
         }
     }
     #[cfg(feature = "feature-craft")]
-    if r.has(open_shen_feature_craft::PLUGIN.name) && r.has(open_shen_world_ability::PLUGIN.name) {
-        craft::register(r);
-    }
-    #[cfg(feature = "feature-craft")]
     if r.has(open_shen_feature_craft::PLUGIN.name) && r.has(open_shen_player_quest::PLUGIN.name) {
         craft::register_quest(r);
     }
