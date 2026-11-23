@@ -1,5 +1,7 @@
 //! The dungeon crossings: `PlayerEnterDungeonReq`, `EnterDungeon`, the settle and team notifies.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::DungeonStart;
@@ -7,21 +9,22 @@ use open_shen_player_core::avatar::avatar_info;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, RunMode};
 use open_shen_player_core::intent::EnterDungeon;
+use open_shen_player_core::team::lock;
 use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::{QuestBook, QuestState};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
     DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
 };
-use open_shen_types::{DungeonId, PointId, Retcode, Uid};
+use open_shen_types::{DungeonId, Guid, PointId, Retcode, Uid};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
 use open_shen_world_dungeon::entry::dungeon_exists;
 use open_shen_world_dungeon::{
-    CandidateTeam, CandidateTeamChanged, DungeonOutcome, DungeonScene, DungeonSettled, EnterPlan,
-    PassInput, check_enter, enter, pass_input,
+    CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
+    EnterPlan, PassInput, check_enter, enter, pass_input,
 };
-use open_shen_world_scene::enter::ScenePresence;
-use tracing::debug;
+use open_shen_world_scene::enter::{Entering, ScenePresence};
+use tracing::{debug, warn};
 
 use super::dungeon_entry::live_start;
 
@@ -29,6 +32,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(player_enter_dungeon);
     r.on_intent(enter_dungeon);
     r.on_event(candidate_team_changed);
+    r.on_event(dungeon_left);
     r.on_event(dungeon_settled);
 }
 
@@ -126,11 +130,54 @@ fn enter_checked(
         plan.players.clone_from(players);
     }
 
+    let dungeon_id = plan.dungeon_id;
     let scene = enter(world, plan).map_err(|error| error.retcode())?;
     if team.is_some() {
+        let chosen = candidate::chosen_avatars(world);
         candidate::disband_entered(world);
+        lock_chosen(world, dungeon_id, chosen);
     }
     Ok(scene)
+}
+
+/// Runtime only, on the player: the seam fielded its candidate team picks through the quest lock.
+#[derive(Component)]
+struct CandidateTeamLocked;
+
+/// Stand-in for official's candidate scene team: each member on its way in fields its picks.
+fn lock_chosen(world: &mut World, dungeon_id: DungeonId, chosen: BTreeMap<Uid, Vec<Guid>>) {
+    for (uid, guids) in chosen {
+        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+            continue;
+        };
+        let entering = world
+            .get::<Entering>(player)
+            .is_some_and(|entering| entering.dest.dungeon == Some(dungeon_id));
+        // A quest's own lock is left alone, as the tower does.
+        if !entering || lock::is_locked(world, player) {
+            continue;
+        }
+
+        match lock::lock_guids(world, player, &guids) {
+            Ok(()) => {
+                world.entity_mut(player).insert(CandidateTeamLocked);
+            }
+            Err(retcode) => {
+                warn!("{uid} enters dungeon {dungeon_id} with their own team: {retcode:?}");
+            }
+        }
+    }
+}
+
+fn dungeon_left(world: &mut World, left: &DungeonLeft) {
+    let Some(player) = world.resource::<PlayerIndex>().get(left.uid) else {
+        return;
+    };
+
+    let locked = world.entity_mut(player).take::<CandidateTeamLocked>();
+    if locked.is_some() {
+        lock::unlock(world, player);
+    }
 }
 
 /// An activity's start entered like a lone request, its picks and monster level on the scene.
