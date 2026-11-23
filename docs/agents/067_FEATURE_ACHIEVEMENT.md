@@ -603,7 +603,7 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   `crates/open-shen-feature-achievement/INDEX.md`.
 - [11-22-2026] (16:45:33) The re-export task is ticked: `open_shen::feature::achievement` and its
   changelog line were already on main (`src/open-shen/src/lib.rs`, `src/open-shen/CHANGELOG.md`).
-- [11-22-2026 (16:46:49)] Designed the books and reliquary codex as official 3.4 (sweep gap): both tables
+- [11-22-2026] (16:46:49) Designed the books and reliquary codex as official 3.4: both tables
   load in 017, `BookRead` comes from `ITEM_USE_UNLOCK_CODEX` on `ItemUsed`, and an obtained
   artifact unlocks its set and rank's entry once every slot of it was obtained, read from
   `ItemHistory` instead of a second saved record (agent). Books wait on player-core running
