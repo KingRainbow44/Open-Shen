@@ -230,13 +230,14 @@ pub fn lock_points(world: &mut World, player: Entity, scene: SceneId, points: &[
     true
 }
 
-/// Drops the unlock records, back to the config's lock; Err names a point no config keeps locked.
+/// Back to the config's lock: Ok counts the records dropped, Err names a point not locked there.
 pub fn relock_points(
     world: &mut World,
     player: Entity,
     scene: SceneId,
     points: &[PointId],
-) -> Result<(), PointId> {
+) -> Result<usize, PointId> {
+    let points: BTreeSet<PointId> = points.iter().copied().collect();
     let refused = points
         .iter()
         .copied()
@@ -245,9 +246,10 @@ pub fn relock_points(
         return Err(point);
     }
 
+    let mut dropped = 0;
     update_points(world, player, scene, |recorded| {
-        for point in points {
-            recorded.points.remove(point);
+        for point in &points {
+            dropped += usize::from(recorded.points.remove(point));
         }
     });
 
@@ -258,7 +260,7 @@ pub fn relock_points(
     };
     send_to_world(world, player, notify);
 
-    Ok(())
+    Ok(dropped)
 }
 
 /// Official `Scene::unfreezeGroupLimit`; false for a point the scene's config lacks.
@@ -1216,17 +1218,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn relock_points_drops_the_unlocks_and_announces_the_list_once() {
+    fn relock_points_counts_the_dropped_unlocks_and_announces_each_point_once() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
         unlock_point(&mut harness.world, player, TEYVAT, PLOT_DOOR);
         harness.world.resource_mut::<Outbox>().take();
 
-        let list = [WAYPOINT, PLOT_DOOR];
+        let list = [PLOT_DOOR, WAYPOINT, STATUE, PLOT_DOOR];
         let relocked = relock_points(&mut harness.world, player, TEYVAT, &list);
 
-        assert_eq!(relocked, Ok(()));
+        assert_eq!(relocked, Ok(2));
         assert!(!is_point_unlocked(
             &harness.world,
             player,
@@ -1238,7 +1240,7 @@ pub(crate) mod tests {
         assert!(progress.0[&TEYVAT].locked_points.is_empty());
         let locked = ScenePointUnlockNotify {
             scene_id: TEYVAT.0,
-            locked_point_list: vec![WAYPOINT.0, PLOT_DOOR.0],
+            locked_point_list: vec![WAYPOINT.0, STATUE.0, PLOT_DOOR.0],
             ..ScenePointUnlockNotify::default()
         };
         let world = Recipient::World { except: None };
