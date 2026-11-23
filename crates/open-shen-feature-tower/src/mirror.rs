@@ -60,8 +60,13 @@ impl OverworldAvatars {
 /// Official `resetCurLevelMirrorAvatarBeforeEnterLevel`: each team avatar, full unless carried.
 pub fn level_start(run: &TowerProgress) -> Vec<(Guid, AvatarState)> {
     let team = run.teams.iter().flatten();
-    team.map(|guid| (*guid, run.mirror.get(guid).copied().unwrap_or(AvatarState::FULL)))
-        .collect()
+    team.map(|guid| {
+        (
+            *guid,
+            run.mirror.get(guid).copied().unwrap_or(AvatarState::FULL),
+        )
+    })
+    .collect()
 }
 
 fn ratio(cur: f32, max: f32) -> f32 {

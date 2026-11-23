@@ -156,7 +156,12 @@ fn read_avatar(world: &World, player: Entity, guid: Guid) -> Option<AvatarState>
         .is_some_and(|life| life.state == LifeState::Alive);
     let energy = props.energy().map(|(_, cur, max)| (cur, max));
 
-    Some(AvatarState::read(props.cur_hp(), props.max_hp(), alive, energy))
+    Some(AvatarState::read(
+        props.cur_hp(),
+        props.max_hp(),
+        alive,
+        energy,
+    ))
 }
 
 /// Official `resetMirrorAvatarCurProp`: energy, then HP with a revive or a death by it.
@@ -185,7 +190,12 @@ fn put_on(world: &mut World, player: Entity, guid: Guid, state: AvatarState) {
             set_hp_ratio(world, avatar, state.hp);
             Ok(())
         }
-        (false, true) => revive(world, avatar, ReviveHp::Ratio(state.hp), HpReason::AddRevive),
+        (false, true) => revive(
+            world,
+            avatar,
+            ReviveHp::Ratio(state.hp),
+            HpReason::AddRevive,
+        ),
         (true, false) => set_life_state(world, avatar, LifeState::Dead, DieInfo::default()),
         (false, false) => Ok(()),
     };
