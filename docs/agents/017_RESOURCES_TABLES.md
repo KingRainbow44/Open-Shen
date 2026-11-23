@@ -1657,3 +1657,7 @@ In-game checks:
 - [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: built the fish rows (`excel/fish.rs`) and `GadgetConfigs::fishing_zone`. `FishStockType` keeps
   `None` as its last variant, as serde's `other` must be. Tests seen failing on `todo!()` stubs
   of `feature_for` and the stock type codes first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: `common_polygon.rs` reads
+  `scene<N>_common_polygons.json` into `SceneTables::common_polygons` (069's death zone matching and
+  walk), and the climate area reader keeps each area's polygon and heights (`ClimateAreaShape`) for
+  039's meter.

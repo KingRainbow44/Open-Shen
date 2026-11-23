@@ -166,6 +166,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   plan after a choice (064, `fix/game-integration-n-review`).
 - [11-23-2026] (11:24:23) The fish catch drops entry (069 and 048,
   `feat/feature-exploration-fishing`).
+- [11-23-2026] (17:26:15) Dated lines under the death zone and regional play configs entry (the
+  zones matched from the client polygons, all closed) and the scene climate areas entry (039's
+  climate meter) (069 and 039, `feat/world-scene-death-zones-and-climate`).
 
 ## Entries
 
@@ -1579,6 +1582,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (ids and types full; polygon shapes are only bounded by the crossing
   points).
 - **Recorded:** `[11-21-2026]` plans 017, 039 and 053, `feat/script-scene-tips-level-tags`.
+- [11-23-2026] 039's climate meter now reads each file's polygon, `bottom` and `top`. The
+  meter's rates and buff tables (`ConfigClimate`) are client data, not here (039). The same
+  `PlayerPropNotify` props, with `ServerBuffChangeNotify` (down, 714) for the climate team
+  buffs, check the meter against official while walking into a cold area and out again.
 
 ### Exhibition keys, series and displays
 
@@ -2062,6 +2069,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   described above. A zone listed twice, or a group two zones list, fails the load. 069 seeds,
   saves and sends the owner's map and 053 reads and switches it; `level`, `polygonList` and
   `regional_play/ConfigRegionalPlay.json` still have no reader.
+- [11-23-2026] Without the overlay, 069 matches the zones from the client polygons: one zone per
+  `DeathZone` polygon (zone id = polygon id, `polygonList` that id), `groupList` the death field
+  groups inside it alone, and every zone closed at level 0 as a placeholder, so no death field
+  acts. A recording replaces them through the overlay: the fresh account's login
+  `DeathZoneInfoNotify` gives the real `isDefaultOpen` of each zone, `PlayerDeathZoneNotify`
+  while walking checks the polygon-to-zone match 069 now walks too, and the switches give the
+  group lists (above).
 
 ### Activity group loading execs
 

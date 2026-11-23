@@ -49,8 +49,9 @@ loading (046); gadget, monster and npc kinds and their appear info (048, 049); d
 their revive points (050); home scenes (052); area and force unlocks and scene locks (057's scene
 progression, read here as a cached fact); scene point hiding and locks (057's `set_point_hidden`
 and `lock_point` on the scene owner, which 053's `HideScenePoint`, `UnhideScenePoint` and
-`LockCurScenePoint` call, as official `PlayerSceneComp::hidePoint` and `lockPoint`); climate
-meters from `ConfigClimate` (no plan yet; not needed before M5).
+`LockCurScenePoint` call, as official `PlayerSceneComp::hidePoint` and `lockPoint`). The
+climate meter is here ("Climate meter" below); its props are 054's and its team buffs 042's,
+written by 032's seam.
 
 ## Depends on
 
@@ -119,6 +120,8 @@ crates/open-shen-world-scene/
   src/area.rs         CurrentArea, EnterWorldAreaReq, SceneUnlockFacts, world_scene_info_list
   src/weather.rs      PlayerWeather, WeatherAreas, open and close, weather_area_at, climate_at,
                       lock_weather, weather notify
+  src/climate.rs      climate area types and lookup, ClimateMeter, its 1 s timer, ClimateChanged
+  src/climate_rates.rs  ClimateRates: the 7.2 client's ConfigClimate values, the one place to swap
   src/time.rs         scene clocks, GameClock, ChangeGameTimeReq, game-hour timer
   src/tags.rs         active_scene_tags, set_scene_tag, change_level_tag, terrain reload
   src/cutscene.rs     CutSceneWait, play_cut_scene, CutSceneFinishNotify, the wait timer
@@ -903,8 +906,8 @@ pub fn lock_weather(world: &mut World, lock: WeatherLock);
 pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherNotify;
 ```
 
-`SetClimateArea` (059) needs climate meters from `ConfigClimate`, which no plan has yet. It is
-blocked: its executor logs and does nothing.
+`SetClimateArea` (059) still only logs: its intent carries no scene, and official
+`modifyClimateAreaType` runs on the exec's scene with a meter inherit ratio of 0 (Tasks).
 
 A player's `PlayerWeather` comes from position (human pick, 11-19-2026: official, banked):
 official `updateCurrentWeatherArea` with the area `weather_area_at` finds at the player's
@@ -1006,6 +1009,109 @@ kept. 059's weather execs pass the row's scene (official `getPersonalScene`), 05
 without `isUseDefault` from `WeatherTemplateExcelConfigData` once game time passes its first
 interval, not built. The polygon test is `AreaPolygon::contains`, not official's 0.001-slack
 strip test (`InteriorCheckablePolygon`); they differ on the edge only.
+
+### Climate meter (`climate.rs`, `climate_rates.rs`)
+
+Official `PlayerBasicComp`'s climate half: `updateClimateMeter`, `onClimateAreaChange`,
+`updateClimateMeterByCurAreaClimate`, `changeCurJsonClimateType` and
+`calcCurrentClimateServerBuffs`. It runs only with `[game.world] climate_meter` (022), off by
+default: 045's `ResistClimateMixin` is not built, so no warmth source slows the meter, which is
+stricter than official.
+
+```rust
+/// Official `PlayerBasicComp`'s climate fields; a player without one reads as fresh.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct ClimateMeter {
+    pub climate_type: u32,   // official cur_json_climate_type_
+    pub meter: f32,
+    pub area_id: u32,
+    pub area_type: u32,      // official cur_area_climate_type_
+    damping: Damping,        // official rest_climate_damping_time_ms_, -1 is Unset
+    check: Option<Vec3>,     // official check_climate_position_
+}
+pub enum ClimateCause { Tick, AreaChanged { meter_inherit_ratio: f32 } }
+pub struct ClimateBuffs { pub add: BTreeSet<u32>, pub del: BTreeSet<u32> }
+/// Emitted whenever a player's meter, type, area or area type moved; 032 writes the props
+/// and refreshes the team buffs.
+pub struct ClimateChanged { pub player: Entity }
+
+impl ClimateMeter {
+    pub fn restored(climate_type: u32, meter_prop: i64, area_id: u32, area_type: u32) -> Self;
+    pub fn meter_prop(&self) -> i64;
+    pub(crate) fn update_by_area(&mut self, rates: &ClimateRates, inherit: f32) -> bool;
+    pub fn server_buffs(&self, rates: &ClimateRates) -> ClimateBuffs;
+}
+pub fn climate_area_at(world: &World, scene: SceneId, pos: Vec3, prev_type: u32) -> u32;
+pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCause);
+
+/// Official `ConfigClimate`'s server half.
+pub struct ClimateRates {
+    pub length: f32, pub threshold_ratio: f32, pub damping_ms: u64, pub fade_speed: f32,
+    pub speeds: BTreeMap<u32, f32>,          // per type with a template; absent is no rise
+    pub debuffs: BTreeMap<u32, Vec<u32>>,    // team buff ids, [level 1, level 2]
+    pub area_buffs: BTreeMap<u32, Vec<u32>>,
+}
+pub fn climate_rates() -> ClimateRates;
+```
+
+- The rates are the 7.2 client's `BinOutput/Climate/ConfigClimate.json` (`common.length` 100,
+  `thresholdRatio` 1, `miscs` damping 1 s and fade 5 per tick, `debuffs`, `areaBuffs`, and each
+  template's `climateType` with `temperatureOptions.speed`), written out in `climate_rates()`,
+  the one place to replace them. These copied client values stand instead of placeholder rates.
+  That file is client data, not 079: the pack does not carry `BinOutput/Climate` yet (Tasks), and
+  once it does 017 reads it and `climate_rates()` goes.
+- The shapes are 017's climate areas: an xz polygon (the file's `y` is world z) with `bottom`
+  and `top`. `climate_area_at` is official `getClimateAreaIdByPos`: first an open area whose
+  type is `prev_type`, then any open area of another type, each needing `pos.y` from `bottom` to
+  `top` and `pos` inside the polygon (`AreaPolygon::contains`); 0 for none. Official walks the
+  areas its climate grid files in the cell; the areas here go in id order, which differs only
+  where two areas overlap.
+- A player in a scene and not `Entering` gets a 1 s timer on its own game clock when it spawns
+  (official `climate_meter_timer_`, a `PlayerTimer`), so a paused player's meter waits.
+  `update_climate` with `Tick`, or with `AreaChanged` from `modify_climate_area` for each player
+  of the scene (official `onClimateAreaChange`; 053's `CloseClimateArea` passes 0,
+  `ModifyClimatePolygonParamTable` its `meter_inherit_ratio`):
+  1. On an area change, or when the player moved past `next_check` (the weather's rule), the
+     area and its type are looked up again; an area type change counts as a change, and so does
+     an area id change.
+  2. On a tick, or when the area type changed, `update_by_area` runs with the ratio (0 on a
+     tick, official `value_or(0)`). In an area of the meter's own type the meter rises by the
+     type's speed up to `length` (official `total_ratio` is 1 with no resist mixin; a type
+     without a speed holds). In an area of another type the meter is scaled by the ratio and
+     the type taken. Outside every area (type 0) an empty meter falls back to type 0; otherwise
+     the damping arms at `damping_ms`, counts down a second per tick, and once spent the meter
+     fades by `fade_speed`.
+  3. Any change emits `ClimateChanged`. 032 then writes `CUR_CLIMATE_METER` (10035, official
+     `buildHundredIntProp`, `(int)(100 * meter)`), `CUR_CLIMATE_TYPE` (10036),
+     `CUR_CLIMATE_AREA_ID` (10037) and `CUR_CLIMATE_AREA_CLIMATE_TYPE` (10038) through 054's
+     `set_prop`, whose round notify leaves the unchanged ones out, and refreshes the team buffs
+     (official `refreshCurrentClimateServerBuffs`): `server_buffs` deletes every listed buff
+     but the type's first debuff, its second once the meter reaches `length * threshold_ratio`,
+     and the area type's area buffs; 042's `del_team_buff_id` drops a held deleted one and
+     `add_team_buff` adds a missing added one (`ServerBuffChangeNotify`).
+- 032 also refreshes the buffs on `EnteredScene` (official `onPostEnterSceneEvent`) and, at
+  login, restores the component from the saved props (official saves the type and the meter
+  in `PlayerBasicCompBin`; the props here keep hundredths).
+- Not built: `ClimateMeterFullEvent`'s transfer out of a full `TransClimate` area
+  (`checkTransferPlayerOnTransClimateFull`, over the areas' `transPoints`), the watcher's
+  `triggerEnterClimateAreaEvent`, `ChangeClimateTypeEvent` and `ChangeClimateAreaEvent`
+  listeners, official's skip while the client locks game time (`ClientLockGameTimeNotify`,
+  unhandled), 045's `AddClimateMeter` and `ResetClimateMeter` (official `changeCurClimateMeter`,
+  `resetCurClimateMeter`) and the resist list (Tasks).
+
+Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
+`entering_another_type_scales_the_meter_and_takes_the_type`,
+`a_type_without_a_speed_holds_its_meter`,
+`outside_every_area_the_meter_waits_out_the_damping_then_fades`,
+`an_empty_meter_outside_every_area_falls_back_to_normal`,
+`the_first_debuff_follows_the_type_and_the_second_the_threshold`,
+`the_area_buffs_follow_the_area_type_and_every_other_listed_buff_goes`,
+`the_meter_prop_is_hundredths_truncated`,
+`the_area_at_a_position_prefers_the_previous_type_then_any_other`,
+`a_closed_area_or_one_out_of_its_heights_is_not_found`,
+`walking_into_an_area_takes_its_id_and_type_and_emits_a_change`,
+`closing_an_area_rechecks_the_players_of_its_scene`. The props, the buffs and the timer are
+in-game checks (world-scene and seam `INDEX.md`).
 
 ### Time (`time.rs`)
 
@@ -1540,6 +1646,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `DummyPoint` destination.
 - [x] `cutscene.rs`: tests, then `play_cut_scene`, the finish handler, the leave hook and the
   timer end; 053's binding and `EVENT_CUTSCENE_END` route.
+- [ ] Climate meter as designed under "Climate meter": 017's climate area shapes, the tests
+  first against `todo!()` stubs, then `ClimateMeter`, `climate_area_at`, the timer and
+  `ClimateChanged`, 022's `climate_meter` switch, 032's props, buffs and login restore.
+- [ ] Client recovery: the pack carries `BinOutput/Climate/ConfigClimate.json` (resource pack
+  builder, 018), 017 reads its `common` and each template's type and speed, and
+  `climate_rates()` is removed.
+- [ ] A full `TransClimate` meter moves the player to the area's nearest `transPoints` entry
+  (official `checkTransferPlayerOnTransClimateFull`); 017 reads `transPoints` first.
+- [ ] 059's `SetClimateArea` carries the exec's scene id so its executor can call
+  `modify_climate_area` with a ratio of 0, as official `MODIFY_CLIMATE_AREA` does.
 
 ## Open questions
 
@@ -2063,3 +2179,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `an_own_avatar_falling_into_the_void_during_a_transfer_reports_nothing`, seen failing first);
   the owner check is `controls` alone, which already passes only one's own avatar. Plan text
   and test names synced with the removed drag-back.
+- [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: the climate meter is built
+  as designed above (`climate.rs`, `climate_rates.rs`), off by default behind `[game.world]
+  climate_meter` until 045's `ResistClimateMixin`; the rates are the 7.2 client's `ConfigClimate`
+  values, copied in one place until the pack carries `BinOutput/Climate`.

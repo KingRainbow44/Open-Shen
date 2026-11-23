@@ -218,7 +218,7 @@ off or unset by default where they are stricter than the official server (001 pr
 |---|---|---|
 | `[game]` | `region_id = 0` (official `Config::getRegionId`, sent in `PlayerDataNotify`) | 054 |
 | `[game.lua]` | `memory_bytes` 64 MiB, `instructions_per_call` 5,000,000 (019's `VmLimits`) | 019, read by 046 |
-| `[game.world]` | `area_polygon_check = false`, `strict_point_scene = false`, `strict_force_sync = false`, `world_spawns = false` | 039, 040, 041, 049 |
+| `[game.world]` | `area_polygon_check = false`, `strict_point_scene = false`, `strict_force_sync = false`, `world_spawns = false`, `climate_meter = false` (039's climate meter, off until 045 resists it) | 039, 040, 041, 049 |
 | `[game.world.speed_check]` | `enforce = false`, `kick = false` | 039 |
 | `[game.world.drop]` | `max_split_count = 10` | 048 |
 | `[game.world.gather]` | `respawn_after_ms = 172800000` (48 h), `check_every_ms = 60000` (048's `GatherConfig`, one flat period until the gather save types are recovered) | 048 |
