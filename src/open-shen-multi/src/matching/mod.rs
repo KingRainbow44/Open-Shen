@@ -14,7 +14,6 @@ use open_shen_transport::proto::{
     RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
 };
 use open_shen_transport::{Broker, BrokerError, FailStatus, Sender, ServerId};
-use open_shen_types::Uid;
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::JoinSet;
 use tracing::debug;
@@ -22,6 +21,7 @@ use tracing::debug;
 use crate::config::MultiConfig;
 use crate::limits::MatchSizes;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
+use crate::status::Offline;
 use service::MatchService;
 
 /// Official `dealMatch` runs once a second.
@@ -58,7 +58,7 @@ pub(crate) async fn start(
     config: &MultiConfig,
     match_sizes: MatchSizes,
     tasks: &mut Tasks,
-) -> Result<mpsc::Sender<Vec<Uid>>, BrokerError> {
+) -> Result<mpsc::Sender<Vec<Offline>>, BrokerError> {
     let (commands, inbox) = mpsc::channel(QUEUE);
     let (offline, offline_inbox) = mpsc::channel(QUEUE);
     let limit = Arc::new(Semaphore::new(config.max_inflight));
@@ -178,7 +178,7 @@ async fn ask(sender: &mpsc::Sender<Command>, command: Command) -> Result<(), Fai
 async fn serve(
     mut service: MatchService,
     mut inbox: mpsc::Receiver<Command>,
-    mut offline: mpsc::Receiver<Vec<Uid>>,
+    mut offline: mpsc::Receiver<Vec<Offline>>,
 ) {
     let mut deals = tokio::time::interval(DEAL_EVERY);
     loop {
@@ -189,7 +189,10 @@ async fn serve(
                 };
                 apply(&mut service, command).await;
             }
-            Some(uids) = offline.recv() => service.offline(uids).await,
+            Some(players) = offline.recv() => {
+                let uids = players.iter().map(|player| player.uid).collect();
+                service.offline(uids).await;
+            }
             _ = deals.tick() => service.tick().await,
         }
     }

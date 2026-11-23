@@ -8,7 +8,7 @@ use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     GetMpStatusListReq, GetMpStatusListRsp, GetMpStatusReq, GetMpStatusRsp, MpListingBin,
-    MpSettingKind, RemoveMpStatusNotify, UpdateMpStatusNotify,
+    MpSettingKind, MpStatusVersion, RemoveMpStatusNotify, UpdateMpStatusNotify,
 };
 use open_shen_transport::{Broker, BrokerError, FailStatus};
 use open_shen_types::{Retcode, Uid};
@@ -19,6 +19,7 @@ use tracing::debug;
 
 use crate::config::MultiConfig;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
+use crate::status::Offline;
 
 /// The game refreshes every 60 s; three missed refreshes drop the listing.
 const LISTING_TTL: Duration = Duration::from_secs(180);
@@ -59,7 +60,39 @@ pub(crate) struct MpListing {
     pub(crate) role: WorldRole,
     /// The listed player's own blacklist.
     pub(crate) blacklist: Vec<Uid>,
+    pub(crate) version: ListingVersion,
     pub(crate) refreshed: Instant,
+}
+
+/// Node's login epoch, then the game's count within it; the derived order is the publish order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct ListingVersion {
+    pub(crate) login_epoch: u64,
+    pub(crate) sequence: u64,
+}
+
+impl ListingVersion {
+    /// Node's offline for `login_epoch` outranks everything that login published.
+    fn offline(login_epoch: u64) -> Self {
+        Self {
+            login_epoch,
+            sequence: u64::MAX,
+        }
+    }
+
+    fn from_bin(bin: Option<MpStatusVersion>) -> Self {
+        let bin = bin.unwrap_or_default();
+        Self {
+            login_epoch: bin.login_epoch,
+            sequence: bin.sequence,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Tombstone {
+    version: ListingVersion,
+    removed: Instant,
 }
 
 #[derive(Debug, Default)]
@@ -67,12 +100,20 @@ pub(crate) struct MpDirectory {
     by_uid: HashMap<Uid, MpListing>,
     /// Guest to host, from the hosts' guest lists; a guest's own role answers first.
     host_of: HashMap<Uid, Uid>,
+    /// Kept for the listing TTL, so an update still in flight can't relist a removed uid.
+    removed: HashMap<Uid, Tombstone>,
 }
 
 impl MpDirectory {
-    /// Replaces the listing and rebuilds `host_of` entries for its guests.
+    /// Replaces the listing and rebuilds `host_of` for its guests, unless the uid saw a newer one.
     pub(crate) fn update(&mut self, listing: MpListing) {
         let uid = listing.uid;
+        if self.last_version(uid) > Some(listing.version) {
+            debug!("an mp status of {uid} older than the last one seen dropped");
+            return;
+        }
+
+        self.removed.remove(&uid);
         self.host_of.retain(|_, host| *host != uid);
         if let WorldRole::Hosting { guests } = &listing.role {
             for &guest in guests {
@@ -83,11 +124,28 @@ impl MpDirectory {
         self.by_uid.insert(uid, listing);
     }
 
-    pub(crate) fn remove(&mut self, uid: Uid) -> bool {
+    /// Unlists unless the listing is newer than `version`, which stays behind as a tombstone.
+    pub(crate) fn remove(&mut self, uid: Uid, version: ListingVersion, now: Instant) -> bool {
+        if self.last_version(uid) > Some(version) {
+            return false;
+        }
+
+        let removed = Tombstone {
+            version,
+            removed: now,
+        };
+        self.removed.insert(uid, removed);
         self.host_of.remove(&uid);
         self.host_of.retain(|_, host| *host != uid);
 
         self.by_uid.remove(&uid).is_some()
+    }
+
+    fn last_version(&self, uid: Uid) -> Option<ListingVersion> {
+        let listed = self.by_uid.get(&uid).map(|listing| listing.version);
+        let removed = self.removed.get(&uid).map(|tombstone| tombstone.version);
+
+        listed.max(removed)
     }
 
     pub(crate) fn get(&self, uid: Uid) -> Option<&MpListing> {
@@ -128,24 +186,26 @@ impl MpDirectory {
         hosts
     }
 
-    /// Drops listings not refreshed within `ttl`.
+    /// Drops listings not refreshed within `ttl`, and tombstones older than `ttl`.
     pub(crate) fn expire(&mut self, now: Instant, ttl: Duration) -> Vec<Uid> {
-        let stale: Vec<Uid> = self
+        let stale: Vec<(Uid, ListingVersion)> = self
             .by_uid
             .values()
             .filter(|listing| now.saturating_duration_since(listing.refreshed) > ttl)
-            .map(|listing| listing.uid)
+            .map(|listing| (listing.uid, listing.version))
             .collect();
-        for &uid in &stale {
-            self.remove(uid);
+        for &(uid, version) in &stale {
+            self.remove(uid, version, now);
         }
+        self.removed
+            .retain(|_, tombstone| now.saturating_duration_since(tombstone.removed) <= ttl);
 
-        stale
+        stale.into_iter().map(|(uid, _)| uid).collect()
     }
 }
 
 impl MpListing {
-    fn from_bin(bin: MpListingBin, now: Instant) -> Result<Self, Fail> {
+    fn from_bin(bin: MpListingBin, version: ListingVersion, now: Instant) -> Result<Self, Fail> {
         let setting = match bin.setting {
             MpSettingKind::REFUSE => MpSetting::Refuse,
             MpSettingKind::ASK => MpSetting::Ask,
@@ -177,6 +237,7 @@ impl MpListing {
             setting,
             role,
             blacklist: bin.blacklist.into_iter().map(Uid).collect(),
+            version,
             refreshed: now,
         })
     }
@@ -214,7 +275,7 @@ impl MpListing {
 
 enum Command {
     Update(MpListing),
-    Remove(Uid),
+    Remove(Uid, ListingVersion),
     List {
         request: GetMpStatusListReq,
         reply: oneshot::Sender<GetMpStatusListRsp>,
@@ -230,7 +291,7 @@ pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
     tasks: &mut Tasks,
-) -> Result<mpsc::Sender<Vec<Uid>>, BrokerError> {
+) -> Result<mpsc::Sender<Vec<Offline>>, BrokerError> {
     let (commands, inbox) = mpsc::channel(QUEUE);
     let (offline, offline_inbox) = mpsc::channel(QUEUE);
     let limit = Arc::new(Semaphore::new(config.max_inflight));
@@ -241,7 +302,8 @@ pub(crate) async fn start(
         let sender = sender.clone();
         async move {
             let bin = notify.listing.unwrap_or_default();
-            let listing = MpListing::from_bin(bin, now())?;
+            let version = ListingVersion::from_bin(notify.version);
+            let listing = MpListing::from_bin(bin, version, now())?;
             ask(&sender, Command::Update(listing)).await
         }
     };
@@ -250,7 +312,8 @@ pub(crate) async fn start(
     let sender = commands.clone();
     let remove = move |notify: RemoveMpStatusNotify| {
         let sender = sender.clone();
-        async move { ask(&sender, Command::Remove(Uid(notify.uid))).await }
+        let version = ListingVersion::from_bin(notify.version);
+        async move { ask(&sender, Command::Remove(Uid(notify.uid), version)).await }
     };
     serve_topic_in_order(broker, &multi::MP_STATUS_REMOVE, tag, tasks, remove).await?;
 
@@ -300,7 +363,7 @@ async fn ask(sender: &mpsc::Sender<Command>, command: Command) -> Result<(), Fai
 }
 
 /// One actor owns the directory, so every update, query and expiry is applied in order.
-async fn serve(mut inbox: mpsc::Receiver<Command>, mut offline: mpsc::Receiver<Vec<Uid>>) {
+async fn serve(mut inbox: mpsc::Receiver<Command>, mut offline: mpsc::Receiver<Vec<Offline>>) {
     let mut directory = MpDirectory::default();
     let mut expiry = tokio::time::interval(EXPIRE_EVERY);
     loop {
@@ -311,9 +374,10 @@ async fn serve(mut inbox: mpsc::Receiver<Command>, mut offline: mpsc::Receiver<V
                 };
                 directory.apply(command);
             }
-            Some(uids) = offline.recv() => {
-                for uid in uids {
-                    directory.remove(uid);
+            Some(players) = offline.recv() => {
+                for player in players {
+                    let ended = ListingVersion::offline(player.login_epoch);
+                    directory.remove(player.uid, ended, now());
                 }
             }
             _ = expiry.tick() => {
@@ -327,8 +391,8 @@ impl MpDirectory {
     fn apply(&mut self, command: Command) {
         match command {
             Command::Update(listing) => self.update(listing),
-            Command::Remove(uid) => {
-                self.remove(uid);
+            Command::Remove(uid, version) => {
+                self.remove(uid, version, now());
             }
             Command::List { request, reply } => {
                 let blacklist: Vec<Uid> = request.blacklist.into_iter().map(Uid).collect();
@@ -390,8 +454,22 @@ mod tests {
             setting: MpSetting::Ask,
             role,
             blacklist: Vec::new(),
+            version: ListingVersion::default(),
             refreshed: at,
         }
+    }
+
+    fn version(login_epoch: u64, sequence: u64) -> ListingVersion {
+        ListingVersion {
+            login_epoch,
+            sequence,
+        }
+    }
+
+    fn versioned(uid: u32, at: Instant, login_epoch: u64, sequence: u64) -> MpListing {
+        let mut listed = listing(uid, WorldRole::Solo, at);
+        listed.version = version(login_epoch, sequence);
+        listed
     }
 
     fn uids(listings: Vec<&MpListing>) -> Vec<u32> {
@@ -480,9 +558,77 @@ mod tests {
         directory.update(listing(4, WorldRole::Solo, now));
         assert_eq!(directory.host_of(Uid(4)), None);
 
-        assert!(directory.remove(Uid(1)));
+        assert!(directory.remove(Uid(1), version(0, 0), now));
         assert_eq!(directory.host_of(Uid(3)), None);
-        assert!(!directory.remove(Uid(1)));
+        assert!(!directory.remove(Uid(1), version(0, 0), now));
+    }
+
+    #[test]
+    fn an_update_older_than_the_listing_is_dropped() {
+        let now = Instant::now();
+        let mut directory = MpDirectory::default();
+        directory.update(versioned(1, now, 7, 2));
+
+        let mut late = versioned(1, now, 7, 1);
+        late.nickname = "late".into();
+        directory.update(late);
+
+        let listed = directory.get(Uid(1)).unwrap();
+        assert_eq!(listed.version, version(7, 2));
+        assert_eq!(listed.nickname, "p1");
+    }
+
+    #[test]
+    fn a_late_update_does_not_relist_a_removed_player() {
+        let now = Instant::now();
+        let mut directory = MpDirectory::default();
+        directory.update(versioned(1, now, 7, 1));
+
+        assert!(directory.remove(Uid(1), version(7, 3), now));
+        directory.update(versioned(1, now, 7, 2));
+        assert!(directory.get(Uid(1)).is_none());
+
+        directory.update(versioned(1, now, 9, 1));
+        assert!(directory.get(Uid(1)).is_some());
+    }
+
+    #[test]
+    fn a_removal_older_than_the_listing_keeps_it() {
+        let now = Instant::now();
+        let mut directory = MpDirectory::default();
+        directory.update(versioned(1, now, 9, 1));
+
+        assert!(!directory.remove(Uid(1), version(7, 4), now));
+        assert!(directory.get(Uid(1)).is_some());
+    }
+
+    #[test]
+    fn an_offline_ends_its_login_and_keeps_a_newer_logins_listing() {
+        let now = Instant::now();
+        let mut directory = MpDirectory::default();
+        directory.update(versioned(1, now, 9, 1));
+
+        assert!(!directory.remove(Uid(1), ListingVersion::offline(7), now));
+        assert!(directory.get(Uid(1)).is_some());
+        assert!(directory.remove(Uid(1), ListingVersion::offline(9), now));
+        directory.update(versioned(1, now, 9, 5));
+        assert!(directory.get(Uid(1)).is_none());
+    }
+
+    #[test]
+    fn a_tombstone_expires_with_the_listing_ttl() {
+        let start = Instant::now();
+        let ttl = Duration::from_secs(180);
+        let mut directory = MpDirectory::default();
+        directory.remove(Uid(1), version(7, 3), start);
+
+        directory.expire(start + ttl, ttl);
+        directory.update(versioned(1, start, 7, 2));
+        assert!(directory.get(Uid(1)).is_none());
+
+        directory.expire(start + ttl + Duration::from_secs(1), ttl);
+        directory.update(versioned(1, start, 7, 2));
+        assert!(directory.get(Uid(1)).is_some());
     }
 
     #[test]
@@ -507,7 +653,7 @@ mod tests {
         let mut listed = listing(1, WorldRole::Solo, Instant::now());
         listed.head_picture_id = 3000;
 
-        let back = MpListing::from_bin(listed.to_bin(), listed.refreshed).unwrap();
+        let back = MpListing::from_bin(listed.to_bin(), listed.version, listed.refreshed).unwrap();
         assert_eq!(back.head_picture_id, 3000);
     }
 
@@ -583,5 +729,58 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(Retcode(got.retcode), Retcode::PLAYER_NOT_ONLINE);
+    }
+
+    fn stamped(uid: u32, login_epoch: u64, sequence: u64) -> UpdateMpStatusNotify {
+        UpdateMpStatusNotify {
+            listing: Some(bin(uid, 0, Vec::new())),
+            version: Some(MpStatusVersion {
+                login_epoch,
+                sequence,
+                ..MpStatusVersion::default()
+            }),
+            ..UpdateMpStatusNotify::default()
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_late_update_after_a_versioned_remove_is_not_listed() {
+        let bus = InProcessBus::new();
+        let mut tasks = JoinSet::new();
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        start(&multi, &MultiConfig::default(), &mut tasks)
+            .await
+            .unwrap();
+        let game = broker(&bus, ServiceKind::Game, 4);
+        let update = game.topic_part(&multi::MP_STATUS_UPDATE, 0);
+        let remove = game.topic_part(&multi::MP_STATUS_REMOVE, 0);
+        let get = game.route_part(&multi::MP_STATUS_GET, 0);
+        let one = GetMpStatusReq {
+            uid: 1,
+            ..GetMpStatusReq::default()
+        };
+        let gone = RemoveMpStatusNotify {
+            uid: 1,
+            version: stamped(1, 7, 3).version,
+            ..RemoveMpStatusNotify::default()
+        };
+
+        game.publish(&remove, &gone, &Context::default())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        game.publish(&update, &stamped(1, 7, 2), &Context::default())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let got = game.request(&get, &one, &Context::default()).await;
+        assert_eq!(Retcode(got.unwrap().retcode), Retcode::PLAYER_NOT_ONLINE);
+
+        game.publish(&update, &stamped(1, 8, 1), &Context::default())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let got = game.request(&get, &one, &Context::default()).await;
+        assert_eq!(got.unwrap().listing.unwrap().uid, 1);
     }
 }

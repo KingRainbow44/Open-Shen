@@ -171,13 +171,17 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   partition, slot loads and evictions, stale saves, the mail retry set, offline appends per
   service and partition, pushes and the calendar revision.
 - `src/mp.rs`: `MpDirectory` (listings, `host_of`, the joinable sample of all but the viewer and
-  its blacklist, expiry) and `start`, the
+  its blacklist, expiry, `ListingVersion` and the removal tombstones that drop a status older
+  than the last one seen for its uid) and `start`, the
   `mp.status.*` actor on partition 0.
   - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
     sees A with the right level and name card; B joins and A's world shows two players.
   - [ ] **In-game:** B, alone and entering freely, blacklists A; A refreshes the co-op list and
     sees B, and A's join attempt shows the client's blacklist message without B receiving a
     request.
+  - [ ] **In-game:** A, entering freely, changes the co-op setting and logs out through the
+    Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is
+    listed neither time.
 - `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
   answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
   drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
@@ -230,7 +234,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     partitions become friends and chat; both lists and both histories match, and after
     restarting one multi both still do.
 - `src/status.rs`: `follow_offline`, node's `player.status` read once per process as a fanout
-  and its offline players sent to the directory and the pools.
+  and its offline players (`Offline`: uid and the login epoch it ended) sent to the directory and
+  the pools.
 - `tests/run.rs`: `run` on the in-process broker against a stub node, over the resources
   crate's `pack-minimal`: a second multi on a served
   partition, another partition count, no services, the mail and social subjects of served
