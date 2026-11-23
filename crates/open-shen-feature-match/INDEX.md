@@ -25,6 +25,9 @@ pushes, general match bans, drafts and the mp play and scene play records.
     minigame; the start is refused and no invite reaches the guest.
   - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; no invite shows and
     the gallery starts at once.
+  - [ ] **In-game:** as host with a guest in the world, start a draft whose exec is
+    `DRAFT_EXEC_AUTOSTART_GALLERY` with no island party sub type; the start answers `FAIL`, no
+    invite reaches the guest and nobody is moved.
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
   prompts, the general and card game confirm and dismiss notifies, a formed team's play started
   by its first member.

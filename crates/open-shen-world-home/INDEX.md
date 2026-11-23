@@ -54,6 +54,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
   frame requests, `notify_after_init` (plant, custom furniture, then picture frame notify) and
   `notify_field`.
+  - [ ] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
+    move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`), `choose_first_module`, `change_module` (old scenes

@@ -305,6 +305,11 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
     fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than
     50 m away ends fishing and gives the old lead back.
+  - [ ] **In-game:** as above, enter fishing at pool 1002, then enter a domain; the old lead and
+    team are back in the domain.
+  - [ ] **In-game:** enter fishing at pool 1002 with another lead than the traveler, switch the
+    lead, enter fishing at another pond, then walk more than 50 m from it; the team screen edits
+    the preset team again, not a fishing team.
   - [ ] **In-game:** blocked on the 7.2 `FishCastRodReq` recovery (069): at that pond cast near a
     fish with a bait it takes, wait for the bite and win the QTE; one bait is spent, the fish's
     reward arrives in the bag and the result screen lists it.
