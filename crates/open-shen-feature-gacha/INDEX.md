@@ -17,7 +17,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   rarities included, so a loaded banner always finishes a pull; `permanentScheduleId` rows open
   with no calendar entry), `BannerEntry`, `BannerCond` (3.4 level and quest condition codes),
   `BannerOverrides`, `BannerWindows`, `RawBannerEntry` and `apply_banner_windows` (an entry on a
-  permanent schedule id is skipped).
+  permanent schedule id replaces its always-open default; removing it restores the default).
   - [ ] **In-game:** on a pack with the Curated `Server/Gacha*` rows, run `open-shen-cli activity
     calendar set banner 1019 19 <now> <in a year>`, then open the wish menu; Beginners' Wish,
     Wanderlust Invocation and Ballad in Goblets are shown, the last with its title, Venti and its
@@ -25,6 +25,12 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [ ] **In-game:** with Ballad in Goblets open and the wish menu up, run `open-shen-cli activity
     calendar set banner 1019 19 <its begin> <now>`, then reopen the menu; it is gone without a
     restart and the two permanent banners stay. Set a later end and it returns with that end date.
+  - [ ] **In-game:** with a player in the world, run `open-shen-cli activity calendar
+    disable-banner 893 22`, then open the wish menu; Wanderlust Invocation is gone without a
+    restart. Run `open-shen-cli activity calendar remove banner 893` and reopen; it is back.
+  - [ ] **In-game:** on a fresh account, run `open-shen-cli activity calendar disable-banner 803
+    16`, then open the wish menu; Beginners' Wish is gone. Run `open-shen-cli activity calendar
+    enable-banner 803 16` and reopen; it is back in its usual place, without a restart.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}` and `{banner}`
   url placeholders filled in), `GachaWishReq`, the open banner lookup, the times limit and
   `record_for` (a wish-2 banner refreshes the shared record against the open 301 schedule and

@@ -219,14 +219,23 @@ wishes, a 10-wish costs 8 Acquaint Fate instead of 10 ... closes for that player
 official newbie gacha does") are rows with `permanentScheduleId`: `BannerSet::build` opens each
 valid one for every player at all times under that schedule id, with no calendar entry, no
 conditions and no overrides, and keeps the first row of a schedule id, leaving a later one out with
-`warn!`. Their `GachaInfo` carries `begin_time` 0 and `end_time` 1924992000 (2031-01-01 UTC),
+`warn!`. That is only the default (human, 11-22-2026: "The resource pack should include all the
+banners, and the schedules should be controllable by the dbgate. This means any banner can be
+enabled/disabled with the admin CLI."): an operator `GachaBanner` entry on a permanent schedule id
+replaces the default, window, conditions, overrides and row included, as official 3.4 reads every
+schedule, the standard and newbie ones too, from `t_gacha_schedule_config`. An entry whose window
+has ended closes Beginners' Wish or Wanderlust Invocation for everyone; removing the entry brings
+the always-open default back. An entry that fails the checks below is skipped and leaves the default
+open. With no override in its payload the entry keeps the row's sort id, so Beginners' Wish keeps
+its place. The admin CLI's `activity calendar disable-banner <schedule_id> <banner_id>` sets an
+entry from 0 to now (closed at once, on any banner) and `enable-banner <schedule_id> <banner_id>
+[--end T]` one from now to `--end`, 2031-01-01 UTC without it (035). Their `GachaInfo` carries `begin_time` 0 and `end_time` 1924992000 (2031-01-01 UTC),
 Grasscutter's values for its permanent banners (agent). A banner with a times limit is left out of
 `GetGachaInfoRsp` once its pity key's total reaches the limit, so the beginner's wish closes after
 20 wishes; a `DoGachaReq` on it still answers `GACHA_TIMES_LIMIT`. Official 3.4 lists every active
 schedule in `onGetGachaInfoReq`; the leaving out follows the human's answer.
 
-`apply_banner_windows` reads each entry and skips it with `warn!` when its row is missing, its id is
-a permanent banner's schedule id, a
+`apply_banner_windows` reads each entry and skips it with `warn!` when its row is missing, a
 condition kind is not one of the two above or has the wrong param count, the payload does not
 decode as `BannerOverridesBin`, or an override fails validation (036 leaves these checks to the
 owner). Every change reaches the game as `ActivityChangedNotify`, so the wish menu sees it on its
@@ -667,7 +676,9 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `open_at_orders_banners_by_sort_id`, `a_banner_is_open_only_inside_its_calendar_window`,
   `a_permanent_banner_is_open_at_any_time_without_a_calendar_entry`,
   `a_rotating_banner_beside_permanent_ones_is_open_only_inside_its_window`,
-  `a_calendar_entry_on_a_permanent_schedule_id_is_skipped`,
+  `a_calendar_entry_on_a_permanent_schedule_id_replaces_its_default`,
+  `an_ended_entry_closes_a_permanent_banner_until_the_entry_is_removed`,
+  `an_entry_on_a_permanent_schedule_id_keeps_the_row_s_sort_id`,
   `a_second_permanent_row_on_a_taken_schedule_id_stays_closed`,
   `an_older_window_revision_is_ignored`, `two_entries_of_one_row_are_two_banners`,
   `a_banner_with_a_level_condition_is_hidden_below_that_level`,
@@ -722,6 +733,12 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [ ] **In-game:** with the wish menu open, have an operator end a banner early through admin, then
   reopen the menu; the banner is gone without a restart. Set a new window and it returns with the
   new end date.
+- [ ] **In-game:** with a player in the world, `activity calendar disable-banner 893 22`, then open
+  the wish menu; Wanderlust Invocation is gone without a restart. `activity calendar remove banner
+  893` and reopen; it is back.
+- [ ] **In-game:** on a fresh account, `activity calendar disable-banner 803 16`, open the wish
+  menu; Beginners' Wish is gone. `activity calendar enable-banner 803 16`, reopen; it is back, first
+  by sort as before, without a restart.
 - [ ] **In-game:** pull a five-star avatar already at six constellations; the result screen shows
   the Masterless Stella Fortuna and the bag holds it.
 - [ ] **In-game:** on a character event banner, pull until a lost 50/50 turns into a win; the
@@ -762,8 +779,10 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [x] Seed `chanceByStreak: [1000]` in the pack repository's `Server/GachaProbRule` rows of the
   character event banners (018's seeding).
 - [x] Permanent banners: `GachaBannerRow.permanentScheduleId`, `BannerSet` opens them with no
-  calendar entry, a calendar entry on their schedule id is skipped, a spent times limit leaves the
-  info list; tests in `banner.rs` and `handlers.rs`.
+  calendar entry, a spent times limit leaves the info list; tests in `banner.rs` and `handlers.rs`.
+- [x] Operator control of permanent banners: an entry on a permanent schedule id replaces the
+  default (an ended one closes it, removing it restores it); 035's `disable-banner` and
+  `enable-banner` CLI shorthands; tests in `banner.rs` and the CLI's `args.rs`.
 - [x] Curated 7.2.0 rows from Grasscutter in the pack repository: Beginners' Wish, Wanderlust
   Invocation, the 1.0 Venti banner, their pools, two prob rules and the token drops.
 - [x] `banner.rs` with validation, window, condition and override tests; `store.proto`;
@@ -848,3 +867,10 @@ None.
   Noelle within the first ten beginner wishes, Grasscutter's pool balancing and the slow part of its
   five-star curve. Agent picks: row and pool ids are the prefab numbers, the Venti row's sort id
   `10000` and its schedule id `1019`. In-game checks are unticked on the crate's `INDEX.md`.
+- [11-22-2026] (22:28:19) Operator control of every banner (human, 11-22-2026, quoted under Banners):
+  a `GachaBanner` entry on a permanent schedule id now replaces the always-open default instead of
+  being skipped, so an ended entry closes Beginners' Wish or Wanderlust Invocation and removing it
+  restores the default, live through `activity.changed` as before. 035's CLI gains
+  `activity calendar disable-banner` and `enable-banner`. Agent picks: the entry may name any valid
+  row, not only the permanent one; disable is a window from 0 to now; enable without `--end` runs
+  to 2031-01-01 UTC. In-game checks are unticked on the crate's and the CLI's `INDEX.md`.

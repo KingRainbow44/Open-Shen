@@ -10,7 +10,7 @@ and shells on the host.
 ---
 
 - `src/args.rs`: The clap tree (`account`, `player`, `server`, `mail global`, `activity
-  calendar`, `offline-op dead`, `proto`, `maintenance`, `audit`, `run`), the `OPEN_SHEN_ADMIN_*`
+  calendar` with its `disable-banner` and `enable-banner` shorthands, `offline-op dead`, `proto`, `maintenance`, `audit`, `run`), the `OPEN_SHEN_ADMIN_*`
   fallbacks, `ID:COUNT` items, RFC 3339 times, `KIND:P,...` calendar conditions,
   `<Message>.<field>=<number>` remaps, the plain `http://` loopback-only rule and the `run` words
   quoted for the game's line grammar.
@@ -87,6 +87,9 @@ and shells on the host.
     `--cond` naming a player level above the player's, it stays closed.
   - [ ] **In-game:** `open-shen-cli activity calendar set banner <schedule_id> <banner_id> <now>
     <in a week>`; the wish menu shows the banner without a restart.
+  - [ ] **In-game:** `open-shen-cli activity calendar disable-banner 893 22` with a player in the
+    world; the wish menu no longer shows Wanderlust Invocation, without a restart.
+    `open-shen-cli activity calendar enable-banner 893 22`; it is back.
   - [ ] **In-game:** `open-shen-cli mail global send Patch Sorry --item 201:300 --end <in a week>`
     while a player is in the world; the mail shows in the mailbox; an account created after the
     send never gets it; `mail global revoke <id>` removes it from mailboxes that had not read it.
