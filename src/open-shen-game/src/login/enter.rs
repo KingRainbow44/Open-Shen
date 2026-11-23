@@ -31,6 +31,7 @@ use super::language::{ClientLanguage, PlayerCreatedAt};
 use super::ping::{LastPing, PingClock};
 use super::{LoginEpoch, OnlineEntry, lock};
 use crate::coop::{self, Target};
+use crate::multi::mp;
 use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle, defer};
 use crate::save::cadence::{self, LastSave};
 use crate::save::envelope::BlockGroups;
@@ -141,6 +142,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         input.protocol_version.clone(),
         LastSave(now),
     ));
+    mp::begin_session(cx.world, player, input.epoch);
     if input.is_new {
         cx.registry
             .run_player_hooks(cx.world, PlayerPhase::FirstLogin, player);
@@ -226,6 +228,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     if !attach(cx, &input, online) {
         return Ok(());
     }
+    mp::begin_session(cx.world, player, input.epoch);
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
     // world-scene's `Resume` is the owner's; a guest without a host is refused by it and kicked.

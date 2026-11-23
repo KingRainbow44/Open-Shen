@@ -64,7 +64,8 @@ The game server: world tasks, login and save, offline operations.
   `checkMpSceneEnterable` passes as built (1248 for a single player scene first), held
   unrefreshed on `NO_ENTER` whatever fails after,
   unlisted on any other failure (1215 only when bound for another owner's world), each world's
-  publishes in order, removed by any leave), the mail
+  publishes in order, every update and removal stamped `MpStatusVersion` (the login epoch, then
+  `StatusVersion`'s count from `begin_session`), removed by any leave), the mail
   executors, durable
   append and offline op relay
   (`mail.rs`), the mailbox executors (`mailbox.rs`), with feature-match registered the match
