@@ -239,8 +239,10 @@ fn bundle_reward_origin(
     intent: &DropBundleReward,
 ) -> Option<DropOrigin> {
     let reason = ActionReasonType::GROUP_LINK_BUNDLE_FINISH;
-    if let Some(avatar) = current_avatar(world, player) {
-        return drop_origin(world, avatar, intent.uid, reason);
+    let avatar = current_avatar(world, player);
+    let at_avatar = avatar.and_then(|avatar| drop_origin(world, avatar, intent.uid, reason));
+    if at_avatar.is_some() {
+        return at_avatar;
     }
 
     let (scene_id, pos) = group_place(world, intent.hint_group)?;
