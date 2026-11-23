@@ -274,3 +274,20 @@ pub struct SetAranaraCollection {
 }
 
 impl Intent for SetAranaraCollection {}
+
+/// Official `ChangeCondStateEvent`, run by the seam on feature-activity's records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetActivityCondState {
+    pub uid: Uid,
+    pub activity_id: u32,
+    pub cond_id: u32,
+    pub state: CondActive,
+}
+
+impl Intent for SetActivityCondState {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CondActive {
+    Active,
+    Inactive,
+}

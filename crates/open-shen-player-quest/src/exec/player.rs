@@ -11,7 +11,8 @@ use open_shen_types::{ElementType, PointId, Retcode, SceneId};
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
-    ChangeAvatarElement, LockGameTime, LockWeather, QuestLock, SetAranaraCollection,
+    ChangeAvatarElement, CondActive, LockGameTime, LockWeather, QuestLock, SetActivityCondState,
+    SetAranaraCollection,
 };
 use crate::tables;
 
@@ -228,6 +229,37 @@ pub(super) fn modify_aranara_collection_state(
     Ok(())
 }
 
+pub(super) fn active_activity_cond_state(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    set_activity_cond_state(cx, exec, CondActive::Active)
+}
+
+pub(super) fn inactive_activity_cond_state(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    set_activity_cond_state(cx, exec, CondActive::Inactive)
+}
+
+/// Official `execAction`: the activity, then its cond, both or the exec fails.
+fn set_activity_cond_state(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+    state: CondActive,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let set = SetActivityCondState {
+        uid: cx.uid,
+        activity_id: params.u32(0)?,
+        cond_id: params.u32(1)?,
+        state,
+    };
+    request(cx.world, set);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -260,6 +292,31 @@ mod tests {
         assert_eq!(harness.intents(), [format!("{set:?}")]);
         assert!(matches!(short, Err(ExecError::MissingParam { index: 2 })));
         assert!(matches!(bad, Err(ExecError::BadParam { index: 1, .. })));
+    }
+
+    #[test]
+    fn activity_cond_state_execs_ask_for_the_activity_and_its_cond() {
+        let mut harness = Harness::new();
+        let (active, inactive) = (active_activity_cond_state, inactive_activity_cond_state);
+
+        run_exec(&mut harness, QUEST, MAIN, active, &["2005", "2005005"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, inactive, &["2005", "2005006"]).unwrap();
+        let short = run_exec(&mut harness, QUEST, MAIN, active, &["2005"]);
+        let bad = run_exec(&mut harness, QUEST, MAIN, inactive, &["x", "2005006"]);
+
+        let set = |cond_id, state| SetActivityCondState {
+            uid: UID,
+            activity_id: 2005,
+            cond_id,
+            state,
+        };
+        let wanted = [
+            format!("{:?}", set(2005005, CondActive::Active)),
+            format!("{:?}", set(2005006, CondActive::Inactive)),
+        ];
+        assert_eq!(harness.intents(), wanted);
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
     }
 
     #[test]

@@ -2226,6 +2226,14 @@ None.
   Irodori chess requests have no 7.2 command id), so the bindings take official's failure.
 - [11-22-2026] (12:11:36) Designed the reduced treasure map, winter camp and find hilichurl kinds
   and the dig search targets for 053's batch 21.
+- [11-22-2026] (16:46:10) From 059 and 032 on `feat/player-quest-activity-conds`: the quest's
+  `SetActivityCondState` now carries the activity (official `ChangeCondStateEvent` names both),
+  and the seam calls `set_cond_state` only for an opening record of that activity whose row lists
+  the cond; the quest's activity conds read `Activities` and `ActivityCalendar` through the
+  seam's `WorldReads`, and `ActivitySettled` re-runs the `ACTIVITY_END` accepts, so
+  `ActivityCondChanged` feeds no quest fact. 7.2's `condGroupId` names cond groups, not conds, in
+  243 of 247 rows, so `ActivityIndex` and `evaluate` see few conds until
+  `079#activity-schedules-and-conditions` recovers the group table. This crate is unchanged.
 - [11-22-2026] (17:00:36) Designed and built "Treasure seelie regions, slab camps and summer time
   groups" on `feat/feature-activity-world-group-kinds`: three `KINDS` entries that register their
   `dynamic_load` groups while the activity is open, client days and tables standing in for

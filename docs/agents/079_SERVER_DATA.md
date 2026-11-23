@@ -970,6 +970,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   50790101 to 50790105 (activity 5079) and 20160107 to 20160121 (activity 2016) on each day of a
   recorded schedule gives each registration's day; `VintageActivityDetailInfo.camp_stage_map`
   (field 5 in 7.2) `is_open` gives each camp stage's.
+- `[11-22-2026]` `NewActivityCondGroupExcelConfigData` is missing too: official 3.4 resolves
+  `NewActivityExcelConfigData.condGroupId` through it (`rewriteNewActivityCondGroupExcelConfig`,
+  then `getActivitySetByCondId`), and 243 of the 247 7.2 entries name a group (`201301` for
+  2013) where only 4 (2003001 among them) name a cond. Without it 062's cond index and cond
+  evaluation see those 4 alone, so 059's `ACTIVITY_COND` and `ACTIVITY_SCHEDULE_OPEN_AND_COND`
+  conds and `ACTIVE/INACTIVE_ACTIVITY_COND_STATE` execs reach almost no activity. Neither the 7.2
+  excel output nor the 3.x data holds it. Every cond id an activity's `ActivityInfo` lists
+  (`ActivityInfoNotify`, `GetActivityInfoRsp`; base fields `meet_cond_list` and
+  `expire_cond_list`, unmapped in v72, so keep the raw bytes) or its
+  `ActivityCondStateChangeNotify` carries belongs to that activity's group; a cond that never
+  meets stays a guess (7.2 ids follow `activity * 1000 + n`, 2013001 to 2013016 for 2013).
+- `[11-22-2026]` 059's `ACTIVITY_END` reads the operator calendar: a schedule nobody entered
+  reads not ended, as official reads a schedule with no row (agent pick, pending human review).
+  Official's excel held every past schedule, so the 7.2 accepts waiting on 2013001 (101907,
+  102901 and 103001, one branch of an OR there), 2005001 (200001) and 2003001 (800001) wait for
+  an operator entry with a past end.
 - `[11-22-2026]` 059's `ACTIVITY_END` reads 062's `ActivityCalendar::schedule_ended`: a schedule
   missing from the operator calendar counts as ended (human answer, not official: official's
   excel held every past schedule). The 7.2 accepts waiting on 2013001 (101907, 102901 and

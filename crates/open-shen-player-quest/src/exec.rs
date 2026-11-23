@@ -15,7 +15,7 @@ use open_shen_resources::{QuestExec, QuestExecType};
 use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
 use tracing::{debug, warn};
 
-use crate::handler::{EXPLORATION, Handlers, Needs, Provenance};
+use crate::handler::{ACTIVITY, EXPLORATION, Handlers, Needs, Provenance};
 use crate::{bargain, coop, daily, giving, time_var};
 
 pub(crate) use quest::change_global_var;
@@ -155,6 +155,19 @@ const fn official(
     }
 }
 
+/// An official exec onto feature-activity's records; without that plugin its quests are blocked.
+const fn activity(
+    kind: QuestExecType,
+    run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
+) -> ExecHandler {
+    ExecHandler {
+        kind,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Official,
+        run,
+    }
+}
+
 const fn recovered(
     kind: QuestExecType,
     run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
@@ -229,6 +242,14 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::SetDailyTaskVar, daily::set_daily_task_var),
     official(QuestExecType::IncDailyTaskVar, daily::inc_daily_task_var),
     official(QuestExecType::DecDailyTaskVar, daily::dec_daily_task_var),
+    activity(
+        QuestExecType::ActiveActivityCondState,
+        player::active_activity_cond_state,
+    ),
+    activity(
+        QuestExecType::InactiveActivityCondState,
+        player::inactive_activity_cond_state,
+    ),
     official(
         QuestExecType::AddCurAvatarEnergy,
         world::add_cur_avatar_energy,

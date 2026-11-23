@@ -424,7 +424,8 @@ pub struct RegisterQuestSceneRange { pub uid: Uid, pub quest: QuestId, pub scene
                                      pub center: Vec3, pub radius: f32 }
 pub struct UnregisterQuestSceneRange { pub uid: Uid, pub quest: QuestId }
 // executed by 032 through a leaf function: 062 and 069
-pub struct SetActivityCondState { pub uid: Uid, pub cond_id: u32, pub state: CondActive } // 062
+pub struct SetActivityCondState { pub uid: Uid, pub activity_id: u32, pub cond_id: u32,
+                                  pub state: CondActive }                            // 062
 pub enum CondActive { Active, Inactive }
 pub struct SetAranaraCollection { pub uid: Uid, pub collection_type: u32, pub id: u32,
                                  pub state: u32 }                                       // 069
@@ -509,10 +510,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `MAIN_COOP_ENTER_SAVE_POINT` | 0 | 0 | coop id, save point | 060 hangout | M5+ | - |
 | `MAIN_COOP_START` | 0 | 0 | coop id | 060 hangout | M5+ | GA |
 | `PERSONAL_LINE_UNLOCK` | 0 | 0 | personal line id | 060 personal line | M5+ | GA |
-| `ACTIVITY_COND` | 6 | 0 | activity cond id | fact `activity_conds` (062) | M8+ | GA |
-| `ACTIVITY_END` | 5 | 0 | activity id | fact `activity_ended` (062) | M8+ | GA |
+| `ACTIVITY_COND` | 6 | 0 | activity cond id, 1 met or 2 expired | `WorldReads::activity_cond_met` and `activity_cond_expired` (062 cond states), needs feature-activity; built | M8+ | GA |
+| `ACTIVITY_END` | 5 | 0 | schedule id | `WorldReads::activity_schedule_ended` (062 calendar), needs feature-activity; built | M8+ | GA |
 | `CITY_LEVEL_EQUAL_GREATER` | 0 | 1 | city id, level | `WorldReads::city_level` (069 `city::level`), needs feature-exploration; built | M8+ | - |
-| `ACTIVITY_SCHEDULE_OPEN_AND_COND` | 0 | 0 | activity id, cond id | facts `activity_open`, `activity_conds` | M8+ | - |
+| `ACTIVITY_SCHEDULE_OPEN_AND_COND` | 0 | 0 | schedule id, cond id | `WorldReads::activity_schedule_cond_met` (062 records and calendar), needs feature-activity; built | M8+ | - |
 | `ARANARA_COLLECTION_STATE_EQ` | 0 | 0 | collection type, id, state | `WorldReads::aranara_state` (069 `aranara::state`, `None` for an invalid pair), needs feature-exploration; built | M8+ | - |
 | `CITY_REPUTATION_REQUEST` | 0 | 0 | none (the accepting quest) | `WorldReads::reputation_request` (069 `request::is_accepted_by_request`), needs feature-exploration; built | M8+ | - |
 | `GCG_EXP_OVERFLOW` | 0 | 0 | none | fact `gcg_exp_overflow` (074) | M8+ | - |
@@ -582,10 +583,12 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `FINISH_DAILY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
 | `FINISH_TOWER_LEVEL` | 0 | Event | floor, level | 070 calls `trigger` | M7 | - |
 | `FINISH_WEEKLY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
-| `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity trigger id | 062 calls `trigger` | M8+ | - |
+| `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity id, key | 062 `updateQuestContent` and the record's quest content map, not built | M8+ | - |
 | `GCG_LEVEL_WIN` | 30 | Event | gcg level id | 074 calls `trigger` | M8+ | - |
 | `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity trigger id | 062 calls `trigger` | M8+ | - |
 | `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list in `param_str` | `EnterScene` with `Entered::MyHomeWorld` (the owner's own home world scene); built | M8+ | - |
+| `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity id | 062 delivery's failed watcher, not built | M8+ | - |
+| `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list | `EnterScene` (home, 052) | M8+ | - |
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id | `EnterVehicle` (051) | M8+ | GA |
 | `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
 | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
@@ -693,8 +696,8 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `FAIL_MAINCOOP` | 0 | coop id | 060 `coop::fail` | M5+ | - |
 | `START_BARGAIN` | 0 | bargain id | 060 `bargain::start` | M5+ | GA |
 | `MODIFY_ARANARA_COLLECTION_STATE` | 31 | collection type, id, state | intent `SetAranaraCollection` (032 calls 069 `aranara::set_state`), needs feature-exploration; built | M8+ | - |
-| `ACTIVE_ACTIVITY_COND_STATE` | 18 | activity cond id | intent `SetActivityCondState` (032 calls 062) | M8+ | - |
-| `INACTIVE_ACTIVITY_COND_STATE` | 18 | activity cond id | intent `SetActivityCondState` | M8+ | - |
+| `ACTIVE_ACTIVITY_COND_STATE` | 18 | activity id, activity cond id | intent `SetActivityCondState` (032 calls 062 `set_cond_state`), needs feature-activity; built | M8+ | - |
+| `INACTIVE_ACTIVITY_COND_STATE` | 18 | activity id, activity cond id | intent `SetActivityCondState`, needs feature-activity; built | M8+ | - |
 | `OPEN_BORED` | 0 | bored id | intent `OpenBored`, blocked (no world entry point) | M8+ | - |
 
 Notes on the exec table (agent):
@@ -1012,7 +1015,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [x] Exec groups, test-first: scene progress; avatars and team (the scene lock, force, skill
   depot and team lock execs).
 - [ ] Exec groups, test-first: quest and vars; items; world intents.
-- [ ] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
+- [x] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
   `LockWeather` mapping `QuestLock` to 039's `TimeLock`, `SetAranaraCollection`,
   `SetActivityCondState`); routes for each `QuestTrigger` variant.
 - [x] Run `quest-report` against the built pack and record the counts in this plan's catalog.
@@ -1863,6 +1866,44 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `refresh_group_suite`, `register_dynamic` and `refresh_world_quest_flow` refresh after a
   `GROUP_LOAD` trigger that sets its own suite, as official `Group::enterScene` handles the event
   inside `Scene::findGroup`. A group a dynamic registration reloads itself still queues it.
+- [11-22-2026] (16:40:00) Design for 062's leaf rows on `feat/player-quest-activity-conds`, each
+  official 3.4 `PlayerQuestComp::checkCond` and `execAction`, correcting the catalog rows:
+  - `WorldReads` gains `activity_cond_met` and `activity_cond_expired` (a cond id; an opening
+    record of the player holds it in that state, official `isActivityCondMeet` and
+    `isActivityCondExpired` over `getActivitySetByCondId`), `activity_schedule_cond_met` (a
+    schedule and a cond: the record of the schedule's activity is opening, on that schedule, with
+    the cond met, official `findBaseActivity`, `isOpening`, `getScheduleId` and `isMeetCond`) and
+    `activity_schedule_ended` (the schedule's calendar entry has passed its end), all false until
+    the seam installs them over 062's records and calendar. A schedule the calendar lacks reads
+    not ended, as official reads a schedule with no row (agent pick for schedules nobody entered,
+    `079#activity-schedules-and-conditions`).
+  - Conds in `cond/activity.rs`, each `Needs::Plugin("feature-activity")`: `ACTIVITY_COND`
+    (`params[0]` the cond, `params[1]` 1 for met or 2 for expired, any other mode false),
+    `ACTIVITY_END` (`params[0]` a schedule id, not an activity id: the 7.2 accepts pass 2013001,
+    2005001 and 2003001) and `ACTIVITY_SCHEDULE_OPEN_AND_COND` (schedule, cond). Too few params
+    is false, as official.
+  - Execs `ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE` (`exec/player.rs`):
+    `params[0]` the activity and `params[1]` the cond (7.2: `['2005', '2005005']`), both or the
+    exec fails, as official; they push `SetActivityCondState { uid, activity_id, cond_id, state:
+    CondActive }`, official `ChangeCondStateEvent`. The seam runs it only for an opening record
+    of that activity when the activity lists the cond (official `onQuestChangeCondState` and
+    `setCondDefaultState`), through 062's `set_cond_state`.
+  - `QuestTrigger::ActivityEnded`, from the seam on 062's `ActivitySettled`, only re-checks the
+    `ACTIVITY_END` accepts (official `refreshActivity` after a settle). Official quests hear no
+    cond change, so `ActivityCondChanged` and `ActivityStarted` get no route.
+  - Not built: contents `ACTIVITY_TRIGGER_UPDATE` (activity id and key, plus 1 on official
+    `BaseActivity::updateQuestContent`, refreshed from the record's `quest_content_map`) and
+    `ACTIVITY_TRIGGER_FAILED` (activity id, set to 1 by `DeliveryActivity`'s failed watcher).
+    Their driver is a per-record quest content map in 062 and the fungus fighter, vintage, gacha,
+    gear and delivery calls into it, none built; a handler now would let the 88 7.2 steps that
+    use them start and never move.
+  - 7.2 data: `condGroupId` names cond groups (`201301` for 2013's conds 2013001 to 2013016), not
+    conds, in 243 of its 247 entries, and the group table is server-side (079), so 062's index
+    lists few conds and the cond reads and the exec reach few activities until it is recovered.
+  - Tests: each cond fn on stand-in reads, the exec params and intent, the table rows needing the
+    plugin, and a settle trigger accepting a quest waiting on its schedule's end; the seam's
+    record checks as plain functions. In-game: the settle accept; the cond and exec checks wait on
+    the cond groups.
 - [11-22-2026] (17:02:37) Design for the 068 recipe contents on
   `feat/feature-craft-watcher-reports`, official 3.4 (`player/quest/quest.cpp`):
   `content/craft.rs`, both entries `Needs::Plugin(CRAFT)` (`"feature-craft"`). The recipes are

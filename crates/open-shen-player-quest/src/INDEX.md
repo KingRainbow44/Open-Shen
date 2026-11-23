@@ -29,6 +29,13 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `cond.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
   (an unknown or unsupported cond is false), the `LUA_NOTIFY` cond and its runtime
   `LuaNotifyParam` (the raised key as a number, 0 while none is raised).
+- `cond/activity.rs`: Through `WorldReads`, each needing feature-activity: `ACTIVITY_COND` (a
+  cond, then 1 for met or 2 for expired), `ACTIVITY_END` (a schedule id past its end) and
+  `ACTIVITY_SCHEDULE_OPEN_AND_COND` (a schedule open on its activity, then a met cond).
+  - [ ] **In-game:** blocked until 7.2's activity cond groups are recovered
+    (`docs/agents/079_SERVER_DATA.md`, activity schedules and conditions); then, with activity
+    2013 scheduled from three days before now and 102807 finished, relog; 102901 starts, its
+    `ACTIVITY_COND` on 2013003 met.
 - `cond/exploration.rs`: Through `WorldReads`, each needing feature-exploration:
   `CITY_LEVEL_EQUAL_GREATER` (a city with no record fails), `CITY_REPUTATION_REQUEST` (the
   accepting quest is on an accepted city request), `ARANARA_COLLECTION_STATE_EQ` (type, id and
@@ -171,8 +178,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `CHANGE_SKILL_DEPOT` (`params[0]` indexes the current avatar's candidate depots; that depot's
   element goes the `CHANGE_AVATAR_ELEMET` way), `LOCK_FORCE` and `UNLOCK_FORCE` (player-core's
   `set_forces`), `LOCK_PLAYER_WORLD_SCENE` and `UNLOCK_PLAYER_WORLD_SCENE` (player-core's
-  `lock_scene` and `unlock_scene`, a refusal `FAIL`), and `MODIFY_ARANARA_COLLECTION_STATE`
-  (type, id and state into `SetAranaraCollection`, needing feature-exploration).
+  `lock_scene` and `unlock_scene`, a refusal `FAIL`), `MODIFY_ARANARA_COLLECTION_STATE`
+  (type, id and state into `SetAranaraCollection`, needing feature-exploration), and
+  `ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE` (activity and cond into
+  `SetActivityCondState`, needing feature-activity).
+  - [ ] **In-game:** blocked until 7.2's activity cond groups are recovered
+    (`docs/agents/079_SERVER_DATA.md`) and main 40011 is startable; then, with activity 2005
+    scheduled around now, finish step 4001120 (finish execs on 2005005 and 2005010); an
+    `ActivityCondStateChangeNotify` lists both conds met.
   - [ ] **In-game:** once main 73090 is startable (7309001 has no accept row), finish step
     7309002; the Aranara catalog shows Aranara 1 as finished, and after a relog it still does.
   - [ ] **In-game:** finish the step of 70135 that opens map area 152; the map's mist over the
@@ -259,7 +272,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     `give 101935 1`, `tp 132 122 -167 9` to its echo conch puzzle and hand the conch to slot
     18001: it leaves the bag and its echo shapes appear. Take it back: the conch returns, the
     shapes vanish, and the slot takes a conch again.
-- `handler.rs`: `CRAFT`, `EXPLORATION` and `TOWER` (the plugin names their handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
+- `handler.rs`: `ACTIVITY`, `CRAFT`, `EXPLORATION` and `TOWER` (the plugin names their handlers
+  need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
   - [ ] **In-game:** in quest 383, reach step 38303 in scene 3 and click the Holy Lyre repair
@@ -281,7 +295,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UnregisterDynamicGroup` with `GroupUnload`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`,
-  `SetAranaraCollection`, and the talk exec's `TransferToScenePoint` with `ScenePoint`.
+  `SetAranaraCollection`, `SetActivityCondState` with `CondActive`, and the talk exec's
+  `TransferToScenePoint` with `ScenePoint`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
@@ -369,7 +384,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
-  reputation request, Aranara state and learned recipe reads the seam installs.
+  reputation request, Aranara state, activity cond, activity schedule and learned recipe reads the
+  seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
   failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one
@@ -403,11 +419,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     in scene 3 near x 1748, z 474, facing west.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
-  step accepted by the Lua notify key `42`, a city level and an Aranara step, a rewind entrance
-  with a step whose fail exec rolls back to it, 70 parallel entrances on one quest's finish, a
-  take-back gadget giving, quest 398's progress counter shape (a counter live before its three
-  producers, one accepted after them), a stand-in feature-exploration plugin for the gate, the
-  world intents and gadget giving changes it logs, and `run_exec`.
+  step accepted by the Lua notify key `42`, a city level, an Aranara and a schedule end step, a
+  rewind entrance with a step whose fail exec rolls back to it, 70 parallel entrances on one
+  quest's finish, a take-back gadget giving, quest 398's progress counter shape (a counter live
+  before its three producers, one accepted after them), stand-in feature-activity and
+  feature-exploration plugins for the gate, the world intents and gadget giving changes it logs,
+  and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
@@ -426,7 +443,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
-  `ARANARA_COLLECTION_STATE_EQ` accepts), `lua_notify` (official `onLuaNotifyQuest`:
+  `ARANARA_COLLECTION_STATE_EQ` accepts, an activity settle only `ACTIVITY_END` accepts), `lua_notify` (official `onLuaNotifyQuest`:
   the content update, then the `LUA_NOTIFY` accepts while the key is held as a number),
   `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`; both skip a quest with an accept queued, or live with no `Remove`
