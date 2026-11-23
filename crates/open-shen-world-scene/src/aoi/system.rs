@@ -445,12 +445,15 @@ pub fn update_sight(
     }
 }
 
-/// Room scenes only; the sender must control the entity, as for a move.
+/// Room scenes only; the sender must control the entity, as for a move. Room 0 is ignored.
 pub(crate) fn on_entity_move_room(
     world: &mut World,
     ctx: &HandlerCtx,
     notify: EntityMoveRoomNotify,
 ) {
+    if notify.dest_room_id == 0 {
+        return;
+    }
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return;
     };
@@ -1050,5 +1053,41 @@ mod tests {
             disappeared(&mut harness, testing::OWNER),
             [id_of(&harness, lamp)]
         );
+    }
+
+    #[test]
+    fn a_gadget_moved_into_room_one_stays_in_sight_of_a_player_never_moved() {
+        let mut harness = testing::harness();
+        let room = harness.scene(testing::ROOM, SceneKind::Room);
+        harness.field_avatar(harness.owner, room, at(0.0, 0.0));
+        let lyre = harness.spawn_in(room, EntityCategory::Gadget, at(0.0, 5.0));
+        drain(&mut harness);
+
+        move_room(&mut harness.world, lyre, crate::aoi::LOBBY_ROOM);
+        harness.tick();
+
+        assert_eq!(viewers_of(&harness.world, lyre), [harness.owner]);
+        assert!(disappeared(&mut harness, testing::OWNER).is_empty());
+    }
+
+    #[test]
+    fn a_room_move_to_room_zero_is_ignored() {
+        let mut harness = testing::harness();
+        let room = harness.scene(testing::ROOM, SceneKind::Room);
+        harness.field_avatar(harness.owner, room, at(0.0, 0.0));
+        let lamp = harness.spawn_in(room, EntityCategory::Gadget, at(0.0, 0.0));
+        move_room(&mut harness.world, lamp, 2);
+        drain(&mut harness);
+
+        let to_zero = EntityMoveRoomNotify {
+            entity_id: id_of(&harness, lamp),
+            dest_room_id: 0,
+            ..EntityMoveRoomNotify::default()
+        };
+        let ctx = harness.ctx(harness.owner);
+        on_entity_move_room(&mut harness.world, &ctx, to_zero);
+
+        let sight = harness.world.get::<SceneSight>(room).unwrap();
+        assert_eq!(sight.placement(lamp).unwrap().at, crate::aoi::Slot::Room(2));
     }
 }

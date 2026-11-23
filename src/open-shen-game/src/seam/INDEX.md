@@ -403,6 +403,9 @@ and info hooks, and the moderation callout.
     `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her
     when she stops.
+  - [ ] **In-game:** in quest 379, reach step 37902 in scene 1009; the Holy Lyre (70300200) the
+    client creates stays next to the avatar with no `SceneEntityDisappearNotify` for it, and the
+    lyre repair page of step 37903 advances.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
   group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
   as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
