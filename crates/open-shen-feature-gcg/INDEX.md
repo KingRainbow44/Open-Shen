@@ -41,14 +41,14 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   (notifies and ends only the matching duel, then reports the settle to the watchers and quests);
   the start, init finish, ask, back and settle option
   (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
-  unfinished challenge's reward; guide, break and quest levels unchecked), unmapped on 7.2.
+  unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;
+  guide, break and quest levels unchecked), unmapped on 7.2.
   An ask or back with no duel is refused at once; every other back is forwarded, since 7.2's
   `is_back` is unmapped. A forwarded ask is answered by multi's reply, a forwarded back by none
   yet (`on_back_reply` sets state).
-  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
-    `GCGSettleNotify` has a 7.2 command id, start a world NPC duel; the start screen shows both
-    players, the duel table loads, and a win shows the settle screen with the challenge rewards
-    in the bag afterwards.
+  - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
+    loads, and a win shows the settle screen with the challenge rewards in the bag afterwards
+    (7.2: `GCGStartChallengeByCheckRewardReq` 834, `GCGSettleNotify` 2722).
   - [ ] **In-game:** once `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by
     relogging, then decline the prompt to go back; the client closes the prompt and stays in the
     world, and a new duel can be started.
@@ -59,9 +59,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     tavern NPC; the card table loads and the first turn plays.
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, fill the material
     bag, then challenge a level whose unfinished challenge reward holds a new material; the
-    exceeded-items prompt opens instead of the duel, and confirming it starts the duel.
-  - [ ] **In-game:** once `GCGSettleNotify` and `GCGSettleOptionReq.option` have 7.2 numbers,
-    after a win pick exit on the settle screen; the player leaves the duel table.
+    exceeded-items prompt opens naming the material bag instead of the duel, and confirming it
+    starts the duel.
+  - [ ] **In-game:** once `GCGSettleOptionReq.option` has a 7.2 number, after a win pick exit on
+    the settle screen (`GCGSettleNotify` 2722); the player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi) and `LeaveDungeon`.
@@ -72,15 +73,16 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.
 - `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants
-  (reported to the card watchers), the level's (3300) with level 1, the deck slot unlocks, and a
-  finished level lock quest letting the held level go up.
+  (reported to the card watchers), the level's (3300) with level 1, the deck slot unlocks, a
+  finished level lock quest letting the held level go up, and the weekly guests' open state
+  (3308) and daily refresh.
 - `src/login.rs`: The login burst at rank 6800, after the open checks and slot unlocks: basic,
-  level challenge, deck system, tavern, and the brief of an active duel.
+  level challenge, deck system, tavern, weekly guests, and the brief of an active duel.
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
     screens show correct data without any client error.
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
-- `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern`,
-  `GcgActiveDuel`, the runtime `GcgDuelLink` with its `StartRequest`, `BusinessType` and its proto
+- `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
+  `WeekState`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its `StartRequest`, `BusinessType` and its proto
   number.
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
 - `src/progress.rs`: Official `addExp` through the level table: exp capped at what the max level
@@ -111,5 +113,14 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834), win and
     lose a duel of a quest step that waits on `QUEST_CONTENT_GCG_LEVEL_WIN`; a win finishes the
     step and a loss fails it where the quest fails on one.
+- `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,
+  the day each guest unlocks and at which level, the append on a level up, the refresh on a new
+  week, `GCGWeekChallengeInfoNotify`. No week duel, settle or tavern seating yet.
+  - [ ] **In-game:** at Invokation level 2 or more, relog and open the weekly guest list; it
+    lists four guests, those of past days unlocked and the others with their unlock day.
+  - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without
+    a relog.
+  - [ ] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
+  - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
   face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.

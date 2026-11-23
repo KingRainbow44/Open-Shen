@@ -8,7 +8,7 @@ use tracing::warn;
 use crate::battle_pass::{BattlePass, MissionStatus, RewardTag, Track};
 use crate::proto::{
     BattlePassCompBin, CardBin, GoodsRecordBin, McoinBin, MissionBin, RechargeCompBin,
-    RewardTakenBin, ShopCompBin,
+    RewardPlanBin, RewardTakenBin, ShopCompBin,
 };
 use crate::recharge::{Card, Recharge};
 use crate::shop::{GoodsRecord, ShopRecords};
@@ -117,6 +117,14 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
             status: status.code(),
             ..MissionBin::default()
         });
+    let reward_plans = state
+        .reward_plans
+        .iter()
+        .map(|(&tier, &plan)| RewardPlanBin {
+            tier,
+            plan,
+            ..RewardPlanBin::default()
+        });
 
     BattlePassCompBin {
         season_id: state.season_id.unwrap_or(0),
@@ -132,6 +140,7 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
         last_refresh_ms: state.last_refresh.0,
         weekly_refresh_ms: state.weekly_refresh.0,
         cross_watchers: state.cross_watchers.iter().copied().collect(),
+        reward_plans: reward_plans.collect(),
         ..BattlePassCompBin::default()
     }
 }
@@ -150,6 +159,11 @@ fn pass_from_bin(bin: BattlePassCompBin) -> BattlePass {
         last_refresh: UnixMillis(bin.last_refresh_ms),
         weekly_refresh: UnixMillis(bin.weekly_refresh_ms),
         cross_watchers: bin.cross_watchers.into_iter().collect(),
+        reward_plans: bin
+            .reward_plans
+            .into_iter()
+            .map(|entry| (entry.tier, entry.plan))
+            .collect(),
         ..BattlePass::default()
     };
     for tag in bin.taken {
@@ -194,6 +208,7 @@ fn recharge_to_bin(state: &Recharge) -> RechargeCompBin {
     RechargeCompBin {
         cards: cards.collect(),
         mcoins: mcoins.collect(),
+        mcoin_refreshed_ms: state.mcoin_refreshed.0,
         ..RechargeCompBin::default()
     }
 }
@@ -212,6 +227,7 @@ fn recharge_from_bin(bin: RechargeCompBin) -> Recharge {
     Recharge {
         cards: cards.collect(),
         mcoin_bought: mcoin_bought.collect(),
+        mcoin_refreshed: UnixMillis(bin.mcoin_refreshed_ms),
     }
 }
 
@@ -227,9 +243,9 @@ mod tests {
     /// 1001 finished, mail sent, refreshed at 1000.
     const PASS_GOLDEN: &[u8] = b"\x08\x29\x10\xa0\x38\x18\x02\x20\xac\x02\x30\x02\
         \x3a\x08\x08\x01\x10\x01\x18\xd1\x86\x03\x4a\x05\x08\xe9\x07\x10\x02\x50\x01\x58\xe8\x07";
-    /// Card 101, expiring at 2000, last rewarded at 1000; mcoin product 6 bought twice.
+    /// Card 101 to 2000, rewarded at 1000; mcoin 6 bought twice since the clear at 3000.
     const RECHARGE_GOLDEN: &[u8] =
-        b"\x0a\x08\x08\x65\x10\xd0\x0f\x18\xe8\x07\x12\x04\x08\x06\x10\x02";
+        b"\x0a\x08\x08\x65\x10\xd0\x0f\x18\xe8\x07\x12\x04\x08\x06\x10\x02\x18\xb8\x17";
 
     fn shop() -> ShopRecords {
         let record = GoodsRecord {
@@ -267,6 +283,7 @@ mod tests {
         state.viewed = true;
         state.weekly_refresh = UnixMillis(5000);
         state.cross_watchers = BTreeSet::from([1004, 1007]);
+        state.reward_plans = BTreeMap::from([(1, 2), (2, 2)]);
         state.missions.insert(1002, MissionStatus::PointTaken);
         state.missions.insert(1004, MissionStatus::Unfinished);
         state
@@ -280,6 +297,7 @@ mod tests {
         Recharge {
             cards: BTreeMap::from([(101, card)]),
             mcoin_bought: BTreeMap::from([(6, 2)]),
+            mcoin_refreshed: UnixMillis(3000),
         }
     }
 

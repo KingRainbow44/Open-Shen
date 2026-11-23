@@ -47,7 +47,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `TrialEquip` and `spawn_trial_equip`: a trial avatar's gear, its child, so outside the bag.
   - [ ] **In-game:** lock a weapon in the bag, then unlock it; the lock icon shows and clears, and
     after a relog the weapon keeps the last state.
-- `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
+- `grant.rs`: `grant`, `check_grant`, `check_loose` (its sets with no notify from
+  `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `grant` loses Genesis;
   recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint).

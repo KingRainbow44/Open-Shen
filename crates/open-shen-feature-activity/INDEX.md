@@ -14,8 +14,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
-  16), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`, `ExhibitionBin`, the
-  expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the fungus fighter's
+  16, its quest contents at 17), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
+  `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
+  fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
   `LuminanceDetailBin`, `TreasureMapDetailBin`, the winter camp's `WinterCampDetailBin`,
   `WinterCampExploreBin` and `WinterCampBattleBin`, `FindHilichurlDetailBin`, and the char
@@ -82,8 +83,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 0` and win
     the room; the event page's challenge list ticks that room's finish challenge.
-- `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
-  `ActivityPlaySettled`.
+- `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
+  `ActivityPlaySettled` and `ActivityTriggerUpdated`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
   recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
@@ -124,7 +125,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   context, and the detail's fungus and stage lists. Each open camp's `groupLinkId` bundle groups
   register per scene at start, login and each daily refresh (vintage's `unregister` and
   `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
-  Cultivation, the training runtime and round settle are not built.
+  Each login counts every finished camp's `taskId` once (official
+  `updateFinishedCampQuestProgress`). Cultivation, the training runtime and round settle are not
+  built.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
     <end>` with `<begin>` today's 04:00 reset and `<end>` a month later (both like
     `2026-11-22T04:00:00Z`), log in, then `tp -858 235 3897 3`; group 133301512 (camp 5, open
@@ -222,8 +225,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/push_tips.rs`: `record`, official `tryRecordActivityPushTips`: an opening activity's tip
   recorded once, then its `ActivityInfoNotify` listing every recorded tip as `START`.
+- `src/quest_content.rs`: `update_quest_content` (official `updateQuestContent`: one more on the
+  key, then `ActivityTriggerUpdated`) and `quest_content` (the count while opening).
 - `src/record.rs`: `Activities`, `ActivityRecord` with `is_opening` (the claim paths' window
-  check), and its phase, cond, anim, banner and override states and recorded push tips;
+  check), and its phase, cond, anim, banner and override states, recorded push tips and quest
+  contents;
   `read_detail` and `write_detail` for a kind's detail message.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.

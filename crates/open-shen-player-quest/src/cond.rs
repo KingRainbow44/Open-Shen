@@ -336,7 +336,7 @@ mod tests {
     const TOWER_CONTENTS: [QuestContentType; 1] = [QuestContentType::FinishTowerLevel];
 
     /// Plan 059's M8+ leaf content rows whose driver is built.
-    const LEAF_CONTENTS: [QuestContentType; 7] = [
+    const LEAF_CONTENTS: [QuestContentType; 8] = [
         QuestContentType::SealBattleResult,
         QuestContentType::EnterMyHomeWorld,
         QuestContentType::UseWidget,
@@ -344,6 +344,7 @@ mod tests {
         QuestContentType::CaptureSucc,
         QuestContentType::CaptureUseCapturetagList,
         QuestContentType::CaptureUseMaterialList,
+        QuestContentType::AvatarRenameComplete,
     ];
 
     const EXPLORATION_EXECS: [QuestExecType; 1] = [QuestExecType::ModifyAranaraCollectionState];
@@ -353,6 +354,11 @@ mod tests {
         QuestCondType::ActivityCond,
         QuestCondType::ActivityEnd,
         QuestCondType::ActivityScheduleOpenAndCond,
+    ];
+
+    const ACTIVITY_CONTENTS: [QuestContentType; 2] = [
+        QuestContentType::ActivityTriggerFailed,
+        QuestContentType::ActivityTriggerUpdate,
     ];
 
     const ACTIVITY_EXECS: [QuestExecType; 2] = [
@@ -533,6 +539,7 @@ mod tests {
                 + TOWER_CONTENTS.len()
                 + LEAF_CONTENTS.len()
                 + GCG_CONTENTS.len()
+                + ACTIVITY_CONTENTS.len()
         );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
@@ -654,6 +661,12 @@ mod tests {
         for kind in ACTIVITY_CONDS {
             let entry = handlers
                 .cond(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+        for kind in ACTIVITY_CONTENTS {
+            let entry = handlers
+                .content(kind)
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
         }

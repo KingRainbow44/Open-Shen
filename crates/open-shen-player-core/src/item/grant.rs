@@ -301,6 +301,22 @@ pub fn check_loose(
     items: &[ItemCount],
     reason: ActionReason,
 ) -> Result<(), Retcode> {
+    let exceeded = loose_exceeded(world, player, items)?;
+    if exceeded.is_empty() {
+        return Ok(());
+    }
+
+    send_exceed_limit(world, player, reason, BagCheck::Loose, &exceeded);
+
+    Err(Retcode::ITEM_EXCEED_LIMIT)
+}
+
+/// `check_loose`'s sets with no notify, empty when the batch fits; `FAIL` for an unknown id.
+pub fn loose_exceeded(
+    world: &World,
+    player: Entity,
+    items: &[ItemCount],
+) -> Result<Exceeded, Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let limits = *world.resource::<BagLimits>();
     let kinds_full = |class| {
@@ -334,11 +350,8 @@ pub fn check_loose(
             Some(_) => {}
         }
     }
-    if exceeded.is_empty() {
-        return Ok(());
-    }
-    send_exceed_limit(world, player, reason, BagCheck::Loose, &exceeded);
-    Err(Retcode::ITEM_EXCEED_LIMIT)
+
+    Ok(exceeded)
 }
 
 /// The whole batch to the bag when `check_grant` passes, else to mail; never the exceed notify.
@@ -854,6 +867,7 @@ fn warn_unknown(item: ItemId) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::sync::Arc;
 
     use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
@@ -1532,6 +1546,31 @@ mod tests {
         assert_eq!(check_grant(world, player, &batch, hidden), refused);
         assert_eq!(check_loose(world, player, &batch, hidden), refused);
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn loose_exceeded_names_the_full_store_without_a_notify() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(DULL_BLADE, 1)]);
+        harness.settle();
+        harness.sent();
+        let player = harness.player;
+
+        let world = &harness.world;
+        let full = loose_exceeded(world, player, &items(&[(MORA, 10), (DULL_BLADE, 1)]));
+        let fits = loose_exceeded(world, player, &items(&[(MORA, 10)]));
+        let unknown = loose_exceeded(world, player, &items(&[(UNCLASSIFIED, 1)]));
+
+        let weapons_full = Exceeded {
+            stores: BTreeSet::from([ItemType::Weapon.code()]),
+            ..Exceeded::default()
+        };
+        assert_eq!(full, Ok(weapons_full));
+        assert_eq!(fits, Ok(Exceeded::default()));
+        assert_eq!(unknown, Err(Retcode::FAIL));
+        harness.settle();
+        assert!(exceed_notifies(&mut harness).is_empty());
     }
 
     #[test]

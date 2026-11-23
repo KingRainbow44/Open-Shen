@@ -46,6 +46,8 @@ pub struct ActivityRecord {
     pub cond_overrides: BTreeMap<ActivityCondId, CondActive>,
     /// Recorded push tips ids; all `START`, as 7.2 has no request that reads one.
     pub push_tips: BTreeSet<u32>,
+    /// Official `quest_content_map_`: key to count, read by 059's `ACTIVITY_TRIGGER_UPDATE`.
+    pub quest_contents: BTreeMap<u32, u32>,
 }
 
 impl ActivityRecord {
@@ -66,6 +68,7 @@ impl ActivityRecord {
             detail: Vec::new(),
             cond_overrides: BTreeMap::new(),
             push_tips: BTreeSet::new(),
+            quest_contents: BTreeMap::new(),
         }
     }
 

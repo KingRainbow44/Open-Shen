@@ -255,6 +255,7 @@ pub struct BattlePass {
     pub last_refresh: UnixMillis,       // daily and cycle missions
     pub weekly_refresh: UnixMillis,     // the cross watchers
     pub cross_watchers: BTreeSet<u32>,  // official cross_schedule_weekly_watcher_set_
+    pub reward_plans: BTreeMap<u32, u32>, // 7.2 only: tier -> chosen plan; absent is plan 1
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Track { #[default] Free, Paid }
@@ -350,14 +351,30 @@ the last two neutral names whose meaning the 7.2 client holds, and `battle_pass_
 ```rust
 const REWARD_PLAN_TIERS: u32 = 5;      // AstaPS's tier count
 const DEFAULT_REWARD_PLAN: u32 = 1;
-fn reward_plan_options() -> Vec<BattlePassRewardPlanOption>;   // into every schedule_proto
+fn reward_plan_options(pass: &BattlePass) -> Vec<BattlePassRewardPlanOption>; // every schedule_proto
+pub(crate) fn on_set_reward_plan(world: &mut World, ctx: &HandlerCtx,
+    req: BattlePassSetRewardPlanReq) -> BattlePassSetRewardPlanRsp;
 ```
 
-Every schedule carries five options, tier `t` as `{ battle_pass_plan: 1, option_value: t,
-option_flag: false }` (agent pick: AstaPS's values, its 7.2 tree parking the tier and the flag;
-the default plan waits on `079#battle-pass-reward-plans`). The notifies' own plan stays unset, as
-AstaPS sends it. `BattlePassSetRewardPlanReq`/`Rsp` are not mapped: only the single-file export
-holds their 7.2 cmd ids (25062 and 3808, as AstaPS), so no player can change a plan yet.
+Every schedule carries five options, tier `t` as `{ battle_pass_plan: reward_plans[t] or 1,
+option_value: t, option_flag: false }` (agent pick: AstaPS's values, its 7.2 tree parking the tier
+and the flag; the default plan waits on `079#battle-pass-reward-plans`). The notifies' own plan
+stays unset, as AstaPS sends it.
+
+`BattlePassSetRewardPlanReq { battle_pass_plan, is_no_remind }` (7.2 25062, plan at 7, the bool at
+10, read from the client; the reply 3808 with AstaPS's numbers): official 3.4 has no plans, so it
+is AstaPS's handling (agent pick). The request names no tier, so the plan goes to every tier and
+the reply lists tiers 1 to 5 as affected; `is_no_remind` is not kept (its meaning was not
+recovered). No season running answers `BATTLE_PASS_NO_SCHEDULE`; a plan no reward row is indexed
+by (7.2: 1 to 4) answers `FAIL` and changes nothing. Success sends
+`BattlePassCurScheduleUpdateNotify` with the new options, then the reply with the plan, and saves.
+A new season resets the plans with the rest of the pass.
+
+Claims follow the plan: `TakeBattlePassRewardReq` accepts a reward from the level's row of any plan
+a tier holds (the schedule row's `levelRewardIndexId` while no plan was ever chosen), since the 7.2
+reward rows are indexed by plan and the level ranges of the tiers are unrecovered. A level and
+track already paid from another row is refused, so changing plans never pays a level twice
+(agent pick; AstaPS accepts any plan's row).
 `SetBattlePassViewedReq` is 21064 with `schedule_id` at 6, read from the 7.2 client's packet.
 Test: a unit test that the login notify's schedule carries the five options; the drawn track is
 an in-game check.
@@ -372,6 +389,7 @@ pub enum Product { Mcoin { config_id: u32 }, Card { config_id: u32 }, BattlePass
 pub struct Recharge {
     pub cards: BTreeMap<u32, Card>,                         // by card config id
     pub mcoin_bought: BTreeMap<u32, u32>,                   // purchases by mcoin config id
+    pub mcoin_refreshed: UnixMillis,                        // when mcoin_bought last cleared
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Card { pub expire: UnixMillis, pub last_reward: UnixMillis }
@@ -404,16 +422,23 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
 - `grant_product(Mcoin)` is official `takeMcoinProduct`: `mcoinNum` crystals plus `mcoinFirst`
   when the config id's `mcoin_bought` is 0, `mcoinNonFirst` otherwise, through 055's
   `add_mcoin` (official `addMcoin`, whose reason only logs); the count goes up by one, then
-  `OrderFinishNotify` carries the product id and the Welkin card's days left. An unknown config id
+  `OrderFinishNotify` carries the product id, the crystals added (`add_mcoin`, which 7.2 maps to
+  no field) and the Welkin card's days left. An unknown config id
   is `FAIL`. The base and first-purchase amounts sit under the scrambled keys `JOFJIBOPADH` and
   `LLGFGIFNACC`, equal on all six 7.2 rows (60, 300, 980, 1980, 3280, 6480), so 017 reads one into
   each by alias and which is which does not matter.
 - `grant_product(Card)` is official `takeCardProduct`: it adds `days` to `remain_days`, grants
   `mcoinBase` crystals, then the day's primogems. A running card whose claim days left already
   pass `totalLimitDays` adds no days: it grants `replaceMcoinNum` crystals instead (official
-  `replaceCardProductWithMcoin`), pays no primogems, and the order still finishes. On `Login`
-  and 054's `DailyRefresh` an active card grants `hcoinPerDay` primogems once per reset day and
-  sends `CardProductRewardNotify`.
+  `replaceCardProductWithMcoin`) and the order still finishes. On `Login` and 054's
+  `DailyRefresh` an active card grants `hcoinPerDay` primogems once per reset day and sends
+  `CardProductRewardNotify`; `OrderFinishNotify.add_mcoin` is the crystals paid.
+- Every `grant_product` first runs official `processOrder`'s `refreshProductLimit` and
+  `tryGrantCardProductDailyReward`, so a card past its limit still pays the day's unclaimed
+  primogems. `refreshProductLimit` (also on `Login`, `DailyRefresh` and in the mall list) clears
+  every `mcoin_bought` count and sets `mcoin_refreshed` to now once `CONST_VALUE_PRODUCT_PARAM`
+  slot 4 (official `mcoin_product_refresh_time_`, unix seconds; 1790118000 in 7.2) is newer than
+  `mcoin_refreshed` and already passed; without the const nothing clears.
 - `grant_product(BattlePass)` sets `BattlePass.track` to `Paid`, sends `BattlePassBuySuccNotify`
   and `BattlePassCurScheduleUpdateNotify`; refused with `BATTLE_PASS_NO_SCHEDULE` when no season
   runs for the player and `FAIL` when the track is already paid. Admin names it with 035's
@@ -467,9 +492,7 @@ Official 3.4 over the text above, where they differ:
   logic only.
 - Recharge: crystals go through 055's `add_mcoin` (official `addMcoin`: debt first, the props
   notify only, no item hint), since `grant` refuses Genesis as official `addVirtualItem` does. The
-  save keeps cards and mcoin purchase counts by config id. Official also clears every purchase
-  count once the const `McoinProductRefreshTime` passes (`refreshProductLimit`); not built, as
-  nothing sets that time here.
+  save keeps cards, mcoin purchase counts by config id and the time they last cleared.
 - `[game.shop] rotate_anchor` is parsed at config load (not RFC 3339, or before 1970, refuses the
   start); the game's world preset inserts it as `ShopRules`, and the plugin's init only fills in
   the default when no preset did.
@@ -504,10 +527,16 @@ message BattlePassCompBin {
   uint64 last_refresh_ms = 11;
   uint64 weekly_refresh_ms = 12;
   repeated uint32 cross_watchers = 13;
+  repeated RewardPlanBin reward_plans = 14;  // ascending tier
 }
+message RewardPlanBin { uint32 tier = 1; uint32 plan = 2; }
 message RewardTakenBin { uint32 level = 1; uint32 track = 2; uint32 reward_id = 3; }
 message MissionBin { uint32 mission_id = 1; uint32 status = 2; }
-message RechargeCompBin { repeated CardBin cards = 1; repeated McoinBin mcoins = 2; }
+message RechargeCompBin {
+  repeated CardBin cards = 1;
+  repeated McoinBin mcoins = 2;
+  uint64 mcoin_refreshed_ms = 3;
+}
 message CardBin { uint32 config_id = 1; uint64 expire_ms = 2; uint64 last_reward_ms = 3; }
 message McoinBin { uint32 config_id = 1; uint32 bought = 2; }
 ```
@@ -533,7 +562,7 @@ crate below may depend on a purchase; quests that react to a purchase see the it
 Handled: `GetShopmallDataReq`, `GetShopReq`, `BuyGoodsReq`, `BatchBuyGoodsReq`,
 `GetActivityShopSheetInfoReq` (empty sheet list, agent), `TakeBattlePassMissionPointReq`,
 `TakeBattlePassRewardReq`, `BuyBattlePassLevelReq`, `SetBattlePassViewedReq`,
-`GetBattlePassProductReq`, `RechargeReq`, `TakeResinCardDailyRewardReq` (no resin card product
+`BattlePassSetRewardPlanReq` (7.2 only), `GetBattlePassProductReq`, `RechargeReq`, `TakeResinCardDailyRewardReq` (no resin card product
 exists in 7.2 data: answers `FAIL`).
 
 Sent: `PlayerRechargeDataNotify` (login burst, rank 2800), `BattlePassAllDataNotify` (login
@@ -543,7 +572,8 @@ burst, rank 3000), `BattlePassMissionUpdateNotify`,
 
 Orderings: a buy sends cost and grant item notifies, then `BuyGoodsRsp` carrying the goods with
 its new `bought_num`. A mission point claim sends the mission notify, then the schedule notify,
-then the response. An admin product grant sends item notifies, then `OrderFinishNotify`.
+then the response. A reward plan choice sends the schedule notify, then the response. An admin
+product grant sends item notifies, then `OrderFinishNotify`.
 
 ## Data
 
@@ -593,7 +623,11 @@ Unit tests:
   `cycle_missions_reset_at_each_cycle_boundary`,
   `the_end_mail_is_pushed_once_when_rewards_were_left`.
 - `battle_pass/handlers.rs`: `a_paid_reward_needs_the_paid_track`,
-  `a_reward_above_the_current_level_is_refused`.
+  `a_reward_above_the_current_level_is_refused`,
+  `choosing_a_plan_sets_every_tier_and_redraws_the_schedule`,
+  `a_plan_the_pack_lacks_or_a_choice_without_a_season_is_refused`,
+  `a_reward_follows_the_chosen_plan`,
+  `a_level_paid_under_one_plan_is_not_paid_again_under_another`.
 - `recharge.rs`: `recharge_req_is_always_refused`,
   `the_recharge_data_lists_every_product_by_id_with_its_tier`,
   `product_tiers_skip_rows_without_an_id_and_keep_the_first_of_a_shared_one`,
@@ -601,6 +635,8 @@ Unit tests:
   `the_welkin_card_is_listed_as_an_hcoin_card`,
   `a_card_grant_runs_the_card_and_gives_its_crystals_and_todays_primogems`,
   `a_card_grant_past_the_total_limit_gives_its_replacement_crystals`,
+  `a_card_grant_past_the_total_limit_still_pays_the_unclaimed_days_primogems`,
+  `the_const_refresh_time_clears_the_purchase_counts_once`,
   `the_card_daily_reward_is_granted_once_per_reset_day`,
   `an_mcoin_grant_adds_the_first_purchase_bonus_once_then_the_non_first_bonus`,
   `an_mcoin_order_finish_carries_the_welkin_days_left`,
@@ -645,6 +681,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
   battle-pass @<uid>` on the console; the Battle Pass shows the paid track unlocked without a
   relog, and a reached level's paid reward can be claimed.
+- [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2 on
+  the level page; the track redraws with plan 2's rewards and keeps them after a relog, and a
+  reached level's plan 2 free reward can be claimed.
 - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
   on sale match the official rotation for the current month from the 2020-10-01 anchor.
@@ -708,8 +747,10 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [x] Create `crates/open-shen-feature-shop/INDEX.md` with the in-game items; full gate.
 - [x] The 7.2 reward plans (Battle pass, Reward plans): plan 1 options on every schedule, the
   proto repository's 7.2 numbering and `SetBattlePassViewedReq`'s 7.2 cmd id.
-- [ ] `BattlePassSetRewardPlanReq`/`Rsp` and a saved plan per tier, once their 7.2 cmd ids are
-  read from the client and the default plan is settled (open question below).
+- [x] Review fixes: `refreshProductLimit` at the const time, the pre-take card daily reward and
+  `OrderFinishNotify.add_mcoin`.
+- [x] `BattlePassSetRewardPlanReq`/`Rsp` and a saved plan per tier, with the 7.2 cmd ids read from
+  the client; the default stays plan 1 (agent pick) until the open question below is answered.
 - [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
   `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
   bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
@@ -814,3 +855,18 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   neither message, so neither is mapped: the request is 25062 with a uint32 at 7 and a bool at 10;
   the reply is 3808, whose handler reads a retcode, a bool that fires one UI event and a repeated
   uint32 it splits into tier entries for another; their field numbers were not read from its parser.
+- [11-23-2026] (06:08:27) Integration I and J review fixes on `fix/game-integration-ij-review`:
+  `refreshProductLimit` clears the mcoin purchase counts once `CONST_VALUE_PRODUCT_PARAM` slot 4
+  passes (saved as `RechargeCompBin.mcoin_refreshed_ms`, field 3), every grant first pays the
+  day's unclaimed card primogems as `processOrder`, and `OrderFinishNotify.add_mcoin` carries the
+  crystals. The battle pass plan findings stay as built: nothing recovered says what the
+  notifies' own `battle_pass_plan` or the option count means, and 50 levels make five tiers of
+  ten as plausible as four plans. The new tests were seen failing on `todo!()` stubs first; fmt,
+  workspace clippy and the feature-shop and game tests pass.
+- [11-23-2026] (06:58:00) Built on `feat/proto-base-escoffier-and-reward-plan`, tests seen failing on a `todo!()` stub
+  first: `BattlePassSetRewardPlanReq` gives every tier the plan (AstaPS's handling; the request
+  names no tier), saved per tier in `BattlePassCompBin.reward_plans` (14) and sent back in the
+  schedule's options; plan 1 stays the default. Claims check the rows of the plans held, and a level
+  paid under one plan is not paid again under another. Gate: fmt, workspace clippy, and the proto,
+  transport, resources, feature-shop, player-watcher and game (all features) tests pass. The
+  in-game check is unticked, not run.

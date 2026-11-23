@@ -281,6 +281,7 @@ fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     if crate::unlock_slots(world, player) {
         crate::send_deck_data(world, player, uid);
     }
+    crate::week::on_level_up(world, player, uid);
     open_state::recheck(world, player, CondKind::GcgLevel);
 }
 

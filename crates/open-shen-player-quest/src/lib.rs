@@ -27,6 +27,7 @@ pub mod personal_line;
 pub mod proto;
 pub mod rand_task;
 pub mod reads;
+mod rename;
 pub mod report;
 mod reward;
 pub mod state;
@@ -105,6 +106,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(vars::on_update_quest_var);
     registrar.on_request(handlers::on_add_content_progress);
     registrar.on_request(handlers::on_get_video_key);
+    registrar.on_request(rename::on_rename_avatar);
     registrar.on_request(daily::on_filter_city);
     registrar.on_request(inference::on_interpret);
     registrar.on_request(inference::on_associate);

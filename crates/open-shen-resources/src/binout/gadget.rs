@@ -42,12 +42,15 @@ pub struct VehicleConfig {
     pub stamina_upper_limit: f32,
 }
 
-/// Official 3.4 `data::VehicleType`, by its `vehicleType` name.
+/// Official 3.4 `data::VehicleType` and the 7.2 client's later types, by `vehicleType` name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VehicleType {
     Ship,
     Skiff,
-    /// A type 3.4 lacks (`Sorush`, `Natsaurus`, `ParamMove`); the 7.2 client holds its code.
+    Sorush,
+    Natsaurus,
+    ParamMove,
+    /// A name no client source checked so far lists.
     Unrecovered,
 }
 
@@ -56,15 +59,21 @@ impl VehicleType {
         match name {
             "Ship" => Self::Ship,
             "Skiff" => Self::Skiff,
+            "Sorush" => Self::Sorush,
+            "Natsaurus" => Self::Natsaurus,
+            "ParamMove" => Self::ParamMove,
             _ => Self::Unrecovered,
         }
     }
 
-    /// The enum value 3.4's vehicle events carry and watcher params name.
+    /// The enum value vehicle events carry and watcher params name; 3 to 5 read from 7.2.
     pub const fn code(self) -> Option<u32> {
         match self {
             Self::Ship => Some(1),
             Self::Skiff => Some(2),
+            Self::Sorush => Some(3),
+            Self::Natsaurus => Some(4),
+            Self::ParamMove => Some(5),
             Self::Unrecovered => None,
         }
     }
@@ -359,15 +368,16 @@ mod tests {
     }
 
     #[test]
-    fn vehicle_types_carry_the_3_4_codes_and_later_ones_none() {
+    fn vehicle_types_carry_their_client_codes_and_unknown_ones_none() {
         let typed = |name| VehicleType::from_name(name);
 
         assert_eq!(typed("Ship").code(), Some(1));
         assert_eq!(typed("Skiff").code(), Some(2));
-        for later in ["Sorush", "Natsaurus", "ParamMove"] {
-            assert_eq!(typed(later), VehicleType::Unrecovered, "{later}");
-            assert_eq!(typed(later).code(), None, "{later}");
-        }
+        assert_eq!(typed("Sorush").code(), Some(3));
+        assert_eq!(typed("Natsaurus").code(), Some(4));
+        assert_eq!(typed("ParamMove").code(), Some(5));
+        assert_eq!(typed("Hovercraft"), VehicleType::Unrecovered);
+        assert_eq!(typed("Hovercraft").code(), None);
     }
 
     #[test]

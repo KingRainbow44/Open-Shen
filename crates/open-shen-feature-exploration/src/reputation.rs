@@ -22,7 +22,7 @@ use open_shen_types::{ItemCount, ItemId, MainQuestId, QuestId, Retcode};
 
 use crate::request::{self, RequestSlot};
 use crate::reward::{self, RewardPlan};
-use crate::{CityId, conds, daily, explore, hunting, open_state as names, send_to};
+use crate::{CityId, conds, daily, explore, hunting, open_state as names, send_to, watchers};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reputation(pub BTreeMap<CityId, CityReputation>);
@@ -116,15 +116,17 @@ pub fn add_exp(world: &mut World, player: Entity, city: CityId, exp: u32) {
     let open = check_open(world, player, city).is_ok();
     store(world, player, city, record);
 
-    if open {
-        for level in levels {
-            let notify = CityReputationLevelupNotify {
-                city_id: city.0,
-                level,
-                ..CityReputationLevelupNotify::default()
-            };
-            send_to(world, player, notify);
+    for level in levels {
+        watchers::report_city_reputation_level(world, player, city, level);
+        if !open {
+            continue;
         }
+        let notify = CityReputationLevelupNotify {
+            city_id: city.0,
+            level,
+            ..CityReputationLevelupNotify::default()
+        };
+        send_to(world, player, notify);
     }
     let new_level = self::level(world, player, city).unwrap_or(old_level);
     if new_level > old_level {

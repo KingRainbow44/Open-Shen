@@ -101,7 +101,7 @@ pub enum WatcherEvent {
         gadget_id: GadgetId,
         area_id: u32,
     },
-    /// Official `EnterVehicleEvent`; `vehicle_type` is the 3.4 `data::VehicleType` value.
+    /// Official `EnterVehicleEvent`; `vehicle_type` is resources' `VehicleType::code`.
     VehicleEntered {
         vehicle_type: u32,
     },

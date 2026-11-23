@@ -584,11 +584,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `FINISH_DAILY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
 | `FINISH_TOWER_LEVEL` | 0 | Event | floor, level | 070 calls `trigger` | M7 | - |
 | `FINISH_WEEKLY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
-| `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity id, key | 062 `updateQuestContent` and the record's quest content map, not built | M8+ | - |
+| `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity id, key | `QuestTrigger::ActivityTriggerUpdate` (seam from 062's `ActivityTriggerUpdated`, adds 1), refresh `WorldReads::activity_quest_content` (062's count while the record is opening), needs feature-activity; built | M8+ | - |
 | `GCG_LEVEL_WIN` | 30 | Event | gcg level id, 1 win or 2 loss | `GcgLevelSettle` (074 on every settle), needs feature-gcg; built | M8+ | - |
-| `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity trigger id | 062 calls `trigger` | M8+ | - |
+| `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity id | `QuestTrigger::ActivityTriggerFailed` (sets 1), needs feature-activity; built, but 062's delivery kind that raises it is not | M8+ | - |
 | `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list in `param_str` | `EnterScene` with `Entered::MyHomeWorld` (the owner's own home world scene); built | M8+ | - |
-| `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity id | 062 delivery's failed watcher, not built | M8+ | - |
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id, 0 for any | `QuestTrigger::EnterVehicle` (seam from 048's `VehicleEntered`), refresh `WorldReads::cur_vehicle` (riding a match sets 1); built | M8+ | GA |
 | `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
 | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
@@ -597,7 +596,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `IRODORI_POETRY_REACH_MIN_PROGRESS` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
 | `NOT_UNLOCKED_RECIPE` | 3 | Refresh | `param_str` recipe id list | refresh `WorldReads::recipe_unlocked` only, needs feature-craft; built | M8+ | - |
 | `CITY_LEVEL_UP` | 2 | Event and refresh | city id, level | `QuestTrigger::CityLevelUp` (seam from 069 `CityLevelChanged`), refresh `WorldReads::city_level`, needs feature-exploration; built | M8+ | - |
-| `AVATAR_RENAME_COMPLETE` | 1 | State | avatar id | 056 rename (assumed) | M8+ | - |
+| `AVATAR_RENAME_COMPLETE` | 1 | State | rename id (`AvatarRenameExcelConfigData`) | `QuestRenameAvatarReq` (`rename.rs`, adds 1), refresh: the row's avatar was renamed by quest (056's `AvatarRenames`); built | M8+ | - |
 | `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list, none for any | `QuestTrigger::CaptureSucc` (seam, a `WidgetCaptureAnimalReq` that caught, 072); built | M8+ | - |
 | `USE_WIDGET` | 1 | Event | widget material id | `QuestTrigger::UseWidget` (seam, a `WidgetDoBagReq` or `QuickUseWidgetReq` that went through); built | M8+ | - |
 | `CAPTURE_SUCC` | 0 | Event | monster id list, none for any | `QuestTrigger::CaptureSucc` (seam, 072); built | M8+ | - |
@@ -860,6 +859,44 @@ Execs (66):
 `LOCK_PLAYER_ROOM_SCENE`, `REMOVE_DUNGEON_TRIAL_AVATAR`, `RESET_EVENTS_GIVING`, `RESET_EXHIBITION`,
 `SET_ABYSS_WAR_MIST_AREA`, `UNLOCK_PLAYER_ROOM_SCENE`.
 
+### Quest avatar rename (`rename.rs`, M8 sweep batch 15)
+
+Official `QuestHandler::onQuestRenameAvatarReq` and `PlayerQuestComp::checkQuestAvatarRename`,
+the request behind the Wanderer's naming step (303202, whose finish content is
+`AVATAR_RENAME_COMPLETE` on rename id 1). It lives here because its check reads quest state; the
+rename itself is 056's `AvatarRenames`.
+
+```rust
+/// Official `checkQuestAvatarRename` on the trimmed name.
+pub(crate) fn check(world: &World, player: Entity, rename_id: u32, name: &str)
+    -> Result<AvatarId, Retcode>;
+fn on_rename_avatar(world: &mut World, ctx: &HandlerCtx, req: QuestRenameAvatarReq)
+    -> QuestRenameAvatarRsp;
+```
+
+`check`, in official order: no `AvatarRenameExcelConfigData` row is `FAIL`; the name fails
+054's `check_nickname` with its retcode; the row's `renameQuestID` not `Unfinished` is `FAIL`;
+the row's avatar already renamed by quest is `FAIL`; a name on the row's
+`AvatarInappropriateNameExcelConfigData` lists is `AVATAR_RENAME_IN_IP_BLACK_LIST` (177).
+Official also checks the row's type is `AVATAR_RENAME_TYPE_WANDERER`; the 7.2 row has no type
+column, and a row with no rename quest already fails the quest state check (agent).
+
+The response echoes `rename_id`, `is_check` and the untrimmed `avatar_name`. Unless `is_check`
+or the check failed, 056's `rename_by_quest` stores the trimmed name and sends
+`AvatarRenameInfoNotify`, then `ContentEvent::AvatarRenamed { rename_id }` moves
+`AVATAR_RENAME_COMPLETE` (official `QuestAvatarRenameEvent`, `UPDATE_ADD` 1). The content's
+refresh is 1 once the row's avatar was renamed by quest. The 7.2 content carries `[1, 0]`; only
+`params[0]` is read (official checks for one param).
+
+Not built: official's remote word filter (`is_word_filter_use_remote`, retcode 132) and the
+rename audit (`asyncAvatarRenameAuditRequest`, its reset mails and the GM commands); nothing in
+Open Shen runs either for avatar names. `ItemRenameAvatarReq` (the paid rename with its
+cooldown) is 056's and not built.
+
+Tests: each refusal of `check` in order; `is_check` answers without renaming; a rename stores
+the trimmed name, notifies, and finishes a step waiting on its rename id but not another's; a
+second rename is refused; the refresh finishes a step started after the rename.
+
 ## Persistence
 
 None of its own. Handlers write only 058's `QuestBook` (vars, dynamic groups, team lock) and the
@@ -877,8 +914,8 @@ state of the crates they call.
 ## Packets
 
 Sent through 058's builders: `QuestProgressUpdateNotify` (one per quest per update),
-`QuestUpdateQuestVarNotify`, `QuestGlobalVarNotify`, `QuestUpdateQuestTimeVarNotify`. Nothing is
-handled here.
+`QuestUpdateQuestVarNotify`, `QuestGlobalVarNotify`, `QuestUpdateQuestTimeVarNotify`. Handled
+here: `QuestRenameAvatarReq` (`rename.rs`).
 
 ## Data
 
@@ -1032,11 +1069,11 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
   - [ ] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
-  - [ ] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` contents with 062 (official
-    `updateQuestContent` and the record's quest content map), and `AVATAR_RENAME_COMPLETE` with
-    056's rename.
   - [ ] `FISHING_SUCC` with 048's fish pool, and the three `IRODORI_*` contents with 062's
     Irodori kinds.
+  - [x] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` with 062's quest contents, and
+    `AVATAR_RENAME_COMPLETE` with `QuestRenameAvatarReq` and 056's renames, as designed under
+    "Quest avatar rename"; tests first.
 - [ ] Record the in-game items; full gate.
 - [x] `GetParentQuestVideoKeyReq` in `handlers.rs`, official 3.4 `getVideoKeyByParentQuestId`:
   the player's parent record must be running (`ParentQuestState::None`) and its main row present,
@@ -2114,3 +2151,17 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   on `QuestTrigger::GcgExpOverflow`; the content takes exactly two params, the level id and 1 for
   a win or 2 for a loss, and moves on every `GcgLevelSettle`. The catalog rows are updated; the
   cond's 7.2 accept rows are missing (`079#quest-accept-data`).
+- [11-23-2026] (05:42:07) M8 sweep batch 15 on `feat/player-quest-m8-leaf-rows`: contents
+  `ACTIVITY_TRIGGER_UPDATE`, `ACTIVITY_TRIGGER_FAILED` and `AVATAR_RENAME_COMPLETE` and
+  `QuestRenameAvatarReq` written, tests first, as designed under "Quest avatar rename". Tests and
+  implementation are not compiled yet (no compile slot), so the red run is not seen. Not built:
+  the remote word filter (132), the rename audit, `ItemRenameAvatarReq` (056), and any
+  `ACTIVITY_TRIGGER_FAILED` producer (062's delivery kind). In-game checks recorded, not run.
+- [11-23-2026] (06:03:22) Batch 15 compiled after merging `main`. Red run: with the new functions
+  stubbed to `todo!()`, every new rename and activity content test failed. Gate: `cargo fmt --all
+  --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
+  player-core, player-quest, feature-activity and game with all features pass, the save schema lock
+  tests among them. In-game checks recorded, not run.
+- [11-23-2026] (06:26:14) Dropped the stale `ACTIVITY_TRIGGER_FAILED` content row (activity
+  trigger id, 062 calls `trigger`); the row kept names the activity id, as the progress notes
+  on `DeliveryActivity`'s failed watcher do.

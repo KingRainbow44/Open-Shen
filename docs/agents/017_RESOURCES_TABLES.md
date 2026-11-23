@@ -1582,3 +1582,6 @@ In-game checks:
   repeated or unknown id and an unknown or numeric field refused. Tests seen failing on `todo!()` stubs, then passing. Gate:
   fmt and workspace clippy pass; `cargo test` passes on resources, player-quest,
   feature-exploration, proto, proto-base, transport and game.
+- [11-23-2026] (06:58:00) For 048 (`feat/proto-base-escoffier-and-reward-plan`): `binout/gadget.rs`'s `VehicleType` gains
+  the client-recovered `Sorush` 3, `Natsaurus` 4 and `ParamMove` 5; another name stays
+  `Unrecovered`. Test seen failing first; resources tests pass.

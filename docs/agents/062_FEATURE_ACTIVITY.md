@@ -1683,6 +1683,55 @@ For 053's fleur fair and Irodori chess names. Neither `FLEUR_FAIR` (activity 200
   command id (009), so 051's Irodori chess play is never inited. Its flowers, poetry and master
   galleries are out of this batch.
 
+### Quest contents (`quest_content.rs`, M8 sweep batch 15)
+
+Official `BaseActivity::quest_content_map_`, the per-activity counters behind 059's
+`QUEST_CONTENT_ACTIVITY_TRIGGER_UPDATE` (`[activity id, key]`, 67 uses in 7.2). A kind counts a
+key with `update_quest_content` (official `updateQuestContent`: `++map[key]`, then
+`ActivityTriggerUpdateQuestEvent`); 059's content adds 1 on the event and its refresh reads the
+count back while the record is opening (official `getQuestContentValue`, 0 for a key never
+counted). A new schedule makes a new record, so the counts start over as official `clear` does.
+
+```rust
+// record.rs: ActivityRecord gains
+/// Official `quest_content_map_`: key to count.
+pub quest_contents: BTreeMap<u32, u32>,
+
+// event.rs
+pub struct ActivityTriggerUpdated { pub uid: Uid, pub activity_id: ActivityId, pub key: u32 }
+
+// quest_content.rs
+/// Official `updateQuestContent`; a player without a record of the activity counts nothing.
+pub fn update_quest_content(world: &mut World, player: Entity, activity: ActivityId, key: u32);
+/// Official `getQuestContentValue` on an opening record; `None` without one.
+pub fn quest_content(world: &World, player: Entity, activity: ActivityId, key: u32)
+    -> Option<u32>;
+```
+
+Saved as `ActivityRecordBin.quest_contents` (17, `map<uint32, uint32>`). 032 routes
+`ActivityTriggerUpdated` to 059's `QuestTrigger::ActivityTriggerUpdate` and installs
+`quest_content` as `WorldReads::activity_quest_content`.
+
+Callers in 3.4: the fungus fighter's finished camps (below), fungus cultivation, the gear and
+gacha kinds and vintage hunting. Only the first is built; cultivation is GM only here and the
+other three kinds are not built. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
+the rest wait on their kinds.
+
+Fungus fighter (official `updateFinishedCampQuestProgress`, from `onLogin` only): at each login
+of an opening record, each camp whose fungus are all held (official `checkCampFinished`) and
+whose `FungusCampExcelConfigData.taskId` is set and still counts 0 gets
+`update_quest_content(taskId)`. A capture does not count the camp until the next login, as
+official.
+
+`QUEST_CONTENT_ACTIVITY_TRIGGER_FAILED` (21 uses, all activity 5006) comes from the delivery
+kind's failed watcher (official `DeliveryActivity::onWatcherProgressUpdate`); the delivery kind
+is not built, so nothing raises it yet.
+
+Tests: `update_quest_content` counts per key on the record, emits `ActivityTriggerUpdated` and
+counts nothing without a record; `quest_content` answers the count only while opening; the
+counts round-trip in the save part; the fungus login counts a finished camp's task once and
+skips an unfinished camp and a camp with no task.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -1749,6 +1798,7 @@ message ActivityRecordBin {
   bytes detail = 14;
   repeated CondOverrideBin cond_overrides = 15;   // set_cond_state, ascending cond id
   repeated uint32 push_tips = 16;                  // recorded push tips ids, ascending
+  map<uint32, uint32> quest_contents = 17;         // official quest_content_map_
 }
 message CondStateBin { uint32 cond_id = 1; uint32 state = 2; }   // 1 unmet, 2 met, 3 expired
 message CondOverrideBin { uint32 cond_id = 1; bool active = 2; }
@@ -1771,7 +1821,8 @@ message ExhibitionBin { uint32 id = 1; uint32 replaceable = 2; uint32 accumulabl
 
 Published (events, mechanism 1): `ActivityStarted { uid, activity_id, schedule_id }`,
 `ActivitySettled { uid, activity_id, schedule_id }`, `ActivityCondChanged { uid, activity_id,
-cond_id, state }`, `ActivityPlaySettled { uid, activity_id, outcome, score }`.
+cond_id, state }`, `ActivityPlaySettled { uid, activity_id, outcome, score }`,
+`ActivityTriggerUpdated { uid, activity_id, key }`.
 
 Pushed (intents, mechanism 2): `StartGallery { uid, gallery_id }` (this crate);
 `player_core::intent::EnterDungeon` (player-core). None from the base; kinds push them.
@@ -2161,6 +2212,11 @@ entry, set through admin):
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
   amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
   and 061's two leaves; 017's V2 rows; tests first.
+- [x] `quest_content.rs` and the record's `quest_contents`, as designed under "Quest contents";
+  tests first.
+  - [x] The fungus fighter's finished camp counts at login.
+  - [ ] The other 3.4 callers (cultivation, gear, gacha, vintage hunting) and the delivery kind's
+    `ACTIVITY_TRIGGER_FAILED`, each with its kind.
 
 ## Open questions
 
@@ -2440,3 +2496,13 @@ None.
   of the 7.2 client: `ChannelerSlabStageActiveChallengeIndexNotify` has no 7.2 cmd id. The
   maintainer-supplied 7.2 version dump defines the message (fields 1 to 3) with no command, and no
   class of the 7.2 client by that shape has a cmd id getter, so it stays not built.
+- [11-23-2026] (05:42:07) M8 sweep batch 15 on `feat/player-quest-m8-leaf-rows`: "Quest
+  contents" written, tests first: the record's `quest_contents` (save field 17),
+  `update_quest_content`, `quest_content`, the seam's read and trigger, and the fungus fighter's
+  login count of finished camps. Not compiled yet (no compile slot), so the red run is not seen.
+  The other 3.4 callers and `ACTIVITY_TRIGGER_FAILED`'s delivery kind are not built.
+- [11-23-2026] (06:03:22) Batch 15 compiled after merging `main`. Red run: the `quest_content.rs`
+  tests and the fungus login count test failed with the functions stubbed. Gate: `cargo fmt --all
+  --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
+  player-core, player-quest, feature-activity and game with all features pass, the save schema lock
+  tests among them. In-game check recorded on 059's `content/activity.rs`, not run.

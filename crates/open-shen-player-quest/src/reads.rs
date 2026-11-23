@@ -45,6 +45,8 @@ pub struct WorldReads {
     pub cur_vehicle: fn(&World, Entity) -> Option<GadgetId>,
     /// Official `GCGBasic::isExpOverflow` of an Invokation level.
     pub gcg_exp_overflow: fn(&World, Entity, u32) -> bool,
+    /// Official `getQuestContentValue` by activity and key; `None` unless the record is opening.
+    pub activity_quest_content: fn(&World, Entity, u32, u32) -> Option<u32>,
 }
 
 impl Default for WorldReads {
@@ -70,6 +72,7 @@ impl Default for WorldReads {
             recipe_unlocked: |_, _, _| None,
             cur_vehicle: |_, _| None,
             gcg_exp_overflow: |_, _, _| false,
+            activity_quest_content: |_, _, _, _| None,
         }
     }
 }

@@ -38,6 +38,8 @@ pub struct FungusCampRow {
     pub camp_id: u32,
     pub unlock_day: u32,
     pub group_link_id: u32,
+    /// The camp's `ACTIVITY_TRIGGER_UPDATE` key once all its fungus are held; 0 for none.
+    pub task_id: u32,
 }
 
 impl Row for FungusCampRow {
@@ -176,8 +178,10 @@ mod tests {
             r#"[{"dungeonId": 8116, "plotStageId": 6, "unlockDay": 5,
                 "validFungusIdList": [1, 3, 4], "lockedFungusIdList": [1, 3, 4]}]"#,
         );
-        let camps: Table<FungusCampRow> =
-            rows(r#"[{"campId": 3, "groupLinkId": 20170103, "preCampId": 2, "unlockDay": 2}]"#);
+        let camps: Table<FungusCampRow> = rows(
+            r#"[{"campId": 3, "groupLinkId": 20170103, "preCampId": 2, "unlockDay": 2},
+                {"campId": 1, "groupLinkId": 20170101, "taskId": 4008106, "unlockDay": 1}]"#,
+        );
         let bases: Table<FungusBaseRow> =
             rows(r#"[{"activityId": 2017, "fungusFighterTeamNum": 4}]"#);
 
@@ -189,6 +193,8 @@ mod tests {
         assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);
         let camp = camps.get(3).unwrap();
         assert_eq!((camp.unlock_day, camp.group_link_id), (2, 20_170_103));
+        assert_eq!(camp.task_id, 0);
+        assert_eq!(camps.get(1).unwrap().task_id, 4_008_106);
         assert_eq!(bases.get(2017).unwrap().fungus_fighter_team_num, 4);
     }
 }

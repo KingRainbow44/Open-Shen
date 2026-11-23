@@ -9,12 +9,17 @@ use crate::events::{
     BlossomProgressFinished, CityLevelChanged, HuntingOutcome, HuntingSettled,
     OfferingLevelChanged, ReputationRequestFinished, RoutineFinished,
 };
-use crate::{CityId, city, offering};
+use crate::{CityId, city, offering, reputation};
 
-/// The refreshable leaves: a city or offering level reached before the watcher counts on add.
+/// The refreshable leaves: a city, offering or reputation level reached earlier counts on add.
 pub(crate) fn install_refreshes(world: &mut World) {
     set_leaf_refresh(world, WatcherTriggerType::CityLevelUp, city_level_up_now);
     set_leaf_refresh(world, WatcherTriggerType::OfferingLevel, offering_level_now);
+    set_leaf_refresh(
+        world,
+        WatcherTriggerType::CityReputationLevel,
+        city_reputation_level_now,
+    );
 }
 
 pub(crate) fn on_city_level_changed(world: &mut World, event: &CityLevelChanged) {
@@ -66,6 +71,17 @@ pub(crate) fn on_routine_finished(world: &mut World, event: &RoutineFinished) {
     report_with(world, player, kind, event, finish_routine);
 }
 
+/// Official `CityReputationLevelup`, raised once per level a gain passes.
+pub(crate) fn report_city_reputation_level(
+    world: &mut World,
+    player: Entity,
+    city: CityId,
+    level: u32,
+) {
+    let kind = WatcherTriggerType::CityReputationLevel;
+    report_with(world, player, kind, &(city, level), city_reputation_level);
+}
+
 /// Official `HuntingFinishWatcher` and `HuntingFailWatcher`: one a bounty, no params.
 pub(crate) fn on_hunting_settled(world: &mut World, event: &HuntingSettled) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
@@ -91,6 +107,21 @@ fn city_level_up_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     }
     let level = city::level(cx.world, cx.player, CityId(config.param(0)?))?;
     (level >= config.param(1)?).then_some(Step::Add(1))
+}
+
+/// Official `CityReputationLevelWatcher`: city, then the level reached or passed.
+fn city_reputation_level(config: &WatcherConfig, &(city, level): &(CityId, u32)) -> Option<Step> {
+    let reached = config.param(0) == Some(city.0) && level >= config.param(1).unwrap_or(0);
+    reached.then_some(Step::Add(1))
+}
+
+/// Official `CityReputationLevelWatcher` refresh; a city with no record adds nothing.
+fn city_reputation_level_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    if cx.cur != 0 {
+        return None;
+    }
+    let level = reputation::level(cx.world, cx.player, CityId(config.param(0)?))?;
+    (level >= config.param(1).unwrap_or(0)).then_some(Step::Add(1))
 }
 
 /// Official `OfferingLevelWatcher::refreshProgressImpl`.
@@ -158,6 +189,7 @@ mod tests {
     use crate::CityId;
     use crate::city::Cities;
     use crate::offering::Offerings;
+    use crate::reputation::Reputation;
     use crate::testing::{CITY, Harness, OCULUS, OFFERING_STEP};
 
     const ACHIEVEMENT: WatcherId = WatcherId::new(WatcherKind::Achievement, 81001);
@@ -250,6 +282,37 @@ mod tests {
     }
 
     #[test]
+    fn a_reputation_watcher_added_after_its_level_counts_it_at_once() {
+        let mut harness = Harness::new();
+        let mut reputation = harness.world.entity_mut(harness.player);
+        let mut reputation = reputation.entry::<Reputation>().or_default().into_mut();
+        reputation.0.entry(CityId(CITY)).or_default().level = 3;
+        let kind = WatcherTriggerType::CityReputationLevel;
+        let city = CITY.to_string();
+
+        assert_eq!(
+            add(&mut harness, ACHIEVEMENT, &config(kind, [&city, "3"])),
+            1
+        );
+        assert_eq!(add(&mut harness, LATER, &config(kind, [&city, "4"])), 0);
+    }
+
+    #[test]
+    fn a_reputation_level_up_moves_a_live_reputation_watcher() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::CityReputationLevel;
+        let city = CITY.to_string();
+        add(&mut harness, ACHIEVEMENT, &config(kind, [&city, "3"]));
+        add(&mut harness, LATER, &config(kind, [&city, "4"]));
+
+        let player = harness.player;
+        reputation::add_exp(&mut harness.world, player, CityId(CITY), 250);
+        harness.settle();
+
+        assert_eq!((cur(&harness, ACHIEVEMENT), cur(&harness, LATER)), (1, 0));
+    }
+
+    #[test]
     fn a_bounty_outcome_moves_only_its_own_hunting_watcher() {
         let mut harness = Harness::new();
         let finish = config(WatcherTriggerType::HuntingFinishNum, ["", ""]);
@@ -276,6 +339,17 @@ mod tests {
         assert_eq!(city_level_up(&watcher, &city(4)), None);
         let other = config(WatcherTriggerType::CityLevelUp, ["1", "3"]);
         assert_eq!(city_level_up(&other, &city(3)), None);
+    }
+
+    #[test]
+    fn a_reputation_watcher_steps_on_its_city_at_or_past_its_level() {
+        let watcher = config(WatcherTriggerType::CityReputationLevel, ["2", "8"]);
+        let reached = |city, level| city_reputation_level(&watcher, &(CityId(city), level));
+
+        assert_eq!(reached(2, 8), Some(Step::Add(1)));
+        assert_eq!(reached(2, 9), Some(Step::Add(1)));
+        assert_eq!(reached(2, 7), None);
+        assert_eq!(reached(1, 8), None);
     }
 
     #[test]

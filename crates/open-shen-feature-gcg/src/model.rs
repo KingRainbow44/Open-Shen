@@ -105,6 +105,36 @@ pub struct GcgTavern {
     /// Character level id to its unlocked levels.
     pub characters: BTreeMap<u32, BTreeSet<GameId>>,
     pub last_duel_won: bool,
+    pub week: WeekState,
+}
+
+/// This week's guests, official `GCGWeekChallengeBin` without the GM fields and scene points.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WeekState {
+    /// 0 until the first refresh.
+    pub refreshed_at: UnixMillis,
+    /// The level of the last refresh or refresh row change.
+    pub refresh_level: u32,
+    pub guests: Vec<WeekGuest>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WeekGuest {
+    /// A `GCGWeekLevelExcelConfigData` id, the packets' `npc_id`.
+    pub id: u32,
+    /// Fixed at unlock, from the level the player had then.
+    pub level_id: GameId,
+    pub unlocked: bool,
+}
+
+impl WeekGuest {
+    pub fn new(id: u32) -> Self {
+        Self {
+            id,
+            level_id: GameId(0),
+            unlocked: false,
+        }
+    }
 }
 
 /// Saved, so a player who relogs mid-duel is told about it.

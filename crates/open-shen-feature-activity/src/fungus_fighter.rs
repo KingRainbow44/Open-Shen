@@ -20,6 +20,7 @@ use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::activity_info;
 use crate::kind::ActivityKind;
 use crate::proto::{FungusBin, FungusFighterDetailBin};
+use crate::quest_content::update_quest_content;
 use crate::record::Activities;
 use crate::send_to;
 use crate::vintage::{group_scene, unregister};
@@ -27,7 +28,7 @@ use crate::vintage::{group_scene, unregister};
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: register_open_camps,
     on_settle: unregister_camps,
-    on_login: register_open_camps,
+    on_login,
     on_daily_refresh,
     detail,
     ..ActivityKind::base(NewActivityType::FungusFighter)
@@ -179,6 +180,43 @@ pub fn start_plot(
         context: ActivityDungeon::FungusFighter(context),
         revise_level: None,
     })
+}
+
+/// Official `onLogin` counts the finished camps; registering them again is ours (079).
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    register_open_camps(world, player, activity);
+    count_finished_camps(world, player, activity);
+}
+
+/// Official `updateFinishedCampQuestProgress`: each finished camp's task counts once.
+fn count_finished_camps(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return;
+    };
+    let counted = |task: u32| record.quest_contents.contains_key(&task);
+    let detail = read(world, player, activity).unwrap_or_default();
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().fungus;
+    let finished = |camp: &FungusCampRow| {
+        let mut camp_fungus = tables
+            .fungus
+            .iter()
+            .filter(|row| row.camp_id == camp.camp_id);
+        camp_fungus.all(|row| find(&detail, row.id).is_some())
+    };
+    let tasks: Vec<u32> = tables
+        .camps
+        .iter()
+        .filter(|camp| camp.task_id != 0 && !counted(camp.task_id) && finished(camp))
+        .map(|camp| camp.task_id)
+        .collect();
+
+    for task in tasks {
+        update_quest_content(world, player, activity, task);
+    }
 }
 
 /// Official `onDailyRefresh` sends the info, so a stage opened today shows without a relog.
@@ -344,6 +382,8 @@ fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_types::{SceneId, UnixMillis};
 
     use super::*;
@@ -668,5 +708,25 @@ mod tests {
         let mut trainings = detail.training_dungeon_detail_list.iter();
         let late = trainings.find(|dungeon| DungeonId(dungeon.dungeon_id) == LATE_TRAINING_DUNGEON);
         assert!(late.is_some_and(|dungeon| dungeon.is_open));
+    }
+
+    #[test]
+    fn a_login_counts_each_finished_camp_s_task_once() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        gm(&mut harness, &[1, 5, 9, 2], false);
+
+        harness.login();
+        assert!(harness.record(FUNGUS).quest_contents.is_empty());
+
+        gm(&mut harness, &[11], false);
+        harness.login();
+        harness.login();
+
+        let counts = harness.record(FUNGUS).quest_contents;
+        assert_eq!(counts, BTreeMap::from([(FUNGUS_CAMP_TASK, 1)]));
+        let published = &harness.caught().trigger_updates;
+        assert_eq!(published.len(), 1);
+        assert_eq!(published[0].key, FUNGUS_CAMP_TASK);
     }
 }

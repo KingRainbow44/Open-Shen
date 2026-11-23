@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::intent::EnterDungeon;
-use open_shen_player_core::item::{ActionReason, check_loose, grant};
+use open_shen_player_core::item::{ActionReason, Exceeded, grant, loose_exceeded};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
     ActionReasonType, GCGAskDuelReq, GCGAskDuelRsp, GCGBackToDuelReq, GCGBackToDuelRsp,
@@ -154,33 +154,62 @@ pub fn on_start_by_check_reward(
     ctx: &HandlerCtx,
     req: GCGStartChallengeByCheckRewardReq,
 ) {
-    let start = StartRequest::CheckReward(req);
-    match check_rewards(world, ctx.player, &start) {
-        Ok(()) => start_duel(world, ctx, start),
-        Err(retcode) => {
-            let level = start.level_id().0;
-            debug!(
-                "{} cannot take level {level}'s rewards: {}",
-                ctx.uid, retcode.0
-            );
-            answer_start(world, ctx, &start, retcode);
-        }
+    let level = GameId(req.level_id);
+    let Err(refusal) = check_rewards(world, ctx.player, req.level_type, level) else {
+        return start_duel(world, ctx, StartRequest::CheckReward(req));
+    };
+    debug!(
+        "{} cannot take level {}'s rewards: {}",
+        ctx.uid, level.0, refusal.retcode.0
+    );
+
+    let rsp = GCGStartChallengeByCheckRewardRsp {
+        exceeded_item_list: refusal.exceeded.items.iter().map(|item| item.0).collect(),
+        exceeded_item_type_list: refusal.exceeded.stores.into_iter().collect(),
+        config_id: req.config_id,
+        retcode: refusal.retcode.0,
+        level_type: req.level_type,
+        level_id: req.level_id,
+        ..GCGStartChallengeByCheckRewardRsp::default()
+    };
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
+}
+
+/// Official keeps checking past a refused reward: the sets add up and the last code answers.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct RewardRefusal {
+    retcode: Retcode,
+    exceeded: Exceeded,
+}
+
+impl RewardRefusal {
+    fn add(&mut self, retcode: Retcode, exceeded: Exceeded) {
+        self.retcode = retcode;
+        self.exceeded.items.extend(exceeded.items);
+        self.exceeded.stores.extend(exceeded.stores);
     }
 }
 
-/// Guide, break and quest levels skip it; no exceed notify, since the reply's dialog shows it.
-fn check_rewards(world: &mut World, player: Entity, start: &StartRequest) -> Result<(), Retcode> {
+/// Guide, break and quest levels skip it; no exceed notify, the reply carries the sets.
+fn check_rewards(
+    world: &World,
+    player: Entity,
+    level_type: GCGLevelType,
+    level: GameId,
+) -> Result<(), RewardRefusal> {
     let unchecked = [
         GCGLevelType::GUIDE_GROUP,
         GCGLevelType::BREAK,
         GCGLevelType::QUEST,
     ];
-    if unchecked.contains(&start.level_type()) {
+    if unchecked.contains(&level_type) {
         return Ok(());
     }
-    let level = start.level_id();
     if level.0 == 0 {
-        return Err(Retcode::FAIL);
+        return Err(RewardRefusal {
+            retcode: Retcode::FAIL,
+            ..RewardRefusal::default()
+        });
     }
 
     let data = world.resource::<GameData>().0.clone();
@@ -188,20 +217,27 @@ fn check_rewards(world: &mut World, player: Entity, start: &StartRequest) -> Res
         .get::<GcgChallenges>(player)
         .cloned()
         .unwrap_or_default();
-    let reason = ActionReason {
-        is_show_check_add_item_exceed_limit_notify: false,
-        ..ActionReason::new(ActionReasonType::GCG_CHALLENGE_FINISH)
-    };
+    let mut refusal = RewardRefusal::default();
     for reward_id in challenge::unfinished_rewards(&challenges, level, data.gcg()) {
-        match reward::items(&data, reward_id) {
-            Ok(items) => {
-                check_loose(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+        let items = match reward::items(&data, reward_id) {
+            Ok(items) => items,
+            Err(error) => {
+                debug!("challenge reward {reward_id:?} not checked: {error}");
+                continue;
             }
-            Err(error) => debug!("challenge reward {reward_id:?} not checked: {error}"),
+        };
+        match loose_exceeded(world, player, &items) {
+            Ok(exceeded) if exceeded.is_empty() => {}
+            Ok(exceeded) => refusal.add(Retcode::ITEM_EXCEED_LIMIT, exceeded),
+            Err(code) => refusal.add(Retcode(code.0), Exceeded::default()),
         }
     }
 
-    Ok(())
+    if refusal.retcode.is_success() {
+        Ok(())
+    } else {
+        Err(refusal)
+    }
 }
 
 fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
@@ -625,7 +661,7 @@ pub fn on_settle_option(
 mod tests {
     use open_shen_resources::{GcgGameRewardRow, GcgGameRow, GcgLevelCond, Table};
 
-    use open_shen_types::ClientSeq;
+    use open_shen_types::{ClientSeq, ItemId};
 
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
@@ -639,6 +675,25 @@ mod tests {
             client_seq: ClientSeq(seq),
             sent_ms: None,
         }
+    }
+
+    #[test]
+    fn a_reward_refusal_adds_up_the_sets_and_answers_with_the_last_code() {
+        let exceeded = |items: &[u32], stores: &[u32]| Exceeded {
+            items: items.iter().map(|&id| ItemId(id)).collect(),
+            stores: stores.iter().copied().collect(),
+        };
+        let mut refusal = RewardRefusal::default();
+
+        refusal.add(Retcode::ITEM_EXCEED_LIMIT, exceeded(&[101], &[2]));
+        refusal.add(Retcode::FAIL, Exceeded::default());
+        refusal.add(Retcode::ITEM_EXCEED_LIMIT, exceeded(&[102, 101], &[1]));
+
+        let expected = RewardRefusal {
+            retcode: Retcode::ITEM_EXCEED_LIMIT,
+            exceeded: exceeded(&[101, 102], &[1, 2]),
+        };
+        assert_eq!(refusal, expected);
     }
 
     #[test]

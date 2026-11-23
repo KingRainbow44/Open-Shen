@@ -12,19 +12,23 @@ admin.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_shop`.
 - `proto/save.proto`: Save messages `ShopCompBin`, `BattlePassCompBin` and `RechargeCompBin` with
-  their records (`RechargeCompBin`: cards and mcoin purchase counts); pinned by
+  their records (`RechargeCompBin`: cards, mcoin purchase counts and their last clear); pinned by
   `proto/schema.lock`.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
-  (each option on its own),
-  `SetBattlePassViewedReq`, `GetBattlePassProductReq` (no product id: play type codes are
-  unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant; every
-  schedule offers reward plan 1 on five tiers.
+  (each option on its own, from the rows of the plans held; a level pays under one plan only),
+  `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to all five tiers),
+  `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
+  client command) and `unlock_paid` for the admin grant; every schedule offers each tier's plan,
+  plan 1 until one is chosen.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [ ] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
     season intro page, and the gate log shows no undecodable cmd 21064.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
+    on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
+    a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
@@ -44,9 +48,11 @@ admin.
     opens without a relog and lists its missions.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/recharge.rs`: `Product`, `grant_product` (crystal products with the first-purchase bonus
-  once per config id, cards with their crystals or, past `totalLimitDays`, the replacement
-  crystals, and the paid pass), the card daily primogems, the mall product lists with the mcoin
+- `src/recharge.rs`: `Product`, `grant_product` (official `processOrder`'s purchase count clear
+  at `CONST_VALUE_PRODUCT_PARAM` slot 4 and the day's card primogems first, then crystal products
+  with the first-purchase bonus once per config id, cards with their crystals or, past
+  `totalLimitDays`, the replacement crystals, and the paid pass; `OrderFinishNotify.add_mcoin`
+  the crystals paid), the card daily primogems, the mall product lists with the mcoin
   amounts and purchase counts, `PlayerRechargeDataNotify` (rank 2800: every product's price tier
   and the Welkin card's days left), and the refused `RechargeReq` and
   `TakeResinCardDailyRewardReq`.

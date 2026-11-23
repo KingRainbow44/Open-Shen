@@ -783,6 +783,34 @@ pub fn remove_by_grant(world: &mut World, player: Entity, grant: TrialGrant) -> 
   avatars only inside the dungeon, and the quest cleanup leaves it alone. Tests: its record, and a
   save that drops it.
 
+### Renames (`rename.rs`, M8 sweep batch 15)
+
+Official `AvatarRenameData`, cut to what a quest rename needs: per renamed avatar id, the
+current name and whether a quest set it. Only 059's `QuestRenameAvatarReq` writes it (the
+Wanderer, `AvatarRenameExcelConfigData` row 1, avatar 10000075).
+
+```rust
+/// Player entity: official `avatar_rename_data_map_`, by avatar id.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct AvatarRenames(pub BTreeMap<AvatarId, AvatarRename>);
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AvatarRename { pub name: String, pub by_quest: bool }
+
+/// Official `has_set_by_quest` of the avatar's rename data; false without one.
+pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool;
+/// Official `setAvatarRenameByQuest` minus its audit: the name stored, `AvatarRenameInfoNotify`.
+pub fn rename_by_quest(world: &mut World, player: Entity, avatar: AvatarId, name: &str);
+```
+
+The rename data exists whether or not the player owns the avatar, as official. Every entry goes
+into `AvatarRenameInfoNotify` (whole list) and the burst's `AvatarDataNotify.avatar_rename_list`.
+Not built: the rename audit and its reset (official `asyncAvatarRenameAuditRequest`,
+`resetAvatarRename`), the paid `ItemRenameAvatarReq` with its cooldown
+(`avatar_rename_next_limit_time_`), and the GM commands.
+
+Tests: `rename_by_quest` stores the name, marks it by quest and sends the whole list; the
+renames round-trip in the save part; `AvatarDataNotify` lists them.
+
 ### Info and notifies (`info.rs`)
 
 ```rust
@@ -829,7 +857,7 @@ sends
 Tag `player-core/avatars`, scope `Player`, schema 1. `changed`:
 `changed_on_objects` for `AvatarCore`, `RosterKind`, `AvatarDepots`, `AvatarEquip`,
 `AvatarFashion`, `AvatarFetter`, `AvatarExpedition`, `AvatarExtraProps`, plus
-`changed_on_root::<Wardrobe>` and `ChooseAvatar`. It claims every avatar entity (formal, trial and
+`changed_on_root::<Wardrobe>`, `ChooseAvatar` and `AvatarRenames`. It claims every avatar entity (formal, trial and
 mirror) and every `TrialEquip` entity;
 equipment guids in `AvatarEquip` are resolved with `LoadCx::link`, whichever of this tag and
 `player-core/items` loads first (021's fix-up).
@@ -843,7 +871,9 @@ message AvatarCompBin {
   repeated uint32 trace_effects = 5;
   repeated uint32 weapon_skins = 6;             // owned; the wearer keeps weapon_skin_id
   fixed64 choose_avatar_guid = 7;               // ChooseAvatar, 0 before born
+  repeated AvatarRenameBin renames = 8;         // AvatarRenames, ascending avatar id
 }
+message AvatarRenameBin { uint32 avatar_id = 1; string name = 2; bool by_quest = 3; }
 message MirrorBin { uint32 kind = 1; fixed64 source_guid = 2;
   WeaponBin weapon = 3; repeated ReliquaryBin relics = 4; }    // gear by value, fresh guids on load
 message AvatarBin {
@@ -911,7 +941,7 @@ Sent: `AvatarDataNotify`, `AvatarAddNotify`, `AvatarDelNotify`, `AddNoGachaAvata
 `ProudSkillChangeNotify`, `ProudSkillExtraLevelNotify`, `AvatarSkillDepotChangeNotify`,
 `AvatarFlycloakChangeNotify`, `AvatarGainCostumeNotify`, `AvatarGainFlycloakNotify`,
 `AvatarFetterDataNotify`, `AvatarExpeditionDataNotify`, `AvatarWeaponSkinDataNotify`,
-`AvatarGainTraceEffectNotify`, and the responses. world-scene sends
+`AvatarGainTraceEffectNotify`, `AvatarRenameInfoNotify`, and the responses. world-scene sends
 `AvatarChangeCostumeNotify` and `AvatarChangeTraceEffectNotify` to `Recipient::World`.
 
 Orderings (agent, to verify): promote sends `AvatarPropNotify`, then (from world-combat)
@@ -971,6 +1001,12 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
   `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL`, `CONST_VALUE_AVATAR_MAX_PROMOTE_LEVEL`,
   `CONST_VALUE_EXPEDITION_INIT_LIMIT`, `CONST_VALUE_RARE_GROWTH_PARAM`).
 - `BinOutput/Talent` open configs (017 `OpenConfigTable`): subfolders named, top level hashed.
+- `AvatarRenameExcelConfigData` (3 rows: `relatedAvatarID`, `renameQuestID`, the id under
+  `JLOMDPAMHIB`) and `AvatarInappropriateNameExcelConfigData` (384 rows: the rename ids under
+  `KELOEBMDMIL`, the names under `JLDGDNFODEF`), both read optionally. Client recovery: the three
+  keys are agent readings of the 7.2 values (ids 1, 3, 4, the rename id 1 that 303202's content
+  names, `MiscRenameExcelConfigData`'s id 2 under the same key; the 3.4 invalid name list is
+  keyed by avatar, the 7.2 lists hold the rename ids 1, 3, 4) until 018's name map names them.
 
 ## Tests
 
@@ -1241,6 +1277,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `crates/open-shen-player-core/src/avatar/persist.rs`.
   - [x] M4: worn artifacts in `AvatarBin.relic_guids` (10), linked by `EquipType`.
   - [x] The equipment link, traveler depot and mirror round trip tests.
+- [x] `rename.rs`: tests, then `AvatarRenames`, `rename_by_quest`, the save field and the
+  burst list, as designed under "Renames"; 017's rename and inappropriate name rows.
+  - [ ] `ItemRenameAvatarReq`, the rename audit and its reset.
 - [ ] Record the in-game items; run the full gate.
 
 ## Open questions
@@ -1866,3 +1905,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-22-2026] (21:43:22) From 059 (`feat/player-quest-mirror-avatar-team-execs`): the 7.2 client
   has no code that runs the mirror team execs, so `mirror.rs` still has no quest caller; 059's
   Progress 21:43:22 and 079's post-3.4 quest types entry hold the findings and the capture.
+- [11-23-2026] (05:42:07) From 059's M8 sweep batch 15 (`feat/player-quest-m8-leaf-rows`):
+  `rename.rs` written as designed under "Renames", saved at `AvatarCompBin` field 8 and listed in
+  `AvatarDataNotify`. Not compiled yet (no compile slot). `ItemRenameAvatarReq` and the audit are
+  not built.
+- [11-23-2026] (06:03:22) From 059's batch 15: `rename.rs` compiled; its four tests failed with the
+  functions stubbed, then pass. The real-pack test first assumed `Jester` was refused only for
+  rename 1, but the 7.2 list refuses it for renames 2 to 4 as well; it now checks `Venti`. Gate:
+  `cargo fmt --all --check` and workspace clippy with `-D warnings` pass; tests of resources (with
+  the 7.2 pack), player-core, player-quest, feature-activity and game with all features pass, the
+  save schema lock tests among them.

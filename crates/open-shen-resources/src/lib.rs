@@ -165,8 +165,10 @@ pub use excel::gcg::{
     GcgCharRow, GcgCharacterLevelRow, GcgCost, GcgCostRow, GcgCostType, GcgDeckCosmeticRow,
     GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgGameRewardRow, GcgGameRow,
     GcgGatedLevel, GcgLevelCond, GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow,
-    GcgOtherLevelRow, GcgProficiencyReward, GcgProficiencyRewardRow, GcgQuestLevelRow,
-    GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables, GcgWorldLevelRow,
+    GcgOtherLevelRow, GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow,
+    GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow,
+    GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow,
+    GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
@@ -215,6 +217,7 @@ pub use excel::quest::{
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
+pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reward::RewardRow;
 pub use excel::routine::{
     RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,

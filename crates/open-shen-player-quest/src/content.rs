@@ -1,5 +1,6 @@
 //! Finish and fail content handlers, keyed by `QuestContentType`, and the progress they move.
 
+mod activity;
 mod client;
 mod craft;
 mod dungeon;
@@ -18,13 +19,13 @@ use open_shen_proto::game as wire;
 use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
-use crate::handler::{CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, TOWER};
+use crate::handler::{ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, TOWER};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::QuestTrigger;
-use crate::{bargain, giving, talk, time_var};
+use crate::{bargain, giving, rename, talk, time_var};
 
 /// What a content's update and refresh read besides the world: the quest it belongs to.
 pub struct ContentCx<'w> {
@@ -125,6 +126,10 @@ pub enum ContentEvent {
     },
     /// Official `updateTimeVarQuest`, on the time var check timer.
     TimeVarCheck,
+    /// Official `QuestAvatarRenameEvent`, a `QuestRenameAvatarReq` that renamed.
+    AvatarRenamed {
+        rename_id: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -284,6 +289,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     },
     official(QuestContentType::BargainSucc, bargain::bargain_succ, None),
     official(QuestContentType::BargainFail, bargain::bargain_fail, None),
+    ContentHandler {
+        kind: QuestContentType::ActivityTriggerFailed,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Official,
+        update: activity::activity_trigger_failed,
+        refresh: None,
+    },
     official(
         QuestContentType::AnyManualTransport,
         scene::any_manual_transport,
@@ -366,6 +378,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         scene::leave_scene_range,
         Some(scene::leave_scene_range_now),
     ),
+    ContentHandler {
+        kind: QuestContentType::ActivityTriggerUpdate,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Official,
+        update: activity::activity_trigger_update,
+        refresh: Some(activity::activity_trigger_update_now),
+    },
     official(
         QuestContentType::GadgetStateChange,
         group::gadget_state_change,
@@ -378,6 +397,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         update: gcg::gcg_level_win,
         refresh: None,
     },
+    official(
+        QuestContentType::AvatarRenameComplete,
+        rename::avatar_rename_complete,
+        Some(rename::avatar_rename_complete_now),
+    ),
     official(
         QuestContentType::QuestGlobalVarEqual,
         quest::global_var_equal,

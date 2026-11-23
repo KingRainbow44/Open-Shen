@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 
-use open_shen_types::{MainQuestId, RewardId};
+use open_shen_types::{MainQuestId, QuestId, RewardId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use tracing::warn;
@@ -35,6 +35,11 @@ const LEVEL_EXCEL: &str = "ExcelBinOutput/GCGLevelExcelConfigData.json";
 const LEVEL_LOCK_EXCEL: &str = "ExcelBinOutput/GCGLevelLockExcelConfigData.json";
 const PROFICIENCY_REWARD_EXCEL: &str = "ExcelBinOutput/GCGProficiencyRewardExcelConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/GCGMatchExcelConfigData.json";
+const WEEK_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGWeekLevelExcelConfigData.json";
+const WEEK_REFRESH_EXCEL: &str = "ExcelBinOutput/GCGWeekRefreshExcelConfigData.json";
+const SCENE_DISTRIBUTION_EXCEL: &str = "ExcelBinOutput/GCGSceneDistributionExcelConfigData.json";
+const SCENE_POINT_EXCEL: &str = "ExcelBinOutput/GCGScenePointExcelConfigData.json";
+const SCENE_CONST_NPC_EXCEL: &str = "ExcelBinOutput/GCGSceneConstNpcExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const SKILL_SCRIPT_DIR: &str = "Server/Gcg/Skill";
 const DECLARED_VALUE_DIR: &str = "BinOutput/GCG/Gcg_DeclaredValueSet";
@@ -689,6 +694,159 @@ impl Row for GcgMatchRow {
     }
 }
 
+/// Anything but a character guest is official's normal guest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GcgWeekNpcType {
+    #[serde(rename = "WEEK_NPC_NORMAL")]
+    Normal,
+    #[serde(rename = "WEEK_NPC_CHARACTER")]
+    Character,
+    #[default]
+    #[serde(other)]
+    None,
+}
+
+/// One `levelCondList` entry: the guest's level from that Invokation level on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgWeekLevelCond {
+    pub gcg_level: u32,
+    pub level_id: u32,
+}
+
+/// A weekly guest, keyed by the id the week challenge packets carry as `npc_id`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgWeekLevelRow {
+    pub id: u32,
+    pub npc_type: GcgWeekNpcType,
+    pub level_cond_list: Vec<GcgWeekLevelCond>,
+    pub cond_quest_list: Vec<QuestId>,
+    pub open_quest_id: QuestId,
+    pub open_gcg_level: u32,
+}
+
+impl GcgWeekLevelRow {
+    /// Official `getWeekNpcLevelId`: the level of the highest cond `gcg_level` reaches, else 0.
+    pub fn level_at(&self, gcg_level: u32) -> u32 {
+        self.level_cond_list
+            .iter()
+            .filter(|cond| cond.level_id != 0 && cond.gcg_level <= gcg_level)
+            .max_by_key(|cond| cond.gcg_level)
+            .map_or(0, |cond| cond.level_id)
+    }
+}
+
+impl Row for GcgWeekLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// One weighted plan: how many of each refresh day's guests are characters.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgWeekNpcRefresh {
+    #[serde(alias = "CHJLNJAMCJA")]
+    pub character_npc_refresh_list: Vec<u32>,
+    pub weight: u32,
+}
+
+/// Scrambled on 7.2, located by value; `gcgLevel` equals `dailyRefreshCount` on both 7.2 rows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgWeekRefreshRow {
+    #[serde(alias = "CIEAGKLCHJK")]
+    pub gcg_level: u32,
+    #[serde(alias = "OMAPHBJEPNL")]
+    pub refresh_days: u32,
+    #[serde(alias = "PPECGHPKAPM")]
+    pub daily_refresh_count: u32,
+    #[serde(alias = "FMNCGBOGHPH")]
+    pub npc_refresh_list: Vec<GcgWeekNpcRefresh>,
+}
+
+impl Row for GcgWeekRefreshRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.gcg_level
+    }
+}
+
+/// One tavern seating; which point list is the basic one is a candidate, located by value.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgSceneDistributionRow {
+    pub id: u32,
+    #[serde(alias = "ANAMDHGNCEJ")]
+    pub basic_scene_point_list: Vec<u32>,
+    #[serde(alias = "PHMANODCJEL")]
+    pub extra_scene_point_list: Vec<u32>,
+    #[serde(alias = "JAIEDJNADAA")]
+    pub cat_suite_index: u32,
+    /// Where an invited tavern character sits.
+    #[serde(alias = "DIIMJDJDOEJ")]
+    pub invite_scene_point: u32,
+}
+
+impl Row for GcgSceneDistributionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GcgPointMotionType {
+    #[default]
+    #[serde(rename = "POINT_MOTION_NONE")]
+    None,
+    #[serde(rename = "POINT_MOTION_SIT")]
+    Sit,
+    #[serde(rename = "POINT_MOTION_STAND")]
+    Stand,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgScenePointRow {
+    pub id: u32,
+    pub motion_type: GcgPointMotionType,
+}
+
+impl Row for GcgScenePointRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// A tavern regular with a fixed level.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgSceneConstNpcRow {
+    pub id: u32,
+    pub npc_id: u32,
+    pub level_id: u32,
+    pub pre_quest_id: QuestId,
+    pub cond_quest_list: Vec<QuestId>,
+}
+
+impl Row for GcgSceneConstNpcRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// The `CONST_VALUE_GCG_*` limits a duel's decks and length follow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GcgLimits {
@@ -740,6 +898,12 @@ pub struct GcgTables {
     /// Keyed by character card id.
     pub proficiency_rewards: Table<GcgProficiencyRewardRow>,
     pub matches: Table<GcgMatchRow>,
+    pub week_levels: Table<GcgWeekLevelRow>,
+    /// Keyed by the lowest Invokation level each applies from.
+    pub week_refreshes: Table<GcgWeekRefreshRow>,
+    pub scene_distributions: Table<GcgSceneDistributionRow>,
+    pub scene_points: Table<GcgScenePointRow>,
+    pub scene_const_npcs: Table<GcgSceneConstNpcRow>,
     pub limits: GcgLimits,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
@@ -777,6 +941,11 @@ impl GcgTables {
             level_locks: load.table(LEVEL_LOCK_EXCEL),
             proficiency_rewards: load.table(PROFICIENCY_REWARD_EXCEL),
             matches: load.table(MATCH_EXCEL),
+            week_levels: load.table(WEEK_LEVEL_EXCEL),
+            week_refreshes: load.table(WEEK_REFRESH_EXCEL),
+            scene_distributions: load.table(SCENE_DISTRIBUTION_EXCEL),
+            scene_points: load.table(SCENE_POINT_EXCEL),
+            scene_const_npcs: load.table(SCENE_CONST_NPC_EXCEL),
             limits: limits(pack, &mut load.errors),
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
@@ -814,6 +983,11 @@ impl GcgTables {
             self.level_locks.len(),
             self.proficiency_rewards.len(),
             self.matches.len(),
+            self.week_levels.len(),
+            self.week_refreshes.len(),
+            self.scene_distributions.len(),
+            self.scene_points.len(),
+            self.scene_const_npcs.len(),
             self.scripts.len(),
             self.declared_values.len(),
         ]
@@ -837,6 +1011,14 @@ impl GcgTables {
         ids.dedup();
 
         ids
+    }
+
+    /// Official `getWeekRefreshExcelConfig`: the row with the highest `gcgLevel` up to `level`.
+    pub fn week_refresh(&self, level: u32) -> Option<&GcgWeekRefreshRow> {
+        self.week_refreshes
+            .iter()
+            .rev()
+            .find(|row| row.gcg_level <= level)
     }
 }
 
@@ -1104,6 +1286,85 @@ mod tests {
     }
 
     #[test]
+    fn week_refresh_and_scene_rows_read_their_scrambled_keys() {
+        let refresh: GcgWeekRefreshRow = serde_json::from_str(
+            r#"{"CIEAGKLCHJK": 1, "FMNCGBOGHPH": [{"CHJLNJAMCJA": [1, 0, 0, 0], "weight": 20},
+                {"CHJLNJAMCJA": []}], "OMAPHBJEPNL": 4, "PPECGHPKAPM": 2}"#,
+        )
+        .unwrap();
+        let seating: GcgSceneDistributionRow = serde_json::from_str(
+            r#"{"ANAMDHGNCEJ": [101, 102, 201, 203], "DIIMJDJDOEJ": 4, "JAIEDJNADAA": 1,
+                "PHMANODCJEL": [301, 303, 1, 3], "id": 1}"#,
+        )
+        .unwrap();
+        let point: GcgScenePointRow = serde_json::from_str(
+            r#"{"id": 2, "motionType": "POINT_MOTION_STAND", "pos": [18.15, 0.0, 20.6],
+                "rot": -89.3, "supportTypeList": ["SUPPORT_CALL", "SUPPORT_NONE"]}"#,
+        )
+        .unwrap();
+        let regular: GcgSceneConstNpcRow =
+            serde_json::from_str(r#"{"id": 1, "levelId": 40001, "npcId": 1707}"#).unwrap();
+
+        assert_eq!(
+            (
+                refresh.gcg_level,
+                refresh.refresh_days,
+                refresh.daily_refresh_count
+            ),
+            (1, 4, 2)
+        );
+        let plans = &refresh.npc_refresh_list;
+        assert_eq!(plans[0].character_npc_refresh_list, [1, 0, 0, 0]);
+        assert_eq!((plans[0].weight, plans[1].weight), (20, 0));
+        assert_eq!(seating.basic_scene_point_list, [101, 102, 201, 203]);
+        assert_eq!(seating.extra_scene_point_list, [301, 303, 1, 3]);
+        assert_eq!(
+            (seating.cat_suite_index, seating.invite_scene_point),
+            (1, 4)
+        );
+        assert_eq!(point.motion_type, GcgPointMotionType::Stand);
+        assert_eq!((regular.npc_id, regular.level_id), (1707, 40001));
+    }
+
+    #[test]
+    fn a_week_guest_takes_the_level_of_the_highest_cond_reached() {
+        let guest: GcgWeekLevelRow = serde_json::from_str(
+            r#"{"iconName": "UI_AvatarIcon_Ganyu", "id": 201, "levelCondList": [{"gcgLevel": 1,
+                "levelId": 2011}, {"gcgLevel": 3, "levelId": 2012}, {"gcgLevel": 5,
+                "levelId": 2013}, {}], "npcId": 9510, "npcType": "WEEK_NPC_CHARACTER",
+                "openGcgLevel": 3}"#,
+        )
+        .unwrap();
+
+        assert_eq!(guest.npc_type, GcgWeekNpcType::Character);
+        assert_eq!(guest.open_gcg_level, 3);
+        assert_eq!(guest.level_at(0), 0);
+        assert_eq!(guest.level_at(1), 2011);
+        assert_eq!(guest.level_at(4), 2012);
+        assert_eq!(guest.level_at(10), 2013);
+    }
+
+    #[test]
+    fn the_week_refresh_row_is_the_highest_at_or_below_the_level() {
+        let row = |gcg_level| GcgWeekRefreshRow {
+            gcg_level,
+            ..GcgWeekRefreshRow::default()
+        };
+        let tables = GcgTables {
+            week_refreshes: Table::from_rows("week", vec![row(4), row(1)]).unwrap(),
+            ..GcgTables::default()
+        };
+
+        let row_at = |level| tables.week_refresh(level).map(|row| row.gcg_level);
+
+        assert_eq!(row_at(0), None);
+        assert_eq!(row_at(1), Some(1));
+        assert_eq!(row_at(3), Some(1));
+        assert_eq!(row_at(4), Some(4));
+        assert_eq!(row_at(12), Some(4));
+    }
+
+    #[test]
     fn limits_read_the_four_gcg_constants() {
         let rows: Vec<ConstValueRow> = serde_json::from_str(
             r#"[{"name": "CONST_VALUE_GCG_DECK_LIMIT_SIZE", "value": ["30", ""]},
@@ -1236,5 +1497,31 @@ mod tests {
         assert_eq!(scrambled("Char_Skill_11115", -1_197_212_178), Some(1));
         assert_eq!(scrambled("Char_Skill_23027", -1_131_128_448), Some(1));
         assert!(tables.declared_values.len() > 900);
+    }
+
+    #[test]
+    fn the_test_pack_reads_the_week_and_tavern_rows() {
+        let Some(pack) = test_pack() else {
+            return;
+        };
+
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let early = tables.week_refresh(1).unwrap();
+        assert_eq!((early.refresh_days, early.daily_refresh_count), (4, 1));
+        assert_eq!(
+            early.npc_refresh_list[0].character_npc_refresh_list.len(),
+            4
+        );
+        assert_eq!(tables.week_refresh(10).unwrap().refresh_days, 1);
+        assert_eq!(tables.week_levels.get(201).unwrap().level_at(3), 2012);
+        let seating = tables.scene_distributions.get(1).unwrap();
+        assert_eq!(
+            (seating.cat_suite_index, seating.invite_scene_point),
+            (1, 4)
+        );
+        let invite = tables.scene_points.get(seating.invite_scene_point).unwrap();
+        assert_eq!(invite.motion_type, GcgPointMotionType::Sit);
+        assert_eq!(tables.scene_const_npcs.get(1).unwrap().level_id, 40001);
     }
 }
