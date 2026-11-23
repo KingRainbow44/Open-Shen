@@ -222,6 +222,17 @@ mod tests {
     }
 
     #[test]
+    fn item_146_before_the_level_opens_adds_no_exp_and_sends_nothing() {
+        let mut harness = Harness::new();
+
+        harness.give(progress::GCG_EXP, 400);
+
+        let progress = harness.world.get::<GcgProgress>(harness.player);
+        assert!(progress.is_none_or(|progress| (progress.level, progress.exp) == (0, 0)));
+        assert!(harness.sent_of::<GCGGrowthLevelNotify>().is_empty());
+    }
+
+    #[test]
     fn obtaining_item_146_adds_its_count_as_exp() {
         let mut harness = Harness::new();
         harness.open(LEVEL_OPEN_STATE);

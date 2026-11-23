@@ -5,15 +5,16 @@ use std::sync::Once;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
-use open_shen_player_core::basic::open_state;
+use open_shen_player_core::basic::{is_open, open_state};
 use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_quest::parent_state;
 use open_shen_player_quest::state::ParentQuestState;
 use open_shen_proto::game::{GCGBasicDataNotify, GCGGrowthLevelNotify};
 use open_shen_resources::{GcgLevelLockRow, GcgLevelRow, QuestTables, Table};
 use open_shen_types::{ItemId, MainQuestId, Uid};
-use tracing::info;
+use tracing::{debug, info};
 
+use crate::LEVEL_OPEN_STATE;
 use crate::model::GcgProgress;
 
 /// Invokation exp, a virtual item player-core reports but never stores.
@@ -50,20 +51,18 @@ pub struct GcgExpOverflowed {
 
 impl Event for GcgExpOverflowed {}
 
-/// Official `GCGBasic::addExp`: none at the max level, the bar capped at what reaching it takes.
-pub fn add_exp(progress: &mut GcgProgress, growth: &Growth, exp: u32) -> ExpGain {
+/// Official `GCGBasic::addExp`, the bar capped at the max level; `None` where it skips the notify.
+pub fn add_exp(progress: &mut GcgProgress, growth: &Growth, exp: u32) -> Option<ExpGain> {
     progress.level = progress.level.max(1);
     if progress.level >= max_level(growth.levels) {
-        return ExpGain::default();
+        return None;
     }
 
     let cap = exp_to_max(growth.levels, progress.level);
     progress.exp = progress.exp.saturating_add(exp).min(cap);
-    let Some(row) = growth.levels.get(progress.level) else {
-        return ExpGain::default();
-    };
+    let row = growth.levels.get(progress.level)?;
     if progress.exp < row.exp {
-        return ExpGain::default();
+        return Some(ExpGain::default());
     }
 
     let held = growth.locks.contains_key(&progress.level);
@@ -72,7 +71,7 @@ pub fn add_exp(progress: &mut GcgProgress, growth: &Growth, exp: u32) -> ExpGain
         gain.overflow = ExpOverflow::AtLevelLock;
     }
 
-    gain
+    Some(gain)
 }
 
 /// Official `GCGBasic::tryLevelUp`: a lock row holds its level until its main quest is finished.
@@ -189,8 +188,12 @@ pub(crate) fn level_cond(world: &World, player: Entity, params: [u32; 2]) -> boo
         .is_some_and(|progress| progress.level >= params[0])
 }
 
-/// Adds `exp`, then tells the client and rechecks the open states gated on the level.
+/// Adds `exp` once the level's open state is open, then tells the client and rechecks the states.
 pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
+    if !is_open(world, player, LEVEL_OPEN_STATE) {
+        debug!("{uid} dropped {exp} card game exp: the level is not open");
+        return;
+    }
     let data = world.resource::<GameData>().0.clone();
     let mut progress = world
         .get::<GcgProgress>(player)
@@ -202,7 +205,9 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
         locks: &world.resource::<LevelLocks>().0,
         passed: &passed,
     };
-    let gain = add_exp(&mut progress, &growth, exp);
+    let Some(gain) = add_exp(&mut progress, &growth, exp) else {
+        return;
+    };
 
     let notify = growth_notify(&progress);
     world.entity_mut(player).insert(progress);
@@ -324,7 +329,11 @@ mod tests {
         }
     }
 
-    fn add(progress: &mut GcgProgress, locks: &BTreeMap<u32, MainQuestId>, exp: u32) -> ExpGain {
+    fn add(
+        progress: &mut GcgProgress,
+        locks: &BTreeMap<u32, MainQuestId>,
+        exp: u32,
+    ) -> Option<ExpGain> {
         let levels = levels();
         let growth = Growth {
             levels: &levels,
@@ -339,25 +348,25 @@ mod tests {
         let mut progress = at(1, 100);
 
         let small = add(&mut progress, &BTreeMap::new(), 100);
-        assert_eq!(small, ExpGain::default());
+        assert_eq!(small, Some(ExpGain::default()));
         assert_eq!((progress.level, progress.exp), (1, 200));
 
-        let big = add(&mut progress, &BTreeMap::new(), 800);
+        let big = add(&mut progress, &BTreeMap::new(), 800).unwrap();
         assert_eq!(big.levels, [2]);
         assert_eq!((progress.level, progress.exp), (2, 700));
     }
 
     #[test]
-    fn exp_past_the_max_level_is_capped_and_none_is_added_there() {
+    fn exp_past_the_max_level_is_capped_and_none_is_added_or_notified_there() {
         let mut progress = at(2, 700);
 
-        let capped = add(&mut progress, &BTreeMap::new(), 500);
+        let capped = add(&mut progress, &BTreeMap::new(), 500).unwrap();
         assert_eq!(capped.levels, [3]);
         assert_eq!(capped.overflow, ExpOverflow::None);
         assert_eq!((progress.level, progress.exp), (3, 0));
 
         let at_max = add(&mut progress, &BTreeMap::new(), 1);
-        assert_eq!(at_max, ExpGain::default());
+        assert_eq!(at_max, None);
         assert_eq!((progress.level, progress.exp), (3, 0));
     }
 
@@ -374,12 +383,12 @@ mod tests {
     fn a_level_lock_holds_its_level_and_reports_an_overflow_on_reaching_and_filling_it() {
         let mut progress = at(1, 0);
 
-        let reached = add(&mut progress, &lock_at_2(), 400);
+        let reached = add(&mut progress, &lock_at_2(), 400).unwrap();
         assert_eq!(reached.levels, [2]);
         assert_eq!(reached.overflow, ExpOverflow::AtLevelLock);
         assert_eq!((progress.level, progress.exp), (2, 100));
 
-        let filled = add(&mut progress, &lock_at_2(), 2000);
+        let filled = add(&mut progress, &lock_at_2(), 2000).unwrap();
         assert!(filled.levels.is_empty());
         assert_eq!(filled.overflow, ExpOverflow::AtLevelLock);
         assert_eq!((progress.level, progress.exp), (2, 750));
@@ -389,7 +398,7 @@ mod tests {
     fn exp_under_a_held_levels_bar_reports_no_overflow() {
         let mut progress = at(2, 100);
         let gain = add(&mut progress, &lock_at_2(), 100);
-        assert_eq!(gain, ExpGain::default());
+        assert_eq!(gain, Some(ExpGain::default()));
         assert_eq!((progress.level, progress.exp), (2, 200));
     }
 
