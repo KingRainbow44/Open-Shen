@@ -65,7 +65,9 @@ The game server: world tasks, login and save, offline operations.
   `checkMpSceneEnterable` passes as built (1248 for a single player scene first), held
   unrefreshed on `NO_ENTER` whatever fails after,
   unlisted on any other failure (1210 while held for reconnect with no session, 1215 only when
-  bound for another owner's world), each world's
+  bound for another owner's world, 1235 while a draft invite is out, and with world-play 1240 for
+  a hide and seek or char amusement play in its scene, 1233 while a gallery runs in the world),
+  each world's
   publishes in order, every update and removal stamped `MpStatusVersion` (the login epoch, then
   `StatusVersion`'s count from `begin_session`), removed by any leave), the mail
   executors, durable
@@ -119,6 +121,8 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** B, alone and listed, runs `tp 3.583 0 4.232 1068` (the single player
     bartender room); within a minute A's uid search for B shows the not-found message. B runs
     `tp 2683 200 -1642 3`; A's next search finds B again.
+  - [ ] **In-game:** B, alone and listed, starts a world gallery challenge; while it runs A's uid
+    search for B shows the not-found message, and after it ends A's next search finds B again.
   - [ ] **In-game:** logged in with no wish banner open (the wish menu gives the wish-unavailable
     result), set an operator `GachaBanner` calendar entry for a seeded banner through admin, then
     reopen the wish menu;

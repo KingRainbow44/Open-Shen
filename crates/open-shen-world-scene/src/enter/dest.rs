@@ -66,6 +66,7 @@ pub enum TransferReason {
     ChangeHomeModule,
     TalkExec,
     HideAndSeek,
+    DraftTransfer,
 }
 
 impl TransferReason {
@@ -95,6 +96,7 @@ impl TransferReason {
             Self::ChangeHomeModule => EnterReason::CHANGE_HOME_MODULE,
             Self::TalkExec => EnterReason::TALK_EXEC_TRANSFER,
             Self::HideAndSeek => EnterReason::HIDE_AND_SEEK,
+            Self::DraftTransfer => EnterReason::DRAFT_TRANSFER,
         };
         reason.0 as u32
     }

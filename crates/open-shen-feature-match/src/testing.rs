@@ -18,7 +18,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{ClientSeq, DungeonId, GroupId, SceneId, Uid, UnixMillis};
 
-use crate::draft::RunDraftExec;
+use crate::draft::{MoveToDraftPositions, RunDraftExec};
 use crate::facts::MatchFacts;
 use crate::join::{JoinHostWorld, PreApproveGuests, SetWorldMpMode, StartMatchedPlay};
 use crate::match_state::{Confirming, MatchState, MatchTarget};
@@ -44,6 +44,7 @@ pub(crate) const THREE_PLAYER_DRAFT: u32 = 1002;
 pub(crate) const ACTIVITY_DRAFT: u32 = 2001;
 pub(crate) const ONE_ROUND_DRAFT: u32 = 4001;
 pub(crate) const ISLAND_PARTY_DRAFT: u32 = 5001;
+pub(crate) const AUTOSTART_DRAFT: u32 = 6001;
 
 #[derive(Resource, Default)]
 pub(crate) struct Captured {
@@ -57,6 +58,7 @@ pub(crate) struct Captured {
     pub joins: Vec<JoinHostWorld>,
     pub plays: Vec<StartMatchedPlay>,
     pub drafts: Vec<RunDraftExec>,
+    pub moves: Vec<MoveToDraftPositions>,
 }
 
 fn captured(world: &mut World) -> Mut<'_, Captured> {
@@ -77,6 +79,7 @@ const CAPTURE: Plugin = Plugin {
         r.on_intent::<JoinHostWorld>(|world, intent| captured(world).joins.push(intent));
         r.on_intent::<StartMatchedPlay>(|world, intent| captured(world).plays.push(intent));
         r.on_intent::<RunDraftExec>(|world, intent| captured(world).drafts.push(intent));
+        r.on_intent::<MoveToDraftPositions>(|world, intent| captured(world).moves.push(intent));
     },
 };
 
@@ -154,6 +157,7 @@ fn dungeon_tables() -> DungeonTables {
         draft(ACTIVITY_DRAFT, "DRAFT_EXEC_BRICK_BREAKER"),
         one_round,
         island_party,
+        draft(AUTOSTART_DRAFT, "DRAFT_EXEC_AUTOSTART_GALLERY"),
     ];
     DungeonTables {
         dungeons: Table::from_rows("dungeons", dungeons).unwrap(),

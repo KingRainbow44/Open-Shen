@@ -85,6 +85,14 @@ and info hooks, and the moderation callout.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request alone grants Escoffier's dish.
+- `draft.rs`: With feature-match, the `MoveToDraftPositions` executor (official
+  `transferPlayerToDraftPos`): each player in turn jumped to the next draft position that
+  resolves, a `points` entry of the group's script by group id alone, in the host's scene.
+  - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; a loading screen
+    shows and the avatar stands at the draft's first transfer point in the same scene.
+  - [ ] **In-game:** once the protocol maps the draft guest replies, as host with a guest in the
+    world start a gallery draft; when the guest agrees the invite, both load onto their own draft
+    transfer points before the second confirm shows.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
