@@ -57,7 +57,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/dungeon.rs`: `ENTER_DUNGEON`, `FINISH_DUNGEON` and `FAIL_DUNGEON` (each on its
   dungeon id; the settle two also read the recorded last settle in the login refresh, outside
-  that dungeon).
+  that dungeon), and `FINISH_TOWER_LEVEL` (floor and level index, from feature-tower; no 7.2
+  quest uses it).
   - [ ] **In-game:** in Act I's 357, walk into the domain the objective points at; the entry
     step ticks on the loading screen's end and the next objective shows.
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
@@ -240,7 +241,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     `give 101935 1`, `tp 132 122 -167 9` to its echo conch puzzle and hand the conch to slot
     18001: it leaves the bag and its echo shapes appear. Take it back: the conch returns, the
     shapes vanish, and the slot takes a conch again.
-- `handler.rs`: `EXPLORATION` (the plugin name the exploration handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
+- `handler.rs`: `EXPLORATION` and `TOWER` (the plugin names their handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
@@ -395,7 +396,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     `quest finish 1500501`, `quest finish 1500502`, `quest finish 1500503`, relog, open Quests >
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
-- `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
+- `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed too),
+  `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
