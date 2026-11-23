@@ -3,12 +3,13 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityInvokeArgument, AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaAddAbility,
-    AbilityMetaModifierChange, ModifierAction, ability_invoke_entry::AbilityData,
+    AbilityMetaModifierChange, ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
 };
 use open_shen_resources::{AbilityKey, DynamicFloat};
 use open_shen_types::{AbilityHash, EntityId};
 use open_shen_world_combat::{
-    ReactionReport, ReactionType, ServerBuffUid, record_modifier_added, record_reaction,
+    ReactionReport, ReactionType, ServerBuffUid, add_special_energy, record_modifier_added,
+    record_reaction,
 };
 use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
@@ -169,6 +170,17 @@ fn handle_state(
                 reaction: ReactionType(trigger.element_reaction_type),
             };
             record_reaction(world, report);
+            Ok(())
+        }
+        AbilityData::AbilityMetaAddSpecialEnergyValue(value) => {
+            let delta = value.special_energy_delta;
+            if !delta.is_finite() {
+                debug!("{entity}: special energy delta is not finite, dropped");
+                return Ok(());
+            }
+
+            // The 7.2 client runs `ReviveSpecialEnergy` itself and sends only this delta.
+            add_special_energy(world, entity, delta, PropChangeReason::ABILITY);
             Ok(())
         }
         AbilityData::AbilityMetaSetPoseParameter(pose) => {
@@ -434,17 +446,17 @@ fn add_new_ability(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityAppliedAbility, AbilityMetaDurabilityIsZero, AbilityMetaModifierDurabilityChange,
-        AbilityMetaReInitOverrideMap, AbilityMetaSetModifierApplyEntityId,
-        AbilityMetaSetPoseParameter, AbilityMetaSpecialFloatArgument,
-        AbilityMetaTriggerElementReaction, AbilityScalarValueEntry, AbilityString,
-        AnimatorParameterValueInfoPair, ModifierProperty, ability_scalar_value_entry,
-        ability_string,
+        AbilityAppliedAbility, AbilityMetaAddSpecialEnergyValue, AbilityMetaDurabilityIsZero,
+        AbilityMetaModifierDurabilityChange, AbilityMetaReInitOverrideMap,
+        AbilityMetaSetModifierApplyEntityId, AbilityMetaSetPoseParameter,
+        AbilityMetaSpecialFloatArgument, AbilityMetaTriggerElementReaction,
+        AbilityScalarValueEntry, AbilityString, AnimatorParameterValueInfoPair, ModifierProperty,
+        ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{AbilityState, key_hash};
-    use open_shen_types::Vec3;
+    use open_shen_types::{FightProp, Vec3};
     use open_shen_world_combat::{
-        AvatarBuff, ElementReactionTriggered, HpGuards, ServerBuffs, add_avatar_buff,
+        AvatarBuff, ElementReactionTriggered, FightProps, HpGuards, ServerBuffs, add_avatar_buff,
     };
 
     use super::*;
@@ -1284,5 +1296,40 @@ mod tests {
             .get::<PoseParameters>(meta.avatar)
             .unwrap();
         assert!(poses.0.contains_key(&33));
+    }
+
+    fn special_energy_delta(delta: f32) -> AbilityData {
+        let value = AbilityMetaAddSpecialEnergyValue {
+            special_energy_delta: delta,
+            ..AbilityMetaAddSpecialEnergyValue::default()
+        };
+        AbilityData::AbilityMetaAddSpecialEnergyValue(value)
+    }
+
+    #[test]
+    fn a_special_energy_delta_moves_the_gauge_within_its_size() {
+        let mut meta = Meta::new();
+        let avatar = meta.avatar;
+        let base = vec![
+            (FightProp::BaseHp, 100.0),
+            (FightProp::MaxSpecialEnergy, 100.0),
+        ];
+        let world = &mut meta.harness.world;
+        world.entity_mut(avatar).entry::<PropSources>().or_default();
+        let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
+        PropSources::set(&mut sources, PropSource::Base, PropMap(base));
+        meta.harness.settle();
+        let gauge = |meta: &Meta| {
+            let props = meta.harness.world.get::<FightProps>(meta.avatar).unwrap();
+            props.special_energy().unwrap().0
+        };
+
+        meta.run(on(0), special_energy_delta(45.0)).unwrap();
+        assert_eq!(gauge(&meta), 45.0);
+        meta.run(on(0), special_energy_delta(80.0)).unwrap();
+        assert_eq!(gauge(&meta), 100.0);
+        meta.run(on(0), special_energy_delta(-30.0)).unwrap();
+        meta.run(on(0), special_energy_delta(f32::NAN)).unwrap();
+        assert_eq!(gauge(&meta), 70.0);
     }
 }

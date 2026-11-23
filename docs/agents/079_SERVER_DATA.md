@@ -168,6 +168,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-exploration-fishing`).
 - [11-23-2026] (16:45:00) The dungeon strengthen points entry (050 and 070,
   `fix/world-home-batch7-follow-ups`).
+- [11-23-2026] (17:26:15) Dated lines under the death zone and regional play configs entry (the
+  zones matched from the client polygons, all closed) and the scene climate areas entry (039's
+  climate meter) (069 and 039, `feat/world-scene-death-zones-and-climate`).
 - [11-23-2026] (17:48:02) The encounter point amounts entry (060,
   `feat/feature-daily-encounter-points`).
 - [11-23-2026] (18:24:03) The encounter point amounts entry now names the resin release and the
@@ -751,6 +754,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   without it. Recoverable from one account per lock: the
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `GCGGrowthLevelNotify` (down, 6893) of the exp gain just before it.
+- [11-23-2026] plan 074: the card game's opening main 70665 has no accept row on its first step
+  7066501 (the 7.2 quest table holds only the quest 0 placeholder), so the chain that opens the
+  deck system (3304 on 7066510) and the level (3300 on 7066521) never starts and its reward
+  170665 never comes. Recoverable from one fresh account that reaches the card game: the
+  `QuestListUpdateNotify` (down, 24303) that first carries 7066501, with the
+  `PlayerPropNotify` (down, 22660) and `FinishedParentQuestNotify` (down, 897) just before it.
 - [11-23-2026] plan 060: no personal line's start quest (`PersonalLineExcelConfigData`
   `startQuestId`, 27 of them in the 7.2.0 quest table) has an accept row, so unlocking a line
   spends the key and accepts nothing (official accepts it through
@@ -1585,6 +1594,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (ids and types full; polygon shapes are only bounded by the crossing
   points).
 - **Recorded:** `[11-21-2026]` plans 017, 039 and 053, `feat/script-scene-tips-level-tags`.
+- [11-23-2026] 039's climate meter now reads each file's polygon, `bottom` and `top`. The
+  meter's rates and buff tables (`ConfigClimate`) are client data, not here (039). The same
+  `PlayerPropNotify` props, with `ServerBuffChangeNotify` (down, 714) for the climate team
+  buffs, check the meter against official while walking into a cold area and out again.
 
 ### Exhibition keys, series and displays
 
@@ -2068,6 +2081,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   described above. A zone listed twice, or a group two zones list, fails the load. 069 seeds,
   saves and sends the owner's map and 053 reads and switches it; `level`, `polygonList` and
   `regional_play/ConfigRegionalPlay.json` still have no reader.
+- [11-23-2026] Without the overlay, 069 matches the zones from the client polygons: one zone per
+  `DeathZone` polygon (zone id = polygon id, `polygonList` that id), `groupList` the death field
+  groups inside it alone, and every zone closed at level 0 as a placeholder, so no death field
+  acts. A recording replaces them through the overlay: the fresh account's login
+  `DeathZoneInfoNotify` gives the real `isDefaultOpen` of each zone, `PlayerDeathZoneNotify`
+  while walking checks the polygon-to-zone match 069 now walks too, and the switches give the
+  group lists (above).
 
 ### Activity group loading execs
 

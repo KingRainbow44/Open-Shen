@@ -165,6 +165,16 @@ the lists into the artifact and a final reviewer checks it against the protocol 
 The artifact also names the recovery method per message (cmd id getter, writer tags, sender
 match against an older client, logged packets) so the next recovery is mechanical.
 
+## After the roadmap
+
+Features newer than official 3.4, taken up only once every milestone above is closed. Each needs
+its rules recovered from the 7.2 client (static and runtime analysis) and its server-only values
+listed in `079_SERVER_DATA` before a plan is written:
+
+- Imaginarium Theater: the season's rules, the cast and support characters, the acts and the
+  `RoleCombatCoin` prop (sent as 0 today).
+- Stygian Onslaught: its stages, difficulties, scoring and rewards.
+
 ## Progress
 
 Agents append dated progress lines here, newest last, in the format `docs/agents/README.md` gives.

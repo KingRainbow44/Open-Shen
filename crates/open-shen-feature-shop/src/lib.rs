@@ -51,7 +51,7 @@ fn build(r: &mut Registrar) {
     r.on_request(battle_pass::handlers::on_buy_level);
     r.on_player(PlayerPhase::Login, recharge::on_login);
     r.on_event::<PlayerEvent>(recharge::on_player_event);
-    r.on_request(recharge::on_recharge);
+    r.on_notify(recharge::on_recharge);
     r.on_request(recharge::on_take_resin_card_daily_reward);
     r.login_notify(RANK_RECHARGE, recharge::notify_all);
     r.login_notify(RANK_BATTLE_PASS, battle_pass::handlers::notify_all);

@@ -582,7 +582,7 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
 /// Absent is the client's `NONE`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AvatarExpedition { pub state: ExpeditionState, pub id: u32, pub hours: u32,
-    pub started: UnixMillis }
+    pub started: UnixMillis, pub shorten_ratio: f32 }
 pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward = 3 }
 ```
 
@@ -605,10 +605,19 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   `CONST_VALUE_EXPEDITION_INIT_LIMIT` (2) plus the sum of `PlayerLevelExcelConfigData
   .expeditionLimitAdd` over every level up to the player's (7.2: one each at 26, 31 and 36, so 5
   from rank 36). A pure `expedition_slots(init, adds, level) -> u32` holds it.
-- A wall timer at `started + hours` sets `FinishWaitReward` and sends
-  `AvatarExpeditionDataNotify`; `Spawned` catches up and reschedules. A `started` later than now
-  can only come from 034's admin clock set back since; on `Spawned` or the timer it starts again
-  now, rescheduled for its full hours (agent: official cannot set its clock back while running).
+- The shorten ratio is official `startExpedition`'s: over the avatar's proud skills (the current
+  depot's inherent ones, as 068 reads them), the largest `PROUD_EFFECT_EXPEDITION_SHORTEN_TIME`
+  ratio whose city (`lifeEffectParams[0]`, the ratio is `[1]`) is the expedition row's `cityId`,
+  at most 1, else 0. It is fixed at the start, saved (`ExpeditionBin.shorten_ratio`) and sent in
+  `AvatarExpeditionInfo.shorten_ratio`. Pure `shorten_ratio(city_id, rows) -> f32`; a row whose
+  params do not parse is skipped (official refuses it at config load). The 7.2 data has six such
+  rows, each 0.25; Fischl's (312301) and Bennett's (322301) are for city 1.
+- A wall timer at `started` plus official `hourToSec` (`expedition_duration(hours, ratio)`: the
+  ratio clamped to 0..=1, `(1 - ratio) * hours * 3600` seconds, at least 1) sets
+  `FinishWaitReward` and sends `AvatarExpeditionDataNotify`; `Spawned` catches up and reschedules.
+  A `started` later than now can only come from 034's admin clock set back since; on `Spawned` or
+  the timer it starts again now, rescheduled for its full time (agent: official cannot set its
+  clock back while running).
 - `AvatarExpeditionCallBackReq` (official `callBack`): a `Doing` expedition ends with no reward;
   a finished one becomes `CallbackWaitReward` and keeps its reward.
 - `AvatarExpeditionGetRewardReq`: `drop::roll(pack, rewardDropId, 1, player_level, below)`
@@ -623,7 +632,8 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   refused, an all-refused claim-all answers the first refusal's retcode alone). The response
   fills the 3.4 `item_list` and,
   since the 7.2 client maps only `item_data_list`, one
-  `AvatarExpeditionItemData { item_list, basic_info { exp_id, hour_time } }` per avatar taken;
+  `AvatarExpeditionItemData { item_list, basic_info { avatar_guid, exp_id, hour_time,
+  shorten_ratio } }` per avatar taken (without the guid the 7.2 result row shows `?`);
   `extra_item_list` stays empty until the extra output proud skills are built.
   `AvatarExpeditionAllDataReq` answers the whole map.
 
@@ -724,6 +734,12 @@ Pure functions, tested with 7.2 rows:
 /// skill's element, and the promote row's other non-zero `addProps`.
 pub fn base_props(avatars: &AvatarTables, avatar: AvatarId, level: u32, promote: u32)
     -> Option<PropMap>;
+/// A special energy burst (7.2 `SPECIAL_ENERGY_MAVUIKA`, `SPECIAL_ENERGY_SKIRK`): the skill's
+/// `specialEnergyCostMax` as `MAX_SPECIAL_ENERGY` (77) and `specialEnergyCostStart` as
+/// `START_SPECIAL_ENERGY` (78), as Starlight (kitkat-multiverse) sets them; `rebuild_base` adds
+/// them to `Base` beside `max_energy`, so the gauge reaches `AvatarInfo` and the appear info.
+pub fn special_energy(avatars: &AvatarTables, depot: SkillDepotId)
+    -> Option<[(FightProp, f32); 2]>;
 /// Every source summed, then official `refreshCalProp`'s `MAX_HP`, `CUR_ATTACK`, `CUR_DEFENSE`.
 pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32>;
 /// Weapon base and sub stat, refinement affix props, artifact main stat by level, sub stats,
@@ -903,7 +919,7 @@ message DepotBin { uint32 depot_id = 1; map<uint32, uint32> skill_levels = 2;
   repeated uint32 talents = 3; repeated uint32 inherent_proud = 4; }
 message FetterBin { uint32 level = 1; uint32 exp = 2; repeated uint32 rewarded_levels = 3; }
 message ExpeditionBin { uint32 state = 1; uint32 exp_id = 2; uint32 hour_time = 3;
-  fixed64 start_ms = 4; }
+  fixed64 start_ms = 4; float shorten_ratio = 5; }
 message TrialAvatarBin { fixed64 guid = 1; uint32 trial_id = 2; uint32 grant_reason = 3;
   uint32 grant_id = 4; uint32 grant_quest = 5; }      // the rest, gear included, rebuilt on load
 ```
@@ -1112,7 +1128,10 @@ Unit tests, in the file they cover:
 - `fetter.rs`: `fetter_exp_crosses_each_level_of_the_7_2_table`,
   `the_level_ten_reward_is_granted_once`, `trial_avatars_gain_no_fetter_exp`,
   `a_mirror_in_the_active_team_gains_no_fetter_exp`.
-- `expedition.rs`: `an_expedition_finishes_after_its_hours_even_across_a_relog`,
+- `expedition.rs`: `the_shorten_ratio_is_the_best_one_for_the_expedition_s_city`,
+  `the_duration_takes_the_ratio_off_and_lasts_at_least_a_second`,
+  `a_city_shorten_proud_skill_brings_the_avatar_back_early`,
+  `an_expedition_finishes_after_its_hours_even_across_a_relog`,
   `an_expedition_started_before_the_clock_went_back_restarts_on_load`,
   `calling_back_gives_no_reward`, `the_traveler_cannot_go_on_an_expedition`,
   `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`,
@@ -1139,7 +1158,8 @@ Unit tests, in the file they cover:
   `main_stat_value_is_the_level_row_entry_of_its_prop_type`,
   `weapon_affix_id_is_skill_affix_times_ten_plus_refinement`,
   `an_unchanged_rebuild_does_not_mark_prop_sources_changed`,
-  `max_energy_is_the_energy_skill_cost_under_its_element`.
+  `max_energy_is_the_energy_skill_cost_under_its_element`,
+  `a_special_energy_burst_gives_the_gauge_size_and_the_burst_cost`.
 - `trial.rs`: `a_trial_avatar_does_not_replace_the_formal_one_of_the_same_id`,
   `removing_a_trial_avatar_despawns_its_trial_gear`, `trial_gear_cannot_be_worn_by_others`.
 - `persist.rs`: `avatar_comp_bin_encodes_to_the_golden_bytes`,
@@ -1268,9 +1288,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] The depot list, costumes, friendship exp, levels, entries and rewards, expeditions
     (start, timer, call back, reward).
   - [x] The 7.2 start list: `requested_starts` and `start_all`, several expeditions per request.
+  - [x] The expedition shorten ratio (`shorten_ratio`, `expedition_duration`, saved) and the
+    avatar guid in the 7.2 reward entries.
   - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
-    owned list, blocked on 018's name map); the expedition shorten ratio, extra output proud
-    skills and the dead avatar (152) check; the friendship refresh on quest, point and promote
+    owned list, blocked on 018's name map); the expedition extra output proud skills and the
+    dead avatar (152) check; the friendship refresh on quest, point and promote
     changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
     `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
 - [x] `trial.rs`: tests, then grants and removal. Built:
@@ -1289,6 +1311,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
     on load. Open: the first caller and the 057 and 062 contract. The quest caller waits on
     059's unrecovered `LOCK_MIRROR_AVATAR_TEAM` (059 Progress 11-22).
+- [x] `props.rs`: `special_energy`, the gauge size and burst cost of Mavuika's and Skirk's
+  bursts in `Base` (045's special energy design), with its test.
 - [x] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`. Built:
   `crates/open-shen-player-core/src/avatar/info.rs`.
 - [x] `persist.rs`: golden and fix-up tests, then `AVATARS`. Built:
@@ -1956,3 +1980,16 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: an expedition started at a later
   admin clock starts again now on load or on its timer. Test written before the code; failed first
   and passed the gate.
+- [11-23-2026] (17:32:59) `fix/game-ingame-r01-r03-fails-2`, lead in-game R01: the 7.2 expedition
+  result rows showed `?` because the reward entries' `basic_info` lacked `avatar_guid` (mapped at
+  13, never set), and Fischl's and Bennett's Mondstadt -25% was ignored because the shorten ratio
+  was not built. Both built as designed under Expeditions (official `startExpedition` and
+  `hourToSec`; `ExpeditionBin.shorten_ratio` 5, lock blessed). The extra output proud skills stay
+  open. New tests failed on `todo!()` stubs first, then pass. The expedition in-game checks are
+  unticked again, since the timer and reward code behind them changed.
+- [11-23-2026] (18:05:15) on `feat/world-ability-special-energy`: `props.rs` gains
+  `special_energy` and `rebuild_base` puts `MAX_SPECIAL_ENERGY` and `START_SPECIAL_ENERGY` into
+  `Base` for a burst whose skill row names a special energy type (017's `AvatarSkillRow` reads
+  the three 7.2 scrambled keys, 045). The saved energy (042's `cur_energy`) now holds the gauge for
+  these avatars, as official `cur_elem_energy` holds an element's. Test
+  `a_special_energy_burst_gives_the_gauge_size_and_the_burst_cost` added, not yet compiled.

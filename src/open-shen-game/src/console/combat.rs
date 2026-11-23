@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::{Entity, World};
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::GroupId;
 use open_shen_world_combat::{
-    Blocked, EnergyGain, HpOutcome, HpReason, add_energy, kill, original_player,
+    Blocked, EnergyGain, HpOutcome, HpReason, add_energy, add_special_energy, kill, original_player,
 };
 use open_shen_world_gadget::{Monster, MonsterKind, kill_monster};
 use open_shen_world_group::group::FromGroup;
@@ -111,9 +111,10 @@ pub(super) fn energy(
 
     let team = on_field(world, player);
     for &avatar in &team {
-        // Clamped to the avatar's max energy.
+        // Clamped to the avatar's max energy; an avatar has an element's energy or a gauge.
         let fill = EnergyGain::Flat(f32::MAX);
         add_energy(world, avatar, fill, PropChangeReason::GM, &[]);
+        add_special_energy(world, avatar, f32::MAX, PropChangeReason::GM);
     }
 
     Ok(vec![format!("filled the energy of {} avatars", team.len())])
@@ -224,6 +225,28 @@ mod tests {
         assert_eq!(charged(&world, current), BURST);
         assert_eq!(charged(&world, off_field), BURST);
         assert_eq!(charged(&world, benched), 0.0);
+    }
+
+    #[test]
+    fn energy_fills_a_special_gauge_to_its_size() {
+        let (mut world, player, scene) = world();
+        let skirk = spawn_object(&mut world, player, Guid::new(UID, 1)).unwrap();
+        let base = [
+            (FightProp::BaseHp, 1000.0),
+            (FightProp::MaxSpecialEnergy, 100.0),
+        ];
+        alive_with(&mut world, skirk, &base);
+        let id = EntityId::new(EntityCategory::Avatar, 1).unwrap();
+        let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
+        let field = OnField { slot: 0, weapon_id };
+        world
+            .entity_mut(skirk)
+            .insert((InScene { scene, id }, field, CurrentAvatar));
+
+        energy(&mut world, player, &[]).unwrap();
+
+        let props = world.get::<FightProps>(skirk).unwrap();
+        assert_eq!(props.special_energy(), Some((100.0, 100.0)));
     }
 
     #[test]

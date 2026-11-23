@@ -200,6 +200,7 @@ area_polygon_check = false
 strict_point_scene = false
 strict_force_sync = false
 world_spawns = false
+climate_meter = false
 [game.world.speed_check]      # 039
 enforce = false
 kick = false
@@ -553,7 +554,7 @@ Rules:
    wherever the server can run on defaults.
 7. Every `[game.*]` section is a field of 030's `GameConfig`, listed with its keys, defaults and
    owner in 030's section table: `[game.lua]` (019's `VmLimits`), `[game.world]`
-   (`area_polygon_check`, `strict_point_scene`, `strict_force_sync`, `world_spawns`), `[game.world.speed_check]` (`enforce`, `kick`),
+   (`area_polygon_check`, `strict_point_scene`, `strict_force_sync`, `world_spawns`, `climate_meter`), `[game.world.speed_check]` (`enforce`, `kick`),
    `[game.world.drop]` (`max_split_count`), `[game.combat]`, `[game.ability]`, `[game.groups]`,
    `[game.audit]`, `[game.daily]`, `[game.player.bag]`, `[game.shop]`, `[game.gcg]`,
    `[game.home]` and `[game.mail]`. The game's world preset (030) turns them into world resources

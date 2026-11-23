@@ -58,6 +58,9 @@ code_enum! {
         MaxWindEnergy = 74 => "FIGHT_PROP_MAX_WIND_ENERGY",
         MaxIceEnergy = 75 => "FIGHT_PROP_MAX_ICE_ENERGY",
         MaxRockEnergy = 76 => "FIGHT_PROP_MAX_ROCK_ENERGY",
+        // Not in Grasscutter; the special energy codes come from Starlight and AstaPS.
+        MaxSpecialEnergy = 77 => "FIGHT_PROP_MAX_SPECIAL_ENERGY",
+        StartSpecialEnergy = 78 => "FIGHT_PROP_START_SPECIAL_ENERGY",
         SkillCdMinusRatio = 80 => "FIGHT_PROP_SKILL_CD_MINUS_RATIO",
         ShieldCostMinusRatio = 81 => "FIGHT_PROP_SHIELD_COST_MINUS_RATIO",
         CurFireEnergy = 1000 => "FIGHT_PROP_CUR_FIRE_ENERGY",
@@ -67,6 +70,7 @@ code_enum! {
         CurWindEnergy = 1004 => "FIGHT_PROP_CUR_WIND_ENERGY",
         CurIceEnergy = 1005 => "FIGHT_PROP_CUR_ICE_ENERGY",
         CurRockEnergy = 1006 => "FIGHT_PROP_CUR_ROCK_ENERGY",
+        CurSpecialEnergy = 1007 => "FIGHT_PROP_CUR_SPECIAL_ENERGY",
         CurHp = 1010 => "FIGHT_PROP_CUR_HP",
         MaxHp = 2000 => "FIGHT_PROP_MAX_HP",
         CurAttack = 2001 => "FIGHT_PROP_CUR_ATTACK",
@@ -180,5 +184,16 @@ mod tests {
         assert_eq!(FightProp::MaxHp.code(), 2000);
         assert_eq!(FightProp::CurHpDebts.code(), 2004);
         assert_eq!(FightProp::CurHpPaidDebts.code(), 2005);
+    }
+
+    #[test]
+    fn special_energy_codes_match_starlight() {
+        assert_eq!(FightProp::MaxSpecialEnergy.code(), 77);
+        assert_eq!(FightProp::StartSpecialEnergy.code(), 78);
+        assert_eq!(FightProp::CurSpecialEnergy.code(), 1007);
+        assert_eq!(
+            FightProp::from_excel_name("FIGHT_PROP_CUR_SPECIAL_ENERGY"),
+            FightProp::CurSpecialEnergy
+        );
     }
 }

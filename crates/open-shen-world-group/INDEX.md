@@ -192,7 +192,8 @@ and the save parts.
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
   `GroupLoadMesh` (the official static group load mesh, `normal_cell` for weather lookups, the
-  scene's vision type mutex table),
+  scene's vision type mutex table, `death_zone_listeners`: the groups with an
+  `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger),
   `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before

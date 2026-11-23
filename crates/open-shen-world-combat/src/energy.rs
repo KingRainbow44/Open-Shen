@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     ChangeEnergyReason, EntityFightPropChangeReasonNotify, PropChangeReason,
 };
 use open_shen_resources::{ConstValues, ItemUse, ItemUseOp, MaterialRow};
-use open_shen_types::ElementType;
+use open_shen_types::{ElementType, FightProp};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::{CurrentAvatar, OnField, current_avatar};
@@ -109,11 +109,43 @@ pub fn add_energy(
     change_energy(
         world,
         avatar,
+        Pool::Element,
         Change::Add(amount),
         reason,
         ChangeEnergyReason::NONE,
         params,
     )
+}
+
+/// A special gauge's change clamped into `0..=max`; an avatar without a gauge gets nothing.
+pub fn add_special_energy(
+    world: &mut World,
+    avatar: Entity,
+    delta: f32,
+    reason: PropChangeReason,
+) -> f32 {
+    change_energy(
+        world,
+        avatar,
+        Pool::Special,
+        Change::Add(delta),
+        reason,
+        ChangeEnergyReason::NONE,
+        &[],
+    )
+}
+
+/// `CHANGE_ENERGY_REASON_SKILL_START` on a special gauge, for a burst that spends it.
+pub fn clear_special_energy(world: &mut World, avatar: Entity) {
+    change_energy(
+        world,
+        avatar,
+        Pool::Special,
+        Change::Clear,
+        PropChangeReason::NONE,
+        ChangeEnergyReason::SKILL_START,
+        &[],
+    );
 }
 
 /// Official `PlayerItemComp::internalUseItem`: the player's own avatars in the scene team.
@@ -177,6 +209,7 @@ fn add_team_energy(
         added += change_energy(
             world,
             *member,
+            Pool::Element,
             Change::Add(amount),
             reason,
             ChangeEnergyReason::NONE,
@@ -241,6 +274,7 @@ pub fn clear_energy(world: &mut World, avatar: Entity) {
     change_energy(
         world,
         avatar,
+        Pool::Element,
         Change::Clear,
         PropChangeReason::NONE,
         ChangeEnergyReason::SKILL_START,
@@ -253,6 +287,7 @@ pub fn zero_energy(world: &mut World, avatar: Entity) {
     change_energy(
         world,
         avatar,
+        Pool::Element,
         Change::Clear,
         PropChangeReason::NONE,
         ChangeEnergyReason::NONE,
@@ -266,10 +301,18 @@ enum Change {
     Clear,
 }
 
+/// Particles, items and `ReviveElemEnergy` never reach a special gauge.
+#[derive(Clone, Copy)]
+enum Pool {
+    Element,
+    Special,
+}
+
 /// The reason notify goes out even for a zero change, as the official item path sends it.
 fn change_energy(
     world: &mut World,
     avatar: Entity,
+    pool: Pool,
     change: Change,
     reason: PropChangeReason,
     energy_reason: ChangeEnergyReason,
@@ -278,7 +321,13 @@ fn change_energy(
     let Some(mut props) = world.get_mut::<FightProps>(avatar) else {
         return 0.0;
     };
-    let Some((_, max_prop, cur_prop)) = props.energy_props() else {
+    let pool_props = match pool {
+        Pool::Element => props.energy_props().map(|(_, max, cur)| (max, cur)),
+        Pool::Special => props
+            .special_energy()
+            .map(|_| (FightProp::MaxSpecialEnergy, FightProp::CurSpecialEnergy)),
+    };
+    let Some((max_prop, cur_prop)) = pool_props else {
         return 0.0;
     };
     let max = props.get(max_prop, Layer::WithAbility);
@@ -659,6 +708,94 @@ mod tests {
             .try_into()
             .unwrap();
         assert_eq!(own.avatar_guid, GUID.0);
+    }
+
+    fn gauge(size: f32) -> FightProps {
+        with_base(&[
+            (FightProp::BaseHp, 100.0),
+            (FightProp::MaxIceEnergy, 0.0),
+            (FightProp::MaxSpecialEnergy, size),
+        ])
+    }
+
+    fn special(scene: &Scene, avatar: Entity) -> f32 {
+        let props = scene.world.get::<FightProps>(avatar).unwrap();
+        props.special_energy().unwrap().0
+    }
+
+    #[test]
+    fn a_special_gauge_takes_deltas_clamped_into_its_size() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(gauge(100.0));
+        let reason = PropChangeReason::ABILITY;
+
+        assert_eq!(
+            add_special_energy(&mut scene.world, avatar, 45.0, reason),
+            45.0
+        );
+        assert_eq!(
+            add_special_energy(&mut scene.world, avatar, -1.5, reason),
+            -1.5
+        );
+        assert_eq!(special(&scene, avatar), 43.5);
+        assert_eq!(
+            add_special_energy(&mut scene.world, avatar, 500.0, reason),
+            56.5
+        );
+        assert_eq!(
+            add_special_energy(&mut scene.world, avatar, -300.0, reason),
+            -100.0
+        );
+        assert_eq!(special(&scene, avatar), 0.0);
+    }
+
+    #[test]
+    fn element_energy_never_reaches_a_special_gauge() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(gauge(100.0));
+        let fill = EnergyGain::Flat(30.0);
+
+        let added = add_energy(
+            &mut scene.world,
+            avatar,
+            fill,
+            PropChangeReason::ABILITY,
+            &[],
+        );
+
+        assert_eq!(added, 0.0);
+        assert_eq!(special(&scene, avatar), 0.0);
+    }
+
+    #[test]
+    fn an_avatar_without_a_gauge_takes_no_special_energy() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(charged(60.0, 1.0));
+
+        let added = add_special_energy(&mut scene.world, avatar, 45.0, PropChangeReason::GM);
+
+        assert_eq!(added, 0.0);
+        assert_eq!(energy(&scene, avatar), 0.0);
+    }
+
+    #[test]
+    fn clearing_a_special_gauge_sends_the_skill_start_reason() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(gauge(200.0));
+        scene.show(avatar);
+        add_special_energy(&mut scene.world, avatar, 150.0, PropChangeReason::ABILITY);
+        scene.clear();
+
+        clear_special_energy(&mut scene.world, avatar);
+
+        assert_eq!(special(&scene, avatar), 0.0);
+        let [(_, reason)] = scene
+            .sent::<EntityFightPropChangeReasonNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(reason.prop_type, FightProp::CurSpecialEnergy.code());
+        assert_eq!(reason.change_energy_reason, ChangeEnergyReason::SKILL_START);
+        assert_eq!(reason.prop_delta, -150.0);
     }
 
     #[test]

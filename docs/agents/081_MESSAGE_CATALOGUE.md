@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1192 rows over 1125 distinct messages: 924 mapped, 53 partial, 148 missing for 7.2, counting the rows the seventh client batch added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1195 rows over 1128 distinct messages: 927 mapped, 53 partial, 148 missing for 7.2, counting the rows the seventh client batch added or changed.
 
 ## How to use
 
@@ -91,15 +91,15 @@ Recovering the next message mechanically:
 | [open-shen-feature-craft](#open-shen-feature-craft) | 33 | 32 | 1 | 0 |
 | [open-shen-feature-achievement](#open-shen-feature-achievement) | 14 | 12 | 2 | 0 |
 | [open-shen-feature-gacha](#open-shen-feature-gacha) | 10 | 9 | 1 | 0 |
-| [open-shen-feature-gcg](#open-shen-feature-gcg) | 39 | 26 | 10 | 3 |
+| [open-shen-feature-gcg](#open-shen-feature-gcg) | 42 | 29 | 10 | 3 |
 | [open-shen-feature-mail](#open-shen-feature-mail) | 12 | 10 | 1 | 1 |
 | [open-shen-feature-match](#open-shen-feature-match) | 25 | 19 | 5 | 1 |
 | [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 31 | 1 | 2 |
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1188 | 971 | 66 | 151 |
-| **Distinct messages** | 1121 | 915 | 56 | 150 |
+| **All rows** | 1191 | 974 | 66 | 151 |
+| **Distinct messages** | 1124 | 918 | 56 | 150 |
 
 ## open-shen-game
 
@@ -1626,6 +1626,9 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGDSDeleteDeckRsp` | S->C | 25230 | retcode, deck_id | mapped | id: field shape (likely); fields: dump name (likely) (retcode, deck_id) | `src/deck.rs` `on_delete_deck` |
 | `GCGGameBriefDataNotify` | S->C | 8691 | gcg_brief_data*, is_new_game* | partial | id: field shape (likely); not mapped: gcg_brief_data, is_new_game; the candidate numbers come only from an unverified export and are withheld; `GCGGameBriefData` has no 7.2 type | `src/duel.rs` `on_created`, `src/login.rs` `brief_notify` |
 | `GCGGrowthLevelNotify` | S->C | 6893 | level, exp | mapped | id and fields: dump name | `src/progress.rs` `growth_notify` |
+| `GCGGrowthLevelRewardNotify` | S->C | 4434 | level_reward_taken_list | mapped | id and fields: dump name | `src/progress.rs` `take_level_reward` |
+| `GCGGrowthLevelTakeRewardReq` | C->S | 5850 | level | mapped | id: field shape (likely); fields: field shape (likely) (level) | `src/progress.rs` `on_take_level_reward` |
+| `GCGGrowthLevelTakeRewardRsp` | S->C | 25925 | retcode, level | mapped | id: cmd id getter; fields: writer tags (retcode, level) | `src/progress.rs` `on_take_level_reward` |
 | `GCGInitFinishReq` | C->S | 28305 | none | mapped | id: field shape (likely) | `src/duel.rs` `on_init_finish` |
 | `GCGInitFinishRsp` | S->C | 6879 | retcode* | partial | id: field shape (likely); not mapped: retcode; the candidate `retcode` number comes only from an unverified export and is withheld | `src/duel.rs` `on_init_finish` |
 | `GCGLevelChallengeNotify` | S->C | 20732 | unlock_boss_challenge_list, level_list, unlock_world_challenge_list | mapped | id and fields: dump name | `src/login.rs` `level_challenge_notify` |
@@ -2403,6 +2406,9 @@ Message, then every component that has it (row, or "(named)" only).
 - `GCGDSDeleteDeckRsp`: feature-gcg
 - `GCGGameBriefDataNotify`: multi, feature-gcg, game (named)
 - `GCGGrowthLevelNotify`: feature-gcg
+- `GCGGrowthLevelRewardNotify`: feature-gcg
+- `GCGGrowthLevelTakeRewardReq`: feature-gcg
+- `GCGGrowthLevelTakeRewardRsp`: feature-gcg
 - `GCGHeartBeatNotify`: multi, game (named), feature-gcg (named)
 - `GCGInitFinishReq`: feature-gcg
 - `GCGInitFinishRsp`: feature-gcg

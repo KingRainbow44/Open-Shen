@@ -342,6 +342,9 @@ pub struct SkillStartParams {
     pub skill_id: u32,
     pub cd_ratio: DynamicFloat,
     pub cost_stamina_ratio: DynamicFloat,
+    /// 7.2's scrambled key, 1 on every site but the two of Skirk's free `ElementalBurst_Special`.
+    #[serde(alias = "NKOFINBNOOK")]
+    pub cost_energy_ratio: DynamicFloat,
 }
 
 impl Default for SkillStartParams {
@@ -350,6 +353,7 @@ impl Default for SkillStartParams {
             skill_id: 0,
             cd_ratio: DynamicFloat::Const(1.0),
             cost_stamina_ratio: DynamicFloat::Const(1.0),
+            cost_energy_ratio: DynamicFloat::Const(1.0),
         }
     }
 }
@@ -1222,6 +1226,19 @@ mod tests {
         };
         assert_eq!(start.skill_id, 10024);
         assert_eq!(start.cost_stamina_ratio, DynamicFloat::Const(1.0));
+        assert_eq!(start.cost_energy_ratio, DynamicFloat::Const(1.0));
+    }
+
+    #[test]
+    fn skill_start_reads_the_scrambled_energy_ratio() {
+        let params = ActionParams::parse(
+            ActionKind::AvatarSkillStart,
+            &object(r#"{ "skillID": 11145, "NKOFINBNOOK": 0.0 }"#),
+        );
+        let ActionParams::SkillStart(start) = params else {
+            panic!("{params:?}");
+        };
+        assert_eq!(start.cost_energy_ratio, DynamicFloat::Const(0.0));
     }
 
     #[test]

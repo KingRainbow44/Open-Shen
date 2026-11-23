@@ -63,7 +63,7 @@ pub const DERIVED: [FightProp; 5] = [
 ];
 
 /// Written only through hp.rs, energy.rs and the debt rules; a source naming one is ignored.
-pub const CUR: [FightProp; 10] = [
+pub const CUR: [FightProp; 11] = [
     FightProp::CurHp,
     FightProp::CurHpDebts,
     FightProp::CurHpPaidDebts,
@@ -74,6 +74,7 @@ pub const CUR: [FightProp; 10] = [
     FightProp::CurWindEnergy,
     FightProp::CurIceEnergy,
     FightProp::CurRockEnergy,
+    FightProp::CurSpecialEnergy,
 ];
 
 /// Element, max energy prop and current energy prop, as official `getMaxEnergyType`.
@@ -146,6 +147,22 @@ impl FightProps {
             self.cur.get(cur),
             self.layered(max, Layer::WithAbility),
         ))
+    }
+
+    /// Current and max of a special energy gauge (Mavuika, Skirk), which takes no particles.
+    pub fn special_energy(&self) -> Option<(f32, f32)> {
+        let max = self.layered(FightProp::MaxSpecialEnergy, Layer::WithAbility);
+        (max > 0.0).then_some((self.cur.get(FightProp::CurSpecialEnergy), max))
+    }
+
+    /// Max and current prop of the burst's pool: the element's energy, else a special gauge.
+    pub(crate) fn burst_pool(&self) -> Option<(FightProp, FightProp)> {
+        if let Some((_, max, cur)) = self.energy_props() {
+            return Some((max, cur));
+        }
+
+        self.special_energy()
+            .map(|_| (FightProp::MaxSpecialEnergy, FightProp::CurSpecialEnergy))
     }
 
     /// Every value the client sees with the ability layer, in ascending prop order.
@@ -237,6 +254,43 @@ mod tests {
         let client = props.client_map();
         assert_eq!(client[&FightProp::BaseAttack.code()], 15.0);
         assert_eq!(client[&FightProp::CurAttack.code()], 15.0);
+    }
+
+    #[test]
+    fn a_special_gauge_is_the_burst_pool_but_no_element_energy() {
+        let mut props = testing::with_base(&[
+            (FightProp::MaxIceEnergy, 0.0),
+            (FightProp::MaxSpecialEnergy, 100.0),
+            (FightProp::StartSpecialEnergy, 50.0),
+        ]);
+        props.set_cur(FightProp::CurSpecialEnergy, 45.0);
+
+        assert_eq!(props.energy(), None);
+        assert_eq!(props.special_energy(), Some((45.0, 100.0)));
+        assert_eq!(
+            props.burst_pool(),
+            Some((FightProp::MaxSpecialEnergy, FightProp::CurSpecialEnergy))
+        );
+        assert_eq!(
+            props.client_map()[&FightProp::CurSpecialEnergy.code()],
+            45.0
+        );
+        assert_eq!(
+            props.appear_map()[&FightProp::StartSpecialEnergy.code()],
+            50.0
+        );
+    }
+
+    #[test]
+    fn an_element_energy_is_the_burst_pool_of_an_avatar_without_a_gauge() {
+        let props = testing::with_base(&[(FightProp::MaxWindEnergy, 60.0)]);
+
+        assert_eq!(props.special_energy(), None);
+        assert_eq!(
+            props.burst_pool(),
+            Some((FightProp::MaxWindEnergy, FightProp::CurWindEnergy))
+        );
+        assert_eq!(FightProps::default().burst_pool(), None);
     }
 
     #[test]

@@ -13,7 +13,8 @@ authorities read.
 
 - `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
 - `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
-  (`hp.rs`), `AvatarSkillStart` (emitting `AvatarSkillStarted`) and `ReviveElemEnergy`
+  (`hp.rs`), `AvatarSkillStart` (emitting `AvatarSkillStarted`; a burst with a special energy
+  start cost spends the gauge unless the site's energy ratio is 0) and `ReviveElemEnergy`
   (`skill.rs`), `ReviveStamina` and `DeductStamina` (`stamina.rs`), the server override map and global value actions
   (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
   `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
@@ -61,6 +62,16 @@ authorities read.
     Pyro aura and the server log has no `AbilityInvocationFailNotify`.
   - [x] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and
     refills from particles afterwards.
+  - [ ] **In-game:** with Skirk on the field, use her elemental skill; Serpent's Subtlety rises
+    by 45 and drains while Seven-Phase Flash lasts, and after another skill fills it past 50 her
+    burst is castable.
+  - [ ] **In-game:** with Skirk on the field and Serpent's Subtlety filled by the `energy`
+    command, use her burst; it fires and the gauge empties when it starts.
+  - [ ] **In-game:** with Mavuika on the field, use her skill and normal attacks; Fighting Spirit
+    rises, and once at 100 her burst is castable.
+  - [ ] **In-game:** with Mavuika on the field and Fighting Spirit filled to 200 by the `energy`
+    command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties
+    when it starts.
   - [ ] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
   - [ ] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
     there after swapping avatars.
@@ -238,7 +249,9 @@ authorities read.
   HP, special float argument, override params, global values, add and remove ability (the
   client's echo of a held embryo is ignored, an add of another ability at an embryo id is
   refused while the embryo's instance is live), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
-  the stored durability), pose parameter, element reaction (world-combat's `record_reaction`).
+  the stored durability), pose parameter, element reaction (world-combat's `record_reaction`),
+  special energy delta (argument 25, the 7.2 client's own `ReviveSpecialEnergy` change, into
+  world-combat's `add_special_energy`).
   - [ ] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
   - [ ] **In-game:** log in, teleport to a waypoint in the same scene, then let the current

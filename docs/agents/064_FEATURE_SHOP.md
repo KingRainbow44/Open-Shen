@@ -23,11 +23,13 @@ Builds `crates/open-shen-feature-shop` (plugin `feature-shop`) with three module
   buying as one transaction, batch buying.
 - **Battle pass**: seasons from operator entries in multi's calendar, levels and points, missions
   as watchers, the free and paid reward tracks and their claims, buying levels. The paid track is
-  unlocked only by an admin product grant, which waits on a battle pass kind in 035's
-  `GrantProduct` op and 034's `recharge` command.
-- **Recharge** (stub): products listed in the mall from the `Product*` tables; every client
-  purchase is refused; an admin command grants a product, which applies its effect (crystals,
-  the daily card, the paid battle pass).
+  unlocked by a free recharge of a battle pass product, or by an admin product grant through the
+  battle pass kind of 035's `GrantProduct` op and 034's `recharge` command.
+- **Recharge**: products listed in the mall from the `Product*` tables; with `[game.shop]
+  free_recharge` (on by default, the owner's decision) a client purchase is completed by the
+  game server at once and for free, delivered as official delivers a finished order; off, every
+  client purchase is refused; an admin command grants a product, which applies its effect
+  (crystals, the daily card, the paid battle pass).
 
 Left to other plans: the admin command and its permission (`034_GAME_COMMANDS`, `035_ADMIN`); the
 calendar service, its `BattlePassSeason` entries and the admin command that sets them
@@ -353,7 +355,7 @@ Requests:
   from `ProductPlayDetailConfigData` (official `getFirstProductIdByPlayType`, the first
   non-internal product id; official 3.4's play type codes 1 normal, 2 extra, 3 upgrade, so 7.2's
   two discount types get none) with `RETCODE_SUCC`, without official's `checkCanBuyBattlePass`;
-  buying them goes through `RechargeReq`, which is refused (below). The schedule's `product_info`
+  buying them goes through `RechargeReq` (Recharge, below). The schedule's `product_info`
   names the normal, extra and upgrade products the same way (v72 maps only normal and upgrade).
 
 The cycle point cap sits under two scrambled keys in 7.2, both 10000 in every row, as are 3.4's
@@ -458,11 +460,16 @@ an in-game check. With a plan row: `a_plan_row_sends_its_options_and_its_plan`,
 `a_reward_follows_the_plan_rows_plan_until_one_is_chosen`, the test row with option values 10,
 10 and 0 (not 7.2 bands; it pins the keying by position).
 
-### Recharge (stub)
+### Recharge
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Product { Mcoin { config_id: u32 }, Card { config_id: u32 }, BattlePass }
+pub enum Product {
+    Mcoin { config_id: u32 },
+    Card { config_id: u32 },
+    BattlePass,                  // the admin unlock of the paid track
+    Play { config_id: u32 },     // a ProductPlayDetailConfigData row, taken as its play type
+}
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Recharge {
@@ -473,8 +480,17 @@ pub struct Recharge {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Card { pub expire: UnixMillis, pub last_reward: UnixMillis }
 
-/// Admin only: 034 and 035 call this after their permission check.
+/// Official `processOrder`: 034 and 035 after their permission check, or a checked free order.
 pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Result<(), Retcode>;
+
+// recharge.rs; `on_recharge` places its own reply (`on_notify`).
+pub(crate) fn on_recharge(world: &mut World, ctx: &HandlerCtx, req: RechargeReq);
+fn check_order(world: &mut World, player: Entity, req: &RechargeReq) -> Result<Product, Retcode>;
+// battle_pass/purchase.rs
+pub(crate) fn check_purchase(world: &mut World, player: Entity, schedule_id: u32,
+    play_type: ProductPlayType) -> Result<(), Retcode>;   // official checkCanBuyBattlePass
+pub(crate) fn buy(world: &mut World, player: Entity, play_type: ProductPlayType)
+    -> Result<(), Retcode>;                               // official takePlayProduct
 ```
 
 - Listing: `GetShopReq` for `SHOP_TYPE_MCOIN` fills `mcoin_product_list` from
@@ -496,14 +512,38 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   0 without one. Without this notify the 7.2 client never asks sdk for prices and both tabs stay
   empty. The resin card notify official sends first is skipped: 7.2 has no resin card product.
   The products of the tables 017 does not load (gacha ticket, concert) are not listed.
-- `RechargeReq` always answers `RechargeRsp { retcode: 661 }` with no `product_id` and grants
-  nothing, as no payment provider is wired. Official `onRecharge` with its recharge system
-  switched off (`isRechargeSystemClosed`) sends `FEATURE_CLOSED` (142); 661 instead is a
-  deviation, the one code the 7.2 client's `RechargeRsp` handler singles out (any other non-zero
-  code goes to its generic retcode display, and `FAIL` showed nothing). The base protocol names
-  661 `RESIN_EXCEED_LIMIT`, so `recharge.rs` keeps it as `REFUSED_TOP_UP`. The client skips its
-  purchase state reset for 661; the in-game check confirms the page does not hang and records
-  the message it shows.
+- `RechargeReq` with `[game.shop] free_recharge` on (the default; the project owner's decision,
+  which replaces the earlier refuse-everything rule): no payment provider exists, so the game
+  server completes the purchase itself. Official `onRecharge` runs first: `refreshProductLimit`,
+  then the first named product of mcoin, card, play (official's order; a concert product has no
+  table here and a request naming none is refused), looked up by product id through
+  `ProductIdConfigData` (any row, internal ids included) and checked as official checks it. A
+  crystal pack needs the client's price tier, `mcoin_base`, `mcoin_non_first`, `mcoin_first` and
+  `bought_num` to match the row and the purchase count, so a stale page is refused. A card needs
+  the price tier, `mcoin_base` and `hcoin_per_day` to match, a Welkin-type row, and no run
+  already past `totalLimitDays` (official `isCardProductRemainDaysValid`: refused, where an admin
+  grant pays the replacement crystals). A play product needs the price tier and
+  `check_purchase` on the schedule the client names: no season, or another schedule, is
+  `BATTLE_PASS_NO_SCHEDULE`; the Gnostic Hymn (normal) on a paid pass, or the Chorus (extra) on
+  a paid pass or after the extra was taken, is `BATTLE_PASS_HAS_BUYED` (1542, added to the types
+  crate); the upgrade needs the paid track (else `FAIL`) and no extra taken (else 1542); the
+  extra and upgrade need the bag to take the schedule's `extraPaidRewardId`; a 7.2 discount play
+  type is `FAIL`. Official's purchase close lead (`getBattlePassPurchaseCloseAheadMinutes`) has
+  no 7.2 const and is not applied; the minors hint and per-config feature switches are not
+  modelled. The reply goes out first, `RechargeRsp { product_id, retcode }`, carrying the
+  client's product id even when refused, as official; on success `grant_product` then runs the
+  order at once (official `processOrder` after the payment), whose notifies follow the reply.
+- With `free_recharge` off, `RechargeReq` answers `RechargeRsp { retcode: 661 }` with no
+  `product_id` and grants nothing. Official `onRecharge` with its recharge system switched off
+  (`isRechargeSystemClosed`) sends `FEATURE_CLOSED` (142); 661 instead is a deviation, the one
+  code the 7.2 client's `RechargeRsp` handler singles out (any other non-zero code goes to its
+  generic retcode display, and `FAIL` showed nothing). The base protocol names 661
+  `RESIN_EXCEED_LIMIT`, so `recharge.rs` keeps it as `REFUSED_TOP_UP`. The client skips its
+  purchase state reset for 661.
+- What the 7.2 client does after a successful `RechargeRsp` (official: it starts the sdk payment
+  for the product id, and the order's `OrderFinishNotify` arrives later) is not recovered: no
+  sdk payment endpoint is built, and the in-game checks record whether the purchase page closes
+  on the reply and the order's notifies, and whether the client calls the sdk.
 - `grant_product(Mcoin)` is official `takeMcoinProduct`: `mcoinNum` crystals plus `mcoinFirst`
   when the config id's `mcoin_bought` is 0, `mcoinNonFirst` otherwise, through 055's
   `add_mcoin` (official `addMcoin`, whose reason only logs); the count goes up by one, then
@@ -526,12 +566,27 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   every `mcoin_bought` count and sets `mcoin_refreshed` to now once `CONST_VALUE_PRODUCT_PARAM`
   slot 4 (official `mcoin_product_refresh_time_`, unix seconds; 1790118000 in 7.2) is newer than
   `mcoin_refreshed` and already passed; without the const nothing clears.
+- `grant_product(Play)` is official `takePlayProduct` on the running season, refused as
+  `check_purchase` refuses (official would pay the row's replacement crystals; 7.2's play rows
+  carry none, and the checked `RechargeReq` makes the case unreachable), then `OrderFinishNotify`
+  with no crystals. The Hymn is `grant_product(BattlePass)`'s unlock below. The Chorus and the
+  upgrade (official `extraUnlockPaidBattlePass`, `upgradeFromNormalToExtra`) set the track to
+  `Paid` and `BattlePass::extra_taken` (official `is_extra_paid_reward_taken`, sent in the
+  schedule), add `extraPaidAddPoint` points through `add_points` (no cycle cap), send
+  `BattlePassCurScheduleUpdateNotify`, then `BattlePassBuySuccNotify` with the play type, the
+  points and the reward's items, then grant `extraPaidRewardId` (checked first, so official's
+  over-limit mail is never needed). 017 reads `extraPaidRewardId` (named in 7.2) and
+  `extraPaidAddPoint` through the scrambled `KMGNKDNHNOM` (agent pick: the cycle cap reads the
+  other key, and both are 10000 on every 7.2 row, as is AstaPS-Resource's `extraPaidAddPoint`).
 - `grant_product(BattlePass)` sets `BattlePass.track` to `Paid`, sends `BattlePassBuySuccNotify`
   and `BattlePassCurScheduleUpdateNotify`; refused with `BATTLE_PASS_NO_SCHEDULE` when no season
   runs for the player and `FAIL` when the track is already paid. Admin names it with 035's
   `PRODUCT_KIND_BATTLE_PASS` (API `GrantProduct.Kind.BATTLE_PASS`, CLI `player recharge <uid>
   battle-pass`) and 034's `recharge battle-pass`; the op's `config_id` is ignored.
 - Every grant pushes `RequestSave`.
+- Tests: the checks and grants above through `on_recharge` in `recharge.rs` (the first-purchase
+  bonus, a stale page, the Welkin and its limit, each battle pass product, the refusals, the
+  switch off answering 661); what the 7.2 client shows is in-game only.
 - Reversals: this crate keeps no reversal logic. A recharge reversal, once recharge does anything,
   is 035's admin API appending 055's `ChargeBack { currency, amount }` offline op for the granted
   currency; 055's `charge_back` takes the balance to 0 and keeps the rest as debt, which later
@@ -559,7 +614,7 @@ Official 3.4 over the text above, where they differ:
   which takes no more (official `addPoint`). Reward claims take each option on its own, any taken
   answers success, every refusal is `FAIL` (official `onTakeBattlePassRewardReq`); `option_idx`
   is ignored, so a choice chest arrives whole. Tags are `(level, track, reward_id)`; the extra
-  product's track and reward are not modelled.
+  product is the paid track plus `extra_taken`, its reward granted at purchase.
 - Missions follow official `tryRefreshMission` (steps 3 and 4 above): cross watchers restart
   each week without touching the missions, cross missions join the cycle missions at a cycle
   change, and a finished season drops every mission. Official draws the non-forced cycle missions
@@ -615,6 +670,7 @@ message BattlePassCompBin {
   uint64 weekly_refresh_ms = 12;
   repeated uint32 cross_watchers = 13;
   repeated RewardPlanBin reward_plans = 14;  // ascending tier
+  bool extra_taken = 15;               // the extra or upgrade product was bought
 }
 message RewardPlanBin { uint32 tier = 1; uint32 plan = 2; }
 message RewardTakenBin { uint32 level = 1; uint32 track = 2; uint32 reward_id = 3; }
@@ -660,7 +716,8 @@ burst, rank 3000), `BattlePassMissionUpdateNotify`,
 Orderings: a buy sends cost and grant item notifies, then `BuyGoodsRsp` carrying the goods with
 its new `bought_num`. A mission point claim sends the mission notify, then the schedule notify,
 then the response. A reward plan choice sends the response, then the schedule notify. An admin
-product grant sends item notifies, then `OrderFinishNotify`.
+product grant sends item notifies, then `OrderFinishNotify`. A free recharge sends
+`RechargeRsp` first, then the order's notifies as an admin grant, `OrderFinishNotify` last.
 
 ## Data
 
@@ -724,7 +781,15 @@ Unit tests:
   `a_shared_paid_reward_taken_alone_leaves_the_switched_plans_list_open`,
   `a_plan_row_on_two_plans_pays_a_level_from_one_of_them`,
   `a_schedule_on_another_reward_index_offers_and_pays_that_plan`.
-- `recharge.rs`: `a_recharge_is_refused_as_a_closed_recharge_system`,
+- `recharge.rs`: `a_top_up_with_free_recharge_off_is_refused_with_the_code_the_7_2_client_singles_out`,
+  `a_free_crystal_pack_pays_the_first_purchase_bonus_then_the_normal_one`,
+  `a_crystal_pack_bought_from_a_stale_page_is_refused`,
+  `a_free_welkin_runs_the_card_and_pays_its_crystals_and_todays_primogems`,
+  `a_free_welkin_past_the_total_limit_is_refused_rather_than_replaced`,
+  `a_free_gnostic_hymn_unlocks_the_paid_track_once`,
+  `a_free_gnostic_chorus_unlocks_the_paid_track_with_its_points_and_reward`,
+  `the_upgrade_needs_the_hymn_and_adds_the_chorus_once`,
+  `a_pass_with_no_season_another_schedule_a_wrong_tier_or_a_discount_type_is_refused`,
   `the_recharge_data_lists_every_product_by_id_with_its_tier`,
   `product_tiers_skip_rows_without_an_id_and_keep_the_first_of_a_shared_one`,
   `the_recharge_data_carries_the_welkin_days_left`,
@@ -739,7 +804,9 @@ Unit tests:
   `the_mall_lists_the_products_with_the_card_days_left` (with the mcoin amounts and purchases),
   `an_unknown_mcoin_or_card_is_refused`, `granting_the_paid_pass_needs_a_season`,
   `an_unknown_product_neither_pays_the_card_day_nor_clears_the_counts`.
-- resources `excel/shop.rs`: `a_7_2_mcoin_row_reads_its_scrambled_base_and_first_purchase_amounts`.
+- resources `excel/shop.rs`: `a_7_2_mcoin_row_reads_its_scrambled_base_and_first_purchase_amounts`,
+  `a_7_2_battle_pass_schedule_reads_its_extra_reward_and_scrambled_extra_points`.
+- game `config.rs`: `free_recharge_defaults_to_true`.
 - player-core `item/stacks.rs`: `add_mcoin_repays_the_debt_before_adding_crystals`.
 - `save.rs`: `each_part_round_trips`, `each_part_matches_its_golden_bytes`,
   `schema_matches_the_lock_file`.
@@ -752,8 +819,17 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   the item arrives; relog and the count is still lower.
 - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows
   the limit and nothing is charged.
-- [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show with
-  prices, and choosing one shows a refusal without charging or hanging.
+- [ ] **In-game:** with `sdk.pack_path` set and `[game.shop] free_recharge = false`, open the
+  crystal top-up page and press a Genesis Crystal pack; the waiting overlay closes, nothing is
+  charged or granted, and the page answers clicks again.
+- [ ] **In-game:** with `free_recharge` on, buy the 60 Genesis Crystal pack twice; 120 crystals,
+  then 60, the purchase page closes each time, and the reopened tab drops the first-purchase
+  bonus; record whether the client opens a payment page or calls the sdk.
+- [ ] **In-game:** with `free_recharge` on, buy the Blessing of the Welkin Moon; 300 crystals and
+  the day's 90 primogems arrive and the purchase page closes.
+- [ ] **In-game:** with a `battle-pass` calendar entry and `free_recharge` on, buy the Gnostic
+  Hymn, then on a fresh season the Gnostic Chorus, then with the Hymn bought the upgrade; each
+  unlocks as official (the Chorus and the upgrade add 10 levels and the Chorus reward).
 - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
   and the Recommended tab lists its products.
 - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
@@ -893,6 +969,10 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   column); tests first.
 - [x] Battle pass prices: the product ids and price tiers in the schedule's `product_info`,
   `PlayerRechargeDataNotify`, `GetBattlePassProductRsp` and sdk's `listPriceTier`; tests first.
+- [x] Free recharge (owner decision, replaces the refuse-everything rule): `[game.shop]
+  free_recharge`, on by default, completes a client's `RechargeReq` at once and for free after
+  official `onRecharge`'s checks (crystal packs, the Welkin card, the Gnostic Hymn, Chorus and
+  upgrade with `extra_taken` saved); off keeps the 661 refusal; tests for the grant rules.
 
 ## Open questions
 
@@ -1168,3 +1248,20 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
     not seen failing. In-game check for the pass price recorded, not run.
   - Not built: the claim rule's per-band plan (a level's plan is the plan of the option whose band
     holds it); the claims still pay from any plan the options are drawn with.
+- [11-23-2026] (17:40:55) Free recharge on `feat/feature-shop-free-recharge`, the project owner's
+  decision replacing "refuse every top-up with 661": `[game.shop] free_recharge` (on by default;
+  the example config and the wiki configuration page document it) makes `RechargeReq` run
+  official `onRecharge`'s checks, answer with the product id, then grant the order through
+  `grant_product` as official `processOrder` would after payment. New: `Product::Play` (official
+  `takePlayProduct`: the Gnostic Hymn's paid track, the Chorus and the upgrade with
+  `extraPaidAddPoint` points and the `extraPaidRewardId` reward), `BattlePass::extra_taken`
+  (saved as `BattlePassCompBin` field 15, sent as `is_extra_paid_reward_taken`),
+  `Retcode::BATTLE_PASS_HAS_BUYED` (1542), 017's `extra_paid_reward_id`, `extra_paid_add_point`
+  and `ShopTables::config_id`. Off, the 661 refusal stays. Not built: the sdk payment the 7.2
+  client may start after a successful reply (not recovered), the gacha ticket, Beyond and
+  `RechargeReq` field 12 products (no mapped field), the 7.2 discount play types (no 3.4
+  behaviour), concert products (empty table, none loaded) and the platform packages and gift
+  cards (not bought through `RechargeReq`). The eight new top-up tests were seen failing against
+  `todo!()` stubs of `check_order` and `purchase::buy`; the switch-off test covers unchanged
+  behaviour and the config default test was not run against a stub. Gate: fmt, workspace clippy
+  with `-D warnings` and workspace tests pass. In-game checks recorded, not run.

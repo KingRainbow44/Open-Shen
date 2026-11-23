@@ -165,7 +165,9 @@ fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<Avat
             }
             let saved = SavedCombat {
                 cur_hp: props.cur_hp(),
-                energy: props.energy().map_or(0.0, |(_, cur, _)| cur),
+                energy: props
+                    .burst_pool()
+                    .map_or(0.0, |(_, cur)| props.get(cur, Layer::Base)),
                 life: object
                     .get::<Life>()
                     .map_or(LifeState::Alive, |life| life.state),
@@ -486,6 +488,20 @@ mod tests {
         };
         assert_eq!(saved(&world, 1), Some(alive));
         assert_eq!(saved(&world, 2), Some(dead));
+    }
+
+    #[test]
+    fn a_special_gauge_is_saved_as_the_avatar_energy() {
+        let mut gauge = with_base(&[
+            (FightProp::BaseHp, 1000.0),
+            (FightProp::MaxSpecialEnergy, 200.0),
+        ]);
+        gauge.set_cur(FightProp::CurSpecialEnergy, 120.0);
+
+        let world = round_trip(&[(1, gauge, LifeState::Alive)], None);
+
+        let energy = saved(&world, 1).map(|saved| saved.energy);
+        assert_eq!(energy, Some(120.0));
     }
 
     #[test]

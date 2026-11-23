@@ -6,12 +6,16 @@ use std::sync::Once;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::{is_open, open_state};
+use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_quest::parent_state;
 use open_shen_player_quest::state::ParentQuestState;
-use open_shen_proto::game::{GCGBasicDataNotify, GCGGrowthLevelNotify};
-use open_shen_resources::{GcgLevelLockRow, GcgLevelRow, QuestTables, Table};
-use open_shen_types::{ItemId, MainQuestId, Uid};
+use open_shen_proto::game::{
+    ActionReasonType, GCGBasicDataNotify, GCGGrowthLevelNotify, GCGGrowthLevelRewardNotify,
+    GCGGrowthLevelTakeRewardReq, GCGGrowthLevelTakeRewardRsp,
+};
+use open_shen_resources::{GcgLevelLockRow, GcgLevelRow, QuestTables, Table, reward};
+use open_shen_types::{ItemId, MainQuestId, Retcode, RewardId, Uid};
 use tracing::{debug, info};
 
 use crate::LEVEL_OPEN_STATE;
@@ -292,6 +296,78 @@ fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     open_state::recheck(world, player, CondKind::GcgLevel);
 }
 
+/// Official `GCGBasic::takeLevelReward`'s checks, in its order: the reward of a reached level.
+pub fn level_reward(
+    progress: &GcgProgress,
+    levels: &Table<GcgLevelRow>,
+    level: u32,
+) -> Result<RewardId, Retcode> {
+    if progress.level < level {
+        return Err(Retcode::GCG_LEVEL_REWARD_LEVEL_ERROR);
+    }
+    if progress.level_rewards.contains(&level) {
+        return Err(Retcode::GCG_LEVEL_REWARD_ALREADY_TAKEN);
+    }
+    let Some(row) = levels.get(level) else {
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    };
+    if row.reward_id == RewardId(0) {
+        return Err(Retcode::GCG_LEVEL_REWARD_NO_REWARD);
+    }
+
+    Ok(row.reward_id)
+}
+
+/// Official `onGCGGrowthLevelTakeRewardReq`: the reply echoes the level, refused or not.
+pub(crate) fn on_take_level_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GCGGrowthLevelTakeRewardReq,
+) -> GCGGrowthLevelTakeRewardRsp {
+    let retcode = match take_level_reward(world, ctx.player, ctx.uid, req.level) {
+        Ok(()) => Retcode::SUCC,
+        Err(retcode) => retcode,
+    };
+
+    GCGGrowthLevelTakeRewardRsp {
+        retcode: retcode.0,
+        level: req.level,
+        ..GCGGrowthLevelTakeRewardRsp::default()
+    }
+}
+
+/// Marks the level taken before the grant, then lists every taken level, as official.
+fn take_level_reward(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    level: u32,
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut progress = world
+        .get::<GcgProgress>(player)
+        .cloned()
+        .unwrap_or_default();
+    let reward_id = level_reward(&progress, &data.gcg().levels, level)?;
+    let items = reward::items(&data, reward_id).map_err(|error| {
+        debug!("{uid} cannot take card game level {level}'s reward: {error}");
+        Retcode::FAIL
+    })?;
+    let reason = ActionReason::new(ActionReasonType::GCG_LEVEL_REWARD);
+    item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+
+    progress.level_rewards.insert(level);
+    let notify = GCGGrowthLevelRewardNotify {
+        level_reward_taken_list: progress.level_rewards.iter().copied().collect(),
+        ..GCGGrowthLevelRewardNotify::default()
+    };
+    world.entity_mut(player).insert(progress);
+    item::grant(world, player, &items, reason);
+    send(world, Recipient::Player(uid), notify);
+
+    Ok(())
+}
+
 pub(crate) fn basic_notify(progress: &GcgProgress) -> GCGBasicDataNotify {
     GCGBasicDataNotify {
         level_reward_taken_list: progress.level_rewards.iter().copied().collect(),
@@ -304,7 +380,7 @@ pub(crate) fn basic_notify(progress: &GcgProgress) -> GCGBasicDataNotify {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{AcceptData, OverlaySource, SubQuestRow};
-    use open_shen_types::{QuestId, RewardId};
+    use open_shen_types::QuestId;
 
     use super::*;
 
@@ -486,5 +562,107 @@ mod tests {
         assert!(level_cond(&world, player, [3, 0]));
         assert!(!level_cond(&world, player, [4, 0]));
         assert!(!level_cond(&world, bare, [1, 0]));
+    }
+
+    /// Level 1 pays reward 500, level 2 nothing, level 3 has no row.
+    fn reward_levels() -> Table<GcgLevelRow> {
+        let row = |level, reward_id| GcgLevelRow {
+            level,
+            exp: 300,
+            reward_id: RewardId(reward_id),
+        };
+        Table::from_rows("levels", vec![row(1, 500), row(2, 0)]).unwrap()
+    }
+
+    #[test]
+    fn a_level_reward_needs_the_level_reached_and_not_yet_taken() {
+        let mut progress = at(1, 0);
+
+        assert_eq!(
+            level_reward(&progress, &reward_levels(), 1),
+            Ok(RewardId(500))
+        );
+        assert_eq!(
+            level_reward(&progress, &reward_levels(), 2),
+            Err(Retcode::GCG_LEVEL_REWARD_LEVEL_ERROR)
+        );
+        progress.level_rewards.insert(1);
+        assert_eq!(
+            level_reward(&progress, &reward_levels(), 1),
+            Err(Retcode::GCG_LEVEL_REWARD_ALREADY_TAKEN)
+        );
+    }
+
+    #[test]
+    fn a_level_without_a_row_or_a_reward_refuses_in_officials_order() {
+        let progress = at(3, 0);
+
+        assert_eq!(
+            level_reward(&progress, &reward_levels(), 2),
+            Err(Retcode::GCG_LEVEL_REWARD_NO_REWARD)
+        );
+        assert_eq!(
+            level_reward(&progress, &reward_levels(), 3),
+            Err(Retcode::NOT_FOUND_CONFIG)
+        );
+        assert_eq!(
+            level_reward(&progress, &reward_levels(), 4),
+            Err(Retcode::GCG_LEVEL_REWARD_LEVEL_ERROR)
+        );
+    }
+
+    const MORA: ItemId = ItemId(202);
+
+    /// The harness pack with level 1 paying reward 500: 20000 Mora.
+    fn with_level_one_reward(harness: &mut crate::testing::Harness) {
+        let mut pack = crate::testing::test_pack();
+        pack.set_weapon(open_shen_resources::WeaponTables::default());
+        let reward = open_shen_resources::RewardRow {
+            reward_id: RewardId(500),
+            reward_item_list: vec![open_shen_types::ItemCount {
+                item: MORA,
+                count: 20_000,
+            }],
+        };
+        pack.set_drops(open_shen_resources::DropTables {
+            rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
+            ..open_shen_resources::DropTables::default()
+        });
+        pack.set_gcg(open_shen_resources::GcgTables {
+            levels: reward_levels(),
+            ..crate::testing::gcg_tables()
+        });
+        harness
+            .world
+            .insert_resource(GameData(std::sync::Arc::new(pack)));
+    }
+
+    #[test]
+    fn taking_a_level_reward_grants_it_once_and_lists_every_taken_level() {
+        let mut harness = crate::testing::Harness::new();
+        with_level_one_reward(&mut harness);
+        harness.open(LEVEL_OPEN_STATE);
+        harness.sent();
+        let req = GCGGrowthLevelTakeRewardReq {
+            level: 1,
+            ..GCGGrowthLevelTakeRewardReq::default()
+        };
+
+        let ctx = harness.ctx(7);
+        let taken = on_take_level_reward(&mut harness.world, &ctx, req.clone());
+        let notified = harness.sent_of::<GCGGrowthLevelRewardNotify>();
+        let again = on_take_level_reward(&mut harness.world, &ctx, req);
+
+        assert_eq!((taken.retcode, taken.level), (0, 1));
+        let [notify] = &notified[..] else {
+            panic!("one reward notify expected");
+        };
+        assert_eq!(notify.level_reward_taken_list, [1]);
+        assert_eq!(
+            (Retcode(again.retcode), again.level),
+            (Retcode::GCG_LEVEL_REWARD_ALREADY_TAKEN, 1)
+        );
+        assert_eq!(item::count(&harness.world, harness.player, MORA), 20_000);
+        assert!(harness.sent_of::<GCGGrowthLevelRewardNotify>().is_empty());
     }
 }

@@ -92,12 +92,17 @@ pub(crate) const PLAN_2_PAID_REWARD: RewardId = RewardId(50005);
 /// On the paid list of level 1 in both plans, as 7.2's `1010001`.
 pub(crate) const SHARED_PAID_REWARD: RewardId = RewardId(50006);
 pub(crate) const SEASON: u32 = 41;
+/// The Gnostic Chorus reward of every schedule: 7 gems.
+pub(crate) const EXTRA_REWARD: RewardId = RewardId(50007);
+/// One level and a half.
+pub(crate) const EXTRA_POINTS: u32 = 1500;
 
 /// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead; 330 crystals past it.
 pub(crate) const CARD: u32 = 101;
 pub(crate) const CARD_PRODUCT: &str = "card_product";
 pub(crate) const MCOIN: u32 = 2;
 pub(crate) const BP_NORMAL_PRODUCT: &str = "bp_normal_product";
+pub(crate) const BP_EXTRA_PRODUCT: &str = "bp_extra_product";
 pub(crate) const BP_UPGRADE_PRODUCT: &str = "bp_upgrade_product";
 /// 2026-11-25 00:00 UTC, the mcoin purchase counts' const refresh time.
 const MCOIN_REFRESH_S: u32 = 1_795_564_800;
@@ -253,6 +258,8 @@ fn battle_pass_tables() -> ShopTables {
         mail_config_id: MAIL_CONFIG,
         mail_day_count: 3,
         cycle_point_upper_limit: CYCLE_POINT_CAP,
+        extra_paid_reward_id: EXTRA_REWARD,
+        extra_paid_add_point: EXTRA_POINTS,
         reward_plan: None,
     };
     let tier = |option_value, option_flag| RewardPlanOption {
@@ -346,6 +353,7 @@ fn battle_pass_tables() -> ShopTables {
         product(CARD, CARD_PRODUCT, false),
         product(MCOIN, "mcoin_product", false),
         product(201, BP_NORMAL_PRODUCT, false),
+        product(202, BP_EXTRA_PRODUCT, false),
         product(203, BP_UPGRADE_PRODUCT, false),
         product(204, "bp_discount_product", false),
     ];
@@ -356,6 +364,7 @@ fn battle_pass_tables() -> ShopTables {
     };
     let plays = vec![
         play(201, ProductPlayType::BattlePassNormal, "Tier_10"),
+        play(202, ProductPlayType::BattlePassExtra, "Tier_20"),
         play(203, ProductPlayType::BattlePassUpgrade, "Tier_12"),
         play(204, ProductPlayType::Other, "Tier_bp_5"),
     ];
@@ -395,6 +404,7 @@ fn drop_tables() -> DropTables {
         row(PLAN_2_REWARD, GEM, 20),
         row(PLAN_2_PAID_REWARD, GEM, 2),
         row(SHARED_PAID_REWARD, GEM, 1),
+        row(EXTRA_REWARD, GEM, 7),
     ];
     DropTables {
         rewards: Table::from_rows("rewards", rows).unwrap(),

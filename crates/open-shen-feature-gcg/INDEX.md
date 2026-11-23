@@ -108,7 +108,12 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GcgExpOverflowed` on reaching or filling it; a lock whose main's first step has no accept
   data is skipped (`held_locks`, logged once at start); `is_exp_overflow` (`exp_overflow` for the quest
   cond), exp from item 146, `GCGGrowthLevelNotify` after the level-up hooks, the
-  `CondKind::GcgLevel` evaluator.
+  `CondKind::GcgLevel` evaluator, and level rewards: `level_reward` (official `takeLevelReward`'s
+  checks) and the `GCGGrowthLevelTakeRewardReq` handler (bag check, mark taken, grant,
+  `GCGGrowthLevelRewardNotify`).
+  - [ ] **In-game:** at Invokation level 1 or more, open the level screen and claim level 1's
+    reward (7.2: `GCGGrowthLevelTakeRewardReq` 5850, `GCGGrowthLevelTakeRewardRsp` 25925); the
+    reward lands in the bag, the level shows as claimed, and it stays claimed after a relog.
   - [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's
     exp bar rises by the reward's amount.
   - [ ] **In-game:** at the max Invokation level, win a duel whose reward carries Invokation exp;

@@ -11,7 +11,7 @@ use open_shen_proto::game::{
     AvatarExpeditionInfo, AvatarExpeditionItemData, AvatarExpeditionStartReq,
     AvatarExpeditionStartRsp, AvatarExpeditionState, ItemParam, Retcode,
 };
-use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, drop};
+use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, ProudSkillRow, drop};
 use open_shen_types::{Guid, ItemCount, PointId, SceneId, UnixMillis};
 use tracing::{debug, error, warn};
 
@@ -23,14 +23,17 @@ use crate::item::{ActionReason, check_loose, grant};
 const OPEN_STATE_EXPEDITION: OpenStateId = OpenStateId(39);
 const INIT_LIMIT: &str = "CONST_VALUE_EXPEDITION_INIT_LIMIT";
 const HOUR: Duration = Duration::from_secs(3600);
+const SHORTEN_TIME: &str = "PROUD_EFFECT_EXPEDITION_SHORTEN_TIME";
 
 /// Formal avatars away or back from one; absent is the client's `NONE`.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct AvatarExpedition {
     pub state: ExpeditionState,
     pub id: u32,
     pub hours: u32,
     pub started: UnixMillis,
+    /// Fixed at the start from the avatar's proud skills, as official.
+    pub shorten_ratio: f32,
 }
 
 /// The client's `AvatarExpeditionState` past `NONE`; official never sets `LOCKED`.
@@ -54,9 +57,9 @@ impl ExpeditionState {
 }
 
 impl AvatarExpedition {
-    /// No shorten ratio: the proud skill life effects that set one are not built.
     fn ends(&self) -> UnixMillis {
-        self.started.saturating_add(HOUR.saturating_mul(self.hours))
+        let duration = expedition_duration(self.hours, self.shorten_ratio);
+        self.started.saturating_add(duration)
     }
 
     fn info(&self) -> AvatarExpeditionInfo {
@@ -65,6 +68,7 @@ impl AvatarExpedition {
             exp_id: self.id,
             hour_time: self.hours,
             start_time: self.started.as_secs() as u32,
+            shorten_ratio: self.shorten_ratio,
             ..Default::default()
         }
     }
@@ -119,6 +123,32 @@ fn slot_limit(world: &World, player: Entity) -> u32 {
         .map(|row| (row.level, row.expedition_limit_add));
 
     expedition_slots(init, adds, crate::basic::level(world, player))
+}
+
+/// Official `hourToSec`: the ratio clamped to 0..=1, and never under a second.
+pub fn expedition_duration(hours: u32, shorten_ratio: f32) -> Duration {
+    let kept = 1.0 - shorten_ratio.clamp(0.0, 1.0);
+    let secs = (kept * (hours as f32 * HOUR.as_secs_f32())) as u64;
+    Duration::from_secs(secs.max(1))
+}
+
+/// Official `startExpedition`: the city's best `SHORTEN_TIME` ratio among the skills, at most 1.
+pub fn shorten_ratio<'a>(city_id: u32, skills: impl IntoIterator<Item = &'a ProudSkillRow>) -> f32 {
+    skills
+        .into_iter()
+        .filter(|row| row.life_effect_type == SHORTEN_TIME)
+        .filter_map(shorten_effect)
+        .filter(|(city, _)| *city == city_id)
+        .fold(0.0, |best: f32, (_, ratio)| best.max(ratio))
+        .min(1.0)
+}
+
+/// Official `rewriteLifeEffectConfig`: the city, then the ratio; a malformed row is skipped.
+fn shorten_effect(row: &ProudSkillRow) -> Option<(u32, f32)> {
+    let params = &row.life_effect_params;
+    let city = params.first()?.trim().parse().ok()?;
+    let ratio = params.get(1)?.trim().parse().ok()?;
+    Some((city, ratio))
 }
 
 /// Official `isExpeditionOpened`: every cond with a non-zero `para` holds.
@@ -195,15 +225,28 @@ pub fn check_start(
 }
 
 pub fn start(world: &mut World, plan: StartPlan) {
-    let started = world.resource::<WallClock>().now();
     let expedition = AvatarExpedition {
         state: ExpeditionState::Doing,
         id: plan.id,
         hours: plan.hours,
-        started,
+        started: world.resource::<WallClock>().now(),
+        shorten_ratio: avatar_shorten_ratio(world, plan.avatar, plan.id),
     };
     world.entity_mut(plan.avatar).insert(expedition);
     schedule_finish(world, plan.avatar, expedition.ends());
+}
+
+fn avatar_shorten_ratio(world: &World, avatar: Entity, id: u32) -> f32 {
+    let tables = world.resource::<GameData>().0.avatar();
+    let Some(row) = tables.expeditions.get(id) else {
+        return 0.0;
+    };
+    let skills = super::level::inherent_proud(world, avatar);
+    let rows = skills
+        .iter()
+        .filter_map(|skill| tables.proud_skills.get(*skill));
+
+    shorten_ratio(row.city_id, rows)
 }
 
 /// The 7.2 client's `basic_info_list`, or the single entry older clients send.
@@ -556,8 +599,10 @@ pub(crate) fn on_get_reward(
         item_data_list.push(AvatarExpeditionItemData {
             item_list: taken,
             basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
+                avatar_guid: guid.0,
                 exp_id: expedition.id,
                 hour_time: expedition.hours,
+                shorten_ratio: expedition.shorten_ratio,
                 ..Default::default()
             }),
             ..Default::default()
@@ -591,6 +636,7 @@ mod tests {
     use crate::scene_progress::tests::{TEYVAT, WAYPOINT};
     use crate::team::tests::born;
 
+    const THREE_HOURS: u64 = 3 * 3_600_000;
     const FOUR_HOURS: u64 = 4 * 3_600_000;
     const WEEK: u64 = 7 * 24 * 3_600_000;
     const NO_ROW: u32 = 9_999_999;
@@ -656,6 +702,76 @@ mod tests {
         assert_eq!(expedition_slots(2, adds, 35), 4);
         assert_eq!(expedition_slots(2, adds, 36), 5);
         assert_eq!(expedition_slots(2, adds, 60), 5);
+    }
+
+    fn life_effect(kind: &str, params: [&str; 2]) -> ProudSkillRow {
+        ProudSkillRow {
+            life_effect_type: kind.to_owned(),
+            life_effect_params: params.iter().map(|param| (*param).to_owned()).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_shorten_ratio_is_the_best_one_for_the_expedition_s_city() {
+        let fischl = life_effect(SHORTEN_TIME, ["1", "0.25"]);
+        let stronger = life_effect(SHORTEN_TIME, ["1", "0.4"]);
+        let liyue = life_effect(SHORTEN_TIME, ["2", "0.5"]);
+        let output = life_effect("PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT", ["1", "20"]);
+        let malformed = life_effect(SHORTEN_TIME, ["1", ""]);
+        let whole = life_effect(SHORTEN_TIME, ["1", "1.5"]);
+
+        assert_eq!(shorten_ratio(1, [&fischl, &liyue, &output]), 0.25);
+        assert_eq!(shorten_ratio(1, [&fischl, &stronger]), 0.4);
+        assert_eq!(shorten_ratio(3, [&fischl, &liyue]), 0.0);
+        assert_eq!(shorten_ratio(1, [&malformed, &output]), 0.0);
+        assert_eq!(shorten_ratio(1, [&whole]), 1.0);
+    }
+
+    #[test]
+    fn the_duration_takes_the_ratio_off_and_lasts_at_least_a_second() {
+        assert_eq!(expedition_duration(4, 0.0), Duration::from_secs(4 * 3600));
+        assert_eq!(expedition_duration(4, 0.25), Duration::from_secs(3 * 3600));
+        assert_eq!(
+            expedition_duration(20, 0.25),
+            Duration::from_secs(15 * 3600)
+        );
+        assert_eq!(expedition_duration(4, -1.0), Duration::from_secs(4 * 3600));
+        assert_eq!(expedition_duration(4, 1.0), Duration::from_secs(1));
+        assert_eq!(expedition_duration(4, 2.0), Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_city_shorten_proud_skill_brings_the_avatar_back_early() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        crate::scene_progress::unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        let (avatar, guid) = obtained(&mut harness, OTHER_AVATAR);
+        let (other_avatar, other) = obtained(&mut harness, LUMINE);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        sent_out(&mut harness, other, WAYPOINT_EXPEDITION).unwrap();
+        let state = |harness: &Harness, avatar| {
+            let expedition = harness.world.get::<AvatarExpedition>(avatar).copied();
+            expedition.map(|expedition| expedition.state)
+        };
+
+        harness.set_now(UnixMillis(NOW.0 + THREE_HOURS - 1000));
+        fire_due(&mut harness.world, &mut |_| {});
+        assert_eq!(state(&harness, avatar), Some(ExpeditionState::Doing));
+        harness.set_now(UnixMillis(NOW.0 + THREE_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+        assert_eq!(
+            state(&harness, avatar),
+            Some(ExpeditionState::FinishWaitReward)
+        );
+        assert_eq!(state(&harness, other_avatar), Some(ExpeditionState::Doing));
+
+        let sent = harness.sent();
+        let notify = AvatarExpeditionDataNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(notify.expedition_info_map[&guid.0].shorten_ratio, 0.25);
+        let away = harness.world.get::<AvatarExpedition>(other_avatar).unwrap();
+        assert_eq!(away.shorten_ratio, 0.0);
     }
 
     #[test]
@@ -844,6 +960,8 @@ mod tests {
         assert_eq!(data.item_list, [ore]);
         let basic = data.basic_info.as_ref().unwrap();
         assert_eq!((basic.exp_id, basic.hour_time), (EXPEDITION, 4));
+        assert_eq!(basic.avatar_guid, guid.0);
+        assert_eq!(basic.shorten_ratio, 0.25);
     }
 
     #[test]
@@ -933,6 +1051,7 @@ mod tests {
                 id: NO_ROW,
                 hours: 4,
                 started: NOW,
+                shorten_ratio: 0.0,
             });
         harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
         fire_due(&mut harness.world, &mut |_| {});
