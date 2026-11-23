@@ -281,12 +281,17 @@ stored state, as official GM `OPENSTATE all`. `relog` sends the target a
 login screen and logs back in by itself. Named `relog` as requested, with official's
 `reconnect` as an alias (agent).
 
-`lockpoint <scene_id> <point_id...>` repairs an account `unlockmap` reached before it left plot
+`lockpoint <scene_id> <point_id...>` repairs an account `unlockmap` reached before it left quest
 doors out (057): 057's `relock_points` drops each point's unlock record, so the point is back to
 its config's lock until a quest opens it, and the client is told it is locked at once. A point
 with no config, or one the config opens, refuses the whole line (`point <id> of scene <id> is
-unknown or open from the start`); otherwise it answers `locked <n> points of scene <id>`. Official
-has no such GM command; named after the request (agent).
+unknown or open from the start`); otherwise it answers `locked <dropped> of <n> points of scene
+<id>`, `<n>` the distinct points listed and `<dropped>` those it found unlocked. Official GM
+`POINT <scene_id> LOCK <point_id...>` calls `PlayerSceneComp::lockPoint`, a permanent lock into
+the locked point list, and there is a scene-wide `POINT <scene_id> REVERT`
+(`revertUnlockAllPointByGm`). `lockpoint` diverges on purpose: it only drops the unlock record,
+so the client's handling of a running step at the door stays as for an account that never ran
+`unlockmap` (057 names the client question). Named after the request (agent).
 
 `avatar add <avatar_id>` is official GM `AVATAR ADD` (`procAvatar`): 056's `obtain` with
 `ActionReasonType::GM` and `AddNotify::Send`, official `addFormalAvatar` with `is_notify` set, so
@@ -674,7 +679,7 @@ changes nothing:
 | `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
 | `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
 | `SetProp` | bounds check, then `set_prop`, a currency or debt prop, or a stamina prop (below) | `set PROP_PLAYER_LEVEL to 60`, the value read back |
-| `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `scene_progress::open_all` | `unlocked 312 points, 94 areas, 40 map areas` |
+| `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` (every point but the doors a quest owns) for every scene of 017's scene table, summing the `UnlockCount`s, then `scene_progress::open_all` | `unlocked 312 points, 94 areas, 40 map areas` |
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
 | `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
 | `Heal` | per field avatar of the player (041's `team::on_field`, official GM `REVIVE`'s team): `revive(e, ReviveHp::Ratio(1.0), HpReason::AddGm)` when dead, then `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` | `healed 4 avatars` |
@@ -1330,3 +1335,9 @@ None.
   `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line` seen failing on a `todo!()` stub
   first, then passing; full gate green. In-game check added unticked on the console index; not
   run.
+- [11-22-2026] (21:45:00) Review fixes on `fix/player-core-plot-door-review`: `lockpoint` lists
+  each point once and answers `locked <dropped> of <n> points of scene <id>`; `unlockmap` leaves
+  out every quest-owned door (057); the `lockpoint` section names official GM `POINT <scene> LOCK`
+  and `REVERT` and why `lockpoint` differs. Test
+  `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line` updated and passing; in-game check
+  now covers 113, unticked, not run.

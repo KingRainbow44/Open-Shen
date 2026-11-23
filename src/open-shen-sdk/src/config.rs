@@ -61,7 +61,7 @@ pub struct SdkConfig {
     pub static_dir: Option<PathBuf>,
     #[serde(default)]
     pub announcements: AnnouncementsConfig,
-    /// A pack directory or a `.zip` of one; unset lists no recharge price tiers.
+    /// A pack directory or a `.zip` of one; unset, no price tiers and the wish pages show ids.
     pub pack_path: Option<PathBuf>,
     pub http: HttpConfig,
     pub database: DatabaseConfig,

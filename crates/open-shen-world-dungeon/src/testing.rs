@@ -78,6 +78,7 @@ pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
 pub(crate) const WAY_POINT: PointId = PointId(1);
 pub(crate) const SLIP_POINT: PointId = PointId(2);
+pub(crate) const SLIP_TRAN_POS: Vec3 = Vec3::new(20.0, 0.0, 20.0);
 pub(crate) const LATER_WAY_POINT: PointId = PointId(3);
 pub(crate) const SETTLE_GROUP_ID: GroupId = GroupId(7);
 pub(crate) const ORIGINAL_RESIN: ItemId = ItemId(106);
@@ -89,17 +90,21 @@ pub(crate) const ICE_DEPOT: SkillDepotId = SkillDepotId(302);
 pub(crate) const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR_HP: f32 = 1000.0;
 
-/// Group 7 records `settle <param1>` on `EVENT_DUNGEON_SETTLE`, `statue <param1>` on a claim.
+/// Group 7 records `settle <param1>`, `statue <param1>` and `slip <param1> <param2> <param3>`.
 const SETTLE_GROUP: &str = r#"
 variables = { { config_id = 1, name = "x", value = 0 } }
 triggers = {
     { config_id = 1, name = "settle", event = EventType.EVENT_DUNGEON_SETTLE, source = "", action = "action_settle", trigger_count = 0 },
     { config_id = 2, name = "statue", event = EventType.EVENT_DUNGEON_REWARD_GET, source = "", action = "action_statue", trigger_count = 0 },
+    { config_id = 3, name = "slip", event = EventType.EVENT_DUNGEON_AVATAR_SLIP_DIE, source = "", action = "action_slip", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { triggers = { "settle", "statue" }, rand_weight = 100 } }
+suites = { { triggers = { "settle", "statue", "slip" }, rand_weight = 100 } }
 function action_settle(context, evt) Record(context, "settle " .. evt.param1) end
 function action_statue(context, evt) Record(context, "statue " .. evt.param1) end
+function action_slip(context, evt)
+    Record(context, "slip " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3)
+end
 "#;
 
 const MONSTER_GROUP: &str = "
@@ -253,7 +258,7 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
             ),
             (
                 SLIP_POINT,
-                point(ScenePointKind::DungeonSlipRevivePoint, Vec3::ZERO),
+                point(ScenePointKind::DungeonSlipRevivePoint, SLIP_TRAN_POS),
             ),
             (
                 LATER_WAY_POINT,

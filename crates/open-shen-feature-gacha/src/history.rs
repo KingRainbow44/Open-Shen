@@ -14,6 +14,7 @@ const GAME_BIZ: &str = "hk4e_global";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppendGachaRecords {
     pub uid: Uid,
+    /// The banner's own type, as official logs it: a wish-2 pull is 400, not its pity key's 301.
     pub gacha_type: GachaType,
     pub schedule_id: u32,
     pub at: UnixMillis,
