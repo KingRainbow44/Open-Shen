@@ -26,6 +26,8 @@ use crate::args::{
 use crate::output::Reply;
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+/// 2031-01-01 UTC, the end `enable-banner` sets without `--end`.
+const ENABLED_UNTIL_MS: u64 = 1_924_992_000_000;
 
 type Client = AdminServiceClient<InterceptedService<Channel, Bearer>>;
 
@@ -569,7 +571,7 @@ async fn calendar(
     region: String,
     command: &CalendarCommand,
 ) -> Result<Reply, Failure> {
-    let set = match command {
+    let entry = match command {
         CalendarCommand::Remove { kind, id } => {
             let key = v1::CalendarKey {
                 kind: calendar_kind(*kind) as i32,
@@ -582,10 +584,25 @@ async fn calendar(
             let reply = client.remove_calendar_entries(request).await?;
             return Ok(Reply::Empty(reply.into_inner()));
         }
-        CalendarCommand::Set(set) => set,
+        CalendarCommand::Set(set) => calendar_entry(set)?,
+        CalendarCommand::DisableBanner {
+            schedule_id,
+            banner_id,
+        } => {
+            let now = millis(OffsetDateTime::now_utc())?;
+            banner_switch(*schedule_id, *banner_id, 0, now)
+        }
+        CalendarCommand::EnableBanner {
+            schedule_id,
+            banner_id,
+            end,
+        } => {
+            let now = millis(OffsetDateTime::now_utc())?;
+            let end = end.map_or(Ok(ENABLED_UNTIL_MS), millis)?;
+            banner_switch(*schedule_id, *banner_id, now, end)
+        }
     };
 
-    let entry = calendar_entry(set)?;
     let request = v1::SetCalendarEntriesRequest {
         region,
         entries: vec![entry],
@@ -653,6 +670,24 @@ fn calendar_entry(set: &CalendarSet) -> Result<v1::CalendarEntry, Failure> {
     };
 
     Ok(entry)
+}
+
+/// A bare `GachaBanner` entry: no conditions, the row's lists.
+fn banner_switch(
+    schedule_id: u32,
+    banner_id: u32,
+    begin_ms: u64,
+    end_ms: u64,
+) -> v1::CalendarEntry {
+    v1::CalendarEntry {
+        kind: v1::CalendarKind::GachaBanner as i32,
+        id: schedule_id,
+        ref_id: banner_id,
+        begin_at_ms: begin_ms,
+        end_at_ms: end_ms,
+        conditions: Vec::new(),
+        payload: Vec::new(),
+    }
 }
 
 fn calendar_condition(condition: &ConditionArg) -> v1::CalendarCondition {

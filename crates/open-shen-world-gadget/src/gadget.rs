@@ -48,6 +48,7 @@ use crate::platform::{
 };
 use crate::reward::GeneralReward;
 use crate::trifle::Trifle;
+use crate::vehicle::Vehicle;
 use crate::view::View;
 use crate::worktop::Worktop;
 
@@ -69,6 +70,13 @@ pub(crate) fn owner(world: &World, gadget: Entity) -> Option<Entity> {
 /// 043's `KillHooks::gadget_type`.
 pub(crate) fn gadget_type(world: &World, gadget: Entity) -> Option<u32> {
     Some(world.get::<Gadget>(gadget)?.kind.code())
+}
+
+/// 039's `InfoHooks::movable`: anything but a gadget of an immovable type.
+pub(crate) fn movable(world: &World, entity: Entity) -> bool {
+    world
+        .get::<Gadget>(entity)
+        .is_none_or(|gadget| !GadgetType::IMMOVABLE.contains(&gadget.kind))
 }
 
 /// 045's `LuaCallHooks::gadget_id`.
@@ -245,7 +253,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         spawn.gadget_id,
         spawn.script,
     );
-    init_gadget_props(world, entity, row, spawn.level);
+    init_gadget_props(world, entity, row, spawn.level, spawn.owner);
     let drop = spawn.script.and_then(|script| script.drop_id);
     if let Some(drop) = drop.filter(|drop| *drop != 0 && kind != GadgetType::Chest) {
         world.entity_mut(entity).insert(DieDrop(DropId(drop)));
@@ -350,6 +358,9 @@ fn insert_kind(
         }
         GadgetType::ViewPoint if script.and_then(|script| script.interact_id).is_none() => {
             world.entity_mut(entity).insert(View);
+        }
+        GadgetType::Vehicle => {
+            world.entity_mut(entity).insert(Vehicle::default());
         }
         _ => {}
     }
@@ -542,6 +553,10 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             opened_statue_uid_list: opened,
             ..StatueGadgetInfo::default()
         }))
+    } else if let Some(vehicle) = world.get::<Vehicle>(entity) {
+        Some(scene_gadget_info::Content::VehicleInfo(
+            crate::vehicle::info(world, vehicle),
+        ))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {
             scene_gadget_info::Content::Worktop(WorktopInfo {

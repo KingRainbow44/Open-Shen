@@ -24,8 +24,8 @@ list).
   `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the script schedule calls.
   - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
     shows at its camp, and after the next 04:00 it may show at another.
-- `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions and
-  `fill_scene_area_rsp`.
+- `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions,
+  `city_of_area` and `fill_scene_area_rsp`.
   - [ ] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
     stamina rises, and the level reward arrives.
   - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
@@ -38,7 +38,7 @@ list).
   daily reset hour.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
   `AranaraStateChanged`, `RoutineFinished`, and the
-  intents `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
+  intents `CityActionRequested` (the gadget swap, run by the game seam) and `NotifyOfferingGroup`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `city_explore_percent`
   (sectional or pooled by the first area's ratio) and `GetAreaExplorePointReq`.
 - `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod`,

@@ -48,7 +48,7 @@ const BIG_WORLD: SceneId = SceneId(3);
 /// `LEVEL_SCENE_ABILITY`.
 const LEVEL_DUNGEON: SceneId = SceneId(20020);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
-const AVATAR: AvatarId = AvatarId(10000007);
+pub(crate) const AVATAR: AvatarId = AvatarId(10000007);
 const AVATAR_CONFIG: &str = "BinOutput/Avatar/ConfigAvatar_Test.json";
 
 pub(crate) const BURST_SKILL: SkillId = SkillId(10075);
@@ -434,11 +434,15 @@ pub(crate) fn modifier(owner: Entity, parent: InstancedAbilityId, id: u32) -> Ap
 #[derive(Resource)]
 struct Recorded<E: Send + Sync + 'static>(Vec<E>);
 
-fn record<E: Event + Clone>(world: &mut World, event: &E) {
+fn record<E: Clone + Send + Sync + 'static>(world: &mut World, event: &E) {
     if !world.contains_resource::<Recorded<E>>() {
         world.insert_resource(Recorded::<E>(Vec::new()));
     }
     world.resource_mut::<Recorded<E>>().0.push(event.clone());
+}
+
+fn record_intent<I: Intent + Clone>(world: &mut World, intent: I) {
+    record(world, &intent);
 }
 
 const TEST_PLUGIN: Plugin = Plugin {
@@ -448,6 +452,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.add(crate::PLUGIN);
         r.on_event(record::<AbilityStateChanged>);
         r.on_event(record::<open_shen_world_combat::ElementReactionTriggered>);
+        r.on_event(record::<crate::AbilityCookRequested>);
+        r.on_intent(record_intent::<crate::UseItemFromAbility>);
     },
 };
 
@@ -675,6 +681,13 @@ impl Harness {
     pub fn events<E: Event + Clone>(&self) -> Vec<E> {
         self.world
             .get_resource::<Recorded<E>>()
+            .map(|recorded| recorded.0.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn intents<I: Intent + Clone>(&self) -> Vec<I> {
+        self.world
+            .get_resource::<Recorded<I>>()
             .map(|recorded| recorded.0.clone())
             .unwrap_or_default()
     }

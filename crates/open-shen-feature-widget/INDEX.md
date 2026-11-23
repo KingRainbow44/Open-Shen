@@ -16,10 +16,14 @@ points, detector hints, collectors, background toggles and fireworks.
   pinned by `proto/schema.lock`.
 - `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full of
   unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
-  `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`.
+  `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
+  timer (official `refreshAllWidgets`): `next_expiry`, `arm_expiry` on spawn, placing and each op,
+  its firing notifying and emitting `AnchorPointsExpired`.
   - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
     walk away and teleport to it from the map; the waypoint gadget stands where the character
     stood and the teleport lands there.
+  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one and stay online
+    past its lasting time; the waypoint leaves the map and its gadget vanishes.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists.
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
@@ -28,6 +32,11 @@ points, detector hints, collectors, background toggles and fireworks.
   5 s defaults), `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with
   `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
   `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`).
+- `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
+  past the cooldown) settles a one-off gather point detector's quick use from the seam's
+  `GatherFound`: own world, held hint (`PREV_DETECTED_GATHER_NOT_FOUND`), avatar, all collected,
+  nearby radius, find; only a find pays and starts the group as success, clearing the other hints
+  of its `hintGroup`. `GatherAnswer` carries the retcode and the Rsp's detector data.
 - `src/fireworks.rs`: `Fireworks`, `reform`, `launch`, `FireworksReformDataNotify` and
   `FireworksLaunchDataNotify`, sent in the login burst at their own rank.
 - `src/handlers.rs`: `GetWidgetSlotReq`, `SetWidgetSlotReq`, `GetWidgetQuickSlotListReq`,
@@ -44,12 +53,13 @@ points, detector hints, collectors, background toggles and fireworks.
   `$type` `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the
   legacy name; a disagreement has no kind), `unresolved`.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
-  the `WidgetSlotsChanged` event, the `ApplyWidgetEffect` intent.
+  the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
 - `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/report.rs`: `report` (collector points for the slotted, owned collector, hint clears,
   weather wizard shield up to `shieldMax`),
-  `on_gather_hint`, `on_gather_collected`, the detector, sky crystal and collector client data.
+  `on_gather_hint`, `on_gather_collected` (untouched state when no hint points at the point),
+  `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data.
   - [ ] **In-game:** (stage 2) once the seam answers `FindGatherPoint`, use an ore detector near
     a one-off gather point; the hint circle appears, and collecting the point clears it.
   - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect
@@ -57,18 +67,23 @@ points, detector hints, collectors, background toggles and fireworks.
 - `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`), `set_slot`
   (official `setSlot`: the config's tags pick the slots), `set_slot_req` (an ability group
   generator's or weather wizard's group follows the attach-avatar slot through
-  `ApplyWidgetEffect`), `slot_list`.
+  `ApplyWidgetEffect`), `on_spawned` (official `onLogin`: the slotted one's group again in each
+  world), `slot_list`.
   - [ ] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
     shows it after a relog.
+  - [ ] **In-game:** `give 220014 1`, equip the seelie into the attach-avatar slot, then relog;
+    the seelie still follows the active character.
 - `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
-- `src/testing.rs`: Test-only widget rows, a capture row and `Harness` over a hand-built pack.
+- `src/testing.rs`: Test-only widget rows, a capture row and `Harness` over a hand-built pack,
+  with spawn hooks, a clock that fires timers, and the recorded effects and expired anchors.
 - `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire, buff toy and
   gadget creator only), `effect_of`, `apply_use`, `on_detect_failed`, `WidgetUsePlan`,
   `WidgetEffect`, `Retract`, `CreatorOp`, `UseParam`, `UseContext` (scene, current avatar position
   and rotation, own world, permissions); an anchor point needs the own world, goes at the
   avatar without the group cooldown, and its id rides on the `SpawnGadget` effect; a gadget
   creator (official `doAction`) creates, retracts and creates, or retracts, the last without the
-  group cooldown.
+  group cooldown; a client detector's use leaves its group to the script, a scan camera's quick
+  use is `FAIL`, a camera's needs its camera param.
   - [ ] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and
     use it twice in a row; the second use is refused and the cooldown ring counts down.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and

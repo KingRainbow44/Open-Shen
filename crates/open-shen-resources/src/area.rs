@@ -45,7 +45,9 @@ use crate::excel::exploration::{
     ReputationCityRow, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
     ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,
 };
-use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
+use crate::excel::gacha::{
+    GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaRuleRow, GachaTokenDropRow, GachaWishRow,
+};
 use crate::excel::gadget::{
     GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
 };
@@ -340,9 +342,11 @@ const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 const TOWER_SCHEDULE_OVERLAY: &str = "Server/TowerScheduleOverride.json";
 const WORLD_SPAWNS_OVERLAY: &str = "Server/WorldSpawns.json";
-const GACHA_BANNER_OVERLAY: &str = "Server/GachaBanner.json";
+const GACHA_BANNER_OVERLAY: &str = "Server/GachaScheduleConfig.json";
 const GACHA_POOL_OVERLAY: &str = "Server/GachaPool.json";
-const GACHA_PROB_RULE_OVERLAY: &str = "Server/GachaProbRule.json";
+const GACHA_PROB_RULE_OVERLAY: &str = "Server/GachaProbRuleConfig.json";
+const GACHA_RULE_OVERLAY: &str = "Server/GachaRuleConfig.json";
+const GACHA_WISH_OVERLAY: &str = "Server/GachaWishConfig.json";
 const GACHA_TOKEN_DROP_OVERLAY: &str = "Server/GachaTokenDrop.json";
 
 #[derive(Debug, Default)]
@@ -533,6 +537,9 @@ pub struct GachaTables {
     /// Keyed by pool id, rows in file order.
     pub pools: MultiTable<GachaPoolRow>,
     pub prob_rules: Table<GachaProbRuleRow>,
+    pub rules: Table<GachaRuleRow>,
+    /// Keyed by gacha type code.
+    pub wishes: Table<GachaWishRow>,
     pub token_drops: Table<GachaTokenDropRow>,
 }
 
@@ -1249,6 +1256,8 @@ impl GachaTables {
         let mut load = AreaLoad::new(pack);
         let banners = load.optional_rows(GACHA_BANNER_OVERLAY);
         let prob_rules = load.optional_rows(GACHA_PROB_RULE_OVERLAY);
+        let rules = load.optional_rows(GACHA_RULE_OVERLAY);
+        let wishes = load.optional_rows(GACHA_WISH_OVERLAY);
         let token_drops = load.optional_rows(GACHA_TOKEN_DROP_OVERLAY);
         let pool_rows = load.optional_rows(GACHA_POOL_OVERLAY);
 
@@ -1256,6 +1265,8 @@ impl GachaTables {
             banners: load.table(GACHA_BANNER_OVERLAY, banners),
             pools: MultiTable::from_rows(GACHA_POOL_OVERLAY, pool_rows),
             prob_rules: load.table(GACHA_PROB_RULE_OVERLAY, prob_rules),
+            rules: load.table(GACHA_RULE_OVERLAY, rules),
+            wishes: load.table(GACHA_WISH_OVERLAY, wishes),
             token_drops: load.table(GACHA_TOKEN_DROP_OVERLAY, token_drops),
         };
         load.finish(tables)
@@ -1266,6 +1277,8 @@ impl GachaTables {
             self.banners.len(),
             self.pools.len(),
             self.prob_rules.len(),
+            self.rules.len(),
+            self.wishes.len(),
             self.token_drops.len(),
         ]
     }

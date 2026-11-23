@@ -1,6 +1,6 @@
 //! Teleport points: unlocking, teleporting, personal scene jumps and the point lists.
 
-use open_shen_ecs::convert::to_vector;
+use open_shen_ecs::convert::{from_vector, to_vector};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::intent;
 use open_shen_player_core::scene_progress::{
@@ -9,21 +9,25 @@ use open_shen_player_core::scene_progress::{
 };
 use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
-    GetMapAreaReq, GetMapAreaRsp, GetSceneAreaReq, GetSceneAreaRsp, GetScenePointReq,
-    GetScenePointRsp, PersonalSceneJumpReq, PersonalSceneJumpRsp, Retcode, SceneTransToPointReq,
-    SceneTransToPointRsp, UnlockTransPointReq, UnlockTransPointRsp,
+    CreateVehicleReq, CreateVehicleRsp, GetMapAreaReq, GetMapAreaRsp, GetSceneAreaReq,
+    GetSceneAreaRsp, GetScenePointReq, GetScenePointRsp, PersonalSceneJumpReq,
+    PersonalSceneJumpRsp, Retcode, SceneTransToPointReq, SceneTransToPointRsp, UnlockTransPointReq,
+    UnlockTransPointRsp,
 };
 use open_shen_resources::ScenePointKind;
-use open_shen_types::{LifeState, PointId, SceneId, SceneType, Uid, Vec3};
+use open_shen_types::{EntityId, GadgetId, LifeState, PointId, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::life::Life;
+use open_shen_world_gadget::{VehicleSpawn, create_player_vehicle};
 use open_shen_world_scene::enter::{
     ScenePresence, TransferDest, TransferReason, announce_point_unlock, begin_transfer,
     check_point_reach,
 };
 use open_shen_world_scene::events::SceneInitFinished;
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
+use tracing::debug;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(unlock_trans_point);
@@ -33,6 +37,10 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(get_scene_area);
     r.on_request(get_map_area);
     r.on_event(send_marks);
+}
+
+pub(super) fn register_vehicle(r: &mut Registrar) {
+    r.on_request(create_vehicle);
 }
 
 /// Official `playerEnterScene` sends every map pin on each entry, same-scene teleports included.
@@ -76,6 +84,62 @@ fn try_unlock(
     }
     announce_point_unlock(world, ctx.player, scene, point);
     Ok(())
+}
+
+/// Official `onCreateVehicleReq`, minus distance and cooldown: their const slots are unrecovered.
+fn create_vehicle(world: &mut World, ctx: &HandlerCtx, req: CreateVehicleReq) -> CreateVehicleRsp {
+    let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
+        return CreateVehicleRsp {
+            retcode: Retcode::FAIL.0,
+            ..CreateVehicleRsp::default()
+        };
+    };
+    let point = PointId(req.scene_point_id);
+    if !is_point_unlocked(world, owner_or(world, ctx.player), presence.scene_id, point) {
+        return CreateVehicleRsp {
+            retcode: Retcode::VEHICLE_POINT_NOT_UNLOCK.0,
+            ..CreateVehicleRsp::default()
+        };
+    }
+
+    let (retcode, entity_id) = match spawn_vehicle(world, ctx.uid, presence, &req) {
+        Ok(id) => (Retcode::SUCC, id.raw()),
+        Err(retcode) => (retcode, 0),
+    };
+    CreateVehicleRsp {
+        retcode: retcode.0,
+        vehicle_id: req.vehicle_id,
+        entity_id,
+        ..CreateVehicleRsp::default()
+    }
+}
+
+fn spawn_vehicle(
+    world: &mut World,
+    uid: Uid,
+    presence: ScenePresence,
+    req: &CreateVehicleReq,
+) -> Result<EntityId, Retcode> {
+    let point = PointId(req.scene_point_id);
+    if point_kind(world, presence.scene_id, point).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    let spawn = VehicleSpawn {
+        scene: presence.scene,
+        owner: uid,
+        gadget_id: GadgetId(req.vehicle_id),
+        pos: req.pos.as_ref().map(from_vector).unwrap_or_default(),
+        rot: req.rot.as_ref().map(from_vector).unwrap_or_default(),
+    };
+    let vehicle = create_player_vehicle(world, spawn).map_err(|error| {
+        debug!("{uid} summons no vehicle {}: {error}", req.vehicle_id);
+        Retcode::FAIL
+    })?;
+    world
+        .get::<InScene>(vehicle)
+        .map(|in_scene| in_scene.id)
+        .ok_or(Retcode::FAIL)
 }
 
 fn scene_trans_to_point(

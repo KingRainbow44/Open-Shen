@@ -393,7 +393,7 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError
     Ok(vec![format!("healed {} avatars", team.len())])
 }
 
-/// Official GM `unlockAllPointByGm` and `unlockAllAreaByGm` on every scene, then every map area.
+/// Official GM `unlockAllPointByGm` less quest doors, `unlockAllAreaByGm` per scene; map areas.
 fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
     let data = world.resource::<GameData>().0.clone();
     let mut unlocked = UnlockCount::default();

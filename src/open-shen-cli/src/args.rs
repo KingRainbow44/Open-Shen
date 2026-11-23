@@ -316,6 +316,18 @@ pub enum CalendarCommand {
         kind: CalendarKind,
         id: u32,
     },
+    /// Sets a banner entry that ended now; `remove banner` brings a permanent one's default back.
+    DisableBanner {
+        schedule_id: u32,
+        banner_id: u32,
+    },
+    /// Sets a banner entry from now until `--end`, 2031-01-01 UTC when left out.
+    EnableBanner {
+        schedule_id: u32,
+        banner_id: u32,
+        #[arg(long, value_parser = parse_time)]
+        end: Option<OffsetDateTime>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -1058,6 +1070,48 @@ mod tests {
             panic!("not a calendar remove");
         };
         assert_eq!((kind, id), (CalendarKind::BattlePass, 12));
+    }
+
+    #[test]
+    fn a_banner_disable_takes_its_schedule_and_banner() {
+        let args = ["activity", "calendar", "disable-banner", "893", "22"];
+        let Command::Activity(ActivityCommand::Calendar(CalendarCommand::DisableBanner {
+            schedule_id,
+            banner_id,
+        })) = parse(&args).command
+        else {
+            panic!("not a banner disable");
+        };
+        assert_eq!((schedule_id, banner_id), (893, 22));
+    }
+
+    #[test]
+    fn a_banner_enable_takes_an_optional_end() {
+        let enable_end = |args: &[&str]| match parse(args).command {
+            Command::Activity(ActivityCommand::Calendar(CalendarCommand::EnableBanner {
+                schedule_id: 803,
+                banner_id: 16,
+                end,
+            })) => end,
+            _ => panic!("not a banner enable of 803 and 16"),
+        };
+
+        let open_ended = enable_end(&["activity", "calendar", "enable-banner", "803", "16"]);
+        let until = enable_end(&[
+            "activity",
+            "calendar",
+            "enable-banner",
+            "803",
+            "16",
+            "--end",
+            "2027-01-01T00:00:00Z",
+        ]);
+
+        assert_eq!(open_ended, None);
+        assert_eq!(
+            until.map(OffsetDateTime::unix_timestamp),
+            Some(1_798_761_600)
+        );
     }
 
     #[test]

@@ -21,7 +21,8 @@ defense `ScriptLib` functions, bound into the core's `ScriptLib` through `open-s
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
-  `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore` (whole numbers and booleans by key),
+  `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore` (whole numbers and booleans by key, the
+  frame's uid and source entity),
   `GetGalleryUidList` and `GetGalleryTransaction`, each finding its gallery in the frame's scene.
   - [ ] **In-game:** start sub-quest 7221003 (quest 72210) by group 133217160 (scene 3, near
     x -4739, z -3708); the server sends `GalleryStartNotify` for gallery 9001 and logs no

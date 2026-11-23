@@ -2000,3 +2000,9 @@ None.
 - [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
   that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
   `fix/game-dungeon-quest-pass`). Docs only.
+- [11-22-2026] (16:51:48) From 045 (`feat/world-ability-s3-actions`): world-ability now defines
+  the intent `UseItemFromAbility { uid, item, count }` and the event
+  `AbilityCookRequested { uid, avatar }`, both re-exported at its root. Neither seam route is
+  built: `UseItemFromAbility` takes the smaller of `count` and the player's material count,
+  nothing at 0, with `ACTION_REASON_ABILITY` (official `useItemHandler`'s `subItem`); the
+  `AbilityCookRequested` route stays blocked as the 11-21-2026 (02:10:21) entry says.

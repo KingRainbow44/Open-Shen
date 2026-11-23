@@ -135,7 +135,10 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
-  and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
+  the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
+  world, each gadget of the old id in a loaded group of the city removed and made again from its
+  config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
+  (`can_register_groups`) wiring;
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
@@ -151,6 +154,9 @@ and info hooks, and the moderation callout.
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
+  - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
+    around it disappears or flickers, and the server log's debug line for the
+    `CityActionRequested` names 0 gadgets of the old id (no 7.2 script places 70220012).
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
@@ -362,14 +368,16 @@ and info hooks, and the moderation callout.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group (`group_scene`, shared with the exploration seam), the current avatar on scene, a group in reach, the current dungeon, a
-  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`),
+  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
+  owner's own home world scene as `Entered::MyHomeWorld`),
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `GadgetStateChanged`, `GroupMonstersCleared`,
-  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner) as `QuestTrigger`s,
+  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), and with world-play
+  `SealBattleEnded` (`SealBattle` to the battle's starter) as `QuestTrigger`s,
   `MonsterDied`, `GadgetDied`, `ChestOpened` and a successful `ChallengeFinished` as daily task
   events to the owner, the scene range intents to world-scene, and `raise` for the other seam
   files.
@@ -379,10 +387,10 @@ and info hooks, and the moderation callout.
     the step finishes.
 - `quest_entity.rs`: The `QuestCreateEntityReq`, `QuestDestroyEntityReq` and `QuestDestroyNpcReq`
   handlers, official `createEntityFromClient` and `destroyEntityFromClient`: an NPC becomes the
-  player's quest NPC for its parent (`QuestNpc`); a monster, gadget (no chest drop) or item must be
-  listed under the quest in the parent's `Q<main>ShareConfig.lua` and the parent running, an item
-  landing as one owner-only `QUEST_ITEM` trifle that never expires; a room scene places the
-  entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
+  player's quest NPC for its parent (`QuestNpc`); a monster, gadget or item must be listed under
+  the quest in the parent's `Q<main>ShareConfig.lua` and the parent running, a chest gadget
+  opening into the request's `chest_drop_id`, an item landing as one owner-only `QUEST_ITEM`
+  trifle that never expires; a room scene places the entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
   disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
   parent, else answers `FAIL`.
   - [x] **In-game:** type `quest accept 1100801 --force @<uid>`, then `quest finish 1100801 @<uid>`
@@ -403,6 +411,12 @@ and info hooks, and the moderation callout.
     `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her
     when she stops.
+  - [ ] **In-game:** in quest 379, reach step 37902 in scene 1009; the Holy Lyre (70300200) the
+    client creates stays next to the avatar with no `SceneEntityDisappearNotify` for it, and the
+    lyre repair page of step 37903 advances.
+  - [ ] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732);
+    the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and
+    38003 finishes.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
   group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
   as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
@@ -452,7 +466,8 @@ and info hooks, and the moderation callout.
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
   revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id; in a dungeon,
-  world-dungeon's `on_all_dead` with the last death and the murderer's entity id), the
+  world-dungeon's `revive_by_slip` for a team with HP left, else `on_all_dead` with the last
+  death and the murderer's entity id), the
   `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
   the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
   transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through
@@ -493,7 +508,13 @@ and info hooks, and the moderation callout.
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
   `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
-  `map_dest` and `map_reason` from player-core's transfer types to world-scene's.
+  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. With
+  world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
+  owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
+  `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
+  - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
+    summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
+    boat appears.
   - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
     without adding it again, and it still shows after teleporting into a domain and back out.
   - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
@@ -589,7 +610,16 @@ and info hooks, and the moderation callout.
   groups, anchor transfers (reason `AnchorPoint`; the host's anchors outside a home); a paid use
   whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
   needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
-  `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored.
+  `LeftScene`. A bag or quick use that went through raises the quest's `UseWidget` with its
+  material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A one-off
+  gather point detector, a camera scan and the treasure map detector go to `widget/detect.rs`
+  inside the quick use; the gather detector's answer fills the Rsp's `detector_data`. Widget
+  gadget lifetime, on timers owned by the gadget: a placed gadget dies at its lasting time, a
+  creator gadget goes when its owner's scene differs or the avatar is past
+  `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
+  (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
+  `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
+  `AllWidgetDataNotify`.
   - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
@@ -609,3 +639,28 @@ and info hooks, and the moderation callout.
     aimed and burns.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
+  - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the
+    teapot vanishes.
+  - [ ] **In-game:** Place the teapot, `spawn monster 21010101 1` within 40 m of it and attack;
+    when the character enters combat the teapot vanishes.
+  - [ ] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
+    6 s; the gadget vanishes without another use.
+  - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
+    `AllWidgetDataNotify`.
+  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
+    and leave it; the waypoint gadget stands again where it was placed.
+- `widget/detect.rs`: The gather point search (official
+  `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
+  main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any
+  point inside `nearbyRadius` ends it, the nearest found and its centre scattered within half the
+  `hintRadius`) settled by
+  feature-widget's `apply_gather_search`; the camera scan (`FAIL`, `ENTITY_NOT_EXIST`,
+  `WIDGET_CAMERA_SCAN_ID_ERROR`, `GROUP_NOT_EXIST`, then `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the
+  target's group at once); the treasure map detector's refusal, `ACTIVITY_CLOSE` last; the world
+  owner's hint cleared on `Gathered` and `GadgetDied`.
+  - [ ] **In-game:** `give 220002 2`, slot the detector near Liyue Harbor and use it; a hint
+    circle appears on the map. Use it again after the cooldown; it is refused and the same circle
+    stays.
+  - [ ] **In-game:** gather the point the hint circle marks; the circle clears.
+  - [ ] **In-game:** once the camera's kind is recovered, scan a scannable gadget with 220036; the
+    scan quest step completes.

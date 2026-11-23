@@ -564,10 +564,12 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
   all (`judge::quit_mp`):
   - Alone: official `internalQuitMpMode`, refused while a guest is still arriving
     (`isMpToSingleValid`). `set_mode(Single)`, `WorldDataNotify` with the flag at 0 to the
-    world, `PlayerQuitFromMpNotify { HOST_NO_OTHER_PLAYER }` and `ClientReconnectNotify {
-    QUIT_MP }` to the host, then `BackMyWorldRsp`. Nothing closes the session: the client
-    reconnects, its session close holds the host (031), and the login rebinds into the now
-    single-player world, whose burst carries the flag at 0 (`leave.rs` covers that relogin).
+    world, 051's `on_quit_mp_mode` stopping every gallery of the host's scene (official
+    `SceneGalleryComp::onQuitMpMode`), `PlayerQuitFromMpNotify { HOST_NO_OTHER_PLAYER }` and
+    `ClientReconnectNotify { QUIT_MP }` to the host, then `BackMyWorldRsp`. Nothing closes the
+    session: the client reconnects, its session close holds the host (031), and the login
+    rebinds into the now single-player world, whose burst carries the flag at 0 (`leave.rs`
+    covers that relogin).
   - With guests: official `checkKickAllPlayer` (`can_kick` per guest, the first refusal wins),
     then each guest is kicked as by `SceneKickPlayerReq` with `KICK_BY_HOST_LOGOUT` (the reason
     official `kickAllPlayer` passes) and the world keeps a pending quit (official
@@ -1857,3 +1859,5 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `a_scene_row_reads_its_mp_type_and_defaults_without_one`,
   `a_player_in_a_single_player_scene_is_unlisted`, and with the 7.2 pack
   `the_real_pack_marks_the_bartender_room_single_player`. Not run in-game.
+- [11-22-2026] (17:29:47) The quit to single calls 051's `on_quit_mp_mode` (official
+  `onQuitMpMode`) after the mode flag notify, with the `world-play` feature. Wiring, no test.

@@ -10,6 +10,7 @@ use crate::pack::PackDir;
 
 pub(crate) const WIDGET_NEW: &str = "BinOutput/WidgetNew/ConfigWidgetNew.json";
 pub(crate) const WIDGET_LEGACY: &str = "BinOutput/Widget/ConfigWidget.json";
+pub(crate) const WIDGET_CAMERA_SCAN: &str = "ExcelBinOutput/WidgetCameraScanExcelConfigData.json";
 
 /// Official `WidgetOccupyTag`: `ActionPanel` is the quick-use slot, `FlyAttach` the avatar one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
@@ -55,6 +56,14 @@ pub struct WidgetRow {
     pub is_team: bool,
     pub buff_id: u32,
     pub hint_radius: u32,
+    /// One-off gather point detectors sharing one clear each other's hints.
+    pub hint_group: u32,
+    pub gather_point_type: u32,
+    /// In Remote mesh cells around the avatar's cell.
+    pub grid_search_range: u32,
+    pub nearby_radius: u32,
+    #[serde(rename = "cameraID")]
+    pub camera_id: u32,
     pub max_points: u32,
     pub recharge_points: u32,
     pub shield_max: u32,
@@ -107,26 +116,43 @@ struct LegacyRow {
     type_name: String,
 }
 
+/// One `WidgetCameraScanExcelConfigData` row; 7.2's `gadgetIdList` has no 3.4 field, so is unread.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct CameraScanRow {
+    id: u32,
+    #[serde(rename = "cameraID")]
+    camera_id: u32,
+    #[serde(rename = "configID")]
+    config_id: u32,
+}
+
 /// `ConfigWidgetNew.json` by material, each row carrying its legacy `$type` when it has one.
 #[derive(Clone, Debug, Default)]
 pub struct WidgetTables {
     pub widgets: BTreeMap<ItemId, WidgetRow>,
     pub cd_groups: BTreeMap<u32, CdGroupRow>,
     pub gadgets: BTreeMap<GadgetId, WidgetGadgetRow>,
+    /// Official `camera_scan_id_map_`: (`cameraID`, entity config id) to the scan id.
+    pub camera_scans: BTreeMap<(u32, u32), u32>,
 }
 
 impl WidgetTables {
-    /// Either file may be absent; a pack with neither loads empty.
+    /// Any of the files may be absent; a pack with none loads empty.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let new = optional::<WidgetNewFile>(pack, WIDGET_NEW);
         let legacy = optional::<LegacyFile>(pack, WIDGET_LEGACY);
-        match (new, legacy) {
-            (Ok(new), Ok(legacy)) => Ok(Self::from_files(new, legacy)),
-            (new, legacy) => Err([new.err(), legacy.err()].into_iter().flatten().collect()),
+        let scans = optional::<Vec<CameraScanRow>>(pack, WIDGET_CAMERA_SCAN);
+        match (new, legacy, scans) {
+            (Ok(new), Ok(legacy), Ok(scans)) => Ok(Self::from_files(new, legacy, scans)),
+            (new, legacy, scans) => Err([new.err(), legacy.err(), scans.err()]
+                .into_iter()
+                .flatten()
+                .collect()),
         }
     }
 
-    fn from_files(new: WidgetNewFile, legacy: LegacyFile) -> Self {
+    fn from_files(new: WidgetNewFile, legacy: LegacyFile, scans: Vec<CameraScanRow>) -> Self {
         let mut widgets = BTreeMap::new();
         for (material, mut row) in new.widget_config_map {
             row.material = ItemId(material);
@@ -137,6 +163,14 @@ impl WidgetTables {
             widgets.insert(row.material, row);
         }
 
+        // Official `emplace`: a repeated pair keeps its first row.
+        let mut camera_scans = BTreeMap::new();
+        for scan in scans {
+            camera_scans
+                .entry((scan.camera_id, scan.config_id))
+                .or_insert(scan.id);
+        }
+
         Self {
             widgets,
             cd_groups: new.cd_group_config_map,
@@ -145,6 +179,7 @@ impl WidgetTables {
                 .into_iter()
                 .map(|(gadget, row)| (GadgetId(gadget), row))
                 .collect(),
+            camera_scans,
         }
     }
 
@@ -158,6 +193,11 @@ impl WidgetTables {
 
     pub fn gadget(&self, gadget: GadgetId) -> Option<&WidgetGadgetRow> {
         self.gadgets.get(&gadget)
+    }
+
+    /// The config id is the target's avatar, monster or gadget id.
+    pub fn camera_scan(&self, camera: u32, config_id: u32) -> Option<u32> {
+        self.camera_scans.get(&(camera, config_id)).copied()
     }
 
     /// Official `lunch_box_revive_material_set`, from every row that lists revive materials.
@@ -189,6 +229,7 @@ impl FromIterator<WidgetRow> for WidgetTables {
             widgets,
             cd_groups: BTreeMap::new(),
             gadgets: BTreeMap::new(),
+            camera_scans: BTreeMap::new(),
         }
     }
 }
@@ -213,6 +254,7 @@ mod tests {
         WidgetTables::from_files(
             serde_json::from_str(new).unwrap(),
             serde_json::from_str(legacy).unwrap(),
+            Vec::new(),
         )
     }
 
@@ -299,6 +341,48 @@ mod tests {
         };
         assert_eq!(*pot, expected);
         assert_eq!(tables.gadget(GadgetId(70500014)), None);
+    }
+
+    #[test]
+    fn a_widget_row_reads_its_detector_and_camera_fields() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": {
+                "220002": { "$type": "MDFBMCJMCFI", "cdGroup": 1, "gatherPointType": 4002,
+                    "gridSearchRange": 999, "hintGroup": 3, "hintRadius": 160,
+                    "nearbyRadius": 80 },
+                "220036": { "$type": "DDECJCBIBNB", "cameraID": 1, "cdGroup": 6 } } }"#,
+            "{}",
+        );
+
+        let detector = tables.widget(ItemId(220002)).unwrap();
+        let camera = tables.widget(ItemId(220036)).unwrap();
+
+        let searched = (
+            detector.gather_point_type,
+            detector.grid_search_range,
+            detector.nearby_radius,
+        );
+        assert_eq!(searched, (4002, 999, 80));
+        assert_eq!((detector.hint_group, detector.hint_radius), (3, 160));
+        assert_eq!(camera.camera_id, 1);
+    }
+
+    #[test]
+    fn camera_scans_key_the_scan_id_by_camera_and_config() {
+        let scans = serde_json::from_str(
+            r#"[ { "action": "WIDGET_CAMERA_ACTION_NOTIFY_SERVER", "cameraID": 1,
+                    "configID": 70330092, "id": 1 },
+                 { "cameraID": 2, "gadgetIdList": [73055004], "id": 2 },
+                 { "cameraID": 1, "configID": 70330092, "id": 3 } ]"#,
+        )
+        .unwrap();
+
+        let tables =
+            WidgetTables::from_files(WidgetNewFile::default(), LegacyFile::default(), scans);
+
+        assert_eq!(tables.camera_scan(1, 70330092), Some(1));
+        assert_eq!(tables.camera_scan(2, 0), Some(2));
+        assert_eq!(tables.camera_scan(2, 73055004), None);
     }
 
     #[test]
