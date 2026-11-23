@@ -547,7 +547,10 @@ mod tests {
     #[test]
     fn realm_comfort_reached_before_the_add_counts() {
         let mut harness = Harness::new();
-        comfort(&mut harness, &[(FREE_MODULE, 1200), (OTHER_FREE_MODULE, 1000)]);
+        comfort(
+            &mut harness,
+            &[(FREE_MODULE, 1200), (OTHER_FREE_MODULE, 1000)],
+        );
 
         let id = watch(&mut harness, 1, T::HomeModuleComfortValue, "1000");
 
