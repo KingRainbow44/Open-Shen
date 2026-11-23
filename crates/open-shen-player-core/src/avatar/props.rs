@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    AddProp, AvatarTables, ProudSkillRow, ReliquarySetRow, ResourcePack, Table, TalentMixin,
-    avatar_base_props, weapon_base_props,
+    AddProp, AvatarTables, ProudSkillRow, ReliquarySetRow, ResourcePack, SpecialEnergyType, Table,
+    TalentMixin, avatar_base_props, weapon_base_props,
 };
 use open_shen_types::{AbilityHash, AvatarId, ElementType, FightProp, SkillDepotId, SkillId};
 use tracing::warn;
@@ -61,6 +61,23 @@ pub fn max_energy(tables: &AvatarTables, depot: SkillDepotId) -> Option<(FightPr
     let energy_skill = tables.skill_depots.get(depot)?.energy_skill;
     let skill = tables.skills.get(energy_skill)?;
     Some((max_energy_prop(skill.cost_elem_type)?, skill.cost_elem_val))
+}
+
+/// Gauge size and burst cost of a special energy skill (Mavuika, Skirk), as Starlight sets them.
+pub fn special_energy(tables: &AvatarTables, depot: SkillDepotId) -> Option<[(FightProp, f32); 2]> {
+    let energy_skill = tables.skill_depots.get(depot)?.energy_skill;
+    let skill = tables.skills.get(energy_skill)?;
+    if skill.special_energy_cost_type == SpecialEnergyType::None {
+        return None;
+    }
+
+    Some([
+        (FightProp::MaxSpecialEnergy, skill.special_energy_cost_max),
+        (
+            FightProp::StartSpecialEnergy,
+            skill.special_energy_cost_start,
+        ),
+    ])
 }
 
 fn max_energy_prop(element: ElementType) -> Option<FightProp> {
@@ -138,6 +155,9 @@ pub(crate) fn rebuild_base(world: &mut World, avatar: Entity) {
         .map(|depots| depots.current);
     if let Some(energy) = depot.and_then(|depot| max_energy(data.avatar(), depot)) {
         props.0.push(energy);
+    }
+    if let Some(special) = depot.and_then(|depot| special_energy(data.avatar(), depot)) {
+        props.0.extend(special);
     }
     let mut entity = world.entity_mut(avatar);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
@@ -1041,5 +1061,36 @@ mod tests {
         let energy = max_energy(&tables, SkillDepotId(201));
         assert_eq!(energy, Some((FightProp::MaxIceEnergy, 80.0)));
         assert_eq!(max_energy(&tables, SkillDepotId(501)), None);
+        assert_eq!(special_energy(&tables, SkillDepotId(201)), None);
+    }
+
+    #[test]
+    fn a_special_energy_burst_gives_the_gauge_size_and_the_burst_cost() {
+        let skirk = AvatarSkillDepotRow {
+            id: SkillDepotId(11401),
+            energy_skill: SkillId(11145),
+            ..AvatarSkillDepotRow::default()
+        };
+        let burst = AvatarSkillRow {
+            id: SkillId(11145),
+            cost_elem_type: ElementType::Ice,
+            special_energy_cost_type: SpecialEnergyType::Skirk,
+            special_energy_cost_max: 100.0,
+            special_energy_cost_start: 50.0,
+            ..AvatarSkillRow::default()
+        };
+        let tables = AvatarTables {
+            skill_depots: Table::from_rows("depots", vec![skirk]).unwrap(),
+            skills: Table::from_rows("skills", vec![burst]).unwrap(),
+            ..AvatarTables::default()
+        };
+
+        let special = special_energy(&tables, SkillDepotId(11401));
+
+        let expected = [
+            (FightProp::MaxSpecialEnergy, 100.0),
+            (FightProp::StartSpecialEnergy, 50.0),
+        ];
+        assert_eq!(special, Some(expected));
     }
 }
