@@ -377,7 +377,7 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
     emit_promoted(world, avatar, after.promote_level);
 }
 
-fn inherent_proud(world: &World, avatar: Entity) -> Vec<u32> {
+pub(super) fn inherent_proud(world: &World, avatar: Entity) -> Vec<u32> {
     world
         .get::<AvatarDepots>(avatar)
         .and_then(AvatarDepots::current_state)

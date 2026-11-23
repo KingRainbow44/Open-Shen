@@ -569,9 +569,17 @@ reliquary: level, exp, main prop, append ids; `is_locked`). `notify_all` (031's 
 054) sends `StoreWeightLimitNotify { store_type, weight_limit, material_count_limit,
 weapon_count_limit, reliquary_count_limit, furniture_count_limit }` (the soft limits, official
 `notifyMaxWeight`), then `PlayerStoreNotify { item_list, store_type: STORE_PACK, weight_limit }`
-with the items in guid order (official `notifyAllItem`), then `ItemCdGroupTimeNotify`. Official
-`notifyAllData` then also sends `ClosedItemNotify` and `ReliquaryFilterStateNotify`; neither is
-planned yet.
+with the items in guid order (official `notifyAllItem`), then an empty
+`ReliquaryPendingDataNotify` (7.2 only, cmd 229, real name unrecovered), then
+`ItemCdGroupTimeNotify`. Official `notifyAllData` then also sends `ClosedItemNotify` and
+`ReliquaryFilterStateNotify`; neither is planned yet.
+
+The 7.2 client's equip lock toggle checks, before an unlock, whether the guid is in a static
+table keyed by artifact guid (each entry carries append prop ids) that only cmd 229's handler
+creates; while 229 has never arrived the table is null, the copy throws, and no
+`SetEquipLockStateReq` goes out (R03.25). The server has no such pending state, so the notify
+goes out empty once per login (agent pick: the name and the empty body; what fills the table
+officially is unrecovered).
 
 ### Weapon math (`weapon.rs`)
 
@@ -1725,3 +1733,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   and the server never sets; whether the client waits on it before an unlock, or gates the
   unlock some other way, is a client recovery question. Nothing built
   (`fix/game-ingame-r01-r03-fails`).
+- [11-23-2026] (17:32:59) R03.25 recovered statically (`fix/game-ingame-r01-r03-fails-2`): the
+  7.2 unlock waits on cmd 229, which creates the client's pending-artifact table, as designed
+  under "Store notifies and their order"; `notify_all` now sends an empty
+  `ReliquaryPendingDataNotify` after `PlayerStoreNotify` (009 maps it). The burst test failed
+  without the send first. R03.28 (no pickup popup for a GM Mora grant): reason 38 is not
+  filtered by the 7.2 hint handler; a per-item skip check drops the Mora line for a reason not
+  read statically, so it is left for a runtime trace. Nothing built for it.

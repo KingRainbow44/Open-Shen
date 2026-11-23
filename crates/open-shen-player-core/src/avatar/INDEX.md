@@ -22,25 +22,30 @@ the avatar save part and the avatar login notifies.
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
   one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`; a start later than
-  now, left by a clock since set back, starts again now), `requested_starts`
-  (the 7.2 `basic_info_list`, else the single fields) and `start_all` (each entry checked and
-  started in turn, a refused one skipped; the answer lists the started ones), `call_back` (a running
-  one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`),
-  `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all` every one waiting for its
-  reward, in guid order), the four expedition handlers (the reward answer fills the 3.4
-  `item_list` and the 7.2 `item_data_list`, one entry per avatar taken; a refused avatar keeps
-  its reward and its retcode goes into `retcode_list`) and the login burst notify listing every
-  formal avatar.
-  - [x] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point
+  now, left by a clock since set back, starts again now), `shorten_ratio` and
+  `expedition_duration` (official `startExpedition` and `hourToSec`: the avatar's best
+  `PROUD_EFFECT_EXPEDITION_SHORTEN_TIME` for the expedition's city, fixed at the start and
+  saved), `requested_starts` (the 7.2 `basic_info_list`, else the single fields) and `start_all`
+  (each entry checked and started in turn, a refused one skipped; the answer lists the started
+  ones), `call_back` (a running one ends with no reward), `take_reward` (one roll of the hours'
+  drop, reason `EXPEDITION`), `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all`
+  every one waiting for its reward, in guid order), the four expedition handlers (the reward
+  answer fills the 3.4 `item_list` and the 7.2 `item_data_list`, one entry per avatar taken with
+  its guid; a refused avatar keeps its reward and its retcode goes into `retcode_list`) and the
+  login burst notify listing every formal avatar.
+  - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point
     7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers'
     Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between,
     the avatar shows as done, the reward is collected and the avatar is free again. Call back a
     second one early; it returns with no reward. Both states hold after a relog.
-  - [x] **In-game:** collect a finished expedition's reward; the reward screen lists the items
-    granted.
-  - [x] **In-game:** send two characters on expeditions at once; both show as dispatched, and
+  - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items
+    granted on a row that shows the avatar, not `?`.
+  - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and
     after their time both rewards can be collected.
-  - [x] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
+  - [ ] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows
+    three hours left, and the avatar is done after three hours, also across a relog. Another
+    avatar sent at the same time still takes four.
+  - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
     both avatars come back free and the reward screen lists both rewards.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each

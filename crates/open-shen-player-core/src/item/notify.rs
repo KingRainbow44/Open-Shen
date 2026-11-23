@@ -3,8 +3,9 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Furniture, Item, ItemAddHintNotify,
-    ItemHint, Material, PlayerStoreNotify, Reliquary as ReliquaryInfo, StoreItemChangeNotify,
-    StoreItemDelNotify, StoreType, StoreWeightLimitNotify, Weapon as WeaponInfo, equip, item,
+    ItemHint, Material, PlayerStoreNotify, Reliquary as ReliquaryInfo, ReliquaryPendingDataNotify,
+    StoreItemChangeNotify, StoreItemDelNotify, StoreType, StoreWeightLimitNotify,
+    Weapon as WeaponInfo, equip, item,
 };
 use open_shen_types::{Guid, ItemId, ItemType};
 
@@ -127,7 +128,7 @@ fn stack_proto(world: &World, player: Entity, item_id: ItemId) -> Option<Item> {
     stack_item(item_id, stack, class)
 }
 
-/// The item part of the login burst: `StoreWeightLimitNotify`, then `PlayerStoreNotify`.
+/// The item part of the login burst: store limits, the store, then the 7.2 unlock guard's table.
 pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -141,6 +142,11 @@ pub fn notify_all(world: &mut World, player: Entity) {
     };
     send(world, Recipient::Player(uid), limits);
     send(world, Recipient::Player(uid), store);
+    send(
+        world,
+        Recipient::Player(uid),
+        ReliquaryPendingDataNotify::default(),
+    );
 }
 
 pub(super) fn send_store_change(world: &mut World, player: Entity, entity: Entity) {
@@ -408,6 +414,7 @@ mod tests {
         let expected = [
             MessageKind::StoreWeightLimitNotify,
             MessageKind::PlayerStoreNotify,
+            MessageKind::ReliquaryPendingDataNotify,
         ];
         assert_eq!(kinds, expected);
         let store = PlayerStoreNotify::try_from(sent[1].clone()).unwrap();
