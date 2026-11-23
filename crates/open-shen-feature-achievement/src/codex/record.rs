@@ -20,7 +20,7 @@ use crate::send_to;
 /// Official data fix `checkAndModifyPushTipsCodex`, as `Codex::data_version`.
 const FIX_PUSH_TIPS_CODEX: u32 = 208_001;
 
-/// Whether a new unlock sends `CodexDataUpdateNotify`; the material and tip backfills stay silent.
+/// Whether a new unlock sends `CodexDataUpdateNotify`; the material backfill stays silent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Notify {
     Send,
@@ -123,7 +123,7 @@ fn raise_promote(world: &mut World, player: Entity, codex_id: u32, promote_level
     send_to(world, player, message);
 }
 
-/// Official `recordQuestCodexOnLogin` (finished at least once), `recordMaterialCodexOnLogin`, tips.
+/// Official `recordQuestCodexOnLogin` (finished at least once) and `recordMaterialCodexOnLogin`.
 pub(crate) fn backfill(world: &mut World, player: Entity) {
     let index = world.resource::<CodexIndex>();
     let book = world.get::<QuestBook>(player);
@@ -142,13 +142,6 @@ pub(crate) fn backfill(world: &mut World, player: Entity) {
         .filter(|&(item, _)| history.is_some_and(|history| history.contains(item)))
         .map(|(_, codex_id)| codex_id)
         .collect();
-    let tips: Vec<u32> = world
-        .get::<PushTips>(player)
-        .into_iter()
-        .flat_map(PushTips::iter)
-        .filter(|&(_, state)| is_unfinished(state))
-        .filter_map(|(tip, _)| index.push_tip_codex(tip))
-        .collect();
     quests.sort_unstable();
     materials.sort_unstable();
 
@@ -157,9 +150,6 @@ pub(crate) fn backfill(world: &mut World, player: Entity) {
     }
     for codex_id in materials {
         unlock(world, player, CodexType::Material, codex_id, Notify::Silent);
-    }
-    for codex_id in tips {
-        unlock(world, player, CodexType::Pushtips, codex_id, Notify::Silent);
     }
 }
 
@@ -592,31 +582,6 @@ mod tests {
         assert!(state.is_unlocked(CodexType::Material, ORE_CODEX));
         let sent = updates(&mut harness);
         assert_eq!(sent, [(ProtoCodexType::QUEST, QUEST_CODEX, 0)]);
-    }
-
-    #[test]
-    fn backfill_unlocks_the_entries_of_started_and_read_tips_silently() {
-        let mut harness = Harness::new();
-        harness.run(|world, player| push_tips::start(world, player, &[TIP, BARE_TIP]));
-        harness
-            .run(|world, player| push_tips::take_reward(world, player, &[BARE_TIP]))
-            .unwrap();
-        harness.world.entity_mut(harness.player).remove::<Codex>();
-        harness.sent();
-
-        harness.respawn();
-        let started = codex(&harness).is_unlocked(CodexType::Pushtips, TIP_CODEX);
-        harness.world.entity_mut(harness.player).remove::<Codex>();
-        harness
-            .run(|world, player| push_tips::read_finish(world, player, TIP))
-            .unwrap();
-        harness.respawn();
-
-        let state = codex(&harness);
-        assert!(started);
-        assert!(state.is_unlocked(CodexType::Pushtips, TIP_CODEX));
-        assert!(!state.is_unlocked(CodexType::Pushtips, BARE_TIP_CODEX));
-        assert!(updates(&mut harness).is_empty());
     }
 
     /// Marks the tutorials viewed and sets the codex's data version, as an older save holds them.

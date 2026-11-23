@@ -277,10 +277,19 @@ impl Default for AuditSection {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DailySection {
     pub timezone: TimeZone,
+}
+
+/// Official resets at 4 am on its host's clock, so an unset zone is the host's.
+impl Default for DailySection {
+    fn default() -> Self {
+        Self {
+            timezone: TimeZone::host(),
+        }
+    }
 }
 
 /// Developer switches, all off by default; none belongs on a public server.
@@ -462,7 +471,7 @@ impl Default for ExplorationSection {
 #[serde(default, deny_unknown_fields)]
 pub struct CoopSection {
     pub applying_window_ms: u64,
-    /// The 7.2 client's apply prompt timeout, recovered at runtime.
+    /// Past the 7.2 client's 10 s apply prompt, so the host client's own decline lands first.
     pub apply_ttl_ms: u64,
     pub enter_ttl_ms: u64,
 }
@@ -471,7 +480,7 @@ impl Default for CoopSection {
     fn default() -> Self {
         Self {
             applying_window_ms: 10_000,
-            apply_ttl_ms: 10_000,
+            apply_ttl_ms: 15_000,
             enter_ttl_ms: 60_000,
         }
     }
@@ -935,7 +944,7 @@ mod tests {
         assert_eq!(game.audit.nickname_monthly_limit, 5);
         assert_eq!(game.audit.signature_monthly_limit, 5);
         assert_eq!(game.audit.auto_pass_hours, 72);
-        assert_eq!(game.daily.timezone, TimeZone::default());
+        assert_eq!(game.daily.timezone, TimeZone::host());
         assert_eq!(game.player.bag.weapons, None);
         assert_eq!(game.player.bag.legendary_key_limit, 3);
         assert_eq!(game.region_id, 0);
@@ -1255,7 +1264,7 @@ check_every_ms = 5000
     fn the_coop_section_defaults_to_the_official_windows() {
         let coop = load("").unwrap().game.coop;
         assert_eq!(coop.applying_window_ms, 10_000);
-        assert_eq!(coop.apply_ttl_ms, 10_000);
+        assert_eq!(coop.apply_ttl_ms, 15_000);
         assert_eq!(coop.enter_ttl_ms, 60_000);
         let coop = load("[game.coop]\napply_ttl_ms = 30000\n")
             .unwrap()

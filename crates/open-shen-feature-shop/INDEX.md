@@ -22,8 +22,8 @@ admin.
   `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every tier the
   schedule offers, an option's 1-based position; the reply listing them, then the schedule
   notify),
-  `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
-  client command) and `unlock_paid` for the admin grant;
+  `GetBattlePassProductReq` (no product id: play type codes are unrecovered),
+  `BuyBattlePassLevelReq` (`buy_levels`) and `unlock_paid` for the admin grant;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
@@ -32,6 +32,11 @@ admin.
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
     season intro page, and the gate log shows no undecodable cmd 21064.
+  - [ ] **In-game:** with a `battle-pass` calendar entry and enough primogems, press "Purchase
+    Level" on the level page and buy one level; the gate log shows no undecodable cmd 4815, the
+    level rises by one and the schedule's level price in primogems is taken.
+  - [ ] **In-game:** with a `battle-pass` calendar entry, press "Unlock Gnostic Hymn"; the gate log
+    shows no undecodable cmd 21283 and `GetBattlePassProductRsp` answers it on 20634.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
     a reached level's plan 2 free reward can be claimed.
@@ -91,13 +96,14 @@ admin.
   `totalLimitDays`, the replacement crystals, and the paid pass; `OrderFinishNotify.add_mcoin`
   the crystals paid), the card daily primogems, the mall product lists with the mcoin
   amounts and purchase counts, `PlayerRechargeDataNotify` (rank 2800: every product's price tier
-  and the Welkin card's days left), and the refused `RechargeReq` (official's closed recharge
-  system, `FEATURE_CLOSED`) and `TakeResinCardDailyRewardReq`.
+  and the Welkin card's days left), and the refused `RechargeReq` (retcode 661, the one top-up
+  refusal the 7.2 client singles out, where official's closed recharge system sends
+  `FEATURE_CLOSED`) and `TakeResinCardDailyRewardReq`.
   - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
     prices, and the Recommended tab lists its products.
-  - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show
-    with prices, and choosing one shows a refusal without charging or hanging (seen with `FAIL`
-    instead of `FEATURE_CLOSED`: a click selects the pack and nothing else happens).
+  - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page and press a Genesis
+    Crystal pack; the waiting overlay closes, nothing is charged, and the page answers clicks
+    again (661 skips the client's purchase state reset). Record the message shown for 661.
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
   - [ ] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive

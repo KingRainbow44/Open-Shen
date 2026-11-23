@@ -31,7 +31,11 @@ The game server: world tasks, login and save, offline operations.
   `default_teams` other than 4 or a `max_teams` below it, an empty or duplicate hotfix
   `version`, and a `[game.shop] rotate_anchor` that is not RFC 3339 or is before 1970),
   `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
-  `reply_timeout_ms`), `DebugSection` (`[game.debug] auto_born`).
+  `reply_timeout_ms`), `DebugSection` (`[game.debug] auto_born`), `DailySection` (`[game.daily]
+  timezone`, the host's zone when unset).
+  - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open
+    Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's
+    clock.
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.

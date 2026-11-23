@@ -737,6 +737,18 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_decline_as_the_clients_ten_second_prompt_runs_out_is_answered() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        applied(&mut coop).await;
+        asked(&mut coop).await;
+        coop.pass(10).await;
+        assert_eq!(answer(&mut coop, false).await, Retcode::SUCC.0);
+        let notify = result(&mut coop).await;
+        assert_eq!(notify.reason, Reason::PLAYER_JUDGE);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_declined_apply_reaches_the_guest_who_stays() {
         let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
         applied(&mut coop).await;

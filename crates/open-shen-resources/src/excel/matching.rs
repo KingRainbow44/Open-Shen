@@ -19,11 +19,12 @@ pub struct MatchRow {
     pub match_sub_type: String,
 }
 
-/// `MpPlayMatchExcelConfigData`: the mp play's player cap, every 7.2 row a past activity.
+/// `MpPlayMatchExcelConfigData`: the mp play's player range, every 7.2 row a past activity.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MpPlayMatchRow {
     pub id: u32,
+    pub min_players: u32,
     pub max_players: u32,
 }
 
@@ -133,12 +134,12 @@ mod tests {
     }
 
     #[test]
-    fn an_mp_play_match_row_reads_its_cap() {
+    fn an_mp_play_match_row_reads_its_player_range() {
         let json = r#"{"id": 1, "maxPlayers": 4, "minPlayers": 2, "playType": "MP_PLAY_FOO"}"#;
 
         let row: MpPlayMatchRow = serde_json::from_str(json).unwrap();
 
-        assert_eq!((row.id, row.max_players), (1, 4));
+        assert_eq!((row.id, row.min_players, row.max_players), (1, 2, 4));
     }
 
     #[test]

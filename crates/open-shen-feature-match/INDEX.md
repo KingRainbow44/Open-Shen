@@ -25,6 +25,9 @@ pushes, general match bans, drafts and the mp play and scene play records.
     minigame; the start is refused and no invite reaches the guest.
   - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; no invite shows and
     the gallery starts at once.
+  - [ ] **In-game:** as host with a guest in the world, start a draft whose exec is
+    `DRAFT_EXEC_AUTOSTART_GALLERY` with no island party sub type; the start answers `FAIL`, no
+    invite reaches the guest and nobody is moved.
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
   prompts, the general and card game confirm and dismiss notifies, a formed team's play started
   by its first member.
@@ -41,8 +44,9 @@ pushes, general match bans, drafts and the mp play and scene play records.
   a leaving guest's refusal, whatever it answered.
 - `src/join.rs`: The intents `SetWorldMpMode` (a dungeon host's world only once it holds two
   players, official `onMatchIdentityNotify`), `PreApproveGuests` (360 s `SLOT`),
-  `JoinHostWorld`, `StartMatchedPlay`; `agreed_result` for 033's join executor; membership reports
-  and the 10 s unit sync timer.
+  `JoinHostWorld`, `StartMatchedPlay` (an mp play host's once its world holds the row's
+  `minPlayers`, again for each guest that joins); `agreed_result` for 033's join executor;
+  membership reports and the 10 s unit sync timer.
   - [ ] **In-game:** with two 7.2 clients at Valley of Remembrance (`tp 1710 258 -663 3`), B
     starts matching Domain 5008 alone and cancels, then A starts matching 5008 and B starts
     again; B gets the confirm prompt for A's world instead of a host banner of its own.

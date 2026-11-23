@@ -86,6 +86,24 @@ script_evict_every_ms = 120000   # the default: looked for every 2 minutes
   a world loads it.
 - `script_evict_every_ms = 0` is refused at startup.
 
+## Daily reset time zone (`[game.daily]`)
+
+The 4 am daily reset (shop and tower refreshes, a friend's "Today", days offline) runs on the
+host's clock, as the official server does.
+
+```toml
+[game.daily]
+timezone = "America/New_York"   # optional: any IANA name, used instead of the host's zone
+```
+
+- With no `timezone`, the game server reads the host's zone once at startup: `TZ` if set, else
+  `/etc/localtime`. If neither names a zone, it uses UTC.
+- A container sees UTC unless it is given one. Pass `TZ` (for example `TZ: America/New_York` in
+  the Compose `environment:` block), mount the host's `/etc/localtime`, or set `timezone`.
+- Every game server of a region should end up on the same zone, so all its players roll over
+  together.
+- An unknown name is refused at startup.
+
 ## Skipping the born screen (`[game.debug]`)
 
 For testing with fresh accounts, the game server can skip the character choice screen.

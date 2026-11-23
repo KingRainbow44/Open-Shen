@@ -307,8 +307,8 @@ pending entry is removed; `runtime::defer` publishes `MpApplyResultNotify` to
 `R.game.{reply_game}.mp.apply_result`; the response is `PlayerApplyEnterMpResultRsp { retcode,
 apply_uid, is_agreed }`. The official server keeps no pending apply and leaves its timeout to the
 host's client; here a timer on the world root (so the host leaving cannot strand it) drops a
-pending apply after `apply_ttl`, the 7.2 client's own
-apply prompt timeout, and publishes a refusal with `REASON_SYSTEM_JUDGE`, so the guest learns
+pending apply after `apply_ttl`, a margin past the 7.2 client's own 10 s apply prompt so the
+host client's decline lands first, and publishes a refusal with `REASON_SYSTEM_JUDGE`, so the guest learns
 the outcome when the host's prompt runs out.
 
 Back on A, `R.game.{id}.mp.apply_result`: on the guest's world, end the apply (remove `Applying`
@@ -327,7 +327,7 @@ Times, in `[game.coop]`:
 | Key | Value | Source |
 |---|---|---|
 | `applying_window_ms` | 10000 | official `mp_apply_timer_` (`startS(10)`) |
-| `apply_ttl_ms` | 10000 | the 7.2 client's apply prompt timeout, recovered at runtime: with two 7.2 clients the host's prompt auto-rejects after 10 s (the run-out check in `coop/INDEX.md`, 11-20) |
+| `apply_ttl_ms` | 15000 | 5 s past the 7.2 client's apply prompt timeout, recovered at runtime: with two 7.2 clients the host's prompt auto-rejects after 10 s (the run-out check in `coop/INDEX.md`, 11-20); the margin lets that decline land before the expiry instead of being answered `FAIL` (margin size: agent pick) |
 | `enter_ttl_ms` | 60000 | official `getValidAllowEnterPlayerNum`: an allowance is valid while `timestamp + 60 > now` |
 
 `enter_ttl` runs from accept to arrival and covers the save and the gate's retries.
@@ -2015,3 +2015,9 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   which are not built, so it stays open with 1251, 1226 and 1227. The draft test was seen failing
   first; the gate passed (fmt, workspace clippy, the touched crates' tests). In-game check
   recorded, not run.
+- [11-23-2026] (12:53:28) `apply_ttl_ms` defaults to 15000: a 5 s margin past the 7.2 client's
+  10 s apply prompt (margin size an agent pick), so the host client's own decline when its prompt
+  runs out reaches a pending apply and is answered `SUCC`, and the guest sees `PLAYER_JUDGE`
+  instead of the expiry's `SYSTEM_JUDGE`. The key stays overridable. Tests: the config default,
+  and `a_decline_as_the_clients_ten_second_prompt_runs_out_is_answered`. The run-out check in
+  `coop/INDEX.md` is reworded for the margin, still not run.

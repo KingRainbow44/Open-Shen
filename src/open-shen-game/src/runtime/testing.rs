@@ -43,7 +43,9 @@ use open_shen_transport::{
     Broker, BrokerConfig, Context, Delivery, Identity, InProcessBus, QueueGroup, Region, Request,
     Scope, ServerId, Service, ServiceKind, Subscription, TraceId,
 };
-use open_shen_types::{ClientSeq, CloseReason, Retcode, SceneId, Uid, UnixMillis, Vec2, Vec3};
+use open_shen_types::{
+    ClientSeq, CloseReason, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3,
+};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -146,8 +148,12 @@ pub(crate) fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
+/// Daily resets pinned to UTC, so no test runs on the host's zone.
 fn game_sections(extra: &str) -> GameSections {
-    toml::from_str(&format!("tunnel = {{ listen = \"mem\" }}\n{extra}")).unwrap()
+    let mut game: GameSections =
+        toml::from_str(&format!("tunnel = {{ listen = \"mem\" }}\n{extra}")).unwrap();
+    game.daily.timezone = TimeZone::default();
+    game
 }
 
 /// No scene laid out, so no login can resume at scene 3's born point.

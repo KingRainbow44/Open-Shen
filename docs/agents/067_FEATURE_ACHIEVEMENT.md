@@ -290,10 +290,9 @@ pub struct TypeData {
 Backfill on `PlayerPhase::Spawned` (official `recordQuestCodexOnLogin`,
 `recordMaterialCodexOnLogin`): quest entries for main quests finished at least once
 (`total_finish_count > 0`), with notifies as official; material entries for every id in
-`ItemHistory`, without. The same backfill unlocks, without a notify, the `Pushtips` entry of
-every held push tip in `Start` or `Read` (agent, not official: tutorials started before this
-crate existed never got their entry, and the login notify lists them unviewed). The other
-official login steps (book items, weapon promote records and viewed push tips rebuilt from older
+`ItemHistory`, without. Tutorial entries unlock only on a live push tip start, as official:
+there is no login step for them, so a tip started before this crate existed keeps no entry. The
+other official login steps (book items, weapon promote records and viewed push tips rebuilt from older
 saves, `removeBookMaterialByBookCodex`) repair data this server never wrote and are not built.
 
 Official one-off data fix 208001 (`checkAndModifyPushTipsCodex`, run by
@@ -444,7 +443,6 @@ Unit tests:
   `kills_count_even_after_the_entry_is_unlocked`, `weapon_promote_only_raises_the_max_level`,
   `an_obtained_weapon_records_its_promote_level`,
   `backfill_unlocks_finished_quests_and_held_materials` (a main quest finished once, restarted),
-  `backfill_unlocks_the_entries_of_started_and_read_tips_silently`,
   `fix_208001_reopens_viewed_tutorials_whose_tip_is_unpaid`, `fix_208001_runs_once_per_codex`.
 - `codex/handlers.rs`: `kill_counts_answer_0_until_the_entry_is_unlocked`,
   `a_repeated_codex_id_fails_the_query`, `viewing_marks_only_unlocked_unviewed_ids`,
@@ -550,8 +548,9 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
    unlock the `PUSHTIPS` entry of every held tip in `Start` or `Read` (not official)? Related:
    official data fix 208001 (`checkAndModifyPushTipsCodex`) moves a viewed tutorial whose tip is
    still `Start` or `Read` back to unviewed, which would let tutorials viewed before the reward
-   existed pay. Recommended: yes to both, as one-off login repairs. Closed 11-21: both built (see
-   Progress).
+   existed pay. Recommended: yes to both, as one-off login repairs. Closed 11-23: official fix
+   208001 only; the tutorial entry backfill (built 11-21) is removed, so older accounts keep the
+   entries their tips unlocked live and nothing more (see Progress).
 2. Artifact sets completed before this feature: their entries unlock only when the next piece of
    that set and rank is obtained, since official has no login step for artifacts (its record
    always existed). Should the spawn backfill also unlock, silently, every `Reliquary` entry whose
@@ -654,3 +653,10 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
     and the last read pair is 8 (type) and 15 (codex id); all are read from the client's parsers,
     with the numbers already mapped. The client drops a recent list longer than a cap from its own
     config (row 464, second parameter). That cap is client data, not server data.
+- [11-23-2026] (12:53:28) Open question 1 settled as official fix 208001 only: the spawn
+  backfill no longer unlocks the `Pushtips` entry of held tips in `Start` or `Read`, so
+  `backfill` is official `recordQuestCodexOnLogin` and `recordMaterialCodexOnLogin` again. Fix
+  208001, its tests and `Codex::data_version` stay. Removed with it:
+  `backfill_unlocks_the_entries_of_started_and_read_tips_silently`, `CodexIndex::push_tip_codex`
+  and player-watcher's `PushTips::iter`, which only the backfill read. The in-game check for
+  tips started before the Archive had tutorial entries is deleted.
