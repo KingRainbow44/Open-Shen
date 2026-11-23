@@ -3134,7 +3134,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `unimplemented.rs` with stub tests; `init_world` pushes the installer that creates
   `ScriptLib` into 046's `VmInstallers`; `script_lib` and the public binding API; the
   double-binding and absent-binding-crate tests.
-- [ ] One binding crate skeleton per provider as each is first needed: `Cargo.toml` depending on
+- [x] One binding crate skeleton per provider as each is first needed: `Cargo.toml` depending on
   `open-shen-script`, the provider and the crates listed under Crates only, `PLUGIN` adding both,
   `init_world` pushing its installer; add each to `crates/INDEX.md` and the workspace members,
   matching 022's `script-<provider>` feature.
@@ -4229,3 +4229,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GeneralReward`, now that the take reads them; test renamed to
   `create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_drop`, seen
   failing first.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: ticked the binding crate skeleton task.
+  Every provider the catalogue names has its crate (`open-shen-script-feature-activity`,
+  `-feature-exploration`, `-feature-ugc`, `-feature-widget`, `-player-quest`, `-world-ability`,
+  `-world-dungeon`, `-world-gadget`, `-world-home`, `-world-play`), each in `crates/INDEX.md`, the
+  workspace and a `script-<provider>` feature of the facade and the game. Stage 6 stays open:
+  `open-shen-script-world-home` binds only `UpdateStakeHomePlayRecord`, and `StartHomeGallery`
+  waits on 052's home galleries (`079#home-furniture-group-configs`). The look by position check
+  can run now (not run here): v72 maps `BeginCameraSceneLookNotify`'s positions, `is_force` and
+  flags, and the template notify's `look_pos` and `follow_pos`.
