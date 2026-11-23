@@ -1035,3 +1035,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   7.2 2713) and `AvatarEscoffierSkillCookDataNotify` (1778, 7.2 9613) now, but the request's 7.2
   cmd id is still unrecovered, so nothing sends them and `ability_cook` still answers `FAIL`. The
   two cook counts stay unmapped on 7.2 until the client shows which is the refresh time.
+- [11-23-2026] (07:40:11) Client recovery batch 3 on `fix/proto-v72-client-recovered-ids-3`: the Escoffier cook counts
+  pair up by their 7.2 field names: the reply's 11 is the notify's 5 and the reply's 8 the
+  notify's 8. Both handlers store the pair in the skill model, which fires an update when the
+  first one changes; nothing found reads them back, so which is `last_refresh_time` is still not
+  recovered and both stay unmapped.

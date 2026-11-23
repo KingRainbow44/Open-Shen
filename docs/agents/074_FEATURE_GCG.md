@@ -1068,3 +1068,10 @@ None.
   one notify where official may send two. The pure tests were written against `todo!()` stubs;
   the row parse tests with the rows. Not built: the week duel and settle, the tavern scene builder,
   the GM start day. `openQuestId` holds no quest on 7.2, so 27 guests never come yet.
+- [11-23-2026] (07:40:11) Client recovery batch 3 on `fix/proto-v72-client-recovered-ids-3`: `GCGSettleNotify` now
+  maps `finished_challenge_id_list` 3, `forbid_finish_challenge_list` 12 and `game_id` 15 on
+  7.2. The client's reader fills both lists into the settle view; 3 carries the field name of
+  `GCGLevelChallengeFinishNotify`'s finished list, 12 the name of the duel's forbidden list, and
+  15 the name `game_id` has in six other card game messages. The settle handler keeps 15 for the
+  challenge business types and looks the activity journey duel up by it. The settle detail oneof
+  is still unmapped.

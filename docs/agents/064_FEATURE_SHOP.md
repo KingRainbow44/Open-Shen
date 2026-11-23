@@ -761,6 +761,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - Which reward plan does a player hold before choosing one, per tier: plan 1 everywhere (as
   AstaPS sends), or none until the client's plan prompt answers? Official 3.4 has no plans;
   `079#battle-pass-reward-plans` says how to record it.
+- What does `BattlePassSetRewardPlanRsp`'s bool at 15 mean, and when does the server set it? The
+  7.2 client fires one event for it instead of reading the tier list; base has no field for it or
+  for the unread bool at 12, so 064 never sets either. `079#battle-pass-reward-plans` records it.
 
 ## Progress
 
@@ -870,3 +873,12 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   paid under one plan is not paid again under another. Gate: fmt, workspace clippy, and the proto,
   transport, resources, feature-shop, player-watcher and game (all features) tests pass. The
   in-game check is unticked, not run.
+- [11-23-2026] (07:40:11) Client recovery batch 3 on `fix/proto-v72-client-recovered-ids-3`:
+  `TakeBattlePassMissionPointReq` (7.2 4994, `mission_id_list` 15) and `RechargeReq` (7.2 7780,
+  `card_product` 4, `concert_product` 6, `mcoin_product` 11) are mapped, so the mission point
+  claim and the crystal top-up choice the tester logged reach their handlers on 7.2.
+  `play_product` stays unmapped (two 7.2 fields have its shape). `BattlePassSetRewardPlanRsp`'s
+  5, 9 and 3 are now read from the client: its handler shows a non-zero `retcode` as an error,
+  else, when the bool at 15 is set, fires one event and skips the tier list, else splits the
+  tiers at 5. It never reads the plan at 3 or the bool at 12. Base has neither bool; what 15
+  means is open (Open questions).

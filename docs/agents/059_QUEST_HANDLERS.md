@@ -2165,3 +2165,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [11-23-2026] (06:26:14) Dropped the stale `ACTIVITY_TRIGGER_FAILED` content row (activity
   trigger id, 062 calls `trigger`); the row kept names the activity id, as the progress notes
   on `DeliveryActivity`'s failed watcher do.
+- [11-23-2026] (07:40:11) Client recovery batch 3 on `fix/proto-v72-client-recovered-ids-3`, report only.
+  `GetParentQuestVideoKeyRsp`'s string 3 (`ParentQuest`'s 773) is the AES video key, as text, of
+  cutscenes whose encryption type is 1; string 4 (395), the decimal key, is then their audio key,
+  and for every other type it is the video key and string 3 is unused. The 7.1 client's matching
+  code logs "V_AES_A_HCA: Invalid audio key!" when string 4 fails to parse for type 1 and
+  "V_CRISOFDEC_A_HCA: Invalid video key!" otherwise. Base has no field for the AES key; the
+  value is official server data (`079#parent-quest-video-keys`).
