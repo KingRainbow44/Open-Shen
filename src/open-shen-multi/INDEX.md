@@ -54,7 +54,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   init, operate (packs, then the operator's answer), ask, back, `rejoin` (a seat away since a
   restore), give up, disconnects, the AI seat stand-in (the timeout default after the think time),
   heartbeats, settles and the operation log.
-  - [ ] **In-game:** once a duel can start from the 7.2 client (the 834 handler) and authored
+  - [ ] **In-game:** once a duel can start from the 7.2 client (834 mapped) and authored
     scripts exist, challenge a tavern NPC to a card duel; the table loads, the opening hand and
     dice appear, a played skill deals its damage, and the NPC takes its turns.
   - [ ] **In-game:** once a duel can start from the 7.2 client, mid-duel kill the client and log
@@ -79,7 +79,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/testing.rs`: Test-only `Region`, one partition on the in-process bus with a fake
   dbgate and node, time paused, for the service tests in `service.rs`.
 - `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
-  `GCGDuel`, `GCGGameBriefData` and `GCGOperation`; an `OpTimer` stop carries only its controller.
+  `GCGDuel`, `GCGGameBriefData` and `GCGOperation`; an `OpTimer` stop carries only its controller,
+  a `NoDamageSkillResult` names its reaction skill on no card.
   - [ ] **In-game:** once a duel runs, deal elemental damage; the client shows the element
     the engine dealt (`GCGElement` read as the dice side order, physical and piercing as 0).
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item

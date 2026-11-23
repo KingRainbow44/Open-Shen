@@ -1113,7 +1113,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the fallback for a
   row without them.
 - [ ] Full gate from `rust.md` after each stage.
-- [ ] Send `GCGMsgNoDamageSkillResult` for an `AttachElement` (official
+- [x] Send `GCGMsgNoDamageSkillResult` for an `AttachElement` (official
   `GCGSkillLogic::doAttachElementAndAllEffect` sends it before queueing the reaction); the engine
   sends no message for an attach yet.
 
@@ -1199,3 +1199,10 @@ None.
   `doDamage`, `doElementReaction`); `DealDamage` and `Reaction` from a status's damage are about
   its character (agent); a misplaced `DamageRevise` fails the load. The missing attach
   `NoDamageSkillResult` is an open task.
+- [11-23-2026] (04:08:59) `feat/feature-gcg-npc-duel-start`: an `AttachElement` that reacts emits
+  `Msg::NoDamageSkillResult` (the next result seq, the script's skill and source, the target, the
+  attached element) before its reaction is queued, and the reaction's skill takes that seq as its
+  `from_seq`, as official `doAttachElementAndAllEffect`; multi's wire maps it with one detail
+  naming the reaction skill on card 0 (official keeps reaction skills in `GCGSkillLogic`'s
+  reaction table, so the owner card is unset; agent reading). On 7.2 only `detail_list` and
+  `skill_id` have numbers.

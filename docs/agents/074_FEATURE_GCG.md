@@ -181,9 +181,15 @@ pub struct GcgActiveDuel {
 #[derive(Component, Debug)]
 pub struct GcgDuelLink {
     pub state: LinkState,
-    pub start: Option<(HandlerCtx, GCGStartChallengeReq)>,  // answered, echoed, once created
+    pub start: Option<(HandlerCtx, StartRequest)>,  // answered, echoed, once created
     pub pending_ops: VecDeque<(u32, HandlerCtx)>,    // op_seq to the request awaiting its rsp
     pub pending_ask: VecDeque<HandlerCtx>,
+}
+/// Each start request is answered with its own reply.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StartRequest {
+    Challenge(GCGStartChallengeReq),
+    CheckReward(GCGStartChallengeByCheckRewardReq),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkState { Creating, Loading, Running, Settling }
@@ -354,11 +360,23 @@ NPC duel (world, boss, character, quest, guide levels):
 
 1. The 7.2 client first sends `GCGStartChallengeByCheckRewardReq` (7.2 834: `level_type` 8,
    `level_id` 9, `config_id` 13) and sends `GCGStartChallengeReq` (28796) only from the
-   exceeded-items dialog its reply opens. Official `onGCGStartChallengeByCheckRewardReq` answers
-   it and starts guide, break and quest levels itself. Not built: base gives it no command.
+   exceeded-items dialog its reply opens. Base gives it command 1775; its 7.2 id and field
+   numbers come from the single-file export only, so it stays unmapped on 7.2 until they are
+   verified from the client (009 Inputs 1). `duel::on_start_by_check_reward`, as official
+   `onGCGStartChallengeByCheckRewardReq`: guide, break and quest levels start at once; level 0
+   answers `FAIL`; any other level first checks each reward of its unfinished challenges
+   (`challenge::unfinished_rewards`, official `getUnfinishedChallengeRewardIdSet`) with 055's
+   `check_loose` (official `checkFrontLooseGrantRewards`, the same front-loose batch check) under
+   `GCG_CHALLENGE_FINISH` with the exceed notify off, since the reply's dialog shows it; the
+   first refusal answers `GCGStartChallengeByCheckRewardRsp` with its retcode at once and starts
+   nothing. The reply's `exceeded_item_list` and `exceeded_item_type_list` stay empty: 055 does
+   not hand back what it found, and neither has a 7.2 number. A reward id the pack lacks is
+   skipped, as the settle skips it (agent). Otherwise it starts as below, answered by
+   `GCGStartChallengeByCheckRewardRsp` in step 4.
    `GCGStartChallengeReq { level_id, config_id, level_type }` (or `GCGTCInviteReq` for a tavern
-   character) then arrives; the handler is registered with `on_notify` and keeps the `HandlerCtx`.
-2. `check_start`. A refusal answers `GCGStartChallengeRsp` with the retcode at once. Whether
+   character) starts without the reward check; both handlers are registered with `on_notify` and
+   keep the `HandlerCtx` with the request as a `StartRequest`.
+2. `check_start`. A refusal answers the start request's own reply with the retcode at once. Whether
    076 can play every card of the deck is multi's check: an unplayable deck comes back as the
    create reply's retcode (step 4).
 3. Insert `GcgDuelLink { state: Creating, start: (ctx, request) }`, push intent `CreateDuel {
@@ -366,7 +384,7 @@ NPC duel (world, boss, character, quest, guide levels):
    carries the back, field and faces). The game executor builds `GcgPlayerData` from them and
    calls `R.multi.gcg.duel.create`.
 4. Reply ok: `duel::on_created` stores `GcgActiveDuel`, sets `Loading`, sends the reply's
-   `GCGGameBriefDataNotify { is_new_game: true }`, answers `GCGStartChallengeRsp` (retcode 0),
+   `GCGGameBriefDataNotify { is_new_game: true }`, answers the start request (retcode 0),
    then pushes `EnterDungeon { uid, dungeon_id, point_id }` (032). Reply error: remove the link,
    answer the request with the mapped retcode. Either answer echoes the request's `level_type`,
    `level_id` and `config_id`.
@@ -509,7 +527,7 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 | `GCGDSChangeCardFaceReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq` | matching `Rsp`; `GCGDSCardFaceUpdateNotify` |
 | `GCGDSTakeCardProficiencyRewardReq` | item grant notifies, then `Rsp` |
 | `GCGGrowthLevelTakeRewardReq` | item grant notifies, then `Rsp`; `GCGGrowthLevelRewardNotify` |
-| `GCGStartChallengeByCheckRewardReq` (not built, no base command; 7.2 834) | `GCGStartChallengeByCheckRewardRsp`; guide, break and quest levels start here |
+| `GCGStartChallengeByCheckRewardReq` (`on_notify`; base 1775, unmapped on 7.2) | `GCGStartChallengeByCheckRewardRsp`: a refusal at once, else after multi, step 4 |
 | `GCGStartChallengeReq`, `GCGTCInviteReq` (`on_notify`) | answered after multi, step 4 |
 | `GCGInitFinishReq` | `GCGInitFinishRsp` |
 | `GCGAskDuelReq`, `GCGBackToDuelReq` (`on_notify`) | multi's `GCGAskDuelRsp`, `GCGBackToDuelRsp`; a refusal at once |
@@ -624,6 +642,13 @@ Unit tests:
 - `asking_for_a_duel_outside_one_answers_fail`
 - `going_back_to_no_duel_answers_no_game`
 - `going_back_forwards_without_reading_is_back`
+- `unfinished_rewards_leave_out_the_challenges_the_level_already_finished`
+- `a_link_goes_creating_loading_running_and_ends_with_the_matching_settle`
+- `going_back_relinks_a_running_duel_and_no_game_drops_it`
+- `a_check_reward_start_is_answered_with_its_own_reply_once_created`
+- `a_check_reward_start_of_level_0_answers_fail_and_starts_nothing`
+- `a_reward_the_bag_refuses_answers_the_check_reward_start_at_once`
+- `a_guide_level_starts_without_the_reward_check`
 
 In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 
@@ -632,8 +657,8 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] **In-game:** edit a deck, save it, relog; the deck, its name, card back and field are as
   saved.
 - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` is handled and `GCGSettleNotify` has
-  a 7.2 command id, start a world NPC duel; the start screen shows both players, the duel table
+- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id and
+  `GCGSettleNotify` has a 7.2 command id, start a world NPC duel; the start screen shows both players, the duel table
   loads, and a win shows the settle screen with the challenge rewards in the bag afterwards.
 - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck
   current and delete a third, then relog; every change is kept and the deleted deck's slot is
@@ -660,6 +685,11 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   match attempt for the punish time.
 - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
   screens show correct data without any client error.
+- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, challenge a tavern
+  NPC; the card table loads and the first turn plays.
+- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, fill the material
+  bag, then challenge a level whose unfinished challenge reward holds a new material; the
+  exceeded-items prompt opens instead of the duel, and confirming it starts the duel.
 
 ## References
 
@@ -703,12 +733,18 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [x] `items.rs` with the on-gain op table.
 - [x] `progress.rs` and `challenge.rs` tests first, implement.
 - [x] `duel.rs`: the `on_push` ordering test; intents.
-- [ ] `duel.rs`: link state machine tests (`LinkState` is set but nothing reads it yet).
+- [x] `duel.rs`: link state machine tests (`LinkState` is set but nothing reads it yet).
 - [ ] Game executors in `src/open-shen-game/src/multi/gcg.rs` with 036's glue, and the plugin
   added to the game binary.
 - [x] `login.rs` burst at rank 6800 (report it to 031).
 - [ ] Recover from the 7.2 client which `CONST_VALUE_GCG_DUNGEON_ID` dungeon each duel kind loads
   and the GCG match `punishTimeList`; record how each was obtained.
+- [x] `duel.rs`: `GCGStartChallengeByCheckRewardReq` on base command 1775: the reward check of
+  official `onGCGStartChallengeByCheckRewardReq`, the start, and its own reply.
+- [ ] Verify `GCGStartChallengeByCheckRewardReq`'s 7.2 id 834, its fields (`level_type` 8,
+  `level_id` 9, `config_id` 13) and the reply's two exceeded lists from the 7.2 client (009
+  Inputs 1: only the single-file export holds them), then map them in v72; record how each was
+  obtained.
 - [ ] Stage 2: `invite.rs`, tavern characters, random matching (`check_can_match`,
   `on_match_refused`, `on_match_formed`), boss and quest levels, level rewards; report the
   `MATCH_TYPE_GCG` routing to 071's owner and the GCG match pool to 037's.
@@ -843,3 +879,14 @@ None.
   the queued ask is answered either way. Unit tests drive those three on a bare world. The
   `push.gcg` reader no longer awaits a world: pushes go into an unbounded queue drained in order
   by one forwarding task, like `match.result`, since a full subscription drops messages.
+- [11-23-2026] (04:08:59) `feat/feature-gcg-npc-duel-start`: `GCGStartChallengeByCheckRewardReq`
+  gets base command 1775 (Base gaps) and `duel::on_start_by_check_reward`, designed in "A duel,
+  end to end" step 1: guide, break and quest levels start at once, level 0 answers `FAIL`, any
+  other level is refused at once when 055's `check_loose` (official's front-loose check, notify
+  off) refuses a reward of an unfinished challenge; otherwise the duel starts and
+  `GCGStartChallengeByCheckRewardRsp` answers after multi. `GcgDuelLink.start` holds a
+  `StartRequest`, so each request gets its own reply. Agent picks: an unknown reward id is skipped
+  in the check, as the settle skips it; the reply's exceeded lists stay empty. Not mapped on 7.2:
+  834 and its field numbers come only from the single-file export (009 Inputs 1), so 7.2 NPC
+  duels still cannot start; the new task names the verification. `LinkState` transitions are
+  pinned by two tests.

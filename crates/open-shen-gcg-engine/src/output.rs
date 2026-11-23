@@ -233,6 +233,17 @@ pub enum Msg {
         hp_before: u32,
         hp_after: u32,
     },
+    /// An attach that reacted; official keeps reaction skills on no card, so none is named.
+    NoDamageSkillResult {
+        seq: u32,
+        /// The result that set this one off, 0 for none.
+        from_seq: u32,
+        source: CardGuid,
+        target: CardGuid,
+        skill: SkillId,
+        element: DamageElement,
+        reaction: SkillId,
+    },
     ReactionBegin {
         card: CardGuid,
         skill: SkillId,

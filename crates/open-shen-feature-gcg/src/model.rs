@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{GCGGameBusinessType, GCGStartChallengeReq};
+use open_shen_proto::game::{
+    GCGGameBusinessType, GCGLevelType, GCGStartChallengeByCheckRewardReq, GCGStartChallengeReq,
+};
 use open_shen_types::UnixMillis;
 
 /// A `GCGGameExcelConfigData` id; every level id is one too.
@@ -120,14 +122,14 @@ pub struct GcgActiveDuel {
 pub struct GcgDuelLink {
     pub state: LinkState,
     /// Answered once multi created the duel, echoing the request.
-    pub start: Option<(HandlerCtx, GCGStartChallengeReq)>,
+    pub start: Option<(HandlerCtx, StartRequest)>,
     /// Op seq to the request awaiting its answer, in send order.
     pub pending_ops: VecDeque<(u32, HandlerCtx)>,
     pub pending_ask: VecDeque<HandlerCtx>,
 }
 
 impl GcgDuelLink {
-    pub fn new(state: LinkState, start: Option<(HandlerCtx, GCGStartChallengeReq)>) -> Self {
+    pub fn new(state: LinkState, start: Option<(HandlerCtx, StartRequest)>) -> Self {
         Self {
             state,
             start,
@@ -143,6 +145,29 @@ impl GcgDuelLink {
             .iter()
             .position(|(seq, _)| *seq == op_seq)?;
         self.pending_ops.remove(index).map(|(_, ctx)| ctx)
+    }
+}
+
+/// Each start request is answered with its own reply.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StartRequest {
+    Challenge(GCGStartChallengeReq),
+    CheckReward(GCGStartChallengeByCheckRewardReq),
+}
+
+impl StartRequest {
+    pub fn level_type(&self) -> GCGLevelType {
+        match self {
+            Self::Challenge(req) => req.level_type,
+            Self::CheckReward(req) => req.level_type,
+        }
+    }
+
+    pub fn level_id(&self) -> GameId {
+        match self {
+            Self::Challenge(req) => GameId(req.level_id),
+            Self::CheckReward(req) => GameId(req.level_id),
+        }
     }
 }
 

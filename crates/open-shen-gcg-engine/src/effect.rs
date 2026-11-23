@@ -1,5 +1,5 @@
 use crate::catalog::CardCatalog;
-use crate::damage::Damage;
+use crate::damage::{Damage, DamageElement};
 use crate::dice::{Dice, DieFace};
 use crate::ids::{CardGuid, CardId, Controller, TokenKey};
 use crate::output::{Msg, Reason};
@@ -76,6 +76,18 @@ impl Duel {
                         continue;
                     };
                     self.stats[owner.index()].reactions += 1;
+                    self.result_seq += 1;
+                    let seq = self.result_seq;
+                    self.emit(Msg::NoDamageSkillResult {
+                        seq,
+                        from_seq: ctx.from_seq,
+                        source: ctx.this,
+                        target,
+                        skill: ctx.skill,
+                        element: DamageElement::Of(*element),
+                        reaction: reaction.skill,
+                    });
+
                     actions.extend([
                         Action::ReactionBegin {
                             card: target,
@@ -84,7 +96,7 @@ impl Duel {
                         Action::UseSkill {
                             source: ctx.this,
                             skill: reaction.skill,
-                            from_seq: 0,
+                            from_seq: seq,
                             use_kind: SkillUse::Effect,
                         },
                         Action::ReactionEnd {
@@ -890,6 +902,50 @@ mod tests {
             })
             .collect();
         assert_eq!(order, ["begin", "hit", "end", "begin", "hit", "end"]);
+    }
+
+    #[test]
+    fn an_attach_that_reacts_reports_a_no_damage_result_the_reaction_hit_follows() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let attach = |element| Effect::AttachElement {
+            element,
+            target: Target::OpponentActive,
+        };
+        let is_no_damage = |msg: &&Msg| matches!(msg, Msg::NoDamageSkillResult { .. });
+
+        run(&mut duel, &catalog, a, attach(Element::Cryo));
+        assert!(!msgs(&duel.take_log()).iter().any(is_no_damage));
+        run(&mut duel, &catalog, a, attach(Element::Pyro));
+
+        let log = duel.take_log();
+        let all = msgs(&log);
+        let reported = all.iter().position(is_no_damage).unwrap();
+        let begin = all
+            .iter()
+            .position(|msg| matches!(msg, Msg::ReactionBegin { .. }));
+        assert!(Some(reported) < begin);
+        let Msg::NoDamageSkillResult {
+            seq,
+            source,
+            target,
+            element,
+            ..
+        } = all[reported]
+        else {
+            unreachable!("found by position");
+        };
+        assert_eq!(
+            (*source, *target, *element),
+            (a, b, DamageElement::Of(Element::Pyro))
+        );
+        let hit_from = all.iter().find_map(|msg| match msg {
+            Msg::SkillResult { from_seq, .. } => Some(*from_seq),
+            _ => None,
+        });
+        assert_eq!(hit_from, Some(*seq));
     }
 
     #[test]

@@ -43,7 +43,7 @@ const CAPTURE: Plugin = Plugin {
 };
 
 /// Game 1; levels 1 to 3; slots 1 and 2 open at once, 3 at level 2 and 4 at level 3.
-fn gcg_tables() -> GcgTables {
+pub(crate) fn gcg_tables() -> GcgTables {
     let characters = (1..=4).map(|id| GcgCharRow {
         id,
         ..GcgCharRow::default()
@@ -91,7 +91,7 @@ fn gcg_tables() -> GcgTables {
     }
 }
 
-fn test_pack() -> ResourcePack {
+pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let closed = |id| OpenStateRow {
         id,
