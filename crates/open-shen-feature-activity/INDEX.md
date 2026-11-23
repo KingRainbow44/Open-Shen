@@ -166,11 +166,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   ids to their activity.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
-- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh and group bundle finish ones
-  included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller slab, expedition, find
-  hilichurl, fungus fighter, hide and seek, Lantern Rite, luminance, summer time, treasure map,
-  treasure seelie, vintage, winter camp) and the type code lookup; a type with no 3.4 code runs on
-  the base.
+- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked and group
+  bundle finish ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
+  slab, expedition, find hilichurl, fungus fighter, hide and seek, Lantern Rite, luminance,
+  summer time, treasure map, treasure seelie, vintage, winter camp) and the type code lookup; a
+  type with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
 - `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind's Lua-use value (official `LanternRiteActivity`):
@@ -184,7 +184,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   after its finished info is held for the burst, and one cut short by a removal reopens afresh;
   each opening record's kind gets its login and daily refresh hook after the refresh; a login
   before the world's first calendar runs its login hooks when that calendar lands;
-  `on_group_bundle_finished` runs each opening kind's hook, then the refresh.
+  `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
+  var, bundle or reward recheck ends with each opening kind's conds rechecked hook.
   - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
