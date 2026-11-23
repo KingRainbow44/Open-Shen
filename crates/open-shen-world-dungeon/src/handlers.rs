@@ -1,13 +1,17 @@
-//! The world-only dungeon requests: quit, restart and the all-dead prompt's option.
+//! The world-only dungeon requests: quit, restart, the void-out and the all-dead prompt's option.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    DungeonDieOptionReq, DungeonDieOptionRsp, DungeonRestartReq, DungeonRestartRsp,
-    PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
+    DungeonDieOptionReq, DungeonDieOptionRsp, DungeonPlayerDieReq, DungeonPlayerDieRsp,
+    DungeonRestartReq, DungeonRestartRsp, PlayerDieType, PlayerQuitDungeonReq,
+    PlayerQuitDungeonRsp,
 };
 use open_shen_types::Retcode;
+use open_shen_world_combat::{HpReason, all_avatar_die};
+use open_shen_world_scene::enter::is_entering;
+use tracing::debug;
 
-use crate::enter::{QuitReason, RestartReason, quit, restart};
+use crate::enter::{Departure, QuitReason, RestartReason, quit_request, restart};
 use crate::instance::{DungeonScene, dungeon_of};
 use crate::revive::{DieOption, die_option, revives_used};
 
@@ -20,7 +24,13 @@ pub(crate) fn on_quit(
     ctx: &HandlerCtx,
     req: PlayerQuitDungeonReq,
 ) -> PlayerQuitDungeonRsp {
-    let retcode = retcode(quit(world, ctx.player, QuitReason::Client));
+    let departure = Departure::from_flag(req.is_quit_immediately);
+    let retcode = retcode(quit_request(
+        world,
+        ctx.player,
+        departure,
+        QuitReason::Client,
+    ));
     PlayerQuitDungeonRsp {
         point_id: req.point_id,
         retcode: retcode.0,
@@ -50,7 +60,7 @@ pub(crate) fn on_die_option(
     ctx: &HandlerCtx,
     req: DungeonDieOptionReq,
 ) -> DungeonDieOptionRsp {
-    let retcode = match DieOption::from_code(req.die_option.0) {
+    let retcode = match DieOption::from_req(&req) {
         Some(option) => retcode(die_option(world, ctx.player, option)),
         None => Retcode::FAIL,
     };
@@ -62,5 +72,111 @@ pub(crate) fn on_die_option(
         retcode: retcode.0,
         die_option: req.die_option,
         ..DungeonDieOptionRsp::default()
+    }
+}
+
+/// Official `onDungeonPlayerDieReq`: the 7.2 client reports its own fall into the void.
+pub(crate) fn on_player_die(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DungeonPlayerDieReq,
+) -> DungeonPlayerDieRsp {
+    let retcode = if is_entering(world, ctx.player) {
+        Retcode::PLAYER_IS_ENTER_SCENE
+    } else if req.die_type != PlayerDieType::ABYSS {
+        debug!(
+            "{} reported die type {:?}, only abyss is taken",
+            ctx.uid, req.die_type
+        );
+        Retcode::FAIL
+    } else {
+        match all_avatar_die(world, ctx.player, HpReason::SubAbyss) {
+            Ok(()) => Retcode::SUCC,
+            Err(retcode) => retcode,
+        }
+    };
+
+    DungeonPlayerDieRsp {
+        retcode: retcode.0,
+        ..DungeonPlayerDieRsp::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::{LifeState, PlayerDieType as DieType};
+    use open_shen_world_combat::Life;
+    use open_shen_world_scene::team::on_field;
+
+    use super::*;
+    use crate::testing::*;
+
+    fn report(harness: &mut Harness, die_type: PlayerDieType) -> Retcode {
+        let req = DungeonPlayerDieReq {
+            dungeon_id: FIGHT.0,
+            die_type,
+            ..DungeonPlayerDieReq::default()
+        };
+        let rsp: DungeonPlayerDieRsp = harness.request(OWNER, req);
+        Retcode(rsp.retcode)
+    }
+
+    fn lives(harness: &Harness) -> Vec<(LifeState, DieType)> {
+        let player = harness.player(OWNER);
+        on_field(&harness.world, player)
+            .into_iter()
+            .map(|avatar| {
+                let life = harness.world.get::<Life>(avatar).unwrap();
+                (life.state, life.die_type)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_abyss_report_kills_the_field_team_with_the_abyss_die_type() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+
+        let retcode = report(&mut harness, PlayerDieType::ABYSS);
+
+        assert_eq!(retcode, Retcode::SUCC);
+        assert_eq!(lives(&harness), [(LifeState::Dead, DieType::Abyss); 2]);
+    }
+
+    #[test]
+    fn any_other_die_type_fails_and_kills_nobody() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+
+        let retcode = report(&mut harness, PlayerDieType::DRAWN);
+
+        assert_eq!(retcode, Retcode::FAIL);
+        assert!(
+            lives(&harness)
+                .iter()
+                .all(|(state, _)| *state == LifeState::Alive)
+        );
+    }
+
+    #[test]
+    fn a_report_during_a_transfer_is_refused_and_kills_nobody() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let req = PlayerQuitDungeonReq {
+            is_quit_immediately: true,
+            ..PlayerQuitDungeonReq::default()
+        };
+        let quit: PlayerQuitDungeonRsp = harness.request(OWNER, req);
+        assert_eq!(quit.retcode, 0);
+        assert!(harness.entering(OWNER).is_some());
+
+        let retcode = report(&mut harness, PlayerDieType::ABYSS);
+
+        assert_eq!(retcode, Retcode::PLAYER_IS_ENTER_SCENE);
+        assert!(
+            lives(&harness)
+                .iter()
+                .all(|(state, _)| *state == LifeState::Alive)
+        );
     }
 }

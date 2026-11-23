@@ -1686,6 +1686,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   client's monster record beside the fish oneof. Not read further: which of the uint32s at 15
   and 16 the nameplate takes as title and which as special name; the server sent 0 for both, so
   the fault was the server's (049), not the numbering.
+- [11-22-2026] (12:06:56) `feat/player-core-destroy-material`, for 055's destroy: `DestroyMaterialRsp`
+  (20672, `item_id_list` 10, `item_count_list` 9, `retcode` 12), first given by the dump alone,
+  checked in the 7.2 client. The item module routes 20672 to a handler that builds its reward
+  entries with the 10 value where `TakeAllForgeOutputRsp`'s handler puts an `ItemHint`'s item id
+  and the 9 value where it puts the count; AstaPS agrees. Evidence in `overrides.json`, which
+  leaves the generated files unchanged; golden test
+  `v72_destroy_material_rsp_lists_the_ids_at_10_and_the_counts_at_9`.
 - [11-22-2026] (16:17:33) `fix/proto-v72-tower-all-data`, from static analysis of the 7.2 client
   after a live fault (the Abyss start showed floor open times as a skip floor reward of Stella
   Fortunas, and the blessing panel 0 days to the reset). The 7.2 `TowerAllDataRsp` handler stores
@@ -1748,3 +1755,26 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - The client's action reason enum holds `ActionReasonAvatarExtraLevelUpgrade` 1214 beside
     `ActionReasonReissueAvatarExtraLevelMaterial` 1213. Base's shared `ActionReasonType` gains
     `AVATAR_EXTRA_LEVEL_UPGRADE` 1214, lock blessed, for 056's cost.
+- [11-22-2026] (18:32:08) `fix/proto-v72-widget-ids`, the widget requests 072 handles, from
+  static analysis of the 7.2 client; evidence in `overrides.json`, golden tests
+  `v72_get_widget_quick_slot_list_rsp_*`, `v72_set_widget_quick_slot_list_*` and
+  `v72_anchor_point_op_*`. The per-topic dump lacks all four classes; the single-file export
+  gives the same values, each read in the client here.
+  - `GetWidgetQuickSlotListRsp` 9610 (`mov ax,258Ah`): material list 3 (parser tags 0x18 and
+    0x1A), `retcode` 1, base's `EHHHNEBOJIL` 14. The widget manager's handler shows the retcode's
+    error, else hands the list and the uint32 to the quick-use module that sends 6949.
+  - `SetWidgetQuickSlotListReq` 7927 (`mov ax,1EF7h`): the manager's sender copies at most four
+    material ids into the list, whose codec the static constructor builds with tag 0x1A (3), and
+    its int argument into the uint32 the writer emits at 9.
+  - `SetWidgetQuickSlotListRsp` 29311 (`mov ax,727Fh`), agent pick so 7927 gets its answer: list
+    11, `retcode` 2, `EHHHNEBOJIL` 12, read by a handler that does what the 9610 one does.
+  - `AnchorPointOpReq` 27029 (`mov ax,6995h`): the anchor point module, which handles
+    `AnchorPointOpRsp`, sends it from two methods taking an anchor id, one setting the op to 1 and
+    the other to 2; the writer emits the op at 2 and the id at 15. `AnchorPointOpRsp` (3964) now
+    maps the op at 12 and the id at 9 (agent pick): its handler drops the anchor from the module's
+    map when the op is 2.
+  - AstaPS's opcode table agrees on 9610, 7927 and 27029 and has no 7.2 id for 29311. The base
+    name `EHHHNEBOJIL` stays; 7.2 gives that uint32 one obfuscated name in all three classes.
+  - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1290 of 1772 base commands have a 7.2 cmd id;
+    1112 base fields absent.

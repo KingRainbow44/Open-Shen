@@ -7,15 +7,15 @@ use std::time::Instant;
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
     AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType, BuffStackType,
-    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow,
-    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot,
-    HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
-    LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch,
-    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
-    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
-    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
-    RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site,
-    SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DestroyRule, DropEntry,
+    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp,
+    HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang,
+    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams,
+    NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir,
+    PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
+    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
+    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
+    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
     WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
     ZONE_ANIMAL, key_hash, monster_base_props,
 };
@@ -2666,6 +2666,44 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_destroy_rules_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Item, Area::Weapon]).unwrap();
+
+    let returns = |rule: DestroyRule| rule == DestroyRule::ReturnMaterial;
+    let item = resources.item();
+    let materials = item
+        .materials
+        .iter()
+        .filter(|row| returns(row.destroy_rule));
+    assert_eq!(materials.count(), 526);
+    assert!(
+        item.materials
+            .iter()
+            .all(|row| row.destroy_return_material.is_empty())
+    );
+    let weapons = resources.weapon().weapons.iter();
+    assert_eq!(weapons.filter(|row| returns(row.destroy_rule)).count(), 38);
+    assert!(returns(
+        resources
+            .weapon()
+            .weapons
+            .get(ItemId(11101))
+            .unwrap()
+            .destroy_rule
+    ));
+    let relics = item.reliquaries.iter();
+    assert_eq!(relics.filter(|row| returns(row.destroy_rule)).count(), 2525);
+    let relic = item.reliquaries.get(ItemId(51110)).unwrap();
+    assert!(returns(relic.destroy_rule));
+    assert_eq!(relic.destroy_return_material, [ItemId(202)]);
+    assert_eq!(relic.destroy_return_material_count, [420]);
+}
+
+#[test]
 fn the_real_pack_craft_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
@@ -2951,7 +2989,7 @@ fn the_real_pack_vision_rows_match_the_seed() {
     let vision = &resources.scene().vision;
     let seed = [
         ("VISION_LEVEL_NORMAL", 20, 80),
-        ("VISION_LEVEL_LITTLE_REMOTE", 40, 16),
+        ("VISION_LEVEL_LITTLE_REMOTE", 40, 160),
         ("VISION_LEVEL_REMOTE", 250, 1000),
         ("VISION_LEVEL_SUPER", 1000, 4000),
         ("VISION_LEVEL_NEARBY", 20, 40),

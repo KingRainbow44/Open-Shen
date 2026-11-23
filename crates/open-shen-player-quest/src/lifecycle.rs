@@ -192,7 +192,7 @@ enum Parent {
     Open,
 }
 
-/// A repeatable parent begins again with its counters kept; dropped child states are told.
+/// A new parent is told; a repeatable one begins again with its counters kept, dropped states told.
 fn begin_parent(world: &mut World, player: Entity, main: MainQuestId, now: u32) -> Parent {
     let data = tables(world);
     let Some(mut book) = world.get_mut::<QuestBook>(player) else {
@@ -214,7 +214,7 @@ fn begin_parent(world: &mut World, player: Entity, main: MainQuestId, now: u32) 
     parent.quest_vars = ParentQuest::new(main).quest_vars;
     parent.accept_time_secs = now;
 
-    if told {
+    if told || existing.is_none() {
         notify::send_parent_update(world, player, main);
     }
     match existing {
@@ -899,6 +899,17 @@ mod tests {
         let sent = harness.sent();
         assert_eq!(updates(&sent), [(QUEST.0, 1), (QUEST.0, 2)]);
         assert_eq!(kinds(&sent).last(), Some(&MessageKind::ChapterStateNotify));
+        let order = kinds(&sent);
+        let at = |kind| order.iter().position(|&each| each == kind);
+        let parent_at = at(MessageKind::FinishedParentQuestUpdateNotify).expect("parent told");
+        assert!(parent_at < at(MessageKind::QuestListUpdateNotify).unwrap());
+        let parents: Vec<wire::FinishedParentQuestUpdateNotify> = of(&sent);
+        let created = &parents[0].parent_quest_list[0];
+        assert_eq!(
+            (created.parent_quest_id, created.parent_quest_state),
+            (MAIN.0, 0)
+        );
+        assert!(!created.is_finished);
         assert_eq!(
             harness.quest_states(),
             [
@@ -995,7 +1006,13 @@ mod tests {
         let chapter = book.chapter(HIGH_CHAPTER).unwrap().state;
         assert_eq!(chapter, ChapterState::UnableToBegin);
         let sent = harness.sent();
-        assert_eq!(kinds(&sent)[0], MessageKind::ChapterStateNotify);
+        assert_eq!(
+            kinds(&sent)[..2],
+            [
+                MessageKind::FinishedParentQuestUpdateNotify,
+                MessageKind::ChapterStateNotify
+            ]
+        );
         assert_eq!(updates(&sent), [(HIGH_QUEST.0, 1)]);
 
         harness.set_level(HIGH_LEVEL);
