@@ -1585,3 +1585,8 @@ In-game checks:
 - [11-23-2026] (06:58:00) For 048 (`feat/proto-base-escoffier-and-reward-plan`): `binout/gadget.rs`'s `VehicleType` gains
   the client-recovered `Sorush` 3, `Natsaurus` 4 and `ParamMove` 5; another name stays
   `Unrecovered`. Test seen failing first; resources tests pass.
+- [11-23-2026] (07:45:48) For 062's GM fungus cultivation (integration L review fix, on
+  `fix/game-integration-l-review`): `FungusTables` gains `cultivates`
+  (`FungusCultivateExcelConfigData` `cultivateId`, `fungusId`, `taskId`, optional). Tests: the row
+  shape, and the real pack's 10 rows with cultivate 1 on fungus 1 and task 4008120.
+  Seen failing on a `todo!()` stub first; resources tests pass.

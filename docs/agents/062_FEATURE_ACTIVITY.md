@@ -1364,7 +1364,11 @@ message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order =
   `FUNGUS_FIGHTER_FINISH_CAMP` cond, the camp's initial names).
 - `capture_by_gm`: as official, no camp check: an unknown fungus id is `FAIL`, a held one `SUCC`.
   `cultivate_by_gm`: a fungus not held is `FAIL`, else `is_cultivate` (official takes a
-  `FungusCultivateExcelConfigData` id and step; the console takes the fungus id).
+  `FungusCultivateExcelConfigData` id and step; the console takes the fungus id). The first
+  cultivation counts the fungus's cultivate row `taskId` with `update_quest_content`, as official
+  `cultivateByGm` (7.2: rows 1 to 4, `4008120`, `4008121`, `4008102`, `4008104`; a row without one
+  counts nothing). 017 reads the rows as `FungusCultivateRow` (`cultivateId`, `fungusId`,
+  `taskId`) into `FungusTables.cultivates`.
 - `start_training`: no opening activity `ACTIVITY_CLOSE`; no `FungusTrainingDungeonExcelConfigData`
   row `FAIL`; a stage not open `FUNGUS_FIGHTER_TRAINING_DUNGEON_NOT_OPEN` (10414). The context's
   `candidates` are the row's `validFungusIdList` entries held and cultivated (official
@@ -1387,6 +1391,7 @@ message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order =
 - Tests (`fungus_fighter.rs`): `capture_holds_a_fungus_of_an_open_camp_once`,
   `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`,
   `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`,
+  `gm_cultivation_counts_the_cultivate_task_once`,
   `start_training_takes_the_held_cultivated_valid_fungus_as_candidates`,
   `start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage`,
   `start_plot_keeps_the_picked_fungus_and_their_config_ids`,
@@ -1713,8 +1718,9 @@ Saved as `ActivityRecordBin.quest_contents` (17, `map<uint32, uint32>`). 032 rou
 `quest_content` as `WorldReads::activity_quest_content`.
 
 Callers in 3.4: the fungus fighter's finished camps (below), fungus cultivation, the gear and
-gacha kinds and vintage hunting. Only the first is built; cultivation is GM only here and the
-other three kinds are not built. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
+gacha kinds and vintage hunting. The first two are built, cultivation through its GM path only
+(official `cultivateByGm` counts the same task as `fungusCultivate`); the other three kinds are
+not built. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
 the rest wait on their kinds.
 
 Fungus fighter (official `updateFinishedCampQuestProgress`, from `onLogin` only): at each login
@@ -2215,6 +2221,7 @@ entry, set through admin):
 - [x] `quest_content.rs` and the record's `quest_contents`, as designed under "Quest contents";
   tests first.
   - [x] The fungus fighter's finished camp counts at login.
+  - [x] The GM cultivation's cultivate row `taskId` (integration L review fix).
   - [ ] The other 3.4 callers (cultivation, gear, gacha, vintage hunting) and the delivery kind's
     `ACTIVITY_TRIGGER_FAILED`, each with its kind.
 
@@ -2506,3 +2513,8 @@ None.
   --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
   player-core, player-quest, feature-activity and game with all features pass, the save schema lock
   tests among them. In-game check recorded on 059's `content/activity.rs`, not run.
+- [11-23-2026] (07:45:48) Integration L review fix on `fix/game-integration-l-review`: the GM fungus
+  cultivation counts the cultivate row's `taskId` once, as official `cultivateByGm`; 017's
+  `FungusTables` reads `FungusCultivateExcelConfigData`. Tests seen failing on `todo!()` stubs
+  first; fmt, workspace clippy and the resources, feature-shop, player-core, player-quest,
+  feature-activity and game (all features) tests pass.
