@@ -1899,3 +1899,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   where 38003's request spawns the chest and opening it puts the tear straight in the bag (the
   existing drop path; its other two items land as trifles), finishing 38003 at player level 10.
   The room scene `MISS` of quest gadgets (379's lyre) is fixed in 040's room sight, same branch.
+- [11-22-2026] (21:30:20) `ADD_QUEST_PROGRESS` reaches only quests live when its update runs, as
+  official 3.4 (no progress store; evidence in 058's Progress of the same time). Quest 398's
+  counters 39805 and 39806 were accepted after their increments by the fan seed's chain, so they
+  never finished; 058's 21:52:40 agent pick gives them `Curated` rows. Two regression tests in
+  `exec/quest.rs` and an unticked in-game check on its index entry
+  (`fix/player-quest-add-progress-before-accept`).
