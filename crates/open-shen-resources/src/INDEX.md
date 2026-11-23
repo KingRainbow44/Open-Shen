@@ -269,7 +269,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
   `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
-  `CaptureTag` (the obfuscated 7.2 spelling read as aliases).
+  `CaptureTag` (the obfuscated 7.2 spelling read as aliases; each tag's `dropID` and trifle
+  `itemID`).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,

@@ -111,7 +111,7 @@ them while each is built.
 | `OneoffGatherPointDetector` | per material: hint valid, centre, group, config | `FindGatherPoint { material }`, searched by the seam within the quick use and settled by `detect::apply_gather_search` | 2 |
 | `TreasureMapDetector` | region detected | `DetectTreasureSpots`: `ACTIVITY_CLOSE` while no treasure map activity is open, which is always until one is built | 2 |
 | `LightStone` | hint, centre, group, config | `FindSkyCrystal`, not built (regional play energy and level) | 2 |
-| `ClientCollector` (wind catcher style) | per material current points | none on use; `WidgetReportReq` adds points | 2 |
+| `ClientCollector` (wind catcher style) | per material current points | none in the world: a quick use spends a point (official `WidgetClientCollector::onQuickUse`), `WIDGET_CLIENT_COLLECTOR_NEED_POINTS` when none is left, and the Rsp carries its `client_collector_data`; `WidgetReportReq` adds points | 2 |
 | `Camera` | none | `ScanEntity { entity_id }`: `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the entity's group | 2 |
 | `ScanCamera` | none | none: a quick use answers `FAIL` (official `WidgetBase::onQuickUse`) | 2 |
 | `TakePhoto` | none | none | 2 |
@@ -210,7 +210,9 @@ detach). An `AbilityGroupGenerator` taking or leaving the attach-avatar slot pus
 `onAttachAvatar`, `onDetachAvatar`); official `onLogin` re-adds the group of a slotted one
 (`WidgetAbilityGroupGenerator::onLogin`, which the weather wizard inherits): here `slot::on_spawned`
 pushes the same `AttachAbility` from the `Spawned` hook, since world-ability's groups are runtime
-and start empty in every world the player is restored into, a login included. Then
+and start empty in every world the player is restored into, a login included. A slotted feather's or
+attach ability trigger's group comes back the same way from the quick-use slot (official
+`WidgetThunderBirdFeather::onLogin`, `WidgetUseAttachAbilityTrigger::onLogin`). Then
 `WidgetSlotsChanged` goes out for the co-op view. `GetWidgetSlotRsp` lists quick use then attach
 avatar, an empty one as material 0, inactive (official `packSlotInfo`). Official
 `onLoseItemEvent` only touches an attach-ability-group widget in the quick-use slot, so a material
@@ -340,7 +342,10 @@ seam searches, then `detect::apply_gather_search` settles the use as official
 `WidgetOneoffGatherPointDetector::onQuickUse` (below). A scan camera's quick use answers `FAIL`
 (official `WidgetScanCamera` has no `onQuickUse` of its own). An attach ability group or capture widget's quick use toggles its
 second group (`attach_group.rs`); a feather or attach ability trigger only starts its group.
-Kinds whose use is not built yet (client collector, background, fireworks launcher) answer
+A client collector's quick use spends one of its points after the stock and group checks (none left
+is `WIDGET_CLIENT_COLLECTOR_NEED_POINTS`), pays, starts the group and answers
+`client_collector_data` with the points left; no notify goes, as official. Kinds whose use is not
+built yet (background, fireworks launcher) answer
 `FAIL`, and so do an ability group generator and a weather wizard, whose quick use official
 refuses.
 
@@ -350,8 +355,61 @@ material, type and group. The material must be the quick-use widget
 must be an attach ability group or capture widget, the type `E_SKILL_SHARED` and the group the
 row's `sharedCdGroup`, else `FAIL`. A group still cooling down answers its retcode and the group's
 `cool_data`; otherwise the group starts as a success, and a capture widget gets its skill flag
-and the `cool_data`, while any other kind answers `FAIL` with the group started, as official. The quest trigger waits on 059's
-`QuestTrigger::UseWidget`.
+and the `cool_data`, while any other kind answers `FAIL` with the group started, as official.
+
+The quick-use widget's toggled group comes off (official
+`PlayerWidgetComp::takeoffUseAttachAbilityGroupWidget`, `attach_group::take_off`: an attached second
+group goes, and `WidgetUseAttachAbilityGroupChangeNotify` with `is_attach` false goes whether or not
+it was on) when the avatar enters a vehicle (official `onEnterVehicleEvent`, world-gadget's
+`VehicleEntered`) and after every scene entry (official `onPostEnterSceneEvent`, world-scene's
+`TransferFinished`). An avatar change does the same unless the row keeps the group or waits for its
+trigger. Losing items (official `onLoseItemEvent`, player-core's `ItemsLost`) touches only the
+quick-use attach ability group or capture widget, and only when its own material was lost: a row
+with `isUpdateCDAfterAbilityTrigger` starts its group as a success and takes the group off; a
+consumed row with none left then runs official `WidgetAttachAbilityGroup::onDetachAvatar`, which
+adds the row's `abilityGroupName` (none filter), and sends `WidgetSlotChangeNotify` detaching the
+attach-avatar slot with material 0, while the quick-use slot keeps the widget, all as official.
+
+### Capture (`capture.rs`, `src/open-shen-game/src/seam/widget/capture.rs`)
+
+```rust
+pub fn check_capture(world: &World, player: Entity, material: ItemId) -> Result<WidgetConfig, Retcode>;
+pub fn is_armed(world: &World, player: Entity, material: ItemId) -> bool;
+pub fn disarm(world: &mut World, player: Entity, material: ItemId);
+pub fn can_capture(data: &ResourcePack, material: ItemId, monster: MonsterId) -> bool;
+pub struct CaptureLoot { pub drops: Vec<DropId>, pub trifles: Vec<ItemId> }
+pub fn loot(data: &ResourcePack, material: ItemId, monster: MonsterId) -> Result<CaptureLoot, Retcode>;
+```
+
+`WidgetCaptureAnimalReq` (7.2 29287, Rsp 24436) is the seam's, in official
+`PlayerWidgetComp::doCapture` then `WidgetCaptureAnimal::onDoCapture` order: no quick-use widget
+`WIDGET_NOT_SET_QUICK_USE`; another material `FAIL`; then the Rsp names the material; no widget row
+`FAIL`; `check_usable`; a widget that toggles no group, or one that is no capture widget (official
+`WidgetBase::onDoCapture`), `FAIL` (`check_capture`). No scene is `AVATAR_NOT_ON_SCENE`; then the
+Rsp echoes `pos`; a skill no shared cooldown armed (`is_armed`, official `skill_flag_`) is
+`ITEM_IN_COOLDOWN`. From here every answer disarms the skill except these two, which keep it: no
+current avatar `FAIL`, and the target farther from the avatar than the default check distance
+(`CONST_VALUE_DISTANCE_CHECK`, world-gadget's `InteractDistance::reject_m`) `DISTANCE_LONG`. Entity
+0 or none in the scene is `WIDGET_CAPTURE_ANIMAL_NOT_EXIST`; not a monster, or a monster
+`can_capture` refuses (official `checkMonsterCanCapture`: every non-zero `captureTagArray` tag among
+the monster's capture tags, and at least one), `WIDGET_CAPTURE_ANIMAL_CAN_NOT_CAPTURE`; a consumed
+row without one in stock `ITEM_COUNT_NOT_ENOUGH`; a monster with no `CaptureExcelConfigData` row
+`NOT_FOUND_CONFIG` (`loot`, official `checkAndGetDropResult`: per widget tag, the monster row's
+entry for that tag gives a `dropID` and an `itemID`). The drops are rolled at the player's level
+from the drop overlay (`079_SERVER_DATA.md#drop-trees`); loot the bag can't take is
+`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`, and a drop that fails to roll yields nothing. Then the row's
+material is paid (`USE_WIDGET_CAPTURE_ANIMAL`), the drops go to the bag (`CAPTURE_ANIMAL_SUCC`,
+official `addItemBatch`), each trifle item lies at the monster as an owner-only trifle (official
+`tryCreateTrifleGadget`; one with no material row, or a fake absorbate, ends the list), quest's
+`QuestTrigger::CaptureSucc` is raised (official `CaptureSuccEvent`), `EVENT_ANY_MONSTER_CAPTURE`
+goes to the monster's group, the Rsp names the entity, the monster leaves with vision
+`CAPTURE_DISAPPEAR` (param the uid) and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR` follows. Both
+group events carry the entity as source, `param1` the material, `param2` the monster id and `param4`
+its monster type (official skips `param3`). The `CaptureTagsExcelConfigData` row of each tag is not
+read: it only gives the reason's item limit type, which no limit here reads, and every 7.2 tag has
+one (agent). `CaptureSuccEvent`'s codex and per-monster count observers are not built, nor 061's
+`CAPTURE_ANIMAL` watcher (Open questions). 7.2's capture nets have no kind until the `$type`
+recovery task names them, so until then every capture answers `FAIL`.
 
 ### Per-kind state (`state.rs`, `anchor.rs`, `report.rs`)
 
@@ -643,15 +701,18 @@ saved; only anchor points persist, as officially. Official counterparts: `Player
 - Published intent: `ApplyWidgetEffect { uid, effect: WidgetEffect }` (for the side-local
   requests that still touch the world).
 - Crossing handlers in the game seam call `check_quick_use`, `check_bag_use`, `apply_use`.
-- Consumed through the seam (world events, names assumed for 048): `WidgetTreasureSpots`,
-  `WidgetCaptureResult`, routed into the `on_*` calls above; 048's `Gathered` and `GadgetDied`
-  into `on_gather_collected` for the world owner. The one-off gather point search answers inside
-  the quick use, so no `WidgetGatherHint` event exists.
-- Consumed through the seam: world-scene's `AvatarSwitched` (`attach_group::on_avatar_changed`)
-  and `TransferFinished` (`weather_wizard::refresh`, official `PostEnterSceneEvent`).
+- Consumed through the seam (world events, names assumed for 048): `WidgetTreasureSpots`, not
+  built, into `on_treasure_spots`; 048's `Gathered` and `GadgetDied` into `on_gather_collected`
+  for the world owner. The one-off gather point search answers inside the quick use, and a capture
+  inside its request, so no `WidgetGatherHint` or `WidgetCaptureResult` event exists.
+- Consumed through the seam: world-gadget's `VehicleEntered` (`attach_group::take_off`);
+  world-scene's `AvatarSwitched` (`attach_group::on_avatar_changed`)
+  and `TransferFinished` (`weather_wizard::refresh` and `attach_group::take_off`, official
+  `PostEnterSceneEvent`).
 - Consumed directly: `PlayerPhase::Login` (expire anchors); `PlayerPhase::Spawned` (expire
-  anchors, arm the anchor expiry timer, re-add a slotted generator's group); the burst at
-  `RANK_WIDGET`; player-core's `GadgetChainLevelChanged` for the weather wizard.
+  anchors, arm the anchor expiry timer, re-add each slot's ability group); the burst at
+  `RANK_WIDGET`; player-core's `GadgetChainLevelChanged` for the weather wizard and `ItemsLost`
+  for the quick-use attach ability group (`attach_group::on_player_event`).
 - Published event: `WidgetSlotsChanged { uid, slots }`. `AnchorPointsExpired { uid }` when the
   expiry timer drops anchors. Quest and watcher progress will go
   through `player_quest::trigger` and `player_watcher::report` from `apply_use` once 059 has
@@ -708,7 +769,8 @@ Unit tests:
   `a_feather_or_trigger_carries_its_ability_group_in_quick_use`,
   `detaching_clears_the_slot_and_an_empty_slot_detaches_silently`,
   `the_slot_list_names_both_slots_in_official_order`,
-  `a_slotted_generator_gets_its_group_back_when_the_player_spawns`.
+  `a_slotted_generator_gets_its_group_back_when_the_player_spawns`,
+  `a_slotted_feather_gets_its_group_back_with_the_seelie_when_the_player_spawns`.
 - `cooldown.rs`: `a_group_cooldown_blocks_every_widget_of_the_group`,
   `a_failed_detection_uses_the_fail_cooldown`, `a_group_without_a_config_row_is_not_found`,
   `force_ignore_cd_is_ignored_without_the_testing_node`,
@@ -717,7 +779,16 @@ Unit tests:
 - `cooldown.rs` (script reads): `a_detector_result_starts_the_detector_group_with_its_outcome`,
   `a_detector_result_for_a_widget_that_is_no_detector_is_not_found`.
 - `capture.rs`: `the_match_tags_are_the_widget_tags_the_monster_also_has`,
-  `a_widget_that_is_no_capture_widget_matches_nothing`.
+  `a_widget_that_is_no_capture_widget_matches_nothing`,
+  `only_a_monster_with_every_widget_tag_can_be_captured`,
+  `the_loot_is_each_widget_tags_drop_and_trifle_item`,
+  `a_capture_needs_the_slotted_usable_capture_widget`,
+  `the_skill_flag_is_armed_per_widget_and_disarmed`.
+- Game `seam/widget/capture.rs`: `a_monster_within_reach_is_the_prey`,
+  `only_a_missing_avatar_or_a_long_reach_keeps_the_skill`.
+- 059 `content/items.rs`:
+  `a_capture_counts_for_a_listed_monster_or_widget_and_an_empty_list_takes_any`,
+  `a_tag_list_needs_a_listed_tag_the_widget_and_monster_share`.
 - `use_plan.rs`: `a_param_that_does_not_match_the_kind_is_refused`,
   `stock_is_checked_before_the_group_cooldown`,
   `apply_use_returns_the_spawn_effect_for_a_gadget_builder`,
@@ -736,7 +807,8 @@ Unit tests:
   `a_gadget_creator_without_its_creator_param_fails`,
   `an_anchor_point_outside_the_players_own_world_is_refused`,
   `a_client_detector_use_leaves_its_group_to_the_script`,
-  `a_scan_camera_has_no_quick_use`;
+  `a_scan_camera_has_no_quick_use`,
+  `a_collector_quick_use_spends_a_point_and_none_left_is_refused`;
   `a_use_triggers_the_use_widget_quest_trigger` waits on 059.
 - `detect.rs`: `a_find_pays_starts_the_group_and_answers_the_hint`,
   `a_miss_keeps_the_item_and_starts_the_fail_cooldown`,
@@ -790,7 +862,10 @@ Unit tests:
   `an_avatar_change_takes_the_group_off_unless_the_trigger_owns_it`,
   `a_shared_cooldown_arms_the_capture_skill_and_answers_the_group`,
   `an_extra_cooldown_needs_the_slotted_widget_its_shared_group_and_the_skill_type`,
-  `a_shared_group_on_a_widget_that_is_no_capture_widget_starts_but_fails`.
+  `a_shared_group_on_a_widget_that_is_no_capture_widget_starts_but_fails`,
+  `taking_off_drops_an_attached_group_and_tells_the_client_either_way`,
+  `losing_a_widget_that_waits_for_its_trigger_starts_its_group_and_takes_it_off`,
+  `losing_the_last_consumed_widget_adds_its_first_group_and_detaches_the_avatar_slot`.
 - `weather_wizard.rs`: `slotting_the_wizard_sets_its_chain_level_and_sends_its_shield`,
   `only_the_wizards_own_chain_moves_its_value`,
   `entering_a_scene_without_the_wizard_or_its_chain_record_sets_nothing`.
@@ -876,8 +951,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] The treasure map detector's detection (`detectTreasureSpot`, its play team entity and
   timer): waits on a treasure map activity.
 - [x] Stage 1: the attach-avatar slot adds and removes an `AbilityGroupGenerator`'s group.
-- [ ] Stage 1: re-add a slotted `AbilityGroupGenerator`'s group at login (official `onLogin`).
-- [ ] Anchor points: drop expired ones on a timer at the next end time (official
+- [x] Stage 1: re-add a slotted `AbilityGroupGenerator`'s group at login (official `onLogin`).
+- [x] Anchor points: drop expired ones on a timer at the next end time (official
   `refreshAllWidgets`), not only at login, on placing and on `AnchorPointOpReq`.
 - [ ] Stage 1: the `UseWidget` quest trigger from `apply_use`, once 059 adds
   `QuestTrigger::UseWidget`.
@@ -888,12 +963,16 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `capture::match_tags`, as designed under "Script reads"; tests first.
 - [ ] Stage 2: capture (`WidgetCaptureAnimalReq`, `on_capture`), the treasure spot answer
   (`on_treasure_spots`) and the collector's own quick use.
+  - [x] Capture (official `doCapture`, `onDoCapture`) in the seam with `capture.rs`'s checks and
+    loot, its quest contents (059), and the collector's quick use; tests first.
+  - [ ] The treasure spot answer: waits on a treasure map activity.
+  - [ ] 061's `CAPTURE_ANIMAL` watcher: waits on its param layout (Open questions).
 - [x] Stage 3: background toggle, `fireworks.rs` with its own tag (state, notifies), remote widget
   view event (`WidgetSlotsChanged`).
 - [x] Stage 3: the attach ability group, attach ability trigger, feather and weather wizard uses,
   and `ReformFireworksReq` (official checks it against the fireworks excel tables, not loaded yet).
   - [x] `LaunchFireworksReq` with its official checks, in the crate.
-  - [ ] An attach ability group's take-off when the widget is lost or the avatar enters a
+  - [x] An attach ability group's take-off when the widget is lost or the avatar enters a
     vehicle, and the login re-add of a feather's, trigger's and weather wizard's group (with the
     generator's, under the gadget life task).
 - [x] The crate checks `testing.widget.ignore_cd` (`cooldown::IGNORE_CD_NODE`).
@@ -904,7 +983,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
 
 ## Open questions
 
-None.
+- 061's `CAPTURE_ANIMAL` watcher (official `CaptureAnimalWatcher`) reads a material id, a monster
+  id set and a capture tag set from `CaptureAnimalWatcherParam`, but hk4e-sources holds no parse
+  for it: which `WatcherExcelConfigData` params, or `param_str` parts, carry each? Not built
+  until answered.
 
 ## Progress
 
@@ -1015,3 +1097,14 @@ None.
   220029 to 220031 resolve to `AttachAbilityGroup`; the feather, trigger, weather wizard and
   capture rows wait on the `$type` recovery task, and 220091 shares 220029's `$type` with no
   legacy row, so it has no kind.
+- [11-23-2026] (04:56:02) On `feat/feature-widget-rest`, not yet compiled: the generator's login
+  re-add and the anchor expiry timer were already built by `d4eacf42` (their boxes ticked now); a
+  slotted feather's or trigger's group comes back at spawn too; the quick-use widget's toggled group
+  comes off on a vehicle entry (world-gadget's `VehicleEntered`) and after every scene entry, and a
+  loss of its own material runs official `onLoseItemEvent`; the collector's quick use spends a
+  point; `WidgetCaptureAnimalReq` is the seam's (`seam/widget/capture.rs`) with `capture.rs`'s
+  checks and loot, 017's `CaptureTag` now reads `dropID` and `itemID`, four retcodes joined 003's
+  list, and 059's three capture contents read the new `QuestTrigger::CaptureSucc`. Tests written
+  before the code, not seen failing on `todo!()` (no compile slot). Agent picks: the tags excel is
+  not read (above); drops are rolled before the bag check, which official runs per drop id. Not
+  built: 061's `CAPTURE_ANIMAL` watcher (Open questions), the codex and per-monster capture counts.

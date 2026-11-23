@@ -703,7 +703,8 @@ and info hooks, and the moderation callout.
     scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the
     watcher counts one. Interrupt a second run instead; it counts nothing.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
-  `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler) and `AnchorPointOpReq`:
+  `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler), `AnchorPointOpReq` and
+  `WidgetCaptureAnimalReq` (`widget/capture.rs`):
   a non-finite location or creator location `FLOAT_ERROR`, feature-widget's player-side checks,
   the world checks (a creator: dungeon, the `gadgetConfigMap` row, player cap, avatar,
   `distanceDestroyDistance`, combat nearby, its last four restarting the group as `Fail`; a
@@ -716,8 +717,9 @@ and info hooks, and the moderation callout.
   whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
   needs the own world; the `ApplyWidgetEffect` executor (a team server global value goes on the
   player's team entity in their scene); a player's widget gadgets go with `LeftScene`;
-  `AvatarSwitched` takes a quick-use attach ability group off, `TransferFinished` refreshes a
-  slotted weather wizard. A bag or quick use that went through raises the quest's `UseWidget`
+  `AvatarSwitched` takes a quick-use attach ability group off, so do `VehicleEntered` and
+  `TransferFinished`, which also refreshes a slotted weather wizard; a collector's quick use
+  answers its `client_collector_data`. A bag or quick use that went through raises the quest's `UseWidget`
   with its material. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
@@ -756,6 +758,18 @@ and info hooks, and the moderation callout.
     `AllWidgetDataNotify`.
   - [ ] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
     and leave it; the waypoint gadget stands again where it was placed.
+  - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
+    Waverider at waypoint 1003 (`tp 4887 440 4703 3`); the serve ability comes off on boarding.
+- `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
+  feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
+  (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance
+  `DISTANCE_LONG`, which alone keep the skill armed, not a monster), `can_capture`, stock, `loot`
+  rolled and bag checked (`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`); then pay, drops to the bag,
+  trifles at the monster, quest's `CaptureSucc`, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
+  with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
+  - [ ] **In-game:** once a capture net's kind is recovered, slot it, fire its skill at a crab
+    within reach and catch it; the crab vanishes, its loot reaches the bag, and a second catch
+    before the skill fires again is refused.
 - `widget/detect.rs`: The gather point search (official
   `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
   main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any

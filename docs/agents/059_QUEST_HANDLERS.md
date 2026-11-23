@@ -598,10 +598,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `NOT_UNLOCKED_RECIPE` | 3 | Refresh | `param_str` recipe id list | refresh `WorldReads::recipe_unlocked` only, needs feature-craft; built | M8+ | - |
 | `CITY_LEVEL_UP` | 2 | Event and refresh | city id, level | `QuestTrigger::CityLevelUp` (seam from 069 `CityLevelChanged`), refresh `WorldReads::city_level`, needs feature-exploration; built | M8+ | - |
 | `AVATAR_RENAME_COMPLETE` | 1 | State | avatar id | 056 rename (assumed) | M8+ | - |
-| `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list | leaf capture calls `trigger` | M8+ | - |
+| `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list, none for any | `QuestTrigger::CaptureSucc` (seam, a `WidgetCaptureAnimalReq` that caught, 072); built | M8+ | - |
 | `USE_WIDGET` | 1 | Event | widget material id | `QuestTrigger::UseWidget` (seam, a `WidgetDoBagReq` or `QuickUseWidgetReq` that went through); built | M8+ | - |
-| `CAPTURE_SUCC` | 0 | Event | capture id | leaf capture calls `trigger` | M8+ | - |
-| `CAPTURE_USE_CAPTURETAG_LIST` | 0 | Event | tag list | leaf capture calls `trigger` | M8+ | - |
+| `CAPTURE_SUCC` | 0 | Event | monster id list, none for any | `QuestTrigger::CaptureSucc` (seam, 072); built | M8+ | - |
+| `CAPTURE_USE_CAPTURETAG_LIST` | 0 | Event | tag list, none for any; matched against the widget's tags the monster also has | `QuestTrigger::CaptureSucc` (seam, 072); built | M8+ | - |
 | `SEAL_BATTLE_RESULT` | 0 | Event | win as 1 or 0, `param_str` `"scene,group,config"` | `QuestTrigger::SealBattle` (seam from world-play `SealBattleEnded`); built | M8+ | - |
 
 Notes on the content table (agent, each to verify against `Quest::isParamMatch` and
@@ -2075,3 +2075,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   pinned to a table) or a bare name (`Q7508301`), and nothing says whether it creates the vehicle
   or seats the player in one the quest made. Recovery needs the 7.2 client's handler or 079's
   capture of a quest that runs it (75083, 40206).
+- [11-23-2026] (04:56:02) From 072's `feat/feature-widget-rest`, not yet compiled:
+  `QuestTrigger::CaptureSucc { monster_id, material_id }` (official `CaptureSuccEvent`) moves
+  `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST` and `CAPTURE_USE_CAPTURETAG_LIST` (official
+  `Quest::checkAndUpdateState`: any listed param matches, an empty list matches anything; the tag
+  list against the widget's tags the monster also has), raised by the seam's capture.
