@@ -5,9 +5,11 @@ use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{
     GachaInfo, GachaUpInfo, GachaWishReq, GachaWishRsp, GetGachaInfoReq, GetGachaInfoRsp,
 };
+use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemId, Retcode, UnixMillis};
 
 use crate::banner::{Banner, BannerCond, BannerSet, BannerWindows};
+use crate::card::client_item;
 use crate::roll::{GuaranteeRule, Wish};
 use crate::state::{GachaRecord, GachaState};
 use crate::types::{GachaType, PityKey, Rarity};
@@ -134,14 +136,17 @@ fn secs(at: UnixMillis) -> u32 {
     u32::try_from(at.0 / 1000).unwrap_or(u32::MAX)
 }
 
-fn ids(items: &[ItemId]) -> Vec<u32> {
-    items.iter().map(|item| item.0).collect()
+fn ids(data: &ResourcePack, items: &[ItemId]) -> Vec<u32> {
+    items
+        .iter()
+        .map(|&item| client_item(data, item).0)
+        .collect()
 }
 
-fn gacha_info(banner: &Banner, record: &GachaRecord) -> GachaInfo {
+fn gacha_info(data: &ResourcePack, banner: &Banner, record: &GachaRecord) -> GachaInfo {
     let row = banner.row;
     let up_infos = banner.up.iter().map(|config| GachaUpInfo {
-        item_id_list: ids(&config.items),
+        item_id_list: ids(data, &config.items),
         item_parent_type: config.rarity.code(),
         ..GachaUpInfo::default()
     });
@@ -154,9 +159,9 @@ fn gacha_info(banner: &Banner, record: &GachaRecord) -> GachaInfo {
         gacha_record_url_oversea: record_url.clone(),
         gacha_prob_url_oversea: prob_url.clone(),
         gacha_up_info_list: up_infos.collect(),
-        display_up4_item_list: ids(banner.display_up4),
+        display_up4_item_list: ids(data, banner.display_up4),
         gacha_prob_url: prob_url,
-        display_up5_item_list: ids(banner.display_up5),
+        display_up5_item_list: ids(data, banner.display_up5),
         gacha_prefab_path: row.prefab_path.clone(),
         gacha_preview_prefab_path: row.preview_prefab_path.clone(),
         gacha_record_url: record_url,
@@ -184,7 +189,8 @@ fn gacha_info(banner: &Banner, record: &GachaRecord) -> GachaInfo {
 fn listed_info(world: &World, player: Entity, banner: &Banner) -> Option<GachaInfo> {
     let (record, _) = record_for(world, player, banner);
     let (_, left) = times_limit(banner, &record);
-    (left > 0).then(|| gacha_info(banner, &record))
+    let data = &world.resource::<GameData>().0;
+    (left > 0).then(|| gacha_info(data, banner, &record))
 }
 
 /// Open banners with restrictions always off, or bare `GACHA_INAVAILABLE` as official when none is.
@@ -310,7 +316,7 @@ mod tests {
             info.gacha_prob_url,
             "http://localhost:8080/gacha/details?banner=1001"
         );
-        assert_eq!(info.display_up5_item_list, [PROMO.0]);
+        assert_eq!(info.display_up5_item_list, [card(PROMO).0]);
         assert_eq!(info.gacha_up_info_list[0].item_parent_type, 1);
         assert_eq!(info.end_time, (END.0 / 1000) as u32);
         assert_eq!(info.gacha_times_limit, u32::MAX);
