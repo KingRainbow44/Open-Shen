@@ -1520,3 +1520,7 @@ In-game checks:
 - [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
   `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
   `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.
+- [11-22-2026] (23:46:20) For 066's `ShowAvatarInfo.excel_info`: `AvatarRow` gains
+  `prefab_path_hash`, `prefab_path_remote_hash`, `controller_path_hash` and
+  `controller_path_remote_hash` (`PathHash`, named in 7.2), Ayaka's pinned in
+  `the_real_pack_avatar_rows_match_the_7_2_data`, seen failing first.

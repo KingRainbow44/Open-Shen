@@ -419,9 +419,14 @@ without any presence push or node subscription.
   depot, proud skills, skill and extra levels and costume, plus `MAX_STAMINA` (10010) from the
   player's prop, and each worn relic then the weapon as a `ShowEquip`). Its `fetter_info` carries
   only `exp_level`, as official `FetterComp::toShowAvatarInfo`. A shown avatar that cannot be
-  filled stops the list with `FAIL`, as official. `excel_info` is left out: `AvatarRow` reads only
-  `combatConfigHash`; the 7.2 rows also carry the prefab and controller path hashes, which 017 does
-  not read yet (see Tasks). Another uid answers `FAIL`, not
+  filled stops the list with `FAIL`, as official. `excel_info` is official
+  `Avatar::fillAvatarExcelInfo`: the avatar's `AvatarRow` prefab, prefab remote, controller,
+  controller remote and combat config hashes, through the pure `showcase::excel_info(&AvatarRow)
+  -> AvatarExcelInfo` (unit tested, each field distinct); an avatar with no row still carries an
+  empty `excel_info`, as official always sets the field. 017's `AvatarRow` gains
+  `prefab_path_hash`, `prefab_path_remote_hash`, `controller_path_hash` and
+  `controller_path_remote_hash` (`PathHash`), pinned on Ayaka by the real pack test. Another uid
+  answers `FAIL`, not
   built: official rate-limits it by `ReqFriendAvatarTimeLimit` (retcode 7042), then asks multi,
   which answers `PLAYER_NOT_EXIST` without a brief, 7034 when the brief hides the details, else
   the `ShowAvatarInfo` list the game published beside the brief (`notifyShowAvatarInfo`, sent with
@@ -536,6 +541,8 @@ Unit tests:
   `a_repeated_or_locked_name_card_cannot_be_shown`,
   `a_stored_showcase_is_echoed_and_announced`,
   `a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina`,
+  `excel_info_copies_each_hash_into_its_own_field`,
+  `a_show_avatar_info_carries_the_avatars_excel_hashes`,
   `the_own_showcase_details_list_the_shown_avatars_in_order`,
   `a_shown_avatar_that_cannot_be_filled_fails_the_own_details`,
   `another_players_details_fail_without_asking_multi`.
@@ -588,6 +595,8 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   character's details; its level, stats, weapon and artifacts match the character screen.
 - [ ] **In-game:** showcase twelve characters and sixteen name cards; the client accepts both and
   offers no thirteenth or seventeenth slot.
+- [ ] **In-game:** showcase a character and the Traveler, open your own profile card and each
+  one's details; both show their character model, not a blank or placeholder.
 - [ ] **In-game:** set a friend remark of 20 characters, then try 21; the client's own field stops
   at its limit and the stored remark matches what the client sent. If the client allows more than
   20, raise `MAX_REMARK_CHARS` to the client's limit.
@@ -636,7 +645,7 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   (published with the brief by the game glue, a transport catalogue call to fetch it, multi's
   store and answer), the 7042 rate limit and the 7034 hidden-details refusal; and
   `GetFriendShowNameCardInfoReq` (needs a base command).
-- [ ] `ShowAvatarInfo.excel_info`: read `prefabPathHash`, `prefabPathRemoteHash`,
+- [x] `ShowAvatarInfo.excel_info`: read `prefabPathHash`, `prefabPathRemoteHash`,
   `controllerPathHash` and `controllerPathRemoteHash` into 017's `AvatarRow`, then fill it in
   `showcase::show_avatar_info`.
 - [x] The 7.2 command ids of `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`,
@@ -804,3 +813,10 @@ None.
   id task ticked; all nine requests carry a `cmd_id` in
   `crates/open-shen-proto/v72/proto/cmd_social.proto`. Left open: another uid's
   `GetFriendShowAvatarInfoReq` and `ShowAvatarInfo.excel_info`. Docs only.
+- [11-22-2026] (23:46:20) `ShowAvatarInfo.excel_info` built on
+  `feat/feature-social-show-avatar-excel-info` as official `Avatar::fillAvatarExcelInfo`: 017's
+  `AvatarRow` reads the four prefab and controller path hashes (pinned on Ayaka by the real pack
+  test), `showcase::excel_info` copies them and `combatConfigHash`, and an avatar with no row
+  carries an empty `excel_info`. Tests seen failing on `todo!()` and `serde(skip)` first. The new
+  in-game check is unticked. Official also fills `excel_info` on `AvatarInfo` and
+  `SceneAvatarInfo`; neither is this plan's.

@@ -8,11 +8,12 @@ use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::basic::props::{PlayerProp, prop};
 use open_shen_player_core::item::item_proto;
 use open_shen_proto::game::{
-    AvatarFetterInfo, GetFriendShowAvatarInfoReq, GetFriendShowAvatarInfoRsp, PropValue,
-    ShowAvatarInfo, ShowEquip, UpdatePlayerShowAvatarListReq, UpdatePlayerShowAvatarListRsp,
-    UpdatePlayerShowNameCardListReq, UpdatePlayerShowNameCardListRsp, equip, item, prop_value,
-    show_equip,
+    AvatarExcelInfo, AvatarFetterInfo, GetFriendShowAvatarInfoReq, GetFriendShowAvatarInfoRsp,
+    PropValue, ShowAvatarInfo, ShowEquip, UpdatePlayerShowAvatarListReq,
+    UpdatePlayerShowAvatarListRsp, UpdatePlayerShowNameCardListReq,
+    UpdatePlayerShowNameCardListRsp, equip, item, prop_value, show_equip,
 };
+use open_shen_resources::AvatarRow;
 use open_shen_types::{AvatarId, ItemId, Retcode, Uid};
 use tracing::{debug, warn};
 
@@ -154,7 +155,7 @@ pub(crate) fn on_update_show_name_cards(
     }
 }
 
-/// Official `Avatar::toShowAvatarInfo` without `excel_info`; `None` for an avatar not owned.
+/// Official `Avatar::toShowAvatarInfo`; `None` for an avatar not owned.
 pub(crate) fn show_avatar_info(
     world: &World,
     player: Entity,
@@ -162,6 +163,14 @@ pub(crate) fn show_avatar_info(
 ) -> Option<ShowAvatarInfo> {
     let avatar = avatar::by_id(world, player, avatar_id)?;
     let info = avatar::avatar_info(world, avatar)?;
+
+    let row = world
+        .resource::<GameData>()
+        .0
+        .avatar()
+        .avatars
+        .get(avatar_id);
+    let excel_info = row.map(excel_info).unwrap_or_default();
 
     let max_stamina = PlayerProp::MaxStamina as u32;
     let stamina = prop(world, player, PlayerProp::MaxStamina);
@@ -192,8 +201,21 @@ pub(crate) fn show_avatar_info(
             ..AvatarFetterInfo::default()
         }),
         costume_id: info.costume_id,
+        excel_info: Some(excel_info),
         ..ShowAvatarInfo::default()
     })
+}
+
+/// Official `Avatar::fillAvatarExcelInfo`.
+fn excel_info(row: &AvatarRow) -> AvatarExcelInfo {
+    AvatarExcelInfo {
+        prefab_path_hash: row.prefab_path_hash.0,
+        prefab_path_remote_hash: row.prefab_path_remote_hash.0,
+        controller_path_hash: row.controller_path_hash.0,
+        controller_path_remote_hash: row.controller_path_remote_hash.0,
+        combat_config_hash: row.combat_config_hash.0,
+        ..AvatarExcelInfo::default()
+    }
 }
 
 /// Official `EquipComp` order: the five relic slots, then the weapon.
@@ -273,6 +295,7 @@ fn showcase_mut(world: &mut World, player: Entity) -> Mut<'_, Showcase> {
 mod tests {
     use open_shen_player_core::basic::props::{PlayerProp, prop};
     use open_shen_proto::game::show_equip;
+    use open_shen_resources::PathHash;
 
     use super::*;
     use crate::contact::tests::{UID, world_with_player};
@@ -414,6 +437,41 @@ mod tests {
         };
         assert_eq!(info.fetter_info, Some(fetter));
         assert_eq!(show_avatar_info(&world, player, KAEYA), None);
+    }
+
+    #[test]
+    fn excel_info_copies_each_hash_into_its_own_field() {
+        let row = AvatarRow {
+            prefab_path_hash: PathHash(1),
+            prefab_path_remote_hash: PathHash(2),
+            controller_path_hash: PathHash(3),
+            controller_path_remote_hash: PathHash(4),
+            combat_config_hash: PathHash(5),
+            ..AvatarRow::default()
+        };
+
+        let info = excel_info(&row);
+
+        let hashes = [
+            info.prefab_path_hash,
+            info.prefab_path_remote_hash,
+            info.controller_path_hash,
+            info.controller_path_remote_hash,
+            info.combat_config_hash,
+        ];
+        assert_eq!(hashes, [1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn a_show_avatar_info_carries_the_avatars_excel_hashes() {
+        let (world, player) = world_with_avatars(&[AMBER, KAEYA]);
+
+        let amber = show_avatar_info(&world, player, AMBER).unwrap();
+        let kaeya = show_avatar_info(&world, player, KAEYA).unwrap();
+
+        let prefab = |info: ShowAvatarInfo| info.excel_info.unwrap().prefab_path_hash;
+        assert_eq!(prefab(amber), u64::from(AMBER.0));
+        assert_eq!(prefab(kaeya), u64::from(KAEYA.0));
     }
 
     #[test]
