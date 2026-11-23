@@ -64,7 +64,7 @@ gadgets owned by plays and activities (`051_WORLD_PLAY`, feature plans); home ga
   `WeeklyBossRules`, `weekly_boss_cost`.
 - `041_WORLD_SCENE_ENTER`: `OnField { slot, weapon_id }`, `CurrentAvatar`, `in_own_main_world`.
 - `042_WORLD_COMBAT_PROPS`: `CreatureLevel(pub u32)` on creatures, `FightProps` inserted by
-  `init_gadget_props(world, entity, &GadgetRow, level)`, `CombatSet::Recalc`; 043's event
+  `init_gadget_props(world, entity, &GadgetRow, level, creator)`, `CombatSet::Recalc`; 043's event
   `CreatureDied { entity, scene, killer, killer_entity, reason, attack_tag }`.
 - `044_WORLD_ABILITY_RUNTIME` and `045_WORLD_ABILITY_ACTIONS`: `Executors`, `ActionCtx`,
   `MixinCtx`, `MixinHooks`, `ActionKind`, `MixinKind`, `ConfigAction`, `ConfigMixin`,
@@ -2684,3 +2684,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `CreateChannellerSlabCampRewardGadget` sets `dead_time` 0, `destroy_cd` 10 and `item_limit_type`
   1503, which is `ITEM_LIMIT_ACTIVITY_CHANNELLER_SLAB` (hk4e-sources' `ItemLimitType`), not a
   reason; `GeneralReward` holds none of the three until the take reads them.
+- [11-22-2026] (21:28:09) `fix/world-gadget-dvalin-wall`: an ability-made gadget
+  (`CreateGadget`, `CreateMovingPlatform`, on-kill) with no props of its own now takes its owner's
+  through 042's `init_gadget_props` creator, as official `Gadget::assignProp`, so a `KillSelf`,
+  `KillServerGadget` or owner death on it sends `LifeStateChangeNotify` before `VISION_DIE`.
+  Found on Stormterror's climb collider and seal in dungeon 2002, which the 7.2 client kept as an
+  invisible wall after the bare disappear; 042 records the cause. `spawn_gadget` passes
+  `GadgetSpawn::owner`; client gadgets pass none. In-game check recorded, not run.
