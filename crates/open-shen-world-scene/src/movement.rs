@@ -221,8 +221,8 @@ pub(crate) fn on_entity_move(
     };
     let current = is_current_avatar(world, ctx.player, entity);
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
-        // Official `Avatar::checkPosition` kills the team with `PLAYER_DIE_ABYSS`.
-        if owns_avatar(world, ctx, entity) && !is_entering(world, ctx.player) {
+        // Official `Avatar::checkPosition` kills the team; `controls` passes only one's own avatar.
+        if world.get::<Avatar>(entity).is_some() && !is_entering(world, ctx.player) {
             emit(world, AvatarOutOfBounds { uid: ctx.uid });
         }
         return InvokeVerdict::Drop;
@@ -431,11 +431,6 @@ fn is_current_avatar(world: &World, player: Entity, entity: Entity) -> bool {
     world
         .get::<ActiveTeam>(player)
         .is_some_and(|team| team.current == entity)
-}
-
-fn owns_avatar(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
-    world.get::<Avatar>(entity).is_some()
-        && owner_of(world, entity).is_some_and(|(_, uid)| uid == ctx.uid)
 }
 
 /// Official `Avatar` drag-back state, on the player: wall ms of the last checked move.
