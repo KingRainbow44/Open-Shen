@@ -85,15 +85,19 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
 - `src/progress.rs`: Official `addExp` through the level table: exp capped at what the max level
   needs, a `GCGLevelLock` row holding its level until its main quest is finished and raising
-  `GcgExpOverflowed` on reaching or filling it; `is_exp_overflow` (`exp_overflow` for the quest
+  `GcgExpOverflowed` on reaching or filling it; a lock whose main's first step has no accept
+  data is skipped (`held_locks`, logged once at start); `is_exp_overflow` (`exp_overflow` for the quest
   cond), exp from item 146, `GCGGrowthLevelNotify`, the `CondKind::GcgLevel` evaluator.
   - [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's
     exp bar rises by the reward's amount.
-  - [ ] **In-game:** with main quest 70666 not finished, gain Invokation exp past level 2's bar;
-    the level stays 2 with a full bar, and once 70666's accept data is recorded its first step
-    is offered.
-  - [ ] **In-game:** finish main quest 70666 while level 2's bar is full; the level goes up to 3
-    and the level screen shows it without a relog.
+  - [ ] **In-game:** on a pack without accept data for 70666's first step, gain Invokation exp
+    past level 2's bar; the level goes up to 3 as before the lock rows, and the server log names
+    the skipped locks once at start.
+  - [ ] **In-game:** once 70666's first step has accept data, with main quest 70666 not finished
+    gain Invokation exp past level 2's bar; the level stays 2 with a full bar and the step is
+    offered.
+  - [ ] **In-game:** once 70666's first step has accept data, finish main quest 70666 while level
+    2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
   `CreateDuel`, `LeaveDungeon` and `BackToDuel` captured.

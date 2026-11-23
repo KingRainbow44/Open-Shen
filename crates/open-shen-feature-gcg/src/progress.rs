@@ -1,5 +1,8 @@
 //! Invokation level and experience.
 
+use std::collections::BTreeMap;
+use std::sync::Once;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::open_state;
@@ -7,8 +10,9 @@ use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_quest::parent_state;
 use open_shen_player_quest::state::ParentQuestState;
 use open_shen_proto::game::{GCGBasicDataNotify, GCGGrowthLevelNotify};
-use open_shen_resources::{GcgLevelLockRow, GcgLevelRow, Table};
+use open_shen_resources::{GcgLevelLockRow, GcgLevelRow, QuestTables, Table};
 use open_shen_types::{ItemId, MainQuestId, Uid};
+use tracing::info;
 
 use crate::model::GcgProgress;
 
@@ -18,8 +22,8 @@ pub const GCG_EXP: ItemId = ItemId(146);
 /// What a level-up reads: the level rows, the lock rows and whether a lock's quest is done.
 pub struct Growth<'a> {
     pub levels: &'a Table<GcgLevelRow>,
-    /// Keyed by the level each holds.
-    pub locks: &'a Table<GcgLevelLockRow>,
+    /// The main quest each held level waits on.
+    pub locks: &'a BTreeMap<u32, MainQuestId>,
     pub passed: &'a dyn Fn(MainQuestId) -> bool,
 }
 
@@ -62,7 +66,7 @@ pub fn add_exp(progress: &mut GcgProgress, growth: &Growth, exp: u32) -> ExpGain
         return ExpGain::default();
     }
 
-    let held = growth.locks.get(progress.level).is_some();
+    let held = growth.locks.contains_key(&progress.level);
     let mut gain = try_level_up(progress, growth);
     if held {
         gain.overflow = ExpOverflow::AtLevelLock;
@@ -83,8 +87,8 @@ pub fn try_level_up(progress: &mut GcgProgress, growth: &Growth) -> ExpGain {
     }
 
     while progress.exp >= row.exp && progress.level < max_level {
-        let lock = growth.locks.get(progress.level);
-        if lock.is_some_and(|lock| !(growth.passed)(lock.unlock_main_quest_id)) {
+        let lock = growth.locks.get(&progress.level);
+        if lock.is_some_and(|main| !(growth.passed)(*main)) {
             break;
         }
         let Some(next) = growth.levels.get(progress.level + 1) else {
@@ -97,11 +101,56 @@ pub fn try_level_up(progress: &mut GcgProgress, growth: &Growth) -> ExpGain {
         row = next;
     }
 
-    if growth.locks.get(progress.level).is_some() {
+    if growth.locks.contains_key(&progress.level) {
         gain.overflow = ExpOverflow::AtLevelLock;
     }
 
     gain
+}
+
+/// The level locks this pack enforces, keyed by the level each holds.
+#[derive(Resource, Default)]
+pub(crate) struct LevelLocks(BTreeMap<u32, MainQuestId>);
+
+/// A lock whose main's first step has no accept data would hold forever, so it is skipped.
+pub fn held_locks(
+    locks: &Table<GcgLevelLockRow>,
+    quests: &QuestTables,
+) -> BTreeMap<u32, MainQuestId> {
+    locks
+        .iter()
+        .filter(|lock| first_step_has_accept_data(quests, lock.unlock_main_quest_id))
+        .map(|lock| (lock.unlock_level, lock.unlock_main_quest_id))
+        .collect()
+}
+
+fn first_step_has_accept_data(quests: &QuestTables, main: MainQuestId) -> bool {
+    let first = quests.subs_of(main).first();
+    let row = first.and_then(|&id| quests.subs.get(id));
+    row.is_some_and(|row| row.accept.is_some())
+}
+
+/// Every world runs `init` over the one shared pack, so the skipped locks are logged once.
+static SKIPPED_LOGGED: Once = Once::new();
+
+/// Installs `LevelLocks`, logging each lock left out.
+pub(crate) fn install_locks(world: &mut World) {
+    let data = world.resource::<GameData>().0.clone();
+    let rows = &data.gcg().level_locks;
+    let held = held_locks(rows, data.quest());
+    SKIPPED_LOGGED.call_once(|| {
+        let skipped = rows
+            .iter()
+            .filter(|lock| !held.contains_key(&lock.unlock_level));
+        for lock in skipped {
+            info!(
+                "card game level {} not locked: main quest {} has no accept data for its first step",
+                lock.unlock_level, lock.unlock_main_quest_id.0
+            );
+        }
+    });
+
+    world.insert_resource(LevelLocks(held));
 }
 
 /// Official `getMaxLevel`: the highest level row.
@@ -150,7 +199,7 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
     let passed = |main| lock_quest_finished(world, player, main);
     let growth = Growth {
         levels: &data.gcg().levels,
-        locks: &data.gcg().level_locks,
+        locks: &world.resource::<LevelLocks>().0,
         passed: &passed,
     };
     let gain = add_exp(&mut progress, &growth, exp);
@@ -170,11 +219,8 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
         return;
     };
     let data = world.resource::<GameData>().0.clone();
-    let locks = &data.gcg().level_locks;
-    if !locks
-        .iter()
-        .any(|lock| lock.unlock_main_quest_id == event.main_id)
-    {
+    let locks = &world.resource::<LevelLocks>().0;
+    if !locks.values().any(|main| *main == event.main_id) {
         return;
     }
     let Some(mut progress) = world.get::<GcgProgress>(player).cloned() else {
@@ -249,7 +295,8 @@ pub(crate) fn basic_notify(progress: &GcgProgress) -> GCGBasicDataNotify {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::RewardId;
+    use open_shen_resources::{AcceptData, OverlaySource, SubQuestRow};
+    use open_shen_types::{QuestId, RewardId};
 
     use super::*;
 
@@ -265,12 +312,8 @@ mod tests {
     }
 
     /// Level 2 held until `LOCK_QUEST`, as 7.2's first lock row.
-    fn lock_at_2() -> Table<GcgLevelLockRow> {
-        let lock = GcgLevelLockRow {
-            unlock_level: 2,
-            unlock_main_quest_id: LOCK_QUEST,
-        };
-        Table::from_rows("locks", vec![lock]).unwrap()
+    fn lock_at_2() -> BTreeMap<u32, MainQuestId> {
+        BTreeMap::from([(2, LOCK_QUEST)])
     }
 
     fn at(level: u32, exp: u32) -> GcgProgress {
@@ -281,7 +324,7 @@ mod tests {
         }
     }
 
-    fn add(progress: &mut GcgProgress, locks: &Table<GcgLevelLockRow>, exp: u32) -> ExpGain {
+    fn add(progress: &mut GcgProgress, locks: &BTreeMap<u32, MainQuestId>, exp: u32) -> ExpGain {
         let levels = levels();
         let growth = Growth {
             levels: &levels,
@@ -295,11 +338,11 @@ mod tests {
     fn add_exp_levels_through_the_level_table_and_reports_each_level() {
         let mut progress = at(1, 100);
 
-        let small = add(&mut progress, &Table::default(), 100);
+        let small = add(&mut progress, &BTreeMap::new(), 100);
         assert_eq!(small, ExpGain::default());
         assert_eq!((progress.level, progress.exp), (1, 200));
 
-        let big = add(&mut progress, &Table::default(), 800);
+        let big = add(&mut progress, &BTreeMap::new(), 800);
         assert_eq!(big.levels, [2]);
         assert_eq!((progress.level, progress.exp), (2, 700));
     }
@@ -308,12 +351,12 @@ mod tests {
     fn exp_past_the_max_level_is_capped_and_none_is_added_there() {
         let mut progress = at(2, 700);
 
-        let capped = add(&mut progress, &Table::default(), 500);
+        let capped = add(&mut progress, &BTreeMap::new(), 500);
         assert_eq!(capped.levels, [3]);
         assert_eq!(capped.overflow, ExpOverflow::None);
         assert_eq!((progress.level, progress.exp), (3, 0));
 
-        let at_max = add(&mut progress, &Table::default(), 1);
+        let at_max = add(&mut progress, &BTreeMap::new(), 1);
         assert_eq!(at_max, ExpGain::default());
         assert_eq!((progress.level, progress.exp), (3, 0));
     }
@@ -322,7 +365,7 @@ mod tests {
     fn exp_before_the_first_level_counts_from_level_one() {
         let mut progress = GcgProgress::default();
 
-        add(&mut progress, &Table::default(), 10);
+        add(&mut progress, &BTreeMap::new(), 10);
 
         assert_eq!((progress.level, progress.exp), (1, 10));
     }
@@ -366,6 +409,43 @@ mod tests {
         assert_eq!(gain.levels, [3]);
         assert_eq!(gain.overflow, ExpOverflow::None);
         assert_eq!((progress.level, progress.exp), (3, 0));
+    }
+
+    /// `LOCK_QUEST`'s first step by order, with or without its accept row.
+    fn lock_quest(first_step_accepts: bool) -> QuestTables {
+        let accept = AcceptData {
+            cond_comb: Default::default(),
+            conds: Vec::new(),
+            begin_exec: Vec::new(),
+            source: OverlaySource::FanSeed,
+        };
+        let step = |id, order, accept| SubQuestRow {
+            id: QuestId(id),
+            main: LOCK_QUEST,
+            order,
+            accept,
+            ..SubQuestRow::default()
+        };
+        let first = step(7066604, 1, first_step_accepts.then(|| accept.clone()));
+        let second = step(7066601, 2, Some(accept));
+        let subs = Table::from_rows("subs", vec![first, second]).unwrap();
+        QuestTables::new(Table::default(), subs, Table::default(), Table::default())
+    }
+
+    #[test]
+    fn a_lock_holds_only_when_its_quests_first_step_has_accept_data() {
+        let lock = GcgLevelLockRow {
+            unlock_level: 2,
+            unlock_main_quest_id: LOCK_QUEST,
+        };
+        let rows = Table::from_rows("locks", vec![lock]).unwrap();
+
+        for (accepts, level) in [(true, 2), (false, 3)] {
+            let locks = held_locks(&rows, &lock_quest(accepts));
+            let mut progress = at(1, 0);
+            add(&mut progress, &locks, 1050);
+            assert_eq!(progress.level, level, "first step accepts: {accepts}");
+        }
     }
 
     #[test]

@@ -68,6 +68,7 @@ fn build(r: &mut Registrar) {
 fn init(world: &mut World, init: &WorldInit) {
     items::claim(world, init);
     register_cond(world, CondKind::GcgLevel, progress::level_cond);
+    progress::install_locks(world);
     watchers::install_refreshes(world);
 }
 

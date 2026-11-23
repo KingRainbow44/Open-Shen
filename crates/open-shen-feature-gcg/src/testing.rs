@@ -10,7 +10,8 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarTables, ConstValueRow, ConstValues, GcgCardRow, GcgCharRow, GcgDeckStorageRow,
-    GcgGameRow, GcgLevelRow, GcgLimits, GcgTables, ItemTables, OpenStateRow, ResourcePack, Table,
+    GcgGameRow, GcgLevelRow, GcgLimits, GcgTables, ItemTables, OpenStateRow, QuestTables,
+    ResourcePack, Table,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, RewardId, Uid, UnixMillis};
 
@@ -111,6 +112,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         ..ItemTables::default()
     });
     pack.set_gcg(gcg_tables());
+    pack.set_quest(QuestTables::default());
     pack
 }
 
