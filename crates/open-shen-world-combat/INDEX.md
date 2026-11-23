@@ -262,4 +262,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     in the wheel starts from the same value.
   - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
     plays and the team loads back in at the shore.
+- `src/statistic.rs`: `DungeonFightStatistic` on a scene entity (official `DungeonFightStatistic`):
+  avatar and monster hits from `apply_pending_hits`, monster kills from `on_killed` and skills from
+  `EvtDoSkillSuccNotify` counted per avatar, a summon's credited to its top owner; 050's tower
+  levels put one on.
 - `src/testing.rs`: Test harness: one scene, its owner viewing it, creatures placed by hand.

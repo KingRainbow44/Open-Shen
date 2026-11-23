@@ -26,6 +26,7 @@ pub mod revive;
 pub mod satiation;
 pub mod share_cd;
 pub mod stamina;
+pub mod statistic;
 
 #[cfg(test)]
 mod testing;
@@ -97,6 +98,7 @@ pub use stamina::{
     StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, change_avatar_stamina,
     change_stamina, set_limit, set_temporary_stamina,
 };
+pub use statistic::DungeonFightStatistic;
 
 /// The game's `RANK_COMBAT`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(550);
