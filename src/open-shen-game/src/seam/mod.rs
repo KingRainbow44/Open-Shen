@@ -266,6 +266,8 @@ mod tests {
             "script-world-dungeon",
             #[cfg(feature = "script-world-play")]
             "script-world-play",
+            #[cfg(feature = "script-world-home")]
+            "script-world-home",
             "player-quest",
             #[cfg(feature = "script-player-quest")]
             "script-player-quest",
@@ -296,6 +298,8 @@ mod tests {
             "feature-tower",
             #[cfg(feature = "feature-ugc")]
             "feature-ugc",
+            #[cfg(feature = "script-feature-ugc")]
+            "script-feature-ugc",
             #[cfg(feature = "feature-widget")]
             "feature-widget",
             #[cfg(feature = "script-feature-widget")]

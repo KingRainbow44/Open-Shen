@@ -75,6 +75,8 @@ in `src/`.
 - `open-shen-script-feature-exploration/`: The feature-exploration binding crate: the blossom,
   city and offering level and Aranara `ScriptLib` functions on the scene owner's records, and
   `StopFishing`.
+- `open-shen-script-feature-ugc/`: The feature-ugc binding crate: the five custom dungeon
+  `ScriptLib` reads, answering official with no current custom dungeon.
 - `open-shen-script-feature-widget/`: The feature-widget binding crate: the widget slot, detector
   cooldown and capture tag `ScriptLib` functions.
 - `open-shen-script-player-quest/`: The player-quest binding crate: the quest state read and
@@ -85,6 +87,8 @@ in `src/`.
   success and fail, and `GetDungeonId`.
 - `open-shen-script-world-gadget/`: The world-gadget binding crate: gadget state, create,
   interact and worktop `ScriptLib` functions.
+- `open-shen-script-world-home/`: The world-home binding crate: `UpdateStakeHomePlayRecord`,
+  -1 until a home group record can exist.
 - `open-shen-script-world-play/`: The world-play binding crate: the gallery, seal battle,
   multistage and tower defense `ScriptLib` functions.
 - `open-shen-script/`: The core script crate: the `ScriptLib` table, the binding API, the

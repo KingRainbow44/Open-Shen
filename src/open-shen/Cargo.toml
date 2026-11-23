@@ -19,9 +19,10 @@ all-logic = ["player-quest", "feature-achievement", "feature-activity", "feature
              "feature-exploration", "feature-gacha", "feature-home", "feature-mail",
              "feature-shop", "feature-social", "feature-tower", "feature-ugc", "feature-widget",
              "world-home", "world-play"]
-all-scripts = ["script-feature-activity", "script-feature-exploration", "script-feature-widget",
-               "script-player-quest", "script-world-ability", "script-world-dungeon",
-               "script-world-gadget", "script-world-play"]
+all-scripts = ["script-feature-activity", "script-feature-exploration", "script-feature-ugc",
+               "script-feature-widget", "script-player-quest", "script-world-ability",
+               "script-world-dungeon", "script-world-gadget", "script-world-home",
+               "script-world-play"]
 
 sdk = ["dep:open-shen-sdk"]
 dispatch = ["dep:open-shen-dispatch"]
@@ -63,6 +64,8 @@ script-feature-activity = ["world-group", "feature-activity",
 script-feature-exploration = ["world-group", "feature-exploration",
                               "open-shen-game/script-feature-exploration",
                               "dep:open-shen-script-feature-exploration"]
+script-feature-ugc = ["world-group", "feature-ugc", "open-shen-game/script-feature-ugc",
+                      "dep:open-shen-script-feature-ugc"]
 script-feature-widget = ["world-group", "feature-widget", "open-shen-game/script-feature-widget",
                          "dep:open-shen-script-feature-widget"]
 script-player-quest = ["world-group", "player-quest", "open-shen-game/script-player-quest",
@@ -73,6 +76,8 @@ script-world-dungeon = ["world-group", "world-dungeon", "open-shen-game/script-w
                         "dep:open-shen-script-world-dungeon"]
 script-world-gadget = ["world-group", "world-gadget", "open-shen-game/script-world-gadget",
                        "dep:open-shen-script-world-gadget"]
+script-world-home = ["world-group", "world-home", "open-shen-game/script-world-home",
+                     "dep:open-shen-script-world-home"]
 script-world-play = ["world-group", "world-play", "open-shen-game/script-world-play",
                      "dep:open-shen-script-world-play"]
 
@@ -111,11 +116,13 @@ open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-script-feature-activity = { workspace = true, optional = true }
 open-shen-script-feature-exploration = { workspace = true, optional = true }
+open-shen-script-feature-ugc = { workspace = true, optional = true }
 open-shen-script-feature-widget = { workspace = true, optional = true }
 open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
 open-shen-script-world-dungeon = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
+open-shen-script-world-home = { workspace = true, optional = true }
 open-shen-script-world-play = { workspace = true, optional = true }
 open-shen-sdk = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }

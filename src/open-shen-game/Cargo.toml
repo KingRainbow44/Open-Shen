@@ -37,11 +37,13 @@ script-feature-exploration = [
     "feature-exploration",
     "dep:open-shen-script-feature-exploration",
 ]
+script-feature-ugc = ["world-group", "feature-ugc", "dep:open-shen-script-feature-ugc"]
 script-feature-widget = ["world-group", "feature-widget", "dep:open-shen-script-feature-widget"]
 script-player-quest = ["world-group", "player-quest", "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "dep:open-shen-script-world-ability"]
 script-world-dungeon = ["world-group", "world-dungeon", "dep:open-shen-script-world-dungeon"]
 script-world-gadget = ["world-group", "world-gadget", "dep:open-shen-script-world-gadget"]
+script-world-home = ["world-group", "world-home", "dep:open-shen-script-world-home"]
 script-world-play = ["world-group", "world-play", "dep:open-shen-script-world-play"]
 
 [dependencies]
@@ -75,11 +77,13 @@ open-shen-resources = { workspace = true }
 open-shen-script = { workspace = true }
 open-shen-script-feature-activity = { workspace = true, optional = true }
 open-shen-script-feature-exploration = { workspace = true, optional = true }
+open-shen-script-feature-ugc = { workspace = true, optional = true }
 open-shen-script-feature-widget = { workspace = true, optional = true }
 open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
 open-shen-script-world-dungeon = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
+open-shen-script-world-home = { workspace = true, optional = true }
 open-shen-script-world-play = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true, features = ["serde"] }
