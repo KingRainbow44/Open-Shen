@@ -48,6 +48,63 @@ mod tests {
         assert_eq!(OfflineOp::decode(&golden[..]).unwrap(), op);
     }
 
+    fn mp_status_version() -> MpStatusVersion {
+        MpStatusVersion {
+            login_epoch: 7,
+            sequence: 2,
+            ..MpStatusVersion::default()
+        }
+    }
+
+    #[test]
+    fn an_mp_status_version_encoding_matches_the_golden_bytes() {
+        let golden = [
+            0x09, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x02,
+        ];
+
+        assert_eq!(mp_status_version().encode_to_vec(), golden);
+        assert_eq!(
+            MpStatusVersion::decode(&golden[..]).unwrap(),
+            mp_status_version()
+        );
+    }
+
+    #[test]
+    fn a_versioned_mp_status_update_encoding_matches_the_golden_bytes() {
+        let listing = MpListingBin {
+            uid: 5,
+            ..MpListingBin::default()
+        };
+        let update = UpdateMpStatusNotify {
+            listing: Some(listing),
+            version: Some(mp_status_version()),
+            ..UpdateMpStatusNotify::default()
+        };
+        let golden = [
+            0x0A, 0x02, 0x08, 0x05, 0x12, 0x0B, 0x09, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x10, 0x02,
+        ];
+
+        assert_eq!(update.encode_to_vec(), golden);
+        assert_eq!(UpdateMpStatusNotify::decode(&golden[..]).unwrap(), update);
+    }
+
+    #[test]
+    fn a_versioned_mp_status_remove_encoding_matches_the_golden_bytes() {
+        let remove = RemoveMpStatusNotify {
+            uid: 5,
+            version: Some(mp_status_version()),
+            ..RemoveMpStatusNotify::default()
+        };
+        let golden = [
+            0x08, 0x05, 0x12, 0x0B, 0x09, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+            0x02,
+        ];
+
+        assert_eq!(remove.encode_to_vec(), golden);
+        assert_eq!(RemoveMpStatusNotify::decode(&golden[..]).unwrap(), remove);
+    }
+
     fn payload(kind: u32, body: &[u8]) -> GamePayload {
         GamePayload {
             kind,
