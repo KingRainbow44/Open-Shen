@@ -2,14 +2,16 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::{AvatarId, Guid};
+use open_shen_types::{AvatarId, Guid, UnixMillis};
 
 use crate::progress::{RunState, TowerProgress};
 use crate::proto::{
-    FightPairBin, FightSummaryBin, FloorRecordBin, MonthlySummaryBin, TeamBin, TowerCompBin,
-    TowerProgressBin,
+    FightPairBin, FightSummaryBin, FloorRecordBin, MonthlySummaryBin, TeamBin, TowerBuffListBin,
+    TowerCompBin, TowerProgressBin,
 };
-use crate::record::{FightPair, FightSummary, FloorRecord, MonthlySummary, TowerRecords};
+use crate::record::{
+    DailyOffers, FightPair, FightSummary, FloorRecord, MonthlySummary, TowerRecords,
+};
 use crate::{StarMask, TowerBuffId, TowerFloorId, TowerScheduleId};
 
 pub const TOWER: PersistEntry = PersistEntry {
@@ -64,6 +66,13 @@ fn to_bin(records: &TowerRecords, run: &TowerProgress) -> TowerCompBin {
             ..MonthlySummaryBin::default()
         })
         .collect();
+    let daily_offers = records.daily_offers.levels.iter().map(|(&level_id, offers)| {
+        let bin = TowerBuffListBin {
+            buffs: offers.iter().map(|buff| buff.0).collect(),
+            ..TowerBuffListBin::default()
+        };
+        (level_id, bin)
+    });
 
     TowerCompBin {
         schedule_id: records.schedule.map_or(0, |id| id.0),
@@ -71,6 +80,8 @@ fn to_bin(records: &TowerRecords, run: &TowerProgress) -> TowerCompBin {
         summaries,
         first_interact_done: records.first_interact_done,
         progress: Some(progress_to_bin(run)),
+        daily_offers: daily_offers.collect(),
+        daily_offers_cleared_ms: records.daily_offers.cleared.0,
         ..TowerCompBin::default()
     }
 }
@@ -165,11 +176,20 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress) {
             (TowerScheduleId(summary.schedule_id), loaded)
         })
         .collect();
+    let levels = bin.daily_offers.into_iter().map(|(level_id, offers)| {
+        let buffs = offers.buffs.into_iter().map(TowerBuffId);
+        (level_id, buffs.collect())
+    });
+    let daily_offers = DailyOffers {
+        levels: levels.collect(),
+        cleared: UnixMillis(bin.daily_offers_cleared_ms),
+    };
     let records = TowerRecords {
         schedule: (bin.schedule_id != 0).then_some(TowerScheduleId(bin.schedule_id)),
         floors,
         summaries,
         first_interact_done: bin.first_interact_done,
+        daily_offers,
     };
 
     let progress = bin.progress.unwrap_or_default();
@@ -241,6 +261,13 @@ mod tests {
             ]),
             summaries: BTreeMap::from([(TowerScheduleId(125), summary)]),
             first_interact_done: true,
+            daily_offers: DailyOffers {
+                levels: BTreeMap::from([
+                    (13401, vec![TowerBuffId(4), TowerBuffId(23)]),
+                    (13402, Vec::new()),
+                ]),
+                cleared: UnixMillis(1_795_003_200_000),
+            },
         };
         let run = TowerProgress {
             floor: Some(TowerFloorId(1134)),

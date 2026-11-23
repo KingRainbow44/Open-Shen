@@ -70,13 +70,15 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_TOWER, handlers::notify_brief);
 }
 
-/// Official `onOpenStateChangeEvent`: opening the tower refreshes its schedule.
+/// Official `onOpenStateChangeEvent` and `onDailyRefresh`: both run `checkAndRefresh`.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
-    if let PlayerEventKind::OpenStateChanged { id, value } = event.kind
-        && id == OPEN_STATE
-        && value != 0
-    {
-        record::refresh_and_notify(world, event.player);
+    let refresh = match event.kind {
+        PlayerEventKind::OpenStateChanged { id, value } => id == OPEN_STATE && value != 0,
+        PlayerEventKind::DailyRefresh { .. } => true,
+        _ => false,
+    };
+    if refresh {
+        record::check_and_refresh(world, event.player);
     }
 }
 
