@@ -28,7 +28,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   silent `Login` walk; `LevelRewardsTaken`, the levels whose reward was taken,
   `take_level_reward` and `TakePlayerLevelRewardReq`; `adjust_world_level`, `AdjustOutcome`, `WorldLevelAdjustRules` and `AdjustWorldLevelReq`, whose
   7.2 command id is unrecovered.
-  - [ ] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner
+  - [x] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner
     shows rank 21 and the paimon menu shows world level 1 without a relog.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
     world level from the paimon menu at adventure rank 45; it shows world level 3, a second

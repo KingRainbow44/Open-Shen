@@ -14,7 +14,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `refine` (one official step per copy or material, each paying `awakenCosts` at the rank it
   starts at), `check_awaken`, `awaken` and the `WeaponAwakenReq` handler with the affix maps and
   the wearer, the `WeaponRefined` event; a worn weapon's avatar props are rebuilt.
-  - [ ] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2,
+  - [x] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2,
     the duplicate leaves the bag, the Mora shown is spent, and the weapon's passive text shows
     its rank 2 values.
   - [x] **In-game:** refine a weapon with two duplicates at once; it reaches rank 3 and both
