@@ -676,7 +676,7 @@ pub(crate) mod tests {
     pub(crate) const DOMAIN: PointId = PointId(14);
     pub(crate) const SEAL_GADGET_POINT: PointId = PointId(15);
     pub(crate) const JUMP: PointId = PointId(16);
-    /// Scene 3's point 262: Eula's story quest door, which only that quest's step shows.
+    /// Scene 3's point 262: Eula's story quest door, which no quest or group script unlocks.
     pub(crate) const PLOT_DOOR: PointId = PointId(17);
     pub(crate) const WIND_RESONANCE_CONFIG: &str = "TeamResonance_Wind_Lv2";
     pub(crate) const HEXENZIRKEL_AVATAR: AvatarId = AvatarId(10000022);
