@@ -66,3 +66,16 @@ pub enum StoreError {
     #[error("{field} has invalid value {value}")]
     Invalid { field: &'static str, value: u64 },
 }
+
+/// Why `AiTrees::load` refused the pack's AI trees.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum AiError {
+    #[error("AI tree {0} does not parse: {1}")]
+    BadTree(String, String),
+    #[error("AI tree {0} is not in the pack")]
+    MissingTree(String),
+    #[error("AI tree {0} nests past the official node depth")]
+    TooDeep(String),
+    #[error("AiDecks.json does not parse: {0}")]
+    BadDecks(String),
+}
