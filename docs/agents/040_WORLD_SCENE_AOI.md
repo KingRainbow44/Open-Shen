@@ -872,3 +872,29 @@ spawn command to have entities to see):
 - [11-22-2026] (11:05:53) Task boxes synced with main: the `VisionRows` overlay task ticked
   (`crates/open-shen-resources/src/server/vision.rs`, seeded as `Server/VisionLevel.json` per 018).
   Docs only.
+- [11-22-2026] (20:25:09) Design and build, `fix/world-scene-quest-entity-miss` (the human's live
+  finding: a `QuestCreateEntityReq` gadget in room scene 1009 room 1 appeared, then got
+  `SceneEntityDisappearNotify` `MISS` in the same tick, and quest 379's lyre repair page never
+  advanced; the same happened in scene 1004 room 100402). Root cause: room sight kept unmoved
+  entities, the avatars included, in room 0, and the server never learnt the client's room, so a
+  quest entity moved into the request's room left the creator's view. After official 3.4:
+  - `LOBBY_ROOM = 1` (official `SceneRoomSightComp::placeEntity` forces room 0 to the lobby room):
+    an unmoved entity is listed in, and an unmoved eye looks from, the lobby; `move_room` to 0 is
+    the lobby too. An NPC's appear in a room scene now carries room 1, as official.
+  - `EntityMoveRoomNotify` with `dest_room_id` 0 is ignored (official `onEntityMoveRoomNotify`).
+  - `EntityForceSyncReq` (official `onEntityForceSyncReq`, which the 7.2 client sends with its room
+    on room scene entry and moves): for the current avatar, a room scene with room 0 fails;
+    otherwise the motion (position, rotation, speed, state, scene time) is set, the player's
+    location follows, and in a room scene the avatar moves to the request's room. The response
+    carries retcode 0, the entity id, the set motion as `fail_motion` and the scene time; any
+    failure answers `FAIL` alone. Agent picks: a non-finite position fails (own infrastructure);
+    an invalid rotation answers `FAIL` where official sends no response.
+  - Not built: official's dead-avatar refusal (life sits in world-combat, above this crate) and
+    force syncs of other movable entities (official `isMovable` by an entity subtype list not
+    recovered); both answer as above, the second with `FAIL`. The 7.2 client sent only avatars
+    in every recorded force sync.
+  - Tests (seen failing first): room 0 and 1 are both the lobby; a gadget moved into room 1 stays
+    in sight of a never-moved player; a room move to 0 is ignored; a force sync moves the current
+    avatar into the client's room, fails without a room in a room scene or for another entity,
+    and needs no room outside a room scene. In-game checks on `movement.rs` and the seam's
+    `quest_entity.rs`; not run.
