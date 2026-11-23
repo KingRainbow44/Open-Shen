@@ -2192,7 +2192,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   and `ScenePlayerLocationNotify.vehicle_loc_list`.
 - [x] The post-3.4 vehicle types in 017's `VehicleType` (recovered: `Sorush` 3, `Natsaurus` 4,
   `ParamMove` 5), so their enter and exit events reach the watchers.
-- [ ] Fish pools (`fish_pool.rs`), as designed under "Fish pools": the pool and fish components,
+- [x] Fish pools (`fish_pool.rs`), as designed under "Fish pools": the pool and fish components,
   `FishingRules`, the one-second timer (anglers, dispersal, refresh, daily count), the cast steps
   for the seam, the info hooks, the hurt dispersal, the leaving hooks and save part 105; tests
   first for the pure picks (stock validity, `selectFish`, the guarantee fill, the bait feature,
@@ -3150,3 +3150,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: the fish pool designed under
   "Fish pools" (official `FishPoolComp` and `MonsterFishComp`), save part 105; the player half is
   069's `fishing` and the seam.
+- [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: built "Fish pools" (`fish_pool.rs`) and save part 105, the lock blessed. The
+  pure picks (stock validity and limits, the empty check, `selectFish`, the refresh plan with its
+  guarantee fill, the cast filter, the day turn) were seen failing on `todo!()` stubs first. In-game
+  checks on the gadget index, unticked. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

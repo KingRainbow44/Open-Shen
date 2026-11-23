@@ -929,7 +929,7 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `INDEX.md`.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 - [x] Full gate from `rust.md`.
-- [ ] `compound::unlock_compound(world, player, compound_id)`, official
+- [x] `compound::unlock_compound(world, player, compound_id)`, official
   `PlayerCookComp::unlockCompoundId` (refused when held, unknown or default unlocked; else stored
   and `CompoundUnlockNotify`), for 069's fishing catch; tests first.
 
@@ -1107,3 +1107,5 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   seen failing against a `todo!()` stub first.
 - [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: `unlock_compound` designed for
   069's fishing catch (a fish row's `compoundId`).
+- [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: `unlock_compound` built for 069's catch, its tests seen failing on a `todo!()`
+  stub first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

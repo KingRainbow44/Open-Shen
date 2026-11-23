@@ -1071,7 +1071,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
   - [ ] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
-  - [ ] `FISHING_SUCC` with 048's fish pool (069's seam raises it); tests first.
+  - [x] `FISHING_SUCC` with 048's fish pool (069's seam raises it); tests first.
   - [ ] The three `IRODORI_*` contents with 062's Irodori kinds.
   - [x] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` with 062's quest contents, and
     `AVATAR_RENAME_COMPLETE` with `QuestRenameAvatarReq` and 056's renames, as designed under
@@ -2206,3 +2206,5 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   pass.
 - [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: `FISHING_SUCC` designed with
   `furniture` on its trigger (official `isFurnitureFish` against param 0); 069's seam raises it.
+- [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: `FISHING_SUCC` built (`content/items.rs`, raised by 069's seam), its test seen
+  failing on a `todo!()` stub first; in-game check on world quest 70661, unticked. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

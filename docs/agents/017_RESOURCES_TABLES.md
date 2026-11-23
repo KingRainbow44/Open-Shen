@@ -983,7 +983,7 @@ In-game checks:
   `079#death-zone-and-regional-play-configs`); a zone listed twice, or a group two zones list
   (official `rewriteDeathZoneConfig`), fails the load. The file keeps official's name under
   `Server/`, as 018's overlay rule 1 wants every overlay there (agent pick).
-- [ ] Fish rows and the gadget `fishingZone` for 048 and 069, as listed under "Rows and fields
+- [x] Fish rows and the gadget `fishingZone` for 048 and 069, as listed under "Rows and fields
   other plans declare"; tests first.
 - [x] Server-only overlays for 052, 051 and 062, tests first, all optional:
   `Server/HomeworldGroup/<jsonName>.json`, official `ConfigHomeworldGroup` for each
@@ -1654,3 +1654,6 @@ In-game checks:
   and the temp pack load tests, each seen failing on a `todo!()` stub first (the serde refusal
   tests pass on the derive alone). Gate: fmt, workspace clippy with `-D warnings` and workspace
   tests pass.
+- [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: built the fish rows (`excel/fish.rs`) and `GadgetConfigs::fishing_zone`. `FishStockType` keeps
+  `None` as its last variant, as serde's `other` must be. Tests seen failing on `todo!()` stubs
+  of `feature_for` and the stock type codes first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

@@ -1002,8 +1002,8 @@ This crate (`fishing.rs`):
   ```
 
   The current avatar already the choose avatar (the traveler) keeps the team. Otherwise the choose
-  avatar joins the end of the team when missing, the first avatar leaves when the team then
-  exceeds `allowed` (`getAllowAvatarNum`) and holds more than one, and the choose avatar leads.
+  avatar joins the end of the team when missing, and only then the first avatar leaves when the
+  team exceeds `allowed` (`getAllowAvatarNum`) and holds more than one; the choose avatar leads.
 - Watcher reports (061 assigns the four fishing kinds here), one per official event:
   `report_succ(world, player, &Caught { furniture, in_other_world, feature_tags })`
   (`FISHING_SUCC_NUM`, official `FishingSuccNumWatcher`: param 0 set needs a furniture fish,
@@ -1613,15 +1613,15 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `SetAranaraCollection` through `aranara::set_state` with its type (below); install
   `TribalRules` from `[game.exploration]`. As designed under "The seam's hunting and routine
   feeds".
-- [ ] The seam (032's owner): call `fishing::set_last_rod` from `FishCastRodReq`, as designed
+- [x] The seam (032's owner): call `fishing::set_last_rod` from `FishCastRodReq`, as designed
   under "`fishing`".
 - [x] Hunting: end a chase when its owner leaves a scene and repair it on entering the main scene
   (official `PlayerHuntingComp::onLeaveSceneEvent` and `onPostEnterSceneEvent`); needs a call
   from this crate for the seam to route `LeftScene` and `EnteredScene` to.
-- [ ] The seam (032's owner): on each catch call `fishing::modify_reward_by_talent` with the pool
+- [x] The seam (032's owner): on each catch call `fishing::modify_reward_by_talent` with the pool
   row's `cityId` and grant, keeping official `tryGrantFishReward`'s fallback to the unmodified
   reward when the bag check fails.
-- [ ] Fishing, as designed under "`fishing`": `fishing_team`, the four watcher reports, the seam's
+- [x] Fishing, as designed under "`fishing`": `fishing_team`, the four watcher reports, the seam's
   seven handlers over 048's fish pool, `StopFishing`'s exit; tests first for the pure parts;
   in-game checks on the seam index.
 - [ ] Client recovery (7.2): the cmd ids of `StartFishingReq` and `ExitFishingReq`, the
@@ -1967,3 +1967,8 @@ None.
   "`fishing`" (this crate's team pick and watcher reports, the seam's seven handlers) over 048's
   new "Fish pools"; the 7.2 mapping gaps listed as client recovery, the fish drops as 079's "Fish
   catch drops".
+- [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: fishing built end to end: `fishing_team` (a full team drops its first
+  avatar only when the traveler joins it, as official), the four watcher reports, the seam's seven
+  handlers in `seam/fishing.rs` over 048's fish pool, `StopFishing`'s exit. The team pick and the
+  watcher matcher were seen failing on `todo!()` stubs first; the handlers are in-game checks on
+  the seam index, unticked, and blocked past entering a pool on the 7.2 client recovery (Tasks). Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
