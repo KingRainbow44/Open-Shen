@@ -252,7 +252,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         spawn.gadget_id,
         spawn.script,
     );
-    init_gadget_props(world, entity, row, spawn.level);
+    init_gadget_props(world, entity, row, spawn.level, spawn.owner);
     let drop = spawn.script.and_then(|script| script.drop_id);
     if let Some(drop) = drop.filter(|drop| *drop != 0 && kind != GadgetType::Chest) {
         world.entity_mut(entity).insert(DieDrop(DropId(drop)));

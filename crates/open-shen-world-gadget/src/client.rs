@@ -281,7 +281,7 @@ fn init_props(
     let world_level = world.get::<WorldLevel>(sender).map(|level| level.0);
     let level = client_gadget_level(property, creator_level, world_level);
 
-    init_gadget_props(world, gadget, row, level);
+    init_gadget_props(world, gadget, row, level, None);
 }
 
 /// The sender's version mark; the common one when the gate named no version this manifest has.
