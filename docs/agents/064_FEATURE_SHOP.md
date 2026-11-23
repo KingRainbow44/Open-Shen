@@ -342,8 +342,12 @@ Requests:
   track unlocked (`Paid` needs `Paid` or `PaidExtra`), not taken; items are
   `reward::items(reward_id)`, and for a choice reward only the `option_idx` entry (agent, verify
   against `takeBattlePassReward`). All-or-nothing; taken answers `REWARD_HAS_TAKEN`.
-- `BuyBattlePassLevelReq { buy_level }`: cost `buyLevelCostCoinNum` primogems per level, levels
-  past the last are `BATTLE_PASS_LEVEL_OVERFLOW`, no schedule is `BATTLE_PASS_NO_SCHEDULE`.
+- `BuyBattlePassLevelReq { buy_level }` (official `tryBuyBattlePassLevel`): no current schedule
+  or no row for it is `BATTLE_PASS_NO_SCHEDULE`, zero levels `FAIL`, a target level past the last
+  `BATTLE_PASS_LEVEL_OVERFLOW` (official `SAFE_ADD` saturates, so a count past `u32` is the same),
+  then `buyLevelCostCoinNum` primogems per level (multiplied saturating, as `SAFE_MULTIPLY`).
+  Official checks `isBattlePassClosed` (`FEATURE_CLOSED`) first; Open Shen has no feature switch
+  (as 033 and 056), so the battle pass is never closed.
 - `SetBattlePassViewedReq { schedule_id }`: sets `viewed`.
 - `GetBattlePassProductReq`: answers the product ids from `ProductPlayDetailConfigData` with
   `RETCODE_SUCC`; buying them goes through `RechargeReq`, which is refused (below).
@@ -1130,3 +1134,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
     `product_id` and `price_tier` in the product reply. The pack holds the rows
     (`ProductIdConfigData`'s battle pass ids, `ProductPlayDetailConfigData` 201 to 203 with tiers
     10, 20 and 12). Not built here; the purchase itself stays `FEATURE_CLOSED`.
+- [11-23-2026] (16:12:55) Integration R review fixes on `fix/game-integration-r-review`: `buy_levels`
+  answers a season without its schedule row `BATTLE_PASS_NO_SCHEDULE` and a level count past `u32`
+  `BATTLE_PASS_LEVEL_OVERFLOW`, as official. The feature switch check (142) is not built: no
+  feature switch exists. Tests written before the code; failed first and passed the gate.

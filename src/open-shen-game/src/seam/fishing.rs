@@ -47,6 +47,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(battle_end);
     r.on_request(exit_fishing);
     r.on_event(angler_exited);
+    r.on_player(PlayerPhase::Leaving, restore_on_leave);
 }
 
 fn enter_fishing(world: &mut World, ctx: &HandlerCtx, req: EnterFishingReq) -> EnterFishingRsp {
@@ -113,7 +114,6 @@ fn host(world: &World, player: Entity) -> Host {
     }
 }
 
-/// Official `recoverAvatar` for the exited pool; nothing when the old current avatar is gone.
 fn angler_exited(world: &mut World, event: &AnglerExited) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -124,6 +124,21 @@ fn angler_exited(world: &mut World, event: &AnglerExited) {
     else {
         return;
     };
+    restore(world, player, before);
+}
+
+/// Official `onDisconnect` restores at once; `AnglerExited` would settle after the leave's save.
+fn restore_on_leave(world: &mut World, player: Entity) {
+    let Some(AnglerTeams(teams)) = world.entity_mut(player).take::<AnglerTeams>() else {
+        return;
+    };
+    for before in teams.into_values() {
+        restore(world, player, before);
+    }
+}
+
+/// Official `recoverAvatar`; nothing when the old current avatar is gone.
+fn restore(world: &mut World, player: Entity, before: AnglerTeam) {
     let Some(current) = avatar::by_guid_with_trials(world, player, before.current) else {
         return;
     };

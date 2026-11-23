@@ -21,8 +21,8 @@ use open_shen_transport::proto::{
     PlayerPresence, SaveMultiBlobRsp, SaveResult, offline_op,
 };
 use open_shen_transport::{
-    Broker, Context, Delivery, InProcessBus, PartitionRpc, QueueGroup, ServerId, ServiceKind,
-    Subscription,
+    Broker, ClockOffset, Context, Delivery, InProcessBus, PartitionRpc, QueueGroup, ServerId,
+    ServiceKind, Subscription,
 };
 use open_shen_types::Retcode;
 use tokio::sync::Semaphore;
@@ -244,6 +244,7 @@ async fn serve(bus: &InProcessBus) -> Tasks {
         config: GcgConfig::default(),
         partitions: PartitionMap::new(NonZeroU16::MIN),
         seated: Mutex::new(HashMap::new()),
+        clock: ClockOffset::default(),
     });
     let multi = broker(bus, ServiceKind::Multi, 1);
     let mut tasks = JoinSet::new();

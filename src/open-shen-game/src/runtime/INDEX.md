@@ -10,13 +10,8 @@ packets to it, dispatch, settle and the flush back to the gates.
 ---
 
 - `clock.rs`: `RuntimeClock`, monotonic unix millis that follow paused tokio time (`real_now`)
-  plus the region's admin offset shared by every clone (`now`, `set_offset_ms`); `instant_at`.
-- `clock_setting.rs`: `follow`, sdk's `clock/<region>` setting into the clock's offset, listed at
-  start and every 60 s and taken from `G.sdk.setting.changed` between; a non-zero one logs at
-  `warn!`.
-  - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock
-    runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset
-    countdown is a day shorter. `time reset`; the log says the clock is back to real time.
+  plus the region's admin offset, a transport `ClockOffset` shared by every clone (`now`,
+  `set_offset_ms`, `offset` for `follow_clock`); `instant_at`.
 - `config.rs`: `RuntimeConfig` (`[game.runtime]`) and its defaults; the `panic = "abort"` guard
   test on the root `Cargo.toml`.
 - `directory.rs`: `WorldKey`, `WorldTaskId`, `WorldHandle` (`try_packet`, `run`, `shutdown`,
@@ -46,11 +41,14 @@ packets to it, dispatch, settle and the flush back to the gates.
     `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
 - `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls`), the select loop,
   running and sleeping, idle unload, tick and timer wakes, the AOI counter growth after each wake,
-  the panic guard and schedule rebuild, deferred calls, `supervise`; a stopping world leaves every
+  the panic guard and schedule rebuild, deferred calls, `supervise`; a lowered admin offset takes
+  the world's clock, wall timers and save and ping stamps back with it; a stopping world leaves every
   present player through `leave_stopping_world`, the owner first so its dissolve sends the guests
   home, then a home world saves its home (`home_save::on_stop`); a dead one reports them to node.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
+  - [ ] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then
+    `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
   - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading
     screen clears and the avatar lands on the chosen waypoint every time.
   - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it

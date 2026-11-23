@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::{Partition, PartitionMap};
-use open_shen_transport::{Broker, BrokerError};
+use open_shen_transport::{Broker, BrokerError, ClockOffset};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
@@ -17,9 +17,10 @@ use service::BlueprintService;
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
+    clock: &ClockOffset,
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
-    let service = Arc::new(BlueprintService::new(broker.clone()));
+    let service = Arc::new(BlueprintService::new(broker.clone(), clock.clone()));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     let tag = (MultiService::Blueprint, PartitionMap::REGION);
 

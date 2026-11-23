@@ -1,11 +1,11 @@
 use open_shen_common::proto::BlueprintBin;
 use open_shen_data::DataVersion;
-use open_shen_transport::Broker;
 use open_shen_transport::proto::{
     DeleteBlueprintReq, DeleteBlueprintRsp, LookupBlueprintReq, LookupBlueprintRsp,
     PublishBlueprintReq, PublishBlueprintRsp,
 };
-use open_shen_types::{Retcode, UnixMillis};
+use open_shen_transport::{Broker, ClockOffset};
+use open_shen_types::Retcode;
 use tracing::warn;
 
 use super::index::{MAX_LAYOUT, ShareCode};
@@ -18,12 +18,14 @@ const MAX_DRAWS: usize = 8;
 /// The region's share code index on partition 0; no cache, every call goes to dbgate.
 pub(crate) struct BlueprintService {
     store: BlobStore,
+    clock: ClockOffset,
 }
 
 impl BlueprintService {
-    pub(crate) fn new(broker: Broker) -> Self {
+    pub(crate) fn new(broker: Broker, clock: ClockOffset) -> Self {
         Self {
             store: BlobStore::new(broker),
+            clock,
         }
     }
 
@@ -55,7 +57,7 @@ impl BlueprintService {
                 module_id: request.module_id,
                 scene_id: request.scene_id,
                 arrangement: request.arrangement,
-                published_at_ms: UnixMillis::now().0,
+                published_at_ms: self.clock.now().0,
                 ..BlueprintBin::default()
             };
             let saved = self
@@ -163,7 +165,8 @@ mod tests {
     const OWNER: u32 = 7;
 
     fn service(fixture: &Fixture) -> BlueprintService {
-        BlueprintService::new(broker(&fixture.bus, ServiceKind::Multi, 2))
+        let multi = broker(&fixture.bus, ServiceKind::Multi, 2);
+        BlueprintService::new(multi, ClockOffset::default())
     }
 
     fn row(key: u32) -> (u32, u32, u32) {

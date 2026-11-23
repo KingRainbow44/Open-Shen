@@ -254,13 +254,6 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
         target_nickname: name.clone(),
         ..MpApplyRsp::default()
     };
-    let repeated = world
-        .get_resource::<ApplyBook>()
-        .is_some_and(|book| book.0.contains_key(&applicant));
-    if repeated {
-        return answered(ApplyOutcome::QUEUED);
-    }
-
     let times = times(world);
     match host_judges(world, host, now) {
         Judgement::Refuse(reason) => refused(reason, name),
@@ -702,14 +695,16 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_repeat_apply_does_not_notify_twice() {
+    async fn a_repeat_apply_after_the_window_asks_the_host_again() {
         let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
-        outlast_the_window(&coop).await;
         applied(&mut coop).await;
         asked(&mut coop).await;
-        coop.pass(10).await;
+        coop.pass(12).await;
         assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
-        assert!(coop.none(7, MessageKind::PlayerApplyEnterMpNotify).await);
+        asked(&mut coop).await;
+        coop.pass(5).await;
+        assert_eq!(answer(&mut coop, true).await, Retcode::SUCC.0);
+        assert!(result(&mut coop).await.is_agreed);
         coop.shutdown().await;
     }
 

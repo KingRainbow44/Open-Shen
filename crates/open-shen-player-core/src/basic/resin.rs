@@ -84,9 +84,10 @@ pub fn regen(
     if value >= rules.regen_cap {
         return (value, None);
     }
-    let Some(mut at) = next_add_at else {
+    let Some(at) = next_add_at else {
         return (value, Some(now.saturating_add(rules.regen_every)));
     };
+    let mut at = within_one_regen(at, now, rules);
     let mut value = value;
     while at <= now && value < rules.regen_cap {
         value += 1;
@@ -94,6 +95,11 @@ pub fn regen(
     }
     let next = (value < rules.regen_cap).then_some(at);
     (value, next)
+}
+
+/// A deadline over one regen away was set before the admin clock went back; it waits one regen.
+fn within_one_regen(at: UnixMillis, now: UnixMillis, rules: &ResinRules) -> UnixMillis {
+    at.min(now.saturating_add(rules.regen_every))
 }
 
 /// Runtime only: the regen timer at `ResinRecord.next_add_at`.
@@ -125,7 +131,7 @@ fn follow_count(world: &mut World, player: Entity) {
         None if is_open(world, player, OPEN_STATE_RESIN) => {
             Some(now.saturating_add(rules.regen_every))
         }
-        kept => kept,
+        kept => kept.map(|at| within_one_regen(at, now, &rules)),
     };
     if next_add_at != record.next_add_at {
         let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
@@ -347,6 +353,20 @@ mod tests {
         let (value, next) = regen(20, Some(at(8)), at(8 * 60 + 7), &rules);
         assert_eq!(value, 80);
         assert_eq!(next, Some(at(8 * 61)));
+    }
+
+    #[test]
+    fn a_deadline_set_before_the_clock_went_back_waits_one_regen_from_now() {
+        let rules = ResinRules::default();
+        let week_ahead = at(7 * 24 * 60);
+        assert_eq!(
+            regen(10, Some(week_ahead), at(0), &rules),
+            (10, Some(at(8)))
+        );
+        assert_eq!(
+            regen(10, Some(week_ahead), at(8), &rules),
+            (10, Some(at(16)))
+        );
     }
 
     #[test]

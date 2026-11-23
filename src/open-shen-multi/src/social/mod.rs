@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::Partition;
-use open_shen_transport::{Broker, BrokerError};
+use open_shen_transport::{Broker, BrokerError, ClockOffset};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -29,6 +29,7 @@ pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
     limits: SocialLimits,
+    clock: &ClockOffset,
     partitions: &[Partition],
     tasks: &mut Tasks,
 ) -> Result<(), BrokerError> {
@@ -36,7 +37,12 @@ pub(crate) async fn start(
         return Ok(());
     }
 
-    let service = Arc::new(SocialService::new(broker.clone(), config, limits));
+    let service = Arc::new(SocialService::new(
+        broker.clone(),
+        config,
+        limits,
+        clock.clone(),
+    ));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     for &partition in partitions {
         serve_partition(&service, partition, &limit, tasks).await?;
