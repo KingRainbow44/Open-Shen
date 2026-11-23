@@ -170,6 +170,21 @@ pub(crate) const FAN_AFTER: QuestId = QuestId(94701);
 const FAN_AFTER_MAIN: MainQuestId = MainQuestId(947);
 pub(crate) const FAN_FOLLOW: QuestId = QuestId(94702);
 
+/// Quest 398's shape: three steps in turn, each adding 1 to `COUNTED` as it finishes.
+const COUNTER_MAIN: MainQuestId = MainQuestId(948);
+/// GM-only; its finish accepts the first producer, `COUNTER` and `COUNTER_NEXT` together.
+pub(crate) const COUNTER_GATE: QuestId = QuestId(94801);
+pub(crate) const COUNTER_PRODUCERS: [QuestId; 3] =
+    [QuestId(94802), QuestId(94803), QuestId(94804)];
+/// Accepted with the first producer, finished at 3, then adds 1 to `COUNTED_NEXT`.
+pub(crate) const COUNTER: QuestId = QuestId(94805);
+/// Accepted with `COUNTER`, finished at 1.
+pub(crate) const COUNTER_NEXT: QuestId = QuestId(94806);
+/// The fan seed's chain: accepted on the last producer's finish, after every increment.
+pub(crate) const COUNTER_LATE: QuestId = QuestId(94807);
+const COUNTED: i64 = 948_051;
+const COUNTED_NEXT: i64 = 948_061;
+
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
 
@@ -448,6 +463,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(task_subs(&state, &level));
     subs.extend(rollback_subs(&state));
     subs.extend(fan_subs(&state));
+    subs.extend(counter_subs(&state));
     let mut city = sub(
         CITY_QUEST,
         CITY_MAIN,
@@ -509,6 +525,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(FAN_GATE_MAIN, PlayMode::All),
         main_row(FAN_MAIN, PlayMode::All),
         main_row(FAN_AFTER_MAIN, PlayMode::All),
+        main_row(COUNTER_MAIN, PlayMode::All),
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)
@@ -1123,6 +1140,43 @@ fn fan_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQue
     ));
     let after = state(FAN_AFTER, QuestState::Unfinished);
     subs.push(sub(FAN_FOLLOW, FAN_AFTER_MAIN, 2, after));
+    subs
+}
+
+fn counter_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let add = |id: i64| QuestExec {
+        kind: TypeName::Known(QuestExecType::AddQuestProgress),
+        params: vec![id.to_string().into(), "1".into()],
+    };
+    let counted = |id: i64, count: u32| QuestContent {
+        count,
+        ..content(QuestContentType::AddQuestProgress, &[id, 0])
+    };
+    let gated = || state(COUNTER_GATE, QuestState::Finished);
+
+    let gm_only = state(QuestId(4242), QuestState::Finished);
+    let mut subs = vec![sub(COUNTER_GATE, COUNTER_MAIN, 1, gm_only)];
+    let mut previous = COUNTER_GATE;
+    for (order, producer) in (2..).zip(COUNTER_PRODUCERS) {
+        let after = state(previous, QuestState::Finished);
+        let mut step = sub(producer, COUNTER_MAIN, order, after);
+        step.finish_exec = vec![add(COUNTED)];
+        subs.push(step);
+        previous = producer;
+    }
+
+    let mut counter = sub(COUNTER, COUNTER_MAIN, 5, gated());
+    counter.finish_cond = vec![counted(COUNTED, 3)];
+    counter.finish_exec = vec![add(COUNTED_NEXT)];
+
+    let mut next = sub(COUNTER_NEXT, COUNTER_MAIN, 6, gated());
+    next.finish_cond = vec![counted(COUNTED_NEXT, 1)];
+
+    let after_every_producer = state(previous, QuestState::Finished);
+    let mut late = sub(COUNTER_LATE, COUNTER_MAIN, 7, after_every_producer);
+    late.finish_cond = vec![counted(COUNTED, 3)];
+    subs.extend([counter, next, late]);
+
     subs
 }
 
