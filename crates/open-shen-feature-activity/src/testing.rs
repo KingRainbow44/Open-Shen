@@ -1,5 +1,6 @@
 //! Test-only activity tables over made-up rows, and a `Harness` with one restored level 30 player.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -25,7 +26,7 @@ use open_shen_resources::{
     NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
     ScoreRewardRow, SlabCampRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
     SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables, Table, TriggerConfig, TypeName,
-    VintagePresentRow, WatcherTriggerType, WeaponTables,
+    VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode, RewardId,
@@ -34,7 +35,9 @@ use open_shen_types::{
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted};
+use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle};
 use crate::ids::ActivityId;
+use crate::lifecycle::on_group_bundle_finished;
 use crate::record::{Activities, ActivityRecord};
 use crate::watcher::take_watcher_reward;
 
@@ -104,6 +107,12 @@ pub(crate) const PRESENT_GROUPS: [GroupId; 3] = [
 ];
 /// The vintage's: stage 2 all taken.
 pub(crate) const COND_SEEK: u32 = 2_016_001;
+/// The vintage's camps 1 to 3: 1 and 2 in stage 1 from day 1, 3 alone in stage 2 from day 3.
+pub(crate) const VINTAGE_CAMP_BUNDLES: [u32; 3] = [20_160_107, 20_160_108, 20_160_112];
+/// Names no camp.
+pub(crate) const NO_CAMP_BUNDLE: u32 = 20_160_101;
+/// The vintage's: camp 1's bundle finished.
+pub(crate) const COND_CAMP_BUNDLE: u32 = 2_016_002;
 /// A `LUMINANCE_STONE_CHALLENGE` with stages 1 to 3, one bundle each.
 pub(crate) const LUMINANCE: u32 = 5079;
 pub(crate) const STAGE_BUNDLES: [u32; 3] = [50_790_101, 50_790_102, 50_790_103];
@@ -297,6 +306,13 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 &[],
             )],
         ),
+        cond(
+            COND_CAMP_BUNDLE,
+            vec![cond_item(
+                NewActivityCondType::GroupBundleFinished,
+                &[&VINTAGE_CAMP_BUNDLES[0].to_string()],
+            )],
+        ),
     ];
     let disused = ActivityWatcherRow {
         is_disuse: true,
@@ -354,6 +370,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         day_index: stage_id,
     };
     let stages = vec![stage(1), stage(2), stage(3)];
+    let camp = |id: u32, open_stage_id, open_order, open_day| VintageCampRow {
+        id,
+        group_bundle_id: VINTAGE_CAMP_BUNDLES[id as usize - 1],
+        open_day,
+        open_order,
+        open_stage_id,
+    };
+    let camps = vec![camp(1, 1, 1, 1), camp(2, 1, 2, 1), camp(3, 2, 1, 3)];
 
     let kind = |activity_id, activity_type| NewActivityRow {
         activity_id,
@@ -375,7 +399,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
-        with_conds(VINTAGE, NewActivityType::Vintage, vec![COND_SEEK]),
+        with_conds(
+            VINTAGE,
+            NewActivityType::Vintage,
+            vec![COND_SEEK, COND_CAMP_BUNDLE],
+        ),
         with_conds(
             LUMINANCE,
             NewActivityType::LuminanceStoneChallenge,
@@ -412,6 +440,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         push_tips: Table::from_rows("push tips", tips).unwrap(),
         expedition_challenges: Table::from_rows("challenges", challenges).unwrap(),
         vintage_presents: Table::from_rows("presents", presents).unwrap(),
+        vintage_camps: Table::from_rows("vintage camps", camps).unwrap(),
         luminance_stages: Table::from_rows("stages", stages).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
@@ -784,13 +813,30 @@ pub(crate) struct Caught {
     pub plays: Vec<ActivityPlaySettled>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
+    pub bundles: Vec<RegisterGroupBundle>,
+    /// What `GroupBundleReads` answers, standing in for 069's records.
+    pub held: BTreeSet<u32>,
+    pub finished: BTreeSet<(u32, u32)>,
+}
+
+fn group_bundle_reads() -> GroupBundleReads {
+    GroupBundleReads {
+        is_registered: |world, _, bundle_id| world.resource::<Caught>().held.contains(&bundle_id),
+        is_finished: |world, _, activity_id, bundle_id| {
+            let finished = &world.resource::<Caught>().finished;
+            finished.contains(&(activity_id, bundle_id))
+        },
+    }
 }
 
 const CATCHER: Plugin = Plugin {
     name: "test-activity-catcher",
     api: 1,
     build: |r| {
-        r.init_world(|world, _| world.insert_resource(Caught::default()));
+        r.init_world(|world, _| {
+            world.insert_resource(Caught::default());
+            world.insert_resource(group_bundle_reads());
+        });
         r.on_event::<ActivityStarted>(|world, event| {
             world.resource_mut::<Caught>().started.push(*event)
         });
@@ -808,6 +854,11 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: UnregisterDynamicGroup| {
             world.resource_mut::<Caught>().unregistered.push(intent)
+        });
+        r.on_intent(|world, intent: RegisterGroupBundle| {
+            let mut caught = world.resource_mut::<Caught>();
+            caught.held.insert(intent.bundle_id);
+            caught.bundles.push(intent);
         });
     },
 };
@@ -1014,6 +1065,22 @@ impl Harness {
 
     pub(crate) fn caught(&self) -> &Caught {
         self.world.resource::<Caught>()
+    }
+
+    /// Every `RegisterGroupBundle`'s bundle id, in order.
+    pub(crate) fn registered_bundles(&self) -> Vec<u32> {
+        let bundles = self.caught().bundles.iter();
+        bundles.map(|intent| intent.bundle_id).collect()
+    }
+
+    /// What 069's `finish` leaves: the bundle no longer held, finished under `activity`, announced.
+    pub(crate) fn finish_bundle(&mut self, activity: u32, bundle_id: u32) {
+        let mut caught = self.world.resource_mut::<Caught>();
+        caught.held.remove(&bundle_id);
+        caught.finished.insert((activity, bundle_id));
+
+        on_group_bundle_finished(&mut self.world, UID, bundle_id);
+        self.settle();
     }
 
     pub(crate) fn plays(&self) -> Vec<ActivityPlaySettled> {

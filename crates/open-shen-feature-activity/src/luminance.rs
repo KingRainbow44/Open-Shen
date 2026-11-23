@@ -8,11 +8,13 @@ use tracing::debug;
 
 use crate::cond::{Notify, update_record_conds};
 use crate::dungeon_context::opening_of_type;
+use crate::group_bundle;
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::LuminanceDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
+use crate::vintage::day_index;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
@@ -88,6 +90,7 @@ pub fn finish_stage(
     write_detail(world, player, activity, &detail);
     update_record_conds(world, player, activity, Notify::Send);
     send_info(world, player, activity);
+    register_stage_bundle(world, player, activity);
 
     Ok(())
 }
@@ -99,6 +102,7 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
         ..LuminanceDetailBin::default()
     };
     write_detail(world, player, activity, &detail);
+    register_stage_bundle(world, player, activity);
 }
 
 /// A record opened before this kind existed, or with an unreadable detail, is at stage 0.
@@ -106,12 +110,29 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<LuminanceDetailBin>(world, player, activity) else {
         return;
     };
-    if detail.current_stage_id != 0 || detail.is_content_closed {
+    if detail.current_stage_id == 0 && !detail.is_content_closed {
+        detail.current_stage_id = lowest_stage(world);
+        write_detail(world, player, activity, &detail);
+    }
+
+    register_stage_bundle(world, player, activity);
+}
+
+/// Official registers each stage's bundle by server-only execs (079); here from its `dayIndex`.
+fn register_stage_bundle(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(detail) = read_detail::<LuminanceDetailBin>(world, player, activity) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let stages = &data.activity().luminance_stages;
+    let Some(stage) = stages.get(detail.current_stage_id) else {
+        return;
+    };
+    if detail.is_content_closed || day_index(world, player, activity) < stage.day_index {
         return;
     }
 
-    detail.current_stage_id = lowest_stage(world);
-    write_detail(world, player, activity, &detail);
+    group_bundle::register(world, player, activity, stage.bundle_id);
 }
 
 fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
@@ -178,6 +199,7 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::group_bundle::RegisterGroupBundle;
     use crate::info::activity_info;
     use crate::proto::LuminanceDetailBin;
     use crate::record::{CondState, read_detail};
@@ -307,6 +329,24 @@ mod tests {
             }
         });
         assert_eq!(sent, Some(1));
+    }
+
+    #[test]
+    fn the_current_stage_registers_its_bundle_from_its_day() {
+        let mut harness = Harness::open(LUMINANCE);
+        assert_eq!(harness.registered_bundles(), [STAGE_BUNDLES[0]]);
+
+        finish(&mut harness, STAGE_BUNDLES[0]).unwrap();
+        assert_eq!(harness.registered_bundles(), [STAGE_BUNDLES[0]]);
+
+        harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
+        assert_eq!(harness.registered_bundles(), STAGE_BUNDLES[..2]);
+        let registered = RegisterGroupBundle {
+            uid: UID,
+            bundle_id: STAGE_BUNDLES[1],
+            activity_id: LUMINANCE,
+        };
+        assert_eq!(harness.caught().bundles[1], registered);
     }
 
     #[test]

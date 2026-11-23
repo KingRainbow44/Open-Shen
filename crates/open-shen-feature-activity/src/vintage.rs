@@ -30,12 +30,14 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::VintageDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
+use crate::vintage_camp;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
     on_settle: close_content,
     on_login,
     on_daily_refresh,
+    on_group_bundle_finished: vintage_camp::on_bundle_finished,
     cond,
     detail,
     ..ActivityKind::base(NewActivityType::Vintage)
@@ -99,6 +101,7 @@ pub fn finish_present(
 
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     open_due_stages(world, player, activity);
+    vintage_camp::open_due_camps(world, player, activity);
 }
 
 /// Registrations are world runtime state; official keeps them in the scene's save.
@@ -113,10 +116,13 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
         }
     }
     open_due_stages(world, player, activity);
+    vintage_camp::open_due_camps(world, player, activity);
 }
 
 fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
-    if open_due_stages(world, player, activity) {
+    let presents = open_due_stages(world, player, activity);
+    let camps = vintage_camp::open_due_camps(world, player, activity);
+    if presents || camps {
         send_info(world, player, activity);
     }
 }
@@ -191,6 +197,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
     Some(Detail::VintageInfo(VintageActivityDetailInfo {
         present_stage_map: stages,
+        camp_stage_map: vintage_camp::stage_map(&data, &detail, begin, rules),
         is_content_closed: detail.is_content_closed,
         ..VintageActivityDetailInfo::default()
     }))
@@ -231,7 +238,7 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
 }
 
 /// Official `getDayIndexAfterStart`: 1 on the reset day of the begin, 0 before it.
-fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
+pub(crate) fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
@@ -246,10 +253,14 @@ fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
     boundaries_crossed(begin, now, *world.resource::<DailyRules>()) + 1
 }
 
-/// Official `getBeginTimeByOpenDay` of the stage's lowest `openDay`, in seconds.
+/// `begin_secs_by_open_day` of the stage's lowest `openDay`.
 fn stage_open_time(data: &ResourcePack, stage: u32, begin: UnixMillis, rules: DailyRules) -> u32 {
     let open_day = stage_rows(data, stage).map(|row| row.open_day).min();
-    let open_day = open_day.unwrap_or(1);
+    begin_secs_by_open_day(open_day.unwrap_or(1), begin, rules)
+}
+
+/// Official `getBeginTimeByOpenDay`: the begin for day 1, else the reset starting that day.
+pub(crate) fn begin_secs_by_open_day(open_day: u32, begin: UnixMillis, rules: DailyRules) -> u32 {
     let at = if open_day <= 1 {
         begin
     } else {
@@ -329,7 +340,7 @@ pub(crate) fn group_scene(world: &World, group: GroupId) -> SceneId {
     (reads.group_scene)(world, group).unwrap_or(MAIN_WORLD_SCENE)
 }
 
-fn insert_sorted(ids: &mut Vec<u32>, id: u32) {
+pub(crate) fn insert_sorted(ids: &mut Vec<u32>, id: u32) {
     if let Err(at) = ids.binary_search(&id) {
         ids.insert(at, id);
     }

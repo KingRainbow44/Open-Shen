@@ -856,6 +856,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `ActivityInfoNotify` `VintageActivityDetailInfo.present_stage_map` (field 3) gives each stage's
   `is_open` day; `GroupLinkChangeNotify` (down) after a cond meets gives the bundle a cond
   registers; `RegionSearchNotify` (down, 28985) after one gives the play.
+- `[11-22-2026]` Two more stand-ins (062 "Group link bundles"): the luminance stage track
+  registers the current stage's `bundleID` from its `dayIndex`, and each vintage camp stage
+  opens with `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_CAMP_STAGE`'s effect and registers its first
+  camp's bundle on its stage's `openDay`. `GroupLinkChangeNotify` (down, 22695) for bundles
+  50790101 to 50790105 (activity 5079) and 20160107 to 20160121 (activity 2016) on each day of a
+  recorded schedule gives each registration's day; `VintageActivityDetailInfo.camp_stage_map`
+  (field 5 in 7.2) `is_open` gives each camp stage's.
 
 ### Sign-in, bonus and op activity schedules
 

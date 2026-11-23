@@ -54,3 +54,6 @@ message VintageDetailBin
   field 1 open_stages uint32 repeated
   field 2 taken_presents uint32 repeated
   field 3 is_content_closed bool implicit
+  field 4 open_camp_stages uint32 repeated
+  field 5 open_camps uint32 repeated
+  field 6 finished_camps uint32 repeated

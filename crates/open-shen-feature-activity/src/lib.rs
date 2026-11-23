@@ -7,6 +7,7 @@ pub mod event;
 pub mod exhibition;
 pub mod expedition;
 pub mod fungus_fighter;
+pub mod group_bundle;
 mod handlers;
 pub mod hide_and_seek;
 pub mod ids;
@@ -28,6 +29,7 @@ mod stubs;
 #[cfg(test)]
 mod testing;
 pub mod vintage;
+mod vintage_camp;
 mod watcher;
 
 use open_shen_ecs::prelude::*;
