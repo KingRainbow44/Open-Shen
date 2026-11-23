@@ -149,6 +149,7 @@ pub use excel::fireworks::{
 pub use excel::fish::{
     FishBaitFeature, FishBaitRow, FishPoolRow, FishRow, FishStockLimit, FishStockRow, FishStockType,
 };
+pub use excel::fleur_fair::FleurFairDungeonRow;
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
     FungusTables, FungusTrainingDungeonRow,
@@ -268,11 +269,13 @@ pub use manifest::{PACK_FORMAT, PackManifest};
 pub use names::{Lang, NameEntry, NameIndex, NameKind, NameMatch, NameRow};
 pub use pack::{PackDir, SceneMetaScript};
 pub use quest::QuestTables;
+pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
+pub use server::home_group::HomeGroupConfig;
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};
 pub use server::subfield::{

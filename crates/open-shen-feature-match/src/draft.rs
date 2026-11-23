@@ -87,8 +87,11 @@ pub fn check_owner_start(
         return Err(Retcode::DRAFT_HAS_ACTIVE_DRAFT.into());
     }
     let row = row(world, draft_id).ok_or(Retcode::FAIL)?;
-    if DraftExec::of(row) == DraftExec::Activity {
-        return Err(Retcode::ACTIVITY_CLOSE.into());
+    match DraftExec::of(row) {
+        DraftExec::Activity => return Err(Retcode::ACTIVITY_CLOSE.into()),
+        // Official places its players through a transfer awaiter, not built: no SUCC for nothing.
+        DraftExec::AutostartGallery => return Err(Retcode::FAIL.into()),
+        DraftExec::Gallery => {}
     }
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
@@ -417,14 +420,15 @@ mod tests {
     }
 
     #[test]
-    fn an_autostart_gallery_moves_no_one() {
+    fn an_autostart_gallery_is_refused_until_it_has_an_executor() {
         let mut harness = Harness::alone();
 
-        start_draft(&mut harness, AUTOSTART_DRAFT);
+        let rsp = start_draft(&mut harness, AUTOSTART_DRAFT);
 
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
         let captured = harness.captured();
         assert!(captured.moves.is_empty());
-        assert_eq!(captured.drafts.len(), 1);
+        assert!(captured.drafts.is_empty());
     }
 
     #[test]

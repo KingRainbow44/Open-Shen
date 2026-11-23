@@ -2843,12 +2843,13 @@ failure for a missing play, without reading its arguments, as batch 19's chess c
 | `GetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid)` | 0, as above |
 | `FinishFleurFairGalleryStageByUid` | `(group_id, play_index, uid, is_last_player)` | -1, as above |
 | `GetFleurFairMultistagePlayGalleryTempValue` | `(group_id, play_index, key)` | 0, as above |
-| `GetFleurFairDungeonSectionId` | `()` | 0: no section ever opens (062) |
+| `GetFleurFairDungeonSectionId` | `()` | 0 outside a dungeon or without the opening activity; else 062's latest section (`open-shen-script-feature-activity`) |
 
 - The Irodori calls go in `tower_defense.rs` beside the chess calls, sharing their no-play
   failure; the fleur fair calls and `GetFleurFairDungeonSectionId` in a new `fleur_fair.rs`.
-  `GetFleurFairDungeonSectionId` is class `Activity` but reads no activity state, as no section
-  opens (062, 079#fleur-fair-dungeon-params-and-section-execs), so it binds here too.
+  `GetFleurFairDungeonSectionId` is class `Activity`; once 017 loaded the section execs it moved
+  to `open-shen-script-feature-activity`'s `fleur_fair.rs` over 062's `latest_dungeon_section`
+  (catalogue provider `ACTIVITY`).
 - Official's checks before the play (the frame's group, the Irodori tower gadget and ability
   string checks of `AddIrodoriChessTowerServerGlobalValue`, the dungeon scene of the section
   read) end in the same values, so none is built.
@@ -3299,6 +3300,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `GetDeathZoneStatus` and `ChangeDeathZone` over 069's `death_zone` and 017's optional
   `Server/ConfigDeathZone.json`, as designed under "M8 death zone and regional play bindings"
   (Death zones over the config), with `EVENT_DEATH_ZONE_STATUS_CHANGE`; tests first.
+- [x] `GetFleurFairDungeonSectionId` moved to `open-shen-script-feature-activity` over 062's
+  `latest_dungeon_section` and 017's optional `Server/NewActivityExec.json`; tests first.
 
 ## Open questions
 
@@ -4272,3 +4275,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   failing on `todo!()` stubs first. Gate: fmt and workspace clippy pass; the
   script-feature-exploration and game (all features) tests pass. The in-game check is unticked,
   not run.
+- [11-23-2026] (11:40:27) `GetFleurFairDungeonSectionId` moved from
+  `open-shen-script-world-play` to `open-shen-script-feature-activity` on
+  `feat/resources-home-group-and-fleur-fair-overlays`: 0 outside a dungeon, else the first scene
+  player's latest section from 062, opened by the optional section execs. The catalogue provider
+  is now `ACTIVITY`. No in-game check: no 7.2 script calls it. Tests seen failing on a `todo!()`
+  stub first; fmt, workspace clippy and workspace tests pass.

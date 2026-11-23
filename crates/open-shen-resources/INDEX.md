@@ -36,7 +36,8 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   camps, its open, section order, chest and revise level rows; no copied game
   data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
-  of broken copies, the ability area from written files, and the real pack tests (load, 7.2
+  of broken copies, the ability area, home group configs, day execs and fleur fair sections from
+  written files, and the real pack tests (load, 7.2
   ability tables, the Stormterror scene's level avatar ability and specified avatars, player,
   scene (weather and climate areas
   and triggers included), avatar (weapon skins and extra levels

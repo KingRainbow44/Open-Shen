@@ -15,6 +15,7 @@ pub(crate) mod exploration;
 pub(crate) mod feature_tag;
 pub(crate) mod fireworks;
 pub(crate) mod fish;
+pub(crate) mod fleur_fair;
 pub(crate) mod fungus_fighter;
 pub(crate) mod gacha;
 pub(crate) mod gadget;

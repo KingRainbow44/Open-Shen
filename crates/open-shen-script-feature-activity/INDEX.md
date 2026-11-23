@@ -138,6 +138,9 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     Finish the challenge, then walk out and in again; nothing more is dropped for it.
 - `src/find_hilichurl.rs`: `FinishFindHilichurlLevel` over feature-activity's `finish_level`
   for the frame's group, `CommonPlayerTipsNotify` to the scene's players on a finish.
+- `src/fleur_fair.rs`: `GetFleurFairDungeonSectionId`: 0 outside a dungeon, else the first scene
+  player's latest fleur fair section from feature-activity's `latest_dungeon_section`. No in-game
+  check: no 7.2 script calls it.
 - `src/fungus_fighter.rs`: `GetCurFungusFighterPlotConfigIdList`, `GetCurFungusFighterTrainingParams`
   (`{0, 0, 0}` on failure, official's), `SetCurFungusFighterTrainingParams` and
   `GetCurFungusFighterTrainingValidBackupFungusIdList` (always empty: only the select request,
@@ -212,7 +215,7 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   9 (and names the dig hint group), a `TREASURE_MAP` whose spot and bonus spot are group 7 (its
   `monster_pools` holds pool 1004, a tag 2 and a tag 3 monster; its second gadget makes two snow
   drifts), a `WINTER_CAMP` with two explores on group 7, a `FIND_HILICHURL` with levels on groups
-  7 and 8, a `CRYSTAL_LINK`, a `DIG`, a `FUNGUS_FIGHTER` activity with one fungus, a `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY`, a
+  7 and 8, a `CRYSTAL_LINK`, a `DIG`, a `FLEUR_FAIR` with two sections opened by day execs, a `FUNGUS_FIGHTER` activity with one fungus, a `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY`, a
   general gallery and a kill count challenge, nine dungeons (two fungus fighter ones) that can be
   put on the scene with an
   `ActivityDungeon`, two monster pools, operator calendar entries and the wall clock set by each

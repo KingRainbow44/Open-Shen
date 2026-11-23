@@ -1660,8 +1660,10 @@ pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
   Nothing changes the loop data (no 7.2 command enters, settles or rewards a loop dungeon), so it
   is built, not saved.
 - Sending: official's opening execs send `notifyClientData`, so the daily refresh registers the
-  open camps and resends the info only on a day a listed stage, the loop stage or a loop dungeon
-  opens (`opens_on`); a camp take resends it too, since official's
+  open camps and resends the info only when a listed stage, the loop stage or a loop dungeon
+  opened on a day since the last registration (`opens_between`): the start, the login or the last
+  refresh, kept unsaved per player in `SlabDays` (a stalled day timer crosses several days in one
+  refresh); a camp take resends it too, since official's
   `ChannelerSlabStageActiveChallengeIndexNotify` has no 7.2 command id (agent pick, as
   `vintage_camp.rs`).
 - Tests (`channeller_slab.rs`): `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`,
@@ -1669,8 +1671,9 @@ pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
   `open_times_and_the_play_end_fall_on_the_begin_of_their_days`,
   `an_activity_without_a_slab_preview_row_has_no_detail`,
   `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`,
-  `a_day_opens_something_only_when_a_listed_stage_or_loop_dungeon_opens_on_it`,
+  `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them`,
   `a_daily_refresh_resends_the_slab_only_on_a_day_something_opens`,
+  `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`,
   `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`; 017's
   `slab_previews_read_the_stay_time_and_the_loop_dungeon_open_day`; the protocol's golden
   `v72_activity_info_reads_the_channeler_slab_detail_at_89`. That the tab lists its stages is an
@@ -1838,8 +1841,12 @@ For 053's fleur fair and Irodori chess names. Neither `FLEUR_FAIR` (activity 200
   of the first player in a dungeon scene: the GM override, else the highest section whose
   `is_open` is set. Only the activity's `NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION`
   execs set it, and the exec table is server-only
-  (079#fleur-fair-dungeon-params-and-section-execs), so no section opens and the binding
-  answers 0. Its `initDungeonParam` for 051's fleur fair play needs the same entry's columns.
+  (079#fleur-fair-dungeon-params-and-section-execs). Built without a kind as `fleur_fair.rs`'s
+  `latest_dungeon_section`: the highest section with a `FleurFairDungeonExcelConfigData` row
+  that 017's optional `Server/NewActivityExec.json` opens by the schedule's day (its day index,
+  from 1), 0 without one; the GM override is not built. The unlock exec, the dungeon entry gate
+  and the `fleur_fair_info` detail wait on a `FLEUR_FAIR` kind. Its `initDungeonParam` for 051's
+  fleur fair play needs the same entry's columns, which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
   through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`, neither with a 7.2
   command id (009), so 051's Irodori chess play is never inited. Its flowers, poetry and master
@@ -2363,6 +2370,9 @@ entry, set through admin):
   - [x] The slab detail, as designed under "Slab detail"; the protocol pairing of `ActivityInfo`
     field 89 and the `ChannellerSlab*` messages; 017's preview stay time and loop dungeon preview;
     tests first.
+  - [x] Integration P review fix: a daily refresh crossing several days resends the slab info
+    when a stage opened on any of them, and `register_open_camps` loses its dead record guard;
+    tests first.
 - [x] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam, as designed
@@ -2376,6 +2386,10 @@ entry, set through admin):
   map, winter camp and find hilichurl kinds"), and a seam for a kind to register its group link
   bundles with 069.
 - [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
+- [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
+  described under "Fleur fair and Irodori"; tests first.
+- [ ] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
+  `fleur_fair_info` detail.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
   amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
   and 061's two leaves; 017's V2 rows; tests first.
@@ -2766,3 +2780,16 @@ None.
   `activity_id` 2), so watcher reward claims reach the handlers on 7.2. A second same-shaped pair
   (31123 and 39318, replies 37882 and 33224) belongs to another client module and stays unmapped.
   The in-game check is recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (11:44:36) Integration P review fix on `fix/feature-shop-integration-p-review`: a daily
+  refresh crossing several days (a stalled day timer) skipped the slab resend for a stage that
+  opened on a skipped day; the resend now checks every day since the last camp registration
+  (`opens_between`, the unsaved `SlabDays`), and `register_open_camps` lost its dead record guard.
+  Tests `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them` and
+  `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`, seen
+  failing on a `todo!()` stub first. Gate: fmt, workspace clippy with `-D warnings` and workspace
+  tests pass.
+- [11-23-2026] (11:40:27) Built `fleur_fair.rs`'s `latest_dungeon_section` on
+  `feat/resources-home-group-and-fleur-fair-overlays` over 017's `day_execs` and
+  `fleur_fair_dungeons`; the harness gains a `FLEUR_FAIR` activity with section execs on days 1
+  and 4. 053's `GetFleurFairDungeonSectionId` answers it. Tests seen failing on a `todo!()` stub
+  first; fmt, workspace clippy and workspace tests pass.

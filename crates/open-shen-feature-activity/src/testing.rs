@@ -14,16 +14,17 @@ use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
-    ActivityTables, ActivityWatcherRow, AvatarTables, BonusTreasureSolutionRow,
-    ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
-    CharAmusementTables, ConstValueRow, ConstValues, DropTables, DungeonRow, DungeonTables,
-    EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables,
-    FindHilichurlLevelRow, FindHilichurlRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
-    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
-    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
+    ActivityCondItem, ActivityCondRow, ActivityDayExec, ActivityMistTrialLevelRow,
+    ActivityPushTipsRow, ActivityTables, ActivityWatcherRow, AvatarTables,
+    BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow,
+    CharAmusementStageRow, CharAmusementTables, ConstValueRow, ConstValues, DropTables, DungeonRow,
+    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
+    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow,
+    FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    ItemTables, LogicType, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
     NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
     SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
     SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
@@ -122,6 +123,7 @@ pub(crate) const SALVAGE_CHALLENGES: [u32; 3] = [20_104_301, 20_104_401, 20_104_
 const SALVAGE_UNLOCK_CONDS: [u32; 3] = [2_010_402, 2_010_403, 2_010_404];
 /// 7.2's hide and seek activity; its defaults are hunter 11, 3, 5 and prey 7, 9, 10.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
+pub(crate) const FLEUR_FAIR: u32 = 2003;
 /// A `VINTAGE`: presents 1 and 2 in stage 1 from day 1, present 3 in stage 2 from day 3.
 pub(crate) const VINTAGE: u32 = 2016;
 /// One group per present; present 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
@@ -559,6 +561,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
+        kind(FLEUR_FAIR, NewActivityType::FleurFair),
         with_conds(
             VINTAGE,
             NewActivityType::Vintage,
@@ -634,6 +637,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         fungus: fungus_tables(),
         find_hilichurls: Table::from_rows("hilichurls", vec![hilichurl]).unwrap(),
         find_hilichurl_levels: Table::from_rows("hilichurl levels", hilichurl_levels).unwrap(),
+        day_execs: MultiTable::from_rows("day execs", fleur_fair_execs()),
+        fleur_fair_dungeons: fleur_fair_sections(),
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
@@ -728,6 +733,42 @@ fn winter_camp_tables() -> WinterCampTables {
 }
 
 /// 5111's skill list; only the hunter skills carry a gallery index, which no 7.2 row has.
+/// The fleur fair dungeon unlocks and opens section 1 on day 1, section 2 on day 4.
+pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {
+    let exec = |open_day, exec_type, param: &[&str]| ActivityDayExec {
+        activity_id: FLEUR_FAIR,
+        open_day,
+        exec_type: TypeName::Known(exec_type),
+        param: param.iter().map(|param| (*param).to_owned()).collect(),
+    };
+
+    vec![
+        exec(1, NewActivityActionType::UnlockFleurFairDungeon, &[]),
+        exec(
+            1,
+            NewActivityActionType::FleurFairOpenDungeonSection,
+            &["1"],
+        ),
+        exec(
+            4,
+            NewActivityActionType::FleurFairOpenDungeonSection,
+            &["2"],
+        ),
+    ]
+}
+
+pub(crate) fn fleur_fair_sections() -> Table<FleurFairDungeonRow> {
+    let section = |id, section_id| FleurFairDungeonRow {
+        id,
+        activity_id: FLEUR_FAIR,
+        section_id,
+        ..FleurFairDungeonRow::default()
+    };
+    let rows = vec![section(20031, 1), section(20032, 2)];
+
+    Table::from_rows("fleur fair dungeons", rows).unwrap()
+}
+
 pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
     use HideAndSeekCamp::{Hunter, Prey};
     use HideAndSeekSlot::{Common, Skill1, Skill2};

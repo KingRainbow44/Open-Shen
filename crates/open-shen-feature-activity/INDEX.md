@@ -41,8 +41,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   The detail (official `toClient`): every stage with a chapter row, its rounds' camps (group,
   reward, block position) and active camp index, open from its `openDay` (079); the loop dungeon
   stage and each loop dungeon a difficulty row names, at no score; the play end time; resent on
-  each camp take and on a daily refresh that opens a stage or loop dungeon, its day counted from
-  the record's begin. Buffs and tokens are not built.
+  each camp take and on a daily refresh when a stage or loop dungeon opened on a day since the
+  start, the login or the last refresh (unsaved `SlabDays`), its day counted from the record's
+  begin. Buffs and tokens are not built.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the Energy
     Amplifier Initiation tab lists its three stages, each with its camps, instead of a blank page.
@@ -128,6 +129,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 5024.
+- `src/fleur_fair.rs`: `latest_dungeon_section`, official `getLastestDungeonSectionId` of the
+  player's opening `FLEUR_FAIR`: the highest section with a dungeon row that a
+  `FLEUR_FAIR_OPEN_DUNGEON_SECTION` day exec opened by the schedule's day, 0 without one. No kind
+  is built, so the unlock exec, the dungeon entry gate and the detail are not.
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
@@ -278,8 +283,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, the
   `SUMMER_TIME_2_8` activity's three exhibition watchers, `TREASURE_SEELIE` and `SUMMER_TIME`
-  activities with their regions and float signals, and a `TREASURE_MAP`, a `WINTER_CAMP` and a
-  `FIND_HILICHURL` with their rows among its rows); `Caught` stands in for 069's bundles, and
+  activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
+  `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs and two sections among
+  its rows); `Caught` stands in for 069's bundles, and
   `finish_bundle` for its `finish`.
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`, reduced): at
   start each region's spot groups drawn with their tier's tokens and one bonus solution per bonus

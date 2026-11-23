@@ -8,13 +8,14 @@ use open_shen_resources::{
     AbilityTables, AvatarTables, ConstValueRow, ConstValues, CustomConfigRow, CustomSlotRow,
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, DropTables, DungeonTables,
     GadgetConfigs, GadgetRow, GadgetTables, HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow,
-    HomeFurnitureRow, HomeGather, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow,
-    HomeNpcRow, HomePlantRow, HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable,
-    NpcTables, ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
+    HomeFurnitureRow, HomeGather, HomeGroupConfig, HomeLeastShopRow, HomeLevelRow,
+    HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables, ItemTables,
+    LimitShopCond, MonsterTables, MultiTable, NpcTables, ResourcePack, SceneRow, SceneTables,
+    Table, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, GadgetId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis,
-    Vec3,
+    AvatarId, GadgetId, GroupId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid,
+    UnixMillis, Vec3,
 };
 use open_shen_world_scene::scene::SceneIndex;
 
@@ -45,6 +46,11 @@ pub(crate) const FISH: ItemId = ItemId(371101);
 pub(crate) const CUSTOM_NODE: ItemId = ItemId(371201);
 pub(crate) const CAT: ItemId = ItemId(369101);
 pub(crate) const FIELD: ItemId = ItemId(372501);
+/// A group furniture piece whose config puts group 420010001 in `EXTERIOR` with one `UNIT`.
+pub(crate) const GROUP_PIECE: ItemId = ItemId(376101);
+pub(crate) const UNIT: ItemId = ItemId(376102);
+pub(crate) const GROUP_RADIUS: f32 = 10.0;
+pub(crate) const GROUP_HEIGHT: f32 = 3.0;
 pub(crate) const FRAME: ItemId = ItemId(373001);
 /// Custom base furniture on `POT_GADGET`: slot `Base` takes a base, `Flower1` a flower.
 pub(crate) const POT: ItemId = ItemId(373701);
@@ -263,6 +269,10 @@ pub(crate) fn tables() -> HomeTables {
                 furniture_row(CAT, 30, 0, 0, "Animal"),
                 furniture_row(FIELD, 0, 0, 0, ""),
                 furniture_row(ItemId(376102), 5, 0, 0, ""),
+                HomeFurnitureRow {
+                    special_furniture_type: "GroupFurnitrue".to_owned(),
+                    ..furniture_row(GROUP_PIECE, 0, 0, 0, "")
+                },
                 furniture_row(ItemId(360101), 0, 0, 0, ""),
                 HomeFurnitureRow {
                     special_furniture_type: "NPC".to_owned(),
@@ -351,7 +361,17 @@ pub(crate) fn tables() -> HomeTables {
         ]),
         custom_slots: custom_slots(),
         custom_configs: custom_configs(),
+        furniture_groups: HashMap::from([(GROUP_PIECE, group_config())]),
         ..HomeTables::default()
+    }
+}
+
+fn group_config() -> HomeGroupConfig {
+    HomeGroupConfig {
+        radius: Some(GROUP_RADIUS),
+        height: Some(GROUP_HEIGHT),
+        scene_groups: BTreeMap::from([(EXTERIOR, GroupId(420010001))]),
+        units: BTreeMap::from([(UNIT, 1001)]),
     }
 }
 

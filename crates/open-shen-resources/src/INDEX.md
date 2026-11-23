@@ -142,8 +142,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow`, `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`,
   `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`
-  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`), all
-  seventeen files optional.
+  and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`, the
+  `Server/NewActivityExec.json` `day_execs` and the `fleur_fair_dungeons`), every file optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -208,6 +208,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `fish`, `fish_stocks`, `fish_baits`, every file optional): `FishPoolRow` with `FishStockLimit`,
   `FishRow` (`is_furniture`), `FishStockRow`, `FishStockType` (`code`, official 3.4's values) and
   `FishBaitRow` with `feature_for` (official `findFishBaitFeature`).
+- `excel/fleur_fair.rs`: `FleurFairDungeonRow`, the sections of a fleur fair activity, with
+  official's two server columns when a pack carries them (`galleryWeights` per room,
+  `abilityGroups` per energy grade); pools that do not match the grades fail the load.
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp with its quest task, cultivate
   with its quest task, base, training dungeon and plot dungeon rows, every file optional) and
   `by_capture_monster`.
@@ -250,7 +253,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
   make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075; furniture gadget
   ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
-  furniture.
+  furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`).
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and
@@ -390,6 +393,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, `locks_point` (a step's
   `LOCK_POINT` exec) and `enters_dungeon` (a step's `ENTER_DUNGEON` goal), the inference tables, and
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables.
+- `server/activity_exec.rs`: `ActivityDayExec` and `NewActivityActionType`, the optional
+  `Server/NewActivityExec.json` (`activityId`, `openDay`, `type`, `param`: official
+  `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a
+  day 0 or a repeated row fails the load, and an action no reader runs keeps its name.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not
@@ -416,6 +423,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   - [ ] **In-game:** on a pack whose overlay sets `isDefaultActivate` true for a bundle an open
     activity registers, log in and reach that activity's area; the bundle shows active on the map
     at once, with no group script activating it first.
+- `server/home_group.rs`: `HomeGroupConfig`, official `ConfigHomeworldGroup` read from the
+  optional `Server/HomeworldGroup/<jsonName>.json` of each `GroupFurnitrue` piece (`radius` and
+  `height` optional, `sceneGroupMap`, `groupUnits`); a size of 0 or below, a unit that is not
+  `VirtualFurnitrue` or listed twice, or a group two pieces name fails the load.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
   maintainer-confirmed, `Inferred` hand-written and unchecked), the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs, gain items (`{"itemId",

@@ -53,49 +53,57 @@ impl ScheduleDays {
     }
 }
 
-/// Official's opening execs resend the info, so a new day opening a stage does too.
+/// Each slab's day index at its last camp registration: its start, the login or a daily refresh.
+#[derive(Component, Clone, Debug, Default)]
+struct SlabDays(BTreeMap<ActivityId, u32>);
+
+/// Official's opening execs resend the info, so a refresh past a stage's open day does too.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) {
-    register_open_camps(world, player, activity);
     let day = day_index(world, player, activity);
+    let last = world
+        .get::<SlabDays>(player)
+        .and_then(|days| days.0.get(&activity).copied())
+        .unwrap_or(day.saturating_sub(1));
+
+    register_open_camps(world, player, activity);
+
     let data = world.resource::<GameData>().0.clone();
-    if opens_on(&data.activity().slab, activity, day) {
+    if opens_between(&data.activity().slab, activity, last, day) {
         send_info(world, player, activity);
     }
 }
 
-/// Whether a stage, the loop stage or a loop dungeon the detail lists opens on `day`.
-fn opens_on(slab: &SlabTables, activity: ActivityId, day: u32) -> bool {
+/// Whether a listed stage, the loop stage or a loop dungeon opens on a day in `(after, day]`.
+fn opens_between(slab: &SlabTables, activity: ActivityId, after: u32, day: u32) -> bool {
+    let opens = |open_day: u32| after < open_day && open_day <= day;
     let mut chapters = stage_rounds(slab)
         .into_keys()
         .filter_map(|stage_id| slab.chapters.get(stage_id));
-    let stage = chapters.any(|chapter| chapter.open_day == day);
+    let stage = chapters.any(|chapter| opens(chapter.open_day));
 
     let Some(loop_preview) = slab.loop_previews.get(activity.0) else {
         return stage;
     };
     let loop_dungeon = loop_dungeon_rows(slab)
         .iter()
-        .any(|dungeon| dungeon.open_day == day);
+        .any(|dungeon| opens(dungeon.open_day));
 
-    stage || loop_preview.open_day == day || loop_dungeon
+    stage || opens(loop_preview.open_day) || loop_dungeon
 }
 
 /// Official opens stages by server-only execs; the stage's chapter `openDay` stands in.
 fn register_open_camps(world: &mut World, player: Entity, activity: ActivityId) {
-    let record = world
-        .get::<Activities>(player)
-        .and_then(|all| all.get(activity));
-    if record.is_none() {
-        return;
-    }
     let day = day_index(world, player, activity);
     let detail =
         read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
     let data = world.resource::<GameData>().0.clone();
-
     for group in active_camp_groups(&data.activity().slab, &detail, day) {
         register(world, player, group);
     }
+
+    let mut entity = world.entity_mut(player);
+    let mut days = entity.entry::<SlabDays>().or_default();
+    days.get_mut().0.insert(activity, day);
 }
 
 /// Every stage's active camp, open or not, since the schedule may already be gone.
@@ -496,14 +504,15 @@ mod tests {
     }
 
     #[test]
-    fn a_day_opens_something_only_when_a_listed_stage_or_loop_dungeon_opens_on_it() {
+    fn days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them() {
         let tables = activity_tables();
-        let opens = |activity, day| opens_on(&tables.slab, ActivityId(activity), day);
+        let opens = |after, day| opens_between(&tables.slab, ActivityId(SLAB), after, day);
 
-        assert!(opens(SLAB, 1));
-        assert!(!opens(SLAB, 2));
-        assert!(opens(SLAB, LOOP_STAGE_OPEN_DAY));
-        assert!(!opens(SLAB, 4));
+        assert!(opens(0, 1));
+        assert!(!opens(1, 2));
+        assert!(opens(2, LOOP_STAGE_OPEN_DAY));
+        assert!(!opens(LOOP_STAGE_OPEN_DAY, 4));
+        assert!(opens(1, 4));
     }
 
     #[test]
@@ -517,6 +526,13 @@ mod tests {
 
         assert!(quiet_day.is_empty());
         assert!(!opening_day.is_empty());
+    }
+
+    #[test]
+    fn a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something() {
+        let mut harness = Harness::open(SLAB);
+        harness.advance_to(UnixMillis(BEGIN.0 + 3 * DAY_MS + 3_600_000));
+        assert!(!slab_infos(&mut harness).is_empty());
     }
 
     #[test]
