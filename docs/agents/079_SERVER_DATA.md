@@ -126,6 +126,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (21:43:22) A dated line under the post-3.4 quest types entry: the 7.2 client does
   not run the mirror team execs, and the recordings that tell their readings apart (059,
   `feat/player-quest-mirror-avatar-team-execs`).
+- [11-22-2026] (21:47:45) A dated line under the quest accept data entry: the wrong-shape chain
+  audit and its recording moments (080, `docs/quest-accept-chain-audit`).
 - [11-22-2026] (22:47:23) The gacha banners entry follows the official 3.4 config model: prob
   rules per item type, guarantee rules, wish and newbie configs, flash card chances (063,
   `feat/feature-gacha-hk4e-parity`).
@@ -674,6 +676,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] agent pick (058's Progress, 11-22 21:52:40): the resource pack's
   `overlay/7.2.0/QuestAccept.json` gives 39805 and 39806 `Curated` rows waiting on 39801
   finished, as 39802 does; not official. A recording of 398 replaces them.
+- [11-22-2026] plan 080 audit: the rows that exist are mostly the wrong shape too. 27,726 of the
+  28,227 `FanSeed` rows are the seed's order chain; 1,791 mains carry a finding, 910 of them one
+  that client data settles offline (080's rules R0 to R6, rows `Curated`), and 881 only hints.
+  Those, and every finding the rules leave open, need recordings: per main, `QuestListNotify`
+  (down, 7876) at a login before the entrance and at a relog after each step finish,
+  `QuestListUpdateNotify` (down, 24303) runs after each finish (equal `accept_time` marks
+  co-accepted steps), `QuestProgressUpdateNotify` (down, 4955), `QuestDelNotify` (down, 21564) on
+  each fail path, and the closing `NpcTalkReq` (up, 28616) or `AddQuestContentProgressReq` (up,
+  6284). 080's "Capture" has the moments and the derivation; its task C1 writes the per-main
+  recording list here.
 
 ### Post-3.4 quest, talk and watcher server types
 
