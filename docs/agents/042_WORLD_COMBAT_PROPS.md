@@ -516,10 +516,14 @@ pub fn refresh_mp_props(world: &mut World, monster: Entity, mp: MpScale);
 /// Official PlayerWorld::getAdjustedLevel; pure, the base level when the result is not positive.
 pub fn adjust_monster_level(pack: &ResourcePack, world_level: u32, base_level: u32) -> u32;
 
-pub fn init_gadget_props(world: &mut World, gadget: Entity, row: &GadgetRow, level: u32);
+pub fn init_gadget_props(
+    world: &mut World, gadget: Entity, row: &GadgetRow, level: u32, creator: Option<Entity>,
+);
 /// Pure: what official `Gadget::assignProp` gives the gadget at `level`.
 pub fn gadget_combat(tables: &GadgetTables, row: &GadgetRow, level: u32) -> GadgetCombat;
-pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pub invincible: bool }
+pub struct GadgetCombat {
+    pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pub invincible: bool, pub from_creator: bool,
+}
 ```
 
 - Avatar: the saved `AvatarCombatState` (below) restores `cur_hp`, energy and life after the first
@@ -558,10 +562,14 @@ pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pu
   through 049's `group_spawn_level` (official `Group::createGadget` passes the script level plus
   the group's and scene's revise levels to `getAdjustedLevel`, as for monsters; neither revise
   level is kept),
-  a console spawn's level. Not built: a creator's props
-  (`useCreatorProperty` or a gadget with neither row nor property, which official copies from
-  its owner, and the obfuscated `useCreatorPropertyPartly`) and the Mechanicus attack and
-  mastery dynamic values, so those gadgets get no props. A prop row whose curve has no row at
+  a console spawn's level. A gadget with no prop row whose config has no `combat.property` or
+  sets `useCreatorProperty` copies its creator's props (`GadgetCombat::from_creator`; the
+  `creator` argument of `init_gadget_props`, official `getPropOwner`, else the owner): the
+  creator's base layer as `PropSource::Base` at the creator's `CreatureLevel` (official unbuffed
+  `getFightPropValueMap` and `is_use_owner_level`), none when the creator is missing or has no
+  `FightProps`. Not built: the obfuscated `useCreatorPropertyPartly`, the creator's ability-layer
+  `MAX_HP` and max energy that official's copy keeps, a client gadget's creator (048 passes none)
+  and the Mechanicus attack and mastery dynamic values. A prop row whose curve has no row at
   `level` makes `gadget_combat` `None` (official `assignProp` fails); 048 refuses a script gadget
   then, as official `Gadget::init` (human, 2026-11-19), and any other spawn gets no props with a
   warning. With
@@ -1007,3 +1015,13 @@ None.
 - [11-22-2026] (13:00:00) `fix/game-relive-keeps-hp` review: `change_hp` no longer returns
   `ZeroDelta` for an alive creature at 0 HP, so damage before the dish's heal kills it, as
   official `changeCurHp`.
+- [11-22-2026] (21:28:09) `fix/world-gadget-dvalin-wall` builds the creator props above, from
+  official 3.4 `Gadget::assignProp`. Cause: in dungeon 2002 Stormterror's climb collider
+  (42901069) and seal (42901087), both `useCreatorProperty`, had no props and no `Life`, so the
+  client's `KillSelf` on them left with a bare `VISION_DIE`; the 7.2 client kept both (it went on
+  naming them as children for minutes), leaving an invisible wall where he had lain. Official's
+  copy makes them alive, so `subCurHpToZero` sends `LifeStateChangeNotify` before the disappear,
+  the order the gather and chest fix showed the client needs. World-gadget's ability gadgets pass
+  their owner, group spawns pass `GadgetSpawn::owner`, client gadgets pass none. Gate: fmt and
+  clippy clean; tests green except `the_real_pack_vision_rows_match_the_seed` and world-dungeon's
+  `a_report_during_a_transfer_is_refused_and_kills_nobody`, both failing on the base too.

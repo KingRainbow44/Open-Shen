@@ -64,7 +64,7 @@ gadgets owned by plays and activities (`051_WORLD_PLAY`, feature plans); home ga
   `WeeklyBossRules`, `weekly_boss_cost`.
 - `041_WORLD_SCENE_ENTER`: `OnField { slot, weapon_id }`, `CurrentAvatar`, `in_own_main_world`.
 - `042_WORLD_COMBAT_PROPS`: `CreatureLevel(pub u32)` on creatures, `FightProps` inserted by
-  `init_gadget_props(world, entity, &GadgetRow, level)`, `CombatSet::Recalc`; 043's event
+  `init_gadget_props(world, entity, &GadgetRow, level, creator)`, `CombatSet::Recalc`; 043's event
   `CreatureDied { entity, scene, killer, killer_entity, reason, attack_tag }`.
 - `044_WORLD_ABILITY_RUNTIME` and `045_WORLD_ABILITY_ACTIONS`: `Executors`, `ActionCtx`,
   `MixinCtx`, `MixinHooks`, `ActionKind`, `MixinKind`, `ConfigAction`, `ConfigMixin`,
@@ -2465,7 +2465,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     is read only for a client create); born `NONE`; `AbilityGadget` with the target's entity id;
     `SubCreature`, alive by owner under `lifeByOwnerIsAlive` or `lifeByOwnerV2`; authority the
     owner's peer (`AuthorityRule::Owner`), `Viewer` without one; appears with `VISION_MEET`.
-    Not read: `sightGroupWithOwner`, the owner's group vision type, `room_id`.
+    Not read: `sightGroupWithOwner`, the owner's group vision type.
   - `CreateMovingPlatform`: as `CreateGadget` without the `byServer` check or the payload, at the
     source's position and rotation, with a `PlatformKind::Ability` platform instead of
     `AbilityGadget`: `pos_offset` the source position, `rot_offset` the rotation's quaternion under
@@ -2684,3 +2684,23 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `CreateChannellerSlabCampRewardGadget` sets `dead_time` 0, `destroy_cd` 10 and `item_limit_type`
   1503, which is `ITEM_LIMIT_ACTIVITY_CHANNELLER_SLAB` (hk4e-sources' `ItemLimitType`), not a
   reason; `GeneralReward` holds none of the three until the take reads them.
+- [11-22-2026] (21:15:45) `fix/world-scene-group-member-room`, rooms as official 3.4 sets them (`GadgetParam.room_id`,
+  `TrifleParam.room_id`), through 040's `SpawnRoom`: a client gadget in
+  `EvtCreateGadgetNotify.room_id` (the maintainer-supplied 7.2 version dump maps no such field, so
+  a 7.2 client's gadgets stay in the lobby until it is recovered); `CreateGadget` in the payload's
+  `room_id`; `ServerCreateGadgetOnKillMixin` gadgets in the killed creature's room; element balls in
+  `AbilityActionGenerateElemBall.room_id`; `DropOrigin.room` the source's room (official
+  `Scene::dropItem`), carried on `MonsterDied.room` and `GadgetDied.room` for the seam's death
+  drops; the seam's quest item in the request's `room_id`. `CreateMovingPlatform` and
+  `spawn_at_avatar` set none, as official. `GadgetType::IMMOVABLE` (official `Entity::isMovable`:
+  types 26, 28, 30, 35, 41, 44, 45 and 47) backs `gadget::movable`, 039's `InfoHooks::movable`.
+  Tests `create_gadget_places_the_gadget_in_the_actions_room`,
+  `a_client_gadget_spawns_in_the_notifys_room`, `a_drop_takes_the_room_of_its_source`,
+  `the_immovable_gadget_types_match_official_is_movable`.
+- [11-22-2026] (21:28:09) `fix/world-gadget-dvalin-wall`: an ability-made gadget
+  (`CreateGadget`, `CreateMovingPlatform`, on-kill) with no props of its own now takes its owner's
+  through 042's `init_gadget_props` creator, as official `Gadget::assignProp`, so a `KillSelf`,
+  `KillServerGadget` or owner death on it sends `LifeStateChangeNotify` before `VISION_DIE`.
+  Found on Stormterror's climb collider and seal in dungeon 2002, which the 7.2 client kept as an
+  invisible wall after the bare disappear; 042 records the cause. `spawn_gadget` passes
+  `GadgetSpawn::owner`; client gadgets pass none. In-game check recorded, not run.

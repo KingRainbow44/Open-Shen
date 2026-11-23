@@ -2,6 +2,8 @@ pub mod announce;
 pub mod device;
 pub mod envelope;
 pub mod gacha;
+pub mod gacha_details;
+pub(crate) mod gacha_items;
 pub mod geoip;
 pub mod granter;
 pub mod headers;

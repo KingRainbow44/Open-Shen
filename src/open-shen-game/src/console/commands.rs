@@ -511,18 +511,20 @@ fn lock_point(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
         return Err(usage());
     };
     let scene = scene.parse().map(SceneId).map_err(|_| usage())?;
-    let points = points
+    let mut points = points
         .iter()
         .map(|point| point.parse().map(PointId))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| usage())?;
+    points.sort_unstable();
+    points.dedup();
 
-    relock_points(world, player, scene, &points).map_err(|point| {
+    let dropped = relock_points(world, player, scene, &points).map_err(|point| {
         format!("point {point} of scene {scene} is unknown or open from the start")
     })?;
 
     Ok(vec![format!(
-        "locked {} points of scene {scene}",
+        "locked {dropped} of {} points of scene {scene}",
         points.len()
     )])
 }
@@ -1819,10 +1821,18 @@ mod tests {
             lock_point(world, player, &super::super::args::tokenize(line).unwrap())
         };
 
-        let locked = run(&mut world, "3 1");
+        let locked = run(&mut world, "3 1 1");
+        let again = run(&mut world, "3 1");
         let unknown = run(&mut world, "3 1 404");
 
-        assert_eq!(locked, Ok(vec!["locked 1 points of scene 3".to_owned()]));
+        assert_eq!(
+            locked,
+            Ok(vec!["locked 1 of 1 points of scene 3".to_owned()])
+        );
+        assert_eq!(
+            again,
+            Ok(vec!["locked 0 of 1 points of scene 3".to_owned()])
+        );
         assert!(!is_point_unlocked(&world, player, teyvat, waypoint));
         let refused = "point 404 of scene 3 is unknown or open from the start";
         assert_eq!(unknown, Err(refused.to_owned()));

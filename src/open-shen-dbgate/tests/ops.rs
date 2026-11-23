@@ -627,11 +627,11 @@ async fn gacha_records_list_newest_first_in_pages() {
     let items = |rows: Vec<open_shen_data::GachaRecordRow>| -> Vec<u32> {
         rows.iter().map(|row| row.item_id.0).collect()
     };
-    let (first, more) = ops::gacha_records(&store, FIRST, 301, 0, 2, UnixMillis(0))
+    let (first, more) = ops::gacha_records(&store, FIRST, &[301], 0, 2, UnixMillis(0))
         .await
         .unwrap();
     assert_eq!((items(first), more), (vec![5, 4], true));
-    let (last, more) = ops::gacha_records(&store, FIRST, 301, 2, 2, UnixMillis(0))
+    let (last, more) = ops::gacha_records(&store, FIRST, &[301], 2, 2, UnixMillis(0))
         .await
         .unwrap();
     assert_eq!((items(last), more), (vec![1], false));
@@ -642,13 +642,13 @@ async fn gacha_list_reads_the_page_at_offset_page_times_size() {
     let store = store().await;
     let items: Vec<u32> = (1..=50).collect();
     wishes(&store, FIRST, &items, 100).await;
-    let (page, more) = ops::gacha_records(&store, FIRST, 301, 1, 20, UnixMillis(0))
+    let (page, more) = ops::gacha_records(&store, FIRST, &[301], 1, 20, UnixMillis(0))
         .await
         .unwrap();
     let ids: Vec<u32> = page.iter().map(|row| row.item_id.0).collect();
     assert_eq!(ids, (11..=30).rev().collect::<Vec<_>>());
     assert!(more);
-    let (clamped, _) = ops::gacha_records(&store, FIRST, 301, 0, 500, UnixMillis(0))
+    let (clamped, _) = ops::gacha_records(&store, FIRST, &[301], 0, 500, UnixMillis(0))
         .await
         .unwrap();
     assert_eq!(clamped.len(), 20);
@@ -659,11 +659,11 @@ async fn gacha_records_are_kept_and_listed_from_since() {
     let store = store().await;
     wishes(&store, FIRST, &[1], 100).await;
     wishes(&store, FIRST, &[2], 300).await;
-    let (recent, _) = ops::gacha_records(&store, FIRST, 301, 0, 20, UnixMillis(200))
+    let (recent, _) = ops::gacha_records(&store, FIRST, &[301], 0, 20, UnixMillis(200))
         .await
         .unwrap();
     assert_eq!(recent.len(), 1);
-    let (all, _) = ops::gacha_records(&store, FIRST, 301, 0, 20, UnixMillis(0))
+    let (all, _) = ops::gacha_records(&store, FIRST, &[301], 0, 20, UnixMillis(0))
         .await
         .unwrap();
     assert_eq!(all.len(), 2);

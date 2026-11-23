@@ -192,7 +192,10 @@ and the save parts.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
-  record, as official `createMonster` and `createGadget`.
+  record, as official `createMonster` and `createGadget`, and a monster, gadget or NPC is placed
+  in its script `room` (`SpawnRoom` on the placeholder).
+  - [ ] **In-game:** in scene 1004, walk from the lobby into room 100401; NPC 20218 and the
+    gather points of that room are there, and walking back to the lobby hides them again.
   - [ ] **In-game:** at a group whose script recreates a killed suite monster with
     `CreateMonster`, kill it, let the script bring it back, then walk away until the group
     unloads and return; the monster is there again.
