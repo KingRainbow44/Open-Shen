@@ -314,6 +314,7 @@ pub enum StartError {
     #[error("card game is not open")] NotOpen,
     #[error("already in a duel")] InDuel,
     #[error("level {0:?} is locked")] Locked(GameId),
+    #[error("boss level {0:?} is locked")] BossLocked(GameId),
     #[error("no valid current deck")] NoValidDeck,
     #[error("unknown level {0:?}")] UnknownLevel(GameId),
 }
@@ -364,6 +365,9 @@ agent). A boss gained or grown mid-session sends `GCGBossChallengeUpdateNotify`;
 send nothing, since `GCGWorldChallengeUnlockNotify` has no command id. Tavern characters and
 their levels (`GcgTavern.characters`, official `GCGTavernChallenge::tryUnlockCharacter` and
 `tryUnlockLevel`) are stage 2 and not built, so `GCG_FINISH_HARD_CHARACTER_CHALLENGE` stays 0.
+The boss and hard character watchers count a level only once it is unlocked and has level data
+(`GcgChallenges.finished` holds it, a win of a level with a reward row), as official
+`getFinishSpecifiedDifficultyBossChallengeNum` and its character sibling ask `findLevelData`.
 Proficiency follows official `PlayerGCGComp::settle`: only on a win and never with a fixed deck
 (the game row's `cardGroupId`, read from the table since `GcgSettle` carries no card group,
 agent); match, PvP and tavern wins always, the level kinds (business types 5 to 11) only on the
@@ -381,8 +385,11 @@ level gained calls `open_state::recheck(world, player, CondKind::GcgLevel)`; in 
 crate registers the `CondKind::GcgLevel` evaluator (param: level), a read of `GcgProgress.level`,
 because `OpenStateConfigData` gates states 3301 and up on `OPEN_STATE_COND_GCG_LEVEL`. As
 official `addExp`, no exp is added before the level's open state (3300) or at the max level,
-neither sends `GCGGrowthLevelNotify`, and the bar is capped at what reaching it takes. A `GCGLevelLockExcelConfigData` row holds its `unlockLevel` until its
-`unlockMainQuestId` is once finished (`tryLevelUp`); reaching a held level, or filling its bar,
+neither sends `GCGGrowthLevelNotify`, and the bar is capped at what reaching it takes. A level-up
+runs its hooks (deck slots, world challenges and bosses, then the week, official `onGCGLevelUp`'s
+order) before `GCGGrowthLevelNotify`, as official `addExp` and `onFinishParentQuestEvent` do. A
+`GCGLevelLockExcelConfigData` row holds its `unlockLevel` until its `unlockMainQuestId` is once
+finished (`tryLevelUp`); reaching a held level, or filling its bar,
 is `ExpOverflow::AtLevelLock` and emits `GcgExpOverflowed { uid }`, which the seam turns into
 `QuestTrigger::GcgExpOverflow` (official `tryAcceptQuestByCond(QUEST_COND_GCG_EXP_OVERFLOW)`).
 The cond reads `params[0]` as a level through `is_exp_overflow`: below the player's level it
@@ -414,7 +421,13 @@ NPC duel (world, boss, character, quest, guide levels):
    `GCGStartChallengeReq { level_id, config_id, level_type }` (or `GCGTCInviteReq` for a tavern
    character) starts without the reward check; both handlers are registered with `on_notify` and
    keep the `HandlerCtx` with the request as a `StartRequest`.
-2. `check_start`. A refusal answers the start request's own reply with the retcode at once. Whether
+2. `check_start`. First the level kind's own gate, before the in-duel check that official
+   `checkCanEnterGame` runs after it: a world level (official `startWorldLevel`) needs 3307 open
+   (`OPEN_STATE_NOT_OPEN`), then its `GCGWorldLevelExcelConfigData` row in `world_unlocked` and a
+   reward row whose `condList` holds (`GCG_WORLD_LEVEL_LOCKED`, a level without either is
+   locked); a boss level (official `startBossLevel`) needs 3306 open, then the level in
+   `boss_unlocked[config_id]` (`GCG_BOSS_LEVEL_LOCKED`, 12121). A refusal answers the start
+   request's own reply with the retcode at once. Whether
    076 can play every card of the deck is multi's check: an unplayable deck comes back as the
    create reply's retcode (step 4).
 3. Insert `GcgDuelLink { state: Creating, start: (ctx, request) }`, push intent `CreateDuel {
@@ -735,6 +748,9 @@ Unit tests:
 - `an_empty_punish_list_never_punishes`
 - `an_arena_or_activity_duel_answers_feature_closed`
 - `check_start_refuses_a_locked_level_and_an_invalid_deck`
+- `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`
+- `a_boss_level_starts_only_with_its_state_open_and_the_level_in_its_bosss_set`
+- `an_unlocked_level_never_won_counts_for_no_boss_or_tavern_watcher`
 - `an_unplayable_deck_reply_answers_the_start_with_its_retcode`
 - `the_gcg_level_cond_reads_the_progress_level`
 - `exp_at_the_max_level_reports_an_overflow`
@@ -885,6 +901,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [x] World challenge and boss unlocks in `unlock.rs` with `FINISH_LEVEL_CHALLENGE` in
   `is_unlocked`, proficiency on a level's first win only, and the 3300 and max level guards of
   `gain_exp`, as official; tests first.
+- [x] Integration M review fixes: a world or boss start checks its open state and unlock, the
+  boss and hard character watchers need level data, the level-up hooks run before the growth
+  notify in official order, `unlock` is crate-private.
 - [ ] Stage 2: `invite.rs`, tavern characters, random matching (`check_can_match`,
   `on_match_refused`, `on_match_formed`), boss and quest levels, level rewards; report the
   `MATCH_TYPE_GCG` routing to 071's owner and the GCG match pool to 037's.
@@ -1103,3 +1122,17 @@ None.
   `gain_exp` drops exp before 3300 opens and sends no notify at the max level. Not fixed here:
   7.2 `GCGSettleNotify` drops the challenge lists and `game_id` (the protocol repository's
   mapping); the duel.rs in-game check now waits on them.
+- [11-23-2026] (08:09:04) Integration M review fixes, on `fix/game-integration-m-review`:
+  `plan_start` never read `world_unlocked`, `boss_unlocked` or open states 3307 and 3306, so a
+  locked world or boss level started; it now runs official `startWorldLevel` and
+  `startBossLevel`'s gates first (see step 2), with `GCG_BOSS_LEVEL_LOCKED` added to 003's
+  `retcodes!` list. `boss_levels` counted an unlocked hard level never played, so the hard boss
+  watcher moved on the win that unlocked it; it and `hard_tavern_levels` now also need the level
+  in `GcgChallenges.finished`. `gain_exp` and the lock quest level-up send
+  `GCGGrowthLevelNotify` after the level-up hooks, and `unlock::on_level_up` runs before
+  `week::on_level_up`, as official. `unlock` is now a private module. Tests:
+  `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`,
+  `a_boss_level_starts_only_with_its_state_open_and_the_level_in_its_bosss_set`,
+  `an_unlocked_level_never_won_counts_for_no_boss_or_tavern_watcher`, each seen failing against
+  `todo!()` stubs first; the existing start tests now carry unlocked world and boss challenges,
+  and the test harness holds world challenge 1 on game 1. Not run in-game.

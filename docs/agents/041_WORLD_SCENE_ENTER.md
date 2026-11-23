@@ -1304,3 +1304,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `an_answered_entry_still_holds_off_a_replacing_transfer`,
   `a_refused_replacing_transfer_keeps_the_unanswered_entry`. Agent pick: only the unanswered
   state is replaced, not `Ready` and later, as above. Not run in-game.
+- [11-23-2026] (08:09:04) Integration M review, disputed: a reviewer asked that
+  `can_transfer_replacing` also require an `Origin::InWorld` entry, so a held player's unanswered
+  relogin entry (`Origin::Login(Relogin)`) could not be swapped for a dungeon entry. Not built:
+  official 3.4 `beginEnterScene` replaces any unfinished entry, login entries included, and a rule
+  stricter than official would have to sit behind an off-by-default switch; the window (a dungeon
+  entry raised between `begin_login_enter` and the client's answer) was not reproduced.

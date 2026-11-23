@@ -748,8 +748,9 @@ stops.
 response; the official handler sends none.
 
 `PlayerForceExitReq` (`on_request`), the 7.2 client's Exit to Login Interface: answered with an
-empty `PlayerForceExitRsp`, then the same deferred `Logout` leave, as official
-`onPlayerForceExitReq` answers and pushes itself a `CLIENT_REQ` `PlayerLogoutReq`.
+empty `PlayerForceExitRsp`, then, deferred, the disconnect hooks (world-dungeon's candidate team
+leave as `DISCONNECT`) and the same `Logout` leave, as official `onPlayerForceExitReq` answers,
+runs `doOnDisconnect` and pushes itself a `CLIENT_REQ` `PlayerLogoutReq`.
 
 Kicks: `R.game.{own id}.player.kick` (`KickPlayerNotify { uid, reason }`) is subscribed by
 `LoginService`: an attempt in progress is cancelled and its session closed with the reason; a
@@ -1936,4 +1937,13 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   answers, then runs the `Logout` leave, so a host's guests go home at once instead of after the
   reconnect hold. Test against a `todo!()` stub:
   `a_force_exit_is_answered_then_logs_out_with_client_close`. In-game check added on
+  `save/INDEX.md`, not run.
+- [11-23-2026] (08:09:04) Integration M review fix: official `onPlayerForceExitReq` runs
+  `doOnDisconnect` before its `PlayerLogoutReq`, so `save::on_force_exit` now defers `force_exit`,
+  which runs the disconnect hooks `leave` runs for a `Disconnect` (world-dungeon's
+  `candidate::on_disconnect`, plugin-gated) before the `Logout` leave; candidate team peers get
+  `TPLR_DISCONNECT` or `TPDR_DISCONNECT`, not `NORMAL`. Test:
+  `a_force_exit_leaves_the_candidate_team_as_a_disconnect`, seen failing against a `todo!()`
+  stub first. Not built: the other official
+  `onDisconnect` hooks, which this server does not have. In-game check added on
   `save/INDEX.md`, not run.

@@ -262,9 +262,10 @@ runs `RequestEscoffierFood`, and `EscoffierFoodListenMixin` then waits for the d
 items 108558, 108606, 108822, 108823, 108824 and 108825 (7.2
 `ConfigAbility_Avatar_Escoffier.json`). No official source covers it (post-3.4), so the message
 the client sends, how the dish is chosen and whether ingredients are paid are to be recovered from
-the 7.2 client and marked as recovered. As built it answers `FAIL`, logged once, never a guessed
-dish. Once a rule is recovered it grants through `item::grant` with `ActionReason::COOK`, as a
-menu cook does.
+the 7.2 client and marked as recovered. An avatar the player does not own is refused
+`CAN_NOT_FIND_AVATAR` first (AstaPS's ownership check, agent retcode). As built it then answers
+`FAIL`, logged once, never a guessed dish. Once a rule is recovered it grants through
+`item::grant` with `ActionReason::COOK`, as a menu cook does.
 
 The client asks with `AvatarEscoffierSkillCookReq` (base 1781, 7.2 2787, no field), recovered from
 the 7.2 client. `on_escoffier_cook` answers it with `AvatarEscoffierSkillCookRsp` (base 1777, 7.2
@@ -272,9 +273,10 @@ the 7.2 client. `on_escoffier_cook` answers it with `AvatarEscoffierSkillCookRsp
 handling (`HandlerAvatarEscoffierSkillCookReq`): the request alone triggers the cook, the request
 stands for Escoffier (avatar 10000112), and the reply shape. Not taken from AstaPS: its dish
 weights (Open question 3), its weekly limit of 1000 and its `AvatarEscoffierSkillCookDataNotify`
-(Open question 3), its grant cooldown and pot session tracking, and its error retcode 1 (this
-answers `ability_cook`'s `FAIL`). The seam event from 045 still reaches `ability_cook` too (Open
-question 4).
+(Open question 3), its 2.5 second grant cooldown (it only follows a grant, which nothing makes
+yet) and pot session tracking, and its error retcode 1 (this answers `ability_cook`'s refusal).
+The request is the only caller: the seam does not route 045's `AbilityCookRequested`, so one
+hold cannot cook twice (Open question 4).
 
 ### Compound queues (`compound.rs`)
 
@@ -619,9 +621,9 @@ refill time (the official `last_refresh_time`).
   by 055), `PlayerEventKind::OpenStateChanged` (sends the data notify when a craft opens and
   refills forge points when the forge opens, emitted by 054) and `PlayerEventKind::DailyRefresh`
   (forge point refill, 054), subscribed directly (same side).
-- The ability cook request, when it reaches the server inside an ability invoke, arrives as a seam
-  event from 045 (mechanism 1, routed by 032) and calls `cook::ability_cook`; the client's own
-  `AvatarEscoffierSkillCookReq` calls it too (Packets, Open question 4).
+- The ability cook request, when it reaches the server inside an ability invoke, arrives as 045's
+  `AbilityCookRequested`, which the seam (032) does not route; only the client's own
+  `AvatarEscoffierSkillCookReq` calls `cook::ability_cook` (Packets, Open question 4).
 - Published: `cook::RecipeUnlocked { uid, recipe_id }`, once per recipe learned, routed by the
   seam (032) to `player_quest::trigger(QuestTrigger::RecipeUnlocked { recipe_id })`. Leaves
   cannot subscribe to another leaf, so achievements (067) and activities (062) see crafting only
@@ -717,7 +719,9 @@ Unit tests, next to the code:
   `the_assists_specialty_is_cooked_by_the_req`, `an_avatar_that_cannot_cook_is_refused`,
   `a_perfect_multi_output_talent_adds_extra_dishes_only_on_perfect`,
   `the_args_ratio_is_zero_without_a_widening_talent`,
-  `an_ability_cook_with_no_recovered_rule_answers_fail`, `a_cook_counts_its_dishes_toward_do_cook`,
+  `an_ability_cook_with_no_recovered_rule_answers_fail`,
+  `an_ability_cook_for_an_avatar_the_player_lacks_is_refused`,
+  `a_cook_counts_its_dishes_toward_do_cook`,
   `reaching_full_proficiency_counts_toward_skilled_at_recipe`.
 - `compound.rs`: `queued_items_finish_one_after_another`,
   `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`,
@@ -833,9 +837,9 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [ ] **In-game:** hold Escoffier's elemental skill until its cook progress fills; the dish the
   recovered rule picks arrives and the matching light effect plays.
 - [ ] **In-game:** with Escoffier in the team, hold her elemental skill until its cook progress
-  fills; the gate log shows `AvatarEscoffierSkillCookReq` (2787) answered by
-  `AvatarEscoffierSkillCookRsp` (2713), no dish arrives, and the server log shows the ability cook
-  refusal for avatar 10000112.
+  fills, the first hold since the server started; the gate log shows
+  `AvatarEscoffierSkillCookReq` (2787) answered by `AvatarEscoffierSkillCookRsp` (2713), no dish
+  arrives, and the server log shows the ability cook refusal for avatar 10000112.
 - [ ] **In-game:** combine a material and convert one at the crafting bench; both results arrive
   and the costs are taken.
 - [ ] **In-game:** with `openstate 9 1`, `give 109303 1` and use Recipe: Mondstadt Hash Brown
@@ -946,9 +950,10 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
    picked. Agent recommendation: the const reading, a weighted pick of one drop id rolled through
    `drop::roll`, once recordings fill the three trees; the limit waits on the data notify's fields.
 4. The client sends `AvatarEscoffierSkillCookReq` and 045's ability runtime raises
-   `AbilityCookRequested` from `RequestEscoffierFood`; both call `ability_cook`, so a recovered
+   `AbilityCookRequested` from `RequestEscoffierFood`; both called `ability_cook`, so a recovered
    rule would grant twice if both fire for one cook. Which one stays? Agent recommendation: the
-   request, as AstaPS grants only on it, and the seam row drops `AbilityCookRequested`.
+   request, as AstaPS grants only on it, and the seam row drops `AbilityCookRequested`. Taken as
+   an assumption until answered (11-23-2026): the seam row is removed.
 
 ## Progress
 
@@ -1083,3 +1088,12 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `079#escoffier-cook-drops`). Open question 4 asks which of the request and the seam event keeps
   calling `ability_cook`. One in-game check on `cook.rs`, unticked. Gate: fmt, workspace clippy
   and the tests of feature-craft and the game (all features) pass.
+- [11-23-2026] (08:09:04) Integration M review fixes, on `fix/game-integration-m-review`:
+  `ability_cook` refuses an avatar the player does not own (`CAN_NOT_FIND_AVATAR`, agent retcode;
+  AstaPS checks ownership too) before its logged `FAIL`, and the seam's `AbilityCookRequested`
+  row is removed (Open question 4's recommendation, banked as an assumption), so the cook request
+  is the only caller and one hold cannot cook twice. Not built: AstaPS's 2.5 second grant
+  cooldown, which only follows a grant and no grant rule is recovered (Open question 3). The
+  cook in-game check now names the first hold since the server started, as the refusal is
+  logged once per process. Test: `an_ability_cook_for_an_avatar_the_player_lacks_is_refused`,
+  seen failing against a `todo!()` stub first.
