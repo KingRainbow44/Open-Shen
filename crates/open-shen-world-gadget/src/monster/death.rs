@@ -192,7 +192,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
 }
 
 /// Official `getEngagedPlayerOnScene` with the killer, who counts while in the scene.
-fn hated_by(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
+pub(crate) fn hated_by(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
     let mut uids: BTreeSet<Uid> = engaged_players(world, monster).into_iter().collect();
     if let Some(killer) = killer.filter(|uid| in_monster_scene(world, monster, *uid)) {
         uids.insert(killer);

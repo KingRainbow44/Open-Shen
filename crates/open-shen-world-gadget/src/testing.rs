@@ -211,6 +211,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::monster::death::BossKilledByHate>);
         r.on_event(record::<crate::death::GadgetDied>);
         r.on_event(record::<crate::monster::hp_drop::MonsterHpDropped>);
+        r.on_event(record::<crate::monster::watcher::WatcherProgressAdded>);
         r.on_event(record::<crate::subfield::SubfieldDropped>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
         r.on_event(record::<open_shen_world_ability::AvatarSkillStarted>);
