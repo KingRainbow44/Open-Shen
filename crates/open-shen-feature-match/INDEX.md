@@ -49,8 +49,9 @@ pushes, general match bans, drafts and the mp play and scene play records.
   - [ ] **In-game:** a host with one guest in the world invites the guest to the domain team while
     still matching; the matching banner disappears and the team prompt shows.
 - `src/persist.rs`: The `feature-match/match` save part: bans and play records.
-- `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayKind`, `on_play_opened`, `on_play_closed`, the
-  login burst's `ScenePlayInfoListNotify` (`notify_scene_plays`, sent even empty).
+- `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayPhase`, `PlayKind`, `on_play_opened`,
+  `on_play_closed`, the login burst's `ScenePlayInfoListNotify` (`notify_scene_plays`, sent even
+  empty).
   - [ ] **In-game:** log in; the gate trace shows `ScenePlayInfoListNotify` (27732) once in the
     login burst, with no undecodable frame.
 - `src/proto.rs`: The generated save messages and the schema lock test.
