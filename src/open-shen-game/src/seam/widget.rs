@@ -789,7 +789,12 @@ fn standing(world: &World, uid: Uid) -> Option<Standing> {
 
 fn gadget_row(world: &World, entity: Entity) -> Option<WidgetGadgetRow> {
     let gadget = gadget_of(world, entity)?;
-    world.resource::<GameData>().0.widget().gadget(gadget).copied()
+    world
+        .resource::<GameData>()
+        .0
+        .widget()
+        .gadget(gadget)
+        .copied()
 }
 
 /// Official `onPostEnterSceneEvent` in the own world: the scene's anchors get their gadget back.
@@ -820,7 +825,10 @@ fn respawn_anchor_gadgets(world: &mut World, event: &TransferFinished) {
             source: Source::Anchor(anchor.id),
         };
         if let Err(retcode) = spawn(world, player, uid, placing) {
-            debug!("anchor point {} gadget for {uid} not respawned: {retcode:?}", anchor.id);
+            debug!(
+                "anchor point {} gadget for {uid} not respawned: {retcode:?}",
+                anchor.id
+            );
         }
     }
 }
