@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `289c1b4`. 1182 rows over 1115 distinct messages: 907 mapped, 54 partial, 154 missing for 7.2.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1182 rows over 1115 distinct messages: 906 mapped, 55 partial, 154 missing for 7.2.
 
 ## How to use
 
@@ -26,8 +26,8 @@ Columns:
 - **Message**: the base name (`crates/open-shen-proto/base/proto`).
 - **Dir**: `C->S` the component handles a client request or notify; `S->C` it builds and sends it (a Where reading "via" means another crate's helper builds it on this component's call); `both` it reads a client notify and re-sends it whole to other players.
 - **7.2 cmd**: the id in `crates/open-shen-proto/v72/proto` (`option (open_shen.cmd_id)`), or `none`.
-- **Fields used**: base field names the code reads (C->S) or writes (S->C). `*` marks a field the v72 message does not map: the 7.2 client never sends or sees it. A parenthesis names nested fields as `Type: field, field*`.
-- **7.2 state**: `mapped` (id and every used field mapped), `partial` (id mapped, a used field or a listed nested field not), `missing` (no 7.2 id).
+- **Fields used**: base field names the code reads (C->S) or writes (S->C). `*` marks a field the v72 message does not map: the 7.2 client never sends or sees it. On a `missing` row every used field is starred, since no 7.2 id carries it. A parenthesis names nested fields as `Type: field, field*`.
+- **7.2 state**: `mapped` (id and every used field mapped), `partial` (id mapped, a used field or a listed nested field not), `missing` (no 7.2 id). A message in several components counts in the distinct totals under its worst state.
 - **Recovery / blocker**: for `mapped` and `partial`, how the id and each group of used fields were recovered; for the unmapped part and for `missing`, what blocks it, with any 077 or 079 entry and plan numbers.
 - **Where**: file and function, relative to the component folder named under its heading.
 
@@ -99,7 +99,7 @@ Recovering the next message mechanically:
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
 | **All rows** | 1182 | 962 | 65 | 155 |
-| **Distinct messages** | 1115 | 907 | 54 | 154 |
+| **Distinct messages** | 1115 | 906 | 55 | 154 |
 
 ## open-shen-game
 
@@ -349,7 +349,7 @@ Folder `crates/open-shen-player-core`. Player data: items, avatars, teams, props
 | `AvatarChangeTraceEffectRsp` | S->C | 25284 | avatar_guid, retcode, trace_effect_id | mapped | id: cmd id getter; fields: writer tags, field shape (avatar_guid); writer tags (retcode, trace_effect_id) | `src/avatar/skin.rs` `on_avatar_change_trace_effect` |
 | `AvatarChangeWeaponSkinReq` | C->S | 25745 | avatar_guid_list, weapon_skin_id | mapped | id and fields: dump name | `src/avatar/skin.rs` `on_avatar_change_weapon_skin` |
 | `AvatarChangeWeaponSkinRsp` | S->C | 9892 | avatar_guid_list, retcode, weapon_skin_id | mapped | id and fields: dump name | `src/avatar/skin.rs` `on_avatar_change_weapon_skin` |
-| `AvatarDataNotify` | S->C | 20143 | avatar_list, avatar_rename_list, avatar_team_map, backup_avatar_team_order_list, choose_avatar_guid, cur_avatar_team_id, owned_costume_list, owned_flycloak_list, owned_trails_list, temp_avatar_guid_list | mapped | id: dump name; fields: dump name (avatar_list, avatar_rename_list, avatar_team_map, choose_avatar_guid, cur_avatar_team_id, temp_avatar_guid_list); writer tags, field shape (backup_avatar_team_order_list); writer tags (owned_costume_list, owned_flycloak_list, owned_trails_list) | `src/avatar/info.rs` `avatar_data_notify`, `src/team/active.rs` `fill_avatar_data` |
+| `AvatarDataNotify` | S->C | 20143 | avatar_list, avatar_rename_list, avatar_team_map, backup_avatar_team_order_list, choose_avatar_guid, cur_avatar_team_id, owned_costume_list, owned_flycloak_list, owned_trails_list, temp_avatar_guid_list | mapped | id: dump name; fields: dump name (avatar_list, avatar_rename_list, avatar_team_map, choose_avatar_guid, cur_avatar_team_id, temp_avatar_guid_list); writer tags, field shape (backup_avatar_team_order_list); writer tags (owned_costume_list, owned_flycloak_list, owned_trails_list); AstaPS (owned_trails_list) | `src/avatar/info.rs` `avatar_data_notify`, `src/team/active.rs` `fill_avatar_data` |
 | `AvatarDelNotify` | S->C | 7646 | avatar_guid_list | mapped | id and fields: dump name | `src/avatar/mirror.rs` `despawn_removed`, `src/avatar/trial.rs` `despawn_removed` |
 | `AvatarEquipChangeNotify` | S->C | 5724 | avatar_guid, equip_guid, equip_type, item_id, reliquary, weapon | mapped | id: dump name; fields: dump name (avatar_guid, equip_guid, reliquary, weapon); field shape (equip_type, item_id) | `src/equip/mod.rs` `equip_change_notify` |
 | `AvatarExpeditionAllDataReq` | C->S | 8434 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/avatar/expedition.rs` `on_all_data` |
@@ -359,8 +359,8 @@ Folder `crates/open-shen-player-core`. Player data: items, avatars, teams, props
 | `AvatarExpeditionDataNotify` | S->C | 28973 | expedition_info_map | mapped | id and fields: dump name | `src/avatar/expedition.rs` `on_finish` / `all_data_notify` |
 | `AvatarExpeditionGetRewardReq` | C->S | 20594 | avatar_guid, is_claim_all | mapped | id: cmd id getter, sender match against an older client, AstaPS; fields: dump name, field shape (avatar_guid); AstaPS, field shape (is_claim_all) | `src/avatar/expedition.rs` `on_get_reward` |
 | `AvatarExpeditionGetRewardRsp` | S->C | 23263 | expedition_info_map, item_data_list, item_list*, retcode, retcode_list | partial | id: dump name; fields: dump name (expedition_info_map, item_data_list, retcode); writer tags, dump name, AstaPS (retcode_list); not mapped: item_list; 7.2 reads `item_data_list`, which the handler also fills | `src/avatar/expedition.rs` `on_get_reward` |
-| `AvatarExpeditionStartReq` | C->S | 5111 | avatar_guid*, exp_id*, hour_time* | partial | id: dump name; not mapped: avatar_guid, exp_id, hour_time; no field is mapped, so a 7.2 start cannot decode (056) | `src/avatar/expedition.rs` `on_start` |
-| `AvatarExpeditionStartRsp` | S->C | 7904 | expedition_info_map, retcode | mapped | id and fields: dump name | `src/avatar/expedition.rs` `on_start` |
+| `AvatarExpeditionStartReq` | C->S | 5111 | avatar_guid*, exp_id*, hour_time*, basic_info_list (AvatarExpeditionBasicInfo: avatar_guid, exp_id, hour_time) | partial | id: dump name; fields: dump name (basic_info_list; AvatarExpeditionBasicInfo: avatar_guid, exp_id, hour_time); not mapped: avatar_guid, exp_id, hour_time (the pre-7.2 single entry, read only when the list is empty) | `src/avatar/expedition.rs` `on_start`, `requested_starts` |
+| `AvatarExpeditionStartRsp` | S->C | 7904 | expedition_info_map, retcode, basic_info_list (AvatarExpeditionBasicInfo: avatar_guid, exp_id, hour_time) | mapped | id and fields: dump name | `src/avatar/expedition.rs` `on_start` |
 | `AvatarExtraLevelUpgradeReq` | C->S | 25701 | avatar_guid | mapped | id: cmd id getter; fields: dump name, field shape (avatar_guid) | `src/avatar/level.rs` `on_avatar_extra_level_upgrade` |
 | `AvatarExtraLevelUpgradeRsp` | S->C | 5936 | avatar_guid, cur_level, old_level, retcode | mapped | id and fields: dump name | `src/avatar/level.rs` `on_avatar_extra_level_upgrade` |
 | `AvatarFetterDataNotify` | S->C | 7234 | fetter_info_map | mapped | id and fields: dump name | `src/avatar/fetter.rs` `send_fetter_data` |
@@ -424,7 +424,7 @@ Folder `crates/open-shen-player-core`. Player data: items, avatars, teams, props
 | `ProudSkillChangeNotify` | S->C | 29161 | avatar_guid, entity_id, proud_skill_list, skill_depot_id | mapped | id and fields: dump name | `src/avatar/level.rs` `send_proud_skill_change` |
 | `ProudSkillExtraLevelNotify` | S->C | 4283 | avatar_guid, extra_level, talent_index, talent_type | mapped | id: dump name; fields: dump name (avatar_guid); AstaPS (extra_level); writer tags (talent_index, talent_type) | `src/avatar/skill.rs` `send_mixin_notifies` |
 | `ReliquaryUpgradeReq` | C->S | 27964 | food_reliquary_guid_list, item_param_list, target_reliquary_guid | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (food_reliquary_guid_list, item_param_list); writer tags, AstaPS, field shape (target_reliquary_guid) | `src/item/relic_upgrade.rs` `on_reliquary_upgrade` |
-| `ReliquaryUpgradeRsp` | S->C | 26976 | cur_append_prop_list, cur_level, old_append_prop_list, old_level, power_up_rate, retcode, target_reliquary_guid | mapped | id: dump name; fields: writer tags (cur_append_prop_list, old_append_prop_list); dump name (cur_level, retcode, target_reliquary_guid); dump name, field shape (old_level); AstaPS (power_up_rate) | `src/item/relic_upgrade.rs` `on_reliquary_upgrade` |
+| `ReliquaryUpgradeRsp` | S->C | 26976 | cur_append_prop_list, cur_level, old_append_prop_list, old_level, power_up_rate, retcode, target_reliquary_guid | mapped | id: dump name; fields: writer tags (cur_append_prop_list, old_append_prop_list); dump name (retcode, target_reliquary_guid); dump name, field shape (cur_level, old_level); AstaPS (power_up_rate) | `src/item/relic_upgrade.rs` `on_reliquary_upgrade` |
 | `ResinChangeNotify` | S->C | 24057 | cur_buy_count, cur_value, next_add_timestamp | mapped | id: dump name; fields: writer tags (cur_buy_count, next_add_timestamp); writer tags, field shape (cur_value) | `src/basic/resin.rs` `send_change` |
 | `SceneAreaUnlockNotify` | S->C | 5612 | area_list, scene_id | mapped | id and fields: dump name | `src/scene_progress/mod.rs` `unlock_area` / `unlock_all` |
 | `ScenePointUnlockNotify` | S->C | 9454 | hide_point_list, locked_point_list, point_list, scene_id, unhide_point_list | mapped | id: dump name; fields: writer tags (hide_point_list, locked_point_list, point_list, unhide_point_list); dump name (scene_id) | `src/scene_progress/mod.rs` `unlock_point` / `set_points_hidden` / `lock_points` / `relock_points` / `unlock_all` |
@@ -1039,7 +1039,7 @@ Folder `crates/open-shen-world-scene`. Scene entry, visibility, movement, time, 
 | `LevelTagDataNotify` | S->C | 25174 | level_tag_id_list | mapped | id and fields: dump name | `src/enter/burst.rs` `world_rows`; `src/tags.rs` `change_level_tag_jumping` |
 | `PlayerEnterSceneInfoNotify` | S->C | 21761 | team_enter_info, mp_level_entity_info, avatar_enter_info, cur_avatar_entity_id, enter_scene_token | mapped | id: dump name; fields: dump name (team_enter_info, mp_level_entity_info, avatar_enter_info); field shape (cur_avatar_entity_id); writer tags, dump name, field shape (enter_scene_token) | `src/team/notify.rs` `player_enter_scene_info` |
 | `PlayerEnterSceneNotify` | S->C | 27748 | scene_id, pos, type, prev_scene_id, prev_pos, enter_reason, target_uid, world_level, enter_scene_token, scene_begin_time, scene_transaction, is_first_login_enter_scene, dungeon_id, scene_tag_id_list, world_type | mapped | id: dump name; fields: dump name (scene_id, type, target_uid, scene_begin_time, scene_transaction, scene_tag_id_list, world_type); writer tags (pos, prev_scene_id, prev_pos, enter_reason, world_level, enter_scene_token, dungeon_id); field shape (is_first_login_enter_scene) | `src/enter/notify.rs` `player_enter_scene_notify` |
-| `PlayerEyePointStateNotify` | S->C | 28986 | eye_point_pos, fix_lod_level, region_size (sphere_radius, cubic_size, cylinder_size, polygon_size), is_use_eye_point*, is_filter_stream_pos*, region_config_id*, region_shape*, region_entity_id*, region_group_id* | partial | id and fields: dump name; not mapped: is_use_eye_point, is_filter_stream_pos, region_config_id, region_shape, region_entity_id, region_group_id | `src/aoi/eye.rs` `eye_notify` |
+| `PlayerEyePointStateNotify` | S->C | 28986 | eye_point_pos, fix_lod_level, sphere_radius, cubic_size, cylinder_size, polygon_size, is_use_eye_point*, is_filter_stream_pos*, region_config_id*, region_shape*, region_entity_id*, region_group_id* | partial | id and fields: dump name; not mapped: is_use_eye_point, is_filter_stream_pos, region_config_id, region_shape, region_entity_id, region_group_id | `src/aoi/eye.rs` `eye_notify` |
 | `PlayerGameTimeByLuaNotify` | S->C | 25690 | uid, game_time, sim_speed | mapped | id and fields: dump name | `src/time.rs` `skip_game_time` |
 | `PlayerGameTimeNotify` | S->C | 2518 | is_home, uid, game_time | mapped | id and fields: dump name | `src/time.rs` `game_time_notify` |
 | `PlayerWorldSceneInfoListNotify` | S->C | 29592 | info_list | mapped | id and fields: dump name | `src/area.rs` `world_scene_info_list` |
@@ -1279,8 +1279,8 @@ Folder `crates/open-shen-world-play`. Galleries, multistage plays and seal battl
 | `MultistagePlayInfoNotify` | S->C | 23302 | info | mapped | id and fields: dump name | `src/multistage/mod.rs` `notify_stage`, `notify_player`; the info built in `src/multistage/char_amusement.rs` and `hide_and_seek.rs` |
 | `MultistagePlayStageEndNotify` | S->C | 9751 | play_index, group_id | mapped | id and fields: dump name | `src/multistage/mod.rs` `end_stage` |
 | `MultistagePlayEndNotify` | S->C | 26192 | play_index, group_id | mapped | id and fields: dump name | `src/multistage/mod.rs` `end` |
-| `SealBattleBeginNotify` | S->C | 7320 | battle_type, seal_entity_id, seal_max_progress, seal_radius | mapped | id and fields: dump name | `src/seal.rs` `start` |
-| `SealBattleProgressNotify` | S->C | 7291 | end_time, progress, seal_entity_id, max_progress, seal_radius | mapped | id: dump name; fields: dump name (end_time, progress, seal_entity_id, seal_radius); field shape (max_progress) | `src/seal.rs` `progress_notify` |
+| `SealBattleBeginNotify` | S->C | 7320 | battle_type, seal_entity_id, seal_max_progress, seal_radius | mapped | id: dump name; fields: dump name (battle_type, seal_entity_id); field shape (seal_max_progress); dump name, field shape (seal_radius) | `src/seal.rs` `start` |
+| `SealBattleProgressNotify` | S->C | 7291 | end_time, progress, seal_entity_id, max_progress, seal_radius | mapped | id: dump name; fields: dump name (end_time, progress, seal_entity_id); dump name, field shape (seal_radius); field shape (max_progress) | `src/seal.rs` `progress_notify` |
 | `SealBattleEndNotify` | S->C | 3720 | is_win, seal_entity_id | mapped | id and fields: dump name | `src/seal.rs` `end` |
 
 Named here, catalogued elsewhere:
@@ -1440,15 +1440,15 @@ Folder `crates/open-shen-feature-exploration`. Reputation, bounties, blossoms, o
 | `GetCityHuntingOfferRsp` | S->C | 22960 | city_id, retcode, hunting_offer_list (HuntingOfferData: hunting_pair, city_id, state), ongoing_hunting_pair, cur_week_finished_count, next_refresh_time | mapped | id and fields: dump name | `src/hunting.rs` `on_get_offer` |
 | `GetCityReputationInfoReq` | C->S | 26100 | city_id | mapped | id: sender match against an older client; fields: dump name, field shape (city_id) | `src/reputation.rs` `on_get_info` |
 | `GetCityReputationInfoRsp` | S->C | 21262 | city_id, retcode, city_reputation_info (CityReputationInfo: level, exp, taken_level_reward_list, next_refresh_time, explore_info, hunt_info, request_info, quest_info, total_accept_request_num*; CityReputationQuestInfo: is_open, taken_parent_quest_reward_list*, finished_parent_quest_list*) | partial | id and fields: dump name; nested fields marked `*` are not mapped | `src/reputation.rs` `on_get_info`, `info` |
-| `GetCityReputationMapInfoReq` | C->S | 29401 | none (empty class) | mapped | id: cmd id getter, sender match against an older client | `src/reputation.rs` `on_get_map_info` |
+| `GetCityReputationMapInfoReq` | C->S | 29401 | none | mapped | id: cmd id getter, sender match against an older client | `src/reputation.rs` `on_get_map_info` |
 | `GetCityReputationMapInfoRsp` | S->C | 27248 | unlock_hunting_city_list*, reward_city_list*, is_new_request*, is_new_hunting* | partial | id: dump name; not mapped: unlock_hunting_city_list, reward_city_list, is_new_request, is_new_hunting | `src/reputation.rs` `on_get_map_info` |
 | `GetHuntingOfferRewardReq` | C->S | 25097 | hunting_pair, city_id | mapped | id: cmd id getter, dump name; fields: writer tags (hunting_pair, city_id) | `src/hunting.rs` `on_get_reward` |
 | `GetHuntingOfferRewardRsp` | S->C | 20985 | city_id, hunting_pair, retcode | mapped | id and fields: dump name | `src/hunting.rs` `on_get_reward` |
-| `GetSceneAreaRsp` | S->C | 4256 | city_info_list (CityInfo: city_id, level, crystal_num); scene_id is read, not written | mapped | id and fields: dump name | `src/city.rs` `fill_scene_area_rsp` (the scene code sends the reply) |
+| `GetSceneAreaRsp` | S->C | 4256 | city_info_list (CityInfo: city_id, level, crystal_num) | mapped | id and fields: dump name | `src/city.rs` `fill_scene_area_rsp` (the scene code sends the reply; `scene_id` is read, not written) |
 | `GroupLinkAllNotify` | S->C | 4929 | bundle_list (GroupLinkBundle: bundle_id, radius, center, is_activated, is_show_mark, scene_id) | mapped | id and fields: dump name | `src/group_link.rs` `world_notify`, `notify_all` (login burst) |
-| `GroupLinkChangeNotify` | S->C | 22695 | bundle (`GroupLinkBundle`, same fields) | mapped | id and fields: dump name | `src/group_link.rs` `register`, `set_activated` |
+| `GroupLinkChangeNotify` | S->C | 22695 | bundle (GroupLinkBundle: bundle_id, radius, center, is_activated, is_show_mark, scene_id) | mapped | id and fields: dump name | `src/group_link.rs` `register`, `set_activated` |
 | `GroupLinkDeleteNotify` | S->C | 24562 | bundle_id | mapped | id and fields: dump name | `src/group_link.rs` `unregister` |
-| `GroupLinkMarkUpdateNotify` | S->C | 5049 | bundle (`GroupLinkBundle`, same fields) | mapped | id and fields: dump name | `src/group_link.rs` `set_mark_shown` |
+| `GroupLinkMarkUpdateNotify` | S->C | 5049 | bundle (GroupLinkBundle: bundle_id, radius, center, is_activated, is_show_mark, scene_id) | mapped | id and fields: dump name | `src/group_link.rs` `set_mark_shown` |
 | `HuntingFailNotify` | S->C | 24546 | hunting_pair | mapped | id and fields: dump name | `src/hunting.rs` `terminate` |
 | `HuntingGiveUpReq` | C->S | 28339 | hunting_pair | mapped | id and fields: dump name | `src/hunting.rs` `on_give_up`, `give_up` |
 | `HuntingGiveUpRsp` | S->C | 23520 | hunting_pair, retcode | mapped | id and fields: dump name | `src/hunting.rs` `on_give_up` |
@@ -1508,25 +1508,25 @@ Folder `crates/open-shen-feature-craft`. Combine, compound, cooking, forging and
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `AvatarEscoffierSkillCookReq` | C->S | 2787 | none (empty class) | mapped | id: sender match against an older client | `src/cook.rs` `on_escoffier_cook` |
+| `AvatarEscoffierSkillCookReq` | C->S | 2787 | none | mapped | id: sender match against an older client | `src/cook.rs` `on_escoffier_cook` |
 | `AvatarEscoffierSkillCookRsp` | S->C | 2713 | item_list, retcode | mapped | id: AstaPS, field shape; fields: AstaPS (item_list); AstaPS, field shape (retcode) | `src/cook.rs` `on_escoffier_cook`, `ability_cook` (always answers a failure retcode, the 7.2 dish rule is not recovered) |
 | `CombineDataNotify` | S->C | 24832 | combine_id_list | mapped | id and fields: dump name | `src/combine.rs` `notify_all` (login burst) |
 | `CombineFormulaDataNotify` | S->C | 263 | combine_id, is_locked | mapped | id and fields: dump name | `src/unlock.rs` `unlock_combine` |
 | `CombineReq` | C->S | 3580 | avatar_guid, combine_count, combine_id | mapped | id and fields: dump name | `src/combine.rs` `on_combine`, `combine` |
 | `CombineRsp` | S->C | 1150 | combine_id, combine_count, avatar_guid, retcode, cost_item_list, result_item_list, total_random_item_list, total_return_item_list*, total_extra_item_list* | partial | id: dump name; fields: dump name (combine_id, combine_count, avatar_guid, retcode, cost_item_list); writer tags (result_item_list); field shape (total_random_item_list); not mapped: total_return_item_list, total_extra_item_list | `src/combine.rs` `on_combine` |
-| `CompoundDataNotify` | S->C | 23233 | unlock_compound_list, compound_que_data_list (CompoundQueueData: all four fields) | mapped | id and fields: dump name | `src/compound.rs` `notify_all` (login burst) |
+| `CompoundDataNotify` | S->C | 23233 | unlock_compound_list, compound_que_data_list (CompoundQueueData: wait_count, output_count, compound_id, output_time) | mapped | id and fields: dump name | `src/compound.rs` `notify_all` (login burst) |
 | `CookDataNotify` | S->C | 3732 | recipe_data_list (CookRecipeData: recipe_id, proficiency), grade | mapped | id and fields: dump name | `src/cook.rs` `notify_all` (login burst) |
 | `CookRecipeDataNotify` | S->C | 3020 | recipe_data (CookRecipeData: recipe_id) | mapped | id and fields: dump name | `src/unlock.rs` `unlock_recipe` |
-| `ForgeDataNotify` | S->C | 27588 | forge_id_list, max_queue_num, forge_queue_map (ForgeQueueData: all seven fields) | mapped | id and fields: dump name | `src/forge.rs` `notify_all` (login burst) |
+| `ForgeDataNotify` | S->C | 27588 | forge_id_list, max_queue_num, forge_queue_map (ForgeQueueData: total_finish_timestamp, unfinished_count, next_finish_timestamp, forge_id, avatar_id, finish_count, queue_id) | mapped | id and fields: dump name | `src/forge.rs` `notify_all` (login burst) |
 | `ForgeFormulaDataNotify` | S->C | 25150 | forge_id, is_locked | mapped | id and fields: dump name | `src/unlock.rs` `unlock_forge` |
-| `ForgeGetQueueDataReq` | C->S | 1147 | none (empty class) | mapped | id: cmd id getter | `src/forge.rs` `on_forge_get_queue_data` |
+| `ForgeGetQueueDataReq` | C->S | 1147 | none | mapped | id: cmd id getter | `src/forge.rs` `on_forge_get_queue_data` |
 | `ForgeGetQueueDataRsp` | S->C | 3970 | forge_queue_map, max_queue_num | mapped | id and fields: dump name | `src/forge.rs` `on_forge_get_queue_data` |
 | `ForgeQueueDataNotify` | S->C | 24138 | forge_queue_map, removed_forge_queue_list | mapped | id and fields: dump name | `src/forge.rs` `notify_queues` |
 | `ForgeQueueManipulateReq` | C->S | 2494 | manipulate_type, forge_queue_id | mapped | id and fields: dump name | `src/forge.rs` `on_forge_queue_manipulate`, `manipulate` |
 | `ForgeQueueManipulateRsp` | S->C | 3772 | manipulate_type, retcode, output_item_list, extra_output_item_list, return_item_list (ItemHint: item_id, count) | mapped | id: dump name; fields: dump name (manipulate_type, retcode); writer tags (output_item_list, return_item_list); AstaPS (extra_output_item_list) | `src/forge.rs` `on_forge_queue_manipulate` |
 | `ForgeStartReq` | C->S | 5943 | forge_id, forge_count, avatar_id | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (forge_id, forge_count, avatar_id) | `src/forge.rs` `on_forge_start`, `start` |
 | `ForgeStartRsp` | S->C | 1759 | retcode | mapped | id and fields: dump name | `src/forge.rs` `on_forge_start` |
-| `GetCompoundDataReq` | C->S | 29739 | none (empty class) | mapped | id: cmd id getter, AstaPS | `src/compound.rs` `on_get_compound_data` |
+| `GetCompoundDataReq` | C->S | 29739 | none | mapped | id: cmd id getter, AstaPS | `src/compound.rs` `on_get_compound_data` |
 | `GetCompoundDataRsp` | S->C | 23550 | unlock_compound_list, compound_que_data_list | mapped | id and fields: dump name | `src/compound.rs` `on_get_compound_data` |
 | `MarkNewNotify` | S->C | 21109 | id_list, mark_new_type | mapped | id and fields: dump name | `src/unlock.rs` `mark_new` (from `unlock_forge`, `unlock_combine`) |
 | `PlayerCompoundMaterialBoostReq` | C->S | 3054 | is_boost_all, consume_material_id, target_compound_group_id, consume_material_count | mapped | id: cmd id getter, AstaPS; fields: writer tags, field shape (is_boost_all, consume_material_count); writer tags (consume_material_id, target_compound_group_id) | `src/compound.rs` `on_compound_boost`, `boost` |
@@ -1537,7 +1537,7 @@ Folder `crates/open-shen-feature-craft`. Combine, compound, cooking, forging and
 | `PlayerCookArgsRsp` | S->C | 6026 | qte_range_ratio, retcode | mapped | id and fields: dump name | `src/cook.rs` `on_player_cook_args` |
 | `PlayerCookReq` | C->S | 7106 | assist_avatar, recipe_id, qte_quality, cook_count | mapped | id: dump name; fields: AstaPS (assist_avatar, recipe_id); dump name (qte_quality, cook_count) | `src/cook.rs` `on_player_cook`, `cook` |
 | `PlayerCookRsp` | S->C | 8867 | recipe_data (CookRecipeData: recipe_id, proficiency), item_list, extra_item_list, cook_count, qte_quality, retcode | mapped | id and fields: dump name | `src/cook.rs` `on_player_cook` |
-| `TakeAllForgeOutputReq` | C->S | 20915 | none (empty class) | mapped | id: cmd id getter | `src/forge.rs` `on_take_all_forge_output`, `take_all` |
+| `TakeAllForgeOutputReq` | C->S | 20915 | none | mapped | id: cmd id getter | `src/forge.rs` `on_take_all_forge_output`, `take_all` |
 | `TakeAllForgeOutputRsp` | S->C | 5436 | retcode_list, output_item_list, extra_output_item_list, return_item_list | mapped | id: dump name, AstaPS; fields: writer tags (retcode_list, output_item_list, return_item_list); writer tags, dump name (extra_output_item_list) | `src/forge.rs` `on_take_all_forge_output` |
 | `TakeCompoundOutputReq` | C->S | 1715 | compound_group_id, compound_id, is_claim_all | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (compound_group_id, compound_id); writer tags, dump name, AstaPS, field shape (is_claim_all) | `src/compound.rs` `on_take_compound_output`, `take`, `take_all` |
 | `TakeCompoundOutputRsp` | S->C | 8528 | item_list, retcode_list, retcode | mapped | id: dump name; fields: dump name (item_list, retcode); dump name, AstaPS, field shape (retcode_list) | `src/compound.rs` `on_take_compound_output` |
@@ -1582,7 +1582,7 @@ Folder `crates/open-shen-feature-gacha`. Wishes, history and paths.
 | `GetAuthkeyReq` | C->S | 24322 | auth_appid, sign_type, authkey_ver | mapped | id and fields: dump name | `src/history.rs` `on_get_authkey` |
 | `GetAuthkeyRsp` | S->C | 21983 | authkey, game_biz, auth_appid, retcode, sign_type, authkey_ver | mapped | id and fields: dump name | `src/history.rs` `on_authkey_issued` |
 | `GetGachaInfoReq` | C->S | 1481 | none | mapped | id: cmd id getter, AstaPS | `src/handlers.rs` `on_get_gacha_info` |
-| `GetGachaInfoRsp` | S->C | 1508 | gacha_info_list (`GachaInfo`, no unmapped field), retcode, daily_gacha_times, gacha_random | mapped | id: dump name; fields: dump name (gacha_info_list, retcode); AstaPS (daily_gacha_times, gacha_random) | `src/handlers.rs` `on_get_gacha_info`, `gacha_info` |
+| `GetGachaInfoRsp` | S->C | 1508 | gacha_info_list (GachaInfo: gacha_record_url_oversea, gacha_prob_url_oversea, gacha_up_info_list, display_up4_item_list, gacha_prob_url, display_up5_item_list, gacha_prefab_path, gacha_preview_prefab_path, gacha_record_url, title_textmap, is_new_wish, begin_time, wish_item_id, end_time, cost_item_id, schedule_id, wish_max_progress, gacha_type, wish_progress, ten_cost_item_id, gacha_times_limit, cur_schedule_daily_gacha_times, left_gacha_times, cost_item_num, ten_cost_item_num, gacha_sort_id; GachaUpInfo: item_id_list, item_parent_type), retcode, daily_gacha_times, gacha_random | mapped | id: dump name; fields: dump name (gacha_info_list, retcode); AstaPS (daily_gacha_times, gacha_random) | `src/handlers.rs` `on_get_gacha_info`, `gacha_info` |
 
 Named here, catalogued elsewhere:
 
@@ -1598,7 +1598,7 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 |---|---|---|---|---|---|---|
 | `GCGAskDuelReq` | C->S | 21866 | none | mapped | id: field shape (likely) | `src/duel.rs` `on_ask` |
 | `GCGAskDuelRsp` | S->C | 27205 | retcode* | partial | id: cmd id getter; not mapped: retcode; the candidate numbers come only from an unverified export and are withheld; `GCGDuel` has no 7.2 type | `src/duel.rs` `on_ask` (success answer comes from multi) |
-| `GCGBackToDuelReq` | C->S | 1562 | none (`is_back` unread) | mapped | id: field shape (likely) | `src/duel.rs` `on_back` |
+| `GCGBackToDuelReq` | C->S | 1562 | none | mapped | id: field shape (likely) | `src/duel.rs` `on_back` (`is_back` unread) |
 | `GCGBackToDuelRsp` | S->C | 25883 | retcode* | partial | id: field shape (likely); not mapped: retcode; the candidate `retcode` number comes only from an unverified export and is withheld | `src/duel.rs` `on_back` |
 | `GCGBasicDataNotify` | S->C | 26708 | level_reward_taken_list, exp, level | mapped | id and fields: dump name | `src/progress.rs` `basic_notify`, `src/login.rs` `notify_all` |
 | `GCGBossChallengeUpdateNotify` | S->C | 29369 | boss_challenge | mapped | id and fields: dump name | `src/unlock.rs` `notify_bosses` |
@@ -1625,7 +1625,7 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGInitFinishReq` | C->S | 28305 | none | mapped | id: field shape (likely) | `src/duel.rs` `on_init_finish` |
 | `GCGInitFinishRsp` | S->C | 6879 | retcode* | partial | id: field shape (likely); not mapped: retcode; the candidate `retcode` number comes only from an unverified export and is withheld | `src/duel.rs` `on_init_finish` |
 | `GCGLevelChallengeNotify` | S->C | 20732 | unlock_boss_challenge_list, level_list, unlock_world_challenge_list | mapped | id and fields: dump name | `src/login.rs` `level_challenge_notify` |
-| `GCGOperationReq` | C->S | 21496 | op_seq* (`op` and `redirect_uid` ride along to multi unread here) | partial | id: dump name; not mapped: op_seq; the op queue keys on 0 | `src/duel.rs` `on_operation`, `src/intent.rs` `ForwardDuelOperation` |
+| `GCGOperationReq` | C->S | 21496 | op_seq* | partial | id: dump name; not mapped: op_seq; the op queue keys on 0 | `src/duel.rs` `on_operation`, `src/intent.rs` `ForwardDuelOperation` (`op` and `redirect_uid` ride along to multi, unread here) |
 | `GCGSettleNotify` | S->C | 2722 | forbid_finish_challenge_list, finished_challenge_id_list, reward_item_list, win_controller_id, reason, game_id, business_type, is_win | mapped | id: cmd id getter, AstaPS; fields: writer tags, dump name (forbid_finish_challenge_list, finished_challenge_id_list, game_id); writer tags, field shape (reward_item_list, is_win); writer tags (win_controller_id, reason, business_type) | `src/duel.rs` `end_duel` |
 | `GCGSettleOptionReq` | C->S | 27669 | option* | partial | id: field shape; not mapped: option; the candidate number comes only from an unverified export and is withheld | `src/duel.rs` `on_settle_option` |
 | `GCGSettleOptionRsp` | S->C | 25780 | retcode*, option* | partial | id: field shape; not mapped: retcode, option; the candidate numbers come only from an unverified export and are withheld | `src/duel.rs` `on_settle_option` |
@@ -1682,8 +1682,8 @@ Folder `crates/open-shen-feature-match`. Matching, drafts and force quit bans.
 | `PlayerGCGMatchDismissNotify` | S->C | 23926 | uid_list, match_id, reason | mapped | id and fields: dump name | `src/events.rs` `dismiss` |
 | `PlayerGeneralMatchConfirmNotify` | S->C | 26973 | is_agree, uid, match_id | mapped | id and fields: dump name | `src/events.rs` `relay_agrees` |
 | `PlayerGeneralMatchDismissNotify` | S->C | 26019 | uid_list, match_id, reason | mapped | id and fields: dump name | `src/events.rs` `dismiss` |
-| `PlayerGetForceQuitBanInfoReq` | C->S | none | none (empty request) | missing | no 7.2 type paired with this name; two candidate classes in the dump, ambiguous, so no id is pinned (plan 071, plan 009 progress); the handler is registered but unreachable; its Rsp is mapped (26490); 079 "Match punish daily recover" | `src/punish.rs` `on_ban_info` |
-| `PlayerGetForceQuitBanInfoRsp` | S->C | 26490 | none (always the empty reply) | mapped | id: dump name | `src/punish.rs` `on_ban_info` |
+| `PlayerGetForceQuitBanInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; two candidate classes in the dump, ambiguous, so no id is pinned (plan 071, plan 009 progress); the handler is registered but unreachable; its Rsp is mapped (26490); 079 "Match punish daily recover" | `src/punish.rs` `on_ban_info` |
+| `PlayerGetForceQuitBanInfoRsp` | S->C | 26490 | none | mapped | id: dump name | `src/punish.rs` `on_ban_info` |
 | `PlayerMatchAgreedResultNotify` | S->C | 23917 | target_uid, match_type, reason | mapped | id and fields: dump name | `src/events.rs` `formed`, `src/join.rs` `agreed_result` |
 | `PlayerMatchInfoNotify` | S->C | 29576 | match_param_list, match_id, dungeon_id, host_uid, match_type, mp_play_id, match_begin_time*, estimate_match_cost_time* | partial | id and fields: dump name; not mapped: match_begin_time, estimate_match_cost_time | `src/match_state.rs` `info_notify`, `MatchTarget::info` |
 | `PlayerMatchStopNotify` | S->C | 5621 | reason, host_uid | mapped | id and fields: dump name | `src/match_state.rs` `stop` |
@@ -1725,7 +1725,7 @@ Folder `crates/open-shen-feature-shop`. Shops, the battle pass and recharge.
 | `GetShopmallDataRsp` | S->C | 23106 | shop_type_list | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_get_shopmall_data` |
 | `OrderFinishNotify` | S->C | 28788 | product_id, card_product_remain_days, add_mcoin* | partial | id and fields: dump name; not mapped: add_mcoin | `src/recharge.rs` `finish_order` |
 | `PlayerRechargeDataNotify` | S->C | 2678 | product_price_tier_list, card_product_remain_days | mapped | id and fields: dump name | `src/recharge.rs` `notify_all`, `recharge_data` |
-| `RechargeReq` | C->S | 7780 | none (the stub answers `FEATURE_CLOSED`; the 7.2 `play_product` is ignored) | mapped | id: cmd id getter, AstaPS, logged packets | `src/recharge.rs` `on_recharge` |
+| `RechargeReq` | C->S | 7780 | none | mapped | id: cmd id getter, AstaPS, logged packets | `src/recharge.rs` `on_recharge` (the stub answers `FEATURE_CLOSED`; the 7.2 `play_product` is ignored) |
 | `RechargeRsp` | S->C | 27370 | retcode | mapped | id and fields: dump name | `src/recharge.rs` `on_recharge` |
 | `SetBattlePassViewedReq` | C->S | 21064 | schedule_id | mapped | id: AstaPS, logged packets; fields: writer tags, logged packets, field shape (schedule_id) | `src/battle_pass/handlers.rs` `on_set_viewed` |
 | `SetBattlePassViewedRsp` | S->C | 27852 | schedule_id, retcode | mapped | id and fields: dump name | `src/battle_pass/handlers.rs` `on_set_viewed` |
@@ -1753,10 +1753,10 @@ Folder `crates/open-shen-feature-social`. Friends, chat, profiles, blacklist and
 | `DeleteFriendNotify` | S->C | 23556 | target_uid | mapped | id and fields: dump name | `src/friends.rs` `on_removed_push` |
 | `DeleteFriendReq` | C->S | 29990 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends.rs` `on_delete_friend` |
 | `DeleteFriendRsp` | S->C | 22275 | target_uid, retcode | mapped | id and fields: dump name | `src/friends.rs` `respond_delete` |
-| `GetBeyondPlayerInfoReq` | C->S | 25656 | reason (`player_uid_list` unread) | mapped | id: cmd id getter; fields: writer tags (reason) | `src/friends.rs` `on_get_beyond_player_info` |
+| `GetBeyondPlayerInfoReq` | C->S | 25656 | reason | mapped | id: cmd id getter; fields: writer tags (reason) | `src/friends.rs` `on_get_beyond_player_info` (`player_uid_list` unread) |
 | `GetBeyondPlayerInfoRsp` | S->C | 22697 | reason | mapped | id: cmd id getter; fields: writer tags, dump name (reason) | `src/friends.rs` `on_get_beyond_player_info` |
 | `GetChatEmojiCollectionReq` | C->S | 27745 | none | mapped | id: cmd id getter, sender match against an older client | `src/chat.rs` `on_get_emoji_collection` |
-| `GetChatEmojiCollectionRsp` | S->C | 9375 | none (empty reply) | mapped | id: dump name | `src/chat.rs` `on_get_emoji_collection` |
+| `GetChatEmojiCollectionRsp` | S->C | 9375 | none | mapped | id: dump name | `src/chat.rs` `on_get_emoji_collection` |
 | `GetFriendShowAvatarInfoReq` | C->S | 5651 | uid | mapped | id: cmd id getter, sender match against an older client; fields: dump name, field shape (uid) | `src/showcase.rs` `on_get_show_avatar_info` |
 | `GetFriendShowAvatarInfoRsp` | S->C | 2283 | uid, show_avatar_info_list, retcode | mapped | id and fields: dump name | `src/showcase.rs` `on_show_avatars`, `own_show_avatar_info` |
 | `GetPlayerBlacklistReq` | C->S | 20276 | none | mapped | id: cmd id getter, sender match against an older client | `src/friends.rs` `on_get_blacklist` |
@@ -1766,22 +1766,22 @@ Folder `crates/open-shen-feature-social`. Friends, chat, profiles, blacklist and
 | `GetPlayerSocialDetailReq` | C->S | 533 | uid | mapped | id and fields: dump name | `src/profile.rs` `on_get_social_detail` |
 | `GetPlayerSocialDetailRsp` | S->C | 9233 | detail_data, retcode | mapped | id and fields: dump name | `src/profile.rs` `respond` |
 | `GetRecentMpPlayerListReq` | C->S | 3402 | none | mapped | id: cmd id getter, sender match against an older client | `src/friends.rs` `on_get_recent_mp_players` |
-| `GetRecentMpPlayerListRsp` | S->C | 20871 | none (empty reply) | mapped | id: dump name | `src/friends.rs` `on_get_recent_mp_players` |
+| `GetRecentMpPlayerListRsp` | S->C | 20871 | none | mapped | id: dump name | `src/friends.rs` `on_get_recent_mp_players` |
 | `PlayerReportReq` | C->S | 27416 | target_uid, reason | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid); dump name (reason) | `src/friends.rs` `on_player_report` |
 | `PlayerReportRsp` | S->C | 6611 | target_uid | mapped | id and fields: dump name | `src/friends.rs` `on_player_report` |
 | `PrivateChatNotify` | S->C | 28274 | chat_info | mapped | id and fields: dump name | `src/chat.rs` `notify`, `on_chat_push`; `src/contact.rs` `record` |
 | `PrivateChatReq` | C->S | 2018 | target_uid, text, icon | mapped | id and fields: dump name | `src/chat.rs` `on_private_chat` |
 | `PrivateChatRsp` | S->C | 24603 | retcode | mapped | id and fields: dump name | `src/chat.rs` `respond` |
-| `PullPrivateChatReq` | C->S | 9281 | pull_num, target_uid (`from_sequence` unread) | mapped | id and fields: dump name | `src/chat.rs` `on_pull_private_chat` |
+| `PullPrivateChatReq` | C->S | 9281 | pull_num, target_uid | mapped | id and fields: dump name | `src/chat.rs` `on_pull_private_chat` (`from_sequence` unread) |
 | `PullPrivateChatRsp` | S->C | 29757 | chat_info, retcode | mapped | id: dump name; fields: dump name, field shape (chat_info); dump name (retcode) | `src/chat.rs` `respond_pull` |
-| `PullRecentChatReq` | C->S | 1556 | none (`pull_num` and `begin_sequence` unread) | mapped | id: dump name | `src/chat.rs` `on_pull_recent_chat` |
+| `PullRecentChatReq` | C->S | 1556 | none | mapped | id: dump name | `src/chat.rs` `on_pull_recent_chat` (`pull_num` and `begin_sequence` unread) |
 | `PullRecentChatRsp` | S->C | 25574 | chat_info | mapped | id: dump name; fields: dump name, field shape (chat_info) | `src/chat.rs` `on_recent` |
 | `ReadPrivateChatReq` | C->S | 22944 | target_uid | mapped | id and fields: dump name | `src/chat.rs` `on_read_private_chat` |
 | `ReadPrivateChatRsp` | S->C | 23267 | retcode | mapped | id and fields: dump name | `src/chat.rs` `on_read_private_chat` |
 | `RemoveBlacklistReq` | C->S | 20093 | target_uid | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, dump name (target_uid) | `src/friends.rs` `on_remove_blacklist` |
 | `RemoveBlacklistRsp` | S->C | 5960 | target_uid, retcode | mapped | id and fields: dump name | `src/friends.rs` `on_unblocked` |
-| `SetChatEmojiCollectionReq` | C->S | 2125 | none (accepted, not stored) | mapped | id: dump name | `src/chat.rs` `on_set_emoji_collection` |
-| `SetChatEmojiCollectionRsp` | S->C | 9390 | none (empty reply) | mapped | id: dump name | `src/chat.rs` `on_set_emoji_collection` |
+| `SetChatEmojiCollectionReq` | C->S | 2125 | none | mapped | id: dump name | `src/chat.rs` `on_set_emoji_collection` (accepted, not stored) |
+| `SetChatEmojiCollectionRsp` | S->C | 9390 | none | mapped | id: dump name | `src/chat.rs` `on_set_emoji_collection` |
 | `SetFriendRemarkNameReq` | C->S | 28252 | remark_name, uid | mapped | id and fields: dump name | `src/friends.rs` `on_set_remark` |
 | `SetFriendRemarkNameRsp` | S->C | 29846 | remark_name, uid, is_clear_remark, retcode | mapped | id and fields: dump name | `src/friends.rs` `on_remarked` |
 | `UpdatePlayerShowAvatarListReq` | C->S | 21087 | show_avatar_id_list, is_show_avatar | mapped | id: cmd id getter, sender match against an older client; fields: field shape (show_avatar_id_list); writer tags, sender match against an older client (is_show_avatar) | `src/showcase.rs` `on_update_show_avatars` |
@@ -1805,7 +1805,7 @@ Folder `crates/open-shen-feature-ugc`. User-made content; every answer is a stub
 | `UgcDungeonOpStarredDungeonRsp` | S->C | none | is_add*, retcode*, dungeon_guid* | missing | no 7.2 type paired with this name; plan 073 | `src/dungeon.rs` `op_starred_dungeon` |
 | `UgcDungeonOpStarredRoomReq` | C->S | none | dungeon_guid*, is_add*, room_id* | missing | no 7.2 type paired with this name; plan 073 | `src/dungeon.rs` `op_starred_room` |
 | `UgcDungeonOpStarredRoomRsp` | S->C | none | dungeon_guid*, is_add*, retcode*, room_id* | missing | no 7.2 type paired with this name; plan 073 | `src/dungeon.rs` `op_starred_room` |
-| `UgcDungeonStarredDungeonAndRoomNotify` | S->C | none | none (empty notify at login) | missing | no 7.2 type paired with this name; plan 073 | `src/dungeon.rs` `notify_starred` |
+| `UgcDungeonStarredDungeonAndRoomNotify` | S->C | none | none | missing | no 7.2 type paired with this name; plan 073 | `src/dungeon.rs` `notify_starred` |
 | `UgcNotify` | S->C | 27319 | is_ugc_publish_feature_closed*, is_ugc_link_button_feature_closed* | partial | id: AstaPS; not mapped: is_ugc_publish_feature_closed, is_ugc_link_button_feature_closed; the two flags are among the unrecovered bools 2, 6, 9, 12, 14 and 15 (009) | `src/music.rs` `notify_state` |
 | `UgcPlayerBuyItemInShopReq` | C->S | none | shop_guid*, group_id* | missing | no 7.2 type paired with this name; plan 073 | `src/dungeon.rs` `buy_item_in_shop` |
 | `UgcPlayerBuyItemInShopRsp` | S->C | none | group_id*, retcode*, shop_guid* | missing | no 7.2 type paired with this name; plan 073 | `src/dungeon.rs` `buy_item_in_shop` |
@@ -1831,14 +1831,14 @@ Folder `crates/open-shen-feature-widget`. Gadget widgets, quick slots, anchors, 
 | `LaunchFireworksReq` | C->S | 3257 | scheme_data | mapped | id and fields: dump name | `src/fireworks.rs` `on_launch` |
 | `LaunchFireworksRsp` | S->C | 2109 | retcode | mapped | id and fields: dump name | `src/fireworks.rs` `on_launch` |
 | `OneoffGatherPointDetectorDataNotify` | S->C | 3178 | oneoff_gather_point_detector_data_list | mapped | id and fields: dump name | `src/report.rs` `notify_detectors` |
-| `QuickUseWidgetReq` | C->S | 9655 | is_force_ignore_cd*, location_info, camera_info, creator_info (thunder_bird_feather_info and sorush_info read as unhandled) | partial | id and fields: dump name; not mapped: is_force_ignore_cd | `src/use_plan.rs` `UseParam::of_quick_use`, `check_quick_use` (the game seam answers) |
+| `QuickUseWidgetReq` | C->S | 9655 | is_force_ignore_cd*, location_info, camera_info, creator_info | partial | id and fields: dump name; not mapped: is_force_ignore_cd | `src/use_plan.rs` `UseParam::of_quick_use`, `check_quick_use` (the game seam answers; `thunder_bird_feather_info` and `sorush_info` read as unhandled) |
 | `ReformFireworksReq` | C->S | 73 | fireworks_reform_data | mapped | id and fields: dump name | `src/fireworks.rs` `on_reform` |
 | `ReformFireworksRsp` | S->C | 22328 | retcode | mapped | id and fields: dump name | `src/fireworks.rs` `on_reform` |
 | `SetUpLunchBoxWidgetReq` | C->S | 670 | lunch_box_data | mapped | id and fields: dump name | `src/handlers.rs` `on_set_up_lunch_box` |
 | `SetUpLunchBoxWidgetRsp` | S->C | 8439 | lunch_box_data, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_set_up_lunch_box` |
 | `SetWidgetQuickSlotListReq` | C->S | 7927 | material_id_list, EHHHNEBOJIL | mapped | id: cmd id getter, AstaPS; fields: writer tags (material_id_list, EHHHNEBOJIL) | `src/handlers.rs` `on_set_quick_slot_list` |
 | `SetWidgetQuickSlotListRsp` | S->C | 29311 | material_id_list, EHHHNEBOJIL | mapped | id: cmd id getter; fields: writer tags (material_id_list); writer tags, field shape (EHHHNEBOJIL) | `src/handlers.rs` `on_set_quick_slot_list` |
-| `SetWidgetSlotReq` | C->S | 9432 | material_id, op (`tag_list` ignored) | mapped | id and fields: dump name | `src/slot.rs` `set_slot_req`, `src/handlers.rs` `on_set_slot` |
+| `SetWidgetSlotReq` | C->S | 9432 | material_id, op | mapped | id and fields: dump name | `src/slot.rs` `set_slot_req`, `src/handlers.rs` `on_set_slot` (`tag_list` ignored) |
 | `SetWidgetSlotRsp` | S->C | 29458 | material_id, op, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_set_slot` |
 | `SkyCrystalDetectorDataUpdateNotify` | S->C | 7152 | sky_crystal_detector_data | mapped | id and fields: dump name | `src/report.rs` `notify_sky_crystal` |
 | `WidgetCoolDownNotify` | S->C | 6894 | group_cool_down_data_list | mapped | id: dump name; fields: AstaPS (group_cool_down_data_list) | `src/cooldown.rs` `start_and_notify` |
@@ -1864,92 +1864,91 @@ Missing or partial messages across every component, the ones a player hits in no
 
 1. `PlayerLoginReq`, `PlayerLoginRsp` (game, gate): `client_token` is unmapped, so the server reads 0 and cannot tell a relogin from a new client; the reply's `is_new_player`, `player_data_version`, `is_transfer` and `target_home_owner_uid` are not on the wire. The other starred request fields are filled by the gate on the way to the game, so the login itself works.
 2. `AvatarUpgradeReq`, `AvatarUpgradeRsp` (game): every character level-up: the 3.4 `item_id`/`count` pair is unmapped (the 7.2 client sends `item_param_list`, which the seam reads), and `old_fight_prop_map`/`cur_fight_prop_map` never reach the client.
-3. `AvatarExpeditionStartReq` (player-core): has a 7.2 id but no mapped field (`avatar_guid`, `exp_id`, `hour_time`), so an expedition cannot start from a 7.2 client.
-4. `CheckAddItemExceedLimitNotify` (player-core): both item lists are unmapped, so the bag-full notice names no items.
-5. `AddNoGachaAvatarCardNotify` (player-core): `initial_level` and `initial_promote_level` are unmapped, so the new character card never shows the granted level.
-6. `AdjustWorldLevelReq` (player-core): no 7.2 type, so the world level button reaches no handler; the reply is mapped (054 open question).
-7. `SetPlayerHeadImageReq`, `AvatarExpeditionGetRewardRsp` (player-core): low impact: `avatar_id` and `item_list` are unmapped, but the 7.2 forms (`profile_picture_id`, `item_data_list`) are handled and filled.
-8. `GetPlayerTokenRsp` (gate): no 7.2 `gm_uid`, `account_type`, `reg_platform`, `is_proficient_player`, `is_login_white_list`, `is_watchdog_uid`; the gate never sets them.
+3. `CheckAddItemExceedLimitNotify` (player-core): both item lists are unmapped, so the bag-full notice names no items.
+4. `AddNoGachaAvatarCardNotify` (player-core): `initial_level` and `initial_promote_level` are unmapped, so the new character card never shows the granted level.
+5. `AdjustWorldLevelReq` (player-core): no 7.2 type, so the world level button reaches no handler; the reply is mapped (054 open question).
+6. `SetPlayerHeadImageReq`, `AvatarExpeditionGetRewardRsp` (player-core): low impact: `avatar_id` and `item_list` are unmapped, but the 7.2 forms (`profile_picture_id`, `item_data_list`) are handled and filled.
+7. `GetPlayerTokenRsp` (gate): no 7.2 `gm_uid`, `account_type`, `reg_platform`, `is_proficient_player`, `is_login_white_list`, `is_watchdog_uid`; the gate never sets them.
 
 ### Quests and talks
 
-9. `RedeemLegendaryKeyReq` (player-quest): no 7.2 id: the story key panel cannot redeem a legendary key; its Rsp is mapped. `UnlockPersonalLineReq`, `ItemGivingReq` and `BargainOfferPriceReq` were recovered in the fifth client batch.
-10. `QuestUpdateQuestTimeVarNotify` (player-quest): no 7.2 id, dropped by the gate; time vars reach the client only in `ParentQuest.time_var_map`.
-11. `QuestProgressUpdateNotify` (player-quest): `fail_progress_list` is unmapped, so no quest failure counter shows.
-12. `GetParentQuestVideoKeyRsp` (player-quest): `video_key` is unmapped; the 7.2 client reads the key as text from `video_key_text`, which the answer fills.
-13. `ChapterStateNotify` (player-quest): `need_player_level` and `need_begin_time` have no 7.2 number (058) and are not built, so a locked chapter shows no requirement.
+8. `RedeemLegendaryKeyReq` (player-quest): no 7.2 id: the story key panel cannot redeem a legendary key; its Rsp is mapped. `UnlockPersonalLineReq`, `ItemGivingReq` and `BargainOfferPriceReq` were recovered in the fifth client batch.
+9. `QuestUpdateQuestTimeVarNotify` (player-quest): no 7.2 id, dropped by the gate; time vars reach the client only in `ParentQuest.time_var_map`.
+10. `QuestProgressUpdateNotify` (player-quest): `fail_progress_list` is unmapped, so no quest failure counter shows.
+11. `GetParentQuestVideoKeyRsp` (player-quest): `video_key` is unmapped; the 7.2 client reads the key as text from `video_key_text`, which the answer fills.
+12. `ChapterStateNotify` (player-quest): `need_player_level` and `need_begin_time` have no 7.2 number (058) and are not built, so a locked chapter shows no requirement.
 
 ### Home editing and the realm
 
-14. `HomeSceneInitFinishReq`, `HomeLimitedShopGoodsListReq`, `HomePlantSeedRsp` (game, world-home): no 7.2 id. The seam answers home init and resends plants, custom furniture and frames after it, but the 7.2 client cannot send the init or the limited shop list request; sowing arrives (`HomePlantSeedReq`, 20900) and gets no reply.
-15. `HomeGetArrangementInfoReq`, `HomeTransferReq`, `HomeSceneJumpRsp` (world-home): no 7.2 id: no arrangement query, no teleport to a placed piece or the main house, and the mapped `HomeSceneJumpReq` gets no answer.
-16. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` and `is_transfer_to_safe_point` are unmapped, so a 7.2 entry is only the default or a point entry.
-17. `FurnitureMakeReq`, `TakeFurnitureMakeRsp` (feature-home): the making page cannot load its slots (no 7.2 id); start and take arrive, but the take reply lacks `output_item_list` and `return_item_list`.
-18. `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq` and their Rsps (feature-home): no 7.2 id: realm currency and companion trust cannot be taken; `HomeResourceNotify` still shows the amounts.
-19. `HomeExchangeWoodReq`, `HomeExchangeWoodRsp`, `GetHomeExchangeWoodInfoRsp` (feature-home): the request has no 7.2 id, the reply lacks `wood_id` and `wood_count`, the info lists woods without `wood_id`.
-20. `GetPlayerHomeCompInfoReq` (feature-home): no 7.2 id; the data arrives once through `PlayerHomeCompInfoNotify`.
-21. Arrangement nested fields (world-home): `HomeSceneArrangementInfo.stair_list`, `door_list`, `is_set_born_pos`; `HomeBlockArrangementInfo.persistent_furniture_list`, `deploy_furniture_list`; `HomeFurnitureGroupData.virtual_furniture_list`; `HomeLimitedShopGoods.goods_id`, `buy_limit`; `HomePlantSubFieldData.home_gather_id`, `seed_id` are not on the wire.
+13. `HomeSceneInitFinishReq`, `HomeLimitedShopGoodsListReq`, `HomePlantSeedRsp` (game, world-home): no 7.2 id. The seam answers home init and resends plants, custom furniture and frames after it, but the 7.2 client cannot send the init or the limited shop list request; sowing arrives (`HomePlantSeedReq`, 20900) and gets no reply.
+14. `HomeGetArrangementInfoReq`, `HomeTransferReq`, `HomeSceneJumpRsp` (world-home): no 7.2 id: no arrangement query, no teleport to a placed piece or the main house, and the mapped `HomeSceneJumpReq` gets no answer.
+15. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` and `is_transfer_to_safe_point` are unmapped, so a 7.2 entry is only the default or a point entry.
+16. `FurnitureMakeReq`, `TakeFurnitureMakeRsp` (feature-home): the making page cannot load its slots (no 7.2 id); start and take arrive, but the take reply lacks `output_item_list` and `return_item_list`.
+17. `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq` and their Rsps (feature-home): no 7.2 id: realm currency and companion trust cannot be taken; `HomeResourceNotify` still shows the amounts.
+18. `HomeExchangeWoodReq`, `HomeExchangeWoodRsp`, `GetHomeExchangeWoodInfoRsp` (feature-home): the request has no 7.2 id, the reply lacks `wood_id` and `wood_count`, the info lists woods without `wood_id`.
+19. `GetPlayerHomeCompInfoReq` (feature-home): no 7.2 id; the data arrives once through `PlayerHomeCompInfoNotify`.
+20. Arrangement nested fields (world-home): `HomeSceneArrangementInfo.stair_list`, `door_list`, `is_set_born_pos`; `HomeBlockArrangementInfo.persistent_furniture_list`, `deploy_furniture_list`; `HomeFurnitureGroupData.virtual_furniture_list`; `HomeLimitedShopGoods.goods_id`, `buy_limit`; `HomePlantSubFieldData.home_gather_id`, `seed_id` are not on the wire.
 
 ### Activities
 
-22. `ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` (feature-activity): no 7.2 type: the banner and opening animation state never update.
-23. `ActivityInfoNotify`, `GetActivityInfoRsp`, `ActivityCondStateChangeNotify` (feature-activity, script-feature-activity): `ActivityInfo` has no `meet_cond_list`, `expire_cond_list`, `is_play_open_anim`, `is_starting` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped: cond-gated parts cannot show their state (079 "Activity schedules and conditions").
-24. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
-25. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
-26. Trial avatar and bartender (feature-activity): `EnterTrialAvatarActivityDungeonRsp`, `ReceivedTrialAvatarActivityRewardRsp`, `BartenderCompleteOrderRsp`, `BartenderGetFormulaRsp` are mapped while their requests are not; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
-27. `ExpeditionChallengeEnterRegionNotify`, `MistTrialFloorLevelNotify`, `MistTrialSelectAvatarAndEnterDungeonReq` (feature-activity, script-feature-activity, script-world-play): no 7.2 type: the expedition region cue and the mist trial floor level never show, and the mist trial gallery check waits on the request.
-28. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
+21. `ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` (feature-activity): no 7.2 type: the banner and opening animation state never update.
+22. `ActivityInfoNotify`, `GetActivityInfoRsp`, `ActivityCondStateChangeNotify` (feature-activity, script-feature-activity): `ActivityInfo` has no `meet_cond_list`, `expire_cond_list`, `is_play_open_anim`, `is_starting` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped: cond-gated parts cannot show their state (079 "Activity schedules and conditions").
+23. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
+24. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
+25. Trial avatar and bartender (feature-activity): `EnterTrialAvatarActivityDungeonRsp`, `ReceivedTrialAvatarActivityRewardRsp`, `BartenderCompleteOrderRsp`, `BartenderGetFormulaRsp` are mapped while their requests are not; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
+26. `ExpeditionChallengeEnterRegionNotify`, `MistTrialFloorLevelNotify`, `MistTrialSelectAvatarAndEnterDungeonReq` (feature-activity, script-feature-activity, script-world-play): no 7.2 type: the expedition region cue and the mist trial floor level never show, and the mist trial gallery check waits on the request.
+27. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
 
 ### Card game
 
-29. `GCGDSDataNotify` (feature-gcg): decks and `cur_deck_id` arrive at login, but every `card_list` entry is empty (7.2 `GCGDSCardData` maps no field) and the unlock field, deck and card back lists are absent.
-30. `GCGGameBriefDataNotify`, `GCGAskDuelRsp`, `GCGBackToDuelRsp`, `GCGInitFinishRsp`, `GCGSettleOptionReq`, `GCGSettleOptionRsp` (feature-gcg, multi, game): ids mapped, the used fields are not (their candidate numbers come only from an unverified export and are withheld), so the client reads empty bodies: no brief, no duel, no retcode, no option.
-31. `GCGMessagePackNotify` (multi): the phase change, token change, card move, skill result, dice add and controller update details have no 7.2 numbers, so the board does not move with them.
-32. `GCGOperationReq` (feature-gcg, multi): `op_seq` is unmapped, so every operation reads 0 and answers cannot be matched to the client's counter.
-33. `GCGDSChangeDeckNameReq`, `GCGDSChangeCardBackRsp`, `GCGDSChangeFieldRsp` (feature-gcg): no 7.2 id (candidates only in an unverified source): deck rename, card back and field edits get no usable request or reply.
-34. `GCGDSCardNumChangeNotify`, `GCGDSCardProficiencyNotify` (feature-gcg): id mapped, no field mapped: card count and proficiency updates arrive blank.
+28. `GCGDSDataNotify` (feature-gcg): decks and `cur_deck_id` arrive at login, but every `card_list` entry is empty (7.2 `GCGDSCardData` maps no field) and the unlock field, deck and card back lists are absent.
+29. `GCGGameBriefDataNotify`, `GCGAskDuelRsp`, `GCGBackToDuelRsp`, `GCGInitFinishRsp`, `GCGSettleOptionReq`, `GCGSettleOptionRsp` (feature-gcg, multi, game): ids mapped, the used fields are not (their candidate numbers come only from an unverified export and are withheld), so the client reads empty bodies: no brief, no duel, no retcode, no option.
+30. `GCGMessagePackNotify` (multi): the phase change, token change, card move, skill result, dice add and controller update details have no 7.2 numbers, so the board does not move with them.
+31. `GCGOperationReq` (feature-gcg, multi): `op_seq` is unmapped, so every operation reads 0 and answers cannot be matched to the client's counter.
+32. `GCGDSChangeDeckNameReq`, `GCGDSChangeCardBackRsp`, `GCGDSChangeFieldRsp` (feature-gcg): no 7.2 id (candidates only in an unverified source): deck rename, card back and field edits get no usable request or reply.
+33. `GCGDSCardNumChangeNotify`, `GCGDSCardProficiencyNotify` (feature-gcg): id mapped, no field mapped: card count and proficiency updates arrive blank.
 
 ### World, combat and abilities
 
-35. `PlayerEyePointStateNotify` (world-scene, script): maps 6 of its 12 base fields: a region eye point lacks its region id, config id, shape, group and the two flags.
-36. `ForceDragAvatarNotify` (world-scene): the speed-check pull-back lacks `last_move_time_ms`, `delta_time_ms` and `is_first_valid`; the first-valid variant carries nothing a 7.2 client reads.
-37. `EntityMoveRoomNotify` (world-scene): no 7.2 id, so room moves in house interiors are never decoded.
-38. `EvtCreateGadgetNotify` (world-gadget): `room_id` reads 0 and `is_true_life_time_by_owner` false, so a monster-fired gadget lands in room 0 and is not tied to its owner.
-39. `AbilityInvocationFixedNotify` (world-ability): the id is mapped but none of the six invoke fields, so fixed invocations decode empty.
-40. `EntityFightPropChangeReasonNotify` (world-combat): `change_hp_debts` has no 7.2 number, so HP debt changes reach the client without their reason.
-41. `EvtAvatarEnterFocusNotify`, `MassiveEntityElementOpBatchNotify` (world-combat): forwarded whole, so peers lose the unmapped fields (`fast_focus`, `can_move`, `show_cross_hair`; `source_element_type`, `user_id`, `op_idx`, `reaction_source_type`).
+34. `PlayerEyePointStateNotify` (world-scene, script): maps 6 of its 12 base fields: a region eye point lacks its region id, config id, shape, group and the two flags.
+35. `ForceDragAvatarNotify` (world-scene): the speed-check pull-back lacks `last_move_time_ms`, `delta_time_ms` and `is_first_valid`; the first-valid variant carries nothing a 7.2 client reads.
+36. `EntityMoveRoomNotify` (world-scene): no 7.2 id, so room moves in house interiors are never decoded.
+37. `EvtCreateGadgetNotify` (world-gadget): `room_id` reads 0 and `is_true_life_time_by_owner` false, so a monster-fired gadget lands in room 0 and is not tied to its owner.
+38. `AbilityInvocationFixedNotify` (world-ability): the id is mapped but none of the six invoke fields, so fixed invocations decode empty.
+39. `EntityFightPropChangeReasonNotify` (world-combat): `change_hp_debts` has no 7.2 number, so HP debt changes reach the client without their reason.
+40. `EvtAvatarEnterFocusNotify`, `MassiveEntityElementOpBatchNotify` (world-combat): forwarded whole, so peers lose the unmapped fields (`fast_focus`, `can_move`, `show_cross_hair`; `source_element_type`, `user_id`, `op_idx`, `reaction_source_type`).
 
 ### Dungeons and plays
 
-42. `DungeonRestartReq` (world-dungeon): no 7.2 id: the challenge again button cannot reach `on_restart`. `DungeonRestartRsp` and the invite notifies (452, 28710, 8305) are mapped; `DungeonRestartInviteReplyReq` has no 7.2 type.
-43. `DungeonCandidateTeamInviteNotify`, `DungeonPlayerDieNotify` (world-dungeon, game): `valid_deadline_time_sec` and `murderer_entity_id` are unmapped: no invite expiry, no killer entity.
-44. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
-45. `GalleryStopNotify`, `CoinCollectChooseSkillReq` (world-play, feature-activity): `reason` is unmapped, so a timeout reads like an interrupt; the coin collect skill choice has a 7.2 type but no id.
-46. Play nested fields (world-play): `CharAmusementInfo.preview_stage_index`, `total_cost_time` and three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.
-47. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply, maps only `most_reveal_avatar_list`: the damage, kill and skill pairs never reach a 7.2 client.
+41. `DungeonRestartReq` (world-dungeon): no 7.2 id: the challenge again button cannot reach `on_restart`. `DungeonRestartRsp` and the invite notifies (452, 28710, 8305) are mapped; `DungeonRestartInviteReplyReq` has no 7.2 type.
+42. `DungeonCandidateTeamInviteNotify`, `DungeonPlayerDieNotify` (world-dungeon, game): `valid_deadline_time_sec` and `murderer_entity_id` are unmapped: no invite expiry, no killer entity.
+43. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
+44. `GalleryStopNotify`, `CoinCollectChooseSkillReq` (world-play, feature-activity): `reason` is unmapped, so a timeout reads like an interrupt; the coin collect skill choice has a 7.2 type but no id.
+45. Play nested fields (world-play): `CharAmusementInfo.preview_stage_index`, `total_cost_time` and three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.
+46. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply, maps only `most_reveal_avatar_list`: the damage, kill and skill pairs never reach a 7.2 client.
 
 ### Exploration, crafting, codex and wishes
 
-48. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's four fields and the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
-49. `FishCastRodReq` (feature-exploration): id mapped but not handled; `bait_id`, `rod_id`, `rod_entity_id` are unmapped, so the preselected rod never updates.
-50. `CombineRsp` (feature-craft): `total_return_item_list` and `total_extra_item_list` are unmapped: returned and extra materials are granted but not shown.
-51. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped, but `ability_cook` always fails: the dish drop trees are missing (079 "Escoffier cook drops").
-52. `QueryCodexMonsterBeKilledNumRsp`, `ViewCodexRsp` (feature-achievement): the kill and capture counts and the read and rewarded tip lists are unmapped.
-53. `DoGachaRsp` (feature-gacha): `make_win_50_50` is unmapped, so the guarantee flag never reaches the client.
-54. `MarkTargetInvestigationMonsterNotify` (feature-exploration): low impact: the base-only fields are unmapped, the tracked enemy still arrives through `selected_*`.
+47. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's four fields and the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
+48. `FishCastRodReq` (feature-exploration): id mapped but not handled; `bait_id`, `rod_id`, `rod_entity_id` are unmapped, so the preselected rod never updates.
+49. `CombineRsp` (feature-craft): `total_return_item_list` and `total_extra_item_list` are unmapped: returned and extra materials are granted but not shown.
+50. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped, but `ability_cook` always fails: the dish drop trees are missing (079 "Escoffier cook drops").
+51. `QueryCodexMonsterBeKilledNumRsp`, `ViewCodexRsp` (feature-achievement): the kill and capture counts and the read and rewarded tip lists are unmapped.
+52. `DoGachaRsp` (feature-gacha): `make_win_50_50` is unmapped, so the guarantee flag never reaches the client.
+53. `MarkTargetInvestigationMonsterNotify` (feature-exploration): low impact: the base-only fields are unmapped, the tracked enemy still arrives through `selected_*`.
 
 ### Mail, matching, shop, widgets and UGC
 
-55. `ClientNewMailNotify` (game, feature-mail): only the red dot flag is mapped: no unread or unclaimed counts.
-56. `DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`, `DraftInviteResultNotify`, `DraftTwiceConfirmResultNotify` (feature-match): the guest replies have no base command and no 7.2 id, so every draft times out; `is_all_agree` is unmapped, so every result reads as a refusal.
-57. `PlayerMatchInfoNotify`, `PlayerStartMatchReq`, `PlayerStartMatchRsp` (feature-match): no begin time or cost estimate; no `mechanicus_difficult_level` (that mode is refused anyway).
-58. `PlayerGetForceQuitBanInfoReq` (feature-match): no 7.2 id, two candidate classes in the dump (079 "Match punish daily recover").
-59. `BatchBuyGoodsReq`, `GetActivityShopSheetInfoReq`, `GetBattlePassProductReq` (feature-shop): no 7.2 id: no batch buy, no activity shop sheet; no sender of the product query was seen, the battle pass purchase arrives as `RechargeReq.play_product`.
-60. `RechargeReq`, `OrderFinishNotify` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design; `add_mcoin` is unmapped.
-61. `AnchorPointDataNotify`, `AllWidgetDataNotify` (feature-widget, game): the anchor notify maps no field and the login notify lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`: portable waypoints update only at login.
-62. `QuickUseWidgetReq`, `WidgetReportReq` (feature-widget): `is_force_ignore_cd` and the three report flags are unmapped: collectors, hint clears and sky crystal clears cannot be reported.
-63. `UgcNotify` and the UGC dungeon messages (feature-ugc): the publish and link flags are unmapped and all nine UGC dungeon messages have no 7.2 id; every answer is a stub.
-64. `GetAllMailReq` (feature-mail): not a player gap: the 7.2 client opens the mailbox with `GetAllMailNotify`.
+54. `ClientNewMailNotify` (game, feature-mail): only the red dot flag is mapped: no unread or unclaimed counts.
+55. `DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`, `DraftInviteResultNotify`, `DraftTwiceConfirmResultNotify` (feature-match): the guest replies have no base command and no 7.2 id, so every draft times out; `is_all_agree` is unmapped, so every result reads as a refusal.
+56. `PlayerMatchInfoNotify`, `PlayerStartMatchReq`, `PlayerStartMatchRsp` (feature-match): no begin time or cost estimate; no `mechanicus_difficult_level` (that mode is refused anyway).
+57. `PlayerGetForceQuitBanInfoReq` (feature-match): no 7.2 id, two candidate classes in the dump (079 "Match punish daily recover").
+58. `BatchBuyGoodsReq`, `GetActivityShopSheetInfoReq`, `GetBattlePassProductReq` (feature-shop): no 7.2 id: no batch buy, no activity shop sheet; no sender of the product query was seen, the battle pass purchase arrives as `RechargeReq.play_product`.
+59. `RechargeReq`, `OrderFinishNotify` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design; `add_mcoin` is unmapped.
+60. `AnchorPointDataNotify`, `AllWidgetDataNotify` (feature-widget, game): the anchor notify maps no field and the login notify lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`: portable waypoints update only at login.
+61. `QuickUseWidgetReq`, `WidgetReportReq` (feature-widget): `is_force_ignore_cd` and the three report flags are unmapped: collectors, hint clears and sky crystal clears cannot be reported.
+62. `UgcNotify` and the UGC dungeon messages (feature-ugc): the publish and link flags are unmapped and all nine UGC dungeon messages have no 7.2 id; every answer is a stub.
+63. `GetAllMailReq` (feature-mail): not a player gap: the 7.2 client opens the mailbox with `GetAllMailNotify`.
 
 ## Message index
 
@@ -2399,7 +2398,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `GCGLevelChallengeNotify`: feature-gcg
 - `GCGMessagePackNotify`: multi
 - `GCGOperationReq`: multi, feature-gcg, game (named)
-- `GCGOperationRsp`: multi (named), feature-gcg (named)
+- `GCGOperationRsp`: transport (named), multi (named), feature-gcg (named)
 - `GCGSettleNotify`: feature-gcg
 - `GCGSettleOptionReq`: feature-gcg
 - `GCGSettleOptionRsp`: feature-gcg
