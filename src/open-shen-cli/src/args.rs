@@ -1081,7 +1081,10 @@ mod tests {
         ]);
 
         assert_eq!(open_ended, None);
-        assert_eq!(until.map(OffsetDateTime::unix_timestamp), Some(1_798_761_600));
+        assert_eq!(
+            until.map(OffsetDateTime::unix_timestamp),
+            Some(1_798_761_600)
+        );
     }
 
     #[test]
