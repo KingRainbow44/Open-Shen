@@ -139,6 +139,9 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {
         char_amusement::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            quest::register_play(r);
+        }
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)
