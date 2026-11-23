@@ -32,7 +32,8 @@ The game server: world tasks, login and save, offline operations.
   `version`, and a `[game.shop] rotate_anchor` that is not RFC 3339 or is before 1970),
   `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
   `reply_timeout_ms`), `DebugSection` (`[game.debug] auto_born`), `DailySection` (`[game.daily]
-  timezone`, the host's zone when unset).
+  timezone`, the host's zone when unset), `ShopSection` (`[game.shop] rotate_anchor` and
+  `free_recharge`, on by default).
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open
     Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's
     clock.

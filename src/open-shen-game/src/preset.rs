@@ -173,6 +173,7 @@ impl WorldPreset {
             #[cfg(feature = "feature-shop")]
             shop: open_shen_feature_shop::ShopRules {
                 rotate_anchor: game.shop.rotate_anchor,
+                free_recharge: game.shop.free_recharge,
             },
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
