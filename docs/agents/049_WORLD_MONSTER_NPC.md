@@ -685,8 +685,8 @@ pub fn scene_npc_info(world: &World, npc: Entity) -> Option<SceneNpcInfo>;
 - NPCs never die; removing an NPC is 046's `RemoveMode::Silent`.
 - M2 build: `Npc { npc_id, block_id }` (the block from the group), `NpcSpawn`, `spawn_npc`
   (`Visibility::Range(Normal)`, `AuthorityRule::Viewer`) and `SceneNpcInfo { npc_id, block_id }`.
-  `room_id` and `parent_quest_id` stay 0: 019's `NpcScript` has no room and no M2 group names a
-  parent quest, so `scope.rs` and `npc_at` wait for M5 and 060.
+  `parent_quest_id` stays 0 (no M2 group names a parent quest), so `scope.rs` and `npc_at` wait
+  for M5 and 060; `room_id` is the NPC's room in a room scene, its script `room` (046).
 
 ### Errors
 
@@ -1446,3 +1446,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `crates/open-shen-world-gadget/src/monster/death.rs` still has no monster controller `OnDie` (step
   4); the level cap, `aibeta.friendliness`, subfield limits, weapon props and authority, and
   `entityTags.initTags`, none built. Docs only.
+- [11-22-2026] (21:15:45) `fix/world-scene-group-member-room`: group monsters and NPCs spawn in their script
+  `room` (046's `spawn_member`), so `SceneNpcInfo.room_id` reports it. Not built: official
+  `Monster::checkPosition` zeroes a non-boss monster's HP (`CHANGE_HP_SUB_ABYSS`) when a move or
+  force sync takes it out of the scene; here it is only refused.

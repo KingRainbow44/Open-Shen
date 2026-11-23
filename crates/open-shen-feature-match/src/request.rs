@@ -412,6 +412,13 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
             match_state::broadcast_info(world, player);
             join::start_sync(world, player);
         }
+        (
+            MatchState::Queued { .. } | MatchState::Hosting { .. } | MatchState::Confirming(_),
+            MultiReply::Started { estimate },
+        ) => {
+            set_estimate(world, player, estimate);
+            match_state::broadcast_info(world, player);
+        }
         (MatchState::Idle, MultiReply::Started { .. }) => {
             debug!("{uid}'s match stopped before multi added it, removing the unit");
             let cancel = CancelMatch {
@@ -433,6 +440,20 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
             match_state::stop(world, player, MatchReason::SYSTEM_ERROR);
         }
         (state, reply) => debug!("match reply {reply:?} for {uid} in {state:?}, nothing to do"),
+    }
+}
+
+/// The add reply after a push already moved the match on (`queue_early`).
+fn set_estimate(world: &mut World, player: Entity, estimate: Duration) {
+    let Some(mut state) = world.get_mut::<MatchState>(player) else {
+        return;
+    };
+    match &mut *state {
+        MatchState::Queued { estimate: held, .. } | MatchState::Hosting { estimate: held, .. } => {
+            *held = estimate;
+        }
+        MatchState::Confirming(confirming) => confirming.estimate = estimate,
+        MatchState::Idle | MatchState::Starting { .. } => {}
     }
 }
 

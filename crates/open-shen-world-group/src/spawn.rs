@@ -6,7 +6,7 @@ use open_shen_lua::{GadgetScript, MonsterScript, NpcScript, RegionScript};
 use open_shen_proto::game::{MonsterBornType, VisionType};
 use open_shen_types::{ConfigId, EntityCategory, GroupId};
 use open_shen_world_ability::seed_server_global_values;
-use open_shen_world_scene::aoi::Visibility;
+use open_shen_world_scene::aoi::{SpawnRoom, Visibility};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec as SceneSpawnSpec, Transform, VisionContext, despawn_entities,
@@ -185,7 +185,7 @@ fn placeholder(
         config_id,
         kind,
     };
-    Ok(world.spawn(from).id())
+    Ok(world.spawn((from, SpawnRoom(room_of(source)))).id())
 }
 
 fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
@@ -293,6 +293,19 @@ fn config_of(source: &SpawnSource) -> ConfigId {
     }
 }
 
+/// Official `Group::create*` copy the config's `room_id`; a region's is not parsed yet.
+fn room_of(source: &SpawnSource) -> u32 {
+    match source {
+        SpawnSource::Monster(script)
+        | SpawnSource::ScriptMonster { script, .. }
+        | SpawnSource::TideMonster { script, .. }
+        | SpawnSource::PoolMonster(script) => script.room,
+        SpawnSource::Gadget(script) => script.room,
+        SpawnSource::Npc(script) => script.room,
+        SpawnSource::Region(_) => 0,
+    }
+}
+
 fn spawn_error(group: GroupId, config: ConfigId, source: SpawnError) -> GroupError {
     GroupError::Spawn {
         group,
@@ -309,6 +322,7 @@ mod tests {
     };
     use open_shen_types::Vec3;
     use open_shen_world_ability::{ServerGlobalValues, ability_sync_state, key_hash};
+    use open_shen_world_scene::aoi::{move_room, viewers_of};
     use open_shen_world_scene::info::InfoHooks;
 
     use super::*;
@@ -322,6 +336,40 @@ regions = { { config_id = 3, shape = RegionShape.SPHERE, radius = 5, pos = { x =
 init_config = { suite = 1 }
 suites = { { monsters = { 1 }, gadgets = { 2 }, regions = { 3 }, rand_weight = 100 } }
 "#;
+
+    const ROOM_GROUP: &str = r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 2, pos = { x = 150, y = 0, z = 160 }, level = 1, room = 2 },
+	{ config_id = 2, gadget_id = 2, pos = { x = 150, y = 0, z = 160 }, level = 1 }
+}
+init_config = { suite = 1 }
+suites = { { gadgets = { 1, 2 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn a_group_gadget_in_room_2_is_seen_only_by_an_avatar_in_room_2() {
+        let at = Vec3::new(150.0, 0.0, 150.0);
+        let setup = Setup {
+            groups: &[(7, at, ROOM_GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let room = harness.room();
+        harness.enter(OWNER, room, at);
+        let avatar = harness.avatar(OWNER, room, at);
+        let group = harness.load(room, 7);
+        let in_room = harness.member(group, MemberKind::Gadget, 1).unwrap();
+        let in_lobby = harness.member(group, MemberKind::Gadget, 2).unwrap();
+        harness.tick();
+        assert!(viewers_of(&harness.world, in_room).is_empty());
+        assert_eq!(viewers_of(&harness.world, in_lobby), [OWNER]);
+
+        move_room(&mut harness.world, avatar, 2);
+        harness.tick();
+
+        assert_eq!(viewers_of(&harness.world, in_room), [OWNER]);
+        assert!(viewers_of(&harness.world, in_lobby).is_empty());
+    }
 
     #[test]
     fn kill_if_alive_kills_a_living_member_and_leaves_the_rest_in_its_group() {

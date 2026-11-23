@@ -14,7 +14,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, the
   buff, share cooldown, gadget, gadget chain, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
-  up, equip affix, avatar level, trace effect, weapon skin, trial avatar, trial template, trial reliquary,
+  up, equip affix, avatar level, extra level, trace effect, weapon skin, trial avatar, trial template, trial reliquary,
   friendship level, card and entry (one row per file), expedition,
   weapon level and furniture tables, the monster, monster special name, env animal
   gather, env animal weight (one firefly row), npc, dungeon, dungeon pass, dungeon roster, general match, mp play match, match punish, draft, gallery and world level tables, two map area rows, two scene trigger rows, two refresh policy rows, scene 3's points, level 1 area polygon,
@@ -39,7 +39,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
   ability tables, the Stormterror scene's level avatar ability and specified avatars, player,
   scene (weather and climate areas
-  and triggers included), avatar (weapon skins
+  and triggers included), avatar (weapon skins and extra levels
   included), friendship, expedition and weapon row goldens, gadget, monster and env animal
   gather rows, story Dvalin's flat bases, material, reliquary, main prop, affix, artifact level,
   set, equip affix and
