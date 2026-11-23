@@ -2427,3 +2427,7 @@ None.
 - [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: "Slab camp
   rotation" records official's other `TakeGeneralRewardEvent` observers (Aster mid collect count,
   treasure map spot take) as not built; no kind changes. Docs only.
+- [11-23-2026] (05:16:48) Client recovery on `fix/proto-v72-client-recovered-ids`, static analysis
+  of the 7.2 client: `ChannelerSlabStageActiveChallengeIndexNotify` has no 7.2 cmd id. The
+  maintainer-supplied 7.2 version dump defines the message (fields 1 to 3) with no command, and no
+  class of the 7.2 client by that shape has a cmd id getter, so it stays not built.

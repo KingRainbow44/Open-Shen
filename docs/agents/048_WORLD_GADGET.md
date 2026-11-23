@@ -1284,8 +1284,9 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   player leaving the world is saved and removed before the signal queue settles.
 - `VehicleType` is official 3.4 `data::VehicleType`: `Ship` 1, `Skiff` 2; the post-3.4 names
   (`Sorush`, `Natsaurus`, `ParamMove`) read as `Unrecovered` with no code, so their events move
-  no watcher. Client recovery: the 7.2 client's enum holds their codes (the 7.2 achievements
-  81335 and 81336 name type 3 with a Sorush gadget list in a later param 3.4 never reads).
+  no watcher. Client recovery (11-23-2026): `Sorush` 3, `Natsaurus` 4, `ParamMove` 5, not yet in
+  017's `VehicleType` (the 7.2 achievements 81335 and 81336 name type 3 with a Sorush gadget list
+  in a later param 3.4 never reads).
 - `VehicleInteractReq` (`on_notify`, official `onVehicleInteractReq`): the entity in the
   sender's scene that carries `Vehicle`, else nothing is sent (official only logs `ENTITY_NOT_EXIST`,
   `GADGET_NOT_EXIST` and `GADGET_NOT_VEHICLE`); `IN` enters at `pos`, any other type exits. Success
@@ -2064,7 +2065,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   rewards"; tests first.
 - [ ] Vehicle remainder: the `serverBuffId` team buff on enter and exit (player-core, through the
   seam), stamina use and recovery once 045's stamina mixins run on vehicles, the killed event,
-  the 7.2 codes of the post-3.4 vehicle types (client recovery), and
+  the post-3.4 vehicle types in 017's `VehicleType` (recovered: `Sorush` 3, `Natsaurus` 4,
+  `ParamMove` 5), and
   `ScenePlayerLocationNotify.vehicle_loc_list`.
 
 ## Open questions
@@ -2994,3 +2996,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
   --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
   tests, 0 failed). In-game check (log out while seated, 81075) recorded, not run.
+- [11-23-2026] (05:16:48) Client recovery on `fix/proto-v72-client-recovered-ids`, static analysis
+  of the 7.2 client, no code change: the post-3.4 vehicle types read as `Sorush` 3, `Natsaurus` 4
+  and `ParamMove` 5. The 7.0 and 7.1 clients' vehicle type enum lists `None` 0, `Ship` 1, `Skiff` 2
+  and those three in that order. In 7.2 the check that an entity is a Natsaurus vehicle tests a
+  gadget's vehicle component for type 4, the vehicle component's animator branch reads its move
+  parameter only for type 5, and the achievements above name type 3 with Sorush gadgets. Putting
+  them into 017's `VehicleType` stays open under the vehicle remainder task.
