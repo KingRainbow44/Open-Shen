@@ -1423,3 +1423,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     `a_quit_request_leaves_a_tower_level_at_once` (official `is_temp_leave_tower`), each seen
     failing on a `todo!()` stub first. In-game checks on `lifecycle.rs` (381 quit and replay) and
     on world-dungeon's `handlers.rs`, both not run.
+- [11-22-2026] (21:47:45) From 080_QUEST_ACCEPT_AUDIT: the accept rows' shape audited. 98% of
+  the `FanSeed` rows are the seed's order chain; of the 118 mains with a row on every step, 1014,
+  1015 and 2009 never finish (a hidden step finished by a talk that needs a step the chain
+  finished first), and 1013 and 1016 wait on them. 080 holds the rules, the `Curated` row format, the capture moments,
+  the planned `shape.rs` check with `quest-report --shape`, and the batches; 079's quest accept
+  entry has a dated line.

@@ -113,6 +113,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
 - [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
   unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
+- [11-22-2026] (21:47:45) A dated line under the quest accept data entry: the wrong-shape chain
+  audit and its recording moments (080, `docs/quest-accept-chain-audit`).
 
 ## Entries
 
@@ -635,6 +637,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `PlayerPropNotify` (down, 22660) of `PROP_PLAYER_LEVEL` just before it. The missing accept
   list is now 5,952 steps in 4,389 mains.
+- [11-22-2026] plan 080 audit: the rows that exist are mostly the wrong shape too. 27,726 of the
+  28,227 `FanSeed` rows are the seed's order chain; 1,791 mains carry a finding, 910 of them one
+  that client data settles offline (080's rules R0 to R6, rows `Curated`), and 881 only hints.
+  Those, and every finding the rules leave open, need recordings: per main, `QuestListNotify`
+  (down, 7876) at a login before the entrance and at a relog after each step finish,
+  `QuestListUpdateNotify` (down, 24303) runs after each finish (equal `accept_time` marks
+  co-accepted steps), `QuestProgressUpdateNotify` (down, 4955), `QuestDelNotify` (down, 21564) on
+  each fail path, and the closing `NpcTalkReq` (up, 28616) or `AddQuestContentProgressReq` (up,
+  6284). 080's "Capture" has the moments and the derivation; its task C1 writes the per-main
+  recording list here.
 
 ### Post-3.4 quest, talk and watcher server types
 
