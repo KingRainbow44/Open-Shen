@@ -2086,3 +2086,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   to 7 from the runtime capture. Golden tests (the full 3595 capture now decodes with no unknown
   field; 229 is an empty body) failed before the regeneration. The generator's usual field
   reorders in `cmd_dungeon`, `cmd_fight` and `cmd_item` were left out of the diff.
+- [11-23-2026] (18:14:25) Client recovery for plan 074 on `fix/feature-gcg-human-findings`:
+  `GCGGrowthLevelTakeRewardRsp` is 25925 (`level` 1, `retcode` 4), from the card game level
+  manager's dispatch case beside 4434 and 6893, the class's cmd id getter and its reader. Golden
+  test round-trips it. A fresh regeneration also reorders fields in `cmd_dungeon.proto`,
+  `cmd_fight.proto` and `cmd_item.proto` without changing a number; left out of this change.
