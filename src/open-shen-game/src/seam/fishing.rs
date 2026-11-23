@@ -17,7 +17,7 @@ use open_shen_proto::game::{
     FishBiteReq, FishBiteRsp, FishCastRodReq, FishCastRodRsp, ItemParam, StartFishingReq,
     StartFishingRsp,
 };
-use open_shen_resources::{drop, reward};
+use open_shen_resources::{ResourcePack, drop, reward};
 use open_shen_types::{DropId, EntityId, Guid, ItemCount, ItemId, LifeState, Retcode, Vec3};
 use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
 use open_shen_world_gadget::fish_pool::{
@@ -309,61 +309,126 @@ fn grant_catch(
     catch: &Catch,
     rsp: &mut FishBattleEndRsp,
 ) -> bool {
-    let data = world.resource::<GameData>().0.clone();
-    let tables = data.gadget();
-    let (Some(pool), Some(fish)) = (
-        tables.fish_pools.get(catch.pool_id),
-        tables.fish.get(catch.fish_id),
-    ) else {
-        return false;
-    };
-    let reason = ActionReason::new(ActionReasonType::FISH_SUCC);
-    let refuse = |rsp: &mut FishBattleEndRsp| {
-        rsp.no_reward_reason = FishNoRewardReason::BAG_LIMIT;
-        false
-    };
+    match pay_catch(world, player, catch) {
+        Ok(paid) => {
+            paid.fill(rsp);
+            true
+        }
+        Err(NoPay::BagLimit) => {
+            rsp.no_reward_reason = FishNoRewardReason::BAG_LIMIT;
+            false
+        }
+        Err(NoPay::NoRow) => false,
+    }
+}
 
+/// Why a catch paid nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoPay {
+    /// The pool or the fish has no row; official logs it and answers no reason.
+    NoRow,
+    /// The bag refused, or the reward row is broken (official's `checkGrantReward` fails).
+    BagLimit,
+}
+
+/// What a catch owes before the bag is asked: the fish's reward, its drops then the pool's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CatchPay {
+    reward: Vec<ItemCount>,
+    drop_ids: Vec<DropId>,
+    city: CityId,
+}
+
+/// What a catch granted, as `FishBattleEndRsp` lists it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Paid {
+    reward: Vec<ItemCount>,
+    drops: Vec<ItemCount>,
+    talent: Vec<ItemCount>,
+}
+
+impl Paid {
+    /// The reward lines, then the drops, as one grant.
+    fn granted(&self) -> Vec<ItemCount> {
+        self.reward.iter().chain(&self.drops).copied().collect()
+    }
+
+    fn fill(&self, rsp: &mut FishBattleEndRsp) {
+        rsp.reward_item_list = params(&self.reward);
+        rsp.drop_item_list = params(&self.drops);
+        rsp.talent_item_list = params(&self.talent);
+    }
+}
+
+/// The table half of `tryGrantFishReward`; drop id 0 is padding and rolls nothing.
+fn catch_pay(data: &ResourcePack, catch: &Catch) -> Result<CatchPay, NoPay> {
+    let tables = data.gadget();
+    let pool = tables.fish_pools.get(catch.pool_id).ok_or(NoPay::NoRow)?;
+    let fish = tables.fish.get(catch.fish_id).ok_or(NoPay::NoRow)?;
     let reward = match fish.reward_id.0 {
         0 => Vec::new(),
-        _ => match reward::items(&data, fish.reward_id) {
-            Ok(items) => items,
-            Err(error) => {
-                warn!("fish {} pays nothing: {error}", catch.fish_id);
-                return refuse(rsp);
-            }
-        },
+        _ => reward::items(data, fish.reward_id).map_err(|error| {
+            warn!("fish {} pays nothing: {error}", catch.fish_id);
+            NoPay::BagLimit
+        })?,
     };
-    if item::check_grant(world, player, &reward, reason).is_err() {
-        return refuse(rsp);
-    }
-    let drop_ids = fish.drop_id_list.iter().chain(&pool.drop_id_list);
+    let drop_ids = fish
+        .drop_id_list
+        .iter()
+        .chain(&pool.drop_id_list)
+        .copied()
+        .filter(|drop_id| drop_id.0 != 0)
+        .collect();
+
+    Ok(CatchPay {
+        reward,
+        drop_ids,
+        city: CityId(pool.city_id),
+    })
+}
+
+/// The bag half of `tryGrantFishReward`: a strict check of the reward, a loose one per drop.
+fn pay_catch(world: &mut World, player: Entity, catch: &Catch) -> Result<Paid, NoPay> {
+    let data = world.resource::<GameData>().0.clone();
+    let pay = catch_pay(&data, catch)?;
+    let reason = ActionReason::new(ActionReasonType::FISH_SUCC);
+    item::check_grant(world, player, &pay.reward, reason).map_err(|_| NoPay::BagLimit)?;
+
     let mut drops = Vec::new();
-    for &drop_id in drop_ids.filter(|drop_id| drop_id.0 != 0) {
+    for &drop_id in &pay.drop_ids {
         let rolled = roll(world, player, drop_id);
-        if item::check_loose(world, player, &rolled, reason).is_err() {
-            return refuse(rsp);
-        }
+        item::check_loose(world, player, &rolled, reason).map_err(|_| NoPay::BagLimit)?;
         drops.extend(rolled);
     }
 
-    let mut lines = reward.clone();
-    let mut talent = Vec::new();
-    if !lines.is_empty() {
-        let city = CityId(pool.city_id);
-        talent = fishing::modify_reward_by_talent(world, player, city, &mut lines);
-        if item::check_grant(world, player, &lines, reason).is_err() {
-            lines = reward;
-            talent.clear();
-        }
-    }
-    let mut granted = lines.clone();
-    granted.extend(drops.iter().copied());
-    item::grant(world, player, &granted, reason);
+    let mut paid = with_talent(world, player, &pay, reason);
+    paid.drops = drops;
+    item::grant(world, player, &paid.granted(), reason);
 
-    rsp.reward_item_list = params(&lines);
-    rsp.drop_item_list = params(&drops);
-    rsp.talent_item_list = params(&talent);
-    true
+    Ok(paid)
+}
+
+/// Official `modifyRewardItemByTalent`, back to the plain reward when the bag refuses the bonus.
+fn with_talent(world: &mut World, player: Entity, pay: &CatchPay, reason: ActionReason) -> Paid {
+    let plain = Paid {
+        reward: pay.reward.clone(),
+        ..Paid::default()
+    };
+    if pay.reward.is_empty() {
+        return plain;
+    }
+
+    let mut reward = pay.reward.clone();
+    let talent = fishing::modify_reward_by_talent(world, player, pay.city, &mut reward);
+    if item::check_grant(world, player, &reward, reason).is_err() {
+        return plain;
+    }
+
+    Paid {
+        reward,
+        talent,
+        ..Paid::default()
+    }
 }
 
 /// Official `DropUtils::dropItems` at the player's level; a broken drop yields nothing.
@@ -407,5 +472,132 @@ fn retcode(result: Result<(), Retcode>) -> i32 {
     match result {
         Ok(()) => Retcode::SUCC.0,
         Err(retcode) => retcode.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{DropTables, FishPoolRow, FishRow, GadgetTables, RewardRow, Table};
+    use open_shen_types::RewardId;
+
+    use super::*;
+
+    const POOL: u32 = 1002;
+    const FISH: u32 = 101;
+    const REWARD: RewardId = RewardId(9101);
+    const CITY: u32 = 2;
+    const FISH_DROP: DropId = DropId(21);
+    const POOL_DROP: DropId = DropId(31);
+
+    fn line(item: u32, count: u32) -> ItemCount {
+        ItemCount {
+            item: ItemId(item),
+            count,
+        }
+    }
+
+    fn fish(reward_id: RewardId) -> FishRow {
+        FishRow {
+            id: FISH,
+            reward_id,
+            drop_id_list: vec![FISH_DROP],
+            ..FishRow::default()
+        }
+    }
+
+    /// Pool `POOL` with a padding drop before its own; `REWARD` lists item 100 twice.
+    fn pack(fish: FishRow) -> ResourcePack {
+        let pool = FishPoolRow {
+            id: POOL,
+            city_id: CITY,
+            drop_id_list: vec![DropId(0), POOL_DROP],
+            ..FishPoolRow::default()
+        };
+        let reward = RewardRow {
+            reward_id: REWARD,
+            reward_item_list: vec![line(202, 50), line(100, 1), line(100, 2)],
+        };
+
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_gadget(GadgetTables {
+            fish_pools: Table::from_rows("FishPoolExcelConfigData.json", vec![pool]).unwrap(),
+            fish: Table::from_rows("FishExcelConfigData.json", vec![fish]).unwrap(),
+            ..GadgetTables::default()
+        });
+        pack.set_drops(DropTables {
+            rewards: Table::from_rows("RewardExcelConfigData.json", vec![reward]).unwrap(),
+            ..DropTables::default()
+        });
+        pack
+    }
+
+    fn catch(fish_id: u32) -> Catch {
+        Catch {
+            pool: Entity::PLACEHOLDER,
+            pool_id: POOL,
+            fish: Entity::PLACEHOLDER,
+            fish_id,
+        }
+    }
+
+    #[test]
+    fn a_catch_owes_its_merged_reward_then_the_fishs_drops_before_the_pools() {
+        let pack = pack(fish(REWARD));
+
+        let pay = catch_pay(&pack, &catch(FISH));
+
+        let expected = CatchPay {
+            reward: vec![line(100, 3), line(202, 50)],
+            drop_ids: vec![FISH_DROP, POOL_DROP],
+            city: CityId(CITY),
+        };
+        assert_eq!(pay, Ok(expected));
+    }
+
+    #[test]
+    fn a_fish_without_a_reward_owes_only_the_drops() {
+        let pack = pack(fish(RewardId(0)));
+
+        let pay = catch_pay(&pack, &catch(FISH)).unwrap();
+
+        assert!(pay.reward.is_empty());
+        assert_eq!(pay.drop_ids, [FISH_DROP, POOL_DROP]);
+    }
+
+    #[test]
+    fn a_reward_with_no_row_is_refused_as_a_full_bag() {
+        let pack = pack(fish(RewardId(9999)));
+
+        assert_eq!(catch_pay(&pack, &catch(FISH)), Err(NoPay::BagLimit));
+    }
+
+    #[test]
+    fn a_fish_with_no_row_pays_nothing_and_names_no_reason() {
+        let pack = pack(fish(REWARD));
+
+        assert_eq!(catch_pay(&pack, &catch(FISH + 1)), Err(NoPay::NoRow));
+    }
+
+    #[test]
+    fn the_grant_is_the_reward_then_the_drops_and_the_reply_lists_each_part() {
+        let paid = Paid {
+            reward: vec![line(100, 4)],
+            drops: vec![line(202, 50)],
+            talent: vec![line(100, 1)],
+        };
+        let mut rsp = FishBattleEndRsp::default();
+
+        paid.fill(&mut rsp);
+
+        assert_eq!(paid.granted(), [line(100, 4), line(202, 50)]);
+        let ids = |params: &[ItemParam]| -> Vec<(u32, u32)> {
+            params
+                .iter()
+                .map(|param| (param.item_id, param.count))
+                .collect()
+        };
+        assert_eq!(ids(&rsp.reward_item_list), [(100, 4)]);
+        assert_eq!(ids(&rsp.drop_item_list), [(202, 50)]);
+        assert_eq!(ids(&rsp.talent_item_list), [(100, 1)]);
     }
 }
