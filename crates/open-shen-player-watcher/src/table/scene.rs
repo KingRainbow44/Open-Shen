@@ -4,12 +4,15 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_resources::{ResourcePack, ScenePointKind, TransPointType, WorldAreaType};
-use open_shen_types::{PointId, SceneId};
+use open_shen_types::{PointId, SceneId, SceneType};
 
 use super::{Cx, id_set};
 use crate::api::Step;
 use crate::input::{SceneClass, WatcherEvent};
 use crate::state::WatcherConfig;
+
+/// Official `findMainWorldScene`.
+const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 /// Official `KillGroupMonsterWatcher`: p0 lists the groups; the killer alone gets the event.
 pub(super) fn kill_group(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
@@ -211,16 +214,76 @@ pub(super) fn enter_scene_not_dungeon_refresh(cx: &Cx, _: &WatcherConfig) -> Opt
     (!in_dungeon).then_some(Step::Max(1))
 }
 
+/// Official `UnlockAreaWatcher`: done once every area p0 lists is unlocked.
+pub(super) fn unlock_area(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::AreaUnlocked { area_id } = *event else {
+        return None;
+    };
+    let listed = id_set(config, 0);
+    let all_unlocked = listed
+        .iter()
+        .all(|&area| area == area_id || is_area_marked(cx, area));
+    let then = all_unlocked.then_some(1);
+
+    if listed.contains(&area_id) {
+        Some(Step::Mark { key: area_id, then })
+    } else {
+        then.map(Step::Set)
+    }
+}
+
+/// Official marks the listed areas the main world has unlocked, then checks them all.
+pub(super) fn unlock_area_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let listed = id_set(config, 0);
+    let all_unlocked = listed.iter().all(|&area| is_area_marked(cx, area));
+    all_unlocked.then_some(Step::Set(1))
+}
+
+/// A refresh steps once, so the main world's unlocks stand in for the marks official's would add.
+fn is_area_marked(cx: &Cx, area: u32) -> bool {
+    cx.vars.contains_key(&area)
+        || scene_progress::is_area_unlocked(cx.world, cx.player, MAIN_WORLD_SCENE, area)
+}
+
+/// Official `OpenWorldChestWatcher`: p0 the gadgets, p1 a city (0 any), p2 the areas (none any).
+pub(super) fn open_world_chest(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ChestOpened {
+        scene_id,
+        gadget_id,
+        area_id,
+    } = *event
+    else {
+        return None;
+    };
+    let data = &cx.world.resource::<GameData>().0;
+    let in_world = data
+        .scene()
+        .scenes
+        .get(scene_id)
+        .is_some_and(|row| row.scene_type == SceneType::World);
+    let city = config.param(1).unwrap_or(0);
+    let in_city = city == 0 || city_of_area(data, area_id) == Some(city);
+    let areas = id_set(config, 2);
+    let in_areas = areas.is_empty() || areas.contains(&area_id);
+    let listed = id_set(config, 0).contains(&gadget_id.0);
+
+    (in_world && in_city && in_areas && listed).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::{ConfigId, GroupId, MonsterId, PointId};
+    use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, PointId, SceneId};
 
     use crate::input::{SceneClass, WatcherEvent};
     use crate::state::{WatcherId, WatcherKind};
     use crate::testing::{
-        DOMAIN, FAR_WAYPOINT, Harness, ISLAND, ISLAND_WAYPOINT, OTHER_WAYPOINT, STATUE, TEYVAT,
-        WAYPOINT, config,
+        AREA, CHEST, DOMAIN, DUNGEON_SCENE, FAR_AREA, FAR_WAYPOINT, Harness, ISLAND,
+        ISLAND_WAYPOINT, OTHER_WAYPOINT, STATUE, TEYVAT, WAYPOINT, config,
     };
 
     const ID: WatcherId = WatcherId::new(WatcherKind::MpPlay, 1);
@@ -453,6 +516,100 @@ mod tests {
         harness.feed(WatcherEvent::SceneEntered {
             scene: SceneClass::Other,
         });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn area_watcher(areas: &str) -> crate::state::WatcherConfig {
+        config(WatcherTriggerType::UnlockArea, [areas, "", "", "", ""], 1)
+    }
+
+    #[test]
+    fn unlock_area_finishes_once_every_listed_area_is_unlocked() {
+        let mut harness = Harness::new();
+        harness.add(ID, &area_watcher("1;2"));
+
+        harness.unlock_area(TEYVAT, AREA);
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        harness.unlock_area(TEYVAT, FAR_AREA);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_area_keeps_an_area_unlocked_before_the_add() {
+        let mut harness = Harness::new();
+        harness.unlock_area(TEYVAT, AREA);
+
+        harness.add(ID, &area_watcher("1;2"));
+        let added = harness.progress(ID).unwrap().cur;
+        harness.unlock_area(TEYVAT, FAR_AREA);
+
+        assert_eq!((added, harness.progress(ID).unwrap().cur), (0, 1));
+    }
+
+    #[test]
+    fn unlock_area_refresh_finishes_when_every_area_was_unlocked() {
+        let mut harness = Harness::new();
+        harness.unlock_area(TEYVAT, AREA);
+        harness.unlock_area(TEYVAT, FAR_AREA);
+
+        harness.add(ID, &area_watcher("1;2"));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_area_counts_an_area_of_another_scene_from_its_event() {
+        let mut harness = Harness::new();
+        harness.add(ID, &area_watcher("600"));
+
+        harness.feed(WatcherEvent::AreaUnlocked { area_id: 600 });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn open_chest(harness: &mut Harness, scene_id: SceneId, area_id: u32) {
+        harness.feed(WatcherEvent::ChestOpened {
+            scene_id,
+            gadget_id: CHEST,
+            area_id,
+        });
+    }
+
+    fn chest_watcher(city: &str, areas: &str) -> crate::state::WatcherConfig {
+        let gadgets = format!("{};70210002", CHEST.0);
+        config(
+            WatcherTriggerType::OpenWorldChest,
+            [&gadgets, city, areas, "", ""],
+            10,
+        )
+    }
+
+    #[test]
+    fn open_world_chest_counts_listed_chests_in_a_world_scene_only() {
+        let mut harness = Harness::new();
+        harness.add(ID, &chest_watcher("", ""));
+
+        open_chest(&mut harness, TEYVAT, AREA);
+        open_chest(&mut harness, DUNGEON_SCENE, AREA);
+        harness.feed(WatcherEvent::ChestOpened {
+            scene_id: TEYVAT,
+            gadget_id: GadgetId(70_210_003),
+            area_id: AREA,
+        });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn open_world_chest_filters_by_the_area_s_city_and_the_listed_areas() {
+        let mut harness = Harness::new();
+        harness.add(ID, &chest_watcher("1", &AREA.to_string()));
+
+        open_chest(&mut harness, TEYVAT, AREA);
+        open_chest(&mut harness, TEYVAT, FAR_AREA);
+        open_chest(&mut harness, TEYVAT, 0);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

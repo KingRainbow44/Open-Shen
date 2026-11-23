@@ -2,6 +2,7 @@
 
 pub mod api;
 mod client;
+mod counters;
 pub mod event;
 mod global;
 pub mod input;
@@ -21,7 +22,7 @@ pub use api::{
     Step, add, finish, finish_raw, progress, remove, report, report_with, set_leaf_refresh,
 };
 pub use event::{PushTipsChanged, WatcherProgressed};
-pub use input::{SceneClass, WatcherEvent, feed};
+pub use input::{ChallengeSuccess, SceneClass, WatcherEvent, feed};
 pub use persist::WATCHERS;
 pub use state::{WatcherConfig, WatcherId, WatcherKind, WatcherProgress, WatcherStatus, Watchers};
 

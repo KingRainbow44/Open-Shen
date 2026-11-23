@@ -7,10 +7,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::{AddNotify, obtain};
 use open_shen_player_core::basic::cond::{CondKind, register_cond};
+use open_shen_player_core::basic::guid::next_guid;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
-use open_shen_player_core::item::grant;
+use open_shen_player_core::item::{Reliquary, Weapon, grant};
 use open_shen_player_core::scene_progress;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::Packet;
@@ -19,13 +20,13 @@ use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, CityRow, DropTables,
     EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow,
     PushTipsRow, ReliquaryRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints,
-    SceneTables, Table, TransPointType, TriggerConfig, TypeName, WatcherPredicate,
+    SceneRow, SceneTables, Table, TransPointType, TriggerConfig, TypeName, WatcherPredicate,
     WatcherPredicateType, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow,
     WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ItemCount, ItemId, ItemType, PointId, QuestId, RewardId, SceneId, Uid,
-    UnixMillis,
+    AvatarId, ClientSeq, GadgetId, Guid, ItemCount, ItemId, ItemType, PointId, QuestId, RewardId,
+    SceneId, SceneType, Uid, UnixMillis,
 };
 
 use crate::event::WatcherProgressed;
@@ -59,7 +60,8 @@ pub(crate) const BOWMAN: AvatarId = AvatarId(10_000_901);
 pub(crate) const SWORDSMAN: AvatarId = AvatarId(10_000_902);
 pub(crate) const BOW_TAG: u32 = 1055;
 const BOW_TAG_GROUP: u32 = 90;
-const DULL_BLADE: ItemId = ItemId(11101);
+pub(crate) const BLADE: ItemId = ItemId(11101);
+pub(crate) const OTHER_BLADE: ItemId = ItemId(11406);
 /// `ABILITY_GROUP` targets `LISTENER`, `BOW_ABILITY_GROUP` targets `BOW_LISTENER`.
 pub(crate) const ABILITY_GROUP: &str = "Test_Watcher_Group";
 pub(crate) const BOW_ABILITY_GROUP: &str = "Test_Watcher_Bow_Group";
@@ -80,6 +82,9 @@ pub(crate) const FAR_AREA: u32 = 2;
 /// No city holds an area of it; `ISLAND_WAYPOINT` is its waypoint.
 pub(crate) const ISLAND: SceneId = SceneId(5);
 pub(crate) const ISLAND_WAYPOINT: PointId = PointId(1);
+pub(crate) const DUNGEON_SCENE: SceneId = SceneId(4001);
+
+pub(crate) const CHEST: GadgetId = GadgetId(70_210_001);
 
 pub(crate) fn config(kind: WatcherTriggerType, params: [&str; 5], progress: u32) -> WatcherConfig {
     WatcherConfig {
@@ -231,7 +236,17 @@ fn scene_tables() -> SceneTables {
         city_id: CITY,
         area_id_vec: vec![AREA, FAR_AREA],
     };
+    let scene = |id, scene_type| SceneRow {
+        id,
+        scene_type,
+        ..SceneRow::default()
+    };
+    let scenes = vec![
+        scene(TEYVAT, SceneType::World),
+        scene(DUNGEON_SCENE, SceneType::Dungeon),
+    ];
     SceneTables {
+        scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(TEYVAT, file(points)), (ISLAND, file(island))]
             .into_iter()
             .collect(),
@@ -245,7 +260,7 @@ fn scene_tables() -> SceneTables {
 fn avatar_tables() -> AvatarTables {
     let avatar = |id, feature_tag_group_id| AvatarRow {
         id,
-        initial_weapon: DULL_BLADE,
+        initial_weapon: BLADE,
         feature_tag_group_id,
         ..AvatarRow::default()
     };
@@ -273,13 +288,17 @@ fn avatar_tables() -> AvatarTables {
 }
 
 fn weapon_tables() -> WeaponTables {
-    let dull_blade = WeaponRow {
-        id: DULL_BLADE,
+    let weapon = |id| WeaponRow {
+        id,
         rank_level: 1,
         ..WeaponRow::default()
     };
     WeaponTables {
-        weapons: Table::from_rows("WeaponExcelConfigData.json", vec![dull_blade]).unwrap(),
+        weapons: Table::from_rows(
+            "WeaponExcelConfigData.json",
+            vec![weapon(BLADE), weapon(OTHER_BLADE)],
+        )
+        .unwrap(),
         ..WeaponTables::default()
     }
 }
@@ -487,13 +506,53 @@ impl Harness {
 
     pub fn enter_dungeon(&mut self) {
         self.world.entity_mut(self.player).insert(WorldFacts {
-            scene_id: SceneId(4001),
+            scene_id: DUNGEON_SCENE,
             players: 1,
             in_own_world: true,
             is_host: true,
             in_dungeon: true,
             world_mp: false,
         });
+    }
+
+    pub fn unlock_area(&mut self, scene: SceneId, area: u32) {
+        self.run(|world, player| {
+            assert!(scene_progress::unlock_area(world, player, scene, area));
+        });
+    }
+
+    pub fn emit(&mut self, kind: PlayerEventKind) {
+        self.run(|world, player| emit_player(world, player, kind));
+    }
+
+    /// A weapon in the bag, spawned as the save loads one.
+    pub fn give_weapon(&mut self, item_id: ItemId, level: u32, refinement: u32) -> Guid {
+        let weapon = Weapon {
+            item_id,
+            level,
+            exp: 0,
+            promote_level: 0,
+            refinement,
+        };
+        self.spawn_equipment(weapon)
+    }
+
+    pub fn give_relic(&mut self, item_id: ItemId, level: u32) -> Guid {
+        let relic = Reliquary {
+            item_id,
+            level,
+            exp: 0,
+            main_prop: 0,
+            append_props: Vec::new(),
+        };
+        self.spawn_equipment(relic)
+    }
+
+    fn spawn_equipment(&mut self, equipment: impl Component) -> Guid {
+        let guid = next_guid(&mut self.world, self.player).unwrap();
+        let entity = spawn_object(&mut self.world, self.player, guid).unwrap();
+        self.world.entity_mut(entity).insert(equipment);
+        guid
     }
 
     pub fn finish_quest(&mut self, quest: QuestId) {

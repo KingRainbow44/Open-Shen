@@ -4,6 +4,8 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{TRIGGER_PARAM_COUNT, TriggerConfig, TypeName, WatcherTriggerType};
 
+use crate::counters::UpgradeCounters;
+
 /// The table a watcher row comes from. Saved by code: never renumber.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
@@ -134,6 +136,7 @@ pub struct Watchers {
     /// Saved progress no owner has re-added yet; saved again as it is.
     pub(crate) dormant: BTreeMap<WatcherId, Saved>,
     pub(crate) finished_global: BTreeSet<u32>,
+    pub(crate) counters: UpgradeCounters,
     pub(crate) announced: Announced,
 }
 

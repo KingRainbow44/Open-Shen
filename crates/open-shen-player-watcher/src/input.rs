@@ -2,9 +2,11 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::{Reliquary, Weapon};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
-    ConfigId, GroupId, ItemCount, ItemId, MainQuestId, MonsterId, PointId, QuestId, SceneId,
+    ConfigId, DungeonId, GadgetId, GroupId, Guid, ItemCount, ItemId, MainQuestId, MonsterId,
+    PointId, QuestId, SceneId,
 };
 
 use crate::api::{Step, apply};
@@ -63,6 +65,51 @@ pub enum WatcherEvent {
         scene_id: SceneId,
         point_id: PointId,
     },
+    /// Official `UnlockAreaEvent`, which names no scene.
+    AreaUnlocked {
+        area_id: u32,
+    },
+    /// Official `WeaponLevelupEvent`.
+    WeaponUpgraded {
+        weapon_id: ItemId,
+        old: u32,
+        new: u32,
+    },
+    WeaponPromoted {
+        old: u32,
+        new: u32,
+    },
+    /// Official `WeaponAwakenEvent`: `refinement` is the 0-based awaken level.
+    WeaponRefined {
+        weapon_id: ItemId,
+        refinement: u32,
+    },
+    /// Official `ReliquaryLevelupEvent`; levels start at 1, shown as +0.
+    RelicUpgraded {
+        rank: u32,
+        old: u32,
+        new: u32,
+    },
+    ChallengeSucceeded(ChallengeSuccess),
+    /// Official `ChestOpenEvent`; `area_id` is the chest's group script entry's, 0 outside one.
+    ChestOpened {
+        scene_id: SceneId,
+        gadget_id: GadgetId,
+        area_id: u32,
+    },
+}
+
+/// Official `DungeonChallengeSuccessEvent` and a successful `ChallengeFinishEvent` in one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChallengeSuccess {
+    /// The dungeon of the challenge's scene, `None` outside a dungeon.
+    pub dungeon_id: Option<DungeonId>,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub challenge_id: u32,
+    pub index: u32,
+    pub duration_s: u32,
+    pub left_time_s: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +133,13 @@ pub enum EventKind {
     BossKilledByHate,
     SceneEntered,
     PointUnlocked,
+    AreaUnlocked,
+    WeaponUpgraded,
+    WeaponPromoted,
+    WeaponRefined,
+    RelicUpgraded,
+    ChallengeSucceeded,
+    ChestOpened,
 }
 
 impl WatcherEvent {
@@ -104,6 +158,13 @@ impl WatcherEvent {
             Self::BossKilledByHate { .. } => EventKind::BossKilledByHate,
             Self::SceneEntered { .. } => EventKind::SceneEntered,
             Self::PointUnlocked { .. } => EventKind::PointUnlocked,
+            Self::AreaUnlocked { .. } => EventKind::AreaUnlocked,
+            Self::WeaponUpgraded { .. } => EventKind::WeaponUpgraded,
+            Self::WeaponPromoted { .. } => EventKind::WeaponPromoted,
+            Self::WeaponRefined { .. } => EventKind::WeaponRefined,
+            Self::RelicUpgraded { .. } => EventKind::RelicUpgraded,
+            Self::ChallengeSucceeded(_) => EventKind::ChallengeSucceeded,
+            Self::ChestOpened { .. } => EventKind::ChestOpened,
         }
     }
 }
@@ -156,13 +217,28 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::Wat
 
 /// Official fire sites skip forge returns and costs and furniture make; so does this.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
-    let Some(input) = translate(&event.kind) else {
+    let Some(input) = translate(world, &event.kind) else {
         return;
     };
+    count_upgrade(world, event.player, &input);
     feed(world, event.player, &input);
 }
 
-pub(crate) fn translate(kind: &PlayerEventKind) -> Option<WatcherEvent> {
+/// Official `PlayerItemComp` counts a level-up before its event reaches the watchers.
+fn count_upgrade(world: &mut World, player: Entity, input: &WatcherEvent) {
+    let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
+        return;
+    };
+    let counters = &mut watchers.counters;
+    match *input {
+        WatcherEvent::WeaponUpgraded { old, new, .. } => counters.add_weapon_levels(old, new),
+        WatcherEvent::WeaponPromoted { old, new } => counters.add_weapon_promote_levels(old, new),
+        WatcherEvent::RelicUpgraded { rank, old, new } => counters.add_relic_levels(rank, old, new),
+        _ => {}
+    }
+}
+
+pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<WatcherEvent> {
     Some(match kind {
         PlayerEventKind::ItemsObtained { items, reason } => {
             if matches!(
@@ -216,8 +292,50 @@ pub(crate) fn translate(kind: &PlayerEventKind) -> Option<WatcherEvent> {
             scene_id: *scene_id,
             point_id: *point_id,
         },
+        PlayerEventKind::AreaUnlocked { area_id, .. } => {
+            WatcherEvent::AreaUnlocked { area_id: *area_id }
+        }
+        PlayerEventKind::WeaponUpgraded {
+            guid,
+            old_level,
+            new_level,
+        } => WatcherEvent::WeaponUpgraded {
+            weapon_id: weapon_id(world, *guid)?,
+            old: *old_level,
+            new: *new_level,
+        },
+        // Promotion only ever moves one level, so the level before is one below.
+        PlayerEventKind::WeaponPromoted { promote_level, .. } => WatcherEvent::WeaponPromoted {
+            old: promote_level.saturating_sub(1),
+            new: *promote_level,
+        },
+        PlayerEventKind::WeaponRefined { guid, refinement } => WatcherEvent::WeaponRefined {
+            weapon_id: weapon_id(world, *guid)?,
+            refinement: *refinement,
+        },
+        PlayerEventKind::RelicUpgraded {
+            guid,
+            old_level,
+            new_level,
+        } => WatcherEvent::RelicUpgraded {
+            rank: relic_rank(world, *guid)?,
+            old: *old_level,
+            new: *new_level,
+        },
         _ => return None,
     })
+}
+
+fn weapon_id(world: &World, guid: Guid) -> Option<ItemId> {
+    let entity = world.get_resource::<GuidIndex>()?.get(guid)?;
+    Some(world.get::<Weapon>(entity)?.item_id)
+}
+
+fn relic_rank(world: &World, guid: Guid) -> Option<u32> {
+    let entity = world.get_resource::<GuidIndex>()?.get(guid)?;
+    let item_id = world.get::<Reliquary>(entity)?.item_id;
+    let data = &world.resource::<GameData>().0;
+    Some(data.item().reliquaries.get(item_id)?.rank_level)
 }
 
 #[cfg(test)]
@@ -241,7 +359,7 @@ mod tests {
 
     #[test]
     fn an_obtain_becomes_item_counts() {
-        let input = translate(&obtained(ActionReasonType::GATHER));
+        let input = translate(&World::new(), &obtained(ActionReasonType::GATHER));
 
         assert_eq!(
             input,
@@ -256,7 +374,10 @@ mod tests {
 
     #[test]
     fn a_forge_return_never_reaches_the_watchers() {
-        assert_eq!(translate(&obtained(ActionReasonType::FORGE_RETURN)), None);
+        assert_eq!(
+            translate(&World::new(), &obtained(ActionReasonType::FORGE_RETURN)),
+            None
+        );
     }
 
     #[test]
@@ -267,7 +388,7 @@ mod tests {
         };
 
         assert_eq!(
-            translate(&promoted),
+            translate(&World::new(), &promoted),
             Some(WatcherEvent::AvatarPromoted { old: 1, new: 2 })
         );
     }

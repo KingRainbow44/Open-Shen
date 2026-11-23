@@ -8,6 +8,10 @@ message WatcherCompBin {
   repeated uint32 finished_global = 2;
   // Push tip id to its `PushTipsState`.
   map<uint32, uint32> push_tips = 3;
+  // Official `PlayerItemComp` level-up counts: level to how many times it was reached.
+  map<uint32, uint32> weapon_levels = 4;
+  map<uint32, uint32> weapon_promote_levels = 5;
+  repeated RelicLevelCountsBin relic_levels = 6;
 }
 
 message WatcherProgressBin {
@@ -17,4 +21,9 @@ message WatcherProgressBin {
   uint32 cur = 3;
   // Official `WatcherBin.var_list`.
   map<uint32, int32> vars = 4;
+}
+
+message RelicLevelCountsBin {
+  uint32 rank = 1;
+  map<uint32, uint32> levels = 2;
 }
