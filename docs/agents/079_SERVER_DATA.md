@@ -621,6 +621,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   finished by its own talk). No one rule fills them: a first step's real cond is another main's step, a
   level or an open state, which the chain never names. Steps of parallel mains like 303 that the
   chain orders are suspect too.
+- [11-22-2026] the ascension mains `PlayerLevelLockExcelConfigData` names as
+  `unlockMainQuestId` (25001, 25005, 25009, 25011, 25015; official `calcWorldLevelLimit` only asks
+  `isParentQuestOnceFinished`) had the quest 0 placeholder on their first step and nothing else,
+  so a player stuck at Adventure Rank 25 never got 25001. No source holds the official conds.
+  The resource pack's `overlay/7.2.0/QuestAccept.json` gives each first step a `Curated` row on
+  `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER` at the adventure rank the quest becomes available at in
+  game, as the maintainer reports it: 25, 35, 45, 50 and 58 (25015's lock row also asks
+  `unlockPlayerLevel` 58). Their second steps keep the seed's chain. The hidden mains between
+  them (25000, 25002 to 25014, each finished by `PLAYER_LEVEL_UP` 25, 30, 35, 40, 45, 50, 55,
+  58) are placeholders too and stay unfilled. Recoverable from one account per ascension: the
+  `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
+  `PlayerPropNotify` (down, 22660) of `PROP_PLAYER_LEVEL` just before it. The missing accept
+  list is now 5,952 steps in 4,389 mains.
 
 ### Post-3.4 quest, talk and watcher server types
 
