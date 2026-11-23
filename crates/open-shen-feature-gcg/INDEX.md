@@ -22,7 +22,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
   the initial deck, `try_unlock_slots`, `duel_deck` (a game's fixed deck or the valid current
   deck, dressed in the current deck's back, field and faces), `GCGDSDeckSaveReq` (refused before
-  3304) and the rename, delete, current, back, field and face handlers.
+  3304; a saved deck reports to the valid deck watchers) and the rename, delete, current, back,
+  field and face handlers.
   - [ ] **In-game:** finish quest 7066510 of the card game's opening chain; the deck builder opens
     with the initial deck of three characters and 30 cards, marked valid, and slots 1 to 4 open.
   - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without
@@ -37,7 +38,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     shows the chosen face, also after a relog.
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start`, `on_created` (answers
   the start request with its own reply), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
-  (notifies and ends only the matching duel); the start, init finish, ask, back and settle option
+  (notifies and ends only the matching duel, then reports the settle to the watchers and quests);
+  the start, init finish, ask, back and settle option
   (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
   unfinished challenge's reward; guide, break and quest levels unchecked), unmapped on 7.2.
   An ask or back with no duel is refused at once; every other back is forwarded, since 7.2's
@@ -64,12 +66,14 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi) and `LeaveDungeon`.
 - `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts, faces (as face
-  types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`.
+  types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`; gained cards and faces
+  report to the watchers.
   - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
   - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.
-- `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants,
-  the level's (3300) with level 1, and the deck slot unlocks.
+- `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants
+  (reported to the card watchers), the level's (3300) with level 1, the deck slot unlocks, and a
+  finished level lock quest letting the held level go up.
 - `src/login.rs`: The login burst at rank 6800, after the open checks and slot unlocks: basic,
   level challenge, deck system, tavern, and the brief of an active duel.
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
@@ -79,12 +83,33 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GcgActiveDuel`, the runtime `GcgDuelLink` with its `StartRequest`, `BusinessType` and its proto
   number.
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
-- `src/progress.rs`: `add_exp` through the level table, exp from item 146, `GCGGrowthLevelNotify`,
-  the `CondKind::GcgLevel` evaluator, `GcgExpOverflowed`.
+- `src/progress.rs`: Official `addExp` through the level table: exp capped at what the max level
+  needs, a `GCGLevelLock` row holding its level until its main quest is finished and raising
+  `GcgExpOverflowed` on reaching or filling it; a lock whose main's first step has no accept
+  data is skipped (`held_locks`, logged once at start); `is_exp_overflow` (`exp_overflow` for the quest
+  cond), exp from item 146, `GCGGrowthLevelNotify`, the `CondKind::GcgLevel` evaluator.
   - [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's
     exp bar rises by the reward's amount.
+  - [ ] **In-game:** on a pack without accept data for 70666's first step, gain Invokation exp
+    past level 2's bar; the level goes up to 3 as before the lock rows, and the server log names
+    the skipped locks once at start.
+  - [ ] **In-game:** once 70666's first step has accept data, with main quest 70666 not finished
+    gain Invokation exp past level 2's bar; the level stays 2 with a full bar and the step is
+    offered.
+  - [ ] **In-game:** once 70666's first step has accept data, finish main quest 70666 while level
+    2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
   `CreateDuel`, `LeaveDungeon` and `BackToDuel` captured.
+- `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
+  faces, proficient characters, valid decks, world challenge stars, hard character and boss
+  levels, the reports from items, decks, proficiency and the settle, and the settle's
+  `GcgLevelSettle` quest trigger. Coin, week challenge and challenge progress watchers are not
+  raised.
+  - [ ] **In-game:** `give` a character card item with a `GCG_OBTAIN_CHARACTER_CARD` watcher
+    open; it moves.
+  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834), win and
+    lose a duel of a quest step that waits on `QUEST_CONTENT_GCG_LEVEL_WIN`; a win finishes the
+    step and a loss fails it where the quest fails on one.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
   face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.

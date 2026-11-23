@@ -15,10 +15,10 @@ use open_shen_proto::game::{
     GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgTables, reward};
-use open_shen_types::{DungeonId, PointId, Retcode, Uid};
+use open_shen_types::{DungeonId, ItemCount, PointId, Retcode, Uid};
 use tracing::debug;
 
-use crate::challenge::{self, Settle};
+use crate::challenge::{self, Settle, SettleResult};
 use crate::deck::{self, DeckLimits};
 use crate::intent::{
     AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, LeaveDungeon,
@@ -27,6 +27,7 @@ use crate::model::{
     BusinessType, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem, GcgDuelLink,
     GcgProgress, GcgTavern, LinkState, StartRequest,
 };
+use crate::watchers;
 
 /// The first `CONST_VALUE_GCG_DUNGEON_ID` entry, which 3.4 loaded for every duel.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
@@ -521,10 +522,21 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         .u32(PROFICIENCY_LIMIT)
         .unwrap_or(u32::MAX);
     gain_proficiency(world, player, uid, &result.proficiency, limit);
-    if !ends_active {
-        return;
+    if ends_active {
+        end_duel(world, player, uid, settle, &result, &rewarded);
     }
+    watchers::report_settle(world, player, settle);
+}
 
+/// Official `onOfflineOpExec` for the active duel: the duel ends and the client is told.
+fn end_duel(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    settle: &Settle,
+    result: &SettleResult,
+    rewarded: &[ItemCount],
+) {
     world
         .entity_mut(player)
         .remove::<(GcgActiveDuel, GcgDuelLink)>();
@@ -575,6 +587,9 @@ fn gain_proficiency(
             owned.proficiency += 1;
             gained.push((card.0, owned.proficiency));
         }
+    }
+    if !gained.is_empty() {
+        watchers::report_proficiency(world, player);
     }
     for (card_id, proficiency) in gained {
         let notify = GCGDSCardProficiencyNotify {

@@ -501,7 +501,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `DoGachaEvent` | 55 | `GACHA_NUM` 55 | 063 `report_with` | M8+ |
 | `ScenePlayBattleSettleEvent` | 33 | `MP_PLAY_GROUP_STATISTIC` 18, `MP_PLAY_BATTLE_WIN` 15 | 051 `ScenePlayBattleSettled` (route) | M8+ |
 | `OfferingLevelupEvent` | 31 | `OFFERING_LEVEL` 31 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
-| `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report` | M8+ |
+| `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report`; not built, transport's `GcgSettle` lacks multi's challenge progress | M8+ |
 | `PlayerCookEvent` | 24 | `DO_COOK` 24 | 068 `report_with` | M8+ |
 | `FinishBlossomProgressEvent` | 23 | `FINISH_SPECIFED_TYPE_BLOSSOM_NUM` 11, `FINISH_BLOSSOM_PROGRESS` 6, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` 4, `FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` 2 | 069 `report` | M8+ |
 | `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report_with`, refresh via `set_leaf_refresh` | M8+ |
@@ -513,13 +513,13 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `HomeFieldGatherEvent` | 9 | `HOME_FIELD_GATHER_COUNT` 9 | 075 `report` | M8+ |
 | `FishingSuccEvent` | 8 | `FISHING_SUCC_NUM` 8 | 069 `report` | M8+ |
 | `FurnitureMakeEvent` | 8 | `FURNITURE_MAKE` 8 | 075 `report` | M8+ |
-| `GCGCoinEvent` | 7 | `GCG_OBTAIN_COIN` 7 | 074 `report` | M8+ |
-| `GCGLevelSettleEvent` | 7 | `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` 4, `GCG_FINISH_HARD_CHARACTER_CHALLENGE` 1, `GCG_FINISH_NORMAL_BOSS_CHALLENGE` 1, `GCG_FINISH_HARD_BOSS_CHALLENGE` 1 | 074 `report` | M8+ |
+| `GCGCoinEvent` | 7 | `GCG_OBTAIN_COIN` 7 | 074 `report`; not built, 3.4 never raises the event | M8+ |
+| `GCGLevelSettleEvent` | 7 | `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` 4, `GCG_FINISH_HARD_CHARACTER_CHALLENGE` 1, `GCG_FINISH_NORMAL_BOSS_CHALLENGE` 1, `GCG_FINISH_HARD_BOSS_CHALLENGE` 1 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `HomeLevelEvent` | 7 | `HOME_LEVEL` 7 | 075 `report` | M8+ |
 | `OpenBlossomChestEvent` | 7 | `OPEN_BLOSSOM_CHEST` 7 | 069 `report` | M8+ |
 | `PlayerCombineEvent` | 7 | `COMBINE_ITEM` 6, `DO_COMBINE` 1 | 068 `report_with` | M8+ |
 | `UnlockFurnitureEvent` | 7 | `UNLOCK_FURNITURE_COUNT` 7 | 075 `report` | M8+ |
-| `GCGAddCardEvent` | 6 | `GCG_OBTAIN_CARD` 3, `GCG_OBTAIN_CHARACTER_CARD` 3 | 074 `report` | M8+ |
+| `GCGAddCardEvent` | 6 | `GCG_OBTAIN_CARD` 3, `GCG_OBTAIN_CHARACTER_CARD` 3 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `HomeAvatarEventRewardGetEvent` | 6 | `HOME_AVATAR_REWARD_EVENT_ALL_COUNT` 6, `HOME_AVATAR_REWARD_EVENT_COUNT` 0 | 075 `report` | M8+ |
 | `HomeAvatarTalkEvent` | 6 | `HOME_AVATAR_TALK_FINISH_ALL_COUNT` 6, `HOME_AVATAR_TALK_FINISH_COUNT` 0 | 075 `report` | M8+ |
 | `OfficialCustomDungeonFinishEvent` | 6 | `FINISH_CUSTOM_DUNGEON_OFFICIAL` 6 | 073 `report` | M8+ |
@@ -539,9 +539,9 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `ScenePlayBattleSettleResultEvent` | 3 | `REACH_MP_PLAY_SCORE` 2, `REACH_MP_PLAY_RECORD` 1 | 051 `ScenePlayBattleSettled` (route) | M8+ |
 | `SkilledAtRecipeEvent` | 3 | `SKILLED_AT_RECIPE` 3 | 068 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `ExitVehicleEvent` | 2 | `VEHICLE_DURATION` 2 | 048 `VehicleExited` (route; 3.4 type codes only); built | M8+ |
-| `GCGAddCardProficiencyEvent` | 2 | `GCG_FULL_PROFICIENCY_CHARACTER_NUM` 2 | 074 `report` | M8+ |
-| `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report` | M8+ |
-| `GCGUnlockCardFaceEvent` | 2 | `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM` 2, `GCG_UNLOCK_GOLD_FACE_NUM` 0 | 074 `report` | M8+ |
+| `GCGAddCardProficiencyEvent` | 2 | `GCG_FULL_PROFICIENCY_CHARACTER_NUM` 2 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
+| `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report`; not built, 074's week challenge is stage 3 | M8+ |
+| `GCGUnlockCardFaceEvent` | 2 | `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM` 2, `GCG_UNLOCK_GOLD_FACE_NUM` 0 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `HomeAvatarFetterGetEvent` | 2 | `HOME_AVATAR_FETTER_GET` 2 | 075 `report` | M8+ |
 | `KillMonstersWithoutVehicleEvent` | 2 | `KILL_MONSTERS_WITHOUT_VEHICLE` 2 | 051 vehicle (route; assumed) | M8+ |
 | `PlayerCompoundEvent` | 2 | `DO_COMPOUND` 2 | 068 `report_with` | M8+ |
@@ -549,7 +549,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `EnterHomeRoomEvent` | 1 | `HOME_ENTER_ROOM` 1 | 075 `report` | M8+ |
 | `FishingFailEvent` | 1 | `FISHING_FAIL_NUM` 1 | 069 `report` | M8+ |
 | `FishingShockEvent` | 1 | `SHOCK_FISH_NUM` 1 | 069 `report` | M8+ |
-| `GCGSaveDeckEvent` | 1 | `GCG_VALID_DECK_NUM` 1 | 074 `report` | M8+ |
+| `GCGSaveDeckEvent` | 1 | `GCG_VALID_DECK_NUM` 1 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `MiracleRingDeliverItemEvent` | 1 | `MIRACLE_RING_DELIVER_ITEM` 1 | 072 `report` | M8+ |
 | `MiracleRingTakeRewardEvent` | 1 | `MIRACLE_RING_TAKE_REWARD` 1 | 072 `report` | M8+ |
 | `MusicGameSaveUgcEvent` | 1 | `MUSIC_GAME_SAVE_UGC` 1 | 073 `report` | M8+ |
@@ -976,6 +976,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `BOUNCE_CONJURING_FINISH_COUNT` as a `Server` entry on `WatcherEvent::GalleryTimeUp`, which 032
   feeds from 051's `GallerySettled`; tests first.
 - [x] Record the in-game items; full gate.
+- [x] M8 card game entries: the ten `GCG_*` kinds 074 reports as `Leaf` entries with refreshes;
+  tests first. `GCG_OBTAIN_COIN`, `GCG_FINISH_WEEK_CHALLENGE` and `GCG_CHALLENGE_PROGRESS` stay
+  without an entry (074's open task).
 
 ## Open questions
 
@@ -1289,3 +1292,10 @@ None.
   Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
   --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
   tests, 0 failed).
+- [11-23-2026] (05:29:34) `feat/feature-gcg-watcher-quest-reports`: `GCG_OBTAIN_CARD`,
+  `GCG_OBTAIN_CHARACTER_CARD`, `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM`, `GCG_VALID_DECK_NUM`,
+  `GCG_UNLOCK_GOLD_FACE_NUM`, `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM`,
+  `GCG_FULL_PROFICIENCY_CHARACTER_NUM` and the three `GCG_FINISH_*_CHALLENGE` kinds are `Leaf`
+  entries; feature-gcg reports them and sets each one's refresh, as official's refreshable GCG
+  watchers. No entry for coin (3.4 never raises `GCGCoinEvent`), the week challenge (074 stage 3)
+  or challenge progress (transport's `GcgSettle` lacks multi's per-controller progress).

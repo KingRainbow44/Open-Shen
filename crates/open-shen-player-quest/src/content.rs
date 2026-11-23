@@ -3,6 +3,7 @@
 mod client;
 mod craft;
 mod dungeon;
+mod gcg;
 mod group;
 mod items;
 mod player;
@@ -17,7 +18,7 @@ use open_shen_proto::game as wire;
 use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
-use crate::handler::{CRAFT, EXPLORATION, Handlers, Needs, Provenance, TOWER};
+use crate::handler::{CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, TOWER};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
@@ -370,6 +371,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         group::gadget_state_change,
         Some(group::gadget_state_change_now),
     ),
+    ContentHandler {
+        kind: QuestContentType::GcgLevelWin,
+        needs: Needs::Plugin(GCG),
+        provenance: Provenance::Official,
+        update: gcg::gcg_level_win,
+        refresh: None,
+    },
     official(
         QuestContentType::QuestGlobalVarEqual,
         quest::global_var_equal,
