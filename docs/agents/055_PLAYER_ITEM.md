@@ -1692,3 +1692,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   table holds is left out of `DestroyMaterialRsp`, as official `returnMaterial` lists only a
   successful add (test seen failing first); a test destroys an artifact for Mora, and an unticked
   in-game check destroys the one-star artifact 51110 for 420 Mora.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: `pay`'s
+  contract reworded to "nothing may take the items after the check", since 048's general reward
+  take grants between its check and its pay, as official `interact` does before `subItem`. Doc
+  comment and plan only.
+  Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
+  --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
+  tests, 0 failed).

@@ -1276,3 +1276,9 @@ None.
   `WatcherProgressAdded` (045's `ServerFinishWatcherMixin`) to it with 1; `finish_raw` keeps its
   test but has no caller now. Test `add_raw_steps_every_kind_with_that_id_and_ignores_an_unknown_id`,
   seen failing on a stub.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: `finish_raw`
+  removed (no caller, and official 3.4 has no bare-id finish); `add_raw` stays the ability
+  mixin's route.
+  Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
+  --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
+  tests, 0 failed).

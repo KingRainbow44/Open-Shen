@@ -2349,3 +2349,6 @@ None.
   pass; the touched crates' unit tests pass. The real-pack tests of resources (`load.rs`) and
   game (`pack.rs`) fail at load on `Server/QuestAccept.json`'s `Inferred` source, which `main`
   reads since this branch was cut; not this change. In-game check recorded, not run.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: "Slab camp
+  rotation" records official's other `TakeGeneralRewardEvent` observers (Aster mid collect count,
+  treasure map spot take) as not built; no kind changes. Docs only.

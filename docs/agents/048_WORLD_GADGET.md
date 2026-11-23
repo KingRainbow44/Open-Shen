@@ -2978,3 +2978,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   pass; the touched crates' unit tests pass. The real-pack tests of resources (`load.rs`) and
   game (`pack.rs`) fail at load on `Server/QuestAccept.json`'s `Inferred` source, which `main`
   reads since this branch was cut; not this change. In-game checks recorded, not run.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: a rider
+  leaving the world gets off before its save. `VehicleExited` runs through `VehicleExitHooks`
+  inline instead of the signal queue, `on_leaving` (`PlayerPhase::Leaving`) unseats the leaver,
+  and `exit_all` moved from the die hook to 039's `InfoHooks::leaving` (death, `destroy`, script
+  or group removal), with `on_scene_despawning` for a despawning scene. `GeneralReward` names its
+  times `dead_time_s` and `destroy_cd_s`; the Aster mid and treasure map take observers are
+  listed as not built. The three new vehicle tests were seen failing against `todo!()` hook
+  bodies, then passing.
+  Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
+  --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
+  tests, 0 failed). In-game check (log out while seated, 81075) recorded, not run.

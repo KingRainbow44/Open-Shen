@@ -2063,3 +2063,11 @@ None.
   `watcher.rs` routes world-gadget's `WatcherProgressAdded` to 061's `add_raw(.., 1)`, which
   replaces the `WatcherFinished` to `finish_raw` row (official adds one step, 045's entry of this
   date). In-game checks recorded unticked on `seam/INDEX.md` and world-gadget's index.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: `watcher.rs`
+  feeds `VehicleExited` from 048's `VehicleExitHooks` (installed at init, run inline) instead of
+  a queued event route, so a rider leaving the world steps `VEHICLE_DURATION` before its save; a
+  `WatcherProgressAdded` for a player not in the world logs at `trace!`; the module doc names
+  `add_raw`.
+  Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
+  --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
+  tests, 0 failed).
