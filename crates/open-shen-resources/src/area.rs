@@ -95,6 +95,7 @@ use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::gadget_controller::GadgetControllerRow;
+use crate::server::group_link_default::set_default_activate;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::subfield::SubfieldDrops;
 use crate::server::tower_override::TowerScheduleOverride;
@@ -353,6 +354,7 @@ const GACHA_PROB_RULE_OVERLAY: &str = "Server/GachaProbRuleConfig.json";
 const GACHA_RULE_OVERLAY: &str = "Server/GachaRuleConfig.json";
 const GACHA_WISH_OVERLAY: &str = "Server/GachaWishConfig.json";
 const GACHA_TOKEN_DROP_OVERLAY: &str = "Server/GachaTokenDrop.json";
+const GROUP_LINK_DEFAULT_OVERLAY: &str = "Server/GroupLinksBundleDefault.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -1333,6 +1335,11 @@ impl TowerTables {
 impl ExplorationTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
+        let mut bundles: Vec<GroupLinksBundleRow> = load.rows(GROUP_LINK_BUNDLE_EXCEL);
+        let defaulted = read_rows(pack, GROUP_LINK_DEFAULT_OVERLAY, Presence::Optional)
+            .and_then(|rows| set_default_activate(GROUP_LINK_DEFAULT_OVERLAY, &mut bundles, rows));
+        load.errors.extend(defaulted.err());
+
         let tables = Self {
             aranara_collections: load.read_table(ARANARA_COLLECTION_EXCEL),
             blossom_camps: load.read_table(BLOSSOM_CAMP_EXCEL),
@@ -1345,7 +1352,7 @@ impl ExplorationTables {
             dungeon_map_areas: load.read_table(DUNGEON_MAP_AREA_EXCEL),
             explore_materials: load.read_table(EXPLORE_MATERIAL_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
-            group_link_bundles: load.read_table(GROUP_LINK_BUNDLE_EXCEL),
+            group_link_bundles: load.table(GROUP_LINK_BUNDLE_EXCEL, bundles),
             group_link_rewards: load.read_table(GROUP_LINK_REWARD_EXCEL),
             hunting_clue_gathers: load.read_table(HUNTING_CLUE_GATHER_EXCEL),
             hunting_clue_monsters: load.read_table(HUNTING_CLUE_MONSTER_EXCEL),
@@ -1374,6 +1381,7 @@ impl ExplorationTables {
             tribe_explores: load.read_table(TRIBE_EXPLORE_EXCEL),
             tribe_quests: load.read_table(TRIBE_QUEST_EXCEL),
         };
+
         load.finish(tables)
     }
 

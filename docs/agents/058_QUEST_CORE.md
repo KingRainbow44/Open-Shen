@@ -773,12 +773,13 @@ Sent: `QuestListNotify`, `QuestListUpdateNotify`, `QuestDelNotify`, `QuestProgre
 `QuestUpdateQuestTimeVarNotify` (not on 7.2, see time vars), `ServerCondMeetQuestListUpdateNotify`
 (060 decides its content), `ParentQuestInferenceDataNotify`.
 Handled: `AddQuestContentProgressReq`, `QuestUpdateQuestVarReq`, `InterpretInferenceWordReq`,
-`AssociateInferenceWordReq`, `SubmitInferenceWordReq`. `Quest` fields filled: `quest_id`, `state`,
-`start_time`, `parent_quest_id`, `quest_config_id` (= `quest_id`, random quests aside),
-`start_game_time`, `accept_time`, `finish_progress_list`, `fail_progress_list`; `ParentQuest`
-fields: `parent_quest_id`, `parent_quest_state`, `child_quest_list`, `quest_var`, `quest_var_seq`,
-`time_var_map`, `is_finished`, `accept_time`, `inference_page_list`, `random_info`. Orderings are
-in the Design section.
+`AssociateInferenceWordReq`, `SubmitInferenceWordReq`, `GetParentQuestVideoKeyReq` (059).
+`Quest` fields filled: `quest_id`, `state`, `start_time`, `parent_quest_id`, `quest_config_id`
+(= `quest_id`, random quests aside), `start_game_time`, `accept_time`, `finish_progress_list`,
+`fail_progress_list`; `ParentQuest` fields: `parent_quest_id`, `parent_quest_state`,
+`child_quest_list`, `quest_var`, `quest_var_seq`, `time_var_map`, `is_finished`, `accept_time`,
+`inference_page_list`, `random_info`, `video_key` (while the parent runs, from 017's
+`Server/QuestVideoKey.json`; 7.2 maps no such field). Orderings are in the Design section.
 
 ## Data
 
@@ -1475,3 +1476,7 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-23-2026] (03:16:06) By the 21:43:58 answer, 398's two counter rows are `Inferred` too
   (not seen in game); the resource pack's `fix/inferred-source-label` relabels them after merging
   its main, so that pack has 63 `Inferred` and 7 `Curated` hand-authored rows.
+- [11-23-2026] (05:00:48) From 059 (`feat/player-quest-video-keys`): `handlers.rs` answers
+  `GetParentQuestVideoKeyReq`, and `parent_proto` fills `video_key` while the parent runs, from
+  017's `Server/QuestVideoKey.json` overlay (`079#parent-quest-video-keys`); the Packets section
+  lists both.

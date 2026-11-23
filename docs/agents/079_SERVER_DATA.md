@@ -144,6 +144,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/script-ugc-home-records`).
 - [11-23-2026] (04:26:27) The battle pass reward plans entry (064,
   `fix/feature-shop-battle-pass-blank`).
+- [11-23-2026] (05:00:48) The parent quest video keys entry, and a dated line under the group link
+  bundle server fields entry for its overlay (059, 017 and 069, `feat/player-quest-video-keys`).
 
 ## Entries
 
@@ -1647,6 +1649,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   group's `Act_GI_Photo_MonsterClear` is 1.
 - **Recoverable:** partial (`isDefaultActivate` full, the drops and the variable name guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-group-link-bindings`.
+- [11-23-2026] `isDefaultActivate` has a home: the optional `Server/GroupLinksBundleDefault.json`
+  (`[{"bundleId": 50910102, "isDefaultActivate": false}]`, one row per bundle), written onto the
+  bundle rows at load (017 `server/group_link_default.rs`). A bundle the excel lacks, or one listed
+  twice, fails the load. The drops and the photo variable still have none.
 
 ### Expedition content duration
 
@@ -2070,3 +2076,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   fresh account per season is enough, plus one choice to see which fields it changes.
 - **Recoverable:** full for seasons live while recording.
 - **Recorded:** `[11-23-2026]` plan 064, `fix/feature-shop-battle-pass-blank`.
+
+### Parent quest video keys
+
+- **Plans:** `059_QUEST_HANDLERS.md` (`open-shen-player-quest` `handlers.rs`, and 058's
+  `notify.rs` `parent_proto`), `017_RESOURCES_TABLES.md` (`server/video_key.rs`).
+- **Missing:** `MainQuestExcelConfig.video_key`, the u64 key that decrypts a main quest's
+  cutscene videos. Official answers `GetParentQuestVideoKeyReq` with it for a running parent and
+  puts it on each running `ParentQuest` it sends. Open Shen reads it from the optional
+  `Server/QuestVideoKey.json` (`[{"parentQuestId": 35, "videoKey": "1234567890123456789"}]`, the
+  key a decimal string); with no row the answer is 0, official's default, and an encrypted
+  cutscene cannot play.
+- **Why server-side:** official reads it from its main quest excel (hk4e-sources `hk4e_data`
+  `txt_data_auto` `QuestExcelConfig`); the 7.2 `MainQuestExcelConfigData` has no such column, and
+  the client is handed the key only when it asks, so no client file holds it.
+- **Packets:**
+  - `GetParentQuestVideoKeyRsp` (down, unmapped in 7.2; 28560 in 7.0): `parent_quest_id` (1),
+    `retcode` (2), `video_key` (3, uint64) in base numbering, sent each time the client is about
+    to play an encrypted cutscene of a running main quest. Its request,
+    `GetParentQuestVideoKeyReq` (up, unmapped), carries only `parent_quest_id`.
+  - `FinishedParentQuestNotify` (down, 897) at login and `FinishedParentQuestUpdateNotify` (down,
+    26691): official 3.4 put `video_key` on each running `ParentQuest`. 7.2's `ParentQuest` maps
+    no such field; whether an unmapped one carries the key is unknown.
+- **Derivation:** `video_key` of a response with retcode 0 is the key of its `parent_quest_id`;
+  one recording per main quest with an encrypted cutscene, made while the quest runs and the
+  cutscene plays. A key of 0 means the main has none.
+- **Recoverable:** full, once the 7.2 cmd id of the response is known.
+- **Recorded:** `[11-23-2026]` plans 059 and 017, `feat/player-quest-video-keys`.
