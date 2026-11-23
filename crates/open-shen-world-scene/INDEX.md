@@ -292,11 +292,14 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `PlayerEnterSceneInfoNotify`, and the per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
 - `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,
-  `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`, the hour timer and the 10 s time sync, and a new
+  `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,
+  the 7.2 wait-until clock's `ClientSetGameTimeReq`, the hour timer and the 10 s time sync, and a new
   owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
   weather locked.
   - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the sky
     shows morning and the clock menu reads about 07:18; it stays there until Act I's 357.
+  - [ ] **In-game:** past Act I's 357, open the clock menu in Mondstadt (scene 3), wait until
+    18:00; the sky turns to evening and the clock reads 18:00 afterwards.
   - [ ] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and
     the menu shows the new time after reopening it.
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening
