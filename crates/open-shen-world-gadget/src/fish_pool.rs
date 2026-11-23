@@ -15,7 +15,9 @@ use open_shen_resources::{
     ConstValues, FishBaitFeature, FishPoolRow, FishRow, FishStockRow, FishStockType, ResourcePack,
     Table,
 };
-use open_shen_types::{ConfigId, EntityId, ItemId, MonsterId, Retcode, TimeZone, Uid, UnixMillis, Vec3};
+use open_shen_types::{
+    ConfigId, EntityId, ItemId, MonsterId, Retcode, TimeZone, Uid, UnixMillis, Vec3,
+};
 use open_shen_world_ability::{
     GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
 };
@@ -260,8 +262,8 @@ enum Filter {
 
 /// `insert_kind` for type `FishPool`: official `initByConfig` needs the script's `fishing_id`.
 pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScript>) {
-    let Some((pool_id, areas)) = script
-        .and_then(|script| Some((script.fishing_id?, script.fishing_areas.clone())))
+    let Some((pool_id, areas)) =
+        script.and_then(|script| Some((script.fishing_id?, script.fishing_areas.clone())))
     else {
         return;
     };
@@ -318,7 +320,10 @@ pub fn fish_feature_tags(data: &ResourcePack, monster: MonsterId) -> Vec<u32> {
 /// Official `playerEnterFishing` up to the team swap, which the seam runs between this and `enter`.
 pub fn check_enter(world: &World, player: Entity, pool_id: EntityId) -> Result<Enter, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
-    let scene = world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?.scene;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or(Retcode::FAIL)?
+        .scene;
     let pool = entity_by_id(world, scene, pool_id).ok_or(Retcode::FAIL)?;
     let held = world.get::<FishPool>(pool).ok_or(Retcode::FAIL)?;
     let data = &world.resource::<GameData>().0;
@@ -464,7 +469,9 @@ pub fn bite(world: &mut World, player: Entity) {
         return;
     };
     let now = now_s(world);
-    with_angler(world, pool, uid, |angler| angler.set_state(FishState::Bite, now));
+    with_angler(world, pool, uid, |angler| {
+        angler.set_state(FishState::Bite, now)
+    });
 
     let gone = FishBaitGoneNotify {
         uid: uid.0,
@@ -483,7 +490,9 @@ pub fn begin_battle(world: &mut World, player: Entity) -> Result<(), Retcode> {
     }
 
     let now = now_s(world);
-    with_angler(world, pool, uid, |angler| angler.set_state(FishState::Qte, now));
+    with_angler(world, pool, uid, |angler| {
+        angler.set_state(FishState::Qte, now)
+    });
     Ok(())
 }
 
@@ -498,7 +507,14 @@ pub fn check_battle_end(world: &mut World, player: Entity) -> Result<BattleEnd, 
         return Err(Retcode::FAIL);
     }
     if angler.state != FishState::Qte {
-        fail(world, pool, uid, &mut angler, Notify::Silent, FishBattleResult::CANCEL);
+        fail(
+            world,
+            pool,
+            uid,
+            &mut angler,
+            Notify::Silent,
+            FishBattleResult::CANCEL,
+        );
         with_angler(world, pool, uid, |held| *held = angler);
         return Ok(BattleEnd::Cancelled);
     }
@@ -620,13 +636,25 @@ fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notify) {
     else {
         return;
     };
-    fail(world, pool, uid, &mut angler, Notify::Silent, FishBattleResult::EXIT);
+    fail(
+        world,
+        pool,
+        uid,
+        &mut angler,
+        Notify::Silent,
+        FishBattleResult::EXIT,
+    );
 
     let pool_id = world.get::<FishPool>(pool).map_or(0, |held| held.pool_id);
     let player = world.resource::<PlayerIndex>().get(uid);
     let data = world.resource::<GameData>().0.clone();
     if let (Some(player), Some(row)) = (player, data.gadget().fish_pools.get(pool_id)) {
-        detach_ability_groups(world, player, AbilityTarget::Avatars, [row.ability_group.as_str()]);
+        detach_ability_groups(
+            world,
+            player,
+            AbilityTarget::Avatars,
+            [row.ability_group.as_str()],
+        );
         let team = [row.team_ability_group.as_str()];
         detach_ability_groups(world, player, AbilityTarget::Team, team);
     }
@@ -903,7 +931,14 @@ fn refresh_anglers(world: &mut World, pool: Entity, now: u32) {
             continue;
         };
         if now > angler.changed_s.saturating_add(timeout) {
-            fail(world, pool, uid, &mut angler, Notify::Send, FishBattleResult::TIMEOUT);
+            fail(
+                world,
+                pool,
+                uid,
+                &mut angler,
+                Notify::Send,
+                FishBattleResult::TIMEOUT,
+            );
             with_angler(world, pool, uid, |held| *held = angler);
         }
     }
@@ -980,14 +1015,18 @@ fn refresh_fish(world: &mut World, pool: Entity, now: u32) {
             hooked: occupied.contains(&entity),
         })
         .collect();
-    let mut save = world
-        .get::<FishPoolSave>(pool)
-        .cloned()
-        .unwrap_or_default();
+    let mut save = world.get::<FishPoolSave>(pool).cloned().unwrap_or_default();
     let plan = {
         let mut rng = world.resource_mut::<WorldRng>();
         let mut below = |bound| rng.below(bound);
-        plan_refresh(row, &data.gadget().fish_stocks, hour, &mut save, &live, &mut below)
+        plan_refresh(
+            row,
+            &data.gadget().fish_stocks,
+            hour,
+            &mut save,
+            &live,
+            &mut below,
+        )
     };
     if world.get::<FishPoolSave>(pool) != Some(&save) {
         world.entity_mut(pool).insert(save);
@@ -1013,7 +1052,9 @@ fn gen_fish(world: &mut World, pool: Entity, add: &BTreeMap<u32, u32>, max: u32)
     };
     let data = world.resource::<GameData>().0.clone();
     for (&fish_id, &count) in add {
-        let held = world.get::<FishPool>(pool).map_or(0, |held| held.fish.len());
+        let held = world
+            .get::<FishPool>(pool)
+            .map_or(0, |held| held.fish.len());
         if u32::try_from(held).unwrap_or(u32::MAX) >= max {
             break;
         }
@@ -1027,7 +1068,14 @@ fn gen_fish(world: &mut World, pool: Entity, add: &BTreeMap<u32, u32>, max: u32)
     }
 }
 
-fn spawn_fish(world: &mut World, pool: Entity, scene: Entity, center: Vec3, row: &FishRow, radius: f32) {
+fn spawn_fish(
+    world: &mut World,
+    pool: Entity,
+    scene: Entity,
+    center: Vec3,
+    row: &FishRow,
+    radius: f32,
+) {
     let (pos, rot) = {
         let mut rng = world.resource_mut::<WorldRng>();
         let x = center.x + spread(&mut rng, radius);
@@ -1212,7 +1260,9 @@ pub(crate) fn fish_pool_info(world: &World, entity: Entity, info: &mut SceneEnti
     let pool = FishPoolInfo {
         pool_id: held.pool_id,
         fish_area_list: held.areas.clone(),
-        today_fish_num: world.get::<FishPoolSave>(entity).map_or(0, |save| save.today),
+        today_fish_num: world
+            .get::<FishPoolSave>(entity)
+            .map_or(0, |save| save.today),
         ..FishPoolInfo::default()
     };
     gadget.content = Some(scene_gadget_info::Content::FishPoolInfo(pool));
@@ -1230,7 +1280,9 @@ pub(crate) fn fish_info(world: &World, entity: Entity, info: &mut SceneEntityInf
         fish_id: fish.fish_id,
         fish_pool_entity_id: world.get::<InScene>(fish.pool).map_or(0, |at| at.id.raw()),
         fish_pool_pos: position(world, fish.pool).map(to_vector),
-        fish_pool_gadget_id: world.get::<Gadget>(fish.pool).map_or(0, |held| held.gadget_id.0),
+        fish_pool_gadget_id: world
+            .get::<Gadget>(fish.pool)
+            .map_or(0, |held| held.gadget_id.0),
         last_shock_time: fish.last_shock_s,
         ..SceneFishInfo::default()
     };
@@ -1534,7 +1586,9 @@ fn fishing_zone(world: &World, pool: Entity) -> Option<open_shen_resources::Fish
 }
 
 fn position(world: &World, entity: Entity) -> Option<Vec3> {
-    world.get::<Transform>(entity).map(|transform| transform.pos)
+    world
+        .get::<Transform>(entity)
+        .map(|transform| transform.pos)
 }
 
 /// Official `getPlaneDistance`; a missing position is never in reach.
@@ -1549,7 +1603,14 @@ fn send_scene<M: open_shen_proto::Command>(world: &mut World, pool: Entity, mess
     let Some(scene) = world.get::<InScene>(pool).map(|at| at.scene) else {
         return;
     };
-    send(world, Recipient::Scene { scene, except: None }, message);
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        message,
+    );
 }
 
 fn raise_pool_event(world: &mut World, pool: Entity, kind: EventType, evt: ScriptEvent) {
@@ -1647,7 +1708,8 @@ mod tests {
         save.cached.insert(1, 1);
         assert!(!save.is_empty());
         save.cached.clear();
-        save.stocks.insert(FishStockType::Night, FishStock::default());
+        save.stocks
+            .insert(FishStockType::Night, FishStock::default());
         assert!(!save.is_empty());
     }
 
@@ -1694,7 +1756,10 @@ mod tests {
             cached: BTreeMap::from([(11, 1), (99, 4)]),
             ..FishPoolSave::default()
         };
-        let fish = live(&mut world, &[(11, false), (11, false), (12, true), (12, false)]);
+        let fish = live(
+            &mut world,
+            &[(11, false), (11, false), (12, true), (12, false)],
+        );
 
         let plan = plan_refresh(&row, &table, 12, &mut save, &fish, &mut lowest);
 
@@ -1847,10 +1912,15 @@ mod tests {
     fn fishing_rules_read_the_7_2_const_slots_in_the_agent_order() {
         let row = ConstValueRow {
             name: FISHING.to_owned(),
-            value: ["10", "10", "30", "50", "1", ""].map(str::to_owned).to_vec(),
+            value: ["10", "10", "30", "50", "1", ""]
+                .map(str::to_owned)
+                .to_vec(),
         };
         let values = ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap();
 
-        assert_eq!(FishingRules::from_const_values(&values), Some(FishingRules::default()));
+        assert_eq!(
+            FishingRules::from_const_values(&values),
+            Some(FishingRules::default())
+        );
     }
 }

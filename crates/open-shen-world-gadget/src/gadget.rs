@@ -424,7 +424,9 @@ pub(crate) fn build_member(
             world.entity_mut(spec.entity).insert(platform);
         }
         if let Some(fish_pool) = part.fish_pool {
-            world.entity_mut(spec.entity).insert(SavedFishPool(fish_pool));
+            world
+                .entity_mut(spec.entity)
+                .insert(SavedFishPool(fish_pool));
         }
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
