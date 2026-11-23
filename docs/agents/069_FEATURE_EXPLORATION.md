@@ -1020,7 +1020,7 @@ The seam (`seam/fishing.rs`), every handler on the requester's own pool, officia
   distance 11004, combat 11005, already angling here is 0 at once), then the team swap above,
   reviving a dead choose avatar at the hurt revive percent first (official), the swap through
   player-core's `set_scene_team_led`, then world-gadget's `enter`. A swap stores the old current
-  avatar and team on the player (`FishingTeam` in the seam, official `Angler::cur_avatar_guid` and
+  avatar and team on the player (`AnglerTeam` in the seam, official `Angler::cur_avatar_guid` and
   `ori_avatar_guid_vec`); world-gadget's `AnglerExited` restores it (official `recoverAvatar`),
   reviving the old current avatar if dead. A player who held no scene team before the swap gets
   it dropped (`set_scene_team(&[])`) rather than set to the old team, so the presets come back
@@ -1030,7 +1030,7 @@ The seam (`seam/fishing.rs`), every handler on the requester's own pool, officia
   checked first and handed to world-gadget's `cast` (official checks it between the bait's pool
   list, 11003, and the distance, 11004; 609); on success `set_last_rod(rod_id)` and, when the cast
   shocked a fish, `report_shock`.
-- `FishBiteReq`: world-gadget's `check_bite` (11001, 11002, 11007), the bait cost with
+- `FishBiteReq`: world-gadget's `check_bite` (-1 when not angling, 11002, 11007), the bait cost with
   `ACTION_REASON_FISH_BITE` (609), then `bite`.
 - `FishBattleBeginReq`: world-gadget's `begin_battle`.
 - `FishBattleEndReq { battle_result, max_bonus_time, is_always_bonus }`: world-gadget's
@@ -1045,7 +1045,7 @@ The seam (`seam/fishing.rs`), every handler on the requester's own pool, officia
   host's own world `report_empty_pool` (world-gadget sets state 202). A failure reports
   `report_fail`. Last, world-gadget's `finish_battle` removes the fish and raises
   `FISHING_QTE_FINISH`.
-- `ExitFishingReq`: world-gadget's `exit` without the notify; answers 0.
+- `ExitFishingReq`: world-gadget's `exit` without the notify; answers 0, or -1 when not angling.
 - `StopFishing` (053) calls world-gadget's `exit` with the notify (official `exitCurFishPool`).
 
 Not built: official `is_always_bonus` raises `FishingKeepBonusEvent` for the server

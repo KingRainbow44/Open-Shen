@@ -16,8 +16,8 @@ monster weapons and the monster death pipeline.
   chests with no drop (after the pack's `Server/ChestDropFix` rows), chests on an empty drop row,
   the empty drop rows by table, and the script gadgets with no level the server refuses. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
-- `proto/save.proto`: Save parts `GroupGadgetsCompBin` and `GroupMonstersCompBin`; pinned by
-  `proto/schema.lock`.
+- `proto/save.proto`: Save parts `GroupGadgetsCompBin` (with the fish pool's `FishPoolPartBin`,
+  105) and `GroupMonstersCompBin`; pinned by `proto/schema.lock`.
 - `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
   `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose and in its room,
   owned by the source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
@@ -190,6 +190,23 @@ monster weapons and the monster death pipeline.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`, `BlossomChestError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load), `VehicleError`.
+- `src/fish_pool.rs`: `FishPool`, `FishPoolSave` and `Fish` (official `FishPoolComp` and
+  `MonsterFishComp`) on a `FishPool` gadget with a script `fishing_id`: `FishingRules`
+  (`CONST_VALUE_FISHING`, agent slot order), the one-second timer (anglers and their timeouts,
+  the flee radius dispersal, the 5 s fish refresh over the stocks, the daily count), the cast
+  steps the seam calls (`check_enter`, `enter`, `start`, `cast`, `check_bite`, `bite`,
+  `begin_battle`, `check_battle_end`, `take_catch`, `empty_after_catch`, `finish_battle`,
+  `exit`), `AnglerExited`, the hurt dispersal, the leaving hooks and the pool and fish infos.
+  - [ ] **In-game:** `tp 1850 196 -1271 3` (scene 3 group 133001055, pool 1002, gadget
+    70950099); fish swim in the pond, walking into it scatters them, and 10 s after leaving it
+    they come back.
+  - [ ] **In-game:** blocked on the 7.2 `FishCastRodReq` recovery (069): enter fishing at that
+    pond and cast near the fish; one swims to the bait and bites, the QTE starts, and winning it
+    removes that fish.
+  - [ ] **In-game:** blocked as above: cast straight onto a fish; it flees, and no cast draws
+    it for 10 s.
+  - [ ] **In-game:** enter fishing at that pond with the traveler outside the team, then walk
+    more than 50 m away; fishing ends and the team the enter swapped comes back.
 - `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
   `Interactable`, `TalkState`, `StatueClaims` (050's reward statue claims), `GadgetSpawn`,

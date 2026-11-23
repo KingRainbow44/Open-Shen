@@ -1168,13 +1168,14 @@ pub struct AnglerExited { pub uid: Uid, pub pool_id: u32 }
   unhooked fish with `VISION_FISH_BIG_SHOCK`; state 201 when any fish was there.
 - The cast state machine is official: `enter` (11004 plane distance, 11005 in combat, 0 when
   already angling here; a second pool exits the first with its notify; the pool row's
-  `abilityGroup` on every avatar and `teamAbilityGroup` on the team), `start` (11001; a second
-  start is 0; `FISHING_START` with `param1` the config id and `param2` the pool id), `cast`
-  (11001, 11002 already cast, -1 for an unknown bait, 11003 a bait whose `poolIdList` lacks the
-  pool, 609 without the bait, 11004; then the filter below), `check_bite` and `bite` (11001,
-  11002, 11007 a fish gone; `FishBaitGoneNotify` to the scene), `begin_battle` (11001, 11002),
-  `check_battle_end` (11001; out of QTE fails as `CANCEL` and is 0; 11006 before the battle
-  minimum; -1 for a fish gone).
+  `abilityGroup` on every avatar and `teamAbilityGroup` on the team). Every later step answers
+  -1 when the player angles at no pool (official's handlers check the current pool first; 11001
+  only for an angler missing from it): `start` (a second start is 0; `FISHING_START` with
+  `param1` the config id and `param2` the pool id), `cast` (11002 already cast, -1 for an
+  unknown bait, 11003 a bait whose `poolIdList` lacks the pool, 609 without the bait, 11004;
+  then the filter below), `check_bite` and `bite` (11002, 11007 a fish gone;
+  `FishBaitGoneNotify` to the scene), `begin_battle` (11002), `check_battle_end` (out of QTE
+  fails as `CANCEL` and is 0; 11006 before the battle minimum; -1 for a fish gone).
 - The filter (official `anglerFilterFish`): on a cast, each free fish within its row's
   `fleeRange` of the cast point is shocked (`FishEscapeNotify` `SHOCKED` to the scene, the count
   returned to the seam); any other not shocked within the shock time is attracted within
@@ -1202,9 +1203,10 @@ pub struct AnglerExited { pub uid: Uid, pub pool_id: u32 }
 - Info: the pool's `SceneGadgetInfo.fish_pool_info { pool_id, fish_area_list, today_fish_num }`;
   a fish's `SceneMonsterInfo.fish_info { fish_id, fish_pool_entity_id, fish_pool_pos,
   fish_pool_gadget_id, last_shock_time }`.
-- Save: official `GadgetFishPoolBin` as `GadgetPartBin.fish_pool` (104): each stock's type, spent
-  and max, the daily count and its last refresh, and the owed fish. Anglers and live fish are
-  runtime only, as official.
+- Save: official `GadgetFishPoolBin` as `GadgetPartBin.fish_pool` (105, official's number): each
+  stock's type (official 3.4 values: `ANY` 1, `DAY` 2, `NIGHT` 3), spent and max, the daily
+  count and its last refresh, and the owed fish. Anglers and live fish are runtime only, as
+  official.
 
 ### Weapon gadgets (`weapon.rs`)
 
@@ -1666,7 +1668,7 @@ Every other part is dropped, so no part outlives its load.
 or `BlossomChest` changed on any member gadget (021 `DirtyCx` ticks, read through
 `GroupMembers`). The blossom chest part is official 103 (069's "The blossom chest"). Boss chest,
 general reward and custom gadget parts join with their milestones, as new fields; the fish pool
-part is 104 ("Fish pools").
+part is 105 (official `GroupGadgetBin.fish_pool`, "Fish pools").
 Runtime only: trifles, client gadgets, weapon gadgets.
 
 ## Events and intents
@@ -2192,7 +2194,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `ParamMove` 5), so their enter and exit events reach the watchers.
 - [ ] Fish pools (`fish_pool.rs`), as designed under "Fish pools": the pool and fish components,
   `FishingRules`, the one-second timer (anglers, dispersal, refresh, daily count), the cast steps
-  for the seam, the info hooks, the hurt dispersal, the leaving hooks and save part 104; tests
+  for the seam, the info hooks, the hurt dispersal, the leaving hooks and save part 105; tests
   first for the pure picks (stock validity, `selectFish`, the guarantee fill, the bait feature,
   the choice, the empty check, the day refresh). In-game checks on the gadget index.
 
@@ -3146,5 +3148,5 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `a_guest_leaving_loses_its_seat_and_vehicles_but_the_owner_keeps_theirs` now logs the guest out
   through `leave_world`, so the seat goes through the hook. The world-gadget tests pass.
 - [11-23-2026] (11:24:23) On `feat/feature-exploration-fishing`: the fish pool designed under
-  "Fish pools" (official `FishPoolComp` and `MonsterFishComp`), save part 104; the player half is
+  "Fish pools" (official `FishPoolComp` and `MonsterFishComp`), save part 105; the player half is
   069's `fishing` and the seam.

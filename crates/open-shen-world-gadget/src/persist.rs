@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
+use open_shen_resources::FishStockType;
 use open_shen_types::{ConfigId, DropId, Uid};
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, MemberKind};
 use open_shen_world_group::pool_tide::FromMonsterPool;
@@ -12,12 +13,13 @@ use tracing::debug;
 
 use crate::blossom_chest::BlossomChest;
 use crate::chest::Chest;
+use crate::fish_pool::{FishPoolSave, FishStock};
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{
-    BlossomChestPartBin, GadgetPartBin, GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin,
-    PlatformPartBin, WorktopPartBin,
+    BlossomChestPartBin, FishPoolPartBin, FishStockPartBin, GadgetPartBin, GroupGadgetsCompBin,
+    GroupMonstersCompBin, MonsterPartBin, PlatformPartBin, WorktopPartBin,
 };
 use crate::worktop::Worktop;
 
@@ -56,6 +58,7 @@ pub struct GadgetPart {
     pub worktop: Option<BTreeSet<u32>>,
     pub platform: Option<PlatformPart>,
     pub blossom_chest: Option<BlossomChest>,
+    pub fish_pool: Option<FishPoolSave>,
 }
 
 /// On the group root: each saved monster's `DroppedHpPercent`, taken like `SavedGadgets`.
@@ -84,6 +87,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .map(|worktop| worktop.options.clone()),
         platform: crate::platform::part(world, gadget),
         blossom_chest,
+        fish_pool: world.get::<FishPoolSave>(gadget).cloned(),
     };
     Some((from.config_id, part))
 }
@@ -171,10 +175,11 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let platform = changed_on_entities::<Platform>(cx, &members);
     let talk = changed_on_entities::<TalkState>(cx, &members);
     let blossom_chest = changed_on_entities::<BlossomChest>(cx, &members);
+    let fish_pool = changed_on_entities::<FishPoolSave>(cx, &members);
     let moving = members
         .iter()
         .any(|gadget| moving_config_platform(cx.save_cx().world(), *gadget));
-    state | interact | worktop | platform | talk | blossom_chest | moving
+    state | interact | worktop | platform | talk | blossom_chest | fish_pool | moving
 }
 
 /// Its saved index is simulated to the save, so it changes with no write to `Platform`.
@@ -286,7 +291,46 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
             ..PlatformPartBin::default()
         }),
         blossom_chest: part.blossom_chest.map(blossom_chest_bin),
+        fish_pool: part.fish_pool.map(fish_pool_bin),
         ..GadgetPartBin::default()
+    }
+}
+
+fn fish_pool_bin(save: FishPoolSave) -> FishPoolPartBin {
+    let stock_bin = |(stock_type, stock): (FishStockType, FishStock)| FishStockPartBin {
+        stock_type: stock_type.code(),
+        gen_fish_num: stock.gen_num,
+        max_num: stock.max_num,
+        ..FishStockPartBin::default()
+    };
+
+    FishPoolPartBin {
+        fish_stock_list: save.stocks.into_iter().map(stock_bin).collect(),
+        today_fish_num: save.today,
+        last_refresh_today_fish_time: save.today_refreshed_s,
+        cached_fish_map: save
+            .cached
+            .into_iter()
+            .filter(|(_, count)| *count != 0)
+            .collect(),
+        ..FishPoolPartBin::default()
+    }
+}
+
+fn fish_pool_from_bin(bin: FishPoolPartBin) -> FishPoolSave {
+    let stock = |bin: FishStockPartBin| {
+        let stock = FishStock {
+            gen_num: bin.gen_fish_num,
+            max_num: bin.max_num,
+        };
+        (FishStockType::from_code(bin.stock_type), stock)
+    };
+
+    FishPoolSave {
+        stocks: bin.fish_stock_list.into_iter().map(stock).collect(),
+        today: bin.today_fish_num,
+        today_refreshed_s: bin.last_refresh_today_fish_time,
+        cached: bin.cached_fish_map.into_iter().collect(),
     }
 }
 
@@ -336,6 +380,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
             point_id: platform.point_id,
         }),
         blossom_chest: bin.blossom_chest.map(blossom_chest_from_bin),
+        fish_pool: bin.fish_pool.map(fish_pool_from_bin),
     }
 }
 
@@ -932,6 +977,7 @@ mod tests {
             worktop: None,
             platform: None,
             blossom_chest: None,
+            fish_pool: None,
         };
         let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));
         harness.world.entity_mut(group).insert(saved);
@@ -1089,5 +1135,27 @@ mod tests {
         assert_eq!(restored, Some(&DroppedHpPercent(75.0)));
         let saved = harness.world.get::<SavedMonsters>(group);
         assert!(saved.is_none_or(|saved| saved.0.is_empty()));
+    }
+
+    #[test]
+    fn a_fish_pool_part_round_trips_its_stocks_daily_count_and_owed_fish() {
+        let stock = FishStock {
+            gen_num: 3,
+            max_num: 7,
+        };
+        let save = FishPoolSave {
+            stocks: BTreeMap::from([(FishStockType::Day, stock)]),
+            today: 12,
+            today_refreshed_s: 1_700_000_000,
+            cached: BTreeMap::from([(1, 2), (5, 0)]),
+        };
+
+        let bin = fish_pool_bin(save.clone());
+        assert_eq!(bin.fish_stock_list[0].stock_type, 2);
+        assert_eq!(bin.cached_fish_map.len(), 1);
+        let back = fish_pool_from_bin(bin);
+        assert_eq!(back.stocks, save.stocks);
+        assert_eq!((back.today, back.today_refreshed_s), (12, 1_700_000_000));
+        assert_eq!(back.cached, BTreeMap::from([(1, 2)]));
     }
 }

@@ -71,7 +71,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `equipment.attachTo` point (`attach_point`, a monster weapon's part), the `vehicle` block
   (`VehicleConfig`: `vehicleType` as `VehicleType` with its code, 3.4's or 7.2's for `Sorush`,
   `Natsaurus` and `ParamMove`, none for another name,
-  `defaultLevel`, `stamina.staminaUpperLimit`; none when `vehicleType` is `None`) and the `misc.customGadgetNode.slotMap` slots (`custom_slots`) of each
+  `defaultLevel`, `stamina.staminaUpperLimit`; none when `vehicleType` is `None`), the `misc.customGadgetNode.slotMap` slots (`custom_slots`) and the `fishingZone` (`FishingZone`: `bornRadius`, `fleeRadius`) of each
   `BinOutput/Gadget` config by name; an absent folder loads none, a name in two files keeps the
   first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
@@ -204,6 +204,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/fireworks.rs`: `FireworksRow` (`reformParamList` as `FireworksReformRow`s, `params`
   without the `None` padding) and `FireworksLaunchRow` (`adjustRange`; the dump spells the
   interval kinds `INTEVAL`), read into `WidgetTables`.
+- `excel/fish.rs`: 048's and 069's fishing rows, read into `GadgetTables` (`fish_pools`,
+  `fish`, `fish_stocks`, `fish_baits`, every file optional): `FishPoolRow` with `FishStockLimit`,
+  `FishRow` (`is_furniture`), `FishStockRow`, `FishStockType` (`code`, official 3.4's values) and
+  `FishBaitRow` with `feature_for` (official `findFishBaitFeature`).
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp with its quest task, cultivate
   with its quest task, base, training dungeon and plot dungeon rows, every file optional) and
   `by_capture_monster`.

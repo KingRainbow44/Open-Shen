@@ -341,7 +341,11 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::HomeAvatarInCount),
     leaf(T::ArrangementFurniture),
     leaf(T::HomeUnlockBgmCount),
+    leaf(T::FishingSuccNum),
     client(T::FishingKeepBonus),
+    leaf(T::EmptyFishPool),
+    leaf(T::FishingFailNum),
+    leaf(T::ShockFishNum),
     leaf(T::EffigyChallengeV2FinishRoom),
     leaf(T::CharAmusementFinishStageId),
     leaf(T::GcgObtainCard),
@@ -442,6 +446,21 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn the_fishing_counts_are_leaves_and_keep_bonus_stays_client() {
+        for kind in [
+            T::FishingSuccNum,
+            T::EmptyFishPool,
+            T::FishingFailNum,
+            T::ShockFishNum,
+        ] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+        let keep = handler(T::FishingKeepBonus).map(|entry| &entry.mode);
+        assert!(matches!(keep, Some(TriggerMode::Client)));
     }
 
     #[test]

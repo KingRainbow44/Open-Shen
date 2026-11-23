@@ -21,6 +21,8 @@ mod equip;
 #[cfg(feature = "feature-exploration")]
 mod exploration;
 mod facts;
+#[cfg(feature = "feature-exploration")]
+mod fishing;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
@@ -170,6 +172,7 @@ fn build(r: &mut Registrar) {
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
         exploration::register(r);
+        fishing::register(r);
         hunting::register(r);
     }
     #[cfg(feature = "feature-exploration")]

@@ -7,7 +7,7 @@ use open_shen_player_core::basic;
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_proto::game::{
     ActionReasonType, CompoundBoostTakeStatusType, CompoundDataNotify, CompoundQueueData,
-    GetCompoundDataReq, GetCompoundDataRsp, PlayerCompoundMaterialBoostReq,
+    CompoundUnlockNotify, GetCompoundDataReq, GetCompoundDataRsp, PlayerCompoundMaterialBoostReq,
     PlayerCompoundMaterialBoostRsp, PlayerCompoundMaterialReq, PlayerCompoundMaterialRsp, Retcode,
     TakeCompoundOutputReq, TakeCompoundOutputRsp,
 };
@@ -444,6 +444,36 @@ fn compound_data(world: &World, player: Entity) -> (Vec<u32>, Vec<CompoundQueueD
     (unlocked, queued)
 }
 
+/// Official `unlockCompoundId`, from a caught fish's `compoundId`; a default compound stays out.
+pub fn unlock_compound(world: &mut World, player: Entity, compound_id: u32) {
+    let held = world
+        .get::<CompoundQueues>(player)
+        .is_some_and(|queues| queues.unlocked.contains(&compound_id));
+    if held {
+        return;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.craft().compounds.get(compound_id) else {
+        return warn!("unlock of unknown compound {compound_id} skipped");
+    };
+    if row.is_default_unlocked {
+        return debug!("compound {compound_id} is unlocked by default");
+    }
+
+    let mut entity = world.entity_mut(player);
+    let mut queues = entity.entry::<CompoundQueues>().or_default().into_mut();
+    queues.unlocked.insert(compound_id);
+
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let notify = CompoundUnlockNotify {
+        compound_id,
+        ..CompoundUnlockNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -605,6 +635,36 @@ mod tests {
         );
 
         assert_eq!(result, Err(Retcode::RECIPE_LOCKED));
+    }
+
+    #[test]
+    fn a_locked_compound_unlocks_once_and_notifies() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+
+        unlock_compound(&mut harness.world, player, LOCKED_COMPOUND);
+        unlock_compound(&mut harness.world, player, LOCKED_COMPOUND);
+
+        let queues = harness.world.get::<CompoundQueues>(player).unwrap();
+        assert!(queues.unlocked.contains(&LOCKED_COMPOUND));
+        let notify = CompoundUnlockNotify {
+            compound_id: LOCKED_COMPOUND,
+            ..CompoundUnlockNotify::default()
+        };
+        assert_eq!(harness.sent_of::<CompoundUnlockNotify>(), [notify]);
+    }
+
+    #[test]
+    fn a_default_or_unknown_compound_is_not_stored() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+
+        unlock_compound(&mut harness.world, player, COMPOUND);
+        unlock_compound(&mut harness.world, player, 999_999);
+
+        let queues = harness.world.get::<CompoundQueues>(player);
+        assert!(queues.is_none_or(|queues| queues.unlocked.is_empty()));
+        assert!(harness.sent_of::<CompoundUnlockNotify>().is_empty());
     }
 
     fn unlock(harness: &mut Harness, compound_id: u32) {

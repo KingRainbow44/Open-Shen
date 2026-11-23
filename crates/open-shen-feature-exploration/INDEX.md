@@ -69,7 +69,9 @@ list).
     Sumeru waypoint), then open the map's exploration progress; it rose, and relogging and
     unlocking nothing new leaves it there.
 - `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod`,
-  `PlayerFishingDataNotify` (rank 5900) and the catch talent bonus `modify_reward_by_talent`.
+  `PlayerFishingDataNotify` (rank 5900) and the catch talent bonus `modify_reward_by_talent`;
+  `fishing_team` (official `changeDefaultAvatar`'s pick, `FishingTeam`) and the four watcher
+  reports `report_succ` (`Caught`), `report_fail`, `report_shock` and `report_empty_pool`.
   - [ ] **In-game:** once the seam's `FishCastRodReq` calls `set_last_rod`, cast with a second rod,
     relog and enter fishing again; that rod is preselected.
   - [ ] **In-game:** once the seam calls `modify_reward_by_talent` on a catch, fish in Inazuma

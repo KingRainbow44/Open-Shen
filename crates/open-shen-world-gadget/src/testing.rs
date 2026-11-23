@@ -1266,5 +1266,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         worktop_config: None,
         arguments: Vec::new(),
         is_guest_can_operate: false,
+        fishing_id: None,
+        fishing_areas: Vec::new(),
     }
 }

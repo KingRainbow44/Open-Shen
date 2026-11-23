@@ -74,7 +74,7 @@ The `player-core/teams` part: team presets and the active team written into the 
   `max_specified_avatar_num`), `set_specified` (the pick leads `ActiveTeam` as
   `TeamMode::Specified`, over a quest lock held at entry; a later lock or unlock drops it; none
   owned drops the list), `set_scene_team` (official `setSceneTeamAndAddToScene` for held guids,
-  trials included; empty drops it), `may_enter` (official `beginEnterScene`: a listed scene needs
+  trials included; empty drops it) and `set_scene_team_led` (the same with a named lead), `may_enter` (official `beginEnterScene`: a listed scene needs
   one owned), `enter_scene` (world-scene's `joining` hook: the entered scene row's list, before the
   field is placed), `is_specified`.
   - [ ] **In-game:** with quest 35721 running and a full team, `tp 2252 216 -888 3` into dungeon
