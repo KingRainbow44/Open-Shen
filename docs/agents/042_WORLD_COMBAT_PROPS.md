@@ -1022,4 +1022,6 @@ None.
   naming them as children for minutes), leaving an invisible wall where he had lain. Official's
   copy makes them alive, so `subCurHpToZero` sends `LifeStateChangeNotify` before the disappear,
   the order the gather and chest fix showed the client needs. World-gadget's ability gadgets pass
-  their owner, group spawns pass `GadgetSpawn::owner`, client gadgets pass none. Not compiled yet.
+  their owner, group spawns pass `GadgetSpawn::owner`, client gadgets pass none. Gate: fmt and
+  clippy clean; tests green except `the_real_pack_vision_rows_match_the_seed` and world-dungeon's
+  `a_report_during_a_transfer_is_refused_and_kills_nobody`, both failing on the base too.
