@@ -31,7 +31,7 @@ and the world chat channel.
     co-op menu; B sees the request and accepts; B's screen reloads in place as A's loading
     ends; A's loading screen clears in B's world next to B, A's client accepts the second
     `PlayerLoginRsp`, and each sees the other's avatar move.
-  - [ ] **In-game:** repeat with A and B on two game servers (forced by node's chooser); same
+  - [x] **In-game:** repeat with A and B on two game servers (forced by node's chooser); same
     result, and the gate log shows A's session re-pointed to B's server.
   - [ ] **In-game:** B accepts A's request, then enters a domain before A arrives; A's client
     shows the join failure and A loads into A's own world.

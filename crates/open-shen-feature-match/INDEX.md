@@ -26,7 +26,7 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
   prompts, the general and card game confirm and dismiss notifies, a formed team's play started
   by its first member.
-  - [ ] **In-game:** two accounts match the same domain; the single player sees the confirm prompt
+  - [x] **In-game:** two accounts match the same domain; the single player sees the confirm prompt
     and accepts; the guest loads into the host's world, the host opens the domain team at the
     entrance and both enter together.
   - [ ] **In-game:** as the guest, decline the confirm prompt; the prompt closes and the host's
