@@ -18,8 +18,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
   register last, the stock offline op handlers are `GrantItems`, `AuditResult` and
-  `ChargeBack`, and the stock commands come before the builder's own; `game-coop` registers
-  between login and the seam.
+  `ChargeBack` (with `feature-gcg`, `GcgSettle` too), and the stock commands come before the
+  builder's own; `game-coop` registers between login and the seam.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and
@@ -77,7 +77,14 @@ The game server: world tasks, login and save, offline operations.
   `SocialCall` executor,
   the brief publish (once per react pass, each stamped past the last, carrying
   `mp_mode_available` as `mp_available`, again when the stored `IsMpModeAvailable` prop flips)
-  and the social push shapes (`social.rs`).
+  and the social push shapes (`social.rs`), and with `feature-gcg` the card game glue
+  (`gcg.rs`: feature-gcg's duel intents on `gcg.duel.*`, create on the player's partition and
+  the rest on the duel's, init and operation publishes in order, the `push.gcg` subscription
+  running each push in its world before the next, the `GcgSettle` offline op and the
+  `LeaveDungeon` quit).
+  - [ ] **In-game:** once a `GCGStartChallengeByCheckRewardReq` (834) handler exists, start a
+    world NPC duel; the table loads with both players and the opening hand, and confirming the
+    hand moves on to the dice roll.
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
     overflow mail arrives carrying the weapon.
   - [ ] **In-game:** two clients, both AR 25, at domain 5008 (`tp 1699 257 -666 3`): both press
