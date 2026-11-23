@@ -1695,7 +1695,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   Duplicate of the ticked line above; built: `src/open-shen-game/src/multi/mod.rs`.
 - [x] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
   `run` check; each feature's items come with its slice.
-- [ ] Full gate from `rust.md`.
+- [x] Full gate from `rust.md`.
 
 ## Open questions
 
