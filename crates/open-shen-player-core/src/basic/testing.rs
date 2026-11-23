@@ -1144,8 +1144,9 @@ fn weapon_tables() -> WeaponTables {
         rank_level: 1,
         weapon_promote_id: 11101,
         destroy_rule: DestroyRule::ReturnMaterial,
-        destroy_return_material: vec![SINGLE],
-        destroy_return_material_count: vec![2],
+        // 42 is in no table, so that return is unknown.
+        destroy_return_material: vec![SINGLE, ItemId(42)],
+        destroy_return_material_count: vec![2, 1],
         ..Default::default()
     };
     let unfeedable = WeaponRow {

@@ -66,7 +66,7 @@ pub fn check_destroy(
     Ok(DestroyPlan { token, returns })
 }
 
-/// Pays, then grants each return whole when the bag takes it, else cut to its stack room.
+/// Pays, then grants each return whole when it fits, else cut to its stack room; unknown ids drop.
 pub fn destroy(world: &mut World, plan: DestroyPlan) -> Vec<ItemCount> {
     let DestroyPlan { token, returns } = plan;
     let player = token.player();
@@ -86,6 +86,10 @@ pub fn destroy(world: &mut World, plan: DestroyPlan) -> Vec<ItemCount> {
         }
 
         let report = grant_with_stack_limit(world, player, &[line], reason);
+        if report.unknown.contains(&item) {
+            continue;
+        }
+
         let lost: u32 = report.lost.iter().map(|lost| lost.count).sum();
         returned.push(ItemCount {
             item,
@@ -312,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn a_return_past_its_stack_limit_is_cut_to_the_room_left() {
+    fn a_return_past_its_stack_limit_is_cut_and_an_unknown_one_left_out() {
         let mut harness = Harness::spawned();
         let bow = weapon(&mut harness, HUNTERS_BOW, EquipLock::Unlocked);
 
