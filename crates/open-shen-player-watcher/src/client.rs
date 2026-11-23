@@ -5,13 +5,15 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, trial};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_proto::game::{WatcherAllDataNotify, WatcherChangeNotify, WatcherEventNotify};
+use open_shen_proto::game::{
+    WatcherAllDataNotify, WatcherChangeNotify, WatcherEventNotify, WatcherEventTypeNotify,
+};
 use open_shen_resources::{ResourcePack, WatcherTriggerType};
 use open_shen_types::{AbilityHash, AvatarId};
 use tracing::debug;
 
 use crate::api::{Step, apply, is_announced};
-use crate::state::{WatcherId, Watchers};
+use crate::state::{WatcherConfig, WatcherId, Watchers};
 use crate::table::{TriggerMode, handler};
 
 /// An ability group a live watcher grants, and the feature tag an avatar needs for it.
@@ -22,7 +24,7 @@ struct CombatGrant {
 
 /// Official `onWatcherEventNotify`: trusted, as 3.4 trusted it; server watchers ignore it.
 pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: WatcherEventNotify) {
-    let ids = client_watchers(world, ctx.player, notify.watcher_id);
+    let ids = client_watchers(world, ctx.player, |id, _| id.id == notify.watcher_id);
     if ids.is_empty() {
         debug!(
             "watcher {} does not exist or is a server trigger",
@@ -35,7 +37,50 @@ pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: Watch
     }
 }
 
-fn client_watchers(world: &World, player: Entity, raw: u32) -> Vec<WatcherId> {
+/// Official `onWatcherEventTypeNotify`: each client watcher of the type whose params match.
+pub(crate) fn on_event_type_notify(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: WatcherEventTypeNotify,
+) {
+    let Some(kind) = WatcherTriggerType::from_code(notify.watcher_trigger_type) else {
+        debug!(
+            "watcher trigger type {} is not a 3.4 code",
+            notify.watcher_trigger_type
+        );
+        return;
+    };
+
+    let ids = client_watchers(world, ctx.player, |_, config| {
+        config.trigger.known() == Some(kind)
+            && filled_params(config).as_deref() == Some(notify.param_list.as_slice())
+    });
+    if ids.is_empty() {
+        debug!(
+            "no client watcher of type {kind:?} has params {:?}",
+            notify.param_list
+        );
+        return;
+    }
+    for id in ids {
+        apply(world, ctx.player, id, Step::Add(notify.add_progress));
+    }
+}
+
+/// The non-empty params as numbers in slot order; `None` when one is not a number.
+fn filled_params(config: &WatcherConfig) -> Option<Vec<u32>> {
+    let filled = config
+        .params
+        .iter()
+        .filter(|param| !param.trim().is_empty());
+    filled.map(|param| param.trim().parse().ok()).collect()
+}
+
+fn client_watchers(
+    world: &World,
+    player: Entity,
+    wanted: impl Fn(&WatcherId, &WatcherConfig) -> bool,
+) -> Vec<WatcherId> {
     let Some(watchers) = world.get::<Watchers>(player) else {
         return Vec::new();
     };
@@ -47,7 +92,7 @@ fn client_watchers(world: &World, player: Entity, raw: u32) -> Vec<WatcherId> {
             .known()
             .and_then(handler)
             .is_some_and(|entry| matches!(entry.mode, TriggerMode::Client));
-        if id.id == raw && client {
+        if client && wanted(id, &state.config) {
             ids.push(*id);
         }
     }
@@ -344,5 +389,88 @@ mod tests {
         let all: Vec<WatcherAllDataNotify> = crate::testing::of(&harness.sent());
         let ones = all[0].watcher_list.iter().filter(|&&id| id == 1).count();
         assert_eq!(ones, 1);
+    }
+
+    const WIND_CRYSTAL: WatcherId = WatcherId::new(WatcherKind::Global, 8001);
+    const INPUT_DEVICE: WatcherId = WatcherId::new(WatcherKind::Global, 3010);
+
+    fn report_type(harness: &mut Harness, kind: WatcherTriggerType, param_list: Vec<u32>) {
+        let notify = WatcherEventTypeNotify {
+            watcher_trigger_type: kind.code().expect("a 3.4 trigger type"),
+            param_list,
+            add_progress: 1,
+            ..Default::default()
+        };
+        let ctx = harness.ctx();
+        harness.run(|world, _| on_event_type_notify(world, &ctx, notify));
+    }
+
+    #[test]
+    fn a_type_report_with_no_params_finishes_a_watcher_with_empty_params() {
+        let mut harness = Harness::new();
+        let wind_crystal = config(WatcherTriggerType::WindCrystal, ["", "", "", "", ""], 1);
+        harness.login();
+        harness.add(WIND_CRYSTAL, &wind_crystal);
+        harness.sent();
+
+        report_type(&mut harness, WatcherTriggerType::WindCrystal, Vec::new());
+
+        let changes: Vec<WatcherChangeNotify> = crate::testing::of(&harness.sent());
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].removed_watcher_list, [WIND_CRYSTAL.id]);
+        assert!(harness.progress(WIND_CRYSTAL).is_none());
+    }
+
+    #[test]
+    fn a_type_report_steps_only_watchers_whose_filled_params_match_its_list() {
+        let mut harness = Harness::new();
+        let device = config(
+            WatcherTriggerType::ChangeInputDeviceType,
+            ["2", "", "", "", ""],
+            2,
+        );
+        harness.add(INPUT_DEVICE, &device);
+
+        report_type(
+            &mut harness,
+            WatcherTriggerType::ChangeInputDeviceType,
+            vec![1],
+        );
+        report_type(
+            &mut harness,
+            WatcherTriggerType::ChangeInputDeviceType,
+            Vec::new(),
+        );
+        assert_eq!(harness.progress(INPUT_DEVICE).unwrap().cur, 0);
+
+        report_type(
+            &mut harness,
+            WatcherTriggerType::ChangeInputDeviceType,
+            vec![2],
+        );
+        assert_eq!(harness.progress(INPUT_DEVICE).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn a_type_report_leaves_other_types_and_server_watchers_alone() {
+        let mut harness = Harness::new();
+        let wind_crystal = config(WatcherTriggerType::WindCrystal, ["", "", "", "", ""], 2);
+        let server = config(
+            WatcherTriggerType::ObtainMaterialNum,
+            ["900001", "", "", "", ""],
+            5,
+        );
+        harness.add(WIND_CRYSTAL, &wind_crystal);
+        harness.add(SERVER, &server);
+
+        report_type(&mut harness, WatcherTriggerType::EnterAirflow, Vec::new());
+        report_type(
+            &mut harness,
+            WatcherTriggerType::ObtainMaterialNum,
+            vec![900_001],
+        );
+
+        assert_eq!(harness.progress(WIND_CRYSTAL).unwrap().cur, 0);
+        assert_eq!(harness.progress(SERVER).unwrap().cur, 0);
     }
 }
