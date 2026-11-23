@@ -193,7 +193,7 @@ pub fn start_plot(
     })
 }
 
-/// Official `onLogin` counts the finished camps; registering them again is ours (079).
+/// Official `onLogin` counts finished camps; registering them again is our server-only stand-in.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     register_open_camps(world, player, activity);
     count_finished_camps(world, player, activity);
