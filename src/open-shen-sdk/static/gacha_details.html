@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wish details</title>
+<style>
+html { background: #f3ede2; color: #3e3a35; color-scheme: light; }
+body { font-family: sans-serif; max-width: 48rem; margin: 1.5rem auto; padding: 0 1rem; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+th, td { text-align: left; padding: 0.4rem; border-bottom: 1px solid #ccc; }
+.rank-5 { color: #c0761a; }
+.rank-4 { color: #a256e1; }
+.message { font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>Wish details</h1>
+<p class="message">{{message}}</p>
+<table>
+<thead><tr><th>Rarity</th><th>Base Probability</th><th>Promotional Items</th><th>Promotional Share</th></tr></thead>
+<tbody>
+{{rates}}
+</tbody>
+</table>
+{{items}}
+</body>
+</html>

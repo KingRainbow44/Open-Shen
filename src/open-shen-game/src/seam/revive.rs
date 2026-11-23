@@ -13,7 +13,7 @@ use open_shen_world_combat::{
     AfterDie, KillHooks, LastDeath, ReviveHooks, after_die_animation, start_die_invincible,
     take_all_died_entry, team_death,
 };
-use open_shen_world_dungeon::{DungeonDeath, on_all_dead};
+use open_shen_world_dungeon::{DungeonDeath, on_all_dead, revive_by_slip};
 use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::monster::{Monster, MonsterKind};
 use open_shen_world_scene::enter::{
@@ -70,8 +70,7 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
         .get::<ScenePresence>(player)
         .map(|presence| presence.kind);
     if kind == Some(SceneKind::Dungeon) {
-        dungeon_all_dead(world, player, uid);
-        return Retcode::SUCC;
+        return dungeon_all_dead(world, player, uid);
     }
     super::quest::raise(world, player, QuestTrigger::TeamDead);
     if team_death(world, player).revivable_after_all_dead {
@@ -102,15 +101,22 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     Retcode::SUCC
 }
 
-/// The dungeon's own prompt (`DungeonPlayerDieNotify`) replaces `WorldPlayerDieNotify`.
-fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) {
+/// A team with HP left slips back; else the dungeon's prompt replaces `WorldPlayerDieNotify`.
+fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
+    let last = world.get::<LastDeath>(player).copied().unwrap_or_default();
+    if team_death(world, player).revivable_after_all_dead {
+        return match revive_by_slip(world, player, last.die_type) {
+            Ok(()) => Retcode::SUCC,
+            Err(error) => error.retcode(),
+        };
+    }
+
     let Some(scene) = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)
     else {
-        return;
+        return Retcode::SUCC;
     };
-    let last = world.get::<LastDeath>(player).copied().unwrap_or_default();
     let murderer = last
         .murderer
         .and_then(|murderer| world.get::<InScene>(murderer))
@@ -120,6 +126,7 @@ fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) {
         murderer,
     };
     on_all_dead(world, scene, uid, death);
+    Retcode::SUCC
 }
 
 fn world_player_revive(
