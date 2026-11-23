@@ -219,6 +219,8 @@ and the save parts.
   - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot
     (group 133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened
     chest stands there, no second chest appears beside it.
+  - [ ] **In-game:** after that, walk away until group 133001249 unloads and return; the opened
+    quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
 - `src/tide.rs`: `MonsterTides`, `tide_spawn_plan` (skips ids any live monster member holds),
   `start_tide` (an index is refused until it finished with no member alive; a total of 0 never
