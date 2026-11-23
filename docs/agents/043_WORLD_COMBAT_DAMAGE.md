@@ -433,7 +433,7 @@ below is refused before it, as official `deductStaminaHandler` refuses it.
 die type. Each field avatar of the player is set `Dead` with a `ChangeHpContext` holding only the
 die type `DRAWN`: HP left as it is (the no-hurt revive cut reads it), `DRAWN` in `Life` and both
 life state notifies, no source, the move seq of `change_hp`'s deaths. Then `Avatar::onDie` runs with it (`on_killed`; `HpReason` has no
-`NONE`, so the kill events carry `SubDrawn`), which also sets the avatar's motion state back to
+`NONE`, so the kill events carry `reason`), which also sets the avatar's motion state back to
 `STANDBY`, so a revived team is not drowned by a stale swim state. Last, the player's die type
 becomes `DRAWN` with no murderer (`LastDeath`). Agent pick: an avatar already dead is skipped,
 where official runs `onDie` on it again and would emit `AvatarDied` twice, and a team with no
