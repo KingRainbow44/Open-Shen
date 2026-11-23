@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::open_state;
 use open_shen_player_core::item::{self, Cost};
+use open_shen_player_core::scene_progress::{ChainNotify, set_chain_level};
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{
     ActionReasonType, ItemParam, OfferingInteractReq, OfferingInteractRsp, PlayerOfferingData,
@@ -339,6 +340,16 @@ fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
                     );
                 }
             }
+            OfferingActionType::SetGadgetChainLevel => {
+                let Some((chain_id, level)) = chain_param(&action.param) else {
+                    warn!(
+                        "offering {}: bad gadget chain {:?}",
+                        row.offering_id, action.param
+                    );
+                    continue;
+                };
+                set_chain_level(world, player, chain_id, level, ChainNotify::Send);
+            }
             kind => debug!("offering {} action {kind:?} is not built", row.offering_id),
         }
     }
@@ -351,6 +362,19 @@ fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
             level: row.level,
         };
         emit(world, changed);
+    }
+}
+
+/// `"<chain>,<level>"`; official reads the first two of any number of values.
+fn chain_param(param: &str) -> Option<(u32, u32)> {
+    let values: Vec<u32> = param
+        .split(',')
+        .map(|value| value.parse().ok())
+        .collect::<Option<_>>()?;
+
+    match values[..] {
+        [chain_id, level, ..] => Some((chain_id, level)),
+        _ => None,
     }
 }
 
@@ -476,8 +500,9 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::basic::cond::CondKind;
+    use open_shen_player_core::scene_progress::chain_level;
     use open_shen_player_core::team::facts::WorldFacts;
-    use open_shen_proto::game::PlayerOfferingDataNotify;
+    use open_shen_proto::game::{GadgetChainLevelChangeNotify, PlayerOfferingDataNotify};
     use open_shen_types::{GroupId, Retcode};
 
     use super::*;
@@ -650,6 +675,28 @@ mod tests {
             level: 2,
         };
         assert_eq!(harness.intents_of::<NotifyOfferingGroup>(), [notify]);
+    }
+
+    #[test]
+    fn a_level_up_sets_its_gadget_chain_level() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 2);
+
+        harness.offer(OFFERING_STEP);
+
+        let level = chain_level(&harness.world, harness.player, OFFERING_CHAIN);
+        assert_eq!(level, Some(2));
+        let notify = harness.sent_of::<GadgetChainLevelChangeNotify>();
+        assert_eq!(notify[0].gadget_chain_level_map[&OFFERING_CHAIN], 2);
+    }
+
+    #[test]
+    fn a_chain_action_needs_a_chain_and_a_level() {
+        assert_eq!(chain_param("100003,2"), Some((100003, 2)));
+        assert_eq!(chain_param("100003,2,9"), Some((100003, 2)));
+        assert_eq!(chain_param("100003"), None);
+        assert_eq!(chain_param("100003,x"), None);
     }
 
     #[test]
