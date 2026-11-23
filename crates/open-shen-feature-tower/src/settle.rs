@@ -1,6 +1,6 @@
 //! A tower level's settle, official `onDungeonSettle`: records, first pass reward, the end notify.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
@@ -9,12 +9,12 @@ use open_shen_player_core::{avatar, basic};
 use open_shen_proto::game::{ActionReasonType, ItemParam, TowerLevelEndNotify};
 use open_shen_resources::formula::reward::items;
 use open_shen_resources::{TowerFloorRow, TowerLevelRow, TowerTables};
-use open_shen_types::{AvatarId, Guid, ItemCount};
+use open_shen_types::{AvatarId, GadgetId, Guid, ItemCount};
 use tracing::warn;
 
 use crate::mirror::AvatarState;
 use crate::progress::{self, RunState, TowerProgress};
-use crate::record::{self, TowerRecords};
+use crate::record::{self, FightStatistic, TowerRecords};
 use crate::schedule::{self, CurrentSchedule};
 use crate::{OPEN_STATE, StarMask, TowerFloorId, handlers, reward, watchers};
 
@@ -39,6 +39,11 @@ pub struct TowerSettle {
     pub stars: StarMask,
     /// The team's values at settle; a pass carries them into the next level.
     pub avatars: BTreeMap<Guid, AvatarState>,
+    /// 050's hurt mark: an avatar of the player took a damaging hit in the level.
+    pub hurt: bool,
+    pub hurt_gadgets: BTreeSet<GadgetId>,
+    /// The level's own sums, reveals empty.
+    pub fight: FightStatistic,
 }
 
 /// Official `onDungeonSettle`; the notify goes in `DungeonSettleNotify.tower_level_end_notify`.
@@ -110,6 +115,7 @@ fn pass_level(
         records
             .fight
             .add_level(&team_avatars(world, player, &run.teams));
+        records.fight.merge(&settle.fight);
     }
     passed.update_summary(&mut records, level_index);
 
@@ -129,6 +135,7 @@ fn pass_level(
     let floors: Vec<_> = [Some(passed.floor), next].into_iter().flatten().collect();
     handlers::notify_floor_records(world, player, &floors);
     watchers::report_stars(world, player, new_stars);
+    watchers::report_unhurt(world, player, passed.floor_index(), level_index, settle);
 
     let reward_item_list = if first_pass {
         grant_first_pass(world, player, &passed)
@@ -209,7 +216,6 @@ impl<'a> Passed<'a> {
             return;
         };
         let floor_index = self.floor_index();
-        let most_revealed = records.fight.most_revealed();
         let total_stars = records
             .floors
             .iter()
@@ -224,7 +230,7 @@ impl<'a> Passed<'a> {
         }
         summary.total_stars = total_stars;
         if self.is_past_entrance() {
-            summary.combat.most_revealed = most_revealed;
+            records.fight.summarize(&mut summary.combat);
         }
     }
 }
@@ -284,7 +290,7 @@ mod tests {
 
     use super::*;
     use crate::progress::{RunState, TowerProgress, enter_level, select_buff};
-    use crate::record::{FloorRecord, TowerRecords};
+    use crate::record::{FightPair, FloorRecord, TowerRecords};
     use crate::testing::*;
     use crate::{TowerFloorId, TowerScheduleId};
 
@@ -317,6 +323,19 @@ mod tests {
         run(harness).attempt
     }
 
+    /// One star, no values, unhurt, and an empty fight.
+    fn passed(attempt: u32, outcome: LevelOutcome) -> TowerSettle {
+        TowerSettle {
+            attempt,
+            outcome,
+            stars: StarMask(0b001),
+            avatars: BTreeMap::new(),
+            hurt: false,
+            hurt_gadgets: BTreeSet::new(),
+            fight: FightStatistic::default(),
+        }
+    }
+
     fn settle(
         harness: &mut Harness,
         attempt: u32,
@@ -324,10 +343,8 @@ mod tests {
         stars: u8,
     ) -> TowerLevelEndNotify {
         let settle = TowerSettle {
-            attempt,
-            outcome,
             stars: StarMask(stars),
-            avatars: BTreeMap::new(),
+            ..passed(attempt, outcome)
         };
         let player = harness.player;
         let notify = on_dungeon_settled(&mut harness.world, player, &settle);
@@ -348,10 +365,8 @@ mod tests {
         state: AvatarState,
     ) {
         let settle = TowerSettle {
-            attempt,
-            outcome,
-            stars: StarMask(0b001),
             avatars: BTreeMap::from([(harness.guid(KEQING), state)]),
+            ..passed(attempt, outcome)
         };
         let player = harness.player;
         on_dungeon_settled(&mut harness.world, player, &settle);
@@ -698,6 +713,87 @@ mod tests {
         settle(&mut harness, attempt, LevelOutcome::Success, 0b111);
 
         assert!(records(&harness).fight.reveals.is_empty());
+    }
+
+    #[test]
+    fn a_pass_past_the_entrance_merges_the_level_fight_into_the_summary() {
+        let mut harness = Harness::new();
+        open_through(&mut harness, FLOOR_2);
+        let attempt = in_level(&mut harness, FLOOR_3);
+        let hit = FightPair {
+            avatar: BENNETT,
+            value: 7_500,
+        };
+        let settle = TowerSettle {
+            fight: FightStatistic {
+                kills: BTreeMap::from([(KEQING, 6)]),
+                highest_hit: hit,
+                ..FightStatistic::default()
+            },
+            ..passed(attempt, LevelOutcome::Success)
+        };
+
+        on_dungeon_settled(&mut harness.world, harness.player, &settle);
+        harness.settle();
+
+        let records = records(&harness);
+        assert_eq!(records.fight.kills, BTreeMap::from([(KEQING, 6)]));
+        let combat = &records.summaries[&TowerScheduleId(SCHEDULE)].combat;
+        let kills = FightPair {
+            avatar: KEQING,
+            value: 6,
+        };
+        assert_eq!((combat.most_kills, combat.highest_hit), (kills, hit));
+    }
+
+    #[test]
+    fn an_unhurt_pass_moves_both_unhurt_watchers_and_a_hurt_one_neither() {
+        use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind};
+        use open_shen_resources::{TypeName, WatcherTriggerType};
+
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let watchers = [
+            (82047, WatcherTriggerType::DoneTowerUnhurt, ["1", "1", ""]),
+            (
+                82050,
+                WatcherTriggerType::DoneTowerGadgetUnhurt,
+                ["1", "1", "70350035"],
+            ),
+        ]
+        .map(|(id, kind, [floor, level, gadget])| {
+            let id = WatcherId::new(WatcherKind::Achievement, id);
+            let config = WatcherConfig {
+                trigger: TypeName::Known(kind),
+                params: [floor, level, gadget, "", ""].map(Box::from),
+                progress: 5,
+            };
+            open_shen_player_watcher::add(&mut harness.world, player, id, &config);
+            id
+        });
+        let cur = |harness: &Harness| {
+            watchers.map(|id| {
+                let progress = open_shen_player_watcher::progress(&harness.world, player, id);
+                progress.unwrap().cur
+            })
+        };
+        let attempt = in_level(&mut harness, FLOOR_1);
+        let unhurt = passed(attempt, LevelOutcome::Success);
+        on_dungeon_settled(&mut harness.world, player, &unhurt);
+        harness.settle();
+        let after_unhurt = cur(&harness);
+        let attempt = in_level(&mut harness, FLOOR_1);
+        let hurt = TowerSettle {
+            hurt: true,
+            hurt_gadgets: BTreeSet::from([GadgetId(70350035)]),
+            ..passed(attempt, LevelOutcome::Success)
+        };
+
+        on_dungeon_settled(&mut harness.world, player, &hurt);
+        harness.settle();
+
+        assert_eq!(after_unhurt, [1, 1]);
+        assert_eq!(cur(&harness), [1, 1]);
     }
 
     #[test]

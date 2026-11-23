@@ -107,13 +107,48 @@ fn to_bin(
 }
 
 fn statistic_to_bin(fight: &FightStatistic) -> FightStatisticBin {
+    let hit = fight.highest_hit;
     FightStatisticBin {
-        reveals: fight
-            .reveals
-            .iter()
-            .map(|(avatar, &count)| (avatar.0, count))
-            .collect(),
+        reveals: counts_to_bin(&fight.reveals),
+        kills: counts_to_bin(&fight.kills),
+        highest_hit: Some(FightPairBin {
+            avatar_id: hit.avatar.0,
+            value: hit.value,
+            ..FightPairBin::default()
+        }),
+        damage_taken: counts_to_bin(&fight.damage_taken),
+        normal_skills: counts_to_bin(&fight.normal_skills),
+        bursts: counts_to_bin(&fight.bursts),
         ..FightStatisticBin::default()
+    }
+}
+
+fn counts_to_bin<C: FromIterator<(u32, u32)>>(counts: &BTreeMap<AvatarId, u32>) -> C {
+    counts
+        .iter()
+        .map(|(avatar, &count)| (avatar.0, count))
+        .collect()
+}
+
+fn counts_from_bin(counts: impl IntoIterator<Item = (u32, u32)>) -> BTreeMap<AvatarId, u32> {
+    let counts = counts.into_iter();
+    counts
+        .map(|(avatar, count)| (AvatarId(avatar), count))
+        .collect()
+}
+
+fn statistic_from_bin(bin: FightStatisticBin) -> FightStatistic {
+    let hit = bin.highest_hit.unwrap_or_default();
+    FightStatistic {
+        reveals: counts_from_bin(bin.reveals),
+        kills: counts_from_bin(bin.kills),
+        highest_hit: FightPair {
+            avatar: AvatarId(hit.avatar_id),
+            value: hit.value,
+        },
+        damage_taken: counts_from_bin(bin.damage_taken),
+        normal_skills: counts_from_bin(bin.normal_skills),
+        bursts: counts_from_bin(bin.bursts),
     }
 }
 
@@ -242,15 +277,7 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress, OverworldAvatars
         floors,
         summaries,
         first_interact_done: bin.first_interact_done,
-        fight: FightStatistic {
-            reveals: bin
-                .fight
-                .unwrap_or_default()
-                .reveals
-                .into_iter()
-                .map(|(avatar, count)| (AvatarId(avatar), count))
-                .collect(),
-        },
+        fight: statistic_from_bin(bin.fight.unwrap_or_default()),
         daily_offers,
     };
 
@@ -336,6 +363,11 @@ mod tests {
             first_interact_done: true,
             fight: FightStatistic {
                 reveals: BTreeMap::from([(AvatarId(10000002), 4), (AvatarId(10000003), 2)]),
+                kills: BTreeMap::from([(AvatarId(10000002), 90)]),
+                highest_hit: pair(10000003, 51_234),
+                damage_taken: BTreeMap::from([(AvatarId(10000004), 8_000)]),
+                normal_skills: BTreeMap::from([(AvatarId(10000002), 40)]),
+                bursts: BTreeMap::from([(AvatarId(10000003), 12)]),
             },
             daily_offers: DailyOffers {
                 levels: BTreeMap::from([

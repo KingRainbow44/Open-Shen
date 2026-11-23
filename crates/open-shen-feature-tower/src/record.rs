@@ -92,11 +92,17 @@ pub struct FightPair {
     pub value: u32,
 }
 
-/// Official `TowerFightStatistic`; its other sums wait on 050's dungeon statistic.
+/// Official `TowerFightStatistic`; a level's own, from 050 through the seam, has no reveals.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FightStatistic {
     /// Official `avatar_reveal_count_map`: levels passed past the entrance, per avatar.
     pub reveals: BTreeMap<AvatarId, u32>,
+    pub kills: BTreeMap<AvatarId, u32>,
+    pub highest_hit: FightPair,
+    pub damage_taken: BTreeMap<AvatarId, u32>,
+    /// Elemental skills, official `normal_skill_count_map`.
+    pub normal_skills: BTreeMap<AvatarId, u32>,
+    pub bursts: BTreeMap<AvatarId, u32>,
 }
 
 impl FightStatistic {
@@ -119,6 +125,54 @@ impl FightStatistic {
         pairs.truncate(MOST_REVEALED);
         pairs
     }
+
+    /// Official `updateFightStatistic`: sums added, the highest hit kept unless beaten.
+    pub fn merge(&mut self, level: &FightStatistic) {
+        let sums = [
+            (&mut self.reveals, &level.reveals),
+            (&mut self.kills, &level.kills),
+            (&mut self.damage_taken, &level.damage_taken),
+            (&mut self.normal_skills, &level.normal_skills),
+            (&mut self.bursts, &level.bursts),
+        ];
+        for (total, added) in sums {
+            for (avatar, count) in added {
+                *total.entry(*avatar).or_default() += count;
+            }
+        }
+
+        if level.highest_hit.value > self.highest_hit.value {
+            self.highest_hit = level.highest_hit;
+        }
+    }
+
+    /// Official `TowerMonthlyCombatRecord::updateAllData`; an empty count keeps its pair.
+    pub fn summarize(&self, combat: &mut FightSummary) {
+        combat.most_revealed = self.most_revealed();
+        combat.highest_hit = self.highest_hit;
+        let largest = [
+            (&mut combat.most_kills, &self.kills),
+            (&mut combat.most_damage_taken, &self.damage_taken),
+            (&mut combat.most_normal_skills, &self.normal_skills),
+            (&mut combat.most_bursts, &self.bursts),
+        ];
+        for (pair, counts) in largest {
+            if let Some(most) = largest_count(counts) {
+                *pair = most;
+            }
+        }
+    }
+}
+
+/// Official `max_element`: the first largest, so the lower avatar id on a tie.
+fn largest_count(counts: &BTreeMap<AvatarId, u32>) -> Option<FightPair> {
+    let mut largest: Option<FightPair> = None;
+    for (&avatar, &value) in counts {
+        if largest.is_none_or(|kept| value > kept.value) {
+            largest = Some(FightPair { avatar, value });
+        }
+    }
+    largest
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -362,6 +416,7 @@ mod tests {
             first_interact_done: true,
             fight: FightStatistic {
                 reveals: BTreeMap::from([(KEQING, 2)]),
+                ..FightStatistic::default()
             },
             ..TowerRecords::default()
         }
@@ -819,5 +874,88 @@ mod tests {
                 pair(AvatarId(10000904), 1),
             ]
         );
+    }
+
+    fn counts(pairs: &[(AvatarId, u32)]) -> BTreeMap<AvatarId, u32> {
+        pairs.iter().copied().collect()
+    }
+
+    fn pair(avatar: AvatarId, value: u32) -> FightPair {
+        FightPair { avatar, value }
+    }
+
+    #[test]
+    fn merging_a_level_sums_the_counts_and_keeps_the_highest_hit() {
+        let mut total = FightStatistic {
+            reveals: counts(&[(KEQING, 2)]),
+            kills: counts(&[(KEQING, 5)]),
+            highest_hit: pair(KEQING, 9_000),
+            damage_taken: counts(&[(BENNETT, 300)]),
+            ..FightStatistic::default()
+        };
+        let level = |hit| FightStatistic {
+            kills: counts(&[(KEQING, 2), (BENNETT, 1)]),
+            highest_hit: pair(BENNETT, hit),
+            damage_taken: counts(&[(BENNETT, 120)]),
+            normal_skills: counts(&[(KEQING, 4)]),
+            bursts: counts(&[(BENNETT, 1)]),
+            ..FightStatistic::default()
+        };
+
+        total.merge(&level(9_000));
+        let kept = total.highest_hit;
+        total.merge(&level(9_001));
+
+        assert_eq!(kept, pair(KEQING, 9_000));
+        assert_eq!(total.highest_hit, pair(BENNETT, 9_001));
+        assert_eq!(total.reveals, counts(&[(KEQING, 2)]));
+        assert_eq!(total.kills, counts(&[(KEQING, 9), (BENNETT, 2)]));
+        assert_eq!(total.damage_taken, counts(&[(BENNETT, 540)]));
+        assert_eq!(total.normal_skills, counts(&[(KEQING, 8)]));
+        assert_eq!(total.bursts, counts(&[(BENNETT, 2)]));
+    }
+
+    #[test]
+    fn the_summary_takes_each_largest_count_and_the_lower_avatar_on_a_tie() {
+        let fight = FightStatistic {
+            reveals: counts(&[(KEQING, 1), (BENNETT, 3)]),
+            kills: counts(&[(KEQING, 4), (BENNETT, 4)]),
+            highest_hit: pair(BENNETT, 12_000),
+            damage_taken: counts(&[(KEQING, 50), (BENNETT, 70)]),
+            normal_skills: counts(&[(XIANGLING, 6), (KEQING, 6)]),
+            bursts: counts(&[(BENNETT, 2)]),
+        };
+        let mut combat = FightSummary::default();
+
+        fight.summarize(&mut combat);
+
+        let expected = FightSummary {
+            most_revealed: vec![pair(BENNETT, 3), pair(KEQING, 1)],
+            most_kills: pair(KEQING, 4),
+            highest_hit: pair(BENNETT, 12_000),
+            most_damage_taken: pair(BENNETT, 70),
+            most_normal_skills: pair(KEQING, 6),
+            most_bursts: pair(BENNETT, 2),
+        };
+        assert_eq!(combat, expected);
+    }
+
+    #[test]
+    fn an_empty_count_leaves_its_summary_pair() {
+        let fight = FightStatistic {
+            kills: counts(&[(KEQING, 1)]),
+            ..FightStatistic::default()
+        };
+        let mut combat = FightSummary {
+            most_bursts: pair(BENNETT, 3),
+            highest_hit: pair(BENNETT, 800),
+            ..FightSummary::default()
+        };
+
+        fight.summarize(&mut combat);
+
+        assert_eq!(combat.most_bursts, pair(BENNETT, 3));
+        assert_eq!(combat.most_kills, pair(KEQING, 1));
+        assert_eq!(combat.highest_hit, FightPair::default());
     }
 }

@@ -8,6 +8,11 @@ message FightPairBin
   field 2 value uint32 implicit
 message FightStatisticBin
   field 1 reveals map<uint32,uint32> repeated
+  field 2 kills map<uint32,uint32> repeated
+  field 3 highest_hit FightPairBin implicit
+  field 4 damage_taken map<uint32,uint32> repeated
+  field 5 normal_skills map<uint32,uint32> repeated
+  field 6 bursts map<uint32,uint32> repeated
 message FightSummaryBin
   field 1 most_revealed FightPairBin repeated
   field 2 most_kills FightPairBin implicit
