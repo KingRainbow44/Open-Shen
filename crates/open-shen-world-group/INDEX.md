@@ -127,6 +127,10 @@ and the save parts.
     `tp 2005 281 1606 3 @<uid>`; group 133101350 loads, its `GroupSuiteNotify` holds
     `133101350: 1` and NPC 2326 stands by its gadgets; walking away until it unloads sends a
     `GroupUnloadNotify` naming it.
+- `src/oneoff_gather.rs`: `OneoffGatherPoints` (official `calOneoffGatherPointTypeGrid`: each
+  scene's one-off gadgets with a gather `point_type`, by type, filed in the Remote mesh) with
+  `near` (official `foreachOneoffGatherPointTypeNearPos`), and `dead_oneoff_gadgets` (a group's
+  dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store).
 - `src/origin.rs`: `OriginOwner`, `origin_owner` (a member of a `force_clean_sub_entity` group is
   its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's, first clearing
   an origin already holding more than 100, official `addSubEntityIdToOriginOwnerMap`) and
@@ -186,8 +190,9 @@ and the save parts.
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
-- `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
-  load mesh, `normal_cell` for weather lookups, the scene's vision type mutex table),
+- `src/scripts.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
+  `GroupLoadMesh` (the official static group load mesh, `normal_cell` for weather lookups, the
+  scene's vision type mutex table),
   `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before

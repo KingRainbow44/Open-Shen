@@ -28,6 +28,11 @@ points, detector hints, collectors, background toggles and fireworks.
   5 s defaults), `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with
   `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
   `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`).
+- `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
+  past the cooldown) settles a one-off gather point detector's quick use from the seam's
+  `GatherFound`: own world, held hint (`PREV_DETECTED_GATHER_NOT_FOUND`), avatar, all collected,
+  nearby radius, find; only a find pays and starts the group as success, clearing the other hints
+  of its `hintGroup`. `GatherAnswer` carries the retcode and the Rsp's detector data.
 - `src/fireworks.rs`: `Fireworks`, `reform`, `launch`, `FireworksReformDataNotify` and
   `FireworksLaunchDataNotify`, sent in the login burst at their own rank.
 - `src/handlers.rs`: `GetWidgetSlotReq`, `SetWidgetSlotReq`, `GetWidgetQuickSlotListReq`,
@@ -49,7 +54,8 @@ points, detector hints, collectors, background toggles and fireworks.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/report.rs`: `report` (collector points for the slotted, owned collector, hint clears,
   weather wizard shield up to `shieldMax`),
-  `on_gather_hint`, `on_gather_collected`, the detector, sky crystal and collector client data.
+  `on_gather_hint`, `on_gather_collected` (untouched state when no hint points at the point),
+  `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data.
   - [ ] **In-game:** (stage 2) once the seam answers `FindGatherPoint`, use an ore detector near
     a one-off gather point; the hint circle appears, and collecting the point clears it.
   - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect
@@ -68,7 +74,8 @@ points, detector hints, collectors, background toggles and fireworks.
   and rotation, own world, permissions); an anchor point needs the own world, goes at the
   avatar without the group cooldown, and its id rides on the `SpawnGadget` effect; a gadget
   creator (official `doAction`) creates, retracts and creates, or retracts, the last without the
-  group cooldown.
+  group cooldown; a client detector's use leaves its group to the script, a scan camera's quick
+  use is `FAIL`, a camera's needs its camera param.
   - [ ] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and
     use it twice in a row; the second use is refused and the cooldown ring counts down.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
