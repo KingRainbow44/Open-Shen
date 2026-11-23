@@ -13,7 +13,7 @@ use open_shen_types::{
     EntityCategory, EntityId, GadgetId, ItemCount, ItemId, LifeState, Uid, Vec3,
 };
 use open_shen_world_combat::Life;
-use open_shen_world_scene::aoi::Visibility;
+use open_shen_world_scene::aoi::{SpawnRoom, Visibility, room_of};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use open_shen_world_scene::ids::InScene;
@@ -86,6 +86,8 @@ pub struct DropOrigin {
     pub born: GadgetBornType,
     pub owner: Uid,
     pub reason: ActionReasonType,
+    /// Official `Scene::dropItem` takes the source's room.
+    pub room: u32,
 }
 
 /// Official `checkIsDirectAddDropItem`, plus its fake trifle for absorbates and wood.
@@ -182,6 +184,7 @@ pub fn drop_origin(
         born,
         owner,
         reason,
+        room: room_of(world, source),
     })
 }
 
@@ -245,6 +248,7 @@ pub fn spawn_trifle(
             begin,
             Interactable::Enabled,
             trifle,
+            SpawnRoom(origin.room),
         ))
         .id();
 
@@ -499,6 +503,7 @@ mod tests {
                 born: GadgetBornType::GADGET,
                 owner: OWNER,
                 reason: REASON,
+                room: 0,
             }
         }
 
@@ -830,5 +835,39 @@ mod tests {
             .harness
             .advance(TRIFLE_LIFETIME + Duration::from_secs(1));
         assert!(fixture.harness.world.get::<InScene>(trifle).is_some());
+    }
+
+    #[test]
+    fn a_drop_takes_the_room_of_its_source() {
+        use open_shen_world_scene::aoi::move_room;
+
+        use crate::consts::GadgetState;
+        use crate::gadget::{GadgetSpawn, spawn_gadget};
+        use crate::testing::PLAIN;
+
+        let mut harness = Harness::new(&[]);
+        let room = harness.room();
+        harness.enter(OWNER, room, AT);
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene: room,
+            gadget_id: PLAIN,
+            pos: AT,
+            rot: Vec3::ZERO,
+            born: GadgetBornType::NONE,
+            state: GadgetState::DEFAULT,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        let source = spawn_gadget(&mut harness.world, spawn).unwrap();
+        move_room(&mut harness.world, source, 2);
+
+        let origin = drop_origin(&harness.world, source, OWNER, REASON).unwrap();
+        let dropped = spawn_world_drops(&mut harness.world, &origin, &[ground(ORE, 1)]);
+
+        assert_eq!(origin.room, 2);
+        assert_eq!(room_of(&harness.world, dropped[0]), 2);
     }
 }

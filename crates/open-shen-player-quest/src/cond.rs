@@ -294,6 +294,8 @@ mod tests {
 
     const EXPLORATION_CONTENTS: [QuestContentType; 1] = [QuestContentType::CityLevelUp];
 
+    const TOWER_CONTENTS: [QuestContentType; 1] = [QuestContentType::FinishTowerLevel];
+
     /// Plan 059's M8+ leaf content rows whose driver is built.
     const LEAF_CONTENTS: [QuestContentType; 3] = [
         QuestContentType::SealBattleResult,
@@ -470,6 +472,7 @@ mod tests {
                 + DUNGEON_CONTENTS.len()
                 + RECOVERED_CONTENTS.len()
                 + EXPLORATION_CONTENTS.len()
+                + TOWER_CONTENTS.len()
                 + LEAF_CONTENTS.len()
         );
         for kind in M5_EXECS {
@@ -511,6 +514,18 @@ mod tests {
         for kind in M5_EXECS {
             let provenance = handlers.exec(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_tower_content_is_official_and_needs_its_plugin() {
+        let wanted = Some((Needs::Plugin("feature-tower"), Provenance::Official));
+
+        for kind in TOWER_CONTENTS {
+            let entry = Handlers::BUILT
+                .content(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
         }
     }
 
