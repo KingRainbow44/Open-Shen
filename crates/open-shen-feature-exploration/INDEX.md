@@ -158,10 +158,13 @@ list).
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
   `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE`,
-  `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_HUNTING_FINISH_NUM` and
+  `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_CITY_REPUTATION_LEVEL` (each level
+  `reputation::add_exp` reaches), `TRIGGER_HUNTING_FINISH_NUM` and
   `TRIGGER_HUNTING_FAIL_NUM`, and the
-  city and offering level refreshes installed at world init,
+  city, offering and reputation level refreshes installed at world init,
   which also finish the handbook's statue targets.
+  - [ ] **In-game:** on an account with Mondstadt reputation below level 8 and achievement 81024
+    open, run `give 315` with enough exp to reach level 8; 81024 completes.
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and
     open the achievements; that achievement shows as complete.
   - [ ] **In-game:** claim a ley line blossom of Wealth or Revelation; achievement 80023's
