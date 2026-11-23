@@ -92,7 +92,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_HUNTING_FINISH_NUM`, `TRIGGER_HUNTING_FAIL_NUM` and `TRIGGER_OFFERING_LEVEL`, reported
   by feature-exploration, which installs the city and offering refreshes;
   `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`,
-  reported by feature-activity, which installs the first's refresh. `TRIGGER_DO_COOK`,
+  reported by feature-activity, which installs the first's refresh;
+  `TRIGGER_EFFIGY_CHALLENGE_V2_FINISH_ROOM` and `TRIGGER_CHAR_AMUSEMENT_FINISH_STAGE_ID`, reported
+  by feature-activity. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
   `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
   `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` are feature-craft's, which installs the recipe refreshes and

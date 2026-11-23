@@ -1368,7 +1368,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
 - [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
-- [ ] Stage B `EFFIGY_CHALLENGE_V2` in the game seam, with 062's dungeon context and excels, as
+- [x] Stage B `EFFIGY_CHALLENGE_V2` in the game seam, with 062's dungeon context and excels, as
   designed under "Effigy challenge V2 kind".
 - [ ] Stage B `MIST_TRIAL` past the seam's floor level, once
   `MistTrialSelectAvatarAndEnterDungeonReq` has a 7.2 command id.
@@ -1381,7 +1381,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [ ] The fleur fair kind (type 2), once its dungeon params and controller are recovered
   (079#fleur-fair-dungeon-params-and-section-execs), and the Irodori chess kind (type 6) with
   062's `IRODORI` chess state, once `EnterIrodoriChessDungeonReq` has a 7.2 command id.
-- [ ] Char amusement's lent trial avatars (`switch_team`), its activity end call
+- [x] Char amusement's lent trial avatars (`switch_team`), its activity end call
   (`CharAmusementEnded`) and official `onGroupRemove`, as designed under "M8 sweep fixes"; 062
   receives the end.
 - [x] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
@@ -1485,3 +1485,8 @@ None.
 - [11-23-2026] (02:43:00) 053 batch 18 built on `feat/script-scene-play-battle`: the scene play
   battle calls answer official's missing-battle value in `open-shen-script-world-play`; this
   crate is unchanged.
+- [11-23-2026] (05:21:09) M8 sweep batch B9 built on `feat/world-play-effigy-challenge-v2`: the
+  `EFFIGY_CHALLENGE_V2` kind in the game seam (`seam/effigy_v2.rs`) as designed, `mark_info` and
+  `recipients` opened to it, and the seam's char amusement end handed to 062's `finish_stage`.
+  fmt, workspace clippy and the world-play, feature-activity, player-watcher and game tests pass;
+  the in-game checks are recorded unticked, not run.

@@ -1277,3 +1277,5 @@ None.
   `WatcherProgressAdded` (045's `ServerFinishWatcherMixin`) to it with 1; `finish_raw` keeps its
   test but has no caller now. Test `add_raw_steps_every_kind_with_that_id_and_ignores_an_unknown_id`,
   seen failing on a stub.
+- [11-23-2026] (05:21:09) `EFFIGY_CHALLENGE_V2_FINISH_ROOM` and `CHAR_AMUSEMENT_FINISH_STAGE_ID`
+  are `Leaf` entries in enum order; 062 reports both through `report_with`.

@@ -794,7 +794,7 @@ message CharAmusementDetailBin {
   `a_stage_not_yet_open_or_a_closed_activity_records_nothing`,
   `a_won_stage_moves_its_finish_stage_watcher`; `effigy_v2.rs`
   `a_finished_room_moves_its_watchers_up_to_its_difficulty`,
-  `a_room_off_a_v2_dungeon_or_without_the_activity_moves_nothing`.
+  `a_room_off_a_v2_level_dungeon_moves_nothing`.
 - In-game, unticked on the crate index: winning char amusement stage 1 (`actdungeon amusement
   1`) shows its finish time on the event page and its stage watcher's progress; a won effigy V2
   room moves its room watcher.
@@ -2151,7 +2151,7 @@ entry, set through admin):
   map, winter camp and find hilichurl kinds"), and a seam for a kind to register its group link
   bundles with 069.
 - [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
-- [ ] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
+- [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
   amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
   and 061's two leaves; 017's V2 rows; tests first.
 
@@ -2412,3 +2412,8 @@ None.
   pass; the touched crates' unit tests pass. The real-pack tests of resources (`load.rs`) and
   game (`pack.rs`) fail at load on `Server/QuestAccept.json`'s `Inferred` source, which `main`
   reads since this branch was cut; not this change. In-game check recorded, not run.
+- [11-23-2026] (05:21:09) Built as designed under "Char amusement stage records and effigy V2
+  rooms" on `feat/world-play-effigy-challenge-v2`: `char_amusement.rs` (stage records, detail,
+  finish stage watcher), `effigy_v2.rs` (finish room watcher), 017's V2 skill and overall rows.
+  The new tests failed against `todo!()` stubs first; fmt, clippy and tests pass. In-game checks
+  recorded unticked, not run.
