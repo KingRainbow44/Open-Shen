@@ -821,7 +821,11 @@ fn hunting_tables(tables: &mut ExplorationTables) {
             HuntingPointType::Monster,
             HUNT_MONSTERS,
         ),
-        group(HUNT_SAFE_FINAL_GROUP, HuntingPointType::Final, HUNT_MONSTERS),
+        group(
+            HUNT_SAFE_FINAL_GROUP,
+            HuntingPointType::Final,
+            HUNT_MONSTERS,
+        ),
         group(HUNT_GATHER_GROUP, HuntingPointType::Gather, HUNT_GATHERS),
         group(
             HUNT_INTERACT_GROUP,
