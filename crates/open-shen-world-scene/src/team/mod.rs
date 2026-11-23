@@ -53,6 +53,12 @@ pub fn field_players(world: &World) -> u32 {
     u32::try_from(entered).unwrap_or(u32::MAX)
 }
 
+/// `field_players` with `player` counted even on its way in, as its own share must count it.
+pub fn field_players_counting(world: &World, player: Entity) -> u32 {
+    let unentered = world.get::<Unentered>(player).is_some();
+    field_players(world).saturating_add(u32::from(unentered))
+}
+
 /// Official `SceneTeam::getAllowAvatarNum`; solo is 10 so a quest's trial joins as a fifth avatar.
 pub const fn allowed_avatars(players: u32, host: Host) -> u32 {
     match (players, host) {
@@ -592,6 +598,22 @@ mod tests {
         harness.arrive_until_init(Uid(20));
         assert!(harness.world.get::<Unentered>(guest).is_none());
         assert_eq!(on_field(&harness.world, owner), [team[2], team[0]]);
+    }
+
+    #[test]
+    fn a_guest_on_its_way_in_counts_itself_for_its_own_share() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        harness.world.entity_mut(guest).insert(Unentered);
+
+        let players = field_players_counting(&harness.world, guest);
+        assert_eq!(players, 2);
+        assert_eq!(allowed_avatars(players, Host::No), 2);
+        assert_eq!(
+            field_players_counting(&harness.world, harness.player(harness.owner)),
+            1
+        );
     }
 
     #[test]
