@@ -480,8 +480,9 @@ pub fn pay(world: &mut World, token: CostToken);
 - Retcodes: a currency short is `Currency::not_enough`; a material short is
   `ITEM_COUNT_NOT_ENOUGH`; a guid not owned is `ITEM_NOT_EXIST`; locked is `EQUIP_IS_LOCKED`;
   worn is `EQUIP_HAS_BEEN_WEARED`; the same guid twice is `ITEM_INVALID_USE_COUNT`.
-- `pay` subtracts and despawns. Nothing runs between check and pay in one world task (032), so a
-  shortfall in `pay` is a bug: it saturates, logs `error!`, and continues.
+- `pay` subtracts and despawns. Nothing takes the items between check and pay in one world task
+  (032; a caller may grant first, as official `GadgetGeneralRewardComp::interact` grants before
+  its `subItem`), so a shortfall in `pay` is a bug: it saturates, logs `error!`, and continues.
 - A sum past the `u32` range is `FAIL`.
 - Emits `ItemsLost { items, reason }` once with what was actually taken (a shortfall lists the
   count held, a missing stack nothing, and nothing taken sends no event), and records removals in
