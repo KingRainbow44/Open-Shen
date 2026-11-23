@@ -747,6 +747,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   without it. Recoverable from one account per lock: the
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `GCGGrowthLevelNotify` (down, 6893) of the exp gain just before it.
+- [11-23-2026] plan 074: the card game's opening main 70665 has no accept row on its first step
+  7066501 (the 7.2 quest table holds only the quest 0 placeholder), so the chain that opens the
+  deck system (3304 on 7066510) and the level (3300 on 7066521) never starts and its reward
+  170665 never comes. Recoverable from one fresh account that reaches the card game: the
+  `QuestListUpdateNotify` (down, 24303) that first carries 7066501, with the
+  `PlayerPropNotify` (down, 22660) and `FinishedParentQuestNotify` (down, 897) just before it.
 - [11-23-2026] plan 060: no personal line's start quest (`PersonalLineExcelConfigData`
   `startQuestId`, 27 of them in the 7.2.0 quest table) has an accept row, so unlocking a line
   spends the key and accepts nothing (official accepts it through

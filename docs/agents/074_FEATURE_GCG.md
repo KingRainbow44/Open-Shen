@@ -379,8 +379,16 @@ Experience is the virtual item 146, as official: `PlayerItemComp::addVirtualItem
 `PlayerGCGComp::addExp`, so exp arrives through ordinary reward grants. In 7.2, 254
 `RewardExcelConfigData` rows carry item 146 (for example reward 4210004: 100 exp), 56 of them named
 by `GCGGameRewardExcelConfigData.challengeRewardList`. This crate matches
-`PlayerEventKind::ItemsObtained` for item 146 and calls `add_exp` with its count. Levels and their
-rewards (`GCGGrowthLevelTakeRewardReq`, reward of `GCGLevelExcelConfigData.rewardId`) follow. Each
+`PlayerEventKind::ItemsObtained` for item 146 and calls `add_exp` with its count. A level's reward
+(`GCGLevelExcelConfigData.rewardId`) is taken with `GCGGrowthLevelTakeRewardReq`, as official
+`GCGBasic::takeLevelReward`: `level_reward(progress, levels, level) -> Result<RewardId, Retcode>`
+refuses a level above the player's (`GCG_LEVEL_REWARD_LEVEL_ERROR`), a taken one
+(`GCG_LEVEL_REWARD_ALREADY_TAKEN`), one without a row (`NOT_FOUND_CONFIG`) and a reward id 0
+(`GCG_LEVEL_REWARD_NO_REWARD`), in that order; then the strict bag check (`check_grant`, reason
+`GCG_LEVEL_REWARD`) answers its code, else the level is marked taken, the reward granted and
+`GCGGrowthLevelRewardNotify` lists every taken level. The reply echoes the requested level either
+way. Unit tests cover `level_reward` and the handler on the test harness; the claim screen is an
+in-game check. Each
 level gained calls `open_state::recheck(world, player, CondKind::GcgLevel)`; in `init_world` this
 crate registers the `CondKind::GcgLevel` evaluator (param: level), a read of `GcgProgress.level`,
 because `OpenStateConfigData` gates states 3301 and up on `OPEN_STATE_COND_GCG_LEVEL`. As
@@ -936,6 +944,12 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   settle, never finished) and multi's winner controller; tests first.
 - [ ] The duel's `GCGDuel.forbid_finish_challenge_list` from multi: the start would carry the
   forbidden set in `GcgPlayerData` (official `fillGCGDuelExtra`), multi's seat would keep it.
+- [ ] Level rewards: `GCGGrowthLevelTakeRewardReq` as official `takeLevelReward` (see "Progress
+  and challenges"), and `GCGGrowthLevelTakeRewardRsp`'s 7.2 id and fields from the client; tests
+  first.
+- [ ] Recover from the 7.2 client which of `GCGTavernNpcInfoNotify`'s two unmapped lists (7.2
+  fields 5 and 9) is `week_npc_list` and which `const_npc_list`; record how it was obtained. The
+  tavern scene builder's NPCs reach a 7.2 client only through them.
 
 ## Open questions
 
@@ -1168,3 +1182,18 @@ None.
   clippy with `-D warnings`, and the transport, resources, feature-shop, feature-gcg, multi,
   world-gadget, feature-exploration and game (all features) tests pass. The new in-game check is
   unticked, not run.
+- [11-23-2026] (18:14:25) `fix/feature-gcg-human-findings`, from the maintainer's own play on the
+  7.2 client:
+  - Claiming a level reward did nothing: `GCGGrowthLevelTakeRewardReq` (5850) had no handler and
+    its reply no 7.2 id. Built as designed in "Progress and challenges"; the reply is 25925 with
+    `level` 1 and `retcode` 4, read from the 7.2 client's dispatch case and the class's reader.
+  - No deck builder item: official 3.4 grants none; the deck builder opens with state 3304. The
+    only card game item of the opening chain is the quest item 339901 in main 70665's reward
+    170665. The account had 3300 to 3309 open with 70665 never accepted, its global vars
+    7066501 and 7066502 unset, and its level at 1 below the gates of 3302 and 3306; its first
+    step 7066501 has no accept row (`079#quest-accept-data`), so the chain cannot start yet.
+  - No tavern NPCs to challenge: official places them with `GCGTavernSceneBuilder` through
+    `GCGTavernNpcInfoNotify` (stage 3, not built); the tavern's three scene groups hold no NPCs,
+    and the 7.2 notify maps only `character_npc`, which needs tavern characters (stage 2). The
+    other two lists are 7.2 fields 9 and 5, told apart in the client's handler only by the NPC
+    kind it passes on (new recovery task).
