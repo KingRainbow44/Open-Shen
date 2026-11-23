@@ -73,12 +73,13 @@ and the registration page.
 - `src/http/device.rs`: `POST /device-fp/api/getFp` (echo or 13 random hex) and `GET /_ts`.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
   `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
-- `src/http/gacha.rs`: `HistoryPage` and its `GET /gacha/record` router (authkey verify, then
-  that region's `R.dbgate.gacha.list`, 20 per page, newest first), the official tabs (`TABS`,
+- `src/http/gacha.rs`: `HistoryPage` and its `GET /gacha/record` router (authkey verify, a
+  store failure answered as unavailable, not expired, then that region's `R.dbgate.gacha.list`,
+  20 per page, newest first), the official tabs (`TABS`,
   `tab_of`, `listed_types`: Character Event Wish lists 301 and 400, a wish-2 or `init_type`
   query opens its tab), the rows (item type, name and rarity, `wish_type_name`, UTC time),
   `history_since`, `page_override` (`<static_dir>/<file>` over a compiled-in page).
-  - [x] **In-game:** with more than 20 pulls on one banner, open the history from the wish menu;
+  - [ ] **In-game:** with more than 20 pulls on one banner, open the history from the wish menu;
     it lists the newest 20 with their UTC times, and Next shows the older ones.
   - [ ] **In-game:** after pulls on Wanderlust Invocation and Ballad in Goblets, open the history
     from the Ballad in Goblets banner; Character Event Wish is the open tab and lists Venti and
