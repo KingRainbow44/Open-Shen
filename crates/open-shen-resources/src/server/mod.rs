@@ -7,5 +7,6 @@ pub(crate) mod quest_accept;
 pub(crate) mod reliquary_weight;
 pub(crate) mod subfield;
 pub(crate) mod tower_override;
+pub(crate) mod video_key;
 pub(crate) mod vision;
 pub(crate) mod world_spawn;

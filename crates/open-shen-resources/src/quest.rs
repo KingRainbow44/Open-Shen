@@ -21,6 +21,7 @@ use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
 use crate::server::quest_accept::{GainItem, QuestAcceptRow};
+use crate::server::video_key::attach_video_keys;
 use crate::table::{Row, Table};
 
 const MAIN_QUEST_EXCEL: &str = "ExcelBinOutput/MainQuestExcelConfigData.json";
@@ -47,6 +48,7 @@ const COOP_REWARD_EXCEL: &str = "ExcelBinOutput/CoopRewardExcelConfigData.json";
 const PERSONAL_LINE_EXCEL: &str = "ExcelBinOutput/PersonalLineExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
+const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
 
 /// The quest area: rows plus the lookups the official `QuestExcelConfigMgr` builds at load.
 #[derive(Debug, Default)]
@@ -273,7 +275,7 @@ impl QuestTables {
 
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut errors = Vec::new();
-        let mains = read_table(pack, MAIN_QUEST_EXCEL, &mut errors);
+        let mains = read_mains(pack, &mut errors);
         let chapters = read_table(pack, CHAPTER_EXCEL, &mut errors);
         let tribal_chapters = read_table(pack, TRIBAL_CHAPTER_EXCEL, &mut errors);
         let global_vars = read_table(pack, GLOBAL_VAR_EXCEL, &mut errors);
@@ -382,6 +384,19 @@ fn read_table<R: Row + DeserializeOwned>(
             errors.push(error);
             Table::default()
         })
+}
+
+/// The main quest excel with each `Server/QuestVideoKey.json` key written onto its row.
+fn read_mains(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<MainQuestRow> {
+    let mut mains: Vec<MainQuestRow> = read_list(pack, MAIN_QUEST_EXCEL, errors);
+    let keyed = read_rows(pack, VIDEO_KEY_OVERLAY, Presence::Optional)
+        .and_then(|rows| attach_video_keys(VIDEO_KEY_OVERLAY, &mut mains, rows));
+    errors.extend(keyed.err());
+
+    Table::from_rows(MAIN_QUEST_EXCEL, mains).unwrap_or_else(|error| {
+        errors.push(error);
+        Table::default()
+    })
 }
 
 fn read_list<R: DeserializeOwned>(

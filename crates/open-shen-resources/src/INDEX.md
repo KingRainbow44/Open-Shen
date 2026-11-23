@@ -276,7 +276,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
   `FBFBNKHLFAO` read through an alias), `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
-  `activeMode` the 7.2 binout omits), `ChapterRow`, `TribalChapterRow` (a Tribal Chronicles row
+  `activeMode` the 7.2 binout omits, and the server-only `video_key`), `ChapterRow`, `TribalChapterRow` (a Tribal Chronicles row
   and its quest chapter), `QuestGlobalVarRow`, `QuestCond`,
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
@@ -402,6 +402,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `SubfieldEntityType` and id, `subfield` by name); an entity listed twice fails the load.
 - `server/tower_override.rs`: `TowerScheduleOverride`, a row of the optional
   `Server/TowerScheduleOverride.json` pinning one schedule to a UTC window.
+- `server/video_key.rs`: The optional `Server/QuestVideoKey.json` overlay (`parentQuestId`, the
+  `videoKey` u64 as a decimal string), written onto `MainQuestRow::video_key`; a main the excel
+  lacks, or one keyed twice, fails the load.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.
