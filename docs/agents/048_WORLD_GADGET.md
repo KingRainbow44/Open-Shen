@@ -1282,11 +1282,10 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   seam feeds 061's `VEHICLE_DURATION`. Every exit raises it, a death's and a scene leave's too,
   as all run official `exitVehicle`. A hook, not a queued event: official notifies inline, and a
   player leaving the world is saved and removed before the signal queue settles.
-- `VehicleType` is official 3.4 `data::VehicleType`: `Ship` 1, `Skiff` 2; the post-3.4 names
-  (`Sorush`, `Natsaurus`, `ParamMove`) read as `Unrecovered` with no code, so their events move
-  no watcher. Client recovery (11-23-2026): `Sorush` 3, `Natsaurus` 4, `ParamMove` 5, not yet in
-  017's `VehicleType` (the 7.2 achievements 81335 and 81336 name type 3 with a Sorush gadget list
-  in a later param 3.4 never reads).
+- `VehicleType` is official 3.4 `data::VehicleType`: `Ship` 1, `Skiff` 2, then the post-3.4
+  names as recovered from the 7.2 client: `Sorush` 3, `Natsaurus` 4, `ParamMove` 5 (the 7.2
+  achievements 81335 and 81336 name type 3 with a Sorush gadget list in a later param 3.4 never
+  reads). Any other name reads as `Unrecovered` with no code, so its events move no watcher.
 - `VehicleInteractReq` (`on_notify`, official `onVehicleInteractReq`): the entity in the
   sender's scene that carries `Vehicle`, else nothing is sent (official only logs `ENTITY_NOT_EXIST`,
   `GADGET_NOT_EXIST` and `GADGET_NOT_VEHICLE`); `IN` enters at `pos`, any other type exits. Success
@@ -2065,9 +2064,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   rewards"; tests first.
 - [ ] Vehicle remainder: the `serverBuffId` team buff on enter and exit (player-core, through the
   seam), stamina use and recovery once 045's stamina mixins run on vehicles, the killed event,
-  the post-3.4 vehicle types in 017's `VehicleType` (recovered: `Sorush` 3, `Natsaurus` 4,
-  `ParamMove` 5), and
-  `ScenePlayerLocationNotify.vehicle_loc_list`.
+  and `ScenePlayerLocationNotify.vehicle_loc_list`.
+- [x] The post-3.4 vehicle types in 017's `VehicleType` (recovered: `Sorush` 3, `Natsaurus` 4,
+  `ParamMove` 5), so their enter and exit events reach the watchers.
 
 ## Open questions
 
@@ -3003,3 +3002,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   gadget's vehicle component for type 4, the vehicle component's animator branch reads its move
   parameter only for type 5, and the achievements above name type 3 with Sorush gadgets. Putting
   them into 017's `VehicleType` stays open under the vehicle remainder task.
+- [11-23-2026] (06:58:00) On `feat/proto-base-escoffier-and-reward-plan`: 017's `VehicleType` reads `Sorush` 3, `Natsaurus`
+  4 and `ParamMove` 5, so their enter and exit events reach the watchers; test seen failing first.
+  The Sorush achievement check is recorded unticked on the game seam index.

@@ -33,6 +33,13 @@ message BattlePassCompBin {
   uint64 weekly_refresh_ms = 12;
   // Ascending; the cross-schedule watchers restarted each week, as official.
   repeated uint32 cross_watchers = 13;
+  // Ascending tier; the 7.2 reward plan chosen for each.
+  repeated RewardPlanBin reward_plans = 14;
+}
+
+message RewardPlanBin {
+  uint32 tier = 1;
+  uint32 plan = 2;
 }
 
 message RewardTakenBin {

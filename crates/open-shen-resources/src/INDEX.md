@@ -69,7 +69,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
   `equipment.attachTo` point (`attach_point`, a monster weapon's part), the `vehicle` block
-  (`VehicleConfig`: `vehicleType` as `VehicleType` with its 3.4 code, none for a later type,
+  (`VehicleConfig`: `vehicleType` as `VehicleType` with its code, 3.4's or 7.2's for `Sorush`,
+  `Natsaurus` and `ParamMove`, none for another name,
   `defaultLevel`, `stamina.staminaUpperLimit`; none when `vehicleType` is `None`) and the `misc.customGadgetNode.slotMap` slots (`custom_slots`) of each
   `BinOutput/Gadget` config by name; an absent folder loads none, a name in two files keeps the
   first.

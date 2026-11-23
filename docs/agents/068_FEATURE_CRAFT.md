@@ -1031,3 +1031,7 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   request's 7.2 cmd id (AstaPS: empty body, 7.1 29232; the one empty sender found in that module was
   a primogem purchase), how the dish is chosen and what it costs. Base has none of the three
   messages, so nothing is mapped.
+- [11-23-2026] (06:58:00) On `feat/proto-base-escoffier-and-reward-plan`: base has `AvatarEscoffierSkillCookRsp` (1777,
+  7.2 2713) and `AvatarEscoffierSkillCookDataNotify` (1778, 7.2 9613) now, but the request's 7.2
+  cmd id is still unrecovered, so nothing sends them and `ability_cook` still answers `FAIL`. The
+  two cook counts stay unmapped on 7.2 until the client shows which is the refresh time.

@@ -13,6 +13,7 @@ message BattlePassCompBin
   field 11 last_refresh_ms uint64 implicit
   field 12 weekly_refresh_ms uint64 implicit
   field 13 cross_watchers uint32 repeated
+  field 14 reward_plans RewardPlanBin repeated
 message CardBin
   field 1 config_id uint32 implicit
   field 2 expire_ms uint64 implicit
@@ -31,6 +32,9 @@ message RechargeCompBin
   field 1 cards CardBin repeated
   field 2 mcoins McoinBin repeated
   field 3 mcoin_refreshed_ms uint64 implicit
+message RewardPlanBin
+  field 1 tier uint32 implicit
+  field 2 plan uint32 implicit
 message RewardTakenBin
   field 1 level uint32 implicit
   field 2 track uint32 implicit

@@ -963,3 +963,5 @@ None.
   open-shen proto pointer carries the protocol repository's 7.2 numbers 3 and 6. The new test
   was seen failing on a `todo!()` stub first; fmt, workspace clippy and the feature-gcg tests
   pass.
+- [11-23-2026] (06:58:00) On `feat/proto-base-escoffier-and-reward-plan`: the duel start and settle exit checks no longer wait on a
+  `GCGSettleNotify` id (7.2 2722); the exit check still waits on `GCGSettleOptionReq.option`.

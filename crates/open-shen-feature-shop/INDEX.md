@@ -16,15 +16,19 @@ admin.
   `proto/schema.lock`.
 - `src/battle_pass/handlers.rs`: The login notify (rank 3000), the schedule and mission notifies,
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit), `TakeBattlePassRewardReq`
-  (each option on its own),
-  `SetBattlePassViewedReq`, `GetBattlePassProductReq` (no product id: play type codes are
-  unrecovered), `buy_levels` (no client command) and `unlock_paid` for the admin grant; every
-  schedule offers reward plan 1 on five tiers.
+  (each option on its own, from the rows of the plans held; a level pays under one plan only),
+  `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to all five tiers),
+  `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
+  client command) and `unlock_paid` for the admin grant; every schedule offers each tier's plan,
+  plan 1 until one is chosen.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [ ] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
     season intro page, and the gate log shows no undecodable cmd 21064.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
+    on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
+    a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
