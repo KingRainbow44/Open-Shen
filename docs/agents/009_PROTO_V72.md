@@ -1813,3 +1813,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `HuntingPair`, and `blossom_refresh_type` is the class's own. The dump has no counterpart, so
     open question 2's comparison of this one type is now made from the client.
   - Gap summary: 1290 of 1772 base commands have a 7.2 cmd id; 1114 base fields absent.
+- [11-23-2026] (05:00:48) Base gap for 059 (`feat/player-quest-video-keys`):
+  `GetParentQuestVideoKeyReq` gets stable command 1776 so `open-shen-player-quest` can answer it.
+  Neither it nor `GetParentQuestVideoKeyRsp` has a 7.2 cmd id (7.0 numbered the response 28560),
+  and 7.2's `ParentQuest` maps no `video_key`: client recovery, open.

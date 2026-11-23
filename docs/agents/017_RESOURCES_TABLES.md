@@ -956,6 +956,12 @@ In-game checks:
   469), and official 3.4 code shows a hidden mark only for Lantern Rite and Graven Innocence
   (the one 7.2 script call is commented out), so the AstaPS-Resource reading would leave about
   410 icon bundles never marked. Switch the serde name if the binary disagrees.
+- [x] Server-only overlays for 059 and 069, tests first, both optional: `Server/QuestVideoKey.json`
+  (`parentQuestId`, `videoKey` as a decimal string, since a u64 outgrows a JSON number) written
+  onto `MainQuestRow::video_key` (`079#parent-quest-video-keys`), and
+  `Server/GroupLinksBundleDefault.json` (`bundleId`, `isDefaultActivate`) written onto
+  `GroupLinksBundleRow::is_default_activate` (`079#group-link-bundle-server-fields`). A main or
+  bundle the excel lacks, or one listed twice, fails the load.
 
 ## Progress
 
@@ -1570,3 +1576,9 @@ In-game checks:
   `SlabTables` gains `previews` (`SlabPreviewRow` from the optional
   `ChannellerSlabPreviewExcelConfigData`: `activityId` as the key, `levelRewardGadgetID`, both
   named in 7.2). Test: `a_slab_preview_is_keyed_by_its_activity_and_reads_its_reward_gadget`.
+- [11-23-2026] (05:00:48) Built the video key and group link default overlays
+  (`server/video_key.rs`, `server/group_link_default.rs`, `feat/player-quest-video-keys`) with
+  their unit tests: a key and a `u64::MAX` key land on their main, a default set either way, a
+  repeated or unknown id and an unknown or numeric field refused. Tests seen failing on `todo!()` stubs, then passing. Gate:
+  fmt and workspace clippy pass; `cargo test` passes on resources, player-quest,
+  feature-exploration, proto, proto-base, transport and game.

@@ -803,7 +803,8 @@ pub struct DropBundleReward { pub uid: Uid, pub items: Vec<ItemCount>, pub hint_
   bundle row, an open activity (`open_schedule`: official `isActivityOpen`, which is
   `isOpening`, the record's phase and its time window) and the bundle not yet registered; the new
   bundle takes the activity's schedule, `isDefaultActivate` (server-only, absent in 7.2, so
-  false: `079#group-link-bundle-server-fields`) and `isDefaultShowMark` (the 7.2 name;
+  false unless 017's `Server/GroupLinksBundleDefault.json` sets it:
+  `079#group-link-bundle-server-fields`) and `isDefaultShowMark` (the 7.2 name;
   AstaPS-Resource names that column `showAreaOnMap`, a recovery task below), sends
   `GroupLinkChangeNotify` and asks for its `groupList` at its `reviseLevel` (`GroupRequest`).
 - `unregister` (official `unregisterGroupBundle`) needs the bundle registered and its row (a
@@ -1461,6 +1462,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   5900 and 6700; their in-game items; full gate.
 - [ ] `persist.rs` for region search and group link with their modules; the tribe data notify at
   6900 once its message is recovered.
+- [x] `isDefaultActivate` from 017's optional `Server/GroupLinksBundleDefault.json` overlay, read
+  onto the bundle rows at load, so `register` needs no change.
 - [ ] Natlan bounties (`HuntingV2*`) and donations (`ReputationDonation` Natlan rows), behind the
   tribal hunter and donation entrances: a later plan (agent, the recommended option).
 
@@ -1641,3 +1644,7 @@ None.
   request stubbed: the drop test failed. The seam drops at the hint group's place when the
   current avatar is in no scene. Gate passed: fmt, clippy and `cargo test` on
   feature-exploration, feature-activity and game. In-game checks unchanged, unticked, not run.
+- [11-23-2026] (05:00:48) The group link default overlay is read by 017
+  (`feat/player-quest-video-keys`); `register` takes the overlaid `isDefaultActivate` unchanged.
+  Gate passed (fmt, workspace clippy, `cargo test` on resources and feature-exploration). Its
+  in-game check is on 017's `server/group_link_default.rs` entry, unticked, not run.
