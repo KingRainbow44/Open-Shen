@@ -72,7 +72,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   worn costume) and the special picture list (`GetProfilePictureDataReq`).
   - [x] **In-game:** grant item 340023 (Aether's costume 200501, which has a profile picture) by
     command and open the profile picture page; its picture is listed and can be worn.
-  - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
+  - [x] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
     menu show the chosen traveler as the head image.
   - [ ] **In-game:** start the client fresh and log in with a fresh account; the name card page
     marks the default name card as current and lists it as unlocked.
@@ -101,7 +101,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   `Spawned` catch-up, `OPEN_STATE_RESIN` (no regen while it is closed, the regen cap granted when
   it opens, written silently for a player on the born screen), `buy` and its `BuyResinReq`
   handler.
-  - [ ] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
+  - [x] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
     resin and no regen timer.
   - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes;
     the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two

@@ -24,7 +24,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
 - `src/achievement/watch.rs`: `StageWatchers` (a stage chain on one trigger shares its root's
   watcher), the watchers added on spawn, finishing on `WatcherProgressed`,
   `AchievementUpdateNotify`, `AchievementAllDataNotify` (login rank 3400).
-  - [ ] **In-game:** log in fresh and open the Achievements menu; every category lists with its
+  - [x] **In-game:** log in fresh and open the Achievements menu; every category lists with its
     count and nothing shows finished.
   - [x] **In-game:** on an account that never ran `unlockmap`, note achievement 80031's count
     (Mondstadt waypoints, of 23) in the achievements menu, run `tp 2381 230 37 3` and step onto

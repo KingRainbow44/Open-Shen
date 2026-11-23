@@ -142,7 +142,7 @@ the avatar save part and the avatar login notifies.
     Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
   - [x] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
     item is added and the card screen shows no transfer item.
-  - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
+  - [x] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
   - [ ] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna",
     `MATERIAL_AVATAR_TALENT_MATERIAL`); one Kamisato Ayaka's Stella Fortuna 1102, her
@@ -166,7 +166,7 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins,
     which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed
     value, as official.
-  - [ ] **In-game:** finish the born screen and open the traveler's attributes page; the ATK
+  - [x] **In-game:** finish the born screen and open the traveler's attributes page; the ATK
     shown includes the Dull Blade's 23 base ATK.
   - [ ] **In-game:** unlock the anemo traveler's second constellation; the attributes page shows
     Energy Recharge 16% higher than before.
@@ -192,7 +192,7 @@ the avatar save part and the avatar login notifies.
   `UnlockAvatarTalentReq` handler (official `unlockTalent`), `extra_levels` (the
   `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots), then the new
   talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.
-  - [ ] **In-game:** finish the born screen with a fresh account; the client leaves the loading
+  - [x] **In-game:** finish the born screen with a fresh account; the client leaves the loading
     screen and the traveler's talents page shows the normal attack at level 1.
   - [x] **In-game:** raise an avatar's normal attack talent with its books and Mora; the talents
     page shows level 2 and the materials and Mora leave the bag.

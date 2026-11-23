@@ -154,7 +154,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
     `tp 1394 242 -316 3` and open the common chest of group 133002424 (config 424001); 80061
     shows one more. Open a chest outside Dragonspine; it does not move.
-  - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
+  - [x] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
     unlock waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
   - [x] **In-game:** on an account that never ran `unlockmap`, note achievement 80031's count
     (Mondstadt waypoints, of 23) in the achievements menu, run `tp 2381 230 37 3` and step onto

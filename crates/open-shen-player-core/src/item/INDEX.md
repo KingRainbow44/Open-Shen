@@ -87,7 +87,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     by 1000 and the pickup popup lists it as converted.
   - [x] **In-game:** with a four-avatar field team, grant 1000 of item 101 (avatar exp) through a
     command; each of the four gains 1000 exp in its details, an avatar off the team gains none.
-  - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
+  - [x] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
     bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
   - [ ] **In-game:** grant 1000 Mora and a Dull Blade in one command grant; the Mora counter
     rises by 1000, the blade appears in the weapon tab, and the pickup popup lists both.
@@ -123,7 +123,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `CheckAddItemExceedLimitNotify` with the full stacks and stores.
   - [ ] **In-game:** pick a Windwheel Aster, open the materials tab; it is listed with its count.
     Log out, wait for the save, log in; the tab lists the same count.
-  - [ ] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon
+  - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon
     tab still lists the Dull Blade on the traveler and the bag header shows 2000 weapons as the
     limit.
 - `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies and
