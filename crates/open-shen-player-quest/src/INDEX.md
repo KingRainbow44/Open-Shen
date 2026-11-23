@@ -168,14 +168,19 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
   - [ ] **In-game:** in 2001, finish step 200102; the traveler's skill bar shows the Anemo skill
     and burst of candidate depot 504.
-- `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
-  `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
+- `exec/quest.rs`: `ADD_QUEST_PROGRESS` (reaches only quests live when its update runs, as
+  official; nothing keeps an earlier increment), `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST`
+  (official `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),
   `RANDOM_CLOSED_QUEST_VAR` and the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and
   values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
   - [ ] **In-game:** once main 75024 is startable, finish step 7502401 (var 1 -> 1) and step
     7502409; the quest var notify carries var 1 back at 0, and when 7502410 later finishes, step
     7502411 finishes as soon as it starts.
+  - [ ] **In-game:** on a pack built with the resource pack's `Curated` 39805 and 39806 rows,
+    take 398 (When the Wind Dies Down) past 39801 and talk to the three people 39802 to 39804
+    send you to; after the third talk, 39805 and 39806 finish on their own and 39807's objective
+    shows.
 - `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
   `REMOVE_TRIAL_AVATAR` (0 skipped), `LOCK_AVATAR_TEAM` (every param an avatar id, player-core's
@@ -384,8 +389,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
   step accepted by the Lua notify key `42`, a city level and an Aranara step, a rewind entrance
   with a step whose fail exec rolls back to it, 70 parallel entrances on one quest's finish, a
-  take-back gadget giving, a stand-in feature-exploration plugin for the gate, the world intents
-  and gadget giving changes it logs, and `run_exec`.
+  take-back gadget giving, quest 398's progress counter shape (a counter live before its three
+  producers, one accepted after them), a stand-in feature-exploration plugin for the gate, the
+  world intents and gadget giving changes it logs, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the

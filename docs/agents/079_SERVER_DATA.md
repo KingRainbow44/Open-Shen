@@ -113,6 +113,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
 - [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
   unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
+- [11-22-2026] (21:30:20) A dated line under the quest accept data entry: the progress counters
+  the seed accepts after their producers (058 and 059,
+  `fix/player-quest-add-progress-before-accept`).
 
 ## Entries
 
@@ -635,6 +638,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `PlayerPropNotify` (down, 22660) of `PROP_PLAYER_LEVEL` just before it. The missing accept
   list is now 5,952 steps in 4,389 mains.
+- [11-22-2026] the seed's chain also breaks `ADD_QUEST_PROGRESS` counters. Official delivers the
+  exec only to quests live when its queued update runs and keeps no progress for later ones
+  (058's Progress, 11-22 21:30:20), so its data must accept each counter before the steps that
+  feed it finish. In the 7.2.0 pack 1,228 producer and counter pairs, all finish execs, have the
+  counter accepted only after the producer finished: 321 counters in 195 mains. Main 398 (39805
+  and 39806, fed by 39802 to 39804) is the only one of those mains with an accept row on every
+  step; the other 194 are `NoAcceptData` already. Recoverable from one fresh account per main:
+  the `QuestListUpdateNotify` (down, 24303) that first carries the hidden counter step, and the
+  step finish it follows.
+- [11-22-2026] agent pick (058's Progress, 11-22 21:52:40): the resource pack's
+  `overlay/7.2.0/QuestAccept.json` gives 39805 and 39806 `Curated` rows waiting on 39801
+  finished, as 39802 does; not official. A recording of 398 replaces them.
 
 ### Post-3.4 quest, talk and watcher server types
 
