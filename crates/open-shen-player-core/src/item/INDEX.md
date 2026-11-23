@@ -17,7 +17,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   - [ ] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2,
     the duplicate leaves the bag, the Mora shown is spent, and the weapon's passive text shows
     its rank 2 values.
-  - [ ] **In-game:** refine a weapon with two duplicates at once; it reaches rank 3 and both
+  - [x] **In-game:** refine a weapon with two duplicates at once; it reaches rank 3 and both
     duplicates and both steps' Mora are spent.
   - [ ] **In-game:** refine a weapon whose refinement takes a material (such as one with
     `awakenMaterial` 200103) with one of that material; it reaches rank 2 and the material

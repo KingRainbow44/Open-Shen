@@ -179,7 +179,7 @@ the avatar save part and the avatar login notifies.
 - `recommend.rs`: The 7.2 character screen's `GetAvatarRecommendationReq` and
   `GetReliquaryRecommendationReq`, answered `SUCC` with no recommendation, the reliquary answer
   echoing the avatar id and element type.
-  - [ ] **In-game:** open the character screen and switch between several avatars, the traveler
+  - [x] **In-game:** open the character screen and switch between several avatars, the traveler
     among them; the gate trace shows both requests answered and no undecodable frame.
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not),
   `renamed_by_quest`, `rename_by_quest` (the trimmed name), `notify_renames`
