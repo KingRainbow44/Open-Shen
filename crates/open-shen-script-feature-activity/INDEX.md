@@ -196,11 +196,11 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   owner's opening roguelike activity (no curse pool, no command for the trap notify), else -1;
   the diary's round and room `{}`, stage 0 and room finish -1, as no diary play can start. The
   gacha, curse and trap calls answer 0 without the scene owner, as official.
-  - [ ] **In-game:** waits on a way into test dungeon 2110 (scene 50055, no 7.2 entry point
-    lists it): run `open-shen-cli activity calendar set activity 2008001 2008 <begin> <end>`,
-    with `<begin>` before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log
-    in, enter dungeon 2110 and step on trap 16001 of group 250055016 (gadget 70310101, near x
-    101, z 133); its `RogueDungeon_Gadget` `TriggerTrap` runs and the debug log reads `no
+  - [ ] **In-game:** test dungeon 2110 (scene 50055) has no 7.2 entry point: run
+    `open-shen-cli activity calendar set activity 2008001 2008 <begin> <end>`, with `<begin>`
+    before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in, enter
+    dungeon 2110 with `dungeon 2110 @<uid>` and step on trap 16001 of group 250055016 (gadget
+    70310101, near x 101, z 133); its `RogueDungeon_Gadget` `TriggerTrap` runs and the debug log reads `no
     roguelike curse triggered` or `roguelike trap disabled by SGV_ROGUE_TRAPBLOCK`, with no
     `ScriptLib.TriggerRoguelikeCurseByLua` or `DisableRoguelikeTrapBySgv` failure.
 - `src/testing.rs`: Test harness: 069's group link reads placing only the dig hint group, the

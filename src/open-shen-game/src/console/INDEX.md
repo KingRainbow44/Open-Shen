@@ -44,7 +44,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     full, the current avatar's burst castable at once.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,
-  `announce`, `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`, `weather`, `grouplink`,
+  `announce`, `mail`, `recharge`, `time`, `suite`, `leveltag`, `dungeon`, `permission`,
+  `openstate`, `relog`, `avatar`, `weather`, `grouplink`,
   `home`, `actdungeon`, `fungus`, `hideandseek`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
@@ -172,8 +173,26 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   and the build checks, `CommandError`.
 - `remote.rs`: `RemoteCommands` from node's `ListCommandsRsp`, `command_info`, `reported`, the
   `TargetRule` and `CommandTargetRule` conversions.
+- `scene.rs`: Custom `suite <group_id> <suite_id>` (official GM `GROUP_SUITE ADD_EXTRA`, a group
+  loaded in the target's scene), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
+  target's own world only) and `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`).
+  - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), type
+    `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and worktop
+    441004 appears with its option.
+  - [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches
+    from day to night. As a guest in another world it answers `<uid> is not in their own world`.
+  - [ ] **In-game:** type `dungeon 2110 @<uid>`; the loading screen runs and the player stands in
+    dungeon 2110; leaving it returns the player where they typed it.
 - `serve.rs`: `R.game.{id}.admin.command` (a `QuestReport` op answered here before any player
   lookup), `R.game.{id}.admin.run`, `R.game.server.announce` and the 30 s command table refresh;
   `announce_notify`.
 - `stdin.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the game
   binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
+- `time.rs`: The `time set <RFC 3339> | time shift <+-duration> | time reset` parser into a
+  `Clock` op, which the router writes as the region's `clock/<region>` sdk setting.
+  - [ ] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply
+    names the new time and, without a relog, the resin count rises by two.
+  - [ ] **In-game:** type `time set` with one minute past the coming Monday's reset (`[game.daily]`
+    `reset_hour` in its `timezone`, as RFC 3339), log out for 30 s and log in; the weekly boss
+    reward count is full again. Then `time reset`; the reply warns that running worlds keep the
+    later time, and after another 30 s logout the clock reads real time again.

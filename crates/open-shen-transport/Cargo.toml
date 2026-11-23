@@ -15,6 +15,7 @@ base64 = { workspace = true }
 bytes = { workspace = true }
 futures-util = { workspace = true, optional = true }
 hmac = { workspace = true }
+jiff = { workspace = true }
 metrics = { workspace = true }
 open-shen-common = { workspace = true }
 open-shen-crypto = { workspace = true }

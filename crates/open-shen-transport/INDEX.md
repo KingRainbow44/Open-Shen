@@ -59,8 +59,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   (`replace_permissions` too), `find_players`, `player_status`, `list_servers`, export and the
   whole-player import, account and uid bans, deletes and reactivation, global mail and calendar
   entries on partition 0, the dead-letter list, show, replay and discard, `proto_op` on every
-  gate, `set_maintenance`, `list_audit`; `audit` and the one row each call ends with
-  (`audit.rs`).
+  gate, `set_maintenance`, `list_audit`, the region clock op on sdk's `clock/<region>`;
+  `next_offset` and `clock_lines`, the clock op's arithmetic and reply (`clock.rs`); `audit` and
+  the one row each call ends with (`audit.rs`).
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.
@@ -108,7 +109,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/router.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
   queue group round robin, reply inboxes, no-responders.
 - `src/settings.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and
-  `maintenance_key`.
+  `maintenance_key`; `ClockSetting`, the `clock/<region>` value (an empty one is offset 0), and
+  `clock_key`.
 - `src/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
   `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
 - `src/ticket.rs`: `GateTicket` (`os1:<client_version>:<region>:<sig>`, signed with the server

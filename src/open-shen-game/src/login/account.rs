@@ -37,7 +37,7 @@ pub(super) async fn check(
             retcode,
             account: Some(info),
             ..
-        }) if retcode == Retcode::SUCC.0 => match refusal(&info, env.clock.now()) {
+        }) if retcode == Retcode::SUCC.0 => match refusal(&info, env.clock.real_now()) {
             Some(refused) => Err(refused),
             None => Ok(permissions(&info)),
         },
