@@ -257,3 +257,23 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
   first Start replaces the unanswered entry and puts both into dungeon 5008 with retcode 0 and
   no `Retcode(170)`. B fields Bennett and Amber inside. After leaving the domain, B's co-op party
   in A's world was not the one it had before the domain.
+- [11-23-2026] (11:22:41) M7 alone domain leg on the all-in-one (f06b7a695), one client at
+  adventure rank 25 or above: PASS. Alone at point 42 the player enters 5008, touches the key
+  (`DungeonChallengeBeginNotify`), clears it (`killall`, `DungeonChallengeFinishNotify` and
+  `DungeonSettleNotify` success), sees the "Challenge Completed" banner and the 999 s leave
+  countdown, and when that countdown runs out stands at the domain door. At the tree one
+  condensed resin is spent (`GadgetInteractReq` CONDENSE) and the reward list pays twice the
+  single claim. Quitting from the pause menu waits out the 30 s quit countdown, then returns
+  the player to the door; a logout inside logs back in at the door. A timed run left to run out
+  fails the challenge but neither settles nor moves the player, and the die prompt's "Abandon
+  Challenge" leaves at once (`is_quit_immediately`).
+- [11-23-2026] (11:22:41) M7 abyss leg on the all-in-one (f06b7a695, then 2feed1376), a second
+  account with no stars: PASS. Floor 1 chamber 1 is entered with a chosen team at full HP and
+  energy, the three star conditions show, a blessing lands on both avatars, the clear records
+  three stars (`TowerFloorRecordChangeNotify`, the floor at 3/9), lists the chamber reward and
+  moves 82051 to 3 of 72, also after a relog. Continue loads chamber 2; Leave for Now returns
+  to the spire with the blessing gone and the overworld HP and energy back. The 210 s star
+  greys at 90 s, a surrender ends the run and the menu shows none, and a failed chamber offers
+  its blessing choice again without the old pick.
+- [11-23-2026] (11:22:41) With the matched entry (05:22:13, 08:36:38) and both legs above, every
+  M7 exit clause is now PASS in-game.
