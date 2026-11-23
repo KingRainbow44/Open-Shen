@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::GuaranteeReset;
 use open_shen_types::UnixMillis;
 
-use crate::roll::{GuaranteeRule, PityState};
+use crate::roll::{GuaranteeRule, PityState, WishConfig};
 use crate::types::PityKey;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -35,8 +35,13 @@ pub struct DailyCount {
 }
 
 impl GachaRecord {
-    /// Official `refreshGachaRecord`: only the banner's rules stay; a new schedule clears the wish.
-    pub fn switch_schedule(&mut self, schedule_id: u32, rules: &[GuaranteeRule]) {
+    /// Official `refreshGachaRecord`: only the banner's rules stay; a new schedule resets the wish.
+    pub fn switch_schedule(
+        &mut self,
+        schedule_id: u32,
+        rules: &[GuaranteeRule],
+        path: Option<&WishConfig>,
+    ) {
         let listed = |id: &u32| rules.iter().any(|rule| rule.id == *id);
         self.pity.guarantees.retain(|id, _| listed(id));
         self.pity.triggered.retain(listed);
@@ -58,6 +63,7 @@ impl GachaRecord {
         self.schedule_total = 0;
         self.schedule_daily = 0;
         self.pity.wish = None;
+        self.new_wish = path.is_some();
     }
 }
 
@@ -70,7 +76,7 @@ mod tests {
 
     use super::*;
     use crate::roll::Wish;
-    use crate::types::Rarity;
+    use crate::types::{GachaType, Rarity};
 
     fn rule(id: u32, reset: GuaranteeReset) -> GuaranteeRule {
         GuaranteeRule {
@@ -110,7 +116,7 @@ mod tests {
         ];
         let mut record = record();
 
-        record.switch_schedule(2, &rules);
+        record.switch_schedule(2, &rules, None);
 
         assert_eq!(record.pity.guarantees, BTreeMap::from([(0, 7), (1, 0)]));
         assert_eq!(record.pity.triggered, BTreeSet::from([0]));
@@ -128,6 +134,7 @@ mod tests {
                 rule(1, GuaranteeReset::Never),
                 rule(5, GuaranteeReset::Never),
             ],
+            None,
         );
 
         assert_eq!(record.pity.guarantees, BTreeMap::from([(1, 7), (5, 0)]));
@@ -139,11 +146,32 @@ mod tests {
     fn any_schedule_change_clears_the_wish() {
         let mut record = record();
 
-        record.switch_schedule(1, &[]);
+        record.switch_schedule(1, &[], None);
         let same = record.pity.wish;
-        record.switch_schedule(2, &[]);
+        record.switch_schedule(2, &[], None);
 
         assert!(same.is_some());
         assert_eq!(record.pity.wish, None);
+    }
+
+    #[test]
+    fn a_schedule_change_marks_a_new_wish_only_on_a_type_with_a_path() {
+        let path = WishConfig {
+            gacha_type: GachaType::ActivityWeapon,
+            wish_parent_type: Rarity::S5,
+            wish_max_progress: 2,
+        };
+        let mut record = record();
+
+        record.switch_schedule(2, &[], Some(&path));
+        let changed = record.new_wish;
+        record.new_wish = false;
+        record.switch_schedule(2, &[], Some(&path));
+        let same = record.new_wish;
+        record.switch_schedule(3, &[], None);
+
+        assert!(changed);
+        assert!(!same);
+        assert!(!record.new_wish);
     }
 }

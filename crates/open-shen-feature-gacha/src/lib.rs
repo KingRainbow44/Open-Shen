@@ -39,6 +39,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_get_gacha_info);
     r.on_request(wish::on_do_gacha);
     r.on_request(handlers::on_gacha_wish);
+    r.on_notify(handlers::on_gacha_open_wish);
     r.on_notify(history::on_get_authkey);
 }
 

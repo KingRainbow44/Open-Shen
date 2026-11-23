@@ -4,10 +4,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::intent::RequestSave;
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{
-    GachaInfo, GachaUpInfo, GachaWishReq, GachaWishRsp, GetGachaInfoReq, GetGachaInfoRsp,
+    GachaInfo, GachaOpenWishNotify, GachaUpInfo, GachaWishReq, GachaWishRsp, GetGachaInfoReq,
+    GetGachaInfoRsp,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
+use tracing::debug;
 
 use crate::banner::{Banner, BannerCond, BannerSet, BannerWindows};
 use crate::card::client_item;
@@ -82,7 +84,7 @@ pub(crate) fn record_for(
     };
     // No 301 open: official rolls on the record as it stands.
     if let Some(owner) = owner {
-        record.switch_schedule(owner.schedule_id, &owner.rules);
+        record.switch_schedule(owner.schedule_id, &owner.rules, owner.wish);
     }
 
     let rules = set.rules_of(record.pity.guarantees.keys().copied());
@@ -246,6 +248,21 @@ pub(crate) fn on_get_gacha_info(
         gacha_random: state.random,
         ..GetGachaInfoRsp::default()
     }
+}
+
+/// Official `onGachaOpenWishNotify`: the open banner's path is no longer new.
+pub(crate) fn on_gacha_open_wish(world: &mut World, ctx: &HandlerCtx, notify: GachaOpenWishNotify) {
+    let set = world.resource::<BannerSet>().clone();
+    let windows = world.resource::<BannerWindows>().clone();
+    let (schedule_id, gacha_type) = (notify.gacha_schedule_id, notify.gacha_type);
+    let found = find_open(world, ctx.player, &set, &windows, schedule_id, gacha_type);
+    let Ok(banner) = found else {
+        return debug!("wish path of schedule {schedule_id} opened but it is not open");
+    };
+
+    let (mut record, _) = record_for(world, ctx.player, &banner);
+    record.new_wish = false;
+    store_record(world, ctx.player, &banner, record);
 }
 
 pub(crate) fn on_gacha_wish(
@@ -499,6 +516,24 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.saves(), [UID]);
+    }
+
+    #[test]
+    fn a_new_path_shows_as_new_until_the_client_opens_it() {
+        let mut harness = Harness::new(WEAPON);
+        let ctx = harness.ctx();
+
+        let before = info(&mut harness).gacha_info_list[0].is_new_wish;
+        let opened = GachaOpenWishNotify {
+            gacha_type: 302,
+            gacha_schedule_id: SCHEDULE,
+            ..GachaOpenWishNotify::default()
+        };
+        on_gacha_open_wish(&mut harness.world, &ctx, opened);
+        let after = info(&mut harness).gacha_info_list[0].is_new_wish;
+
+        assert!(before);
+        assert!(!after);
     }
 
     #[test]
