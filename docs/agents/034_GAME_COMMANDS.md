@@ -355,8 +355,8 @@ GM time command: `TimeUtils::setTimeOffsetFromFile` reads one offset in seconds 
 `../time_offset.txt` when the process starts, refuses a second set, and `getNow`/`getNowMs` add it
 to every game-rule clock read, the Lua `os.time` excepted. Ours is the same offset, held by the
 region instead of a file and changeable while running, as the request asks (agent). Moving it back
-leaves worlds already running at their later time (020's `WallClock` never steps back) until they
-unload, so the reply says to log the players out.
+takes running worlds back with it (030); times a player's save stamped at the later clock can
+wait out the difference, so the reply says so. Two `time shift` at once can lose one (035).
 
 `suite <group_id> <suite_id>` is official GM `GROUP_SUITE ADD_EXTRA` (`procGroupSuite`): the group
 must be loaded in the target's scene (`find_group`, official `Scene::findGroup`), else `group <id>
@@ -1421,3 +1421,6 @@ None.
 - [11-23-2026] (13:09:19) Built on `feat/game-admin-clock-and-gm-commands`: `time.rs` and
   `scene.rs` with their tests, the seam's `enter_by_gm`; gate green. The stubs were written
   before a compile slot was free, so the red run was never seen.
+- [11-23-2026] (16:12:55) on `fix/game-integration-r-review`: `time reset` and a lower `time set` take running worlds
+  back with them (030); the reply's warning now names saved times instead of asking for a logout,
+  and the in-game checks no longer rely on a 30 s logout unloading the world.

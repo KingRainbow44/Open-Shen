@@ -320,8 +320,11 @@ host in alone.
   (051 through `StartMatchedPlay`, stub-only, below). An mp play host pushes `StartMatchedPlay`
   only once its world holds the row's `minPlayers` (017's `MpPlayMatchRow`, 2 on every 7.2 row;
   1 without a row, as official), and again with the members, the guest among them, each time a
-  guest joins while it hosts (official repeats `onHostUnitMatchSucc` per agreed guest; agent:
-  on the join, so the start names the guest). 051's executor must treat a repeat as official
+  matched guest (one in `Hosting.guests`) joins while it hosts (official repeats
+  `onHostUnitMatchSucc` from `onPlayerApplyEnterMpAfterMatchAgreedNotify`, which only matched
+  guests send; a friend joining through a plain co-op apply starts nothing; agent: on the join,
+  so the start names the guest). Nothing executes `StartMatchedPlay` yet (below), so the request
+  is dropped as having no executor and no mp play starts in-game. 051's executor must treat a repeat as official
   `jumpMpPlay` does: a play already started changes nothing.
 - Host, on each `GuestAgreed { guest }`: notes the guest on its way (`Hosting.guests`) and pushes
   nothing; official has no host step here, the host's answer to the guest's join (below) lets it
@@ -693,6 +696,7 @@ Unit tests:
   `a_lone_mp_play_host_waits_for_its_minimum_players`,
   `an_mp_play_host_with_company_starts_the_play`,
   `a_guest_joining_a_hosted_mp_play_starts_it_with_them`,
+  `a_friend_joining_a_hosted_mp_play_without_a_match_starts_no_play`,
   `a_guest_joining_a_hosted_dungeon_starts_no_play`.
 - `punish.rs`: `each_force_quit_lengthens_the_ban_by_the_next_row`,
   `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`,
@@ -925,3 +929,7 @@ In-game checks (need 037, 033 and 050):
   (`None` = 0 from `activate`'s nonzero check), and the value is server-only and never sent, so
   there is nothing to record or read from the 7.2 client. Nothing changed in code; open question
   1 records it.
+- [11-23-2026] (16:12:55) Integration R review fixes on `fix/game-integration-r-review`: an mp play host
+  repeats `StartMatchedPlay` only for a joiner it was hosting as a matched guest, not for a friend
+  joining through a co-op apply; nothing executes `StartMatchedPlay` yet, so no mp play starts
+  in-game (no executor added here). Tests written before the code; failed first and passed the gate.

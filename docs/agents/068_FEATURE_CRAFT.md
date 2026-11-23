@@ -404,7 +404,9 @@ pub fn sync(world: &mut World, player: Entity);
   queue; the changed queues go out in `ForgeQueueDataNotify`, and one `Clock::Wall` timer per
   player is re-armed at the earliest next item finish. It runs on every start, claim and timer
   fire, and on `PlayerPhase::Spawned`, which rebuilds the timer from saved start times (020
-  timers are not saved).
+  timers are not saved). A queue whose next item is due more than one item time from now can only
+  come from 034's admin clock set back since its start; `sync` moves its start so the finished
+  items stay finished and the next one is due one item time from now (agent).
 - `manipulate` (`ForgeQueueManipulateReq`, official `manipulateForge`): unknown id
   `FORGE_QUEUE_NOT_FOUND`. It grants `(finished - taken) * resultItemCount` of `resultItemId`,
   plus, when the row has `mainRandomDropId`, one `drop::roll` with `count` = the items taken and
@@ -741,6 +743,7 @@ Unit tests, next to the code:
   `each_processing_request_counts_one_do_compound`.
 - `forge.rs`: `max_queues_takes_the_highest_row_reached_and_zero_below_the_first`,
   `finished_items_follow_the_single_time_and_stop_at_the_count`, `a_closed_forge_is_refused`,
+  `a_queue_stamped_before_the_clock_went_back_keeps_its_finished_items`,
   `starting_pays_materials_mora_and_points_and_opens_a_queue`,
   `queue_ids_restart_at_one_once_every_queue_is_collected`,
   `no_queue_id_past_the_highest_live_one_is_refused_before_paying`,
@@ -1109,3 +1112,6 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   069's fishing catch (a fish row's `compoundId`).
 - [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: `unlock_compound` built for 069's catch, its tests seen failing on a `todo!()`
   stub first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: a forge queue stamped at a later
+  admin clock keeps its finished items and has its next item due one item time from now. Test
+  written before the code; failed first and passed the gate.

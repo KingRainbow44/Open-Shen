@@ -474,8 +474,11 @@ offset against its own real clock (`admin::clock::next_offset`), refuses one who
 read before 1970 or past `u32::MAX` seconds (the client keeps times in `u32` seconds), and puts
 it, an offset of 0 as the empty value that deletes the setting, so real time leaves nothing
 stored. It answers `region <r> clock reads <RFC 3339>, offset <+-n>s`, plus, when the offset went
-down, `worlds already running keep their later time until they unload; log every player out`. Two
-shifts at once may lose one (agent: an operator tool, one writer at a time). Every game reads the
+down, `times saved at the later clock, such as cooldowns, wait out the difference`. A stored value
+that does not read logs at `warn!` and counts as unknown: `set` and `reset` still write (no
+warning line, the old offset unknown), `shift` is refused with `Internal`. Two shifts at once may
+lose one: the list and the put are two sdk calls and sdk's settings store has no compare-and-set
+(known; an operator tool, one writer at a time). Every game reads the
 setting at start and every 60 s and follows `G.sdk.setting.changed` between (030). sdk lets games
 list and put settings for this (023, agent).
 
@@ -1100,6 +1103,7 @@ Unit tests:
   `each_dead_letter_command_needs_its_own_node`, `proto_remap_and_schema_load_need_separate_nodes`,
   `a_star_minus_admin_set_refuses_every_admin_op`.
 - `transport/admin/clock.rs`: `set_shift_and_reset_give_the_new_offset`,
+  `an_unreadable_stored_clock_still_takes_a_set_or_reset_but_no_shift`,
   `a_clock_before_1970_or_past_2106_is_refused`,
   `the_reply_names_the_time_and_warns_when_the_offset_went_down`.
 - `transport/settings.rs`: `a_clock_offset_round_trips_and_zero_is_no_setting`,
@@ -1489,3 +1493,8 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - [11-23-2026] (13:09:19) Built on `feat/game-admin-clock-and-gm-commands`: `ClockOp`, its
   blessed lock entries, `admin/clock.rs` and the router's `Clock` row; gate green. The stubs were
   written before a compile slot was free, so the red run was never seen.
+- [11-23-2026] (16:12:55) Integration R review fixes on `fix/game-integration-r-review`: a stored clock value that does
+  not read no longer blocks `time set` or `time reset` (`next_offset` takes the old offset as
+  unknown, only a shift is refused); the lowered-offset warning names saved times; two concurrent
+  shifts losing one is documented as known (no compare-and-set in sdk's store). Failed first and
+  passed the gate.

@@ -786,6 +786,10 @@ state. Rules:
   notify.
 - On `Spawned`, `regen` catches up for the time the player was offline, then the timer is
   scheduled again (timers do not persist, 020).
+- A deadline more than one `regen_every` past `now` can only come from 034's admin clock set back
+  since it was stamped; `regen` and the timer follow-up wait one `regen_every` from `now` instead,
+  the way the daily reset handles a clock that went back (agent: official cannot set its clock
+  back while running).
 - Every resin change from 055 (`pay`, `grant`) calls `resin::on_changed` so the deadline starts
   or stops.
 - `on_changed` (`pub fn on_changed(world: &mut World, player: Entity)`, official
@@ -1321,6 +1325,7 @@ Unit tests, in the file they cover:
   `strict_client_open_needs_the_conds_and_a_value_of_zero_or_one`.
 - `resin.rs`: `regen_adds_one_per_interval_and_stops_at_the_cap`,
   `regen_after_eight_hours_offline_adds_sixty`, `resin_over_the_cap_never_regens`,
+  `a_deadline_set_before_the_clock_went_back_waits_one_regen_from_now`,
   `spending_below_the_cap_starts_a_deadline`, `buying_charges_the_next_price_in_the_list`,
   `the_buy_request_answers_the_resin_held_on_success_only`,
   `buying_past_the_daily_limit_is_refused`, `the_regen_timer_adds_a_point_and_sends_the_change`,
@@ -1901,3 +1906,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   still overrides. A container sees UTC unless given `TZ` or the host's `/etc/localtime`
   (`docs/wiki/CONFIGURATION.md`). Test: the config default is `TimeZone::host`. In-game check
   recorded on the game crate's `config.rs` entry, not run.
+- [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: a resin deadline over one regen
+  ahead, left by an admin clock set back since, waits one regen from now. Test written before the
+  code; failed first and passed the gate.

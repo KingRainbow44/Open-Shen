@@ -692,8 +692,10 @@ Each rpc answers only the service kinds 011's caller column names for it (human)
 gate; `account.get` game and admin; `account.set_permissions` and `account.replace_permissions`
 game and admin (assumed, recommended, 023#permissions-from-game: 034's `permission` command and
 035's `R.game.{id}.admin.run` send them from the game); `authkey.issue` game; `authkey.verify`
-game and sdk; `setting.list` dispatch, game and admin; `setting.put` game and admin (agent, for
-034's `time`, which the game's router writes as `clock/<region>`); `audit.append` admin and game;
+game and sdk; `setting.list` dispatch, game, multi and admin (multi follows `clock/<region>`,
+036); `setting.put` game and admin (agent, for 034's `time`, which the game's router writes as
+`clock/<region>`; a game may write only `clock/<its region>`, its scope's region, any other key
+refused like a caller outside the column); `audit.append` admin and game;
 every other rpc admin alone. Any
 other kind is refused before the handler runs with `FailStatus::BadRequest` and the text
 `"<kind> may not call <operation>"` (for example `game may not call account.ban`), logged at
@@ -923,7 +925,7 @@ stored value; notifies from two instances can arrive out of commit order (open q
 key families defined today are `maintenance/<region>` (`025_DISPATCH`: the value is its
 stop-server window; the admin maintenance command writes it, 035) and `clock/<region>` (`{"offset_ms":
 <i64>}`, the region's admin clock offset; 034's `time` writes it through 035's router, every game
-follows it, 030).
+and multi of the region follows it, 030 and 036).
 
 ### Audit (`audit.rs`)
 
@@ -1218,6 +1220,7 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `a_second_changes_call_gets_none_and_leaves_the_first_receiver_fed`
 - `get_account_without_a_key_answers_bad_request`
 - `an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_request`
+- `a_game_puts_only_its_own_region_s_clock_and_multi_lists_it`
 - `create_account_answers_fail_with_the_reason_for_a_taken_name`
 - `a_ban_whose_end_has_passed_answers_fail_with_its_reason`
 - `a_setting_with_a_bad_key_or_value_answers_fail`
@@ -1587,3 +1590,7 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   this widens nothing an attacker on the broker lacks (agent).
 - [11-23-2026] (13:09:19) Built on `feat/game-admin-clock-and-gm-commands`: the game's
   `setting.list` and `setting.put` grants in `broker.rs`; gate green.
+- [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: a game's `setting.put` is
+  limited to `clock/<its region>` (`may_put`, checked with the caller column), and multi may call
+  `setting.list` for the region clock (036). Test in `tests/broker.rs`; failed first and passed the
+  gate.
