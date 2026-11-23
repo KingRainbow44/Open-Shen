@@ -1366,3 +1366,15 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   test now expects the parent update before `ChapterStateNotify` (official order).
   `parent_proto` fills the 7.2 `ParentQuest.accept_time` from `accept_time_secs`. In-game check
   recorded unticked on `lifecycle.rs`.
+- [11-22-2026] (19:30:10) Ascension quests on `fix/player-quest-ascension-accept`. A player
+  stuck at Adventure Rank 25: the lock row with cap 30 needs main 25001 finished, but 2500101
+  held the quest 0 placeholder, so the gate blocked 25001 with `NoAcceptData`. The resource
+  pack's `overlay/7.2.0/QuestAccept.json` gives the first step of each `unlockMainQuestId` main
+  a `Curated` row on `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER` at the adventure rank the quest
+  becomes available at in game, as the maintainer reports it: 2500101 at 25, 2500501 at 35,
+  2500901 at 45, 2501101 at 50, 2501501 at 58; the second steps keep the seed's chain (079's
+  11-22-2026 Quest accept data entry). No code change: official `onPlayerLevelup` already
+  re-runs level accepts and the login pass covers existing saves. Tests in `tests/pack.rs`,
+  written before compiling and not yet seen failing: the five rows match the lock table and are
+  startable, and a level-up from 24 to 25 accepts 2500101 alone; both pass only on a pack
+  rebuilt with the new overlay. The in-game check is on `tests/pack.rs`.
