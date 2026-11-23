@@ -312,8 +312,8 @@ Requests:
   yet viewed becomes viewed and is echoed with `have_viewed` true; the rest are left out. The
   newly viewed tutorials' push tips are then read and rewarded together, all or nothing (official
   `tryReadPushTipsAndTakeReward`, see Progress 11-21 17:00). The recent viewed push tips list is
-  not built: its push tip groups are `PushTipsConfigData.groupId`, but its limit is server-only
-  (079#recent-viewed-tutorials-limit).
+  not built: its push tip groups are `PushTipsConfigData.groupId`, and its limit is client data
+  the 7.2 client caps the list with, not yet located in the pack (Tasks).
 - `SetCodexPushtipsReadReq { type_id, codex_id }` (official `setCodexPushtipsLastRead`): a push tip
   entry the index knows and the player unlocked becomes the last read pair; else `FAIL`. The
   response echoes both ids.
@@ -538,6 +538,9 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [x] Game wiring (032): the `feature-achievement` Cargo feature in `all-logic`, the plugin in
   `stock_plugins`, `seam/achievement.rs` routing `BossKilledByHate` to `record`.
 - [x] `open_shen::feature::achievement` re-export and the changelog line for the feature.
+- [ ] Recovery (client): the 7.2 client drops a `recent_viewed_pushtips_list` longer than the
+  second parameter of row 464 of a config table its codex module reads. Find that table in the
+  pack, then build the recent list (one codex id per push tip group, newest first, as official).
 
 ## Open questions
 
@@ -558,7 +561,10 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
    Unlocked" (60700003), not on the last read pair the login notify carried (60300011, type 0;
    the client's own request leaves the type unset). Which input the client's page selection
    reads (the last read pair, `recent_viewed_pushtips_list`, or unviewed entries first) is only
-   in the 7.2 client binary. Nothing built until that is read.
+   in the 7.2 client binary. Nothing built until that is read. Closed 11-23: unviewed entries
+   first, then the recent list in its order; the last read pair only once every tutorial is viewed
+   (Progress 11-23 08:50:16). The relog matched this; with the recent list unbuilt, the page opens
+   on the first unviewed entry.
 
 ## Progress
 
