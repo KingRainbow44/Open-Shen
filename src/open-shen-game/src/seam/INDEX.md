@@ -294,10 +294,12 @@ and info hooks, and the moderation callout.
 - `fishing.rs`: With feature-exploration and world-gadget, the fishing requests (official
   `FishingHandler`) over world-gadget's fish pool, each step in official order:
   `EnterFishingReq` (the traveler swapped in to lead, official `changeDefaultAvatar`, the old team
-  kept as `AnglerTeam` and restored on `AnglerExited`), `StartFishingReq`, `FishCastRodReq` (the
-  bag's bait, `set_last_rod`, `report_shock`), `FishBiteReq` (the bait paid), `FishBattleBeginReq`,
-  `FishBattleEndReq` (official `onFishingSucc` and `tryGrantFishReward`: the reward row and the
-  pool's drops with the talent bonus, the compound unlock with feature-craft, the `FishingSucc`
+  kept in `AnglerTeams` under the pool it was saved for and restored on that pool's
+  `AnglerExited`), `StartFishingReq`, `FishCastRodReq` (the bag's bait, `set_last_rod`,
+  `report_shock`), `FishBiteReq` (the bait paid), `FishBattleBeginReq`, `FishBattleEndReq`
+  (official `onFishingSucc` and `tryGrantFishReward`: pure `catch_pay` reads the reward row and
+  the fish's then the pool's drops, the bag checks follow, the talent bonus falls back to the
+  plain reward, `Paid` fills the reply; the compound unlock with feature-craft, the `FishingSucc`
   quest trigger and the watcher reports) and `ExitFishingReq`. `StartFishingReq` and
   `ExitFishingReq` have no 7.2 id.
   - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
@@ -428,13 +430,14 @@ and info hooks, and the moderation callout.
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
   (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
   `statue::plan`, `check_cost`, the
-  statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
-  then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
+  statue's drop rolled once (three times for condensed resin), `FAIL` on an empty roll,
+  `check_loose`, then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op
+  only checks.
   A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
   `reachable`, `blossom_chest::check`, open state 45 set if closed (official `interactCheck`),
   `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official),
-  the drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`, then
-  `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
+  the drop rolled once (three times for condensed resin), `FAIL` on an empty roll, `check_loose`,
+  then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
   `GADGET_NOT_INTERACTIVE`. A general reward gadget takes world-gadget's `reward` path
   (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal
   `RESIN_NOT_ENOUGH`), then under `TAKE_GENERAL_REWARD` the reward id's items through

@@ -485,6 +485,8 @@ monster weapons and the monster death pipeline.
   resin cost, the script's `autopick`) and `apply` (state 102, `GeneralRewardTaken`,
   `EVENT_GENERAL_REWARD_TAKEN`; destroyed with `EVENT_GENERAL_REWARD_DIE` at the last taker or
   outside co-op, else a `destroy_cd_s` life timer and `GadgetGeneralRewardInfoNotify` to viewers).
+  `CONDENSED_ROLLS`, the rolls of a condensed resin claim, shared by the blossom chest and 050's
+  statue.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, `tp 1145 212 849 3` and defeat the
     treasure hoarders of group 133104674 until the camp's reward gadget (70210114) appears;

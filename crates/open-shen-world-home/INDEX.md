@@ -95,7 +95,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     for the owner and for a visiting friend.
 - `src/testing.rs`: Home tables, arrangements and a bare home world for unit tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
-  the main house's room), `furniture_needed`, `block_load_cost`; each block's group pieces checked
+  the main house's room), `furniture_needed`, `block_load_cost`; every placed piece's pose finite
+  first (`POS_ROT_INVALID`); each block's group pieces with their root index in range, checked
   against their `HomeGroupConfig` (the scene's group, its exact units, each unit inside the
   config's cylinder unless `radius` or `height` is absent), a piece without one passing.
   - [ ] **In-game:** on a pack carrying `Server/HomeworldGroup/HomeworldGroup_0001.json`, place
