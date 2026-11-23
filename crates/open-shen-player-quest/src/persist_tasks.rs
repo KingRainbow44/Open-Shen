@@ -9,7 +9,7 @@ use tracing::warn;
 use crate::bargain::Bargains;
 use crate::cond_meet::CondMeet;
 use crate::coop::{CoopBook, CoopChapter, MainCoop};
-use crate::daily::{DailyTask, DailyTasks};
+use crate::daily::{Attendance, DailyTask, DailyTasks};
 use crate::giving::{GadgetGiving, GivingRecord, Givings};
 use crate::personal_line::{Locked, PersonalLines};
 use crate::proto::{
@@ -151,6 +151,11 @@ pub(crate) fn daily_to_bin(daily: &DailyTasks) -> DailyTaskCompBin {
         finished_num: daily.finished_num,
         filter_city: daily.filter_city,
         random_city: daily.random_city,
+        attendance_points: daily.attendance.points,
+        attendance_taken: daily.attendance.taken,
+        attendance_long_term: daily.attendance.long_term,
+        attendance_day_ms: daily.attendance.day.0,
+        attendance_resin_carry: daily.attendance.resin_carry,
         ..Default::default()
     }
 }
@@ -166,6 +171,13 @@ pub(crate) fn daily_from_bin(bin: DailyTaskCompBin, tables: &DailyTaskTables) ->
         finished_num: bin.finished_num,
         filter_city: bin.filter_city,
         random_city: bin.random_city,
+        attendance: Attendance {
+            points: bin.attendance_points,
+            taken: bin.attendance_taken,
+            long_term: bin.attendance_long_term,
+            day: UnixMillis(bin.attendance_day_ms),
+            resin_carry: bin.attendance_resin_carry,
+        },
         ..DailyTasks::default()
     };
     for saved in bin.tasks {
@@ -484,6 +496,13 @@ mod tests {
             finished_num: 3,
             filter_city: 1,
             random_city: 2,
+            attendance: Attendance {
+                points: 800,
+                taken: 1,
+                long_term: 120,
+                day: UnixMillis(1_795_003_100_000),
+                resin_carry: 10,
+            },
         };
         let mut bytes = Vec::new();
         daily_to_bin(&daily).encode(&mut bytes);

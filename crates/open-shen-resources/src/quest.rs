@@ -20,6 +20,7 @@ use crate::excel::rand_task::RandTaskTables;
 use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
+use crate::server::daily_attendance::{DailyAttendanceConfig, read_attendance};
 use crate::server::quest_accept::{GainItem, QuestAcceptRow};
 use crate::server::video_key::attach_video_keys;
 use crate::table::{Row, Table};
@@ -295,6 +296,10 @@ impl QuestTables {
             levels: read_table(pack, DAILY_TASK_LEVEL_EXCEL, &mut errors),
             rewards: read_table(pack, DAILY_TASK_REWARD_EXCEL, &mut errors),
             cities: read_list(pack, CITY_TASK_OPEN_EXCEL, &mut errors),
+            attendance: read_attendance(pack).unwrap_or_else(|error| {
+                errors.push(error);
+                DailyAttendanceConfig::default()
+            }),
         };
         let rand_task = RandTaskTables {
             tasks: read_table(pack, RAND_TASK_EXCEL, &mut errors),

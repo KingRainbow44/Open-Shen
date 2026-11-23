@@ -102,12 +102,15 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<event::TalkFinished>(daily::on_talk_finished);
     registrar.on_event::<event::QuestStateChanged>(on_quest_state_changed);
     registrar.on_event::<event::DailyTaskFinished>(personal_line::on_daily_task_finished);
+    registrar.on_event::<event::ParentQuestStateChanged>(daily::on_parent_quest_changed);
     registrar.on_event::<PlayerEvent>(on_player_event);
     registrar.on_request(vars::on_update_quest_var);
     registrar.on_request(handlers::on_add_content_progress);
     registrar.on_request(handlers::on_get_video_key);
     registrar.on_request(rename::on_rename_avatar);
     registrar.on_request(daily::on_filter_city);
+    registrar.on_request(daily::on_take_attendance_reward);
+    registrar.on_request(daily::on_take_score_reward);
     registrar.on_request(inference::on_interpret);
     registrar.on_request(inference::on_associate);
     registrar.on_request(inference::on_submit);
@@ -143,6 +146,11 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::DailyRefresh { .. } => {
             refresh_today_finish_count(world, event.player);
             daily::try_refresh(world, event.player, daily::Tell::Client);
+            daily::on_daily_reset(world, event.player);
+        }
+        PlayerEventKind::ItemsLost { .. } => {
+            trigger::on_player_event(world, event);
+            daily::on_items_lost(world, event);
         }
         PlayerEventKind::LevelUp { .. } => {
             trigger::on_player_event(world, event);
