@@ -482,7 +482,8 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
 - `WeaponRow`: `rank_level` (`rankLevel`, 1 to 5 in 7.2), the weapon's star rarity (024; 063
   reads it too). 055's fields: `weapon_base_exp`, `skill_affix` (0 slots kept, as the depot id
   lists below), `awaken_costs`, `awaken_material`, `initial_lock_state`, `destroy_return_material`
-  and `destroy_return_material_count` (the two lists pair by position); 7.2 has no `initialLevel`.
+  and `destroy_return_material_count` (the two lists pair by position), `destroy_rule`
+  (`DestroyRule`); 7.2 has no `initialLevel`.
   `gadget_id` (`gadgetId`, set on every 7.2 row, 50011101 for 11101), the field weapon's
   `SceneWeaponInfo.gadget_id` (055).
 - `RefreshPolicyRow` (`RefreshPolicyExcelConfigData`, area `Scene`, in `excel/scene.rs`, 046's
@@ -507,6 +508,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   7.2 has 10,545 `ITEM_MATERIAL` and 134 `ITEM_VIRTUAL` rows), `stack_limit` (0 on the 141 rows
   that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` (4,352 rows): `id`,
   `main_prop_depot_id`, `append_prop_depot_id`, `append_prop_num` (0 when absent) (055).
+  `MaterialRow` and `ReliquaryRow` also carry `destroy_rule` and the two `destroyReturnMaterial`
+  lists (055's destroy): `DestroyRule::ReturnMaterial` for `DESTROY_RETURN_MATERIAL`, `None` when
+  absent or any other string. 7.2 sets it on 526 material rows (none with lists), 38 weapon rows
+  and 2,525 artifact rows.
   `FurnitureRow` (`HomeWorldFurnitureExcelConfigData`, 2,541 rows): `id`, `stack_limit`,
   `special_furniture_type` (`SpecialFurnitureType::Virtual` on the 46 `VirtualFurnitrue` rows,
   `Other` for the rest) (055).
@@ -1508,3 +1513,10 @@ In-game checks:
   (`crates/open-shen-resources/src/formula/prop.rs`) and the M3 `LevelEntity` read
   (`crates/open-shen-resources/src/binout/level_entity.rs`) ticked. Left open: the standing
   later-milestone rows task and the `isDefaultShowMark` client recovery (069). Docs only.
+- [11-22-2026] (12:06:56) `feat/player-core-destroy-material`, for 055's `DestroyMaterialReq`:
+  `DestroyRule` on `MaterialRow`, `WeaponRow` and `ReliquaryRow`, and the two return lists on
+  `MaterialRow` and `ReliquaryRow`. Test `the_real_pack_destroy_rules_match_the_7_2_data`, seen
+  failing first.
+- [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
+  `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
+  `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.

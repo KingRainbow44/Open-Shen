@@ -350,6 +350,7 @@ mod tests {
             rot: Vec3::ZERO,
             level: 1,
             area_id: None,
+            room: 0,
             drop_id: Some(9),
             drop_tag: Some("tag".into()),
             pose_id: None,

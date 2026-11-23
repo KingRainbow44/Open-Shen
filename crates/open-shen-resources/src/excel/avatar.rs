@@ -199,6 +199,16 @@ pub struct AvatarCostumeRow {
     pub is_default_unlock: bool,
 }
 
+/// A 7.2 extra level step past 90, keyed by `fromLevel`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AvatarExtraLevelRow {
+    pub from_level: u32,
+    pub to_level: u32,
+    #[serde(deserialize_with = "item_counts")]
+    pub cost_items: Vec<ItemCount>,
+}
+
 /// A 7.2 trace effect; its id is the `itemId` that unlocks it.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -469,6 +479,13 @@ impl Row for AvatarCostumeRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.skin_id
+    }
+}
+
+impl Row for AvatarExtraLevelRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.from_level
     }
 }
 

@@ -35,10 +35,10 @@ use crate::enter::{
 };
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use crate::events::{
-    AvatarSwitched, CrossWorldTransfer, CutSceneEnded, EnteredScene, GameHourPassed,
-    GameTimeChanged, LeftQuestSceneRange, LeftScene, LevelTagChanged, SceneEnterDone,
-    SceneInitFinished, SceneTagChanged, SceneTeamChanged, SpeedKick, TransPointUnlocked,
-    TransferFinished, WorldAreaEntered, WorldFullKick, WorldSceneListSent,
+    AvatarOutOfBounds, AvatarSwitched, CrossWorldTransfer, CutSceneEnded, EnteredScene,
+    GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LeftScene, LevelTagChanged,
+    SceneEnterDone, SceneInitFinished, SceneTagChanged, SceneTeamChanged, SpeedKick,
+    TransPointUnlocked, TransferFinished, WorldAreaEntered, WorldFullKick, WorldSceneListSent,
 };
 use crate::ids::{InScene, LevelTagId, SceneTagId, WeatherAreaId};
 use crate::kind::SceneKind;
@@ -149,6 +149,7 @@ const RECORDER: Plugin = Plugin {
         r.on_event(record::<GameTimeChanged>);
         r.on_event(record::<GameHourPassed>);
         r.on_event(record::<LeftQuestSceneRange>);
+        r.on_event(record::<AvatarOutOfBounds>);
         r.on_event(record::<SpeedKick>);
         r.on_event(record::<WorldFullKick>);
         r.on_event(record::<CrossWorldTransfer>);

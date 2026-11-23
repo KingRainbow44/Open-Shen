@@ -83,6 +83,9 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    if r.has(open_shen_feature_match::PLUGIN.name) {
+        crate::multi::matching::register(r);
+    }
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         dungeon::register(r);
         dungeon_entry::register(r);
@@ -155,6 +158,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
         gacha::register(r);
+    }
+    #[cfg(feature = "feature-gcg")]
+    if r.has(open_shen_feature_gcg::PLUGIN.name) {
+        crate::multi::gcg::register(r);
     }
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {
@@ -293,10 +300,14 @@ mod tests {
             "script-feature-exploration",
             #[cfg(feature = "feature-gacha")]
             "feature-gacha",
+            #[cfg(feature = "feature-gcg")]
+            "feature-gcg",
             #[cfg(feature = "feature-home")]
             "feature-home",
             #[cfg(feature = "feature-mail")]
             "feature-mail",
+            #[cfg(feature = "feature-match")]
+            "feature-match",
             #[cfg(feature = "feature-shop")]
             "feature-shop",
             #[cfg(feature = "feature-social")]
