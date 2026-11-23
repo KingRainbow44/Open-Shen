@@ -805,3 +805,12 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   reward plan request stays blocked on its 7.2 cmd ids and the open question. Added a task for
   official's crystal product purchase count reset (`refreshProductLimit`), which the crystal
   products change left out.
+- [11-23-2026] (05:16:48) Client recovery on `fix/proto-v72-client-recovered-ids`, static analysis
+  of the 7.2 client, report only. The battle pass schedule's reward plan options: the
+  `BattlePassAllDataNotify` handler copies each option into a 12-byte record on the schedule model
+  (the uint32 at 7, the bool at 3 and the plan at 11) and no client code outside the UI reads them,
+  so what 7 and 3 mean was not recovered. The plan at 11 carries the same 7.2 field name as
+  `BattlePassSetRewardPlanReq`'s plan at 7 and its reply's at 3. That pair is 7.2-only and base has
+  neither message, so neither is mapped: the request is 25062 with a uint32 at 7 and a bool at 10;
+  the reply is 3808, whose handler reads a retcode, a bool that fires one UI event and a repeated
+  uint32 it splits into tier entries for another; their field numbers were not read from its parser.

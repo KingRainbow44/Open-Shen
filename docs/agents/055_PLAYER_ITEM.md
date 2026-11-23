@@ -484,8 +484,9 @@ pub fn pay(world: &mut World, token: CostToken);
 - Retcodes: a currency short is `Currency::not_enough`; a material short is
   `ITEM_COUNT_NOT_ENOUGH`; a guid not owned is `ITEM_NOT_EXIST`; locked is `EQUIP_IS_LOCKED`;
   worn is `EQUIP_HAS_BEEN_WEARED`; the same guid twice is `ITEM_INVALID_USE_COUNT`.
-- `pay` subtracts and despawns. Nothing runs between check and pay in one world task (032), so a
-  shortfall in `pay` is a bug: it saturates, logs `error!`, and continues.
+- `pay` subtracts and despawns. Nothing takes the items between check and pay in one world task
+  (032; a caller may grant first, as official `GadgetGeneralRewardComp::interact` grants before
+  its `subItem`), so a shortfall in `pay` is a bug: it saturates, logs `error!`, and continues.
 - A sum past the `u32` range is `FAIL`.
 - Emits `ItemsLost { items, reason }` once with what was actually taken (a shortfall lists the
   count held, a missing stack nothing, and nothing taken sends no event), and records removals in
@@ -1698,3 +1699,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
 - [11-23-2026] (04:59:41) `add_mcoin` (official `addMcoin`) for 064's recharge crystals: debt
   repaid first, the props notify only; `grant` still loses Genesis. `add_currency` keeps the
   Genesis refusal and hands the rest to `store_currency`. Test seen failing first.
+- [11-23-2026] (05:37:02) Review of integration H, on `fix/game-integration-h-review`: `pay`'s
+  contract reworded to "nothing may take the items after the check", since 048's general reward
+  take grants between its check and its pay, as official `interact` does before `subItem`. Doc
+  comment and plan only.
+  Gate on the tree merged with `main`: `cargo fmt --all --check` and `cargo clippy --workspace
+  --all-targets -- -D warnings` pass; `cargo test --workspace --no-fail-fast` passes (10116
+  tests, 0 failed).

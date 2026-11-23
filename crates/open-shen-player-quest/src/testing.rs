@@ -156,6 +156,10 @@ pub(crate) const ACTIVITY_END_QUEST: QuestId = QuestId(94901);
 const ACTIVITY_END_MAIN: MainQuestId = MainQuestId(949);
 /// 7.2 accept 200001 waits on this schedule of activity 2005.
 pub(crate) const ENDED_SCHEDULE: u32 = 2005001;
+/// Accepted once Invokation exp overflows at `GCG_LOCK_LEVEL`; finished by winning level 20001.
+pub(crate) const GCG_QUEST: QuestId = QuestId(95101);
+const GCG_MAIN: MainQuestId = MainQuestId(951);
+pub(crate) const GCG_LOCK_LEVEL: u32 = 2;
 /// Blocked: `FORCED_ENTRANCE` has no accept row, so only a forced accept starts the main.
 const FORCED_MAIN: MainQuestId = MainQuestId(944);
 pub(crate) const FORCED_ENTRANCE: QuestId = QuestId(94401);
@@ -485,6 +489,13 @@ pub(crate) fn test_tables() -> QuestTables {
         &[i64::from(ENDED_SCHEDULE), 0, 0, 0, 0],
     )];
     subs.push(sub(ACTIVITY_END_QUEST, ACTIVITY_END_MAIN, 1, ended));
+    let overflowed = vec![cond(
+        QuestCondType::GcgExpOverflow,
+        &[i64::from(GCG_LOCK_LEVEL)],
+    )];
+    let mut gcg = sub(GCG_QUEST, GCG_MAIN, 1, overflowed);
+    gcg.finish_cond = vec![content(QuestContentType::GcgLevelWin, &[20001, 1])];
+    subs.push(gcg);
     subs.push(SubQuestRow {
         accept: None,
         ..sub(FORCED_ENTRANCE, FORCED_MAIN, 1, Vec::new())
@@ -536,6 +547,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(CITY_MAIN, PlayMode::All),
         main_row(ARANARA_MAIN, PlayMode::All),
         main_row(ACTIVITY_END_MAIN, PlayMode::All),
+        main_row(GCG_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
         main_row(FAN_GATE_MAIN, PlayMode::All),
         main_row(FAN_MAIN, PlayMode::All),
@@ -1329,6 +1341,13 @@ const EXPLORATION_STAND_IN: Plugin = Plugin {
     build: |_| {},
 };
 
+/// Stands in for feature-gcg, so the gate passes the quests its handlers need.
+const GCG_STAND_IN: Plugin = Plugin {
+    name: crate::handler::GCG,
+    api: 1,
+    build: |_| {},
+};
+
 const TEST_PLUGIN: Plugin = Plugin {
     name: "test-quest-log",
     api: 1,
@@ -1336,6 +1355,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.add(crate::PLUGIN);
         registrar.add(ACTIVITY_STAND_IN);
         registrar.add(EXPLORATION_STAND_IN);
+        registrar.add(GCG_STAND_IN);
         registrar.on_event::<QuestStateChanged>(|world, event| {
             let entry = (event.quest_id, event.state);
             world.get_resource_or_init::<StateLog>().quests.push(entry);

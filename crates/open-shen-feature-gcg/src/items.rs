@@ -9,6 +9,7 @@ use open_shen_types::ItemId;
 use tracing::warn;
 
 use crate::model::{GcgCardId, GcgDeckSystem};
+use crate::watchers;
 
 pub const OPS: [ItemUseOp; 4] = [
     ItemUseOp::GainGcgCard,
@@ -75,10 +76,13 @@ pub fn gain(
     }
 }
 
+/// `GCG_CARD_FACE_GOLD`, the face the gold face watchers count.
+pub const GOLD_FACE: u32 = 1;
+
 /// `GCGCardFaceType` as the 7.2 client numbers it.
 pub fn face_type(name: &str) -> Option<u32> {
     match name {
-        "GCG_CARD_FACE_GOLD" => Some(1),
+        "GCG_CARD_FACE_GOLD" => Some(GOLD_FACE),
         "GCG_CARD_FACE_PLATINUM" => Some(2),
         _ => None,
     }
@@ -109,8 +113,8 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         }
     }
 
-    for gained in gains {
-        if let Gained::Card(card, num) = gained {
+    for gained in &gains {
+        if let Gained::Card(card, num) = *gained {
             let notify = GCGDSCardNumChangeNotify {
                 num,
                 card_id: card.0,
@@ -118,6 +122,18 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
             };
             send(world, Recipient::Player(event.uid), notify);
         }
+    }
+    if gains
+        .iter()
+        .any(|gained| matches!(gained, Gained::Card(..)))
+    {
+        watchers::report_cards_added(world, event.player);
+    }
+    if gains
+        .iter()
+        .any(|gained| matches!(gained, Gained::Face(..)))
+    {
+        watchers::report_face_unlocked(world, event.player);
     }
 }
 

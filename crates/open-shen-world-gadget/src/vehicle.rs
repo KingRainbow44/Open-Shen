@@ -63,7 +63,7 @@ pub struct VehicleEntered {
 
 impl Event for VehicleEntered {}
 
-/// Official `ExitVehicleEvent`, raised for the rider; 0 seconds if the clock went back.
+/// Official `ExitVehicleEvent`, through `VehicleExitHooks`; 0 seconds if the clock went back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VehicleExited {
     pub uid: Uid,
@@ -71,7 +71,9 @@ pub struct VehicleExited {
     pub seated_s: u32,
 }
 
-impl Event for VehicleExited {}
+/// Run inside `exit`, not queued: a player leaving the world is saved before the queue settles.
+#[derive(Resource, Default)]
+pub struct VehicleExitHooks(pub Vec<fn(&mut World, &VehicleExited)>);
 
 impl Vehicle {
     /// Official `enterVehicle`'s seat checks, in its order.
@@ -296,7 +298,10 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
             vehicle_type: config.vehicle_type,
             seated_s: now_s(world).saturating_sub(rider.entered_s),
         };
-        emit(world, exited);
+        let hooks = world.resource::<VehicleExitHooks>().0.clone();
+        for hook in hooks {
+            hook(world, &exited);
+        }
     }
     Ok(())
 }
@@ -356,7 +361,7 @@ pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)> {
         .find_map(|(entity, vehicle)| Some((entity, vehicle.slot_of(uid)?)))
 }
 
-/// Official `onBeforeLeaveScene`: every rider gets off; also 048's die hook for HP deaths.
+/// Official `onBeforeLeaveScene`: every rider gets off; 039's `leaving` hook, so any despawn.
 pub(crate) fn exit_all(world: &mut World, vehicle: Entity) {
     let riders: Vec<Uid> = world
         .get::<Vehicle>(vehicle)
@@ -406,16 +411,38 @@ fn find_vehicle(world: &World, player: Entity, entity_id: u32) -> Option<Entity>
         .filter(|entity| world.get::<Vehicle>(*entity).is_some())
 }
 
+/// 039's despawning hook: a scene's members go without `despawn_entities`, so no `leaving` hook.
+pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
+    let mut vehicles = world.query_filtered::<(Entity, &InScene), With<Vehicle>>();
+    let leaving: Vec<Entity> = vehicles
+        .iter(world)
+        .filter(|(_, in_scene)| in_scene.scene == scene)
+        .map(|(vehicle, _)| vehicle)
+        .collect();
+    for vehicle in leaving {
+        exit_all(world, vehicle);
+    }
+}
+
+/// `PlayerPhase::Leaving`: off before the save, since `LeftScene` lands after it.
+pub(crate) fn on_leaving(world: &mut World, player: Entity) {
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        get_off(world, uid);
+    }
+}
+
+/// Official `PlayerVehicleComp::onLeaveScene`.
+fn get_off(world: &mut World, uid: Uid) {
+    if let Some((vehicle, _)) = riding(world, uid)
+        && let Err(retcode) = exit(world, vehicle, uid)
+    {
+        debug!("{uid} left its scene still seated in {vehicle}: {retcode:?}");
+    }
+}
+
 /// Official `playerLeave`: the rider gets off, and a guest's vehicles die with `SUB_PLAYER_LEAVE`.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
-    if let Some((vehicle, _)) = riding(world, left.uid)
-        && let Err(retcode) = exit(world, vehicle, left.uid)
-    {
-        debug!(
-            "{} left its scene still seated in {vehicle}: {retcode:?}",
-            left.uid
-        );
-    }
+    get_off(world, left.uid);
     if left.uid == world.resource::<WorldOwner>().uid {
         return;
     }
@@ -478,6 +505,8 @@ mod tests {
     use open_shen_proto::game::{
         SceneAvatarInfo, SceneEntityAppearNotify, VisionType, scene_gadget_info,
     };
+    use open_shen_types::AvatarId;
+    use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
     use crate::testing::{BIG_WORLD, GUEST, Harness, OWNER, PLAIN, SKIFF};
@@ -529,6 +558,23 @@ mod tests {
 
     fn rider(uid: Uid) -> Rider {
         Rider { uid, entered_s: 0 }
+    }
+
+    fn skiff_exit() -> VehicleExited {
+        VehicleExited {
+            uid: OWNER,
+            vehicle_type: VehicleType::Skiff,
+            seated_s: 0,
+        }
+    }
+
+    /// The harness avatar is no `Avatar`, which `leave_world` would despawn as a gadget.
+    fn log_out(harness: &mut Harness, avatar: Entity) {
+        let real = Avatar {
+            avatar_id: AvatarId(10_000_007),
+        };
+        harness.world.entity_mut(avatar).insert(real);
+        harness.run_leaving_hooks(OWNER);
     }
 
     fn left(harness: &mut Harness, uid: Uid) {
@@ -766,6 +812,61 @@ mod tests {
 
         left(&mut harness, OWNER);
         assert!(harness.world.get::<InScene>(owned).is_some());
+    }
+
+    #[test]
+    fn a_rider_leaving_the_world_gets_off_before_its_save() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let req = request(&harness, skiff, VehicleInteractType::IN, 0);
+        harness.notify(OWNER, req);
+
+        log_out(&mut harness, avatar);
+
+        assert!(seats(&harness, skiff).is_empty());
+        assert_eq!(harness.events::<VehicleExited>(), [skiff_exit()]);
+    }
+
+    #[test]
+    fn a_rider_last_out_of_a_room_gets_off_as_the_room_despawns() {
+        let mut harness = Harness::new(&[]);
+        let room = harness.room();
+        let avatar = harness.enter(OWNER, room, AT);
+        let skiff = spawn(&mut harness, room, OWNER, SKIFF).unwrap();
+        let req = request(&harness, skiff, VehicleInteractType::IN, 0);
+        harness.notify(OWNER, req);
+
+        log_out(&mut harness, avatar);
+
+        assert!(harness.world.get_entity(skiff).is_err());
+        assert_eq!(harness.events::<VehicleExited>(), [skiff_exit()]);
+    }
+
+    #[test]
+    fn a_vehicle_removed_from_its_scene_drops_its_riders() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let req = request(&harness, skiff, VehicleInteractType::IN, 0);
+        harness.notify(OWNER, req);
+        harness.sent_kinds();
+
+        let remove = VisionContext {
+            kind: VisionType::REMOVE,
+            param: 0,
+        };
+        despawn_entities(&mut harness.world, &[skiff], remove);
+
+        let told: Vec<VehicleInteractType> = harness
+            .sent::<VehicleInteractRsp>()
+            .into_iter()
+            .map(|(_, rsp)| rsp.interact_type)
+            .collect();
+        assert_eq!(told, [VehicleInteractType::OUT]);
+        assert_eq!(harness.events::<VehicleExited>(), [skiff_exit()]);
     }
 
     #[test]
