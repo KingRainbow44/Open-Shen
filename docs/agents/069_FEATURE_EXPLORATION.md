@@ -1793,3 +1793,8 @@ None.
 - [11-23-2026] (06:53:26) The reputation request names merge in Open-Shen-Resources (`90ab138`)
   is on its main and a pack was rebuilt from it. Open Shen pins no resource revision, so nothing
   changed here; the rows keep reading both keys for older packs.
+- [11-23-2026] (08:50:16) Client recovery batch 4 on `fix/proto-v72-client-recovered-ids-4`: the 7.2
+  `AddAranaraCollectionNotify` maps `from_state` to 8 and `target_state` to 12. The client's 870
+  handler finds the collection group by type, stores 12 as the collection's state and never reads 8.
+  The live notify now carries the state the Aranyaka book needs; the in-game check is recorded in
+  the v72 `INDEX.md`, not run.

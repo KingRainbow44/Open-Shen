@@ -2618,3 +2618,9 @@ None.
   --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
   feature-activity, player-quest and game with all features pass, the save schema lock re-blessed
   through its test. Box ticked; in-game check not run.
+- [11-23-2026] (08:50:16) Client recovery batch 4 on `fix/proto-v72-client-recovered-ids-4`:
+  `CharAmusementSettleNotify`'s 7.2 cmd id is still not recovered. The 7.2 client keeps the settle
+  handler (the same copy of the two bools and the uint32 into a result object, then a callback), but
+  it is reached only through a delegate, not a packet switch. The maintainer-supplied 7.2 version
+  dump has the class with no cmd id, as it has for about fifty other messages, most from retired
+  activities (`DuelHeartSettleNotify` among them); the 7.2 client may no longer carry one at all.

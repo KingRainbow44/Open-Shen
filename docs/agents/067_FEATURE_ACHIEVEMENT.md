@@ -619,3 +619,17 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [11-23-2026] (06:26:14) 061 now has the `UNLOCK_SPECIFIC_ANIMAL_CODEX` `Leaf` entry
   (`feat/player-watcher-m8-leaves`), so `record.rs`'s report moves the watcher; test
   `a_new_animal_entry_moves_only_its_count_type_watcher`.
+- [11-23-2026] (08:50:16) Client recovery batch 4 on `fix/proto-v72-client-recovered-ids-4`, for the
+  tutorials page question on `fix/game-tester-archive-aranyaka-realm`: the 7.2 client picks the
+  selected tutorial like this.
+  - If any tutorial is unviewed, the page opens on the head of its first group: the unviewed
+    tutorials, then the `recent_viewed_pushtips_list` entries in list order. In one open mode it
+    first moves a chosen tip to the front: the one the page was opened for, else the last tip
+    another client module holds.
+  - Only when every tutorial is viewed does it select the entry whose codex id is
+    `last_read_pushtips_codex_id`, unless the client's last read type is still its 999 sentinel. If
+    no entry matches, it selects the first entry.
+  - `recent_viewed_pushtips_list` is 7.2 field 3 in `CodexDataFullNotify` and 2 in `ViewCodexRsp`,
+    and the last read pair is 8 (type) and 15 (codex id); all are read from the client's parsers,
+    with the numbers already mapped. The client drops a recent list longer than a cap from its own
+    config (row 464, second parameter). That cap is client data, not server data.

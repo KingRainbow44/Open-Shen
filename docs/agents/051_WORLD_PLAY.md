@@ -1511,3 +1511,8 @@ None.
   numbers them 15, 6, 9, 10 and 14). The client's gallery handler copies them in field order into
   the dungeon page's state and fires a UI event; which is which was not recovered, so the oneof
   stays unmapped.
+- [11-23-2026] (08:50:16) Client recovery batch 4 on `fix/proto-v72-client-recovered-ids-4`: the
+  effigy info's 3 and 4 fill the dungeon page's kills text as {0} and {1}, in that order, in both
+  the 7.2 and 7.1 clients, and the team chain page does the same; no client code does arithmetic on
+  either. The text template for that key is in none of the text maps at hand, so which is
+  `killed_monster_cnt` and which is `total_target_kill_cnt` is still open, and neither is mapped.

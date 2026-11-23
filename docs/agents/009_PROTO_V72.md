@@ -1894,3 +1894,18 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `v72_get_parent_quest_video_key_rsp_carries_the_key_text_at_4` and
   `v72_parent_quest_carries_the_key_text_at_395`. Regenerating also reorders fields of
   `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number change; left out of the commits.
+- [11-23-2026] (08:50:16) `fix/proto-v72-client-recovered-ids-4`, client recovery batch 4 from
+  static analysis of the 7.2 client (input 7); evidence in `overrides.json`, golden tests in
+  `v72/tests/golden.rs`.
+  - Mapped: `AddAranaraCollectionNotify`'s `from_state` 8 and `target_state` 12 (069);
+    `RechargeReq`'s `play_product` 2, with `PlayProduct` keeping base 1 to 3 (064).
+  - Confirmed, numbers unchanged: `recent_viewed_pushtips_list` is 3 in `CodexDataFullNotify` and 2
+    in `ViewCodexRsp`, and the last read pair is 8 and 15 (067).
+  - Found, not mapped: the effigy info's 3 and 4 fill the kills text as {0} and {1} in that order,
+    but no text map at hand holds the template, so which is killed and which is the target stays
+    open (051). `ViewCodexRsp`'s lists at 12 and 3 are only ever compared, so they still cannot be
+    told apart. `RechargeReq`'s other `PlayProduct`-shaped message at 12 belongs to a newer battle
+    pass purchase page with no base field.
+  - Not recovered: `CharAmusementSettleNotify`'s cmd id (062). The maintainer-supplied 7.2 version
+    dump has the class with no cmd id, like about fifty other messages, most from retired
+    activities, and its 7.2 handler is reached only through a delegate.

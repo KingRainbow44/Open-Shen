@@ -870,3 +870,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   paid under one plan is not paid again under another. Gate: fmt, workspace clippy, and the proto,
   transport, resources, feature-shop, player-watcher and game (all features) tests pass. The
   in-game check is unticked, not run.
+- [11-23-2026] (08:50:16) Client recovery batch 4 on `fix/proto-v72-client-recovered-ids-4`:
+  `RechargeReq`'s `play_product` is 7.2 field 2 (product id 1, price tier 2, schedule id 3), so a
+  battle pass purchase reaches the handler on 7.2. Its sender reads the schedule id from the battle
+  pass module and matches the 7.0 client's sender for the battle pass shop page. The other message
+  of that shape, at 12, is built by a newer battle pass purchase page that base has no field for; it
+  stays unmapped. The in-game check is recorded in the v72 `INDEX.md`, not run.
