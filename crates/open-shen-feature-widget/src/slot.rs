@@ -11,7 +11,7 @@ use open_shen_types::{ItemId, Retcode};
 use crate::config::{SlotTag, WidgetConfig};
 use crate::kind::WidgetKind;
 use crate::use_plan::WidgetEffect;
-use crate::{ApplyWidgetEffect, WidgetSlotsChanged, send_to};
+use crate::{ApplyWidgetEffect, WidgetSlotsChanged, attach_group, send_to, weather_wizard};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct WidgetSlots {
@@ -137,7 +137,11 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
         return Retcode::SUCC;
     };
     for change in changes {
-        if let Some(effect) = ability_effect(&data, change) {
+        let effect =
+            ability_effect(&data, change).or_else(|| take_off(world, player, &data, change));
+        let slotted = change.tag == SlotTag::AttachAvatar && change.op == WidgetSlotOp::ATTACH;
+        let level = slotted.then(|| weather_wizard::refresh(world, player));
+        for effect in [effect, level.flatten()].into_iter().flatten() {
             request(world, ApplyWidgetEffect { uid, effect });
         }
     }
@@ -146,17 +150,20 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     Retcode::SUCC
 }
 
-/// Official `WidgetAbilityGroupGenerator::onAttachAvatar`, which the weather wizard inherits.
+/// Generator and weather wizard groups ride the avatar slot, feather and trigger quick use.
 fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffect> {
-    if change.tag != SlotTag::AttachAvatar {
-        return None;
-    }
     let config = WidgetConfig::find(data, change.material)?;
-    let generates = matches!(
-        config.kind,
-        Some(WidgetKind::AbilityGroupGenerator | WidgetKind::WeatherWizard)
-    );
-    if !generates {
+    let rides_the_slot = match change.tag {
+        SlotTag::AttachAvatar => matches!(
+            config.kind,
+            Some(WidgetKind::AbilityGroupGenerator | WidgetKind::WeatherWizard)
+        ),
+        SlotTag::QuickUse => matches!(
+            config.kind,
+            Some(WidgetKind::ThunderBirdFeather | WidgetKind::UseAttachAbilityTrigger)
+        ),
+    };
+    if !rides_the_slot {
         return None;
     }
 
@@ -165,6 +172,20 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
         return Some(WidgetEffect::DetachAbility { group, scope });
     }
     Some(WidgetEffect::AttachAbility { group, scope })
+}
+
+/// An attach ability group widget leaving quick use takes its toggled group with it.
+fn take_off(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    change: SlotChange,
+) -> Option<WidgetEffect> {
+    if change.tag != SlotTag::QuickUse || change.op != WidgetSlotOp::DETACH {
+        return None;
+    }
+    let config = WidgetConfig::find(data, change.material)?;
+    attach_group::clear(world, player, &config)
 }
 
 fn change_notify(change: SlotChange) -> WidgetSlotChangeNotify {
@@ -352,6 +373,41 @@ mod tests {
         assert_eq!(
             (last.op, last.slot.clone().unwrap().material_id),
             (WidgetSlotOp::DETACH, 0)
+        );
+    }
+
+    #[test]
+    fn a_feather_or_trigger_carries_its_ability_group_in_quick_use() {
+        let mut harness = Harness::new();
+        harness.give(FEATHER, 1);
+        harness.give(TRIGGER, 1);
+        let mut set = |material, op| {
+            set_slot_req(&mut harness.world, harness.player, &req(material, op));
+        };
+
+        set(FEATHER, WidgetSlotOp::ATTACH);
+        set(TRIGGER, WidgetSlotOp::ATTACH);
+        set(TRIGGER, WidgetSlotOp::DETACH);
+
+        let effect = |attach, group: &str, scope| match attach {
+            true => WidgetEffect::AttachAbility {
+                group: group.to_owned(),
+                scope,
+            },
+            false => WidgetEffect::DetachAbility {
+                group: group.to_owned(),
+                scope,
+            },
+        };
+        let (team, none) = (AbilityScope::Team, AbilityScope::NoneFilter);
+        assert_eq!(
+            harness.effects(),
+            [
+                effect(true, FEATHER_ABILITY, team),
+                effect(false, FEATHER_ABILITY, team),
+                effect(true, TRIGGER_ABILITY, none),
+                effect(false, TRIGGER_ABILITY, none),
+            ]
         );
     }
 

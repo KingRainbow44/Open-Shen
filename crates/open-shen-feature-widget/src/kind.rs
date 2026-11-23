@@ -35,6 +35,13 @@ pub enum WidgetKind {
     Activity,
 }
 
+impl WidgetKind {
+    /// Official `ConfigWidgetUseAttachAbilityGroup` and the capture class that extends it.
+    pub const fn toggles_ability_group(self) -> bool {
+        matches!(self, Self::AttachAbilityGroup | Self::CaptureAnimal)
+    }
+}
+
 /// 7.2's teapot 220026: its Place sends `widget_creator_info`, which only official creators read.
 const TEAPOT_TYPE: &str = "DIKGGOAFEFN";
 
