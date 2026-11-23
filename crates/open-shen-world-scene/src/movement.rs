@@ -280,7 +280,7 @@ pub(crate) fn on_force_set_pos(
     }
 }
 
-/// `SYNC_TRANSFORM`: entity move's checks, minus drag-back and state.
+/// `SYNC_TRANSFORM`: entity move's checks, minus the void-out report and the motion state.
 pub(crate) fn on_sync_transform(
     world: &mut World,
     ctx: &InvokeCtx,
