@@ -291,6 +291,21 @@ and info hooks, and the moderation callout.
     the guest leaves, it stands still again.
   - [ ] **In-game:** as a guest in another player's world, try to change the world level from
     the adventure rank screen; it is refused for co-op.
+- `fishing.rs`: With feature-exploration and world-gadget, the fishing requests (official
+  `FishingHandler`) over world-gadget's fish pool, each step in official order:
+  `EnterFishingReq` (the traveler swapped in to lead, official `changeDefaultAvatar`, the old team
+  kept as `AnglerTeam` and restored on `AnglerExited`), `StartFishingReq`, `FishCastRodReq` (the
+  bag's bait, `set_last_rod`, `report_shock`), `FishBiteReq` (the bait paid), `FishBattleBeginReq`,
+  `FishBattleEndReq` (official `onFishingSucc` and `tryGrantFishReward`: the reward row and the
+  pool's drops with the talent bonus, the compound unlock with feature-craft, the `FishingSucc`
+  quest trigger and the watcher reports) and `ExitFishingReq`. `StartFishingReq` and
+  `ExitFishingReq` have no 7.2 id.
+  - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
+    fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than
+    50 m away ends fishing and gives the old lead back.
+  - [ ] **In-game:** blocked on the 7.2 `FishCastRodReq` recovery (069): at that pond cast near a
+    fish with a bait it takes, wait for the bite and win the QTE; one bait is spent, the fish's
+    reward arrives in the bag and the result screen lists it.
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official

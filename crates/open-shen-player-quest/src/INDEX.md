@@ -110,6 +110,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     items 121146, 121366, 121396 and 121345; the step finishes and its finish execs take the four.
   - [ ] **In-game:** once main 40162 is startable, reach step 4016230 and pick up item 121007;
     the step finishes as the item lands in the bag.
+  - [ ] **In-game:** blocked on the 7.2 `FishCastRodReq` recovery (069): run world quest 70661
+    to step 7066104 (`FISHING_SUCC` refusing furniture fish) and catch a plain fish at any pond;
+    the step finishes.
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, and `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it).
