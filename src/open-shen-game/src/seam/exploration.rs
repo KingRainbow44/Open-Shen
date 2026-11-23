@@ -186,6 +186,9 @@ fn hunting_reads() -> HuntingReads {
     HuntingReads {
         avatar_pos,
         group_pos: |world, group_id| group_place(world, group_id).map(|(_, pos)| pos),
+        // Not read yet, so a bounty with an hour or weather refresh cond never starts its chase.
+        game_hour: |_, _| None,
+        weather: |_, _| None,
     }
 }
 
