@@ -2027,3 +2027,8 @@ None.
   `DailyRules` to 050's `entrance_list`, `daily_entrances` and `dungeon_exists`, so the weekly
   trial entrance (scene 3 point 271) lists, recommends and admits roster 1's open pool. Two
   in-game checks on the seam index, not run.
+- [11-22-2026] (23:36:15) From 050 (`feat/world-dungeon-candidate-team-entry`): `seam/dungeon.rs`
+  locks each candidate team member on its way into the dungeon to world-dungeon's
+  `chosen_avatars` through player-core's quest team lock (a held quest lock is kept, as in
+  `tower.rs`), and its `DungeonLeft` route unlocks it. Wiring; in-game checks on world-dungeon's
+  `candidate.rs` entry, unticked.

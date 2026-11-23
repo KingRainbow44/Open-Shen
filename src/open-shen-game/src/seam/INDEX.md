@@ -76,7 +76,9 @@ and info hooks, and the moderation callout.
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
-  candidate team whole and then disbanded; `team.rs`'s `may_enter` hook refuses each member's
+  candidate team whole and then disbanded, each member on its way in locked to its
+  `chosen_avatars` through player-core's quest team lock (a held quest lock is kept) until its
+  `DungeonLeft`; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
   `ActivityDungeon` and `SceneReviseLevel` on the new scene; with world-play too, a char
   amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to

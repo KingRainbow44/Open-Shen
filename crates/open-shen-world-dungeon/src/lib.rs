@@ -70,6 +70,7 @@ fn build(r: &mut Registrar) {
     r.on_event(tower::on_team_changed);
     r.on_event(tower::on_transfer_finished);
     r.on_event(candidate::on_avatar_died);
+    r.on_event(candidate::on_invite_accept_move);
     r.on_event(candidate::on_left_scene);
     r.on_event(candidate::on_member_left);
     r.on_player(PlayerPhase::Leaving, candidate::on_leaving_world);

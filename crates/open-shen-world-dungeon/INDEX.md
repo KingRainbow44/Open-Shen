@@ -15,22 +15,31 @@ settle and its countdown.
 - `proto/schema.lock`: The save schema lock; regenerate with `OPEN_SHEN_BLESS_LOCK=1 cargo test`.
 - `src/candidate.rs`: Official `DungeonCandidateTeam`: `CandidateTeam` (a world resource),
   `slot_count`, the create, invite, reply, kick, leave, ready, changing-avatar and change-avatar
-  handlers on base messages (only create and ready have 7.2 ids), the leave hooks on `LeftScene`
+  handlers, the leave hooks on `LeftScene`
   of a world scene, leaving the world from any scene (`PlayerPhase::Leaving`), `on_disconnect`
   (called from the game's leave on every disconnect) and the current avatar's `AvatarDied`; a leave that
-  leaves the leader alone dismisses the team (a stand-in for the leave request 7.2 cannot send);
+  leaves the leader alone dismisses the team (not official);
   `team_players` (official `enterDungeon`'s team checks; another dungeon's team is no team, and
-  members gone from the world drop out) and `disband_entered`; `CandidateTeamChanged` for the
-  seam's info notify, then the queued leave notify; `CandidateTeamStarted` after an invite. No
-  move to the entrance on accept and no activity or gallery checks.
+  members gone from the world drop out), `chosen_avatars` (official `getPlayerChooseAvatarMap`,
+  for the seam's team lock) and `disband_entered`; `CandidateTeamChanged` for the
+  seam's info notify, then the queued leave notify; `CandidateTeamStarted` after an invite; on
+  accept, `InviteAcceptMove` to the entry point (`TransferReason::DungeonInviteAccept`) from
+  another scene or beyond `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE`. No activity or
+  gallery checks.
   - [ ] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
     leaves the world, then the host enters another domain; the entry is not refused.
   - [ ] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team
     invite; the guest's invite prompt shows, accepting puts the guest on the team panel with
-    their avatars, both press ready and the host's challenge button takes both players in (needs
-    the 7.2 ids of the invite and reply requests).
+    their avatars, both press ready and the host's challenge button takes both players in.
+  - [ ] **In-game:** in co-op at Valley of Remembrance (`tp 1710 258 -663 3`, scene 3 point 42),
+    the guest stands well away from the door (over 10 m) and accepts the host's team invite; a
+    loading screen puts the guest at the domain entrance and the team panel shows both players.
+    Accepted again within a few metres of the door, the guest is not moved.
+  - [ ] **In-game:** in co-op, both players pick avatars on the team panel other than their
+    field party (two slots each), press ready and enter; inside, each player fields exactly
+    their picks. Leaving the domain, each player's own co-op party is back.
   - [ ] **In-game:** let a candidate invite sit for more than ten seconds before accepting; the
-    accept is refused as timed out (needs the same ids).
+    accept is refused as timed out.
 - `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
   off by default).
 - `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),

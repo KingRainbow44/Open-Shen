@@ -617,9 +617,15 @@ Every change below ends with `DungeonCandidateTeamInfoNotify` to the members.
   the sender after a successful invite).
 - `DungeonCandidateTeamReplyInviteReq { is_accept }`: an expired invite `RETCODE_MP_REPLY_TIMEOUT`,
   no team `RETCODE_DUNGEON_CANDIDATE_TEAM_IS_DISMISS`, full `..._IS_FULL`, no avatar that can join
-  `RETCODE_MP_REPLY_NO_VALID_AVATAR`. Accepting adds the member and moves it to the team's entry
-  point (041 `begin_transfer` with `TransferDest::Pos`); refusing sends
-  `DungeonCandidateTeamRefuseNotify` to the leader.
+  `RETCODE_MP_REPLY_NO_VALID_AVATAR`. Accepting adds the member, then (official
+  `onDungeonCandidateTeamReplyInviteReq`) moves it to the team's entry point when it stands in
+  another scene or its current avatar is more than `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE`
+  (10 in 7.2; 10 when the row is missing) from the point's `tranPos` (its `pos` when that is
+  zero): 041 `begin_transfer` with `TransferDest::Pos` and `TransferReason::DungeonInviteAccept`
+  (`ENTER_REASON_DUNGEON_INVITE_ACCEPT`, 55), queued as `InviteAcceptMove` so it follows the
+  seam's info notify as official sends it, and the Rsp sets `is_trans_point`. A point missing
+  from the scene, no current avatar or a member already in a transfer stays where it stands, still
+  a member, as official. Refusing sends `DungeonCandidateTeamRefuseNotify` to the leader.
 - `DungeonCandidateTeamKickReq { player_uid }`: leader only; the kicked member gets
   `DungeonCandidateTeamPlayerLeaveNotify`.
 - `DungeonCandidateTeamLeaveReq`, and a member who leaves the world scene, leaves the world from
@@ -644,8 +650,18 @@ Every change below ends with `DungeonCandidateTeamInfoNotify` to the members.
   first), anyone not
   ready `RETCODE_DUNGEON_CANDIDATE_TEAM_NOT_ALL_READY`, an avatar chosen twice
   `..._HAS_REPEAT_AVATAR`, a member below the dungeon's `limitLevel` `..._SOMEONE_LEVEL_LIMIT`.
-  Then `enter` runs with every member and a `DungeonTeam` of their chosen avatars (the official
-  `setCandidateTeamPlayerMap` on the multi-player scene team), and the team is reset.
+  Then `enter` runs with every member, and the team is reset. Official hands the chosen avatars
+  to the multi-player scene team (`getPlayerChooseAvatarMap`, `setCandidateTeamPlayerMap`); 041
+  has no team override, so the seam takes `chosen_avatars` before the reset and locks each
+  member now on its way into the dungeon to them through 057's quest team lock, the stand-in the
+  tower uses. A member already holding a quest lock keeps it, and `DungeonLeft` unlocks the
+  seam's lock.
+
+```rust
+/// Official `getPlayerChooseAvatarMap`: each member's filled slots whose avatar still exists, in
+/// slot order; a member with none is left out.
+pub fn chosen_avatars(world: &World) -> BTreeMap<Uid, Vec<Guid>>;
+```
 
 ### Tower runtime (`tower.rs`)
 
@@ -1003,7 +1019,7 @@ Orderings:
 | `TowerBuffExcelConfigData` | tower buffs | present |
 | `RewardPreviewExcelConfigData` | statue previews | present |
 | drop overlay | statue drops | fan-made overlay (018) |
-| `ConstValueExcelConfigData` | `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (revive), `CONST_VALUE_DUNGEON_REVIVE_WAIT_TIME` (die prompt wait), `CONST_VALUE_DUNGEON_CANDIDATE_INVITE_VAILD_TIME_SEC` (invite expiry) | present, 35, 30 and 10 |
+| `ConstValueExcelConfigData` | `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (revive), `CONST_VALUE_DUNGEON_REVIVE_WAIT_TIME` (die prompt wait), `CONST_VALUE_DUNGEON_CANDIDATE_INVITE_VAILD_TIME_SEC` (invite expiry), `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE` (accept move) | present, 35, 30, 10 and 10 |
 | `SceneExcelConfigData.subtype` | `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` marks persistent dungeons | present, 30 scenes |
 
 Dungeon group scripts are the 7.1-era Lua set (018); dungeons whose common modules are stubs will
@@ -1069,7 +1085,11 @@ Unit tests:
   `a_member_leaving_the_world_leaves_a_team_of_three_standing`,
   `a_kick_sends_the_team_info_before_the_leave_notify`,
   `a_successful_invite_emits_candidate_team_started`,
-  `a_refused_invite_emits_no_candidate_team_started`.
+  `a_refused_invite_emits_no_candidate_team_started`,
+  `accepting_away_from_the_entrance_moves_the_guest_there_after_the_team_info`,
+  `accepting_within_the_distance_of_the_entrance_moves_nobody`,
+  `chosen_avatars_keep_each_members_filled_slots_that_still_exist`. The seam's team lock is
+  wiring, checked in game.
 - `statue.rs`: `a_statue_cannot_be_claimed_before_success`,
   `a_statue_cannot_be_claimed_twice_by_one_player`,
   `condensed_resin_is_refused_when_the_base_cost_is_not_twenty`.
@@ -1130,7 +1150,7 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   - [ ] **In-game:** in co-op, the host opens a domain and invites the guest; the guest's invite
     prompt shows, accepting moves the guest to the domain entrance, both pick avatars (two slots
     each) and press ready, and the host's challenge button takes both players in with their
-    picks.
+    picks; leaving, each player's own co-op party is back.
   - [ ] **In-game:** let a candidate invite sit for more than ten seconds before accepting; the
     accept is refused as timed out.
   - [ ] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
@@ -1204,10 +1224,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `persistent.rs`: snapshot a live persistent instance into the owner's entry before each
   periodic or crash-time save (official `PlayerSceneComp::toBin`). Built as `snapshot_live`,
   called by the game's `save::before_save` (`src/open-shen-game/src/save/mod.rs`, `cadence.rs`).
-- [ ] `candidate.rs`: the chosen avatars as each member's dungeon team (041 has no team override),
-  the move to the entrance on accept (world-scene has no `DUNGEON_INVITE_ACCEPT` transfer
-  reason), the activity and gallery checks; 032 routes `CandidateTeamStarted` to 071 once 071
-  exists.
+- [x] `candidate.rs`: the chosen avatars as each member's dungeon team (`chosen_avatars`, the
+  seam's quest team lock, unlocked on `DungeonLeft`), the move to the entrance on accept
+  (`TransferReason::DungeonInviteAccept`); 032 routes `CandidateTeamStarted` to 071.
+- [ ] `candidate.rs`: the activity and gallery checks (wait on 062 and 051).
 - [x] `enter.rs`: insert 047's `SceneDungeonType` once 047 defines it.
 - [x] `entry.rs`: `dungeons_at` and `recommend` for 032's `DungeonEntryInfoReq`, with a 7.2 pack
   test.
@@ -1225,7 +1245,7 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   set. Planned as a fresh `dungeons_at` at entry (differs from official's stored list only across
   the daily reset). Built as `entry.rs` `dungeon_exists`, called by 032's `dungeon.rs`, roster
   leg included.
-- [ ] `INDEX.md` with the in-game items; full gate.
+- [x] `INDEX.md` with the in-game items; full gate.
 - [x] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
   script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
   `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it (now
@@ -1560,3 +1580,16 @@ None.
   pools 4-6). The quest and roster task is ticked. Tests in `entry.rs` (seen failing against a
   `todo!()` stub) and `tests/pack.rs` (point 271 with a stand-in roster); two in-game checks on
   the seam index, not run.
+- [11-22-2026] (23:36:15) On `feat/world-dungeon-candidate-team-entry`, official 3.4
+  `onDungeonCandidateTeamReplyInviteReq` and `getPlayerChooseAvatarMap`: an accepted member
+  jumps to the team's entry point (`TransferReason::DungeonInviteAccept`, 55) from another scene
+  or from more than `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE` (10 m) away, queued after
+  the info notify, with `is_trans_point` on the Rsp; the design above gains the distance rule
+  official has and the plan lacked. `chosen_avatars` feeds the seam, which locks each member on
+  its way in to its picks through 057's quest team lock and unlocks it on `DungeonLeft`. Tests
+  seen failing on `todo!()` first. The world-dungeon index's `candidate.rs` entry no longer
+  claims missing 7.2 ids. Full gate (fmt, workspace clippy, workspace tests) passed. In-game
+  checks for the move and the picks added, not run. Not built: the activity and gallery checks
+  (062, 051). Stale since 009 mapped the leave request (3442): the lone-leader dismiss and
+  `team_players`' other-dungeon entry are stand-ins for a leave request the 7.2 client can now
+  send; left as they are.
