@@ -1,5 +1,7 @@
 //! `TowerProgress`, the official `cur_level_record`: the chosen teams and the level to fight.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     TowerBuffSelectReq, TowerBuffSelectRsp, TowerEnterLevelRsp, TowerSurrenderReq,
@@ -8,12 +10,13 @@ use open_shen_proto::game::{
 use open_shen_resources::TowerTables;
 use open_shen_types::{DungeonId, Guid, Retcode, Uid, UnixMillis};
 
+use crate::mirror::{self, AvatarState};
 use crate::{TowerBuffId, TowerFloorId, handlers, schedule, team};
 
 const LASTING_FLOOR: &str = "TOWER_BUFF_LASTING_FLOOR";
 pub const LASTING_IMMEDIATE: &str = "TOWER_BUFF_LASTING_IMMEDIATE";
 
-#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct TowerProgress {
     pub floor: Option<TowerFloorId>,
     /// The next level to fight, 1 to 3.
@@ -25,6 +28,8 @@ pub struct TowerProgress {
     pub state: RunState,
     /// A rollover found the run inside a level on a schedule floor; it resets once out of it.
     pub reset_pending: bool,
+    /// Official `mirror_avatar_prop_map`: values at the next level's start; missing is full.
+    pub mirror: BTreeMap<Guid, AvatarState>,
     /// Runtime only: the last accepted `TowerTeamSelectReq`.
     pub last_team_select: UnixMillis,
     /// Runtime only: the entry 050 runs, 0 for none; a settle of another one is stale.
@@ -48,7 +53,7 @@ pub enum RunState {
 struct Attempts(u32);
 
 /// 032 builds 050's `TowerLevelPlan` from it and calls `enter_level` before it answers.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EnterTowerLevel {
     pub uid: Uid,
     pub attempt: u32,
@@ -61,6 +66,8 @@ pub struct EnterTowerLevel {
     /// Carried floor buffs plus this level's pick.
     pub buffs: Vec<TowerBuffId>,
     pub monster_level: u32,
+    /// Each team avatar's values at the level start, for 032 to put on the real avatars.
+    pub avatars: Vec<(Guid, AvatarState)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -163,6 +170,7 @@ pub fn enter_level(
         teams: run.teams.clone(),
         buffs: applied_buffs(tables, &run),
         monster_level: level.monster_level,
+        avatars: mirror::level_start(&run),
     };
     let rsp = TowerEnterLevelRsp {
         tower_buff_id_list: run.offers.iter().map(|buff| buff.0).collect(),
@@ -481,6 +489,7 @@ mod tests {
             attempt: 1,
             outcome: LevelOutcome::Success,
             stars: StarMask(0b1),
+            avatars: BTreeMap::new(),
         };
         let notify = on_dungeon_settled(&mut harness.world, player, &settle);
 

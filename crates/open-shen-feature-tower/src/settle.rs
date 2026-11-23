@@ -1,5 +1,7 @@
 //! A tower level's settle, official `onDungeonSettle`: records, first pass reward, the end notify.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
 use open_shen_player_core::basic::daily::DailyRules;
@@ -7,9 +9,10 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::{ActionReasonType, ItemParam, TowerLevelEndNotify};
 use open_shen_resources::formula::reward::items;
 use open_shen_resources::{TowerFloorRow, TowerLevelRow, TowerTables};
-use open_shen_types::ItemCount;
+use open_shen_types::{Guid, ItemCount};
 use tracing::warn;
 
+use crate::mirror::AvatarState;
 use crate::progress::{self, RunState, TowerProgress};
 use crate::record::{self, TowerRecords};
 use crate::schedule::{self, CurrentSchedule};
@@ -28,12 +31,14 @@ pub enum LevelOutcome {
 }
 
 /// What 032 hands over from 050's `DungeonSettled` and `tower::outcome`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TowerSettle {
     pub attempt: u32,
     pub outcome: LevelOutcome,
     /// The conditions met at settle; only a success reads them.
     pub stars: StarMask,
+    /// The team's values at settle; a pass carries them into the next level.
+    pub avatars: BTreeMap<Guid, AvatarState>,
 }
 
 /// Official `onDungeonSettle`; the notify goes in `DungeonSettleNotify.tower_level_end_notify`.
@@ -52,7 +57,7 @@ pub fn on_dungeon_settled(
     // A fail's notify is the default one; official checks the rollover before the outcome.
     let passed = settle.outcome == LevelOutcome::Success && !run.reset_pending;
     let notify = if passed {
-        pass_level(world, player, run, settle.stars)
+        pass_level(world, player, run, settle)
     } else {
         world.entity_mut(player).insert(run);
         TowerLevelEndNotify::default()
@@ -77,7 +82,7 @@ fn pass_level(
     world: &mut World,
     player: Entity,
     mut run: TowerProgress,
-    stars: StarMask,
+    settle: &TowerSettle,
 ) -> TowerLevelEndNotify {
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();
@@ -97,7 +102,7 @@ fn pass_level(
         .unwrap_or_default();
     let floor_record = records.floors.entry(passed.floor).or_default();
     let first_pass = !floor_record.levels.contains_key(&level_index);
-    floor_record.levels.entry(level_index).or_default().0 |= stars.0;
+    floor_record.levels.entry(level_index).or_default().0 |= settle.stars.0;
     let next = passed.open_next_floor(&mut records, open);
     passed.update_summary(&mut records, level_index);
 
@@ -110,6 +115,7 @@ fn pass_level(
         };
     } else {
         progress::next_level(passed.tables, &mut run);
+        run.mirror = settle.avatars.clone();
     }
     world.entity_mut(player).insert((records, run));
     handlers::notify_cur_level(world, player);
@@ -128,7 +134,7 @@ fn pass_level(
     };
     TowerLevelEndNotify {
         reward_item_list,
-        finished_star_cond_list: stars.conds(),
+        finished_star_cond_list: settle.stars.conds(),
         is_success: true,
         continue_state,
         next_floor_id,
@@ -237,6 +243,8 @@ fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<I
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_proto::game::{
         ItemParam, TowerCurLevelRecordChangeNotify, TowerFloorRecordChangeNotify,
     };
@@ -286,11 +294,105 @@ mod tests {
             attempt,
             outcome,
             stars: StarMask(stars),
+            avatars: BTreeMap::new(),
         };
         let player = harness.player;
         let notify = on_dungeon_settled(&mut harness.world, player, &settle);
         harness.settle();
         notify
+    }
+
+    const HURT: AvatarState = AvatarState {
+        hp: 0.25,
+        energy: 0.5,
+    };
+
+    /// Settles with Keqing at `state` and the rest of the team absent.
+    fn settle_keqing(
+        harness: &mut Harness,
+        attempt: u32,
+        outcome: LevelOutcome,
+        state: AvatarState,
+    ) {
+        let settle = TowerSettle {
+            attempt,
+            outcome,
+            stars: StarMask(0b001),
+            avatars: BTreeMap::from([(harness.guid(KEQING), state)]),
+        };
+        let player = harness.player;
+        on_dungeon_settled(&mut harness.world, player, &settle);
+        harness.settle();
+    }
+
+    /// Enters the run's level; the attempt and the start values 032 puts on the avatars.
+    fn enter_with_values(harness: &mut Harness) -> (u32, Vec<(Guid, AvatarState)>) {
+        let (_, entered) = enter_level(&mut harness.world, harness.player, 0).unwrap();
+        harness.settle();
+        harness.sent();
+        (entered.attempt, entered.avatars)
+    }
+
+    #[test]
+    fn a_pass_carries_the_team_values_into_the_next_level() {
+        let mut harness = Harness::new();
+        let attempt = in_level(&mut harness, FLOOR_1);
+        settle_keqing(&mut harness, attempt, LevelOutcome::Success, HURT);
+
+        let (_, start) = enter_with_values(&mut harness);
+
+        assert!(start.contains(&(harness.guid(KEQING), HURT)));
+    }
+
+    #[test]
+    fn a_retry_after_a_fail_starts_from_the_level_start_values() {
+        let mut harness = Harness::new();
+        let attempt = in_level(&mut harness, FLOOR_1);
+        settle_keqing(&mut harness, attempt, LevelOutcome::Success, HURT);
+        let (attempt, first) = enter_with_values(&mut harness);
+        let dead = AvatarState {
+            hp: 0.0,
+            energy: 0.0,
+        };
+        settle_keqing(&mut harness, attempt, LevelOutcome::Fail, dead);
+
+        let (_, retry) = enter_with_values(&mut harness);
+
+        assert_eq!(retry, first);
+        assert!(retry.contains(&(harness.guid(KEQING), HURT)));
+    }
+
+    #[test]
+    fn the_last_level_drops_the_carried_values() {
+        let mut harness = Harness::new();
+        let attempt = in_level(&mut harness, FLOOR_1);
+        settle_keqing(&mut harness, attempt, LevelOutcome::Success, HURT);
+        let (attempt, _) = enter_with_values(&mut harness);
+        settle_keqing(&mut harness, attempt, LevelOutcome::Success, HURT);
+        let (attempt, _) = enter_with_values(&mut harness);
+
+        settle_keqing(&mut harness, attempt, LevelOutcome::Success, HURT);
+
+        assert_eq!(run(&harness).state, RunState::Idle);
+        assert!(run(&harness).mirror.is_empty());
+    }
+
+    #[test]
+    fn a_new_run_enters_with_every_team_avatar_full() {
+        let mut harness = Harness::new();
+        let attempt = in_level(&mut harness, FLOOR_1);
+        settle_keqing(&mut harness, attempt, LevelOutcome::Success, HURT);
+        harness.choose_teams(FLOOR_1);
+
+        let (_, start) = enter_with_values(&mut harness);
+
+        let teams = run(&harness).teams.concat();
+        let full: Vec<_> = teams
+            .into_iter()
+            .map(|guid| (guid, AvatarState::FULL))
+            .collect();
+        assert!(!full.is_empty());
+        assert_eq!(start, full);
     }
 
     fn level_stars(harness: &Harness, floor: u32, level: u32) -> Option<StarMask> {
