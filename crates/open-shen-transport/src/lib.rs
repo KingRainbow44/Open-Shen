@@ -38,7 +38,9 @@ pub use in_process::InProcessBus;
 pub use incoming::{FailStatus, Incoming, Request, Responder, Service, Subscription};
 pub use payload::GamePayloadError;
 pub use presence::{Load, LoadReport, Presence, PresenceEvent, ServerState};
-pub use settings::{MAINTENANCE_PREFIX, StopServerWindow, maintenance_key};
+pub use settings::{
+    ClockSetting, MAINTENANCE_PREFIX, StopServerWindow, clock_key, maintenance_key,
+};
 pub use subject::{Delivery, QueueGroup, Subject, SubjectError, SubjectParts};
 pub use ticket::{GateTicket, TicketError};
 pub use typed::{

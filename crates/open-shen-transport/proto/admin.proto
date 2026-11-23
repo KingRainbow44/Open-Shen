@@ -106,6 +106,15 @@ message GodmodeOp {
   bool on = 1;
 }
 
+// set_unix_ms: the clock reads it now; shift_ms: added to the offset; reset: real time again
+message ClockOp {
+  oneof change {
+    uint64 set_unix_ms = 1;
+    int64 shift_ms = 2;
+    bool reset = 3;
+  }
+}
+
 message AdminOp {
   oneof op {
     GrantItemsOp grant_items = 1;
@@ -125,6 +134,7 @@ message AdminOp {
     QuestReportOp quest_report = 15;
     AuditResult audit_result = 16;   // appended as an offline op
     ChargeBack charge_back = 17;     // appended as an offline op
+    ClockOp clock = 18;              // sdk's clock/<region> setting
   }
 }
 

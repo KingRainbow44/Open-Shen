@@ -1,6 +1,7 @@
 //! Admin operations: who asked, the request, its outcome, and the router that sends it.
 
 mod audit;
+mod clock;
 mod nodes;
 mod router;
 
@@ -9,11 +10,11 @@ use std::fmt;
 use open_shen_types::{Retcode, Uid};
 
 pub use crate::proto::{
-    AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, CustomOp,
-    ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp,
-    OnlineCountOp, ProductKind, QuestAction, QuestOp, QuestReportOp, RunCommandReq, RunCommandRsp,
-    SendMailOp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapOp, admin_op,
-    caller_info,
+    AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, ClockOp,
+    CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp,
+    KickOp, OnlineCountOp, ProductKind, QuestAction, QuestOp, QuestReportOp, RunCommandReq,
+    RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
+    UnlockMapOp, admin_op, caller_info, clock_op,
 };
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
 pub use router::{AdminRouter, op_name, text_mail};
