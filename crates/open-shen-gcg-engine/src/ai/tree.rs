@@ -112,12 +112,12 @@ impl AiTrees {
     /// `trees` by file stem; `decks` reads `{"<deck id>": "<tree name>"}`.
     pub fn load(trees: &BTreeMap<String, Box<[u8]>>, decks: &[u8]) -> Result<Self, AiError> {
         let names: BTreeMap<String, String> =
-            serde_json::from_slice(decks).map_err(|error| AiError::BadDecks(error.to_string()))?;
+            serde_json::from_slice(decks).map_err(AiError::BadDecks)?;
         let mut by_deck = BTreeMap::new();
         for (deck, name) in names {
-            let deck = deck
-                .parse()
-                .map_err(|_| AiError::BadDecks(format!("deck id {deck}")))?;
+            let Ok(deck) = deck.parse() else {
+                return Err(AiError::BadDeckId(deck));
+            };
             by_deck.insert(DeckId(deck), AiTree::load(&name, trees)?);
         }
 
@@ -144,8 +144,10 @@ fn parse(name: &str, files: &BTreeMap<String, Box<[u8]>>) -> Result<AiNode, AiEr
         .get(name)
         .ok_or_else(|| AiError::MissingTree(name.to_owned()))?;
 
-    serde_json::from_slice(bytes)
-        .map_err(|error| AiError::BadTree(name.to_owned(), error.to_string()))
+    serde_json::from_slice(bytes).map_err(|source| AiError::BadTree {
+        tree: name.to_owned(),
+        source,
+    })
 }
 
 /// Replaces each `Subtree` with its file's root; an include cycle runs into the depth limit.
@@ -322,7 +324,14 @@ mod tests {
 
         let loaded = AiTree::load("loop", &files);
 
-        assert_eq!(loaded, Err(AiError::TooDeep("loop".to_owned())));
+        assert!(matches!(loaded, Err(AiError::TooDeep(tree)) if tree == "loop"));
+    }
+
+    #[test]
+    fn a_deck_id_that_is_not_a_number_fails_the_load() {
+        let loaded = AiTrees::load(&BTreeMap::new(), br#"{"seven": "aggro"}"#);
+
+        assert!(matches!(loaded, Err(AiError::BadDeckId(deck)) if deck == "seven"));
     }
 
     #[test]
