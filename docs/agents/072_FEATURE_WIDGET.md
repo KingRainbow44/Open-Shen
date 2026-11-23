@@ -385,7 +385,7 @@ Registered with feature-widget and world-gadget. Handlers (each answers its Rsp 
   `NOT_IN_SELF_SCENE` (official `removeAnchorPoint`); a teleport reads the world owner's anchors,
   or the player's own in a home (official `transferToAnchorPoint`). An anchor gone from the list,
   removed or expired, takes its gadget with vision `MISS` (official `refreshAnchorPoints`). 7.2
-  maps no id for the request yet.
+  maps the request to 27029 (009).
 - `ApplyWidgetEffect` intent: the effect for the uid's player, refusals logged at `debug!`.
 
 World checks before `apply_use` (pure functions, tested):
@@ -785,3 +785,8 @@ None.
   count says 26 of 104 with the teapot alias, the test lists carry the round's seven new tests,
   and 041 lists `TransferReason::AnchorPoint` (60). Commit `ed3c39be` alone does not build: its
   `UseContext::in_own_world` and `SpawnGadget.anchor` reach the seam only in `6b2b79e2`.
+- [11-22-2026] (18:32:08) `fix/proto-v72-widget-ids` (009): v72 maps `AnchorPointOpReq` 27029
+  (op 2, id 15), `AnchorPointOpRsp`'s op 12 and id 9, `GetWidgetQuickSlotListRsp` 9610,
+  `SetWidgetQuickSlotListReq` 7927 and `SetWidgetQuickSlotListRsp` 29311, all from the 7.2
+  client, so the anchor op and the quick slot list handlers reach the 7.2 client. No code change
+  here; the in-game checks are unticked in the protocol's `v72/INDEX.md`.

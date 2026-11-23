@@ -98,8 +98,8 @@ the avatar save part and the avatar login notifies.
     ATK and DEF.
   - [ ] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its
     ascension page; the Primogems are added, the chest shows as claimed and stays so after a relog.
-  - [ ] **In-game:** anywhere in the open world, send the server contact `prop player_level 50`,
-    `give 104003 420`, `give 202 1000000` three times, then the traveler's ascension materials
+  - [ ] **In-game:** type `tp 2031 230 -686 3 @<uid>` on stdin (scene 3), then send the server
+    contact `prop player_level 50`, `give 104003 420`, `give 202 1000000` three times, then the traveler's ascension materials
     `give 104101 1`, `give 104102 9`, `give 104103 9`, `give 104104 6`, `give 100024 168`,
     `give 112005 18`, `give 112006 30` and `give 112007 36`; level and ascend the traveler to 90
     at ascension 6. `give 104300 3`; the traveler's level page offers the Masterless Stella
