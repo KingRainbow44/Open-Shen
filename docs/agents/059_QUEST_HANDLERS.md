@@ -882,11 +882,13 @@ Official also checks the row's type is `AVATAR_RENAME_TYPE_WANDERER`; the 7.2 ro
 column, and a row with no rename quest already fails the quest state check (agent).
 
 The response echoes `rename_id`, `is_check` and the untrimmed `avatar_name`. Unless `is_check`
-or the check failed, 056's `rename_by_quest` stores the trimmed name and sends
-`AvatarRenameInfoNotify`, then `ContentEvent::AvatarRenamed { rename_id }` moves
-`AVATAR_RENAME_COMPLETE` (official `QuestAvatarRenameEvent`, `UPDATE_ADD` 1). The content's
-refresh is 1 once the row's avatar was renamed by quest. The 7.2 content carries `[1, 0]`; only
-`params[0]` is read (official checks for one param).
+or the check failed, 056's `rename_by_quest` stores the trimmed name, then
+`ContentEvent::AvatarRenamed { rename_id }` moves `AVATAR_RENAME_COMPLETE` (official
+`QuestAvatarRenameEvent`, `UPDATE_ADD` 1), then 056's `notify_renames` sends
+`AvatarRenameInfoNotify`, official `setAvatarRenameByQuest`'s order. The content's refresh is 1
+once the row's avatar was renamed by quest. The 7.2 content carries `[1, 0]`; only `params[0]` is
+read. Official's refresh handles one param only, but the 7.2 export pads every quest content to
+two params, so the 3.4 row's count is unrecoverable (agent pick: any count).
 
 Not built: official's remote word filter (`is_word_filter_use_remote`, retcode 132) and the
 rename audit (`asyncAvatarRenameAuditRequest`, its reset mails and the GM commands); nothing in
@@ -894,7 +896,7 @@ Open Shen runs either for avatar names. `ItemRenameAvatarReq` (the paid rename w
 cooldown) is 056's and not built.
 
 Tests: each refusal of `check` in order; `is_check` answers without renaming; a rename stores
-the trimmed name, notifies, and finishes a step waiting on its rename id but not another's; a
+the trimmed name, finishes a step waiting on its rename id but not another's, then notifies; a
 second rename is refused; the refresh finishes a step started after the rename.
 
 ## Persistence
@@ -2189,3 +2191,16 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   and one for the login copy is added on `notify.rs`, both unticked. Server data:
   `079#parent-quest-video-keys`. Tests seen failing on a `todo!()` stub, then passing; fmt,
   workspace clippy and the tests of the proto crates, player-quest, resources and the game pass.
+- [11-23-2026] (07:40:11) Client recovery batch 3 on `fix/proto-v72-client-recovered-ids-3`, report only.
+  `GetParentQuestVideoKeyRsp`'s string 3 (`ParentQuest`'s 773) is the AES video key, as text, of
+  cutscenes whose encryption type is 1; string 4 (395), the decimal key, is then their audio key,
+  and for every other type it is the video key and string 3 is unused. The 7.1 client's matching
+  code logs "V_AES_A_HCA: Invalid audio key!" when string 4 fails to parse for type 1 and
+  "V_CRISOFDEC_A_HCA: Invalid video key!" otherwise. Base has no field for the AES key; the
+  value is official server data (`079#parent-quest-video-keys`).
+- [11-23-2026] (07:45:48) Integration L review fix on `fix/game-integration-l-review`: a quest
+  rename moves `AVATAR_RENAME_COMPLETE` before `AvatarRenameInfoNotify`, as official
+  `setAvatarRenameByQuest`. The refresh's one-param check stays unbuilt: the 7.2 export pads every
+  content to two params. Tests seen failing on `todo!()` stubs first; fmt, workspace clippy and the
+  resources, feature-shop, player-core, player-quest, feature-activity and game (all features) tests
+  pass.

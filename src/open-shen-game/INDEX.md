@@ -102,7 +102,7 @@ The game server: world tasks, login and save, offline operations.
     within a minute the overflow mail arrives once, carrying the weapon.
   - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
     mail still shows claimed.
-  - [ ] **In-game:** waits on 035's mail command. With the mailbox closed, send a mail to the
+  - [x] **In-game:** waits on 035's mail command. With the mailbox closed, send a mail to the
     online player; a `MailChangeNotify` carrying it arrives before the refetch's `GetAllMailRsp`,
     the badge shows without a relog and the mailbox lists it.
   - [ ] **In-game:** waits on 035's global mail command. With two players online, on two game

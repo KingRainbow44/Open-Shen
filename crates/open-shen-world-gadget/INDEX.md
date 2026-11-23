@@ -559,8 +559,8 @@ monster weapons and the monster death pipeline.
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `enter`, `exit`,
   `riding`, the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
   the `LeftScene` cleanup (off the vehicle, a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
-  `PlayerPhase::Leaving` hook that gets a leaving rider off before its save, the `leaving` and
-  `despawning` hooks that unseat riders of a vehicle or scene going away,
+  `player_leaving` hook that gets a rider off as it leaves its scene, avatar guid intact, the
+  `leaving` and `despawning` hooks that unseat riders of a vehicle or scene going away,
   `SceneGadgetInfo.vehicle_info` and the rider avatar's `cur_vehicle_info`, and the rider's
   `VehicleEntered` and `VehicleExited` (official `EnterVehicleEvent` and `ExitVehicleEvent`, with
   the seconds seated from each `Rider`'s wall clock entry; `VehicleExited` goes through
@@ -573,6 +573,8 @@ monster weapons and the monster death pipeline.
     the new one stays.
   - [x] **In-game:** on an account without achievement 81075, sail a Waverider for over three
     minutes, log out while seated and log back in; 81075 has completed.
+  - [ ] **In-game:** with two 7.2 clients in co-op, the guest summons a Waverider, boards it and
+    logs out while seated; the host sees the boat emptied with no avatar left in its seat.
   - [ ] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
     host sees the boat disappear.
 - `src/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's

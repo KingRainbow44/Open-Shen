@@ -127,8 +127,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   register per scene at start, login and each daily refresh (vintage's `unregister` and
   `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
   Each login counts every finished camp's `taskId` once (official
-  `updateFinishedCampQuestProgress`). Cultivation, the training runtime and round settle are not
-  built.
+  `updateFinishedCampQuestProgress`), and the GM's first cultivation of a fungus its cultivate
+  row's `taskId`. Cultivation by request, the training runtime and round settle are not built.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
     <end>` with `<begin>` today's 04:00 reset and `<end>` a month later (both like
     `2026-11-22T04:00:00Z`), log in, then `tp -858 235 3897 3`; group 133301512 (camp 5, open
@@ -142,6 +142,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     `2026-11-22T05:00:00Z`), log in and open the event page of activity 2017; in chat
     `fungus capture 1` and `fungus cultivate 1`, then reopen the page; fungus 1 shows as owned
     and cultivated, still after a relog.
+  - [ ] **In-game:** with the same calendar entry and sub quest 4008116 (waiting on
+    `ACTIVITY_TRIGGER_UPDATE [2017, 4008120]`) in progress, in chat `fungus capture 1` and
+    `fungus cultivate 1`; the step finishes.
 - `src/group_bundle.rs`: `RegisterGroupBundle` (069's `register`, run by the seam),
   `GroupBundleReads` (069's held and finished answers) and the kinds' `register`, which skips a
   bundle held or finished under the activity.
@@ -158,6 +161,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open the Events menu; it lists
     Wavebinder with its dates and its page opens, and the gate trace shows `GetActivityInfoReq`
     on 22947 with 5357 answered by `GetActivityInfoRsp` on 26746 holding 5357's info, retcode 0.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity <id>001 <id>
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` for each of 2004, 2010, 2016, 2017, 5014, 5099,
+    5107 and 5357, log in and open Events Overview; the sixth tab, "Invitation to Wonderland"
+    (5357's `sortPriority` 22 is the lowest), opens a page titled Wavebinder.
 - `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
   the runtime play counter and in-play state (`next_play_index`, `set_in_play`, `end_play`,
   cleared on a new schedule) and the personal skill gallery indexes, none without 079's data.
@@ -196,7 +203,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   before the world's first calendar runs its login hooks when that calendar lands;
   `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
   var, bundle or reward recheck ends with each opening kind's conds rechecked hook.
-  - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
+  - [x] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
     reopen Events Overview; Wavebinder is gone without relogging, and stays gone after a relog.
@@ -204,10 +211,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     the game window without logging out (the gate drops the session after 30 s and the server
     holds the player for two minutes more); run the same `remove` command, relaunch and log in
     within those two and a half minutes; Events Overview does not list Wavebinder.
-  - [ ] **In-game:** run the same `set` command, see Wavebinder, log out to the title screen from
+  - [x] **In-game:** run the same `set` command, see Wavebinder, log out to the title screen from
     the in-game menu (a logout saves and drops the player, no hold), run the same `remove`
     command, then log back in; Events Overview does not list Wavebinder.
-  - [ ] **In-game:** run the same `set` and `remove` commands with the player in the world, then
+  - [x] **In-game:** run the same `set` and `remove` commands with the player in the world, then
     the same `set` again; Events Overview lists Wavebinder again without relogging.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without

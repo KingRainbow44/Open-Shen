@@ -146,8 +146,8 @@ pub use excel::fireworks::{
     FireworksRow,
 };
 pub use excel::fungus_fighter::{
-    FungusBaseRow, FungusCampRow, FungusPlotDungeonRow, FungusRow, FungusTables,
-    FungusTrainingDungeonRow,
+    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
+    FungusTables, FungusTrainingDungeonRow,
 };
 pub use excel::gacha::{
     GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
@@ -266,9 +266,11 @@ pub use pack::{PackDir, SceneMetaScript};
 pub use quest::QuestTables;
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
+pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::quest_accept::{AcceptData, OverlaySource};
+pub use server::reward_plan::{RewardPlan, RewardPlanOption};
 pub use server::subfield::{
     DropSubfieldId, DropSubfieldRow, EntitySubfieldRow, SubfieldDrops, SubfieldEntityType,
     SubfieldEntry,

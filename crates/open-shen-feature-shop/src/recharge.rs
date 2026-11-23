@@ -56,12 +56,31 @@ pub struct Recharge {
 
 /// Admin only: the admin command and API call this after their own permission check.
 pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    if !product_exists(&data, product) {
+        return Err(Retcode::FAIL);
+    }
+
     refresh_mcoin_limits(world, player);
     card_daily_reward(world, player);
+
     match product {
         Product::Mcoin { config_id } => grant_mcoin(world, player, config_id),
         Product::Card { config_id } => grant_card(world, player, config_id),
         Product::BattlePass => battle_pass::unlock_paid(world, player),
+    }
+}
+
+/// Official `processOrder`'s product lookup, before it touches the counts or the card days.
+fn product_exists(data: &ResourcePack, product: Product) -> bool {
+    let tables = data.shop();
+    match product {
+        Product::Mcoin { config_id } => tables.mcoin_products.get(config_id).is_some(),
+        Product::Card { config_id } => tables
+            .card_products
+            .get(config_id)
+            .is_some_and(|row| row.card_product_type == CardProductType::Hcoin),
+        Product::BattlePass => true,
     }
 }
 
@@ -632,6 +651,22 @@ mod tests {
 
         assert_eq!((mcoin, card), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
         assert_eq!(harness.count(GENESIS), 0);
+    }
+
+    #[test]
+    fn an_unknown_product_neither_pays_the_card_day_nor_clears_the_counts() {
+        let mut harness = Harness::new();
+        grant_card(&mut harness).unwrap();
+        grant_mcoin(&mut harness).unwrap();
+        harness.set_now(at("2026-11-26 12:00:00"));
+        let player = harness.player;
+
+        let unknown = grant_product(&mut harness.world, player, Product::Mcoin { config_id: 7 });
+
+        assert_eq!(unknown, Err(Retcode::FAIL));
+        assert_eq!(harness.count(PRIMOGEM), 90);
+        let state = harness.world.get::<Recharge>(player).unwrap();
+        assert_eq!(state.mcoin_bought[&MCOIN], 1);
     }
 
     #[test]

@@ -162,7 +162,7 @@ and the world chat channel.
     A's own world.
   - [ ] **In-game:** with A in B's world, close B's client and wait two minutes; A stays in B's
     world for those two minutes, then sees the host-logout quit and loads into A's own world.
-  - [ ] **In-game:** with A in B's world, B logs out; A sees the host-left message and loads into
+  - [x] **In-game:** with A in B's world, B logs out; A sees the host-left message and loads into
     A's own world; B logs in again into B's own world alone.
   - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
     two minutes, and A logging in again within that time lands back in B's world.

@@ -312,7 +312,8 @@ Requests:
   yet viewed becomes viewed and is echoed with `have_viewed` true; the rest are left out. The
   newly viewed tutorials' push tips are then read and rewarded together, all or nothing (official
   `tryReadPushTipsAndTakeReward`, see Progress 11-21 17:00). The recent viewed push tips list is
-  not built: its limit and push tip groups come from 7.2 fields not recovered.
+  not built: its push tip groups are `PushTipsConfigData.groupId`, but its limit is server-only
+  (079#recent-viewed-tutorials-limit).
 - `SetCodexPushtipsReadReq { type_id, codex_id }` (official `setCodexPushtipsLastRead`): a push tip
   entry the index knows and the player unlocked becomes the last read pair; else `FAIL`. The
   response echoes both ids.
@@ -553,6 +554,11 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
    always existed). Should the spawn backfill also unlock, silently, every `Reliquary` entry whose
    `suit_complete` already holds over `ItemHistory` (not official)? Recommended: yes, as the
    tutorial backfill. Not built.
+3. After a relog the 7.2 client opened Archive > Tutorials on the first entry under "Recently
+   Unlocked" (60700003), not on the last read pair the login notify carried (60300011, type 0;
+   the client's own request leaves the type unset). Which input the client's page selection
+   reads (the last read pair, `recent_viewed_pushtips_list`, or unviewed entries first) is only
+   in the 7.2 client binary. Nothing built until that is read.
 
 ## Progress
 
@@ -619,6 +625,15 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [11-23-2026] (06:26:14) 061 now has the `UNLOCK_SPECIFIC_ANIMAL_CODEX` `Leaf` entry
   (`feat/player-watcher-m8-leaves`), so `record.rs`'s report moves the watcher; test
   `a_new_animal_entry_moves_only_its_count_type_watcher`.
+- [11-23-2026] (07:45:00) On `fix/game-tester-archive-aranyaka-realm`, checked two in-game tutorial
+  findings against official 3.4. The tutorial still open on leaving gets only
+  `SetCodexPushtipsReadReq`, which official answers by setting the last read pair and nothing
+  else, so it neither pays nor clears the dot; the paid ones were one-page tutorials (117 and 255),
+  the unpaid ones have two and three pages (703, 817) and the client showed a dot on Next, so it
+  reports a tutorial viewed only after its last page. No code change; the tutorial check on
+  `crates/open-shen-feature-achievement/INDEX.md` now says to page through. The page opening on
+  another tutorial after a relog is open question 3; the recent viewed list stays unbuilt (its
+  limit is server-only, 079#recent-viewed-tutorials-limit; its groups are client data).
 - [11-23-2026] (08:50:16) Client recovery batch 4 on `fix/proto-v72-client-recovered-ids-4`, for the
   tutorials page question on `fix/game-tester-archive-aranyaka-realm`: the 7.2 client picks the
   selected tutorial like this.

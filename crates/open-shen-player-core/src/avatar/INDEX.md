@@ -178,8 +178,8 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** open the character screen and switch between several avatars, the traveler
     among them; the gate trace shows both requests answered and no undecodable frame.
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not),
-  `renamed_by_quest`, `rename_by_quest` (the trimmed name, then `AvatarRenameInfoNotify` of every
-  rename), `rename_list`; no item rename, no audit.
+  `renamed_by_quest`, `rename_by_quest` (the trimmed name), `notify_renames`
+  (`AvatarRenameInfoNotify` of every rename), `rename_list`; no item rename, no audit.
 - `skill.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills), `ProudSkillId`,
   `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens, official
   `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds `Talent`)

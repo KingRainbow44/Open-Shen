@@ -6,6 +6,7 @@ use std::sync::Arc;
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::{Blossoms, Camp, RefreshRecord, STATE_IN_PROGRESS};
+use open_shen_feature_exploration::death_zone::DeathZones;
 use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
 use open_shen_feature_exploration::hunting::{HuntingPair, OngoingHunt};
 use open_shen_lua::mlua::{Table, Value};
@@ -17,8 +18,8 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AbilityTables, AranaraCollectionRow, AranaraCollectionType, AvatarTables, BlossomCampRow,
     BlossomChestRow, BlossomDrop, BlossomRefreshRow, BlossomRefreshType, ConstValueRow,
-    ConstValues, DropTables, ExplorationTables, GadgetRow, GadgetTables, GatherRow,
-    GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow,
+    ConstValues, DeathZoneConfig, DropTables, ExplorationTables, GadgetRow, GadgetTables,
+    GatherRow, GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow,
     HuntingMonsterRow, HuntingPointType, ItemTables, MonsterRow, MonsterTables, NpcTables,
     RegionSearchCondRow, RegionSearchRow, ResourcePack, SceneRow, SceneTables,
     Table as ResourceTable, WatcherTables, WeaponTables,
@@ -79,6 +80,9 @@ pub(crate) const BOUNTY: u32 = 33009;
 pub(crate) const BOUNTY_MONSTER: u32 = 22_110_301;
 /// Searched by region search play 1001's search group.
 pub(crate) const SEARCHED_REGION: u32 = 3_102_001;
+/// Covers groups 7 and 8; `CLOSED_ZONE` covers none.
+pub(crate) const OPEN_ZONE: u32 = 330_101;
+pub(crate) const CLOSED_ZONE: u32 = 330_111;
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 const SCENE_3: &str = "
@@ -113,17 +117,21 @@ triggers = {
     { config_id = 100, name = "call", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_call", trigger_count = 0 },
     { config_id = 101, name = "finish", event = EventType.EVENT_BLOSSOM_PROGRESS_FINISH, source = "", action = "action_finish", trigger_count = 0 },
     { config_id = 102, name = "collected", event = EventType.EVENT_ARANARA_COLLECTION_COLLECTED, source = "", action = "action_collected", trigger_count = 0 },
+    { config_id = 103, name = "zone", event = EventType.EVENT_DEATH_ZONE_STATUS_CHANGE, source = "", action = "action_zone", trigger_count = 0 },
 }
 init_config = { suite = 1 }
 suites = {
-    { gadgets = { 701 }, triggers = { "call", "finish", "collected" }, rand_weight = 100 },
-    { gadgets = { 701 }, triggers = { "call", "finish", "collected" }, rand_weight = 100 },
+    { gadgets = { 701 }, triggers = { "call", "finish", "collected", "zone" }, rand_weight = 100 },
+    { gadgets = { 701 }, triggers = { "call", "finish", "collected", "zone" }, rand_weight = 100 },
 }
 function action_finish(context, evt)
     Record(context, "finish " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.uid)
 end
 function action_collected(context, evt)
     Record(context, "collected " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.uid)
+end
+function action_zone(context, evt)
+    Record(context, "zone " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.uid)
 end
 "#;
 
@@ -265,7 +273,18 @@ fn exploration() -> ExplorationTables {
         group_id: 100_101,
         region_list: vec![SEARCHED_REGION],
     };
+    let zone = |id, is_default_open, group_list| DeathZoneConfig {
+        id,
+        is_default_open,
+        group_list,
+        ..DeathZoneConfig::default()
+    };
+    let zones = vec![
+        zone(OPEN_ZONE, true, vec![CAMP_GROUP, OTHER_GROUP]),
+        zone(CLOSED_ZONE, false, Vec::new()),
+    ];
     ExplorationTables {
+        death_zones: ResourceTable::from_rows("death zones", zones).unwrap(),
         region_searches: ResourceTable::from_rows("region searches", vec![play]).unwrap(),
         region_search_conds: ResourceTable::from_rows("searches", vec![search]).unwrap(),
         group_link_bundles: ResourceTable::from_rows("bundles", bundles).unwrap(),
@@ -608,6 +627,13 @@ impl Harness {
         };
         let owner = self.owner();
         self.world.entity_mut(owner).insert(links);
+    }
+
+    /// The owner's map as the login seeds it: `OPEN_ZONE` open, `CLOSED_ZONE` closed.
+    pub fn put_death_zones(&mut self) {
+        let zones = DeathZones(BTreeMap::from([(OPEN_ZONE, true), (CLOSED_ZONE, false)]));
+        let owner = self.owner();
+        self.world.entity_mut(owner).insert(zones);
     }
 
     pub fn links(&self) -> GroupLinks {

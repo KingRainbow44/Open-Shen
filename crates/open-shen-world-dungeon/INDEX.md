@@ -68,7 +68,7 @@ settle and its countdown.
   - [ ] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
     `tp 2658 301 123 3`, `killall all`; the client loads straight into dungeon 2002 (39404
     finishes) without returning to Teyvat.
-  - [ ] **In-game:** with two 7.2 clients, A opens Domain 5008's panel at point 42 and starts
+  - [x] **In-game:** with two 7.2 clients, A opens Domain 5008's panel at point 42 and starts
     co-op matching, B matches and confirms (A's jump in place goes out while A's panel is open),
     A forms the team, invites B, B accepts, swaps an avatar and readies, and A presses Start
     without closing the panel first; both load into the domain on the first press, with no

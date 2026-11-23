@@ -117,7 +117,6 @@ fn build(r: &mut Registrar) {
     r.on_notify(monster::alert::on_alert_change);
     r.on_notify(vehicle::on_interact);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
-    r.on_player(PlayerPhase::Leaving, vehicle::on_leaving);
     r.on_event(monster::alert::on_ai_sync_alerts);
     r.on_event(monster::alert::on_left_scene);
     r.on_event(monster::alert::on_scene_init_finished);
@@ -170,6 +169,7 @@ fn init(world: &mut World, _: &WorldInit) {
         vehicle::avatar_vehicle_info,
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
+    info_hooks.player_leaving.push(vehicle::on_leaving);
     info_hooks.leaving.push(vehicle::exit_all);
     info_hooks.despawning.push(vehicle::on_scene_despawning);
     info_hooks.movable.push(gadget::movable);

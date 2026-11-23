@@ -20,17 +20,18 @@ use open_shen_resources::{
     CharAmusementTables, ConstValueRow, ConstValues, DropTables, DungeonRow, DungeonTables,
     EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
     EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables,
-    FindHilichurlLevelRow, FindHilichurlRow, FungusBaseRow, FungusCampRow, FungusPlotDungeonRow,
-    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    ItemTables, LogicType, LuminanceStageRow, MaterialRow, NewActivityCondType, NewActivityRow,
-    NewActivityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType,
-    SalvageStageRow, SalvageTables, ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
-    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow, TriggerConfig, TypeName,
-    VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    FindHilichurlLevelRow, FindHilichurlRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
+    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
+    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
+    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
+    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
+    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
+    SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
+    Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TriggerConfig, TypeName, VintageCampRow, VintagePresentRow,
+    WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
+    WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode,
@@ -218,6 +219,8 @@ pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 pub(crate) const FUNGUS: u32 = 2017;
 /// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held; camp 3 has none.
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
+/// Fungus 1's cultivate `taskId`; fungus 2's cultivate row has none.
+pub(crate) const FUNGUS_CULTIVATE_TASK: u32 = 4_008_120;
 /// A `TREASURE_MAP`: one region of one spot group, one bonus spot with one solution.
 pub(crate) const TREASURE_MAP: u32 = 5011;
 pub(crate) const TREASURE_SPOT_GROUP: GroupId = GroupId(133_220_219);
@@ -924,6 +927,11 @@ fn fungus_tables() -> FungusTables {
         valid_fungus_id_list: valid.to_vec(),
         locked_fungus_id_list: vec![1],
     };
+    let cultivate = |cultivate_id, fungus_id, task_id| FungusCultivateRow {
+        cultivate_id,
+        fungus_id,
+        task_id,
+    };
     let base = FungusBaseRow {
         activity_id: FUNGUS,
         fungus_fighter_team_num: 4,
@@ -937,6 +945,11 @@ fn fungus_tables() -> FungusTables {
                 camp(1, 1, 20_170_101, FUNGUS_CAMP_TASK),
                 camp(3, 2, 20_170_103, 0),
             ],
+        )
+        .unwrap(),
+        cultivates: Table::from_rows(
+            "cultivates",
+            vec![cultivate(1, 1, FUNGUS_CULTIVATE_TASK), cultivate(5, 2, 0)],
         )
         .unwrap(),
         bases: Table::from_rows("bases", vec![base]).unwrap(),

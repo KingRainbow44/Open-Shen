@@ -204,8 +204,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/fireworks.rs`: `FireworksRow` (`reformParamList` as `FireworksReformRow`s, `params`
   without the `None` padding) and `FireworksLaunchRow` (`adjustRange`; the dump spells the
   interval kinds `INTEVAL`), read into `WidgetTables`.
-- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp with its quest task, base,
-  training dungeon and plot dungeon rows, every file optional) and `by_capture_monster`.
+- `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp with its quest task, cultivate
+  with its quest task, base, training dungeon and plot dungeon rows, every file optional) and
+  `by_capture_monster`.
 - `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows in the official 3.4 config shape:
   `GachaBannerRow` (`GachaScheduleConfig` with no window, the beginner's `GachaNewbieCost`, an
   optional permanent schedule id), `GachaPoolRow` (with `flashCardProb`), `GachaProbRuleRow` of
@@ -319,7 +320,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ShopType` and shop open state names to codes, unknown names dropped), `ShopGoodsRow` with its
   optional window, `ShopmallEntranceRow` (the mall tabs), `ShopmallRecommendRow` with its
   `RecommendCond`s (the recommend tab, scrambled param by alias), `ShopRotateRow` with
-  `rotate_list`, the battle pass schedule (its scrambled cycle point cap by alias), level (level 0
+  `rotate_list`, the battle pass schedule (its scrambled cycle point cap by alias, the
+  server-only `reward_plan` from `server/reward_plan.rs`), level (level 0
   kept), mission and 3.4-named reward rows, the product id (`product_id`), mcoin rows (their
   scrambled base and first-purchase amounts by alias) and card rows.
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
@@ -391,6 +393,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/chest_drop_fix.rs`: `ChestDropFixRow` and `ChestDropFixes`, the optional
   `Server/ChestDropFix.json` community chest drops by scene, group and config id; a chest listed
   twice, or a row with neither `chestDropId` nor `dropTag`, fails the load.
+- `server/death_zone.rs`: `DeathZoneConfig`, the optional `Server/ConfigDeathZone.json` (official
+  `death_zone/ConfigDeathZone.json` rows: `id`, `isDefaultOpen`, optional `level`, `groupList`,
+  `polygonList`), read as `ExplorationTables::death_zones`; a zone listed twice, or a group two
+  zones list, fails the load.
 - `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.
@@ -417,6 +423,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/ReliquarySubStatWeight.json` and `Server/ReliquaryPowerupWeight.json` overlays, written
   onto the main prop, affix and power up rows; a weight for an id the excel lacks, or one id
   weighted twice, fails the load.
+- `server/reward_plan.rs`: `RewardPlan` and `RewardPlanOption`, the optional
+  `Server/BattlePassRewardPlan.json` (`scheduleId`, `plan`, `options` of `optionValue`,
+  `optionFlag` and `battlePassPlan`), written onto `BattlePassScheduleRow::reward_plan`; a schedule
+  the excel lacks, one listed twice, or a row without options fails the load.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official
   `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level) and
   `Server/EntityDropSubfield.json` (official `EntityDropSubfieldExcelConfig`, `entity` by
