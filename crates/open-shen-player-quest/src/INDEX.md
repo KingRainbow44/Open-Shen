@@ -414,12 +414,6 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,
   learned recipe, current vehicle and Invokation exp overflow reads the seam installs.
-- `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
-  per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
-  failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one
-  main's startability), `describe`.
-  - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the
-    command answers refused and the quest log is unchanged.
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
   name) and `AVATAR_RENAME_COMPLETE` on `params[0]`, refreshed from player-core's renames; no
@@ -429,6 +423,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     Wanderer under that name, still after a relog.
   - [ ] **In-game:** on the same screen, enter a name the inappropriate name list holds for rename
     1; the screen refuses it and the step stays open.
+- `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
+  per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
+  failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one
+  main's startability), `describe`.
+  - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the
+    command answers refused and the quest log is unchanged.
 - `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
   `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
   parent update.
