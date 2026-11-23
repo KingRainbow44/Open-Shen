@@ -138,3 +138,16 @@ message FindHilichurlDetailBin {
   uint32 finished_day_index = 1;
   bool is_content_closed = 2;
 }
+
+// `ActivityRecordBin.detail` of a channeller slab; official `StageData`'s `active_camp_vec`.
+message ChannellerSlabDetailBin {
+  // A round missing here is at its first camp.
+  repeated SlabRoundBin rounds = 1;
+}
+
+message SlabRoundBin {
+  uint32 stage_id = 1;
+  uint32 round_id = 2;
+  // Into the round's camps in id order; past the last, every camp is done.
+  uint32 active_camp_index = 3;
+}

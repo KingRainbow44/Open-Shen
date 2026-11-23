@@ -28,10 +28,12 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
     after it passes the activity shows as ended without relogging.
 - `src/channeller_slab.rs`: The `CHANNELER_SLAB` kind's camp groups (official
-  `ChannellerSlabActivity`, reduced): each open stage's first camp of each round registered
+  `ChannellerSlabActivity`, reduced): each open stage's active camp of each round registered
   through 058's `RegisterDynamicGroup`, a stage open from its chapter's `openDay` (079), again at
-  each login and daily refresh, all unregistered at settle. Camp rotation, buffs and tokens are
-  not built.
+  each login and daily refresh, all unregistered at settle. The camp rotation on 048's
+  `GeneralRewardTaken` of the activity's `levelRewardGadgetID`: the taken camp unregistered when
+  out of range, the round's next camp registered, the index kept in `ChannellerSlabDetailBin`.
+  Buffs and tokens are not built.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp 1145 212 849 3`; group
     133104674 (stage 1's first camp, scene 3) has loaded its treasure hoarders.
@@ -39,6 +41,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     the same round; none of its monsters load.
   - [ ] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
     2004001` while standing at group 133104674; its monsters go at once.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (only 5053's `levelRewardGadgetID` is the 7.2
+    camps' reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take
+    its reward gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next
+    camp, has loaded its monsters. After a relog it still loads and 133104674 does not.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
   069's finished set, and the post-3.4 ones matched by
   name), `eval_group`, `update_conds` with `ActivityCondStateChangeNotify`, and `set_cond_state`
