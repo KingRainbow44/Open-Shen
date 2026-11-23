@@ -65,7 +65,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `TriggerExcelConfigData` id),
   `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
   `LUA_NOTIFY` (its `param_str` key), `WORKTOP_SELECT` (`"scene,group,config"` in `param_str`),
-  `INTERACT_GADGET` (the quest gadget's id).
+  `SEAL_BATTLE_RESULT` (the win as `params[0]`, the seal's `"scene,group,config"` in
+  `param_str`), `INTERACT_GADGET` (the quest gadget's id).
   - [ ] **In-game:** enter a quest's target region; the objective ticks.
   - [ ] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
   - [ ] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the
@@ -74,8 +75,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     vanishes, the step completes and the next objective shows.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
-  `USE_ITEM`, and the recovered `ITEM_NUM_EQUAL`, `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the
-  held count `==`, `>` or `<` `params[1]`, rewritten on every change of the item).
+  `USE_ITEM`, `USE_WIDGET` (the widget's material), and the recovered `ITEM_NUM_EQUAL`,
+  `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
+  rewritten on every change of the item).
   - [ ] **In-game:** once main 76113 is startable, run step 7611301 holding exactly one each of
     items 121146, 121366, 121396 and 121345; the step finishes and its finish execs take the four.
   - [ ] **In-game:** once main 40162 is startable, reach step 4016230 and pick up item 121007;
@@ -96,7 +98,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
   `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
   `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh; leaving
-  never resets it).
+  never resets it), and `ENTER_MY_HOME_WORLD` (any home world scene of its `param_str` list,
+  entered in the player's own home).
+  - [ ] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and
+    enter its realm; step 7165401 finishes as the realm loads.
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene
     20343; the step finishes as the scene loads.
   - [ ] **In-game:** once main 10003 is startable, play to step 1000315, which starts while the
@@ -405,8 +410,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     `quest finish 1500501`, `quest finish 1500502`, `quest finish 1500503`, relog, open Quests >
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
-- `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed too),
-  `Entered`, `trigger`
+- `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
+  battle ends and widget uses too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
