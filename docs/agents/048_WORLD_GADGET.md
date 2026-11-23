@@ -1135,8 +1135,8 @@ pub fn empty_after_catch(world: &mut World, catch: &Catch, guest: bool) -> bool;
 pub fn finish_battle(world: &mut World, player: Entity, catch: &Catch, end: BattleEnded);
 pub fn exit(world: &mut World, player: Entity, notify: ExitNotify);
 
-/// Emitted on every exit, so the seam restores the team (official `recoverAvatar`).
-pub struct AnglerExited { pub uid: Uid, pub pool_id: u32 }
+/// Emitted on every exit, so the seam restores that pool's saved team (official `recoverAvatar`).
+pub struct AnglerExited { pub uid: Uid, pub pool: Entity, pub pool_id: u32 }
 ```
 
 - `insert_kind` attaches it to type `FishPool` when the script entry has `fishing_id` (046's
@@ -1186,7 +1186,9 @@ pub struct AnglerExited { pub uid: Uid, pub pool_id: u32 }
   that chose nothing filters again each second.
 - The timer ends a cast: a bite left past the fish's `biteTimeout`, a chosen fish left 60 s, fail
   it as `TIMEOUT` with `FishBattleEndRsp` to the angler (and `FISHING_TIMEOUT_FLEE` past the
-  choice); an angler past the auto-exit distance, or gone, exits.
+  choice); an angler past the auto-exit distance, or gone, exits. An angler whose player has no
+  current avatar is skipped for that tick, no timeout and no refilter (official
+  `checkAndExitFishing` answers -1 and `refreshAngler` does nothing else).
 - `take_catch` is official `onFishingSucc`'s pool half: the owed count drops, the daily count
   resets on a new day (`RefreshZone`'s timezone, days turning at 4 am as official
   `getTimeOffsetSec`) and refuses past `dailyLimitNum` (`POOL_LIMIT`) unless the fish is in
@@ -1196,10 +1198,13 @@ pub struct AnglerExited { pub uid: Uid, pub pool_id: u32 }
   `VISION_FISH_BIG_SHOCK`), the cast ends, `FISHING_QTE_FINISH` (`param1` fish id, `param2`
   success, `param3` rewarded, `param4` max bonus time, the pool as source).
 - `exit` (official `doExitFishing`): the cast fails as `EXIT` with no notify, both ability groups
-  detach, the rod and bladder client gadgets leave with `VISION_MISS`, `FISHING_STOP` and
-  `AnglerExited`, then `ExitFishingRsp` when notified. It runs on `ExitFishingReq`, 053's
-  `StopFishing`, the player leaving its scene (`player_leaving`, official `onLeaveScene` and
-  `onDisconnect`) and the pool leaving (every angler, notified, and its fish).
+  detach, the rod and bladder leave with `VISION_MISS` only when each id names a client gadget
+  the angler created (official `delRodLocalGadget` takes client gadgets only; the creator check
+  is the task's, as the ids come from the client), `FISHING_STOP` and `AnglerExited` (with the
+  pool entity, so the seam restores that pool's saved team), then `ExitFishingRsp` when notified.
+  It runs on `ExitFishingReq`, 053's `StopFishing`, the player leaving its scene
+  (`player_leaving`, official `onLeaveScene` and `onDisconnect`) and the pool leaving (every
+  angler, notified, and its fish).
 - Info: the pool's `SceneGadgetInfo.fish_pool_info { pool_id, fish_area_list, today_fish_num }`;
   a fish's `SceneMonsterInfo.fish_info { fish_id, fish_pool_entity_id, fish_pool_pos,
   fish_pool_gadget_id, last_shock_time }`.
@@ -2197,6 +2202,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   for the seam, the info hooks, the hurt dispersal, the leaving hooks and save part 105; tests
   first for the pure picks (stock validity, `selectFish`, the guarantee fill, the bait feature,
   the choice, the empty check, the day refresh). In-game checks on the gadget index.
+- [x] Integration Q review fixes: `fish_pool.rs` split into `fish_pool/` (types and hooks,
+  `angler.rs`, `upkeep.rs`, `stock.rs`); exit removes only the angler's own client gadgets (a
+  forged rod id spares the rest, tested); an angler with no current avatar is skipped for the
+  tick; `AnglerExited` carries the pool; the live fish are `PoolFish`, not a tuple;
+  `CONDENSED_ROLLS` has one home in `reward.rs`, shared with 050's statue.
 
 ## Open questions
 
@@ -3154,3 +3164,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   pure picks (stock validity and limits, the empty check, `selectFish`, the refresh plan with its
   guarantee fill, the cast filter, the day turn) were seen failing on `todo!()` stubs first. In-game
   checks on the gadget index, unticked. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (13:56:49) Review fixes on `fix/game-integration-q-review`: `fish_pool.rs` split into
+  `fish_pool/` (angler, upkeep, stock); an exit despawns only the angler's own client gadgets as
+  its rods (official `delRodLocalGadget`), a tick skips an angler with no current avatar (official
+  `checkAndExitFishing`), and `AnglerExited` names the pool. Test
+  `exit_takes_only_the_anglers_own_client_gadgets_as_its_rods` seen failing on a stub first.
+  Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

@@ -317,7 +317,12 @@ host in alone.
   host's world turns multiplayer when it lets its first matched guest in (033's `host_answers`,
   official `onPlayerApplyEnterMpAfterMatchAgreedNotify`), so a cancelled lone match leaves it
   single and its next start is not forced to host; for mp play and scene play, the play's own `onMatchSucc`
-  (051 through `StartMatchedPlay`, stub-only, below).
+  (051 through `StartMatchedPlay`, stub-only, below). An mp play host pushes `StartMatchedPlay`
+  only once its world holds the row's `minPlayers` (017's `MpPlayMatchRow`, 2 on every 7.2 row;
+  1 without a row, as official), and again with the members, the guest among them, each time a
+  guest joins while it hosts (official repeats `onHostUnitMatchSucc` per agreed guest; agent:
+  on the join, so the start names the guest). 051's executor must treat a repeat as official
+  `jumpMpPlay` does: a play already started changes nothing.
 - Host, on each `GuestAgreed { guest }`: notes the guest on its way (`Hosting.guests`) and pushes
   nothing; official has no host step here, the host's answer to the guest's join (below) lets it
   in.
@@ -684,7 +689,11 @@ Unit tests:
 - `join.rs`: `a_member_joining_the_host_world_is_reported_to_multi`,
   `a_member_joining_an_idle_host_is_not_reported`,
   `opening_the_candidate_team_while_hosting_interrupts_the_match`,
-  `a_queued_unit_syncs_every_period_until_it_stops`.
+  `a_queued_unit_syncs_every_period_until_it_stops`,
+  `a_lone_mp_play_host_waits_for_its_minimum_players`,
+  `an_mp_play_host_with_company_starts_the_play`,
+  `a_guest_joining_a_hosted_mp_play_starts_it_with_them`,
+  `a_guest_joining_a_hosted_dungeon_starts_no_play`.
 - `punish.rs`: `each_force_quit_lengthens_the_ban_by_the_next_row`,
   `a_ban_past_its_end_starts_the_next_from_now`, `force_quits_past_the_table_reuse_the_last_row`,
   `bans_clear_at_the_daily_reset`, `a_ban_still_running_at_the_reset_keeps_its_end`.
@@ -800,6 +809,8 @@ In-game checks (need 037, 033 and 050):
   the burst rank test compares the crate's constant with the game table.
 - [x] Integration P review fixes: an autostart gallery draft is refused at the start with `FAIL`
   until its executor is built, instead of a `SUCC` that runs nothing; tests first.
+- [x] Integration Q review fixes: an mp play host starts its play only at the row's `minPlayers`
+  and again per joining guest (official `onMatchIdentityNotify`); tests first.
 
 ## Open questions
 
@@ -899,3 +910,8 @@ None.
   and `a_dungeon_host_with_company_turns_its_world_multiplayer`. The mp play arm still starts
   at once; official gates it on the row's `minPlayers`, which `MpPlayMatchRow` does not load.
   In-game check added on `join.rs`, the matched entry check on `events.rs` unticked, not run.
+- [11-23-2026] (13:56:49) Review fixes on `fix/game-integration-q-review`: `MpPlayMatchRow` loads
+  `minPlayers`, and a host's mp play starts only once that many players are in (official
+  `onMatchIdentityNotify`), retried as each guest joins. Tests seen failing on a stub first. The
+  in-game check on `join.rs` is recorded, not run.
+  Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
