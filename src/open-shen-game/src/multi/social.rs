@@ -13,13 +13,15 @@ use open_shen_feature_social::call::{
     SocialReply, SocialRequest,
 };
 use open_shen_feature_social::profile;
-use open_shen_feature_social::showcase::ShowcaseChanged;
+use open_shen_feature_social::showcase::{self, ShowcaseChanged};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_proto::game::ShowAvatarInfo;
+use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::proto::{
     AddBlacklistReq, AskFriendReq, DealFriendReq, DeleteFriendReq, GetFriendsReq, GetFriendsRsp,
-    GetPlayerBriefsReq, PlayerBriefEntry, PullPrivateChatReq, PullRecentChatReq,
+    GetPlayerBriefsReq, GetShowAvatarsReq, PlayerBriefEntry, PullPrivateChatReq, PullRecentChatReq,
     ReadPrivateChatNotify, RecentChat as RecentChatBin, RemoveBlacklistReq, SendPrivateChatReq,
     SetFriendRemarkReq, UpdatePlayerBriefNotify, send_private_chat_req, social_push_notify,
 };
@@ -73,9 +75,10 @@ fn social_call(world: &mut World, call: SocialCall) {
     );
 }
 
-/// The uid whose partition serves `request`: a pair's lower uid, otherwise the caller.
+/// The uid whose partition serves `request`: a pair's lower uid, a shown player, else the caller.
 fn owner(uid: Uid, request: &SocialRequest) -> Uid {
     match request {
+        SocialRequest::ShowAvatars { of } => *of,
         SocialRequest::Ask { to: other }
         | SocialRequest::Deal { from: other, .. }
         | SocialRequest::Delete { other }
@@ -228,7 +231,35 @@ async fn send(
             reached(read)?;
             Ok(SocialReply::Done)
         }
+        SocialRequest::ShowAvatars { of } => {
+            let request = GetShowAvatarsReq {
+                uid: of.0,
+                ..GetShowAvatarsReq::default()
+            };
+            let shown = calls
+                .request_as(uid, at, &multi::SOCIAL_BRIEF_AVATARS, &request)
+                .await;
+            let rsp = answered(shown, |rsp| rsp.retcode)?;
+            let shown = decode_show_avatars(&rsp.show_avatars)?;
+            Ok(SocialReply::ShowAvatars(shown))
+        }
     }
+}
+
+/// Each blob is a `ShowAvatarInfo` this game's glue encoded; one that won't decode is `FAIL`.
+fn decode_show_avatars(blobs: &[Vec<u8>]) -> Result<Vec<ShowAvatarInfo>, Retcode> {
+    let mut shown = Vec::with_capacity(blobs.len());
+    for blob in blobs {
+        match ShowAvatarInfo::decode(&blob[..]) {
+            Ok(info) => shown.push(info),
+            Err(error) => {
+                warn!("published show avatar does not decode: {error}");
+                return Err(Retcode::FAIL);
+            }
+        }
+    }
+
+    Ok(shown)
 }
 
 async fn briefs(calls: &ServerCalls, viewer: Uid, uids: &[Uid]) -> Result<SocialReply, Retcode> {
@@ -413,9 +444,11 @@ fn publish_brief(world: &mut World, player: Entity) {
     let mut brief = brief_of(world, player);
     stamp(world, player, &mut brief);
 
+    let show_avatars = showcase::show_avatar_info_list(world, player);
     let notify = UpdatePlayerBriefNotify {
         uid: uid.0,
         brief: Some(brief),
+        show_avatars: show_avatars.iter().map(Message::encode_to_vec).collect(),
         ..UpdatePlayerBriefNotify::default()
     };
 
@@ -576,6 +609,30 @@ mod tests {
         for request in &own {
             assert_eq!(owner(HIGH, request), HIGH, "{request:?}");
         }
+    }
+
+    #[test]
+    fn show_avatar_details_go_to_the_shown_players_partition() {
+        let request = SocialRequest::ShowAvatars { of: HIGH };
+        assert_eq!(owner(LOW, &request), HIGH);
+    }
+
+    #[test]
+    fn published_show_avatars_decode_and_a_broken_one_fails() {
+        let amber = ShowAvatarInfo {
+            avatar_id: 10_000_021,
+            ..ShowAvatarInfo::default()
+        };
+        let kaeya = ShowAvatarInfo {
+            avatar_id: 10_000_015,
+            ..ShowAvatarInfo::default()
+        };
+        let blobs = [amber.encode_to_vec(), kaeya.encode_to_vec()];
+        let broken = [amber.encode_to_vec(), vec![0xff]];
+
+        assert_eq!(decode_show_avatars(&blobs), Ok(vec![amber, kaeya]));
+        assert_eq!(decode_show_avatars(&broken), Err(Retcode::FAIL));
+        assert_eq!(decode_show_avatars(&[]), Ok(vec![]));
     }
 
     #[test]

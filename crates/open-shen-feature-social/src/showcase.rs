@@ -14,12 +14,16 @@ use open_shen_proto::game::{
     UpdatePlayerShowNameCardListRsp, equip, item, prop_value, show_equip,
 };
 use open_shen_resources::AvatarRow;
-use open_shen_types::{AvatarId, ItemId, Retcode, Uid};
-use tracing::{debug, warn};
+use open_shen_types::{AvatarId, ItemId, Retcode, Uid, UnixMillis};
+use tracing::warn;
+
+use crate::call::{self, SocialReply, SocialRequest};
 
 /// Official 3.4 reads both limits from the const table; these are the 7.2 client's slots.
 pub const MAX_SHOW_AVATARS: usize = 12;
 pub const MAX_SHOW_NAME_CARDS: usize = 16;
+
+const REQ_FRIEND_AVATAR_TIME_LIMIT: &str = "CONST_VALUE_REQ_FRIEND_AVATAR_TIME_LIMIT";
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Showcase {
@@ -40,6 +44,10 @@ impl Visibility {
         if shown { Self::Shown } else { Self::Hidden }
     }
 }
+
+/// Runtime only: official keeps `last_req_friend_avatar_time_` out of the save too.
+#[derive(Component, Clone, Copy, Debug)]
+struct LastFriendAvatarAsk(UnixMillis);
 
 /// The showcase was stored; the game publishes the brief again.
 #[derive(Clone, Debug)]
@@ -247,33 +255,110 @@ fn show_equip(world: &World, worn: Entity) -> Option<ShowEquip> {
     })
 }
 
-/// Official `onGetFriendShowAvatarInfoReq` for the own uid; another player's needs multi.
+/// Official `notifyShowAvatarInfo`: what multi stores beside the brief, unfillable avatars left out.
+pub fn show_avatar_info_list(world: &World, player: Entity) -> Vec<ShowAvatarInfo> {
+    let Some(showcase) = world.get::<Showcase>(player) else {
+        return Vec::new();
+    };
+
+    let mut shown = Vec::with_capacity(showcase.avatars.len());
+    for &avatar_id in &showcase.avatars {
+        match show_avatar_info(world, player, avatar_id) {
+            Some(info) => shown.push(info),
+            None => warn!("shown avatar {} left out of the brief", avatar_id.0),
+        }
+    }
+
+    shown
+}
+
+/// Official `now < limit + last`, against `getNowMs`, so the limit is in milliseconds.
+pub(crate) fn asked_too_soon(last: UnixMillis, now: UnixMillis, limit_ms: u64) -> bool {
+    now.0 < last.0.saturating_add(limit_ms)
+}
+
+/// Official `onGetFriendShowAvatarInfoReq`: the own uid from this world, another through multi.
 pub(crate) fn on_get_show_avatar_info(
     world: &mut World,
     ctx: &HandlerCtx,
     req: GetFriendShowAvatarInfoReq,
-) -> GetFriendShowAvatarInfoRsp {
-    if req.uid != ctx.uid.0 {
-        debug!(
-            "show avatar details of {} refused: multi's path is not built",
-            req.uid
-        );
-        return GetFriendShowAvatarInfoRsp {
-            retcode: Retcode::FAIL.0,
-            ..GetFriendShowAvatarInfoRsp::default()
-        };
+) {
+    if req.uid == ctx.uid.0 {
+        let rsp = own_show_avatar_info(world, ctx.player, req.uid);
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
+        return;
     }
 
+    let now = world.resource::<WallClock>().now();
+    let last = world
+        .get::<LastFriendAvatarAsk>(ctx.player)
+        .map_or(UnixMillis(0), |last| last.0);
+    if asked_too_soon(last, now, ask_limit_ms(world)) {
+        let rsp = GetFriendShowAvatarInfoRsp {
+            retcode: Retcode::REQ_FRIEND_AVATAR_FREQUENTLY.0,
+            ..GetFriendShowAvatarInfoRsp::default()
+        };
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
+        return;
+    }
+
+    let asked = LastFriendAvatarAsk(now);
+    world.entity_mut(ctx.player).insert(asked);
+
+    let of = Uid(req.uid);
+    call::call(world, ctx, SocialRequest::ShowAvatars { of });
+}
+
+/// Official `onServerGetFriendShowAvatarInfoRsp`.
+pub(crate) fn on_show_avatars(
+    world: &mut World,
+    ctx: Option<HandlerCtx>,
+    of: Uid,
+    reply: Result<SocialReply, Retcode>,
+) {
+    let Some(ctx) = ctx else {
+        return;
+    };
+    let shown = call::expect(reply, |reply| match reply {
+        SocialReply::ShowAvatars(shown) => Some(shown),
+        _ => None,
+    });
+
+    let rsp = match shown {
+        Ok(shown) => GetFriendShowAvatarInfoRsp {
+            uid: of.0,
+            show_avatar_info_list: shown,
+            ..GetFriendShowAvatarInfoRsp::default()
+        },
+        Err(retcode) => GetFriendShowAvatarInfoRsp {
+            retcode: retcode.0,
+            uid: of.0,
+            ..GetFriendShowAvatarInfoRsp::default()
+        },
+    };
+    world.resource_mut::<Outbox>().respond(&ctx, rsp);
+}
+
+/// A pack without the row has no limit.
+fn ask_limit_ms(world: &World) -> u64 {
+    let limit = world.get_resource::<GameData>().and_then(|data| {
+        let consts = &data.0.item().const_values;
+        consts.u32(REQ_FRIEND_AVATAR_TIME_LIMIT)
+    });
+    limit.map_or(0, u64::from)
+}
+
+fn own_show_avatar_info(world: &World, player: Entity, uid: u32) -> GetFriendShowAvatarInfoRsp {
     let shown = world
-        .get::<Showcase>(ctx.player)
+        .get::<Showcase>(player)
         .map(|showcase| showcase.avatars.clone())
         .unwrap_or_default();
     let mut rsp = GetFriendShowAvatarInfoRsp {
-        uid: req.uid,
+        uid,
         ..GetFriendShowAvatarInfoRsp::default()
     };
     for avatar_id in shown {
-        let Some(info) = show_avatar_info(world, ctx.player, avatar_id) else {
+        let Some(info) = show_avatar_info(world, player, avatar_id) else {
             warn!("shown avatar {} has no show info", avatar_id.0);
             rsp.retcode = Retcode::FAIL.0;
             break;
@@ -293,16 +378,42 @@ fn showcase_mut(world: &mut World, player: Entity) -> Mut<'_, Showcase> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_player_core::basic::props::{PlayerProp, prop};
+    use open_shen_proto::Packet;
     use open_shen_proto::game::show_equip;
-    use open_shen_resources::PathHash;
+    use open_shen_resources::{ConstValueRow, ConstValues, ItemTables, PathHash, ResourcePack};
 
     use super::*;
+    use crate::call::on_social_reply;
     use crate::contact::tests::{UID, world_with_player};
-    use crate::testing::{calls, ctx, world_with_avatars};
+    use crate::testing::{calls, ctx, only, packets, world_with_avatars};
 
     const AMBER: AvatarId = AvatarId(10_000_021);
     const KAEYA: AvatarId = AvatarId(10_000_015);
+    const OTHER: Uid = Uid(100_000_002);
+
+    fn show_avatar_rsp(world: &mut World) -> GetFriendShowAvatarInfoRsp {
+        let Packet::GetFriendShowAvatarInfoRsp(rsp) = only(world) else {
+            panic!("a GetFriendShowAvatarInfoRsp expected");
+        };
+        *rsp
+    }
+
+    /// A pack holding only the 7.2 row of the friend avatar time limit.
+    fn ask_limit_data(limit_ms: u32) -> GameData {
+        let row = ConstValueRow {
+            name: REQ_FRIEND_AVATAR_TIME_LIMIT.to_owned(),
+            value: vec![limit_ms.to_string()],
+        };
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_item(ItemTables {
+            const_values: ConstValues::from_rows("constants", vec![row]).unwrap(),
+            ..ItemTables::default()
+        });
+        GameData(Arc::new(pack))
+    }
 
     fn avatars(ids: &[u32]) -> Vec<AvatarId> {
         ids.iter().copied().map(AvatarId).collect()
@@ -487,8 +598,9 @@ mod tests {
             ..GetFriendShowAvatarInfoReq::default()
         };
 
-        let rsp = on_get_show_avatar_info(&mut world, &ctx(player), req);
+        on_get_show_avatar_info(&mut world, &ctx(player), req);
 
+        let rsp = show_avatar_rsp(&mut world);
         let shown: Vec<u32> = rsp
             .show_avatar_info_list
             .iter()
@@ -511,23 +623,102 @@ mod tests {
             ..GetFriendShowAvatarInfoReq::default()
         };
 
-        let rsp = on_get_show_avatar_info(&mut world, &ctx(player), req);
+        on_get_show_avatar_info(&mut world, &ctx(player), req);
 
-        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(show_avatar_rsp(&mut world).retcode, Retcode::FAIL.0);
     }
 
     #[test]
-    fn another_players_details_fail_without_asking_multi() {
+    fn the_published_show_avatars_leave_out_one_that_cannot_be_filled() {
+        let (mut world, player) = world_with_avatars(&[AMBER, KAEYA]);
+        let showcase = Showcase {
+            avatars: vec![KAEYA, AvatarId(10_000_099), AMBER],
+            ..Showcase::default()
+        };
+        world.entity_mut(player).insert(showcase);
+
+        let published = show_avatar_info_list(&world, player);
+
+        let ids: Vec<u32> = published.iter().map(|info| info.avatar_id).collect();
+        assert_eq!(ids, [KAEYA.0, AMBER.0]);
+        assert_eq!(
+            published[1],
+            show_avatar_info(&world, player, AMBER).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_friend_avatar_ask_is_too_soon_until_the_limit_has_passed() {
+        let last = UnixMillis(10_000);
+
+        assert!(asked_too_soon(last, UnixMillis(10_499), 500));
+        assert!(!asked_too_soon(last, UnixMillis(10_500), 500));
+        assert!(!asked_too_soon(last, UnixMillis(10_000), 0));
+        assert!(!asked_too_soon(
+            UnixMillis(0),
+            UnixMillis(1_795_003_200_000),
+            500
+        ));
+    }
+
+    #[test]
+    fn another_players_details_ask_multi_then_refuse_a_second_ask_within_the_limit() {
         let (mut world, player) = world_with_player();
-        let req = GetFriendShowAvatarInfoReq {
-            uid: 100_000_002,
+        world.insert_resource(ask_limit_data(500));
+        let req = || GetFriendShowAvatarInfoReq {
+            uid: OTHER.0,
             ..GetFriendShowAvatarInfoReq::default()
         };
 
-        let rsp = on_get_show_avatar_info(&mut world, &ctx(player), req);
+        on_get_show_avatar_info(&mut world, &ctx(player), req());
+        let first = calls(&mut world);
+        let answered_at_once = packets(&mut world);
+        on_get_show_avatar_info(&mut world, &ctx(player), req());
+        let refused = show_avatar_rsp(&mut world);
+        let refused_calls = calls(&mut world);
+        let later = UnixMillis(1_795_003_200_500);
+        world.resource_mut::<WallClock>().set(later);
+        on_get_show_avatar_info(&mut world, &ctx(player), req());
+        let again = calls(&mut world);
 
-        assert_eq!(rsp.retcode, Retcode::FAIL.0);
-        assert!(rsp.show_avatar_info_list.is_empty());
-        assert!(calls(&mut world).is_empty());
+        let asked = |calls: Vec<call::SocialCall>| -> Vec<SocialRequest> {
+            calls.into_iter().map(|call| call.request).collect()
+        };
+        let ask = SocialRequest::ShowAvatars { of: OTHER };
+        assert_eq!(asked(first), std::slice::from_ref(&ask));
+        assert!(answered_at_once.is_empty());
+        let frequently = Retcode::REQ_FRIEND_AVATAR_FREQUENTLY.0;
+        assert_eq!((refused.retcode, refused.uid), (frequently, 0));
+        assert!(refused_calls.is_empty());
+        assert_eq!(asked(again), [ask]);
+    }
+
+    #[test]
+    fn multis_answer_becomes_the_details_or_its_refusal() {
+        let (mut world, player) = world_with_player();
+        let info = ShowAvatarInfo {
+            avatar_id: AMBER.0,
+            ..ShowAvatarInfo::default()
+        };
+        let request = SocialRequest::ShowAvatars { of: OTHER };
+        let shown = Ok(SocialReply::ShowAvatars(vec![info.clone()]));
+        let hidden = Err(Retcode::PLAYER_NOT_SHOW_AVATAR);
+
+        on_social_reply(
+            &mut world,
+            player,
+            Some(ctx(player)),
+            request.clone(),
+            shown,
+        );
+        let shown = show_avatar_rsp(&mut world);
+        on_social_reply(&mut world, player, Some(ctx(player)), request, hidden);
+        let hidden = show_avatar_rsp(&mut world);
+
+        assert_eq!((shown.retcode, shown.uid), (0, OTHER.0));
+        assert_eq!(shown.show_avatar_info_list, [info]);
+        let not_shown = Retcode::PLAYER_NOT_SHOW_AVATAR.0;
+        assert_eq!((hidden.retcode, hidden.uid), (not_shown, OTHER.0));
+        assert!(hidden.show_avatar_info_list.is_empty());
     }
 }

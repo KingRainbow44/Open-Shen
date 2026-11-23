@@ -2,10 +2,11 @@
 
 use open_shen_common::proto::{ChatMessageBin, PlayerBrief};
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::ShowAvatarInfo;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
 
-use crate::{cache, chat, friends, profile};
+use crate::{cache, chat, friends, profile, showcase};
 
 /// The game executes it through multi and answers with `on_social_reply`.
 #[derive(Clone, Debug)]
@@ -60,6 +61,10 @@ pub enum SocialRequest {
     ReadChat {
         peer: Uid,
     },
+    /// Served by the shown player's partition.
+    ShowAvatars {
+        of: Uid,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +101,7 @@ pub enum SocialReply {
     /// Oldest first.
     Chat(Vec<ChatMessageBin>),
     Recent(Vec<RecentChat>),
+    ShowAvatars(Vec<ShowAvatarInfo>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -171,6 +177,7 @@ pub fn on_social_reply(
         SocialRequest::PullChat { peer, .. } => chat::on_pulled(world, player, ctx, peer, reply),
         SocialRequest::PullRecent => chat::on_recent(world, player, ctx, reply),
         SocialRequest::ReadChat { peer } => debug!("read mark for {peer} sent: {:?}", reply.err()),
+        SocialRequest::ShowAvatars { of } => showcase::on_show_avatars(world, ctx, of, reply),
     }
 }
 
