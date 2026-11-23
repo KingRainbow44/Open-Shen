@@ -373,7 +373,10 @@ pub(crate) fn check_and_refresh(world: &mut World, player: Entity);
 
 ```rust
 pub struct TowerSettle { pub attempt: u32, pub outcome: LevelOutcome, pub stars: StarMask,
-    pub avatars: BTreeMap<Guid, AvatarState> }   // the team's values at settle, read by 032
+    pub avatars: BTreeMap<Guid, AvatarState>,   // the team's values at settle, read by 032
+    pub hurt: bool,                             // 050's hurt mark: an avatar took a damaging hit
+    pub hurt_gadgets: BTreeSet<GadgetId>,       // gadgets hurt in the level
+    pub fight: FightStatistic }                 // the level's sums, reveals empty
 pub enum LevelOutcome { Success, Fail, Cancel }
 pub fn on_dungeon_settled(world: &mut World, player: Entity, settle: &TowerSettle)
     -> TowerLevelEndNotify;
@@ -420,10 +423,19 @@ pub(crate) fn install_refreshes(world: &mut World);       // DONE_TOWER_STARS on
 impl TowerRecords { pub fn entrance_stars(&self, entrance: &[TowerFloorId]) -> u32; }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct FightStatistic { pub reveals: BTreeMap<AvatarId, u32> }  // on TowerRecords
+pub struct FightStatistic {                                // official TowerFightStatistic
+    pub reveals: BTreeMap<AvatarId, u32>,
+    pub kills: BTreeMap<AvatarId, u32>,
+    pub highest_hit: FightPair,
+    pub damage_taken: BTreeMap<AvatarId, u32>,
+    pub normal_skills: BTreeMap<AvatarId, u32>,
+    pub bursts: BTreeMap<AvatarId, u32>,
+}
 impl FightStatistic {
     pub fn add_level(&mut self, avatars: &[AvatarId]);
+    pub fn merge(&mut self, level: &FightStatistic);       // official updateFightStatistic
     pub fn most_revealed(&self) -> Vec<FightPair>;          // at most 4
+    pub fn summarize(&self, combat: &mut FightSummary);    // official updateAllData
 }
 ```
 
@@ -441,16 +453,21 @@ impl FightStatistic {
   `QUEST_CONTENT_FINISH_TOWER_LEVEL` matching `params[0]` and `params[1]`, needing this plugin.
   No 7.2 quest uses the content.
 - Fight statistics: on a pass of a floor past the entrance, every avatar of every chosen team
-  counts one reveal (official counts the mirror avatars of every tower team). The running
-  schedule's summary takes the four most revealed, most first (agent: equal counts keep the
-  lower avatar id first; official sorts unstably). The statistic is saved and cleared on a
-  schedule change, as official clears it when a schedule ends.
-- Not built, waiting on 050: `DONE_TOWER_UNHURT` and `DONE_TOWER_GADGET_UNHURT` (official
-  `is_hurt_` and `gadget_hurt_set_` come from avatar and gadget damage in the tower dungeon,
-  which 050 does not track), and the other five combat pairs (official `DungeonFightStatistic`:
-  kills, highest hit, damage taken, normal and elemental skills, collected by the dungeon
-  scene; 7.2 also has no field numbers for them, see Progress 11-19 23:15:41). Both kinds keep
-  no handler, so their watchers never progress.
+  counts one reveal (official counts the mirror avatars of every tower team), and `merge` adds
+  the level's sums from 050's dungeon statistic: kills, damage taken and both skill counts per
+  avatar, the highest hit replaced only by a higher one. The running schedule's summary then
+  takes, through `summarize`, the four most revealed, most first (agent: equal counts keep the
+  lower avatar id first; official sorts unstably), the highest hit as kept, and for each other
+  count its largest, the lower avatar id on a tie (official `max_element`); an empty count leaves
+  its pair as it was. The statistic is saved and cleared on a schedule change, as official clears
+  it when a schedule ends. The five single pairs go out under the base field names only: the
+  7.2 `TowerMonthlyCombatRecord` has no numbers for them (Progress 11-19 23:15:41).
+- `DONE_TOWER_UNHURT` (leaf), after the stars: a pass with 050's hurt mark clear reports the
+  floor and level index, matched as `FINISH_TOWER_LEVEL` (official `DoneTowerUnhurtWatcher`).
+- `DONE_TOWER_GADGET_UNHURT` (leaf), after it on every pass: `params[0]` the floor index,
+  `params[1]` the level index and `params[2]` a gadget id must all match, and the gadget must not
+  be among the level's hurt gadgets (official `DoneTowerGadgetUnhurtWatcher`; the 7.2 row 82050
+  reads `2, 2, 70350035`).
 
 ### Rewards (`reward.rs`)
 
@@ -496,7 +513,10 @@ message TowerCompBin {
   uint64 daily_offers_cleared_ms = 8;
   repeated AvatarStateBin overworld_avatars = 9;
 }
-message FightStatisticBin { map<uint32, uint32> reveals = 1; }
+message FightStatisticBin { map<uint32, uint32> reveals = 1; map<uint32, uint32> kills = 2;
+                           FightPairBin highest_hit = 3; map<uint32, uint32> damage_taken = 4;
+                           map<uint32, uint32> normal_skills = 5;
+                           map<uint32, uint32> bursts = 6; }
 message TowerBuffListBin { repeated uint32 buffs = 1; }
 message AvatarStateBin { uint64 guid = 1; float hp_ratio = 2; float energy_ratio = 3; }
 message FloorRecordBin { uint32 floor_id = 1; map<uint32, uint32> level_stars = 2;
@@ -602,13 +622,19 @@ Unit tests:
   `a_stale_attempt_changes_nothing`, `a_floor_pick_carries_to_the_next_level_and_a_level_pick_does_not`,
   `a_run_a_rollover_marked_resets_on_its_settle`, `a_pass_on_a_schedule_floor_updates_the_summary`,
   `a_pass_past_the_entrance_counts_every_team_avatar_once`,
-  `a_pass_on_an_entrance_floor_counts_no_reveal`, `a_settled_pass_moves_every_tower_watcher`.
+  `a_pass_on_an_entrance_floor_counts_no_reveal`, `a_settled_pass_moves_every_tower_watcher`,
+  `a_pass_past_the_entrance_merges_the_level_fight_into_the_summary`,
+  `an_unhurt_pass_moves_both_unhurt_watchers_and_a_hurt_one_neither`.
 - `record.rs`: `the_four_most_revealed_come_most_first`, `a_schedule_change_clears_the_statistic`,
-  `entrance_stars_count_only_the_entrance_floors`.
+  `entrance_stars_count_only_the_entrance_floors`,
+  `merging_a_level_sums_the_counts_and_keeps_the_highest_hit`,
+  `the_summary_takes_each_largest_count_and_the_lower_avatar_on_a_tie`,
+  `an_empty_count_leaves_its_summary_pair`.
 - `watchers.rs`: `tower_stars_count_only_the_stars_a_pass_added`,
   `entrance_stars_set_the_done_stars_watcher_only_upwards`,
   `a_finish_level_watcher_matches_its_floor_and_level_or_any`,
-  `a_watcher_added_after_the_stars_counts_them_at_once`.
+  `a_watcher_added_after_the_stars_counts_them_at_once`,
+  `a_gadget_unhurt_watcher_needs_its_level_and_its_gadget_unhurt`.
 - player-quest `content/dungeon.rs`: `finish_tower_level_matches_its_floor_and_level`.
 - `reward.rs`: `the_reward_group_row_wins_over_the_floor_row`,
   `claiming_star_rewards_drains_every_reached_tier`, `a_claimed_tier_is_never_granted_twice`.
@@ -698,7 +724,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `settle.rs`, `record.rs`, `watchers.rs`: the reveal statistic into the summary, the
   `TOWER_STARS_NUM`, `DONE_TOWER_STARS` and `FINISH_TOWER_LEVEL` reports, the quest trigger
   (player-quest's `content/dungeon.rs`).
-- [ ] `watchers.rs`, `record.rs`: `DONE_TOWER_UNHURT`, `DONE_TOWER_GADGET_UNHURT` and the other
+- [x] `watchers.rs`, `record.rs`: `DONE_TOWER_UNHURT`, `DONE_TOWER_GADGET_UNHURT` and the other
   five combat pairs, once 050 tracks hurt avatars and gadgets and the dungeon fight statistic.
 - [x] `team.rs`: the in-dungeon team select check (`IS_IN_DUNGEON`).
 - [x] 032: the `TowerEnterLevelReq` handler, the `SelectTowerBuff` and `SurrenderTowerLevel`
@@ -847,3 +873,10 @@ None.
   designed: `mirror.rs` (`AvatarState`, `OverworldAvatars`, `level_start`), `TowerProgress.mirror`
   and its save fields, the settle carry and the seam's keep, put on and put back. The tests were
   written against `todo!()` stubs first. Not run in-game.
+- [11-23-2026] (03:39:35) On `feat/world-dungeon-tower-fight-stats`, the watchers and combat pairs task:
+  `DONE_TOWER_UNHURT` and `DONE_TOWER_GADGET_UNHURT` reported after the stars from 050's hurt
+  marks (player-watcher gains both leaves), `FightStatistic` holds the five official sums with
+  `merge` and `summarize`, `FightStatisticBin` gains fields 2 to 6, and 032's `level_fight`
+  truncates the damage taken per avatar. Tests seen failing on `todo!()` first. The five single
+  pairs still have no 7.2 field numbers, so only the save holds them. In-game checks for
+  achievements 82047 and 82050 added, not run.

@@ -100,7 +100,7 @@ crates/open-shen-world-dungeon/src/
   points.rs     way points and slip revive points
   persistent.rs PersistentDungeons, PERSISTENT_ENTRY
   tower.rs      TowerLevelPlan, TowerRun, StarCond, TowerOutcome, enter_level(), surrender(),
-                star logic
+                star logic, hurt marks
   handlers.rs   world-only packet handlers
   events.rs     DungeonStarted, DungeonSettled, DungeonLeft, DungeonStatueClaimed,
                 TowerEnterFailed, CandidateTeamStarted
@@ -765,21 +765,57 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
     the field, so no avatar is re-added; the player stays put (ours: official moves and re-adds
     its mirror avatars, and an unannounced move would split server and client) and the armed
     pick goes on at once, as official's synchronous re-add.
-- Not built: mirror avatars (official `MirrorAvatar` copies with their own HP and energy; the
-  real avatars stand in, as at entry), the combat end, `setIsAllowUseSkill(false)` and the climate
-  and move speed resets of `forceSetUpTowerTeam`; 070's `is_upper_part` still reads true after a
-  team change; the immediate check on the
-  guarded gadget's damage (the 1 s tick covers it); the cap at the highest monster curve level;
-  the revise level on client gadgets whose config `levelOption` is 1 (official
+- The rest of `forceSetUpTowerTeam`: `set_up_team` drops the owner's world-scene `SpeedSamples`
+  after the notify (official `resetAllMoveSpeedCheck`), and the seam bans skills once the team is
+  fielded or kept (world-ability's `set_allow_use_skill(false)`, official
+  `setIsAllowUseSkill(false)`); every 7.2 level script calling `TowerMirrorTeamSetUp` allows them
+  again with `SetIsAllowUseSkill(1)`. Official `resetCurClimateMeter` has nothing to reset here:
+  no climate meter is kept (player-core never moves `CUR_CLIMATE_METER`). Mirror avatars are
+  070's state on the real avatars (070's `mirror.rs`, the seam's `tower.rs`).
+- Hurt marks (official `PlayerTowerComp::is_hurt_` and `gadget_hurt_set_`, cleared by every
+  entry): while the instance is `Created` or `Running`, world-combat's `AvatarBeaten` (a damaging
+  hit, official `onDoHurt`) of the run's player marks `TowerRun` hurt, and every `CreatureHurt` on
+  a gadget of the level's scene, damage or not, adds its gadget id (official `onGadgetHurt`).
+  `TowerOutcome` gains `hurt: bool`, `hurt_gadgets: BTreeSet<GadgetId>` and
+  `fight: DungeonFightStatistic` (below); 032 copies them into 070's `TowerSettle`.
+- Not built: the combat end of `forceSetUpTowerTeam` (official `triggerCombatEnd` with
+  `COMBAT_END_TOWER_HALF_LEVEL_END`: no combat end list exists here, the dungeon settle's
+  `COMBAT_END_DUNGEON_SETTLE` is missing too, and the 7.2 `CombatEndType` values are not
+  recovered); 070's `is_upper_part` still reads true after a team change; the immediate check on
+  the guarded gadget's damage (the 1 s tick covers it); the cap at the highest monster curve
+  level; the revise level on client gadgets whose config `levelOption` is 1 (official
   `AbilityComp::getDungeonReviseLevel`).
 
 ### Fight statistics
 
-Not built. Official sums per avatar the damage dealt and taken, the kills and the skill and burst
-casts of a tower level; 070's save keeps only the top pairs, so it needs a schema change first.
-`PlayerStats` has no fight field and 032's `TowerSettle` carries none. Mist trial fight
-statistics (official `enableMistTrialStat`) belong to an activity dungeon, a stub-only area owned
-by 062; nothing is built for them here.
+Official `DungeonFightStatistic`, which the tower enables past the entrance. World-combat's
+`statistic.rs` keeps it as a component on a scene entity and counts while one is there:
+
+```rust
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct DungeonFightStatistic {
+    pub kills: BTreeMap<AvatarId, u32>,
+    pub highest_hit: (AvatarId, u32),            // official max_single_damage_pair, truncated
+    pub damage_taken: BTreeMap<AvatarId, f32>,
+    pub normal_skills: BTreeMap<AvatarId, u32>,  // the depot's skills[1], official SKILL_SMALL
+    pub bursts: BTreeMap<AvatarId, u32>,         // the depot's energy skill, SKILL_ENERGY
+}
+```
+
+- Hurt (official `DungeonScene::onCreatureHurt`, after each queued hit's `doHurt`, damage or
+  not): only reasons `SubAvatar` and `SubMonster` count. An avatar defender adds the damage to
+  its `damage_taken`; a monster defender hit by an avatar, or by a gadget whose top owner is one,
+  takes `highest_hit` when the damage is above the kept one.
+- Kill (official `onMonsterDie`): a monster killed by an avatar, or a gadget it tops, adds a kill.
+- Skill (official `onSkillEvent`): an avatar's `EvtDoSkillSuccNotify` adds a burst for its
+  depot's `energySkill` and a normal skill for `skills[1]` (official `initSkillDepot` types;
+  the normal attack counts nothing); the depot is the avatar's appear info's.
+- `enter_level` puts a fresh one on the level's scene with each `TowerRun`, on every floor:
+  official enables it past the entrance only, and 070 merges it past the entrance only, so the
+  result is the same. `outcome` hands it over; 032 converts it to 070's `FightStatistic`, damage
+  taken truncated per avatar as official `updateFightStatistic` does.
+- Mist trial fight statistics (official `enableMistTrialStat`) belong to an activity dungeon, a
+  stub-only area owned by 062; nothing is built for them here.
 
 ### Errors
 
@@ -1113,7 +1149,16 @@ Unit tests:
   `an_entry_during_the_transfer_names_the_level_on_the_way`,
   `a_retry_refused_after_the_scene_reset_cancels_the_old_level`,
   `surrender_settles_the_level_as_a_cancel`, `surrender_off_a_tower_level_is_refused`,
-  `a_finished_challenge_freezes_its_left_time_for_the_settle`, `outcome_is_none_off_a_tower_level`.
+  `a_finished_challenge_freezes_its_left_time_for_the_settle`, `outcome_is_none_off_a_tower_level`,
+  `a_damaging_hit_on_the_runs_avatar_marks_the_run_hurt`,
+  `a_hurt_gadget_is_kept_and_a_retry_starts_clean`,
+  `outcome_carries_the_hurt_marks_and_the_fight_statistic`,
+  `set_up_team_restarts_the_speed_check`.
+- world-combat `statistic.rs`: `only_avatar_and_monster_hits_count`,
+  `the_highest_hit_takes_a_bigger_hit_truncated`,
+  `the_burst_and_the_second_skill_count_and_the_normal_attack_does_not`,
+  `hits_in_a_counting_scene_reach_the_statistic`, `a_monster_killed_by_an_avatar_counts_a_kill`.
+- 032 `seam/tower.rs`: `the_level_fight_truncates_the_damage_taken_per_avatar`.
 - `persistent.rs`: `persistent_state_round_trips_through_its_entry`,
   `a_guest_keeps_persistent_dungeons_dormant` (scope check),
   `a_persistent_subtype_scene_makes_a_persistent_dungeon`,
@@ -1213,8 +1258,11 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `tower.rs`: `count_time` and `set_up_team` (the team change of a mirror level, with
   `TowerMiddleLevelChangeTeamNotify`); `instance.rs`: `transaction`, `team`, `reset_ban`;
   `points.rs`: `activate_check_point`; `EnterPlan.arrival`.
-- [ ] `tower.rs`: mirror avatars (official `MirrorAvatar`), the rest of `forceSetUpTowerTeam`
-  (combat end, skill ban, climate and move speed resets), and tower fight statistics.
+- [x] `tower.rs`: mirror avatars (official `MirrorAvatar`, built as 070 state), the rest of
+  `forceSetUpTowerTeam` (skill ban and move speed reset; no climate meter to reset), the hurt
+  marks, and tower fight statistics (world-combat's `statistic.rs`).
+- [ ] `tower.rs`: the combat end of `forceSetUpTowerTeam` (`COMBAT_END_TOWER_HALF_LEVEL_END`),
+  once a combat end list exists and the 7.2 `CombatEndType` values are recovered.
 - [x] Tell 070 about `surrender`, `TowerEnterFailed` and `tower::outcome`, and 032 about the
   statue check on `GadgetType::RewardStatue` and the `EnterTowerLevel` mapping.
 - [x] `candidate.rs`: `slot_count` and flow tests, then `CandidateTeam` and its eight handlers;
@@ -1593,3 +1641,12 @@ None.
   (062, 051). Stale since 009 mapped the leave request (3442): the lone-leader dismiss and
   `team_players`' other-dungeon entry are stand-ins for a leave request the 7.2 client can now
   send; left as they are.
+- [11-23-2026] (03:39:35) On `feat/world-dungeon-tower-fight-stats`, the rest of the `tower.rs` task from official
+  3.4 `forceSetUpTowerTeam`, `onDoHurt`, `onGadgetHurt` and `DungeonScene`'s fight statistic:
+  `set_up_team` drops the owner's `SpeedSamples`, the seam bans skills after the team change,
+  `TowerRun` keeps the hurt mark and the hurt gadgets, and world-combat's new `statistic.rs`
+  counts `DungeonFightStatistic` (hits by reason, kills, the depot's skill and burst) on each tower
+  level's scene; `TowerOutcome` hands all three to 032. The climate meter has nothing to reset.
+  Tests seen failing on `todo!()` and empty stubs first. Not built, new task box: the combat end
+  (no combat end list, 7.2 `CombatEndType` values not recovered). Gate: fmt, workspace clippy and
+  the touched crates' tests passed. In-game check for the second half's skill ban added, not run.
