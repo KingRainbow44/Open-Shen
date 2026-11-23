@@ -83,7 +83,7 @@ pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
     ActivityTables, ActivityWatcherRow, CoinCollectSkillRow, ExpeditionChallengeRow,
     InstableSprayBuffRow, LuminanceStageRow, NewActivityCondType, NewActivityRow, NewActivityType,
-    ScoreRewardRow, TreasureSeelieRegionRow, VintagePresentRow,
+    ScoreRewardRow, SummerTimeFloatSignalRow, TreasureSeelieRegionRow, VintagePresentRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
@@ -120,7 +120,7 @@ pub use excel::dungeon::{
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, SlabCampRow,
-    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
     SlabOneoffDungeonRow, SlabTables,
 };
 pub use excel::exploration::{

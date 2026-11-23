@@ -3322,8 +3322,9 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
             slab.loop_conditions.len(),
             slab.camps.len(),
             slab.oneoff_dungeons.len(),
+            slab.chapters.len(),
         ],
-        [7, 12, 85, 9, 3]
+        [7, 12, 85, 9, 3, 4]
     );
     assert_eq!(
         effigy.challenges.get(1).unwrap().dungeon_id,
@@ -3342,6 +3343,8 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
     );
     let camp = slab.camp_of_group(GroupId(133103293)).unwrap();
     assert_eq!(camp.reward_id, RewardId(3031008));
+    assert_eq!((camp.stage_id, camp.wave_id), (2, 1));
+    assert_eq!(slab.chapters.get(2).unwrap().open_day, 3);
 }
 
 #[test]
@@ -3509,6 +3512,25 @@ fn the_real_pack_vintage_presents_and_luminance_stages_match_the_7_2_data() {
     );
     let stage = tables.luminance_stages.get(1).unwrap();
     assert_eq!((stage.bundle_id, stage.day_index), (50790101, 1));
+}
+
+#[test]
+fn the_real_pack_treasure_seelie_regions_and_float_signals_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = resources.activity();
+    let region = tables.treasure_seelie_regions.get(1).unwrap();
+    assert_eq!(
+        (region.schedule_id, region.open_day, region.chest_group_id),
+        (5091001, 1, GroupId(133315072))
+    );
+    let signals = &tables.summer_time_float_signals;
+    assert_eq!(signals.len(), 60);
+    assert_eq!(signals.get(1).unwrap().group_id, GroupId(144004071));
 }
 
 #[test]
