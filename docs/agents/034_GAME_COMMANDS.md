@@ -1036,9 +1036,9 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
 - [x] `combat.rs`: the stock `killall` and `energy` custom commands, with their tests.
 - [x] `commands.rs`: the stock `lockpoint` custom command over 057's `relock_points`.
-- [ ] `time.rs`: parser tests with `todo!()` bodies, watch them fail, then the `time` command
+- [x] `time.rs`: parser tests with `todo!()` bodies, watch them fail, then the `time` command
   over 035's `AdminOp::Clock`.
-- [ ] `scene.rs`: argument tests, then the stock `suite`, `leveltag` and `dungeon` custom
+- [x] `scene.rs`: argument tests, then the stock `suite`, `leveltag` and `dungeon` custom
   commands (the seam's `enter_by_gm` for `dungeon`).
 
 ## Open questions
@@ -1418,3 +1418,6 @@ None.
   plan's admin commands: the stock `time` (035's `AdminOp::Clock`, the region's `clock/<region>`
   setting, 030's offset on `RuntimeClock`), and the custom `suite` (official `GROUP_SUITE
   ADD_EXTRA`), `leveltag` (official `LEVEL_TAG CHANGE`) and `dungeon` (official `DUNGEON <id>`).
+- [11-23-2026] (13:09:19) Built on `feat/game-admin-clock-and-gm-commands`: `time.rs` and
+  `scene.rs` with their tests, the seam's `enter_by_gm`; gate green. The stubs were written
+  before a compile slot was free, so the red run was never seen.

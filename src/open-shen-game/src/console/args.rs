@@ -25,6 +25,12 @@ pub enum ArgError {
     UnclosedQuote,
     #[error("unknown choice {0}")]
     UnknownChoice(String),
+    #[error("{what} must look like {example}, got {got}")]
+    BadFormat {
+        what: &'static str,
+        example: &'static str,
+        got: String,
+    },
     #[error("no {what} is called {name}")]
     UnknownName { what: &'static str, name: String },
     #[error("{name} could be {}", .candidates.join(", "))]

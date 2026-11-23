@@ -20,8 +20,8 @@ use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId, PointId, SceneId
 use open_shen_world_scene::weather::{ClimateType, force_climate};
 
 use super::args::{ArgError, ArgReader, Names};
-use super::combat;
 use super::{AccountCall, Builtin, CommandSpec, SpecKind, TargetRule};
+use super::{combat, scene, time};
 use crate::runtime::RuntimeEnv;
 
 const GIVE_COUNT: RangeInclusive<u32> = 1..=1_000_000;
@@ -210,6 +210,42 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.recharge"),
             target: TargetRule::Online,
             kind: SpecKind::Op(recharge),
+        },
+        CommandSpec {
+            name: "time",
+            aliases: &[],
+            usage: time::TIME_USAGE,
+            summary: "move the region's game clock, or put it back to real time",
+            node: Some("command.time"),
+            target: TargetRule::None,
+            kind: SpecKind::Op(time::parse),
+        },
+        CommandSpec {
+            name: "suite",
+            aliases: &[],
+            usage: scene::SUITE_USAGE,
+            summary: "add a suite to a group loaded in the player's scene",
+            node: Some("command.suite"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(scene::suite),
+        },
+        CommandSpec {
+            name: "leveltag",
+            aliases: &[],
+            usage: scene::LEVEL_TAG_USAGE,
+            summary: "change to a level tag in the player's own world",
+            node: Some("command.leveltag"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(scene::level_tag),
+        },
+        CommandSpec {
+            name: "dungeon",
+            aliases: &[],
+            usage: scene::DUNGEON_USAGE,
+            summary: "enter a dungeon by id from where the player stands",
+            node: Some("command.dungeon"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(scene::dungeon),
         },
         CommandSpec {
             name: "permission",

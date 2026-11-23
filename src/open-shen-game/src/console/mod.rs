@@ -10,8 +10,10 @@ pub mod frontend;
 pub(crate) mod handle;
 pub mod registry;
 pub mod remote;
+mod scene;
 pub(crate) mod serve;
 pub mod stdin;
+mod time;
 
 use std::sync::Arc;
 

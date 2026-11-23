@@ -66,6 +66,7 @@ use open_shen_ecs::prelude::{Plugin, Registrar};
 
 #[cfg(feature = "feature-activity")]
 pub(crate) use dungeon::enter_activity_dungeon;
+pub(crate) use dungeon::enter_by_gm;
 pub(crate) use facts::refresh as refresh_facts;
 pub(crate) use quest_entity::destroy_created;
 

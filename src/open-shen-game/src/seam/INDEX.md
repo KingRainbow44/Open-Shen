@@ -102,7 +102,8 @@ and info hooks, and the moderation callout.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
-  quests, its roster leg from player-core's `dungeon_records::roster_dungeons`) and the `EnterDungeon`
+  quests, its roster leg from player-core's `dungeon_records::roster_dungeons`), `enter_by_gm`
+  (the console's `dungeon`: the same entry without that check, point 0) and the `EnterDungeon`
   intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
@@ -123,9 +124,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** at adventure rank 25 or above, `tp 1710 258 -663 3`, press F at Valley of
     Remembrance (scene 3 point 42) and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at
     the daily domain (point 131) and enter the day's first difficulty; it loads too.
-  - [ ] **In-game:** blocked until an entrance to dungeon 10953 is found (scene 51334 lists only
-    avatars 10000134 and 10000135; no console command enters a dungeon): without either avatar,
-    try to enter it; the entry is refused and the player stays where they were.
+  - [ ] **In-game:** dungeon 10953 has no known entrance (scene 51334 lists only avatars 10000134
+    and 10000135): without either avatar, type `dungeon 10953 @<uid>`; the entry is refused and
+    the player stays where they were.
   - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind
     core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3,
     finishing 30604.
