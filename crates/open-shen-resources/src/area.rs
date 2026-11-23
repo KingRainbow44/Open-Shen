@@ -19,8 +19,8 @@ use crate::climate_area::ClimateAreaTypes;
 use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
 use crate::excel::achievement::{
-    AchievementGoalRow, AchievementRow, AnimalCodexRow, MaterialCodexRow, PushTipsCodexRow,
-    QuestCodexRow, ViewCodexRow, WeaponCodexRow,
+    AchievementGoalRow, AchievementRow, AnimalCodexRow, BooksCodexRow, MaterialCodexRow,
+    PushTipsCodexRow, QuestCodexRow, ReliquaryCodexRow, ViewCodexRow, WeaponCodexRow,
 };
 use crate::excel::aranara::AranaraCollectionRow;
 use crate::excel::avatar::{
@@ -304,6 +304,8 @@ const MATERIAL_CODEX_EXCEL: &str = "ExcelBinOutput/MaterialCodexExcelConfigData.
 const QUEST_CODEX_EXCEL: &str = "ExcelBinOutput/QuestCodexExcelConfigData.json";
 const VIEW_CODEX_EXCEL: &str = "ExcelBinOutput/ViewCodexExcelConfigData.json";
 const PUSH_TIPS_CODEX_EXCEL: &str = "ExcelBinOutput/PushTipsCodexExcelConfigData.json";
+const BOOKS_CODEX_EXCEL: &str = "ExcelBinOutput/BooksCodexExcelConfigData.json";
+const RELIQUARY_CODEX_EXCEL: &str = "ExcelBinOutput/ReliquaryCodexExcelConfigData.json";
 const TOWER_SCHEDULE_EXCEL: &str = "ExcelBinOutput/TowerScheduleExcelConfigData.json";
 const TOWER_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerFloorExcelConfigData.json";
 const TOWER_LEVEL_EXCEL: &str = "ExcelBinOutput/TowerLevelExcelConfigData.json";
@@ -520,6 +522,8 @@ pub struct AchievementTables {
     pub quest_codex: Table<QuestCodexRow>,
     pub view_codex: Table<ViewCodexRow>,
     pub push_tips_codex: Table<PushTipsCodexRow>,
+    pub books_codex: Table<BooksCodexRow>,
+    pub reliquary_codex: Table<ReliquaryCodexRow>,
 }
 
 /// The gacha overlays, all optional: a pack without them opens no banner.
@@ -1220,6 +1224,8 @@ impl AchievementTables {
             quest_codex: load.read_table(QUEST_CODEX_EXCEL),
             view_codex: load.read_table(VIEW_CODEX_EXCEL),
             push_tips_codex: load.read_table(PUSH_TIPS_CODEX_EXCEL),
+            books_codex: load.read_table(BOOKS_CODEX_EXCEL),
+            reliquary_codex: load.read_table(RELIQUARY_CODEX_EXCEL),
         };
         load.finish(tables)
     }
@@ -1234,6 +1240,8 @@ impl AchievementTables {
             self.quest_codex.len(),
             self.view_codex.len(),
             self.push_tips_codex.len(),
+            self.books_codex.len(),
+            self.reliquary_codex.len(),
         ]
     }
 }
