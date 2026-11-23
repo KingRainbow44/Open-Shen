@@ -14,6 +14,7 @@ message BattlePassCompBin
   field 12 weekly_refresh_ms uint64 implicit
   field 13 cross_watchers uint32 repeated
   field 14 reward_plans RewardPlanBin repeated
+  field 15 extra_taken bool implicit
 message CardBin
   field 1 config_id uint32 implicit
   field 2 expire_ms uint64 implicit

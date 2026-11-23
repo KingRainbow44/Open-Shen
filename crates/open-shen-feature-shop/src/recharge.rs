@@ -1,4 +1,4 @@
-//! Recharge, stubbed: products listed, every client purchase refused, admin grants applied.
+//! Recharge: the products listed, client purchases completed for free or refused, admin grants.
 
 use std::collections::BTreeMap;
 
@@ -8,17 +8,17 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Currency, add_mcoin, check_grant};
 use open_shen_proto::game::{
-    ActionReasonType, CardProductRewardNotify, OrderFinishNotify, PlayerRechargeDataNotify,
-    ProductPriceTier, RechargeReq, RechargeRsp, ShopCardProduct, ShopMcoinProduct,
-    TakeResinCardDailyRewardReq, TakeResinCardDailyRewardRsp,
+    ActionReasonType, CardProductRewardNotify, OrderFinishNotify, PlayProduct,
+    PlayerRechargeDataNotify, ProductPriceTier, RechargeReq, RechargeRsp, ShopCardProduct,
+    ShopMcoinProduct, TakeResinCardDailyRewardReq, TakeResinCardDailyRewardRsp,
 };
-use open_shen_resources::{CardProductType, ProductCardRow, ResourcePack};
+use open_shen_resources::{CardProductType, ProductCardRow, ProductPlayType, ResourcePack};
 use open_shen_types::{ItemCount, Retcode, UnixMillis};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::battle_pass;
 use crate::send_to;
-use crate::shop::refresh;
+use crate::shop::{ShopRules, refresh};
 
 /// Official `SHOP_TYPE_PACKAGE` and `SHOP_TYPE_MCOIN`, the mall tabs that list products.
 pub const SHOP_TYPE_PACKAGE: u32 = 902;
@@ -31,11 +31,13 @@ const PRODUCT_PARAM: &str = "CONST_VALUE_PRODUCT_PARAM";
 /// Official `mcoin_product_refresh_time_`, in unix seconds.
 const MCOIN_REFRESH_SLOT: usize = 4;
 
+/// `BattlePass` is the admin unlock; an order names its play product row as `Play`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Product {
     Mcoin { config_id: u32 },
     Card { config_id: u32 },
     BattlePass,
+    Play { config_id: u32 },
 }
 
 /// One card's run, as official `CardProductData`.
@@ -54,7 +56,7 @@ pub struct Recharge {
     pub mcoin_refreshed: UnixMillis,
 }
 
-/// Admin only: the admin command and API call this after their own permission check.
+/// Official `processOrder`: the admin grant after its permission check, or a checked free order.
 pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     if !product_exists(&data, product) {
@@ -68,6 +70,7 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
         Product::Mcoin { config_id } => grant_mcoin(world, player, config_id),
         Product::Card { config_id } => grant_card(world, player, config_id),
         Product::BattlePass => battle_pass::unlock_paid(world, player),
+        Product::Play { config_id } => grant_play(world, player, config_id),
     }
 }
 
@@ -81,6 +84,10 @@ fn product_exists(data: &ResourcePack, product: Product) -> bool {
             .get(config_id)
             .is_some_and(|row| row.card_product_type == CardProductType::Hcoin),
         Product::BattlePass => true,
+        Product::Play { config_id } => tables
+            .play_products
+            .get(config_id)
+            .is_some_and(|row| row.play_type != ProductPlayType::Other),
     }
 }
 
@@ -154,6 +161,19 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
 
 const DAY_MS: u64 = 86_400_000;
 
+/// Official `takePlayProduct`; its order finishes with no crystals.
+fn grant_play(world: &mut World, player: Entity, config_id: u32) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.shop().play_products.get(config_id);
+    let row = row.ok_or(Retcode::FAIL)?;
+    battle_pass::purchase::buy(world, player, row.play_type)?;
+
+    let card_days = welkin_remain_days(world, player);
+    finish_order(world, player, config_id, 0, card_days);
+
+    Ok(())
+}
+
 /// Official `processOrder`'s notify, then the save every grant asks for.
 fn finish_order(world: &mut World, player: Entity, config_id: u32, mcoin: u32, card_days: u32) {
     let data = world.resource::<GameData>().0.clone();
@@ -223,12 +243,135 @@ pub fn remain_days(card: Card, now: UnixMillis, rules: DailyRules) -> u32 {
 /// 661, the one top-up refusal the 7.2 client singles out; official 3.4 sends `FEATURE_CLOSED`.
 const REFUSED_TOP_UP: Retcode = Retcode::RESIN_EXCEED_LIMIT;
 
-/// Official `onRecharge` with its recharge system switched off: no payment provider is wired.
-pub(crate) fn on_recharge(_: &mut World, _: &HandlerCtx, _: RechargeReq) -> RechargeRsp {
-    RechargeRsp {
-        retcode: REFUSED_TOP_UP.0,
-        ..RechargeRsp::default()
+/// Official `onRecharge`, then its order at once and for free; with `free_recharge` off, 661.
+pub(crate) fn on_recharge(world: &mut World, ctx: &HandlerCtx, req: RechargeReq) {
+    let player = ctx.player;
+    if !world.resource::<ShopRules>().free_recharge {
+        let rsp = RechargeRsp {
+            retcode: REFUSED_TOP_UP.0,
+            ..RechargeRsp::default()
+        };
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
+        return;
     }
+
+    refresh_mcoin_limits(world, player);
+
+    let checked = check_order(world, player, &req);
+    let rsp = RechargeRsp {
+        product_id: requested_id(&req).to_owned(),
+        retcode: checked.err().unwrap_or(Retcode::SUCC).0,
+        ..RechargeRsp::default()
+    };
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
+
+    let Ok(product) = checked else {
+        return;
+    };
+    if let Err(code) = grant_product(world, player, product) {
+        warn!("free order {product:?} refused after its check: {code:?}");
+    }
+}
+
+/// Official `onRecharge` names the client's product in the reply, refused or not.
+fn requested_id(req: &RechargeReq) -> &str {
+    let ids = [
+        req.mcoin_product
+            .as_ref()
+            .map(|product| &product.product_id),
+        req.card_product.as_ref().map(|product| &product.product_id),
+        req.play_product.as_ref().map(|product| &product.product_id),
+        req.concert_product
+            .as_ref()
+            .map(|product| &product.product_id),
+    ];
+    let mut ids = ids.into_iter().flatten();
+    ids.find(|id| !id.is_empty()).map_or("", String::as_str)
+}
+
+/// Official `onRecharge`'s checks; a concert product has no table here, so it is refused.
+fn check_order(world: &mut World, player: Entity, req: &RechargeReq) -> Result<Product, Retcode> {
+    let mcoin = req.mcoin_product.as_ref();
+    if let Some(mcoin) = mcoin.filter(|mcoin| !mcoin.product_id.is_empty()) {
+        return check_mcoin(world, player, mcoin);
+    }
+    let card = req.card_product.as_ref();
+    if let Some(card) = card.filter(|card| !card.product_id.is_empty()) {
+        return check_card(world, player, card);
+    }
+    let play = req.play_product.as_ref();
+    if let Some(play) = play.filter(|play| !play.product_id.is_empty()) {
+        return check_play(world, player, play);
+    }
+
+    Err(Retcode::FAIL)
+}
+
+/// The client's copy of the row and of the purchase count must match ours.
+fn check_mcoin(
+    world: &World,
+    player: Entity,
+    client: &ShopMcoinProduct,
+) -> Result<Product, Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let tables = data.shop();
+    let config_id = tables.config_id(&client.product_id).ok_or(Retcode::FAIL)?;
+    let row = tables.mcoin_products.get(config_id).ok_or(Retcode::FAIL)?;
+    let state = world.get::<Recharge>(player);
+    let bought = state.and_then(|state| state.mcoin_bought.get(&config_id).copied());
+
+    let ours = (row.mcoin_num, row.mcoin_non_first, row.mcoin_first);
+    let theirs = (
+        client.mcoin_base,
+        client.mcoin_non_first,
+        client.mcoin_first,
+    );
+    let same_row = client.price_tier == row.price_tier && ours == theirs;
+    if !same_row || client.bought_num != bought.unwrap_or(0) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(Product::Mcoin { config_id })
+}
+
+/// Official `checkCanGetHcoinCardProduct`: a run already past `totalLimitDays` is refused.
+fn check_card(world: &World, player: Entity, client: &ShopCardProduct) -> Result<Product, Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let tables = data.shop();
+    let config_id = tables.config_id(&client.product_id).ok_or(Retcode::FAIL)?;
+    let row = tables.card_products.get(config_id);
+    let row = row.filter(|row| row.card_product_type == CardProductType::Hcoin);
+    let row = row.ok_or(Retcode::FAIL)?;
+    let ours = (row.mcoin_base, row.hcoin_per_day);
+    let theirs = (client.mcoin_base, client.hcoin_per_day);
+    if client.price_tier != row.price_tier || ours != theirs {
+        return Err(Retcode::FAIL);
+    }
+
+    let now = world.resource::<WallClock>().now();
+    let rules = *world.resource::<DailyRules>();
+    let state = world.get::<Recharge>(player);
+    let card = state.and_then(|state| state.cards.get(&config_id).copied());
+    if card.is_some_and(|card| remain_days(card, now, rules) > row.total_limit_days) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(Product::Card { config_id })
+}
+
+/// Official: the tier must match, then `checkCanBuyBattlePass` on the schedule the client names.
+fn check_play(world: &mut World, player: Entity, client: &PlayProduct) -> Result<Product, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.shop();
+    let config_id = tables.config_id(&client.product_id).ok_or(Retcode::FAIL)?;
+    let row = tables.play_products.get(config_id).ok_or(Retcode::FAIL)?;
+    if client.price_tier != row.price_tier {
+        return Err(Retcode::FAIL);
+    }
+
+    battle_pass::purchase::check_purchase(world, player, client.schedule_id, row.play_type)?;
+
+    Ok(Product::Play { config_id })
 }
 
 /// No resin card product exists in the 7.2 data.
@@ -423,7 +566,7 @@ pub(crate) fn card_products(
 mod tests {
     use open_shen_player_core::event::emit_player;
     use open_shen_proto::Packet;
-    use open_shen_proto::game::RechargeReq;
+    use open_shen_proto::game::{BattlePassBuySuccNotify, RechargeReq};
 
     use super::*;
     use crate::battle_pass::Track;
@@ -469,16 +612,219 @@ mod tests {
         harness.world.get::<Recharge>(harness.player).unwrap().cards[&CARD]
     }
 
-    #[test]
-    fn a_recharge_is_refused_with_the_code_the_7_2_top_up_singles_out() {
-        let mut harness = Harness::new();
+    /// The reply, and everything sent, the reply included.
+    fn top_up(harness: &mut Harness, req: RechargeReq) -> (RechargeRsp, Vec<Packet>) {
         let ctx = harness.ctx();
+        on_recharge(&mut harness.world, &ctx, req);
+        harness.settle();
 
-        let rsp = on_recharge(&mut harness.world, &ctx, RechargeReq::default());
+        let sent = harness.sent();
+        let mut replies = sent.iter().cloned();
+        let rsp = replies.find_map(|packet| RechargeRsp::try_from(packet).ok());
+
+        (rsp.expect("a recharge reply"), sent)
+    }
+
+    /// The crystal pack as the mall lists it, which is what a client sends back.
+    fn client_mcoin(harness: &Harness) -> RechargeReq {
+        let listed = mcoin_products(&harness.world, harness.player, |_| true);
+        RechargeReq {
+            mcoin_product: listed.into_iter().next(),
+            ..RechargeReq::default()
+        }
+    }
+
+    fn client_card(harness: &Harness) -> RechargeReq {
+        let listed = card_products(&harness.world, harness.player, |_| true);
+        RechargeReq {
+            card_product: listed.into_iter().next(),
+            ..RechargeReq::default()
+        }
+    }
+
+    fn client_play(product_id: &str, price_tier: &str, schedule_id: u32) -> RechargeReq {
+        let play = PlayProduct {
+            product_id: product_id.to_owned(),
+            price_tier: price_tier.to_owned(),
+            schedule_id,
+            ..PlayProduct::default()
+        };
+        RechargeReq {
+            play_product: Some(play),
+            ..RechargeReq::default()
+        }
+    }
+
+    fn in_season() -> Harness {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.sent();
+        harness
+    }
+
+    #[test]
+    fn a_top_up_with_free_recharge_off_is_refused_with_the_code_the_7_2_client_singles_out() {
+        let mut harness = Harness::new();
+        harness.world.resource_mut::<ShopRules>().free_recharge = false;
+        let req = client_mcoin(&harness);
+
+        let (rsp, sent) = top_up(&mut harness, req);
 
         assert_eq!(rsp.retcode, 661);
         assert!(rsp.product_id.is_empty());
-        assert_eq!(harness.count(GENESIS), 0);
+        assert_eq!((sent.len(), harness.count(GENESIS)), (1, 0));
+    }
+
+    #[test]
+    fn a_free_crystal_pack_pays_the_first_purchase_bonus_then_the_normal_one() {
+        let mut harness = Harness::new();
+        let first_req = client_mcoin(&harness);
+        let (first, sent) = top_up(&mut harness, first_req);
+        let after_first = harness.count(GENESIS);
+        let second_req = client_mcoin(&harness);
+
+        let (second, _) = top_up(&mut harness, second_req);
+
+        assert_eq!(
+            (first.retcode, first.product_id.as_str()),
+            (0, "mcoin_product")
+        );
+        assert_eq!(second.retcode, 0);
+        assert_eq!((after_first, harness.count(GENESIS)), (600, 930));
+        assert!(matches!(sent[0], Packet::RechargeRsp(_)));
+        let finish = sent
+            .into_iter()
+            .find_map(|packet| OrderFinishNotify::try_from(packet).ok());
+        assert_eq!(finish.map(|finish| finish.add_mcoin), Some(600));
+    }
+
+    #[test]
+    fn a_crystal_pack_bought_from_a_stale_page_is_refused() {
+        let mut harness = Harness::new();
+        let stale = client_mcoin(&harness);
+        top_up(&mut harness, stale.clone());
+
+        let (rsp, sent) = top_up(&mut harness, stale);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(rsp.product_id, "mcoin_product");
+        assert_eq!((sent.len(), harness.count(GENESIS)), (1, 600));
+    }
+
+    #[test]
+    fn a_free_welkin_runs_the_card_and_pays_its_crystals_and_todays_primogems() {
+        let mut harness = Harness::new();
+        let req = client_card(&harness);
+
+        let (rsp, _) = top_up(&mut harness, req);
+
+        assert_eq!((rsp.retcode, rsp.product_id.as_str()), (0, CARD_PRODUCT));
+        assert_eq!((harness.count(GENESIS), harness.count(PRIMOGEM)), (300, 90));
+        assert_eq!(card(&harness).expire, at("2026-12-18 12:00:00"));
+    }
+
+    #[test]
+    fn a_free_welkin_past_the_total_limit_is_refused_rather_than_replaced() {
+        let mut harness = Harness::new();
+        for _ in 0..7 {
+            grant_card(&mut harness).unwrap();
+        }
+        let req = client_card(&harness);
+
+        let (rsp, _) = top_up(&mut harness, req);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(harness.count(GENESIS), 7 * 300);
+    }
+
+    #[test]
+    fn a_free_gnostic_hymn_unlocks_the_paid_track_once() {
+        let mut harness = in_season();
+        let hymn = || client_play(BP_NORMAL_PRODUCT, "Tier_10", SCHEDULE);
+
+        let (rsp, sent) = top_up(&mut harness, hymn());
+        let (again, _) = top_up(&mut harness, hymn());
+
+        assert_eq!(
+            (rsp.retcode, rsp.product_id.as_str()),
+            (0, BP_NORMAL_PRODUCT)
+        );
+        assert_eq!(again.retcode, Retcode::BATTLE_PASS_HAS_BUYED.0);
+        assert_eq!(
+            (harness.pass().track, harness.pass().extra_taken),
+            (Track::Paid, false)
+        );
+        let finish = sent
+            .into_iter()
+            .find_map(|packet| OrderFinishNotify::try_from(packet).ok())
+            .expect("an order finish notify");
+        assert_eq!(
+            (finish.product_id.as_str(), finish.add_mcoin),
+            (BP_NORMAL_PRODUCT, 0)
+        );
+    }
+
+    #[test]
+    fn a_free_gnostic_chorus_unlocks_the_paid_track_with_its_points_and_reward() {
+        let mut harness = in_season();
+        let chorus = client_play(BP_EXTRA_PRODUCT, "Tier_20", SCHEDULE);
+
+        let (rsp, sent) = top_up(&mut harness, chorus);
+
+        let pass = harness.pass();
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!((pass.track, pass.extra_taken), (Track::Paid, true));
+        assert_eq!((pass.level, pass.point), (1, 500));
+        assert_eq!(harness.count(GEM), 7);
+        let bought = sent
+            .into_iter()
+            .find_map(|packet| BattlePassBuySuccNotify::try_from(packet).ok())
+            .expect("a battle pass purchase notify");
+        assert_eq!(
+            (bought.add_point, bought.item_list.len()),
+            (EXTRA_POINTS, 1)
+        );
+        assert_eq!(bought.item_list[0].count, 7);
+    }
+
+    #[test]
+    fn the_upgrade_needs_the_hymn_and_adds_the_chorus_once() {
+        let mut harness = in_season();
+        let upgrade = || client_play(BP_UPGRADE_PRODUCT, "Tier_12", SCHEDULE);
+
+        let (early, _) = top_up(&mut harness, upgrade());
+        top_up(
+            &mut harness,
+            client_play(BP_NORMAL_PRODUCT, "Tier_10", SCHEDULE),
+        );
+        let (upgraded, _) = top_up(&mut harness, upgrade());
+        let (again, _) = top_up(&mut harness, upgrade());
+
+        assert_eq!(early.retcode, Retcode::FAIL.0);
+        assert_eq!(upgraded.retcode, 0);
+        assert_eq!(again.retcode, Retcode::BATTLE_PASS_HAS_BUYED.0);
+        assert!(harness.pass().extra_taken);
+        assert_eq!(harness.count(GEM), 7);
+    }
+
+    #[test]
+    fn a_pass_with_no_season_another_schedule_a_wrong_tier_or_a_discount_type_is_refused() {
+        let mut idle = Harness::new();
+        let mut harness = in_season();
+        let hymn =
+            |price_tier, schedule_id| client_play(BP_NORMAL_PRODUCT, price_tier, schedule_id);
+
+        let (no_season, _) = top_up(&mut idle, hymn("Tier_10", SCHEDULE));
+        let (other_schedule, _) = top_up(&mut harness, hymn("Tier_10", OLD_SCHEDULE));
+        let (wrong_tier, _) = top_up(&mut harness, hymn("Tier_12", SCHEDULE));
+        let discount = client_play("bp_discount_product", "Tier_bp_5", SCHEDULE);
+        let (discounted, _) = top_up(&mut harness, discount);
+
+        assert_eq!(no_season.retcode, Retcode::BATTLE_PASS_NO_SCHEDULE.0);
+        assert_eq!(other_schedule.retcode, Retcode::BATTLE_PASS_NO_SCHEDULE.0);
+        assert_eq!(wrong_tier.retcode, Retcode::FAIL.0);
+        assert_eq!(discounted.retcode, Retcode::FAIL.0);
+        assert_eq!(harness.pass().track, Track::Free);
     }
 
     #[test]
@@ -689,6 +1035,7 @@ mod tests {
             .map(|tier| (tier.product_id.as_str(), tier.price_tier.as_str()))
             .collect();
         let expected = [
+            (BP_EXTRA_PRODUCT, "Tier_20"),
             (BP_NORMAL_PRODUCT, "Tier_10"),
             (BP_UPGRADE_PRODUCT, "Tier_12"),
             (CARD_PRODUCT, "Tier_5"),

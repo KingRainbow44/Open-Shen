@@ -2,6 +2,7 @@
 
 pub(crate) mod handlers;
 pub mod points;
+pub(crate) mod purchase;
 pub mod schedule;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,7 +14,7 @@ use open_shen_types::{RewardId, UnixMillis};
 pub use handlers::{buy_levels, unlock_paid};
 pub use schedule::{BattlePassWindows, RawSeasonEntry, Season, apply_battle_pass_windows};
 
-/// Official `BattlePassUnlockStatus`; the extra product's track is not modelled.
+/// Official `BattlePassUnlockStatus`; the extra product is `Paid` plus `BattlePass::extra_taken`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Track {
     #[default]
@@ -82,6 +83,8 @@ pub struct BattlePass {
     pub point: u32,
     pub cycle_points: u32,
     pub track: Track,
+    /// Official `is_extra_paid_reward_taken`: the extra or upgrade product was bought.
+    pub extra_taken: bool,
     pub taken: BTreeSet<RewardTag>,
     pub viewed: bool,
     pub mail_sent: bool,

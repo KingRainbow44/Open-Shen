@@ -354,11 +354,22 @@ pub struct BagLimit {
 }
 
 /// `rotate_anchor = "2020-10-01T04:00:01+08:00"`; unset keeps each row's own begin time.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ShopSection {
     #[serde(deserialize_with = "rfc3339_millis")]
     pub rotate_anchor: Option<UnixMillis>,
+    /// Client top-ups complete at once for free; off, they are refused with 661.
+    pub free_recharge: bool,
+}
+
+impl Default for ShopSection {
+    fn default() -> Self {
+        Self {
+            rotate_anchor: None,
+            free_recharge: true,
+        }
+    }
 }
 
 /// RFC 3339 with its offset; an instant before 1970 is refused, as `UnixMillis` cannot hold it.
@@ -1214,6 +1225,13 @@ check_every_ms = 5000
             (gather.respawn_after_ms, gather.check_every_ms),
             (48 * 3_600_000, 5_000)
         );
+    }
+
+    #[test]
+    fn free_recharge_defaults_to_true() {
+        assert!(load("").unwrap().game.shop.free_recharge);
+        let off = load("[game.shop]\nfree_recharge = false\n").unwrap();
+        assert!(!off.game.shop.free_recharge);
     }
 
     #[test]

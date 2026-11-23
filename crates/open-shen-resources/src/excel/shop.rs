@@ -424,6 +424,11 @@ pub struct BattlePassScheduleRow {
     /// Daily, cycle and cross mission points a cycle may add; 7.2's two scrambled keys agree.
     #[serde(alias = "KJCEFNKLGBO")]
     pub cycle_point_upper_limit: u32,
+    /// The Gnostic Chorus reward, which the extra and upgrade products grant.
+    pub extra_paid_reward_id: RewardId,
+    /// Points the extra and upgrade products add; 7.2's other scrambled key, 10000 on every row.
+    #[serde(alias = "KMGNKDNHNOM")]
+    pub extra_paid_add_point: u32,
     /// Server-only, from `Server/BattlePassRewardPlan.json`; none without a row there.
     #[serde(skip)]
     pub reward_plan: Option<RewardPlan>,
@@ -610,6 +615,16 @@ impl ProductPlayType {
             _ => None,
         }
     }
+
+    /// 0 for 7.2's discount types.
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::BattlePassNormal => 1,
+            Self::BattlePassExtra => 2,
+            Self::BattlePassUpgrade => 3,
+            Self::Other => 0,
+        }
+    }
 }
 
 /// A battle pass product: `ProductPlayDetailConfigData`.
@@ -712,6 +727,13 @@ impl ShopTables {
         let rows = self.product_ids.get(config_id);
         let row = rows.iter().find(|row| !row.is_internal)?;
         Some(&row.product_id)
+    }
+
+    /// Official lookup by product id, which accepts the internal ids too.
+    pub fn config_id(&self, product_id: &str) -> Option<u32> {
+        let mut rows = self.product_ids.iter();
+        let row = rows.find(|row| row.product_id == product_id)?;
+        Some(row.config_id)
     }
 
     /// The rows of a 3.4 play type; 7.2's discount ones have no recovered request code.
@@ -853,6 +875,17 @@ mod tests {
         let row: BattlePassScheduleRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.cycle_point_upper_limit), (7200, 10000));
+    }
+
+    #[test]
+    fn a_7_2_battle_pass_schedule_reads_its_extra_reward_and_scrambled_extra_points() {
+        let json = r#"{"KJCEFNKLGBO": 9000, "KMGNKDNHNOM": 10000, "id": 7200,
+            "extraPaidRewardId": 1000072}"#;
+
+        let row: BattlePassScheduleRow = serde_json::from_str(json).unwrap();
+
+        let extra = (row.extra_paid_reward_id, row.extra_paid_add_point);
+        assert_eq!(extra, (RewardId(1000072), 10000));
     }
 
     #[test]
