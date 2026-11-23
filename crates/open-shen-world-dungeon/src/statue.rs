@@ -17,6 +17,9 @@ const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
 
+/// The 7.2 dialog promises triple and its recipe takes 60 resin; official 3.4 rolled two.
+const CONDENSED_ROLLS: u32 = 3;
+
 /// The seam pays `cost`, rolls `drop` `drop_count` times and checks the bag before `apply`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatuePlan {
@@ -66,7 +69,7 @@ pub fn plan(
             };
             (cost, 1)
         }
-        ResinCostType::CONDENSE => (condensed_cost(world, statue)?, 2),
+        ResinCostType::CONDENSE => (condensed_cost(world, statue)?, CONDENSED_ROLLS),
         // Reunion privileges and op activity bonuses are not built.
         ResinCostType::REUNION_PRIVILEGE | ResinCostType::OP_ACTIVITY => {
             return Err(Retcode::FAIL);
@@ -172,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn condensed_resin_pays_one_condensed_resin_for_two_rolls() {
+    fn condensed_resin_pays_one_condensed_resin_for_three_rolls() {
         let mut harness = Harness::new();
 
         let plan = claim(&mut harness, FIGHT, ResinCostType::CONDENSE).unwrap();
@@ -181,7 +184,7 @@ mod tests {
             item: CONDENSED_RESIN,
             count: 1,
         };
-        assert_eq!((plan.cost, plan.drop_count), (cost, 2));
+        assert_eq!((plan.cost, plan.drop_count), (cost, 3));
     }
 
     #[test]
