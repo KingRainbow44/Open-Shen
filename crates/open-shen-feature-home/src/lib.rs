@@ -13,7 +13,7 @@ pub mod snapshot;
 mod testing;
 pub mod trust;
 pub mod unlock;
-mod watchers;
+pub mod watchers;
 pub mod wood;
 
 use open_shen_ecs::prelude::*;

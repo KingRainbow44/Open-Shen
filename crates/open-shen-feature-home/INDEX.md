@@ -43,8 +43,9 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
     times hours and claiming adds it to the currency.
 - `src/return_share.rs`: The furniture return talent's parser and material share.
 - `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`.
-- `src/snapshot.rs`: `HomeSnapshot` (with the trust exp and the current realm's room and comfort
-  parts), `ArrangementFacts`, `on_arrangement`, `on_comfort`, `on_level`,
+- `src/snapshot.rs`: `HomeSnapshot` (with the trust exp, the current realm's room and comfort
+  parts and every suite id ever saved), `ArrangementFacts`, `on_arrangement`, `on_comfort`,
+  `on_level`, `LayoutChange` and `on_layout` (032 calls it after each save or realm change),
   `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts, and `basic_info`
   and `comfort_info` for a player outside the home.
   - [ ] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
@@ -59,7 +60,23 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   - [ ] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows
     as craftable at the craft screen.
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
-  realm currency, companion talks, rewards and companionship exp).
+  realm currency, companion talks, rewards and companionship exp, the arrangement watchers and
+  the companions shown after a save, and `self_home_entered` and `own_room_entered` for 032).
+  - [ ] **In-game:** enter your own realm from the pot; achievement 81049
+    (`ENTER_SELF_HOME`) completes.
+  - [ ] **In-game:** place a companion in the realm and save; achievement 81079
+    (`HOME_AVATAR_IN_COUNT`) completes.
+  - [ ] **In-game:** place 50 furnishings in the current realm and save; achievement 81071
+    (`ARRANGEMENT_FURNITURE_COUNT`, type 0) completes, and its progress before that matches the
+    placed count.
+  - [ ] **In-game:** place furnishing 373501 and save; achievement 81086
+    (`ARRANGEMENT_FURNITURE`) completes.
+  - [ ] **In-game:** raise a realm's adeptal energy to 20000 and save; achievement 81050
+    (`HOME_MODULE_COMFORT_VALUE`) completes.
+  - [ ] **In-game:** with investigation target 61103 (`HOME_ENTER_ROOM`) open in the handbook,
+    walk into a friend's mansion, then into your own; only your own completes it.
+  - [ ] **In-game:** with investigation target 61240 (`FURNITURE_SUITE_TYPE`) open in the
+    handbook, place a furnishing set and save; its progress counts the set.
 - `src/wood.rs`: `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`.
   - [ ] **In-game:** blocked on recovering `HomeExchangeWoodReq`'s 7.2 id: at the wood exchange,
     trade exchange materials (ores) for a wood; the costs and gains match the row.
