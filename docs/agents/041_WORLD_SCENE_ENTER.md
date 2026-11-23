@@ -468,8 +468,11 @@ pub fn leave_world(world: &mut World, player: Entity);
    included, even when alone (official `delAvatarTeamEntity` and `notifyDelTeamEntity`, which
    tells the whole scene before `playerLeave` drops the leaver).
 2. Despawn from sight, with `vision`, every on-field avatar (disappear to current viewers of the
-   current one), every `PlayerOwned(uid)` entity of the scene, and the team entity; avatars only
-   lose `InScene`, `OnField`, `CurrentAvatar`. Remove `LoadAnchor` and `ScenePresence`.
+   current one), every `PlayerOwned(uid)` entity of the scene, and the team entity; then 039's
+   `InfoHooks::player_leaving` on the player, while the avatars still hold the field (official
+   `Scene::playerLeave` runs `Player::onLeaveScene` after deleting the avatar entities, and
+   048's vehicle exit reads the current avatar's guid there); avatars only lose `InScene`,
+   `OnField`, `CurrentAvatar`. Remove `LoadAnchor` and `ScenePresence`.
 3. Own world: write `PlayerLocation` into `OwnedScene.owner_location`.
 4. `refresh_authority` for entities the player held.
 5. `ScenePlayerInfoNotify` to the remaining players of the scene (official `playerLeave` sends no

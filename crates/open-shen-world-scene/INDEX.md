@@ -158,11 +158,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joining` hooks run
   before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
   avatar follows any `ActiveTeam` change they made),
-  `leave_scene` (drops `GroupVisionTypes`, official's new view per scene), `leave_world` (the
+  `leave_scene` (drops `GroupVisionTypes`, official's new view per scene, runs the
+  `player_leaving` hooks once the avatars disappear), `leave_world` (the
   rest get `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify` without the leaver), weapon id
   reservation.
-  - [x] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
-  - [x] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
+  - [ ] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
+  - [ ] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
     world; each time B's party list drops A's avatars at once.
 - `src/enter/mod.rs`: Enter module list and re-exports.
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`; `dungeon_id` from `InfoHooks::dungeon_id` on
@@ -208,8 +209,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
-  `leaving`, scene `despawning`, `may_enter`, `joining`, `joined`, `dungeon_id` and `movable`
-  hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
+  `player_leaving`, `leaving`, scene `despawning`, `may_enter`, `joining`, `joined`, `dungeon_id`
+  and `movable` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
