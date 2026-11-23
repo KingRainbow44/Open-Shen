@@ -55,7 +55,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
   modifiers, skill, card and switch cost revisions with `apply_delta`, quick switches, fixed dice.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack, play
-  card, tune, switch, pass, die select, surrender. A refused operation changes nothing.
+  card, tune (any die, Omni and own element included, as official), switch, pass, die select,
+  surrender. A refused operation changes nothing.
   - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
     selected dice disappear and the rest keep their order.
   - [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
