@@ -27,7 +27,7 @@ admin.
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
@@ -37,29 +37,29 @@ admin.
     level rises by one and the schedule's level price in primogems is taken.
   - [ ] **In-game:** with a `battle-pass` calendar entry, press "Unlock Gnostic Hymn"; the gate log
     shows no undecodable cmd 21283 and `GetBattlePassProductRsp` answers it on 20634.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
     a reached level's plan 2 free reward can be claimed.
-  - [ ] **In-game:** set a `battle-pass` calendar entry on schedule 3000 through admin and reach
+  - [x] **In-game:** set a `battle-pass` calendar entry on schedule 3000 through admin and reach
     level 1 without choosing a plan; the track shows plan 3's rewards (`1003001` free) and the
     level 1 free reward can be claimed.
-  - [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
+  - [x] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
     choose plan 2; level 1's plan 2 paid rewards show as claimed with no red dot, and nothing more
     arrives.
-  - [ ] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's
+  - [x] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's
     plan 2 free reward shows as claimed with no red dot, a claim of it is refused, and it still
     shows claimed after a relog.
-  - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
+  - [x] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
     season's schedule puts its options on plans 1 and 2, reach level 1 and claim all; one plan's
     level 1 free reward arrives, and both plans show level 1's free reward as claimed.
-  - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
+  - [x] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
     schedule plan 2 on every option, open the level page without choosing a plan; the track draws
     plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
     season's schedule repeats an option value (10, 10, 0), choose plan 1 on the level page; the
     track redraws with plan 1's rewards on every option and keeps them after a relog, and a
     reached level's plan 1 free reward can be claimed.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
     points): on day one `give 204 1000` (Realm Currency, weekly mission 73017, 675 points) and
@@ -76,12 +76,12 @@ admin.
   schedule whether the pass changed or not, any other calendar only a changed pass; a
   closed season leaves the pass alone, cross watchers restart weekly, missions are watchers re-added on
   spawn, and the reminder mail.
-  - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
+  - [x] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
     opens without a relog and lists its missions.
-  - [ ] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
+  - [x] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
     pass leaves the Paimon menu without a relog. Set the same entry again; it comes back without a
     relog and the gate trace shows `BattlePassCurScheduleUpdateNotify` with `have_cur_schedule`.
-  - [ ] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
+  - [x] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
     screen, five times; the pass is in the Paimon menu every time, and when
     `BattlePassAllDataNotify` lacks `cur_schedule` a `BattlePassCurScheduleUpdateNotify` with it
     follows within seconds.
@@ -106,15 +106,15 @@ admin.
     again (661 skips the client's purchase state reset). Record the message shown for 661.
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
-  - [ ] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive
+  - [x] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive
     with the card, and the shop's Welkin page shows its days left.
-  - [ ] **In-game:** run `recharge mcoin 6 @<uid>` twice on the console; the Genesis Crystals go
+  - [x] **In-game:** run `recharge mcoin 6 @<uid>` twice on the console; the Genesis Crystals go
     up by 12960, then by 8080, and the reopened Crystal Top-Up tab no longer shows the 6480
     pack's first-purchase bonus.
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
     battle-pass @<uid>` on the console; the Battle Pass shows the paid track unlocked without a
     relog, and a reached level's paid reward can be claimed.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`

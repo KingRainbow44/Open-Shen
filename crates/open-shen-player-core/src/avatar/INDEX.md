@@ -144,7 +144,7 @@ the avatar save part and the avatar login notifies.
     item is added and the card screen shows no transfer item.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
-  - [ ] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna",
+  - [x] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna",
     `MATERIAL_AVATAR_TALENT_MATERIAL`); one Kamisato Ayaka's Stella Fortuna 1102, her
     constellation item, appears in the bag and 6002 does not.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill

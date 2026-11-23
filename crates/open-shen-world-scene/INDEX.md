@@ -297,7 +297,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   an entry), `Unentered` and `field_players` (the count every field size reads, a guest on its
   way in left out until its `join_scene` succeeds), `field_players_counting` (that count with the
   asking player itself counted, for its own share).
-  - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
+  - [x] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
     party's first member and the party bar lists the new members (scene team update alone, no

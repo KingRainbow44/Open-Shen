@@ -150,7 +150,7 @@ settle and its countdown.
   - [ ] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the
     remaining revives, and choosing revive brings the party back at the last activated way point with
     about a third of their HP.
-  - [ ] **In-game:** let monsters defeat the whole party in Valley of Remembrance I (5008) and
+  - [x] **In-game:** let monsters defeat the whole party in Valley of Remembrance I (5008) and
     pick "Abandon Challenge" (the 7.2 client sets `is_quit_immediately`); the domain settles as
     failed and the loading screen takes the player straight to the entrance, as official
     `handlePlayerQuitDungeon` does with the flag.
