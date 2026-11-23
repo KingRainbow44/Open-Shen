@@ -191,9 +191,12 @@ an attach clears every slot of the widget already there, then takes it; a detach
 and an empty one clears silently. Each change sends `WidgetSlotChangeNotify` (material 0 on a
 detach). An `AbilityGroupGenerator` taking or leaving the attach-avatar slot pushes
 `ApplyWidgetEffect` with `AttachAbility` or `DetachAbility` for its group (official
-`onAttachAvatar`, `onDetachAvatar`); official `onLogin` re-adds the group of a slotted one, not
-built yet. Then `WidgetSlotsChanged` goes out for the co-op view. `GetWidgetSlotRsp` lists quick use
-then attach avatar, an empty one as material 0, inactive (official `packSlotInfo`). Official
+`onAttachAvatar`, `onDetachAvatar`); official `onLogin` re-adds the group of a slotted one
+(`WidgetAbilityGroupGenerator::onLogin`, which the weather wizard inherits): here `slot::on_spawned`
+pushes the same `AttachAbility` from the `Spawned` hook, since world-ability's groups are runtime
+and start empty in every world the player is restored into, a login included. Then
+`WidgetSlotsChanged` goes out for the co-op view. `GetWidgetSlotRsp` lists quick use then attach
+avatar, an empty one as material 0, inactive (official `packSlotInfo`). Official
 `onLoseItemEvent` only touches an attach-ability-group widget in the quick-use slot, so a material
 reaching 0 keeps its slot here too. `GetWidgetQuickSlotListReq` (the 7.2 client's 6949 burst)
 answers with `quick_list` and its extra field; `SetWidgetQuickSlotListReq` stores both as sent.
@@ -342,10 +345,20 @@ pub struct DetectorHint { pub centre: Vec3, pub group: u32, pub config: u32 }
 
 - Anchor points: placing one beyond the config count of unexpired ones fails
   `WIDGET_ANCHOR_POINT_FULL`; expired ones are dropped at login, before each placing and on each
-  `AnchorPointOpReq` (official drops them on a timer at the next end time, not built); op "use" (teleport) with an unknown id is
+  `AnchorPointOpReq`; op "use" (teleport) with an unknown id is
   `WIDGET_ANCHOR_POINT_NOT_FOUND` and otherwise becomes `WidgetEffect::Transfer`; op "remove"
-  deletes and sends `AnchorPointDataNotify`. The gadget itself is respawned by the seam on scene
-  entry from this list (the official `tryCreateAnchorPointGadgetAndEnterScene`).
+  deletes and sends `AnchorPointDataNotify`.
+- Anchor expiry timer (official `refreshAllWidgets` and `refreshAnchorPoints`): one wall timer
+  per player at the earliest end of a live anchor (`anchor::next_expiry`), re-armed by
+  `anchor::arm_expiry` from the `Spawned` hook (timers are runtime, as forge's), after each placing
+  and after each `AnchorPointOpReq`. When it fires, the expired anchors go, `AnchorPointDataNotify`
+  is sent if any went, `AnchorPointsExpired { uid }` is emitted for the seam to take their
+  gadgets (vision `MISS`), and the next end is armed. Official arms only an end due within a day
+  and leaves the rest to its daily refresh, which this crate lacks; here the timer waits for the
+  end however far (agent).
+- The anchor gadget is respawned by the seam on `TransferFinished` in the player's own world
+  (official `onPostEnterSceneEvent`, `tryCreateAnchorPointGadgetAndEnterScene`): each anchor of
+  the entered scene with no gadget standing gets the first anchor row's gadget at its place.
 - World answers come back as events routed by the seam into plain calls here:
 
 ```rust
@@ -405,15 +418,15 @@ World checks before `apply_use` (pure functions, tested):
   `CONST_VALUE_DISTANCE_CHECK`, world-gadget's `InteractDistance::reject_m`) from the avatar,
   `NaN` included, `DISTANCE_LONG`, and the scene's live gadgets of its id at `max_in_scene` or the
   player's at `max_by_player` `GADGET_BUILDER_EXCEED_MAX_COUNT`. Nothing is retracted to make
-  room; gadgets past their lasting time go (vision `DIE`) before the count, so a builder's
-  lasting time ends at the next use rather than on a timer. These checks run after the player
+  room; gadgets past their lasting time go (vision `DIE`) before the count, as well as on their
+  own timer (below). These checks run after the player
   side's cooldown and stock checks, where official runs them first.
 - `RetractGadget`: only a gadget the player's creator made (official `onRetract` knows no
   other), else `FAIL`. `AddAvatarBuff`: a current avatar, else `FAIL`.
 - The creator's distance check refuses a `NaN` place too (official `Distance <= max`).
 
 Effects (`execute`): `CreateGadget` and `SpawnGadget` spawn the gadget in the player's scene,
-interactable, tagged `WidgetGadget { owner, scene, placed, end, source }` (`source` a creator,
+interactable, tagged `WidgetGadget { owner, scene, pos, placed, end, source }` (`source` a creator,
 an anchor id or a plain placement, as official keeps three lists); a creator's spawn sends
 `WidgetGadgetDataNotify` with the player's creator entities of that gadget (official
 `createGadgetAndEnterScene`). A retract (official `destroyGadgetAndLeaveScene`) despawns with
@@ -429,6 +442,27 @@ effect that fails after that is logged at `debug!` and the use still answers `SU
 `useAnchorPoint` ignores a failed gadget create). The player's widget gadgets in a scene go
 (vision `MISS`, with a creator's notifies) when the player leaves it (official
 `destroyGadgetByScene`).
+
+Widget gadget lifetime, each rule a timer or hook on the gadget entity, so a despawned gadget
+drops its own timer:
+
+- Lasting time (official `refreshGadgetBuilders` on the `refreshAllWidgets` timer): a placed
+  gadget with a lasting time dies (vision `DIE`) at its end. Official's bonfire leaves with `MISS`
+  instead; 7.2 has no bonfire row, so the bonfire shares the builder's `DIE` until one exists.
+  Anchor gadgets follow their anchor point (above), not this timer.
+- Distance (official `tryStartTimer`, every 5 s, and `destroyGadgetFarAway`): a creator's gadget
+  whose `gadgetConfigMap` row has `isDistanceDestroy` goes (`DIE`, with the creator notifies) when
+  the player's scene is another or the current avatar stands farther than
+  `distanceDestroyDistance` from where it was placed; with no current avatar nothing goes.
+- Combat (official `onEnterCombat` and `destroyGadgetCombatNearBy`): when a player's current
+  avatar starts fighting (world-combat's `InCombat` added), each of their creator gadgets with
+  `isCombatDestroy` in the same scene within `combatDestroyDistance` of the avatar goes. Official
+  also removes the world owner's bonfires near the fighters (`removeNearbyBonfiresOnEnterCombat`)
+  from the bonfire row's `combatDestroyDistance`, which `WidgetRow` does not read and no 7.2 row
+  has: not built.
+- Login: the seam sends `WidgetGadgetAllDataNotify` at `RANK_WIDGET`, after
+  `AllWidgetDataNotify` (official `WidgetGadgetMgr::notifyAllData`): the player's creator gadgets
+  grouped by gadget id.
 
 The teapot gadget (70500025) opens the client's realm page through its `uiInteract`
 (`UI/open_homeworld_page`), with no server interaction; the page sends `TryEnterHomeReq`
@@ -522,8 +556,11 @@ saved; only anchor points persist, as officially. Official counterparts: `Player
 - Consumed through the seam (world events, names assumed for 048): `WidgetGatherHint`,
   `WidgetTreasureSpots`, `WidgetCaptureResult`, and 048's `Gathered` (one-off gather), routed
   into the `on_*` calls above.
-- Consumed directly: `PlayerPhase::Login` (expire anchors); the burst at `RANK_WIDGET`.
-- Published event: `WidgetSlotsChanged { uid, slots }`. Quest and watcher progress will go
+- Consumed directly: `PlayerPhase::Login` (expire anchors); `PlayerPhase::Spawned` (expire
+  anchors, arm the anchor expiry timer, re-add a slotted generator's group); the burst at
+  `RANK_WIDGET`.
+- Published event: `WidgetSlotsChanged { uid, slots }`. `AnchorPointsExpired { uid }` when the
+  expiry timer drops anchors. Quest and watcher progress will go
   through `player_quest::trigger` and `player_watcher::report` from `apply_use` once 059 has
   `QuestTrigger::UseWidget`; no leaf event is published for them.
 
@@ -545,7 +582,7 @@ field for the quick slot list's extra value or `next_anchor_point_usable_time`, 
 them. `FireworksReformDataNotify` and `FireworksLaunchDataNotify` go at their own rank,
 `RANK_FIREWORKS` 6000 (official `PlayerFireworksComp`, the 60th component), in the official
 fireworks `notifyAllData` order.
-`WidgetGadgetAllDataNotify` is 048's.
+`WidgetGadgetAllDataNotify` follows `AllWidgetDataNotify` at the same rank, from the seam.
 
 ## Data
 
@@ -575,7 +612,8 @@ Unit tests:
   `a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot`,
   `the_attach_avatar_slot_adds_and_removes_its_ability_group`,
   `detaching_clears_the_slot_and_an_empty_slot_detaches_silently`,
-  `the_slot_list_names_both_slots_in_official_order`.
+  `the_slot_list_names_both_slots_in_official_order`,
+  `a_slotted_generator_gets_its_group_back_when_the_player_spawns`.
 - `cooldown.rs`: `a_group_cooldown_blocks_every_widget_of_the_group`,
   `a_failed_detection_uses_the_fail_cooldown`, `a_group_without_a_config_row_is_not_found`,
   `force_ignore_cd_is_ignored_without_the_testing_node`,
@@ -612,10 +650,16 @@ Unit tests:
   `the_avatar_is_checked_before_the_home_scene`,
   `a_gadget_builder_is_refused_past_its_reach_and_caps_and_retracts_nothing`,
   `a_remove_needs_the_own_world_and_a_teleport_reads_the_hosts_anchors`,
-  `only_a_gadget_whose_anchor_is_gone_is_orphaned`.
+  `only_a_gadget_whose_anchor_is_gone_is_orphaned`,
+  `a_creator_gadget_in_another_scene_or_too_far_is_destroyed`,
+  `a_fight_within_reach_destroys_a_combat_destroyed_gadget`,
+  `only_the_entered_scenes_anchors_without_a_gadget_respawn`,
+  `the_login_lists_the_creator_gadgets_by_gadget_id`.
 - `anchor.rs`: `placing_past_the_anchor_cap_is_refused`,
   `an_expired_anchor_no_longer_counts_toward_the_cap`, `expired_anchors_are_dropped_at_login`,
-  `using_an_anchor_returns_a_transfer_effect`.
+  `using_an_anchor_returns_a_transfer_effect`,
+  `the_expiry_timer_waits_for_the_earliest_live_end`,
+  `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`.
 - `report.rs`: `collector_points_stop_at_max_points`,
   `a_collect_report_needs_the_collector_slotted_then_owned`,
   `a_hint_left_by_the_last_detector_can_still_be_cleared`,
@@ -681,8 +725,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
     built with the entry names it.
 - [x] The game seam's widget handlers and the `ApplyWidgetEffect` executor (`seam/widget.rs`).
 - [ ] Widget gadgets: lasting time, distance and combat destruction (official
-  `destroyGadgetFarAway`, `destroyGadgetCombatNearBy`), the login `WidgetGadgetAllDataNotify`, the
-  anchor gadget respawn on scene entry, and the detector and scan effects in the seam.
+  `destroyGadgetFarAway`, `destroyGadgetCombatNearBy`), the login `WidgetGadgetAllDataNotify` and
+  the anchor gadget respawn on scene entry.
+  - [ ] The bonfire's `MISS` on expiry and its combat removal, once a bonfire row exists.
+- [ ] The detector and scan effects in the seam.
 - [x] Stage 1: the attach-avatar slot adds and removes an `AbilityGroupGenerator`'s group.
 - [ ] Stage 1: re-add a slotted `AbilityGroupGenerator`'s group at login (official `onLogin`).
 - [ ] Anchor points: drop expired ones on a timer at the next end time (official
