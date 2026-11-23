@@ -407,7 +407,7 @@ fn member_ref((kind, config): (MemberKind, ConfigId)) -> MemberRef {
     }
 }
 
-fn member_key(member: &MemberRef) -> Option<(MemberKind, ConfigId)> {
+pub(crate) fn member_key(member: &MemberRef) -> Option<(MemberKind, ConfigId)> {
     let kind = match member.kind {
         1 => MemberKind::Monster,
         2 => MemberKind::Gadget,
