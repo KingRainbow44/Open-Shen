@@ -171,8 +171,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   partition, slot loads and evictions, stale saves, the mail retry set, offline appends per
   service and partition, pushes and the calendar revision.
 - `src/mp.rs`: `MpDirectory` (listings, `host_of`, the joinable sample of all but the viewer and
-  its blacklist, expiry, `ListingVersion` and the removal tombstones that drop a status older
-  than the last one seen for its uid) and `start`, the
+  its blacklist, expiry, `ListingVersion` and the removal tombstones that drop a versioned status
+  older than the last one seen for its uid; an unversioned one from an older game is applied) and
+  `start`, the
   `mp.status.*` actor on partition 0.
   - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
     sees A with the right level and name card; B joins and A's world shows two players.

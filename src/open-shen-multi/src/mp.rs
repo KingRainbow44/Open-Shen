@@ -60,7 +60,8 @@ pub(crate) struct MpListing {
     pub(crate) role: WorldRole,
     /// The listed player's own blacklist.
     pub(crate) blacklist: Vec<Uid>,
-    pub(crate) version: ListingVersion,
+    /// `None` from a game that predates the version.
+    pub(crate) version: Option<ListingVersion>,
     pub(crate) refreshed: Instant,
 }
 
@@ -80,12 +81,11 @@ impl ListingVersion {
         }
     }
 
-    fn from_bin(bin: Option<MpStatusVersion>) -> Self {
-        let bin = bin.unwrap_or_default();
-        Self {
+    fn from_bin(bin: Option<MpStatusVersion>) -> Option<Self> {
+        bin.map(|bin| Self {
             login_epoch: bin.login_epoch,
             sequence: bin.sequence,
-        }
+        })
     }
 }
 
@@ -105,10 +105,10 @@ pub(crate) struct MpDirectory {
 }
 
 impl MpDirectory {
-    /// Replaces the listing and rebuilds `host_of` for its guests, unless the uid saw a newer one.
+    /// Relists and rebuilds `host_of`; a versioned update older than the uid's last is dropped.
     pub(crate) fn update(&mut self, listing: MpListing) {
         let uid = listing.uid;
-        if self.last_version(uid) > Some(listing.version) {
+        if listing.version.is_some() && self.last_version(uid) > listing.version {
             debug!("an mp status of {uid} older than the last one seen dropped");
             return;
         }
@@ -124,17 +124,24 @@ impl MpDirectory {
         self.by_uid.insert(uid, listing);
     }
 
-    /// Unlists unless the listing is newer than `version`, which stays behind as a tombstone.
-    pub(crate) fn remove(&mut self, uid: Uid, version: ListingVersion, now: Instant) -> bool {
-        if self.last_version(uid) > Some(version) {
-            return false;
+    /// Unlists unless newer than `version`, kept as a tombstone; `None` always unlists.
+    pub(crate) fn remove(
+        &mut self,
+        uid: Uid,
+        version: Option<ListingVersion>,
+        now: Instant,
+    ) -> bool {
+        if let Some(version) = version {
+            if self.last_version(uid) > Some(version) {
+                return false;
+            }
+            let removed = Tombstone {
+                version,
+                removed: now,
+            };
+            self.removed.insert(uid, removed);
         }
 
-        let removed = Tombstone {
-            version,
-            removed: now,
-        };
-        self.removed.insert(uid, removed);
         self.host_of.remove(&uid);
         self.host_of.retain(|_, host| *host != uid);
 
@@ -142,7 +149,7 @@ impl MpDirectory {
     }
 
     fn last_version(&self, uid: Uid) -> Option<ListingVersion> {
-        let listed = self.by_uid.get(&uid).map(|listing| listing.version);
+        let listed = self.by_uid.get(&uid).and_then(|listing| listing.version);
         let removed = self.removed.get(&uid).map(|tombstone| tombstone.version);
 
         listed.max(removed)
@@ -188,7 +195,7 @@ impl MpDirectory {
 
     /// Drops listings not refreshed within `ttl`, and tombstones older than `ttl`.
     pub(crate) fn expire(&mut self, now: Instant, ttl: Duration) -> Vec<Uid> {
-        let stale: Vec<(Uid, ListingVersion)> = self
+        let stale: Vec<(Uid, Option<ListingVersion>)> = self
             .by_uid
             .values()
             .filter(|listing| now.saturating_duration_since(listing.refreshed) > ttl)
@@ -205,7 +212,11 @@ impl MpDirectory {
 }
 
 impl MpListing {
-    fn from_bin(bin: MpListingBin, version: ListingVersion, now: Instant) -> Result<Self, Fail> {
+    fn from_bin(
+        bin: MpListingBin,
+        version: Option<ListingVersion>,
+        now: Instant,
+    ) -> Result<Self, Fail> {
         let setting = match bin.setting {
             MpSettingKind::REFUSE => MpSetting::Refuse,
             MpSettingKind::ASK => MpSetting::Ask,
@@ -275,7 +286,7 @@ impl MpListing {
 
 enum Command {
     Update(MpListing),
-    Remove(Uid, ListingVersion),
+    Remove(Uid, Option<ListingVersion>),
     List {
         request: GetMpStatusListReq,
         reply: oneshot::Sender<GetMpStatusListRsp>,
@@ -376,7 +387,7 @@ async fn serve(mut inbox: mpsc::Receiver<Command>, mut offline: mpsc::Receiver<V
             }
             Some(players) = offline.recv() => {
                 for player in players {
-                    let ended = ListingVersion::offline(player.login_epoch);
+                    let ended = Some(ListingVersion::offline(player.login_epoch));
                     directory.remove(player.uid, ended, now());
                 }
             }
@@ -454,16 +465,16 @@ mod tests {
             setting: MpSetting::Ask,
             role,
             blacklist: Vec::new(),
-            version: ListingVersion::default(),
+            version: None,
             refreshed: at,
         }
     }
 
-    fn version(login_epoch: u64, sequence: u64) -> ListingVersion {
-        ListingVersion {
+    fn version(login_epoch: u64, sequence: u64) -> Option<ListingVersion> {
+        Some(ListingVersion {
             login_epoch,
             sequence,
-        }
+        })
     }
 
     fn versioned(uid: u32, at: Instant, login_epoch: u64, sequence: u64) -> MpListing {
@@ -558,9 +569,9 @@ mod tests {
         directory.update(listing(4, WorldRole::Solo, now));
         assert_eq!(directory.host_of(Uid(4)), None);
 
-        assert!(directory.remove(Uid(1), version(0, 0), now));
+        assert!(directory.remove(Uid(1), None, now));
         assert_eq!(directory.host_of(Uid(3)), None);
-        assert!(!directory.remove(Uid(1), version(0, 0), now));
+        assert!(!directory.remove(Uid(1), None, now));
     }
 
     #[test]
@@ -603,14 +614,40 @@ mod tests {
     }
 
     #[test]
+    fn an_unversioned_update_from_an_older_game_is_accepted() {
+        let now = Instant::now();
+        let mut directory = MpDirectory::default();
+        directory.update(versioned(1, now, 9, 4));
+        directory.remove(Uid(2), version(9, 4), now);
+
+        let mut legacy = listing(1, WorldRole::Solo, now);
+        legacy.nickname = "legacy".into();
+        directory.update(legacy);
+        directory.update(listing(2, WorldRole::Solo, now));
+
+        assert_eq!(directory.get(Uid(1)).unwrap().nickname, "legacy");
+        assert!(directory.get(Uid(2)).is_some());
+    }
+
+    #[test]
+    fn an_unversioned_remove_unlists_whatever_the_listing_version() {
+        let now = Instant::now();
+        let mut directory = MpDirectory::default();
+        directory.update(versioned(1, now, 9, 4));
+
+        assert!(directory.remove(Uid(1), None, now));
+        assert!(directory.get(Uid(1)).is_none());
+    }
+
+    #[test]
     fn an_offline_ends_its_login_and_keeps_a_newer_logins_listing() {
         let now = Instant::now();
         let mut directory = MpDirectory::default();
         directory.update(versioned(1, now, 9, 1));
 
-        assert!(!directory.remove(Uid(1), ListingVersion::offline(7), now));
+        assert!(!directory.remove(Uid(1), Some(ListingVersion::offline(7)), now));
         assert!(directory.get(Uid(1)).is_some());
-        assert!(directory.remove(Uid(1), ListingVersion::offline(9), now));
+        assert!(directory.remove(Uid(1), Some(ListingVersion::offline(9)), now));
         directory.update(versioned(1, now, 9, 5));
         assert!(directory.get(Uid(1)).is_none());
     }

@@ -145,7 +145,7 @@ pub struct MpListing {
     pub setting: MpSetting,
     pub role: WorldRole,
     pub blacklist: Vec<Uid>,         // the listed player's own blacklist
-    pub version: ListingVersion,
+    pub version: Option<ListingVersion>, // None from a game that predates the version
     pub refreshed: Instant,
 }
 
@@ -160,11 +160,12 @@ pub struct MpDirectory {
 }
 
 impl MpDirectory {
-    /// Replaces the listing and rebuilds `host_of` entries for its guests; an update older than
-    /// the uid's listing or tombstone is dropped.
+    /// Replaces the listing and rebuilds `host_of` entries for its guests; a versioned update
+    /// older than the uid's listing or tombstone is dropped.
     pub fn update(&mut self, listing: MpListing);
-    /// Unlists unless the listing is newer than `version`, and leaves a tombstone at `version`.
-    pub fn remove(&mut self, uid: Uid, version: ListingVersion, now: Instant) -> bool;
+    /// Unlists unless the listing is newer than `version`, and leaves a tombstone at `version`;
+    /// `None` unlists whatever the listing's version and leaves no tombstone.
+    pub fn remove(&mut self, uid: Uid, version: Option<ListingVersion>, now: Instant) -> bool;
     pub fn get(&self, uid: Uid) -> Option<&MpListing>;
     pub fn host_of(&self, uid: Uid) -> Option<Uid>;
     /// Official `onGetPlayerMpStatusListRsp`: every listing but the viewer and the viewer's
@@ -210,7 +211,9 @@ impl MpDirectory {
   tombstones' memory); an update older than the listing or tombstone of its uid is dropped, and
   so is a removal older than the listing. Node's offline status removes at `(login_epoch,
   u64::MAX)`, everything that login published, so an offline for an older login keeps a newer
-  login's listing. An update or remove without a version reads as `(0, 0)`.
+  login's listing. An update or remove without a version, from a game that predates it, is
+  judged as before the version: the update is applied and the remove unlists whatever the
+  listing's version, leaving no tombstone (fix review).
 
 ```proto
 enum MpSettingKind { MP_SETTING_KIND_NONE = 0; MP_SETTING_KIND_REFUSE = 1; MP_SETTING_KIND_ASK = 2;
@@ -1208,3 +1211,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   for the listing TTL, a missing version reads as `(0, 0)` and an equal version is not older. The
   six new tests were seen failing against `todo!()` first. One in-game check added on
   `src/open-shen-multi/INDEX.md`, not run.
+- [11-23-2026] (03:20:00) Fix review on `fix/multi-mp-listing-version`: a status without a version
+  is no longer read as `(0, 0)`. `MpListing.version` and `remove`'s version are `Option`; an
+  unversioned update is applied and an unversioned remove unlists whatever the listing's version,
+  without a tombstone, as before the version. Tests
+  `an_unversioned_update_from_an_older_game_is_accepted` and
+  `an_unversioned_remove_unlists_whatever_the_listing_version` seen failing first.
