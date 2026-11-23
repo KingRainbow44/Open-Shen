@@ -34,7 +34,7 @@ and fireworks.
   and arms a capture widget's skill.
   - [ ] **In-game:** `give 220027 1`, slot it in quick use, use it and teleport to a waypoint; the
     serve ability is off after the teleport.
-  - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on,
+  - [x] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on,
     a second use takes it off, and switching character while it is on takes it off.
   - [ ] **In-game:** once a capture net's kind is recovered, slot it and use its skill; the shared
     cooldown ring starts and a second use inside it is refused.
@@ -100,9 +100,9 @@ and fireworks.
     applies to the team, and clearing the slot removes it.
   - [ ] **In-game:** once the feather's kind is recovered, slot it in quick use and relog; its
     ability is on the team again.
-  - [ ] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
+  - [x] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
     shows it after a relog.
-  - [ ] **In-game:** `give 220014 1`, equip the seelie into the attach-avatar slot, then relog;
+  - [x] **In-game:** `give 220014 1`, equip the seelie into the attach-avatar slot, then relog;
     the seelie still follows the active character.
 - `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows, two capture rows and `Harness` over a hand-built pack,
@@ -116,7 +116,7 @@ and fireworks.
   group cooldown; a client detector's use leaves its group to the script, a scan camera's quick
   use is `FAIL`, a camera's needs its camera param, a collector's spends a point
   (`WIDGET_CLIENT_COLLECTOR_NEED_POINTS` when none is left).
-  - [ ] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and
+  - [x] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and
     use it twice in a row; the second use is refused and the cooldown ring counts down.
 - `src/weather_wizard.rs`: The slotted weather wizard sets its gadget chain level as the team
   entity's `levelSGVKey` (`WidgetEffect::SetTeamGlobalValue`) when slotted, on its chain's level
