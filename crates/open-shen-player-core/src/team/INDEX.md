@@ -65,7 +65,7 @@ The `player-core/teams` part: team presets and the active team written into the 
   rewrites their scene info, then asks for one more react pass so world-scene resends the
   scene team; it runs when `FieldAvatars` or a field avatar's depot or promote level changes.
   No `TeamResonanceChangeNotify`, 7.2 lacks its lists.
-  - [ ] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party
+  - [x] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party
     screen and Pyro attack rises, and swapping one out removes it.
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four;
     the Anemo resonance shows once the traveler turns Anemo.

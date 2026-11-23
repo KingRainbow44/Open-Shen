@@ -118,7 +118,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     and starglitter, and the bag holds them.
   - [x] **In-game:** pull a five-star avatar already at six constellations; the result screen
     shows the Masterless Stella Fortuna and the bag holds it.
-  - [ ] **In-game:** with a five-star avatar at five constellations and one of its constellation
+  - [x] **In-game:** with a five-star avatar at five constellations and one of its constellation
     items still in the bag, pull it again; the result screen shows the Masterless Stella Fortuna,
     not a second constellation item.
   - [ ] **In-game:** with Masterless Starglitter at its bag cap (`open-shen-cli player give`),
