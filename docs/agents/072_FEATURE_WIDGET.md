@@ -1097,7 +1097,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   220029 to 220031 resolve to `AttachAbilityGroup`; the feather, trigger, weather wizard and
   capture rows wait on the `$type` recovery task, and 220091 shares 220029's `$type` with no
   legacy row, so it has no kind.
-- [11-23-2026] (04:56:02) On `feat/feature-widget-rest`, not yet compiled: the generator's login
+- [11-23-2026] (04:56:02) On `feat/feature-widget-rest`: the generator's login
   re-add and the anchor expiry timer were already built by `d4eacf42` (their boxes ticked now); a
   slotted feather's or trigger's group comes back at spawn too; the quick-use widget's toggled group
   comes off on a vehicle entry (world-gadget's `VehicleEntered`) and after every scene entry, and a
@@ -1105,6 +1105,6 @@ In-game checks, recorded in the crate's `INDEX.md`:
   point; `WidgetCaptureAnimalReq` is the seam's (`seam/widget/capture.rs`) with `capture.rs`'s
   checks and loot, 017's `CaptureTag` now reads `dropID` and `itemID`, four retcodes joined 003's
   list, and 059's three capture contents read the new `QuestTrigger::CaptureSucc`. Tests written
-  before the code, not seen failing on `todo!()` (no compile slot). Agent picks: the tags excel is
+  before the code and seen failing on `todo!()` first. Agent picks: the tags excel is
   not read (above); drops are rolled before the bag check, which official runs per drop id. Not
   built: 061's `CAPTURE_ANIMAL` watcher (Open questions), the codex and per-monster capture counts.

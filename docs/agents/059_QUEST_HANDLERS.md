@@ -2075,7 +2075,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   pinned to a table) or a bare name (`Q7508301`), and nothing says whether it creates the vehicle
   or seats the player in one the quest made. Recovery needs the 7.2 client's handler or 079's
   capture of a quest that runs it (75083, 40206).
-- [11-23-2026] (04:56:02) From 072's `feat/feature-widget-rest`, not yet compiled:
+- [11-23-2026] (04:56:02) From 072's `feat/feature-widget-rest`:
   `QuestTrigger::CaptureSucc { monster_id, material_id }` (official `CaptureSuccEvent`) moves
   `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST` and `CAPTURE_USE_CAPTURETAG_LIST` (official
   `Quest::checkAndUpdateState`: any listed param matches, an empty list matches anything; the tag
