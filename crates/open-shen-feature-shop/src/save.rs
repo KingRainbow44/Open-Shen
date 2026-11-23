@@ -8,7 +8,7 @@ use tracing::warn;
 use crate::battle_pass::{BattlePass, MissionStatus, RewardTag, Track};
 use crate::proto::{
     BattlePassCompBin, CardBin, GoodsRecordBin, McoinBin, MissionBin, RechargeCompBin,
-    RewardTakenBin, ShopCompBin,
+    RewardPlanBin, RewardTakenBin, ShopCompBin,
 };
 use crate::recharge::{Card, Recharge};
 use crate::shop::{GoodsRecord, ShopRecords};
@@ -117,6 +117,14 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
             status: status.code(),
             ..MissionBin::default()
         });
+    let reward_plans = state
+        .reward_plans
+        .iter()
+        .map(|(&tier, &plan)| RewardPlanBin {
+            tier,
+            plan,
+            ..RewardPlanBin::default()
+        });
 
     BattlePassCompBin {
         season_id: state.season_id.unwrap_or(0),
@@ -132,6 +140,7 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
         last_refresh_ms: state.last_refresh.0,
         weekly_refresh_ms: state.weekly_refresh.0,
         cross_watchers: state.cross_watchers.iter().copied().collect(),
+        reward_plans: reward_plans.collect(),
         ..BattlePassCompBin::default()
     }
 }
@@ -150,6 +159,11 @@ fn pass_from_bin(bin: BattlePassCompBin) -> BattlePass {
         last_refresh: UnixMillis(bin.last_refresh_ms),
         weekly_refresh: UnixMillis(bin.weekly_refresh_ms),
         cross_watchers: bin.cross_watchers.into_iter().collect(),
+        reward_plans: bin
+            .reward_plans
+            .into_iter()
+            .map(|entry| (entry.tier, entry.plan))
+            .collect(),
         ..BattlePass::default()
     };
     for tag in bin.taken {
@@ -267,6 +281,7 @@ mod tests {
         state.viewed = true;
         state.weekly_refresh = UnixMillis(5000);
         state.cross_watchers = BTreeSet::from([1004, 1007]);
+        state.reward_plans = BTreeMap::from([(1, 2), (2, 2)]);
         state.missions.insert(1002, MissionStatus::PointTaken);
         state.missions.insert(1004, MissionStatus::Unfinished);
         state

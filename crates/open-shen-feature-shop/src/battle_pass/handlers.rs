@@ -1,6 +1,6 @@
 //! The battle pass requests and notifies.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
@@ -12,12 +12,15 @@ use open_shen_proto::game::{
     ActionReasonType, BattlePassAllDataNotify, BattlePassBuySuccNotify,
     BattlePassCurScheduleUpdateNotify, BattlePassCycle, BattlePassMission,
     BattlePassMissionDelNotify, BattlePassMissionUpdateNotify, BattlePassRewardPlanOption,
-    BattlePassRewardTag, BattlePassRewardTakeOption, BattlePassSchedule, BattlePassUnlockStatus,
+    BattlePassRewardTag, BattlePassRewardTakeOption, BattlePassSchedule,
+    BattlePassSetRewardPlanReq, BattlePassSetRewardPlanRsp, BattlePassUnlockStatus,
     GetBattlePassProductReq, GetBattlePassProductRsp, ItemParam, SetBattlePassViewedReq,
     SetBattlePassViewedRsp, TakeBattlePassMissionPointReq, TakeBattlePassMissionPointRsp,
     TakeBattlePassRewardReq, TakeBattlePassRewardRsp,
 };
-use open_shen_resources::{BattlePassMissionRefresh, BattlePassMissionRow, reward};
+use open_shen_resources::{
+    BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, reward,
+};
 use open_shen_types::{ItemCount, Retcode, RewardId, UnixMillis};
 
 use super::points::add_points;
@@ -28,7 +31,7 @@ use crate::send_to;
 /// AstaPS's tier count; the 7.2 client draws no level track without an option per tier.
 const REWARD_PLAN_TIERS: u32 = 5;
 
-/// Agent pick, as AstaPS: plan 1 on every tier, since no player can choose one yet.
+/// Agent pick, as AstaPS: plan 1 on every tier the player has not chosen one for.
 const DEFAULT_REWARD_PLAN: u32 = 1;
 
 /// Rank 3000 of the login burst: the running season, if any, and every live mission.
@@ -113,16 +116,20 @@ fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
             end_time: secs(cycle.end),
             ..BattlePassCycle::default()
         }),
-        reward_plan_option_list: reward_plan_options(),
+        reward_plan_option_list: reward_plan_options(&pass),
         ..BattlePassSchedule::default()
     })
 }
 
 /// Tiers 1 to 5 in `option_value` and the flag clear: AstaPS's values (agent pick).
-fn reward_plan_options() -> Vec<BattlePassRewardPlanOption> {
+fn reward_plan_options(pass: &BattlePass) -> Vec<BattlePassRewardPlanOption> {
     let option = |tier| BattlePassRewardPlanOption {
         option_value: tier,
-        battle_pass_plan: DEFAULT_REWARD_PLAN,
+        battle_pass_plan: pass
+            .reward_plans
+            .get(&tier)
+            .copied()
+            .unwrap_or(DEFAULT_REWARD_PLAN),
         ..BattlePassRewardPlanOption::default()
     };
 
@@ -338,16 +345,14 @@ fn check_reward(
         .get(season.schedule_id)
         .ok_or(Retcode::FAIL)?
         .level_reward_index_id;
-    let rows = tables.battle_pass_rewards.get(tag.level).iter();
-    let mut lists = rows
-        .filter(|row| row.index_id == index)
-        .map(|row| match tag.track {
-            Track::Free => &row.free_reward_id_list,
-            Track::Paid => &row.paid_reward_id_list,
-        });
-    let listed = lists.any(|list| list.contains(&tag.reward_id));
+    let plans = claimable_plans(&pass, index);
+    let rows = tables.battle_pass_rewards.get(tag.level);
+    let list = listing(rows, &plans, tag).ok_or(Retcode::FAIL)?;
+    let paid_on_another_plan = pass.taken.iter().any(|taken| {
+        (taken.level, taken.track) == (tag.level, tag.track) && !list.contains(&taken.reward_id)
+    });
     let open = pass.track >= tag.track && pass.level >= tag.level;
-    if !listed || !open || pass.taken.contains(&tag) {
+    if !open || paid_on_another_plan || pass.taken.contains(&tag) {
         return Err(Retcode::FAIL);
     }
 
@@ -355,6 +360,28 @@ fn check_reward(
     let reason = ActionReason::new(ActionReasonType::BATTLE_PASS_LEVEL_REWARD);
     check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
     Ok((tag, items))
+}
+
+/// The plans the tiers hold, or the schedule row's own index while none was ever chosen.
+fn claimable_plans(pass: &BattlePass, schedule_index: u32) -> BTreeSet<u32> {
+    if pass.reward_plans.is_empty() {
+        return BTreeSet::from([schedule_index]);
+    }
+    pass.reward_plans.values().copied().collect()
+}
+
+/// The track's reward list on the level row of one of `plans` that names the tag's reward.
+fn listing<'a>(
+    rows: &'a [BattlePassRewardRow],
+    plans: &BTreeSet<u32>,
+    tag: RewardTag,
+) -> Option<&'a [RewardId]> {
+    let held = rows.iter().filter(|row| plans.contains(&row.index_id));
+    let mut lists = held.map(|row| match tag.track {
+        Track::Free => &row.free_reward_id_list[..],
+        Track::Paid => &row.paid_reward_id_list[..],
+    });
+    lists.find(|list| list.contains(&tag.reward_id))
 }
 
 pub(crate) fn on_set_viewed(
@@ -380,6 +407,46 @@ pub(crate) fn on_set_viewed(
         retcode,
         ..SetBattlePassViewedRsp::default()
     }
+}
+
+/// AstaPS's handling, official 3.4 having no plans: the request names no tier, so all take it.
+pub(crate) fn on_set_reward_plan(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: BattlePassSetRewardPlanReq,
+) -> BattlePassSetRewardPlanRsp {
+    let player = ctx.player;
+    let plan = req.battle_pass_plan;
+    if let Err(code) = set_reward_plan(world, player, plan) {
+        return BattlePassSetRewardPlanRsp {
+            retcode: code.0,
+            ..BattlePassSetRewardPlanRsp::default()
+        };
+    }
+
+    send_cur_schedule(world, player);
+    save(world, player);
+
+    BattlePassSetRewardPlanRsp {
+        affected_tier_id_list: (1..=REWARD_PLAN_TIERS).collect(),
+        battle_pass_plan: plan,
+        ..BattlePassSetRewardPlanRsp::default()
+    }
+}
+
+/// A plan is a reward index some reward row carries (7.2: 1 to 4); the rest change nothing.
+fn set_reward_plan(world: &mut World, player: Entity, plan: u32) -> Result<(), Retcode> {
+    let (mut pass, _) = current(world, player).ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
+    let data = world.resource::<GameData>().0.clone();
+    let mut rows = data.shop().battle_pass_rewards.iter();
+    if !rows.any(|row| row.index_id == plan) {
+        return Err(Retcode::FAIL);
+    }
+
+    pass.reward_plans = (1..=REWARD_PLAN_TIERS).map(|tier| (tier, plan)).collect();
+    world.entity_mut(player).insert(pass);
+
+    Ok(())
 }
 
 /// The schedule id only: no product play type code is recovered, so the product id is empty.
@@ -496,6 +563,17 @@ mod tests {
             ..TakeBattlePassMissionPointReq::default()
         };
         let rsp = on_take_mission_point(&mut harness.world, &ctx, req);
+        harness.settle();
+        rsp
+    }
+
+    fn choose_plan(harness: &mut Harness, plan: u32) -> BattlePassSetRewardPlanRsp {
+        let ctx = harness.ctx();
+        let req = BattlePassSetRewardPlanReq {
+            battle_pass_plan: plan,
+            ..BattlePassSetRewardPlanReq::default()
+        };
+        let rsp = on_set_reward_plan(&mut harness.world, &ctx, req);
         harness.settle();
         rsp
     }
@@ -729,5 +807,67 @@ mod tests {
         };
         let expected: Vec<_> = (1..=5).map(plan_one).collect();
         assert_eq!(schedule.reward_plan_option_list, expected);
+    }
+
+    #[test]
+    fn choosing_a_plan_sets_every_tier_and_redraws_the_schedule() {
+        let mut harness = at_level(0);
+
+        let rsp = choose_plan(&mut harness, PLAN_2);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.battle_pass_plan, PLAN_2);
+        assert_eq!(rsp.affected_tier_id_list, [1, 2, 3, 4, 5]);
+        let every_tier: BTreeMap<u32, u32> = (1..=5).map(|tier| (tier, PLAN_2)).collect();
+        assert_eq!(harness.pass().reward_plans, every_tier);
+        let [notify] = &harness.sent_of::<BattlePassCurScheduleUpdateNotify>()[..] else {
+            panic!("one notify expected");
+        };
+        let schedule = notify.cur_schedule.clone().unwrap();
+        let options = schedule.reward_plan_option_list.iter();
+        let plans: Vec<_> = options.map(|option| option.battle_pass_plan).collect();
+        assert_eq!(plans, [PLAN_2; 5]);
+    }
+
+    #[test]
+    fn a_plan_the_pack_lacks_or_a_choice_without_a_season_is_refused() {
+        let mut harness = at_level(0);
+        let mut idle = Harness::new();
+
+        let unknown = choose_plan(&mut harness, 9);
+        let no_season = choose_plan(&mut idle, PLAN_2);
+
+        assert_eq!(unknown.retcode, Retcode::FAIL.0);
+        assert!(harness.pass().reward_plans.is_empty());
+        let notifies = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
+        assert!(notifies.is_empty());
+        assert_eq!(no_season.retcode, Retcode::BATTLE_PASS_NO_SCHEDULE.0);
+    }
+
+    #[test]
+    fn a_reward_follows_the_chosen_plan() {
+        let mut harness = at_level(1);
+
+        let before = take(&mut harness, vec![option(1, Track::Free, PLAN_2_REWARD)]);
+        choose_plan(&mut harness, PLAN_2);
+        let old_plan = take(&mut harness, vec![option(1, Track::Free, FREE_REWARD)]);
+        let new_plan = take(&mut harness, vec![option(1, Track::Free, PLAN_2_REWARD)]);
+
+        assert_eq!(before.retcode, Retcode::FAIL.0);
+        assert_eq!(old_plan.retcode, Retcode::FAIL.0);
+        assert_eq!(new_plan.retcode, 0);
+        assert_eq!(harness.count(GEM), 20);
+    }
+
+    #[test]
+    fn a_level_paid_under_one_plan_is_not_paid_again_under_another() {
+        let mut harness = at_level(1);
+
+        take(&mut harness, vec![option(1, Track::Free, FREE_REWARD)]);
+        choose_plan(&mut harness, PLAN_2);
+        let again = take(&mut harness, vec![option(1, Track::Free, PLAN_2_REWARD)]);
+
+        assert_eq!(again.retcode, Retcode::FAIL.0);
+        assert_eq!(harness.count(GEM), 10);
     }
 }

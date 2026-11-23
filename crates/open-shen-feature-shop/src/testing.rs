@@ -76,6 +76,9 @@ pub(crate) const DISUSED_MISSION: u32 = 1006;
 pub(crate) const FREE_REWARD: RewardId = RewardId(50001);
 pub(crate) const PAID_REWARD: RewardId = RewardId(50002);
 pub(crate) const LEVEL_2_REWARD: RewardId = RewardId(50003);
+/// Level 1 of reward plan 2: 20 gems free.
+pub(crate) const PLAN_2: u32 = 2;
+pub(crate) const PLAN_2_REWARD: RewardId = RewardId(50004);
 pub(crate) const SEASON: u32 = 41;
 
 /// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead; 330 crystals past it.
@@ -254,15 +257,16 @@ fn battle_pass_tables() -> ShopTables {
             ..mission(DISUSED_MISSION, Schedule, SCHEDULE)
         },
     ];
-    let reward = |level, free: &[RewardId], paid: &[RewardId]| BattlePassRewardRow {
-        index_id: 1,
+    let reward = |index_id, level, free: &[RewardId], paid: &[RewardId]| BattlePassRewardRow {
+        index_id,
         level,
         free_reward_id_list: free.to_vec(),
         paid_reward_id_list: paid.to_vec(),
     };
     let rewards = vec![
-        reward(1, &[FREE_REWARD], &[PAID_REWARD]),
-        reward(2, &[LEVEL_2_REWARD], &[]),
+        reward(1, 1, &[FREE_REWARD], &[PAID_REWARD]),
+        reward(1, 2, &[LEVEL_2_REWARD], &[]),
+        reward(PLAN_2, 1, &[PLAN_2_REWARD], &[]),
     ];
 
     let card = ProductCardRow {
@@ -318,6 +322,7 @@ fn drop_tables() -> DropTables {
         row(FREE_REWARD, GEM, 10),
         row(PAID_REWARD, LIMITED_ITEM, 1),
         row(LEVEL_2_REWARD, GEM, 5),
+        row(PLAN_2_REWARD, GEM, 20),
     ];
     DropTables {
         rewards: Table::from_rows("rewards", rows).unwrap(),
