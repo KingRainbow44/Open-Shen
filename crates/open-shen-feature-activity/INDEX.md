@@ -43,7 +43,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
   recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
-  1000 uids), and the `feature-activity/exhibitions` save part.
+  1000 uids), and the `feature-activity/exhibitions` save part; each landed write goes to
+  `watcher.rs`'s triggers.
 - `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
   every challenge row on start, today's challenge group registered through 058's
   `RegisterDynamicGroup` and kept until the content closes (the 7.2 const's 7 days, or the
@@ -174,8 +175,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
     buttons answer with the activity-closed message, and nothing hangs.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
-  trial levels, and a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons among its
-  rows).
+  trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons, and the
+  `SUMMER_TIME_2_8` activity's three exhibition watchers among its rows).
 - `src/vintage.rs`: The `VINTAGE` kind's present stages (official `VintageActivity`): a stage
   opens on its rows' first `openDay` (079), sent as its open time, and registers its untaken
   presents' groups each in its own scene (scene 3 when unknown), again at each login;
@@ -188,7 +189,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     loaded its present chest beside you. Once that present is taken, `tp 1953 215 -907 3` shows
     present 2's chest (group 133002167) instead.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
-  `take_watcher_reward`.
+  `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
+  `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write.
   - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it
     in the events menu; the reward items appear in the bag and the claim button turns to claimed.
+  - [ ] **In-game:** waits on `079#exhibition-keys-series-and-displays` recovering the key of a
+    watched id: run `open-shen-cli activity calendar set activity 2014001 2014 <begin> <end>`
+    (a month around now, like `2026-11-22T05:00:00Z`), log in and play the 2.8 summer group
+    that writes exhibition 11401101; watcher 12014001 (`EXHIBITION_ACCUMULABLE_VALUE`) shows
+    finished on the event page without a relog.
 - `tests/pack.rs`: Real-pack test of the 7.2 activity tables, run with `OPEN_SHEN_TEST_PACK`.

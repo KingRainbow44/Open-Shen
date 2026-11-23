@@ -157,6 +157,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         item::possess_material,
         Some(item::possess_material_refresh),
     ),
+    leaf(T::ExhibitionAccumulableValue),
+    leaf(T::ExhibitionReplaceableValueSettleNum),
     server(
         T::ObtainItemNum,
         On::ItemsObtained,
@@ -169,6 +171,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::TowerStarsNum),
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishRoutine),
+    server(
+        T::BounceConjuringFinishCount,
+        On::GalleryTimeUp,
+        scene::gallery_time_up,
+        None,
+    ),
     server(
         T::KillGroupMonster,
         On::MonsterKilled,
