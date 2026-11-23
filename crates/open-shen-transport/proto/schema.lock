@@ -699,6 +699,9 @@ message MpListingBin
   field 11 host_uid uint32 implicit
   field 12 blacklist uint32 repeated
   field 13 head_picture_id uint32 implicit
+message MpStatusVersion
+  field 1 login_epoch fixed64 implicit
+  field 2 sequence uint64 implicit
 message MultiBlob
   field 1 kind uint32 implicit
   field 2 owner uint32 implicit
@@ -891,6 +894,7 @@ message RemoveMatchUnitRsp
   field 1 retcode int32 implicit
 message RemoveMpStatusNotify
   field 1 uid uint32 implicit
+  field 2 version MpStatusVersion implicit
 message ReplacePermissionsReq
   field 1 from string implicit
   field 2 to string implicit
@@ -1115,6 +1119,7 @@ message UpdateMailsRsp
   field 3 mails open_shen.common.MailBin repeated
 message UpdateMpStatusNotify
   field 1 listing MpListingBin implicit
+  field 2 version MpStatusVersion implicit
 message UpdatePlayerBriefNotify
   field 1 uid uint32 implicit
   field 2 brief open_shen.common.PlayerBrief implicit
