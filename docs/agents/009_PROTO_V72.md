@@ -1824,3 +1824,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `GetParentQuestVideoKeyReq` gets stable command 1776 so `open-shen-player-quest` can answer it.
   Neither it nor `GetParentQuestVideoKeyRsp` has a 7.2 cmd id (7.0 numbered the response 28560),
   and 7.2's `ParentQuest` maps no `video_key`: client recovery, open.
+- [11-23-2026] (06:58:00) Base gaps for 064 and 068 (`feat/proto-base-escoffier-and-reward-plan`): base commands 1777
+  `AvatarEscoffierSkillCookRsp`, 1778 `AvatarEscoffierSkillCookDataNotify`, 1779
+  `BattlePassSetRewardPlanReq` and 1780 `BattlePassSetRewardPlanRsp`, names and fields from
+  Starlight-Protocol's 7.0 messages, lock blessed. v72 maps from the client recovery the four cmd
+  ids (2713, 9613, 25062, 3808) and the request's `battle_pass_plan` 7 and `is_no_remind` 10; from
+  AstaPS the reply's `affected_tier_id_list` 5, `retcode` 9 and `battle_pass_plan` 3, and the cook
+  reply's `item_list` 10 and `retcode` 14. Not mapped: the two cook counts (the reply's 11 and 8,
+  the notify's 5 and 8), since which one is `last_refresh_time` was not recovered. v65, v66 and
+  v70 do not map them yet. Golden tests seen failing before the regeneration. Gap summary: 1307 of
+  1778 base commands have a 7.2 cmd id; 1116 base fields absent.

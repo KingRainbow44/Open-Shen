@@ -146,6 +146,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/feature-shop-battle-pass-blank`).
 - [11-23-2026] (05:00:48) The parent quest video keys entry, and a dated line under the group link
   bundle server fields entry for its overlay (059, 017 and 069, `feat/player-quest-video-keys`).
+- [11-23-2026] (06:15:10) A dated line under the battle pass reward plans entry: which tiers a
+  plan choice changes (064, `feat/proto-base-escoffier-and-reward-plan`).
 
 ## Entries
 
@@ -2076,6 +2078,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   fresh account per season is enough, plus one choice to see which fields it changes.
 - **Recoverable:** full for seasons live while recording.
 - **Recorded:** `[11-23-2026]` plan 064, `fix/feature-shop-battle-pass-blank`.
+- [11-23-2026] `BattlePassSetRewardPlanReq` (25062) names a plan and no tier, so which tiers a choice
+  changes is the server's: 064 gives every tier the plan, as AstaPS does. One choice made mid-season,
+  with the reply (3808, `affected_tier_id_list` at 5 per AstaPS) and the next
+  `BattlePassCurScheduleUpdateNotify`, settles it (`feat/proto-base-escoffier-and-reward-plan`).
 
 ### Parent quest video keys
 

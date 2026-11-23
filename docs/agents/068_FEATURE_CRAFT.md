@@ -1022,3 +1022,7 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [11-23-2026] (03:56:27) M8 batch B8 on `feat/game-ability-item-cook-routes`: 032's seam row is
   built (`seam/craft.rs`), so an `AbilityCookRequested` from 045 reaches `ability_cook`, which
   still answers `FAIL` until the 7.2 rule is recovered (the open recovery task above).
+- [11-23-2026] (06:58:00) On `feat/proto-base-escoffier-and-reward-plan`: base has `AvatarEscoffierSkillCookRsp` (1777,
+  7.2 2713) and `AvatarEscoffierSkillCookDataNotify` (1778, 7.2 9613) now, but the request's 7.2
+  cmd id is still unrecovered, so nothing sends them and `ability_cook` still answers `FAIL`. The
+  two cook counts stay unmapped on 7.2 until the client shows which is the refresh time.
