@@ -44,7 +44,8 @@ settle and its countdown.
   a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`),
   `quit_request` with `Departure` (official `handlePlayerQuitDungeon`: without
   `is_quit_immediately` a lone player's running run only settles and its quit countdown moves
-  them; a tower level is left at once),
+  them; a tower level is left at once on the player's own quit, not on the die prompt's give
+  up, which also comes through here),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
   `RestartReason`.
@@ -127,14 +128,15 @@ settle and its countdown.
   wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `revive_by_slip` (official `reviveBySlip` for a team
   with HP left: `EVENT_DUNGEON_AVATAR_SLIP_DIE`, then a `Revival` transfer to the newest way or
   slip point by activation second, the slip point on a tie, else the born point; no prompt and
-  no revive spent), `die_option` (revive at the newest way point with the
-  hurt revive percent, replay, give up), `revives_used`, `revives_left`, `ReviveState`,
+  no revive spent), `die_option` (revive at the newest way point with the hurt revive percent,
+  replay, give up with `Departure`), `revives_used`, `revives_left`, `ReviveState`,
   `DungeonDeath`, `DieOption`.
-  - [ ] **In-game:** let the whole party fall in a domain; the revive prompt shows the remaining
-    revives, and choosing revive brings the party back at the last activated way point with
+  - [ ] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the
+    remaining revives, and choosing revive brings the party back at the last activated way point with
     about a third of their HP.
-  - [ ] **In-game:** let the whole party fall in a domain and choose to give up; the player
-    returns to the entrance.
+  - [ ] **In-game:** let monsters defeat the whole party in a domain and choose to give up; the
+    fail screen shows inside the domain, and after the row's quit countdown the player returns
+    to the entrance.
 - `src/settle.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
   `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`, then the countdown that quits everyone),
   `SettleResult`, `PlayerSettle`, `PlayerStats`, `DungeonOutcome`, `FailReason`.

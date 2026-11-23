@@ -2,7 +2,9 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
-use open_shen_proto::game::{DungeonPlayerDieNotify, PlayerDieType as ProtoDieType};
+use open_shen_proto::game::{
+    DungeonDieOptionReq, DungeonPlayerDieNotify, PlayerDieType as ProtoDieType,
+};
 use open_shen_types::{EntityId, LifeState, PlayerDieType, PointId, Retcode, Uid, UnixMillis};
 use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
 use open_shen_world_group::consts::EventType;
@@ -12,7 +14,7 @@ use open_shen_world_scene::team::on_field;
 use tracing::debug;
 
 use crate::def::PlayType;
-use crate::enter::{QuitReason, RestartReason, quit, restart, team_dead};
+use crate::enter::{Departure, QuitReason, RestartReason, quit_request, restart, team_dead};
 use crate::error::DungeonError;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of};
 
@@ -39,14 +41,14 @@ pub struct DungeonDeath {
 pub enum DieOption {
     Revive,
     Replay,
-    Cancel,
+    Cancel(Departure),
 }
 
 impl DieOption {
-    pub const fn from_code(code: i32) -> Option<Self> {
-        match code {
+    pub const fn from_req(req: &DungeonDieOptionReq) -> Option<Self> {
+        match req.die_option.0 {
             1 => Some(Self::Replay),
-            2 => Some(Self::Cancel),
+            2 => Some(Self::Cancel(Departure::from_flag(req.is_quit_immediately))),
             3 => Some(Self::Revive),
             _ => None,
         }
@@ -184,7 +186,9 @@ pub fn die_option(
     match option {
         DieOption::Revive => revive_on_way_point(world, player),
         DieOption::Replay => restart(world, player, RestartReason::DieRetry).map(|_| ()),
-        DieOption::Cancel => quit(world, player, QuitReason::DieOption),
+        DieOption::Cancel(departure) => {
+            quit_request(world, player, departure, QuitReason::DieOption)
+        }
     }
 }
 
@@ -474,13 +478,14 @@ mod tests {
     }
 
     #[test]
-    fn giving_up_fails_the_dungeon_and_quits() {
+    fn giving_up_at_once_fails_the_dungeon_and_quits() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
         all_dead(&mut harness, OWNER);
 
         let req = DungeonDieOptionReq {
             die_option: PlayerDieOption::OPT_CANCEL,
+            is_quit_immediately: true,
             ..DungeonDieOptionReq::default()
         };
         let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
@@ -495,6 +500,31 @@ mod tests {
             harness.entering(OWNER).unwrap().reason,
             TransferReason::DungeonQuit
         );
+    }
+
+    #[test]
+    fn giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_quit_countdown() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        all_dead(&mut harness, OWNER);
+
+        let req = DungeonDieOptionReq {
+            die_option: PlayerDieOption::OPT_CANCEL,
+            ..DungeonDieOptionReq::default()
+        };
+        let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
+
+        assert_eq!(rsp.retcode, 0);
+        let gave_up = DungeonPhase::Settled(DungeonOutcome::Fail(FailReason::Quit));
+        assert_eq!(harness.instance().phase, gave_up);
+        assert!(harness.entering(OWNER).is_none());
+
+        harness.advance(Duration::from_secs(3));
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.reason, TransferReason::DungeonQuit);
+        let left = harness.events::<DungeonLeft>();
+        assert_eq!(left[0].reason, QuitReason::CountdownElapsed);
     }
 
     #[test]

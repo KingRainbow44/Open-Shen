@@ -11,7 +11,7 @@ use open_shen_world_combat::{HpReason, all_avatar_die};
 use open_shen_world_scene::enter::is_entering;
 use tracing::debug;
 
-use crate::enter::{Departure, RestartReason, quit_request, restart};
+use crate::enter::{Departure, QuitReason, RestartReason, quit_request, restart};
 use crate::instance::{DungeonScene, dungeon_of};
 use crate::revive::{DieOption, die_option, revives_used};
 
@@ -24,12 +24,13 @@ pub(crate) fn on_quit(
     ctx: &HandlerCtx,
     req: PlayerQuitDungeonReq,
 ) -> PlayerQuitDungeonRsp {
-    let departure = if req.is_quit_immediately {
-        Departure::Immediate
-    } else {
-        Departure::AfterSettle
-    };
-    let retcode = retcode(quit_request(world, ctx.player, departure));
+    let departure = Departure::from_flag(req.is_quit_immediately);
+    let retcode = retcode(quit_request(
+        world,
+        ctx.player,
+        departure,
+        QuitReason::Client,
+    ));
     PlayerQuitDungeonRsp {
         point_id: req.point_id,
         retcode: retcode.0,
@@ -59,7 +60,7 @@ pub(crate) fn on_die_option(
     ctx: &HandlerCtx,
     req: DungeonDieOptionReq,
 ) -> DungeonDieOptionRsp {
-    let retcode = match DieOption::from_code(req.die_option.0) {
+    let retcode = match DieOption::from_req(&req) {
         Some(option) => retcode(die_option(world, ctx.player, option)),
         None => Retcode::FAIL,
     };

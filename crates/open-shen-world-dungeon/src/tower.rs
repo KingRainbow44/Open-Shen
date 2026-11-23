@@ -820,7 +820,7 @@ mod tests {
     use open_shen_world_scene::team::on_field;
 
     use super::*;
-    use crate::enter::{Departure, quit_request};
+    use crate::enter::{Departure, QuitReason, quit_request};
     use crate::testing::*;
 
     const LOWER: ChallengeIndex = ChallengeIndex(1);
@@ -1439,7 +1439,7 @@ mod tests {
         let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
         let player = harness.player(OWNER);
 
-        quit_request(&mut harness.world, player, Departure::AfterSettle).unwrap();
+        quit_request(&mut harness.world, player, Departure::AfterSettle, QuitReason::Client).unwrap();
 
         let instance = harness.world.get::<DungeonScene>(scene).unwrap();
         let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
