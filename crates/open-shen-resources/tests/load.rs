@@ -3708,6 +3708,25 @@ fn the_real_pack_vintage_camps_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_salvage_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let salvage = &resources.activity().salvage;
+    assert_eq!((salvage.stages.len(), salvage.challenges.len()), (3, 5));
+    let stage = salvage.stages.get(2).unwrap();
+    assert_eq!((stage.start_day, stage.unlock_cond_id), (3, 2010403));
+    assert_eq!(stage.land_group_link_list, [20104104, 20104105, 20104106]);
+    assert_eq!(stage.sea_group_link_list.len(), 8);
+    assert_eq!(stage.salvage_challenge_id_list, [3, 4]);
+    let boss = salvage.challenges.get(5).unwrap();
+    assert_eq!((boss.play_type.code(), boss.group_link_id), (5, 20104501));
+}
+
+#[test]
 fn the_real_pack_region_search_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

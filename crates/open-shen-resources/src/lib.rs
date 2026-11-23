@@ -222,6 +222,7 @@ pub use excel::reward::RewardRow;
 pub use excel::routine::{
     RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
 };
+pub use excel::salvage::{SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables};
 pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
     MapAreaState, RefreshPolicyRow, RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow,
