@@ -1,4 +1,4 @@
-//! The save parts: blossoms, area points and group links on the world owner, the rest per player.
+//! Save parts: the owner's blossoms, area points, group links and death zones, the rest per player.
 
 use std::collections::BTreeSet;
 
@@ -11,6 +11,7 @@ use crate::CityId;
 use crate::aranara::AranaraCollections;
 use crate::blossom::{Blossoms, Camp, RefreshRecord};
 use crate::city::{Cities, CityRecord};
+use crate::death_zone::DeathZones;
 use crate::explore::{AreaExplore, AreaPoints};
 use crate::fishing::FishingRecord;
 use crate::group_link::{FinishedBundles, GroupLinks, LinkedBundle};
@@ -20,10 +21,11 @@ use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
     AranaraCompBin, AranaraSuiteBin, AreaBin, AreaTempleBin, BlossomCampBin,
     BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin,
-    CityReputationBin, CityReputationRequestBin, ExploreCompBin, FishingCompBin,
-    GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin, HuntingOfferBin,
-    HuntingPairBin, InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin,
-    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
+    CityReputationBin, CityReputationRequestBin, DeathZoneBin, DeathZoneCompBin, ExploreCompBin,
+    FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin,
+    HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin, OfferingBin,
+    OfferingsCompBin, ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin,
+    TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
@@ -265,6 +267,44 @@ pub const GROUP_LINK: PersistEntry = PersistEntry {
         Ok(())
     },
 };
+
+/// The owner's zones, so a guest neither loads nor overwrites them.
+pub const DEATH_ZONE: PersistEntry = PersistEntry {
+    tag: "feature-exploration/death-zone",
+    scope: PersistScope::WorldOwner,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<DeathZones>(cx),
+    save: |cx, out| {
+        let zones = cx.root().get::<DeathZones>().cloned().unwrap_or_default();
+        death_zones_to_bin(&zones).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = death_zones_from_bin(DeathZoneCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+fn death_zones_to_bin(zones: &DeathZones) -> DeathZoneCompBin {
+    let zone = |(&id, &is_open): (&u32, &bool)| DeathZoneBin {
+        id,
+        is_open,
+        ..DeathZoneBin::default()
+    };
+
+    DeathZoneCompBin {
+        zones: zones.0.iter().map(zone).collect(),
+        ..DeathZoneCompBin::default()
+    }
+}
+
+fn death_zones_from_bin(bin: DeathZoneCompBin) -> DeathZones {
+    let zones = bin.zones.into_iter();
+    DeathZones(zones.map(|zone| (zone.id, zone.is_open)).collect())
+}
 
 fn group_links_to_bin(links: &GroupLinks) -> GroupLinkCompBin {
     let bundles = links
@@ -1039,10 +1079,20 @@ mod tests {
     }
 
     #[test]
-    fn only_blossoms_area_points_and_group_links_belong_to_the_world_owner() {
+    fn death_zones_round_trip() {
+        let zones = DeathZones(BTreeMap::from([(330101, true), (330111, false)]));
+
+        let loaded = death_zones_from_bin(decode(death_zones_to_bin(&zones)));
+
+        assert_eq!(loaded, zones);
+    }
+
+    #[test]
+    fn only_blossoms_area_points_group_links_and_death_zones_belong_to_the_world_owner() {
         assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
         assert_eq!(GROUP_LINK.scope, PersistScope::WorldOwner);
+        assert_eq!(DEATH_ZONE.scope, PersistScope::WorldOwner);
         assert_eq!(CITY.scope, PersistScope::Player);
         assert_eq!(OFFERING.scope, PersistScope::Player);
         assert_eq!(REPUTATION.scope, PersistScope::Player);
