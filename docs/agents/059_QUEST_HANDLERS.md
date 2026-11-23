@@ -585,7 +585,6 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `FINISH_WEEKLY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
 | `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity id, key | 062 `updateQuestContent` and the record's quest content map, not built | M8+ | - |
 | `GCG_LEVEL_WIN` | 30 | Event | gcg level id | 074 calls `trigger` | M8+ | - |
-| `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity trigger id | 062 calls `trigger` | M8+ | - |
 | `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list in `param_str` | `EnterScene` with `Entered::MyHomeWorld` (the owner's own home world scene); built | M8+ | - |
 | `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity id | 062 delivery's failed watcher, not built | M8+ | - |
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id, 0 for any | `QuestTrigger::EnterVehicle` (seam from 048's `VehicleEntered`), refresh `WorldReads::cur_vehicle` (riding a match sets 1); built | M8+ | GA |
@@ -2107,3 +2106,6 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `FISHING_SUCC` with the `IRODORI_*` contents. The activity conds and execs, the capture and
   `USE_WIDGET` contents and `ENTER_VEHICLE` are built. Nothing else to tick: the other open
   boxes are the pre-M8 umbrella tasks.
+- [11-23-2026] (06:26:14) Dropped the stale `ACTIVITY_TRIGGER_FAILED` content row (activity
+  trigger id, 062 calls `trigger`); the row kept names the activity id, as the progress notes
+  on `DeliveryActivity`'s failed watcher do.
