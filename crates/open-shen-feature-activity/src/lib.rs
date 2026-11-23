@@ -87,6 +87,8 @@ fn init(world: &mut World, init: &WorldInit) {
     world.insert_resource(ActivityIndex::build(init.data.activity()));
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
+
+    watcher::install_refreshes(world);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {

@@ -64,6 +64,15 @@ pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
 pub(crate) const MIXED_WATCHER: u32 = 15_072_004;
 pub(crate) const OTHER_WATCHER: u32 = 15_073_001;
 pub(crate) const AUTO_PARAM: u32 = 7;
+/// `SUMMER`'s accumulable exhibition watcher on `SUMMER_VALUE`, to 3.
+pub(crate) const SUMMER_ACCUMULATE: u32 = 12_014_002;
+/// `SUMMER`'s replaceable exhibition watcher: `SUMMER_RUN` reaching 10, twice.
+pub(crate) const SUMMER_SETTLE: u32 = 12_014_003;
+/// `SUMMER`'s accumulable exhibition watcher on the permanent `NURSERY_LEVEL`, to 5.
+pub(crate) const SUMMER_NURSERY: u32 = 12_014_004;
+pub(crate) const SUMMER_VALUE: u32 = 11_401_101;
+pub(crate) const SUMMER_RUN: u32 = 11_401_102;
+pub(crate) const NURSERY_LEVEL: u32 = 11_601_101;
 /// Day 1 onward.
 pub(crate) const COND_DAY_ONE: u32 = 5_072_001;
 /// `WATCHER` finished.
@@ -220,6 +229,31 @@ fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow 
     }
 }
 
+/// Params `[id, value]`, a value of 0 left empty.
+fn exhibition_watcher(
+    id: u32,
+    trigger: WatcherTriggerType,
+    [exhibition, value]: [u32; 2],
+    progress: u32,
+) -> ActivityWatcherRow {
+    let mut params: [Box<str>; 5] = Default::default();
+    params[0] = exhibition.to_string().into();
+    if value != 0 {
+        params[1] = value.to_string().into();
+    }
+
+    let trigger_config = TriggerConfig {
+        trigger: TypeName::Known(trigger),
+        params,
+    };
+
+    ActivityWatcherRow {
+        trigger_config,
+        progress,
+        ..watcher_row(id, "", false)
+    }
+}
+
 pub(crate) fn activity_tables() -> ActivityTables {
     let banner = NewActivityRow {
         activity_id: BANNER,
@@ -238,6 +272,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let summer = NewActivityRow {
         activity_id: SUMMER,
         activity_type: TypeName::Known(NewActivityType::SummerTime28),
+        watchers: vec![SUMMER_ACCUMULATE, SUMMER_SETTLE, SUMMER_NURSERY],
         ..NewActivityRow::default()
     };
     let cond = |cond_id, items| ActivityCondRow {
@@ -306,12 +341,17 @@ pub(crate) fn activity_tables() -> ActivityTables {
         reward_id: MIXED_REWARD,
         ..watcher_row(MIXED_WATCHER, "", false)
     };
+    let accumulable = WatcherTriggerType::ExhibitionAccumulableValue;
+    let settle = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
         disused,
         mixed,
         watcher_row(OTHER_WATCHER, "", false),
+        exhibition_watcher(SUMMER_ACCUMULATE, accumulable, [SUMMER_VALUE, 0], 3),
+        exhibition_watcher(SUMMER_SETTLE, settle, [SUMMER_RUN, 10], 2),
+        exhibition_watcher(SUMMER_NURSERY, accumulable, [NURSERY_LEVEL, 0], 5),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
