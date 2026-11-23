@@ -32,7 +32,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `combat.rs`: Custom `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
   or in a dungeon, with `all` or a group id the scene's or that group's, partners spared, through
   world-combat's `kill`, or world-gadget's `kill_monster` for one without HP) and `energy` (field
-  team full).
+  team full, special energy gauges included).
   - [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then
     `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says
     `killed 3 monsters` and the three hilichurls fall and fade out.
@@ -42,6 +42,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [x] **In-game:** use every team member's burst so all four burst icons are empty, then type
     `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is
     full, the current avatar's burst castable at once.
+  - [ ] **In-game:** with Skirk and Mavuika on the field team and both gauges empty, type
+    `energy @<uid>`; Skirk's Serpent's Subtlety shows 100 and Mavuika's Fighting Spirit 200, and
+    the current one's burst is castable at once.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,
   `announce`, `mail`, `recharge`, `time`, `suite`, `leveltag`, `dungeon`, `permission`,

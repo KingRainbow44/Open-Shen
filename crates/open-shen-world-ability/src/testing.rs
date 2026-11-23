@@ -12,8 +12,8 @@ use open_shen_resources::{
     AvatarRow, AvatarSkillRow, AvatarTables, BuffRow, ConfigAbility, ConfigEntity, ConfigModifier,
     DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow,
     GadgetTables, ItemTables, LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, PathHash,
-    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType, Sites, Table,
-    key_hash,
+    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType, Sites,
+    SpecialEnergyType, Table, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -53,6 +53,8 @@ const AVATAR_CONFIG: &str = "BinOutput/Avatar/ConfigAvatar_Test.json";
 
 pub(crate) const BURST_SKILL: SkillId = SkillId(10075);
 pub(crate) const STAMINA_SKILL: SkillId = SkillId(10071);
+/// Skirk's burst: a 100 gauge, 50 to start.
+pub(crate) const SPECIAL_BURST_SKILL: SkillId = SkillId(11145);
 pub(crate) const SWORD: AbilityHash = AbilityHash::of("Test_Sword");
 pub(crate) const SHIELD: AbilityHash = AbilityHash::of("Test_Shield");
 pub(crate) const GRANTED: AbilityHash = AbilityHash::of("Test_Granted");
@@ -282,7 +284,15 @@ fn skills() -> Vec<AvatarSkillRow> {
         cost_elem_val: 60.0,
         ..AvatarSkillRow::default()
     };
-    vec![stamina, burst]
+    let special = AvatarSkillRow {
+        id: SPECIAL_BURST_SKILL,
+        cost_elem_type: ElementType::Ice,
+        special_energy_cost_type: SpecialEnergyType::Skirk,
+        special_energy_cost_max: 100.0,
+        special_energy_cost_start: 50.0,
+        ..AvatarSkillRow::default()
+    };
+    vec![stamina, burst, special]
 }
 
 fn monster_tables() -> MonsterTables {

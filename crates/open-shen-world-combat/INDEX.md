@@ -53,7 +53,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
   or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
   `ITEM_USE_ADD_ALL_ENERGY` uses, from the player's current avatar), `clear_energy`,
-  `zero_energy` (on an avatar's death, and before the quest element change swaps its depot).
+  `zero_energy` (on an avatar's death, and before the quest element change swaps its depot),
+  `add_special_energy` and `clear_special_energy` (Mavuika's and Skirk's gauge, which no
+  particle, item or `ReviveElemEnergy` reaches).
   - [x] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
     his on-field burst ring by 3 energy, so three fill about a third of it.
   - [ ] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
@@ -192,7 +194,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [ ] **In-game:** drown with a full-HP team and log out before the revive screen; after logging
     back in every avatar stands a tenth of its max HP down, not at a third of max.
 - `src/props/mod.rs`: `FightProps` (base, ability, derived, current tables), `PropTable`, `Layer`,
-  `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`.
+  `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`, `special_energy` (the
+  `MAX_SPECIAL_ENERGY` gauge) and `burst_pool` (element energy, else the gauge: recalc clamp,
+  save and restore).
 - `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,
   `send_full_avatar_props`, the login burst part for avatars already summed.
   - [ ] **In-game:** take fall damage, kill the client and log in again within the reconnect

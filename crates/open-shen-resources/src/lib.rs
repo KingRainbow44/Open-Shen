@@ -99,7 +99,8 @@ pub use excel::avatar::{
     AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond,
     FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
-    ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
+    ProudSkillRow, QualityType, SpecialEnergyType, TrialAvatarRow, TrialAvatarTemplateRow,
+    TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
 pub use excel::char_amusement::{

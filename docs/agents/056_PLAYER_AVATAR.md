@@ -734,6 +734,12 @@ Pure functions, tested with 7.2 rows:
 /// skill's element, and the promote row's other non-zero `addProps`.
 pub fn base_props(avatars: &AvatarTables, avatar: AvatarId, level: u32, promote: u32)
     -> Option<PropMap>;
+/// A special energy burst (7.2 `SPECIAL_ENERGY_MAVUIKA`, `SPECIAL_ENERGY_SKIRK`): the skill's
+/// `specialEnergyCostMax` as `MAX_SPECIAL_ENERGY` (77) and `specialEnergyCostStart` as
+/// `START_SPECIAL_ENERGY` (78), as Starlight (kitkat-multiverse) sets them; `rebuild_base` adds
+/// them to `Base` beside `max_energy`, so the gauge reaches `AvatarInfo` and the appear info.
+pub fn special_energy(avatars: &AvatarTables, depot: SkillDepotId)
+    -> Option<[(FightProp, f32); 2]>;
 /// Every source summed, then official `refreshCalProp`'s `MAX_HP`, `CUR_ATTACK`, `CUR_DEFENSE`.
 pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32>;
 /// Weapon base and sub stat, refinement affix props, artifact main stat by level, sub stats,
@@ -1152,7 +1158,8 @@ Unit tests, in the file they cover:
   `main_stat_value_is_the_level_row_entry_of_its_prop_type`,
   `weapon_affix_id_is_skill_affix_times_ten_plus_refinement`,
   `an_unchanged_rebuild_does_not_mark_prop_sources_changed`,
-  `max_energy_is_the_energy_skill_cost_under_its_element`.
+  `max_energy_is_the_energy_skill_cost_under_its_element`,
+  `a_special_energy_burst_gives_the_gauge_size_and_the_burst_cost`.
 - `trial.rs`: `a_trial_avatar_does_not_replace_the_formal_one_of_the_same_id`,
   `removing_a_trial_avatar_despawns_its_trial_gear`, `trial_gear_cannot_be_worn_by_others`.
 - `persist.rs`: `avatar_comp_bin_encodes_to_the_golden_bytes`,
@@ -1304,6 +1311,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
     on load. Open: the first caller and the 057 and 062 contract. The quest caller waits on
     059's unrecovered `LOCK_MIRROR_AVATAR_TEAM` (059 Progress 11-22).
+- [x] `props.rs`: `special_energy`, the gauge size and burst cost of Mavuika's and Skirk's
+  bursts in `Base` (045's special energy design), with its test.
 - [x] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`. Built:
   `crates/open-shen-player-core/src/avatar/info.rs`.
 - [x] `persist.rs`: golden and fix-up tests, then `AVATARS`. Built:
@@ -1978,3 +1987,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `hourToSec`; `ExpeditionBin.shorten_ratio` 5, lock blessed). The extra output proud skills stay
   open. New tests failed on `todo!()` stubs first, then pass. The expedition in-game checks are
   unticked again, since the timer and reward code behind them changed.
+- [11-23-2026] (18:05:15) on `feat/world-ability-special-energy`: `props.rs` gains
+  `special_energy` and `rebuild_base` puts `MAX_SPECIAL_ENERGY` and `START_SPECIAL_ENERGY` into
+  `Base` for a burst whose skill row names a special energy type (017's `AvatarSkillRow` reads
+  the three 7.2 scrambled keys, 045). The saved energy (042's `cur_energy`) now holds the gauge for
+  these avatars, as official `cur_elem_energy` holds an element's. Test
+  `a_special_energy_burst_gives_the_gauge_size_and_the_burst_cost` added, not yet compiled.

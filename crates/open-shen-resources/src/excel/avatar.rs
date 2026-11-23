@@ -134,6 +134,29 @@ pub struct AvatarSkillRow {
     pub cost_elem_val: f32,
     pub max_charge_num: u32,
     pub cost_stamina: f32,
+    /// 7.2 scrambles the three special energy keys; matched by value to AstaPS-Resource's names.
+    #[serde(alias = "DLHLHKFPKDI")]
+    pub special_energy_cost_type: SpecialEnergyType,
+    /// The gauge's size: 200 for Mavuika, 100 for Skirk.
+    #[serde(alias = "GCDLBAKIMND")]
+    pub special_energy_cost_max: f32,
+    /// What the burst needs to start: 100 for Mavuika, 50 for Skirk.
+    #[serde(alias = "KMGPLDMAFNC")]
+    pub special_energy_cost_start: f32,
+}
+
+/// A burst that fills its own gauge instead of the element's energy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum SpecialEnergyType {
+    #[default]
+    #[serde(rename = "SPECIAL_ENERGY_NONE")]
+    None,
+    #[serde(rename = "SPECIAL_ENERGY_MAVUIKA")]
+    Mavuika,
+    #[serde(rename = "SPECIAL_ENERGY_SKIRK")]
+    Skirk,
+    #[serde(other)]
+    Unknown,
 }
 
 /// One level of every grow curve.
@@ -646,6 +669,39 @@ mod tests {
         let skill: AvatarSkillRow =
             serde_json::from_str(r#"{"id": 10111, "costStamina": 10.0}"#).unwrap();
         assert_eq!(skill.cost_stamina, 10.0);
+    }
+
+    #[test]
+    fn a_skill_row_reads_the_scrambled_special_energy_keys() {
+        let skill: AvatarSkillRow = serde_json::from_str(
+            r#"{"id": 11145, "DLHLHKFPKDI": "SPECIAL_ENERGY_SKIRK", "GCDLBAKIMND": 100.0,
+                "KMGPLDMAFNC": 50.0, "costElemType": "Ice"}"#,
+        )
+        .unwrap();
+        let named: AvatarSkillRow = serde_json::from_str(
+            r#"{"id": 11065, "specialEnergyCostType": "SPECIAL_ENERGY_MAVUIKA",
+                "specialEnergyCostMax": 200, "specialEnergyCostStart": 100}"#,
+        )
+        .unwrap();
+        let plain: AvatarSkillRow = serde_json::from_str(r#"{"id": 10075}"#).unwrap();
+
+        assert_eq!(skill.special_energy_cost_type, SpecialEnergyType::Skirk);
+        assert_eq!(
+            (
+                skill.special_energy_cost_max,
+                skill.special_energy_cost_start
+            ),
+            (100.0, 50.0)
+        );
+        assert_eq!(named.special_energy_cost_type, SpecialEnergyType::Mavuika);
+        assert_eq!(
+            (
+                named.special_energy_cost_max,
+                named.special_energy_cost_start
+            ),
+            (200.0, 100.0)
+        );
+        assert_eq!(plain.special_energy_cost_type, SpecialEnergyType::None);
     }
 
     #[test]

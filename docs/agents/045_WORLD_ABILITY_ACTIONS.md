@@ -443,6 +443,46 @@ Talent mixins: `AddAbility`, `ModifyAbility` (`paramSpecial` gets `paramDelta` a
 `UnlockControllerConditions` stays `Other` (no official server effect, 044); `ModifySkillCost` (not in 7.2 talent files) in S4; `AddTalentExtraLevel` and
 `ModifySkillPoint` are read by player-core (056), not executed here.
 
+### Special energy (7.2, post-3.4)
+
+Mavuika's Fighting Spirit and Skirk's Serpent's Subtlety are a gauge in place of the burst's
+elemental energy. Official 3.4 has none of it, so this follows the 7.2 client, the 7.2 pack and
+Starlight (kitkat-multiverse).
+
+- Fight props `MAX_SPECIAL_ENERGY` 77, `START_SPECIAL_ENERGY` 78 and `CUR_SPECIAL_ENERGY` 1007
+  (Starlight and AstaPS agree; open-shen-types). The 7.2 pack writes them by name only.
+- `AvatarSkillExcelConfigData`: 7.2 keeps the three columns scrambled, `DLHLHKFPKDI` (the
+  `SPECIAL_ENERGY_*` type), `GCDLBAKIMND` (the gauge size: 200 Mavuika, 100 Skirk) and
+  `KMGPLDMAFNC` (the burst's cost to start: 100, 50); located by value against
+  AstaPS-Resource's `specialEnergyCostType`, `specialEnergyCostMax` and `specialEnergyCostStart`
+  on rows 11065, 11145 and 11147, read through aliases (017's `AvatarSkillRow`). Only Mavuika
+  and Skirk have one in 7.2.
+- 056's `rebuild_base` puts max and start into `Base` (Starlight's `SetEnergyProperties`), so
+  `AvatarInfo` and the appear info carry the gauge; 042's `FightProps::special_energy` is the
+  gauge, `burst_pool` is whichever pool the burst uses (recalc clamp, save and restore).
+- Who changes it: the 7.2 client runs `ReviveSpecialEnergy` itself (it is not server-executed;
+  no action invoke for it reaches the server) and reports each change as
+  `ABILITY_META_ADD_SPECIAL_ENERGY_VALUE` (argument 25), `forward_type` `ONLY_SERVER`, head empty,
+  payload one fixed32 float at field 5: the delta (client recovery, read from the 7.2 client's own
+  invokes: `+45` on Skirk's skill, `-1.4` per drain tick in Seven-Phase Flash, `-100` when it
+  ends). The protocol carries it as base `ABILITY_META_ADD_SPECIAL_ENERGY_VALUE` 25 with
+  `AbilityMetaAddSpecialEnergyValue { float special_energy_delta }` (7.0's name; 7.2 at 5, a
+  client override in the protocol's v72 tool). `meta.rs` applies a finite delta through 042's
+  `add_special_energy` (clamped into the gauge, sent back with `PROP_CHANGE_REASON_ABILITY`), so
+  `GetFightProperty` on `CUR_SPECIAL_ENERGY` (Mavuika's `_ABILITY_Mavuika_BurstEnergy`, Skirk's
+  `_SKIRKNEW_CUR_SPECIAL_ENERGY`, read just before each burst's `AvatarSkillStart`) reads the
+  gauge the client filled.
+- Spending: `AvatarSkillStart` on a skill whose `specialEnergyCostStart` is above 0 clears the
+  gauge with `CHANGE_ENERGY_REASON_SKILL_START`, unless the site's scrambled `NKOFINBNOOK` (1 on
+  841 sites, 0 on the two of Skirk's free `SkirkNew_ElementalBurst_Special`, which starts the
+  burst through `ForceUseSkillSuccess`) evaluates to 0 (agent pick: both bursts spend all of the
+  gauge in game, and AstaPS clears Mavuika's on this start). Particles, energy items and
+  `ReviveElemEnergy` never reach the gauge.
+- `SpecialEnergyMonitorMixin` (Mavuika's constellation 1) and `ClearSpecialEnergyOnRemoveMixin`
+  (Skirk's Seven-Phase Flash handler) run on the client and stay relay only.
+- Saved in 042's `cur_energy` (official `AvatarBin.cur_elem_energy` saves an element's energy;
+  an avatar has one pool or the other).
+
 ## Persistence
 
 None. `AffixCooldowns`, `InCombat`, `FeatureTags`, `EntityTags` and shield mirrors are runtime
@@ -1095,6 +1135,12 @@ Unit tests:
   `an_unimplemented_predicate_is_false`, `an_executor_error_becomes_a_fail_reason`.
 - `values.rs` eval with these configs: `heal_amount_expression_multiplies_point_two_by_the_key`
   (`[0.2, "HealAmount", "MUL"]` with `HealAmount = 100` is 20), `a_malformed_expression_is_zero`.
+- Special energy: `actions/skill.rs`
+  `a_special_burst_start_spends_the_whole_gauge_unless_it_is_free`; `meta.rs`
+  `a_special_energy_delta_moves_the_gauge_within_its_size`; resources
+  `a_skill_row_reads_the_scrambled_special_energy_keys`,
+  `skill_start_reads_the_scrambled_energy_ratio`; open-shen-types
+  `special_energy_codes_match_starlight`; 042's and 056's tests named in their Progress.
 - `actions/hp.rs`: `heal_hp_sums_every_amount_field`, `heal_hp_applies_heal_bonuses_unless_ignored`,
   `lose_hp_without_lethal_stops_at_one`, `kill_self_with_duration_waits_for_the_timer`,
   `heal_hp_does_nothing_under_lock_heal`, `attack_by_energy_skips_an_invincible_target`.
@@ -1241,6 +1287,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap`,
   `SetOvergrowDamgeToGlobalValue` and `CopyGlobalValue`, each blocked as the 17:25:00 entry says
   (see also the 10:23:16 Progress entry).
+- [x] Special energy (design above): the fight props, the skill row keys, the gauge in `Base`,
+  `add_special_energy` and `clear_special_energy`, the `AvatarSkillStart` spend, save and
+  restore, the `energy` command (034).
+- [x] Special energy: argument 25 and its payload in the protocol (base, and v72 at field 5),
+  and the `ABILITY_META_ADD_SPECIAL_ENERGY_VALUE` arm in `meta.rs`.
 - [x] S1 mixins: the `CostStaminaMixin` invoke.
 - [x] S1 mixins: `ReviveElemEnergyMixin`, the five shield mixins, `AvatarCombatMixin` writing
   `InCombat`, `AvatarSteerByCameraMixin` (stamina hold only) and `DebugMixin`.
@@ -1307,6 +1358,12 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   layout, and does the client send this invoke on top of the `HealHP` the server already
   converts (which would add the debt twice)? Until answered, a switch holding a heal tag check
   ignores its invoke and converts only through `HealHP`.
+
+- Special energy: does the 7.2 client draw Skirk's and Mavuika's gauge from its own
+  `ReviveSpecialEnergy` deltas, or from the server's `CUR_SPECIAL_ENERGY` after its
+  `ABILITY_META_ADD_SPECIAL_ENERGY_VALUE` (sent `ONLY_SERVER`, which reads as a request)?
+  Assumed meanwhile: the server applies each delta and sends the new value back, as it does
+  for elemental energy; the in-game checks show whether the gauge then jitters.
 
 ## Progress
 
@@ -1485,8 +1542,9 @@ unless it names `GlobalValues` (official `createOrSetDynamicValue`).
 - `GetFightProperty` (Starlight (kitkat-multiverse), 7.0): the target's `fightProp` with the
   ability layer into its `GlobalValues`, the server override map and its `ServerGlobalValues`
   under `globalValueKey`, then `ServerGlobalValueChangeNotify` to every player in the target's
-  scene. A name `FightProp` does not know (7.2's `FIGHT_PROP_CUR_SPECIAL_ENERGY`) is skipped with
-  a throttled `warn!`; 7.2's `fightPropSourceTarget` is not read (corrected at 10:57:12).
+  scene. A name `FightProp` does not know is skipped with a throttled `warn!` (7.2's
+  `FIGHT_PROP_CUR_SPECIAL_ENERGY` is known since the special energy design above); 7.2's
+  `fightPropSourceTarget` is not read (corrected at 10:57:12).
 - `SetGlobalValueV2` (Starlight (kitkat-multiverse), 7.0): the evaluated `value` into the
   target's `GlobalValues` under `key`, then `ServerUpdateGlobalValueNotify` `UPDATE_TYPE_SET` to
   every player in the target's scene. `useLimitRange`, `minValue`, `maxValue` and
@@ -2172,3 +2230,13 @@ the design above, official is built:
   nothing cooks on it; the `cook.rs` doc and the in-game check on `INDEX.md` say so.
 - [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: 039's `ClimateMeter`
   exists; `AddClimateMeter`, `ResetClimateMeter` and `ResistClimateMixin` stay unbuilt (S3 task).
+- [11-23-2026] (18:05:15) on `feat/world-ability-special-energy`: special energy (design under
+  "Special energy (7.2, post-3.4)"). `FightProp` gains 77, 78 and 1007; 017's `AvatarSkillRow`
+  reads the scrambled type, size and start cost, `SkillStartParams` the scrambled energy ratio;
+  056 puts size and start into `Base`; 042's `FightProps` gains the gauge (`special_energy`,
+  `burst_pool` for the recalc clamp, save and restore) and `energy.rs` `add_special_energy` and
+  `clear_special_energy`; `AvatarSkillStart` clears it for a burst with a start cost; 034's
+  `energy` fills it. Recovered from the 7.2 client's own invokes: argument 25 carries the delta as
+  a fixed32 float at field 5, `ONLY_SERVER`; the protocol gains argument 25 and
+  `AbilityMetaAddSpecialEnergyValue` (base, v72 at 5) and `meta.rs` applies the delta. In-game
+  checks on `crates/open-shen-world-ability/INDEX.md`, not run.

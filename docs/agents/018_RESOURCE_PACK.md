@@ -1134,3 +1134,9 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `HomeworldGroup/` directory (a config directory, an exception to rule 6), `NewActivityExec` and
   the two server columns of `FleurFairDungeonExcelConfigData`
   (`feat/resources-home-group-and-fleur-fair-overlays`); the pack carries none yet.
+- [11-23-2026] (18:05:15) on `feat/world-ability-special-energy` (045): located by value, read
+  through 017 aliases, not in the name map: `AvatarSkillExcelConfigData` `DLHLHKFPKDI`,
+  `GCDLBAKIMND`, `KMGPLDMAFNC` are `specialEnergyCostType`, `specialEnergyCostMax` and
+  `specialEnergyCostStart` (AstaPS-Resource's rows 11065, 11145 and 11147 match on every value);
+  `AvatarSkillStart`'s `NKOFINBNOOK` is a candidate energy cost ratio (1 on 841 sites, 0 on the two
+  of Skirk's free `SkirkNew_ElementalBurst_Special`), name not recovered.
