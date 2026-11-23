@@ -15,7 +15,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::AvatarRow;
 use open_shen_types::{AvatarId, ItemId, Retcode, Uid, UnixMillis};
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::call::{self, SocialReply, SocialRequest};
 
@@ -255,7 +255,7 @@ fn show_equip(world: &World, worn: Entity) -> Option<ShowEquip> {
     })
 }
 
-/// Official `notifyShowAvatarInfo`: what multi stores beside the brief, unfillable avatars left out.
+/// Official `notifyShowAvatarInfo`: unowned avatars left out, unfillable ones kept with the id.
 pub fn show_avatar_info_list(world: &World, player: Entity) -> Vec<ShowAvatarInfo> {
     let Some(showcase) = world.get::<Showcase>(player) else {
         return Vec::new();
@@ -263,10 +263,24 @@ pub fn show_avatar_info_list(world: &World, player: Entity) -> Vec<ShowAvatarInf
 
     let mut shown = Vec::with_capacity(showcase.avatars.len());
     for &avatar_id in &showcase.avatars {
-        match show_avatar_info(world, player, avatar_id) {
-            Some(info) => shown.push(info),
-            None => warn!("shown avatar {} left out of the brief", avatar_id.0),
+        if avatar::by_id(world, player, avatar_id).is_none() {
+            debug!(
+                "shown avatar {} not owned, left out of the brief",
+                avatar_id.0
+            );
+            continue;
         }
+        let info = show_avatar_info(world, player, avatar_id).unwrap_or_else(|| {
+            debug!(
+                "shown avatar {} only partly filled for the brief",
+                avatar_id.0
+            );
+            ShowAvatarInfo {
+                avatar_id: avatar_id.0,
+                ..ShowAvatarInfo::default()
+            }
+        });
+        shown.push(info);
     }
 
     shown
@@ -380,6 +394,7 @@ fn showcase_mut(world: &mut World, player: Entity) -> Mut<'_, Showcase> {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_player_core::avatar::AvatarCore;
     use open_shen_player_core::basic::props::{PlayerProp, prop};
     use open_shen_proto::Packet;
     use open_shen_proto::game::show_equip;
@@ -629,7 +644,7 @@ mod tests {
     }
 
     #[test]
-    fn the_published_show_avatars_leave_out_one_that_cannot_be_filled() {
+    fn the_published_show_avatars_leave_out_one_not_owned() {
         let (mut world, player) = world_with_avatars(&[AMBER, KAEYA]);
         let showcase = Showcase {
             avatars: vec![KAEYA, AvatarId(10_000_099), AMBER],
@@ -645,6 +660,28 @@ mod tests {
             published[1],
             show_avatar_info(&world, player, AMBER).unwrap()
         );
+    }
+
+    #[test]
+    fn the_published_show_avatars_keep_one_that_cannot_be_filled_partly_filled() {
+        let (mut world, player) = world_with_avatars(&[AMBER, KAEYA]);
+        let kaeya = avatar::by_id(&world, player, KAEYA).unwrap();
+        world.entity_mut(kaeya).remove::<AvatarCore>();
+        let showcase = Showcase {
+            avatars: vec![KAEYA, AMBER],
+            ..Showcase::default()
+        };
+        world.entity_mut(player).insert(showcase);
+
+        let published = show_avatar_info_list(&world, player);
+
+        let partly = ShowAvatarInfo {
+            avatar_id: KAEYA.0,
+            ..ShowAvatarInfo::default()
+        };
+        assert_eq!(published.len(), 2);
+        assert_eq!(published[0], partly);
+        assert_eq!(published[1].avatar_id, AMBER.0);
     }
 
     #[test]

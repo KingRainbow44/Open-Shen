@@ -99,11 +99,12 @@ game's chat commands talk through.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/save.rs`: `SHOWCASE`, the `feature-social/showcase` save part.
 - `src/showcase.rs`: `Showcase`, `Visibility`, `MAX_SHOW_AVATARS`, `MAX_SHOW_NAME_CARDS`, the
-  official 3.4 checks, `UpdatePlayerShowAvatarListReq` and `UpdatePlayerShowNameCardListReq`,
-  the `ShowcaseChanged` event; `show_avatar_info` (a shown avatar's `ShowAvatarInfo`, its
-  `excel_info` from the `AvatarRow` hashes), `show_avatar_info_list` (what the brief publish
-  carries to multi) and `GetFriendShowAvatarInfoReq` (the own uid from this world, another
-  through multi's `ShowAvatars` after the `CONST_VALUE_REQ_FRIEND_AVATAR_TIME_LIMIT` check).
+  official 3.4 checks, `UpdatePlayerShowAvatarListReq` and `UpdatePlayerShowNameCardListReq`, the
+  `ShowcaseChanged` event; `show_avatar_info` (a shown avatar's `ShowAvatarInfo`, its `excel_info`
+  from the `AvatarRow` hashes), `show_avatar_info_list` (what the brief publish carries to multi: an
+  unowned avatar left out, an unfillable one kept with its id only) and `GetFriendShowAvatarInfoReq`
+  (the own uid from this world, another through multi's `ShowAvatars` after the
+  `CONST_VALUE_REQ_FRIEND_AVATAR_TIME_LIMIT` check).
   - [ ] **In-game:** showcase two characters, open your own profile card and open a showcased
     character's details; its level, stats, weapon and artifacts match the character screen.
   - [ ] **In-game:** show sixteen name cards, relog; the profile card shows them in the chosen
