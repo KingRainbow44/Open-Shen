@@ -968,8 +968,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     events menu; `ActivityInfoNotify` (down, 3191) on change: `ActivityInfo.begin_time`,
     `end_time`, `first_day_start_time`, `schedule_id` and the per-activity detail.
   - `ActivityCondStateChangeNotify` (down, 26073): a cond meeting or expiring, in
-    `meet_cond_list` and `expire_cond_list` (unmapped in the 7.2 crate: keep the raw bytes until
-    009 maps them).
+    `meet_cond_list` (11) and `expire_cond_list` (6).
   - `MultistagePlaySettleNotify` (down, 23332) and `ItemAddHintNotify` (down, 5662): finishing an
     activity play.
 - **Derivation:** each `ActivityScheduleInfo` is one schedule row as it stands that day;
@@ -1013,8 +1012,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   evaluation see those 4 alone, so 059's `ACTIVITY_COND` and `ACTIVITY_SCHEDULE_OPEN_AND_COND`
   conds and `ACTIVE/INACTIVE_ACTIVITY_COND_STATE` execs reach almost no activity. Neither the 7.2
   excel output nor the 3.x data holds it. Every cond id an activity's `ActivityInfo` lists
-  (`ActivityInfoNotify`, `GetActivityInfoRsp`; base fields `meet_cond_list` and
-  `expire_cond_list`, unmapped in v72, so keep the raw bytes) or its
+  (`ActivityInfoNotify`, `GetActivityInfoRsp`; `meet_cond_list` at 3 and `expire_cond_list` at
+  12) or its
   `ActivityCondStateChangeNotify` carries belongs to that activity's group; a cond that never
   meets stays a guess (7.2 ids follow `activity * 1000 + n`, 2013001 to 2013016 for 2013).
 - `[11-22-2026]` 059's `ACTIVITY_END` reads the operator calendar: a schedule nobody entered
