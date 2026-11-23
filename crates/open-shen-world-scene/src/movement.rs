@@ -12,7 +12,7 @@ use tracing::{debug, trace, warn};
 
 use crate::aoi::{SightMode, move_room};
 use crate::config::WorldSceneConfig;
-use crate::enter::ScenePresence;
+use crate::enter::{ScenePresence, is_entering};
 use crate::entity::{EntityKind, Motion, Transform};
 use crate::events::{AvatarOutOfBounds, SpeedKick};
 use crate::ids::{InScene, entity_by_id};
@@ -223,8 +223,8 @@ pub(crate) fn on_entity_move(
     };
     let current = is_current_avatar(world, ctx.player, entity);
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
-        // Official `Avatar::checkPosition` kills the team with `PLAYER_DIE_ABYSS`.
-        if owns_avatar(world, ctx, entity) {
+        // Official `Avatar::checkPosition` kills the team; `controls` passes only one's own avatar.
+        if world.get::<Avatar>(entity).is_some() && !is_entering(world, ctx.player) {
             emit(world, AvatarOutOfBounds { uid: ctx.uid });
         }
         return InvokeVerdict::Drop;
@@ -282,7 +282,7 @@ pub(crate) fn on_force_set_pos(
     }
 }
 
-/// `SYNC_TRANSFORM`: entity move's checks, minus drag-back and state.
+/// `SYNC_TRANSFORM`: entity move's checks, minus the void-out report and the motion state.
 pub(crate) fn on_sync_transform(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -477,11 +477,6 @@ fn is_current_avatar(world: &World, player: Entity, entity: Entity) -> bool {
     world
         .get::<ActiveTeam>(player)
         .is_some_and(|team| team.current == entity)
-}
-
-fn owns_avatar(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
-    world.get::<Avatar>(entity).is_some()
-        && owner_of(world, entity).is_some_and(|(_, uid)| uid == ctx.uid)
 }
 
 /// Official `Avatar` drag-back state, on the player: wall ms of the last checked move.
@@ -834,6 +829,25 @@ mod tests {
         assert_eq!(harness.world.get::<PlayerLocation>(player).unwrap().pos, at);
         assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
         assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_own_avatar_falling_into_the_void_during_a_transfer_reports_nothing() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        with_bounds(&mut harness);
+        let avatar = crate::team::current_avatar(&harness.world, owner).unwrap();
+        let born = crate::enter::TransferDest::Born {
+            scene_id: SceneId(3),
+        };
+        let reason = crate::enter::TransferReason::Revival;
+        crate::enter::begin_transfer(&mut harness.world, owner, born, reason).unwrap();
+
+        let void = Vec3::new(1.0, -500.0, 0.0);
+        harness.walk(harness.owner, avatar, void, MotionState::DROP);
+        harness.settle();
+
+        assert!(harness.events::<AvatarOutOfBounds>().is_empty());
     }
 
     fn send_move(harness: &mut Harness, entity: Entity, motion_info: Option<MotionInfo>) {

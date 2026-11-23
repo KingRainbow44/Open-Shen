@@ -227,7 +227,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `place_player`,
   `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
   avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
-  team killed in world-combat), the speed drag-back, the official speed check (`MoveType`,
+  team killed in world-combat; none during a transfer), the speed drag-back, the official speed check (`MoveType`,
   `speed_step`, `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official
   `isPosValid` and `isValidRot`).
   - [ ] **In-game:** log in and walk, sprint, climb and glide for two minutes; no
