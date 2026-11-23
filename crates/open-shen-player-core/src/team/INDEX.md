@@ -37,8 +37,9 @@ The `player-core/teams` part: team presets and the active team written into the 
 - `lock.rs`: `QuestTeamLock` (unsaved, as official), `lock_avatar_ids` (official
   `lockTeamAvatarByQuest`: formal or stronger trial avatar per id, else the born avatar), its own
   lead, `lock_guids`, `unlock` (official `unlockTeamAvatarByQuest`: the first team avatar the
-  lead may switch to leads, through `lead_with`, in co-op too), `is_locked`. A lock or unlock
-  drops a scene's `SpecifiedTeam`, as official replaces the scene team at once.
+  lead may switch to leads, through `lead_with`, in co-op too), `unlock_without_sync` (the lock
+  dropped alone, for the seam's candidate team stand-in), `is_locked`. A lock or unlock drops a
+  scene's `SpecifiedTeam`, as official replaces the scene team at once.
   - [ ] **In-game:** reach a quest step that locks the team; the field shows only the locked
     avatars, and the party setup screen refuses changes until the quest unlocks it.
   - [ ] **In-game:** 12026 step 1202605, then 1202606 (the trial removed before the unlock); the

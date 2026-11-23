@@ -2083,3 +2083,8 @@ None.
   (`seam/craft.rs`'s `ability_cook_requested`, registered with feature-craft and world-ability)
   is removed, as 068 Open question 4 recommends, so the client's cook request is the only
   `ability_cook` caller; its in-game check on `seam/INDEX.md` went with it. Not run in-game.
+- [11-23-2026] (08:45:27) From 050 (`fix/game-tester3-findings`): `seam/dungeon.rs`'s
+  `DungeonLeft` route drops the candidate team lock through player-core's `unlock_without_sync`
+  instead of the quest `unlock`, so a member's co-op team from before the entry fields again
+  (official's dungeon scene team never replaces the world's). In-game check on the seam index,
+  unticked.

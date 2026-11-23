@@ -94,7 +94,8 @@ and info hooks, and the moderation callout.
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
   candidate team whole and then disbanded, each member on its way in locked to its
   `chosen_avatars` through player-core's quest team lock (a held quest lock is kept) until its
-  `DungeonLeft`; `team.rs`'s `may_enter` hook refuses each member's
+  `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
+  before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
   `ActivityDungeon` and `SceneReviseLevel` on the new scene; with world-play too, a char
   amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
@@ -114,6 +115,11 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind
     core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3,
     finishing 30604.
+  - [ ] **In-game:** with two 7.2 clients, B in A's world fielding a co-op party it set itself,
+    take the matched entry into Domain 5008 at Valley of Remembrance (point 42) with B swapping
+    one avatar on the domain panel, then both leave from the pause menu; back in A's world B
+    fields the party it had before the domain, not its selected team's first avatars, and A
+    fields its own pre-domain party.
   - [ ] **In-game:** at adventure rank 35 or above, from the 2026-11-30 reset (roster 1's first
     pool), `tp 609 228 1755 3`, press F at the weekly trial entrance (scene 3 point 271) and
     enter 110; it loads. During the empty pools (the weeks of 2026-11-16 and 2026-11-23) the

@@ -654,8 +654,9 @@ Every change below ends with `DungeonCandidateTeamInfoNotify` to the members.
   to the multi-player scene team (`getPlayerChooseAvatarMap`, `setCandidateTeamPlayerMap`); 041
   has no team override, so the seam takes `chosen_avatars` before the reset and locks each
   member now on its way into the dungeon to them through 057's quest team lock, the stand-in the
-  tower uses. A member already holding a quest lock keeps it, and `DungeonLeft` unlocks the
-  seam's lock.
+  tower uses. A member already holding a quest lock keeps it, and `DungeonLeft` drops the
+  seam's lock alone (057's `unlock_without_sync`, no preset sync), so the co-op team held before
+  the entry fields again, as official's dungeon scene team never touches the world's.
 
 ```rust
 /// Official `getPlayerChooseAvatarMap`: each member's filled slots whose avatar still exists, in
@@ -1273,8 +1274,9 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   periodic or crash-time save (official `PlayerSceneComp::toBin`). Built as `snapshot_live`,
   called by the game's `save::before_save` (`src/open-shen-game/src/save/mod.rs`, `cadence.rs`).
 - [x] `candidate.rs`: the chosen avatars as each member's dungeon team (`chosen_avatars`, the
-  seam's quest team lock, unlocked on `DungeonLeft`), the move to the entrance on accept
-  (`TransferReason::DungeonInviteAccept`); 032 routes `CandidateTeamStarted` to 071.
+  seam's quest team lock, dropped without a preset sync on `DungeonLeft`), the move to the
+  entrance on accept (`TransferReason::DungeonInviteAccept`); 032 routes `CandidateTeamStarted`
+  to 071.
 - [ ] `candidate.rs`: the activity and gallery checks (wait on 062 and 051).
 - [x] `enter.rs`: insert 047's `SceneDungeonType` once 047 defines it.
 - [x] `entry.rs`: `dungeons_at` and `recommend` for 032's `DungeonEntryInfoReq`, with a 7.2 pack
@@ -1666,3 +1668,13 @@ None.
   team fills from the current avatar, the scene team and the personal team
   (`getPlayerCandidateAvatar`), so no change; with the first start passing, the swap is fielded
   through `lock_chosen`. In-game check for M7 step 8 added on `enter.rs`, not run.
+- [11-23-2026] (08:45:27) Tester finding on `fix/game-tester3-findings`: after a matched domain
+  run the guest came back to the host's world with its selected team's first avatars, not the
+  co-op party it entered with. `DungeonLeft` ran 057's `unlock`, whose official quest unlock
+  syncs the selected team into the co-op team led by its first switchable avatar. Official 3.4
+  fields the picks on the dungeon's own `DungeonSceneTeam` (`setCandidateTeamPlayerMap`) and
+  leaves the world's scene team alone, so the seam now drops its lock through 057's new
+  `unlock_without_sync`. Test seen failing on a `todo!()` stub, then passing:
+  `unlocking_without_sync_in_co_op_fields_the_co_op_team_held_before_the_lock`. Gate: fmt,
+  workspace clippy, and the player-core, world-dungeon, feature-activity and game (all features)
+  tests passed. In-game check on the seam's `dungeon.rs` entry, unticked, not run.
