@@ -998,6 +998,8 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
                                [--payload FILE]
   activity calendar set battle-pass <season_id> <schedule_row> <begin> <end>
   activity calendar remove (activity|banner|battle-pass) <id>
+  activity calendar disable-banner <schedule_id> <banner_id>      a banner entry from 0 to now
+  activity calendar enable-banner <schedule_id> <banner_id> [--end T]   now to T, 2031-01-01 UTC
   offline-op dead list [--uid U] [--limit N] [--after-uid U --after-seq S]
   offline-op dead show <uid> <seq>
   offline-op dead replay <uid> <seq>
@@ -1203,6 +1205,9 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   above the player's, it stays closed.
 - [ ] **In-game:** `activity calendar set banner <schedule_id> <banner_id> <now> <in a week>`;
   the wish menu shows the banner without a restart.
+- [ ] **In-game:** `activity calendar disable-banner 893 22` with a player in the world; the wish
+  menu no longer shows Wanderlust Invocation, without a restart. `activity calendar enable-banner
+  893 22`; it is back.
 - [ ] **In-game:** make an offline op fail to apply (015's in-game check), then
   `offline-op dead list`, `offline-op dead show`, and `offline-op dead replay` after fixing the
   cause; the next login applies it and the list no longer shows it.
@@ -1256,6 +1261,8 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   the rpcs and the CLI commands.
 - [x] Global mail (with `created_before`) and calendar entry methods, rpcs and CLI commands
   (after 036's calendar subjects).
+- [x] `activity calendar disable-banner` and `enable-banner`: `GachaBanner` entries over the
+  existing `SetCalendarEntries` rpc, args tests (063's operator control of every banner).
 - [x] `QuestOp.force`, `QuestReportOp`, `AuditResult` and `ChargeBack` ops: node and routing
   tests, then the router rows, rpcs and CLI commands (after 015's ops and 058's `report_live`).
   The game's answer to a `QuestReport` on uid 0 is 034's.
@@ -1430,3 +1437,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   official GM `QUEST CLEAR FATHER`, on `fix/player-quest-rollback-reaccept`): `QuestOp.quest_id`
   holds the main quest id and `force` is refused. The HTTP v1 API and the CLI do not expose it
   yet.
+- [11-22-2026] (22:28:19) 063's operator control of every banner: the CLI gains `activity calendar
+  disable-banner <schedule_id> <banner_id>` (an entry from 0 to now) and `enable-banner
+  <schedule_id> <banner_id> [--end T]` (now to `T`, 2031-01-01 UTC without it), both sent through
+  `SetCalendarEntries`; no rpc or node changed.

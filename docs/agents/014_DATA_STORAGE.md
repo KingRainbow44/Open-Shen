@@ -620,8 +620,9 @@ impl Store {
     pub async fn append_gacha_records(&self, uid: Uid, records: &[GachaRecordWrite])
         -> Result<(), DataError>;
     /// Newest first, `at >= since` only, skipping the `offset` newest (029 pages by `page * size`).
-    pub async fn gacha_records(&self, uid: Uid, gacha_type: u32, since: UnixMillis, offset: u32,
-        limit: u32) -> Result<Vec<GachaRecordRow>, DataError>;
+    /// Every type in `gacha_types` together; none lists nothing.
+    pub async fn gacha_records(&self, uid: Uid, gacha_types: &[u32], since: UnixMillis,
+        offset: u32, limit: u32) -> Result<Vec<GachaRecordRow>, DataError>;
 }
 ```
 
@@ -908,6 +909,7 @@ after it picks its seq.
 - `purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused`
 - `gacha_records_page_newest_first_per_gacha_type`
 - `gacha_records_before_since_are_kept_but_not_listed`
+- `gacha_records_of_several_types_list_together_newest_first`
 - `deleting_blocks_removes_only_the_listed_ids_and_counts_them`
 - `replacing_permissions_changes_only_accounts_with_the_exact_string`
 - `a_put_setting_overwrites_and_is_listed_by_prefix`
@@ -1156,3 +1158,7 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   in-game checks.
 - [11-21-2026] (02:13:37) Second review: the untested MongoDB append race, the MySQL test user's
   privileges in `DEV_SETUP.md` and the blob ceilings' reach are recorded.
+- [11-22-2026] (22:44:30) `gacha_records` takes `gacha_types: &[u32]` and lists them together
+  (an `IN` list in SQL, `$in` in MongoDB; none lists nothing), for 063's Character Event Wish
+  tab. No migration: `gacha_record_at` still serves the query. Written without a compile; the
+  gate has not run.

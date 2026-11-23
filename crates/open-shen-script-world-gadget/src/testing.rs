@@ -11,10 +11,11 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimit
 use open_shen_proto::Command;
 use open_shen_resources::{
     AbilityTables, AreaPolygon, DropSubfieldId, DropSubfieldRow, DropTables, EntitySubfieldRow,
-    EnvironmentZone, EnvironmentZones, GadgetControllerRow, GadgetRow, GadgetTables, GatherRow,
-    ItemTables, MonsterRow, MonsterTables, PlatformPoint, PointArray, ResourcePack, RouteFile,
-    RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, SubfieldDrops,
-    SubfieldEntityType, SubfieldEntry, Table as ResourceTable, ZONE_AMBUSH_MONSTER,
+    EnvironmentZone, EnvironmentZones, GadgetConfigs, GadgetControllerRow, GadgetRow, GadgetTables,
+    GatherRow, ItemTables, MonsterRow, MonsterTables, PlatformPoint, PointArray, ResourcePack,
+    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
+    SubfieldDrops, SubfieldEntityType, SubfieldEntry, Table as ResourceTable, VehicleConfig,
+    ZONE_AMBUSH_MONSTER,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId,
@@ -34,7 +35,7 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
 
 pub(crate) const OWNER: Uid = Uid(1);
-const BIG_WORLD: SceneId = SceneId(3);
+pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const GROUP_POS: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 pub const AMBUSH_AREA: u32 = 4;
@@ -46,6 +47,8 @@ pub(crate) const HILI: MonsterId = MonsterId(21010101);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 pub(crate) const GEAR: GadgetId = GadgetId(70000002);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
+/// Typed `Vehicle` with a vehicle config, 7.2's skiff.
+pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 /// The gather row that makes `FLOWER` a gather point.
 pub(crate) const FLOWER_POINT: u32 = 1001;
 /// Scene 3's point array 900: points 1 to 3 along x, point 2 turned 90 degrees.
@@ -136,7 +139,15 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         row(PLATFORM, "Platform"),
         row(GEAR, "Gear"),
         row(FLOWER, "GatherObject"),
+        GadgetRow {
+            json_name: "Skiff_Normal_01".to_owned(),
+            ..row(SKIFF, "Vehicle")
+        },
     ];
+    let skiff = VehicleConfig {
+        default_level: 30,
+        stamina_upper_limit: 240.0,
+    };
     let flower = GatherRow {
         point_type: FLOWER_POINT,
         gadget_id: FLOWER,
@@ -154,6 +165,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
         gathers: ResourceTable::from_rows("GatherExcelConfigData.json", vec![flower]).unwrap(),
         controllers: ResourceTable::from_rows("Server/GadgetController.json", controllers).unwrap(),
+        configs: GadgetConfigs::default().with_vehicle("Skiff_Normal_01", skiff),
         ..GadgetTables::default()
     });
     let hili = MonsterRow {

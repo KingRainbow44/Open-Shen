@@ -347,6 +347,8 @@ mod tests {
             without_one_executor::<mail::UpdateMails>,
             without_one_executor::<mail::ClaimMails>,
             #[cfg(feature = "feature-exploration")]
+            without_one_executor::<open_shen_feature_exploration::events::CityActionRequested>,
+            #[cfg(feature = "feature-exploration")]
             without_one_executor::<open_shen_feature_exploration::events::NotifyOfferingGroup>,
             #[cfg(feature = "feature-exploration")]
             without_one_executor::<open_shen_feature_exploration::groups::GroupRequest>,
@@ -354,6 +356,20 @@ mod tests {
             without_one_executor::<open_shen_feature_gacha::AppendGachaRecords>,
             #[cfg(feature = "feature-gacha")]
             without_one_executor::<open_shen_feature_gacha::IssueAuthkey>,
+            #[cfg(feature = "feature-gcg")]
+            without_one_executor::<open_shen_feature_gcg::intent::CreateDuel>,
+            #[cfg(feature = "feature-gcg")]
+            without_one_executor::<open_shen_feature_gcg::intent::ForwardDuelInit>,
+            #[cfg(feature = "feature-gcg")]
+            without_one_executor::<open_shen_feature_gcg::intent::AskDuel>,
+            #[cfg(feature = "feature-gcg")]
+            without_one_executor::<open_shen_feature_gcg::intent::ForwardDuelOperation>,
+            #[cfg(feature = "feature-gcg")]
+            without_one_executor::<open_shen_feature_gcg::intent::GiveUpDuel>,
+            #[cfg(feature = "feature-gcg")]
+            without_one_executor::<open_shen_feature_gcg::intent::BackToDuel>,
+            #[cfg(feature = "feature-gcg")]
+            without_one_executor::<open_shen_feature_gcg::intent::LeaveDungeon>,
             #[cfg(feature = "feature-social")]
             without_one_executor::<open_shen_feature_social::contact::ContactMessage>,
             #[cfg(feature = "feature-tower")]

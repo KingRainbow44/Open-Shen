@@ -919,8 +919,9 @@ fn print_context_log(cx: &mut ScriptCx, message: String) -> Result<i64, ScriptEr
 `RefreshGroup` calls 046's `refresh`, which inside a Lua call picks the suite and returns it at
 once while 046 defers the refresh itself behind `GROUP_WILL_REFRESH` (`FinishRefresh`): the
 members change after the calling trigger returns, and the will-refresh triggers run against the
-old members first. The binding needs the picked suite only to log it; Lua gets 0, or -1 when 046
-refuses, as the official `ScriptLib::RefreshGroup` returns.
+old members first. Leaving a `ban_refresh` suite returns the current suite instead and stores the
+pick as 046's `target`; the binding logs both. Lua gets 0, or -1 when 046 refuses, as the
+official `ScriptLib::RefreshGroup` returns.
 
 `PrintContextLog` (36 percent of all calls) logs at `debug!` with the frame's group and function
 (agent: scripts log on every trigger; `info!` would drown the server log).
@@ -2177,8 +2178,13 @@ rest -1).
   `findGadgetScriptConfig`. 060's `GadgetGivingChanged` raises `EVENT_GADGET_GIVING_FINISHED` (113, `param1` the
   config, `param2` the giving, `uid`) or `EVENT_GADGET_GIVING_TAKEBACK` (115, no `uid`) on the
   group of that id in the player's current scene, at once, as official `Group::handleEvent`.
-- `CreateVehicle` stays a stub (fallback 0, official's failure): orchestrator pick, vehicles are
-  048's and get their own batch.
+- `CreateVehicle(context, uid, vehicle_id, pos, rot)` (`open-shen-script-world-gadget`,
+  `vehicle.rs`, built with 048's player vehicles): the uid's player in the frame's scene, then
+  048's `create_player_vehicle` at `pos` and `rot` (both read as official `getTableValue`), the
+  gadget id on success and 0 (`OrZero`) for any refusal, as official. A gadget that is not a
+  configured excel type `Vehicle` is refused before it spawns, where official spawns one with a
+  config and removes it with `VISION_MISS`; the script sees 0 either way. Test:
+  `create_vehicle_answers_the_gadget_id_for_a_player_in_the_scene_and_0_otherwise`.
 - Tests, through Lua on a world from the real plugins (`fns/chain.rs`, `fns/scene.rs`; the
   exploration crate's `fishing.rs`):
   `get_chain_level_reads_the_owners_and_a_guests_records_and_0_on_a_miss`,
@@ -2732,8 +2738,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `EnterPersistentDungeon` | an arrival position on 050's `EnterPlan` and the seam's player-side entry checks (032) | M7 |
 | `GetOpeningDungeonListByRosterId` | a player-side dungeon roster read (official `PlayerDungeonComp::getDungeonSetByRosterID`) | M7 |
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
-| `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
-| `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`: a gadget whose config has a `vehicle.vehicle_type`, owned by the player, answering its gadget id) and their requests, 048 | M8 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
 | `CreateVariable`, `GetVariableValue`, `SetVariableValue` | semantics: the references are unimplemented stubs | M8 |
 | `GetMonsterID` | a source for its meaning: reference-only, never called, both references return 0 | M8 |
@@ -2978,7 +2982,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   "M8 world record bindings"; tests first.
 - [x] `GetGivingItemList` with `ActiveGadgetItemGiving` over 060's gadget givings, as designed
   under "M8 world record bindings".
-- [ ] `CreateVehicle`, in its own batch with 048's player vehicles (orchestrator pick).
+- [x] `CreateVehicle`, in its own batch with 048's player vehicles (orchestrator pick).
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
 - [x] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
@@ -3007,8 +3011,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `ForbidPlayerRegionVision`, `RevertPlayerRegionVision`, `AssignPlayerUidOpNotify`,
   `DelAllSubEntityByOriginOwnerConfigId`, `ActiveGadgetItemGiving` and `CreateGadgetWave`, as
   designed under "Player vision, sub-entity, giving and wave bindings"; tests first.
-- [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
-  `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
+- [x] Pack-gated catalogue test (`tests/catalogue.rs`); `crates/open-shen-script/INDEX.md` and
+  each binding crate's `INDEX.md`.
+- [ ] Full gate over the workspace, which builds the core alone and every binding crate.
 - [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
@@ -3929,3 +3934,14 @@ unless a binding crate is named; they exercise 046 and 048 too):
   takes a `Created` instance, as official, so `CauseDungeonSuccess` and `CauseDungeonFail` settle
   one; `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` becomes
   `cause_dungeon_success_settles_a_created_instance_once`.
+- [11-22-2026] (17:38:22) On `feat/script-create-vehicle`: `CreateVehicle` in
+  `open-shen-script-world-gadget` with 048's player vehicles, as designed under "M8 world record
+  bindings"; its test is written but not yet seen failing, since the run had no compile slot.
+- [11-22-2026] (19:38:22) On `docs/m8-plan-tidy`, docs only: the catalogue test and index task
+  is ticked and the full gate split onto its own box. Main has
+  `every_function_the_pack_calls_is_in_the_catalogue`, gated on `OPEN_SHEN_TEST_PACK`, and a
+  read of the 7.2.0 pack's scripts against main's catalogue finds 328 functions and 246,783
+  calls, none uncatalogued (`EnterCurve` and `TrySetPlayerEyePoint` are the called
+  `Unrecovered` ones); the test itself was not run here. The core and all eight binding crates
+  have an `INDEX.md` listing their source files, and the index check passes.
+  `open-shen-script-world-home` is not on main yet (stage 6), so it has none.

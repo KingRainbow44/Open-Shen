@@ -154,5 +154,11 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack
   with one area 4 ambush zone, controller scripts with their `Server/GadgetController.json` rows, the `Record` probe, the
   clock advance.
+- `src/vehicle.rs`: `CreateVehicle(context, uid, vehicle_id, pos, rot)`, world-gadget's
+  `create_player_vehicle` for a player in the frame's scene: the gadget id, or 0 for any refusal.
+  - [ ] **In-game:** start the sailing challenge of gallery 21201 at worktop 100038 (group
+    199001100 in scene 9, `SocialActivity_SailChallenge.lua`, 7.2's only `CreateVehicle`
+    caller); a boat appears for the player and the challenge runs. Waits on the activity being
+    open and its scene being enterable.
 - `tests/pack.rs`: Every elemental monument's `Server/GadgetController.json` row names its
   element controller, and that script has `OnBeHurt` (needs `OPEN_SHEN_TEST_PACK`).

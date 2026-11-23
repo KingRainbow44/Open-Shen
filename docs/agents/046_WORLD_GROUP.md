@@ -755,10 +755,24 @@ otherwise the current suite when it equals `end_suite`, else `init_config.suite`
 takes `Index(n)` as is, and `RandomOf(list)` picks among the listed suites by their
 `rand_weight` (agent; an empty or unknown list is `GroupError::NoSuchSuite`).
 
+`refresh` on a non-flow group then applies official `checkBanSuiteLogic`, for every suite ref but
+`Random` (official `forceRandomRefresh`, which skips it): leaving a current suite with
+`ban_refresh` for a picked suite without it does not happen now. The picked suite becomes
+`target`, `last_refresh` moves to now (official stamps it on every `Group::refresh`), and
+`refresh` returns the current index with nothing else changed. A later refresh to that same
+suite applies it at once; the next load keeps the current suite until the refresh policy
+expires, then takes the target (an entry with no `refresh_id` never expires). Any other refresh
+clears `target` and runs `set_suite`. `fn defers(script, from, to, target) -> bool` is the pure
+check (tested). Inside a Lua call the current suite is the one an earlier refresh of the same
+call queued (`PendingRefresh`), as official `setSuite` switches at once. `Random` picks among all
+suites, the current one included, as `forceRandomRefresh` passes no exclusion whatever
+`exclude_prev` says. Quest 38202's `REFRESH_GROUP_SUITE` back to suite 1 of group 133001249 is the case:
+official keeps the opened quest chest's suite 2 and the group's own `GROUP_LOAD` trigger refreshes
+to suite 1 on a later load.
+
 `set_suite(group, n)`:
 
-1. `n` must index `script.suites` (`GroupError::NoSuchSuite`). A current suite with `ban_refresh`
-   refuses a `Next` refresh (`refresh` returns the current index, nothing changes).
+1. `n` must index `script.suites` (`GroupError::NoSuchSuite`).
 2. Handle `GROUP_WILL_REFRESH` (deferred when called from Lua, below); `handling = Muted`.
 3. Clean: records clean per `chest` first (dead lists and gadget parts cleared, one-off records
    kept; chest records kept with `Keep`), so a kept chest's revert reads the cleaned
@@ -1546,7 +1560,12 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `random_of_picks_only_listed_suites`,
   `set_suite_keeps_gadgets_shared_with_the_new_suite`,
   `set_suite_resets_variables_except_no_refresh_ones`,
-  `a_ban_refresh_suite_refuses_a_next_refresh`,
+  `leaving_a_ban_refresh_suite_waits_as_the_target`,
+  `a_second_refresh_to_the_waiting_target_applies_at_once`,
+  `a_forced_random_refresh_leaves_a_ban_refresh_suite_at_once`,
+  `a_forced_random_refresh_can_pick_the_current_suite`,
+  `a_lua_refresh_reads_the_suite_queued_earlier_in_the_same_call`,
+  `only_leaving_a_ban_refresh_suite_for_an_unbanned_one_defers`,
   `group_refresh_is_raised_after_the_new_members_exist`,
   `remove_extra_suite_keeps_members_another_suite_holds`,
   `one_off_dead_monsters_are_not_respawned_by_a_refresh`.
@@ -1711,6 +1730,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - `suite.rs`:
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
+  - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot;
+    once the step finishes only the one opened chest stands there.
+  - [ ] **In-game:** after that, walk away until group 133001249 unloads and return; the opened
+    quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
 - `persist.rs`:
   - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
@@ -2452,3 +2475,31 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `find_or_load_runs_group_load_before_it_returns`,
   `another_groups_lua_finds_a_fresh_copy_of_a_group_still_unloading` and the guard
   `a_groups_own_will_unload_finds_the_copy_still_unloading`.
+- [11-22-2026] (20:39:14) Quest 38202's finish refresh of group 133001249 back to suite 1 spawned
+  the world chest 2884 at once beside the opened quest chest 2883. Official `Group::refresh` runs
+  `checkBanSuiteLogic` for every refresh but `forceRandomRefresh`: leaving the `ban_refresh`
+  suite 2 for suite 1 only stores suite 1 as the target. `refresh` now does the same for every
+  suite ref but `Random`, where it used to refuse only a `Next` refresh. Tests:
+  `leaving_a_ban_refresh_suite_waits_as_the_target`,
+  `a_second_refresh_to_the_waiting_target_applies_at_once`,
+  `a_forced_random_refresh_leaves_a_ban_refresh_suite_at_once`,
+  `only_leaving_a_ban_refresh_suite_for_an_unbanned_one_defers`; the old
+  `a_ban_refresh_suite_refuses_a_next_refresh` is reworked into the first.
+- [11-22-2026] (21:15:45) `fix/world-scene-group-member-room`: official `Group::createMonster`, `createNpc` and
+  `createGadget` copy the config's `room_id`; `spawn_member` now puts 040's `SpawnRoom` with the
+  script's `room` on the placeholder, so a room scene's member is placed in its room (scene 1004:
+  rooms 100401 and 100402) instead of the lobby, where a force-synced avatar MISSed it. Regions get
+  room 0: official files them by room (`room_region_wtr_map_`) and `findPossibleRegionSet` looks
+  up the avatar's room and room 0, which the region checks here do not model yet (follow-up).
+  Test `a_group_gadget_in_room_2_is_seen_only_by_an_avatar_in_room_2`; in-game check on
+  `spawn.rs`, not run. Found on the way, not touched: `SpawnSpec::vision_type` is read by no
+  builder, so 040's `GroupVisionType` is never put on a member.
+- [11-22-2026] (21:31:58) Review fixes to the deferred refresh. A refresh inside a Lua call now
+  treats a suite queued earlier in the same call as current, so leaving a `ban_refresh` suite
+  just queued defers as official, where `setSuite` has already switched. `Random` no longer
+  excludes the current suite (official `forceRandomRefresh` passes 0), and `RefreshGroup` logs
+  the stored target. Load-time wording fixed: the next load applies the target only once the
+  refresh policy expires; for group 133001249 the group's own `GROUP_LOAD` refresh to suite 1
+  applies it, recorded as a second unticked in-game check. Tests:
+  `a_lua_refresh_reads_the_suite_queued_earlier_in_the_same_call`,
+  `a_forced_random_refresh_can_pick_the_current_suite`.

@@ -1,6 +1,7 @@
 //! Wishes: banners run by operator calendar entries, pity and rolls, the wish request and history.
 
 pub mod banner;
+mod card;
 mod handlers;
 pub mod history;
 pub mod proto;
@@ -65,6 +66,9 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if let Some(mut state) = world.get_mut::<GachaState>(event.player) {
         state.daily.day_start = now;
         state.daily.times = 0;
+        for record in state.records.values_mut() {
+            record.schedule_daily = 0;
+        }
     }
 }
 
@@ -73,7 +77,9 @@ mod tests {
     use open_shen_player_core::event::emit_player;
 
     use super::*;
+    use crate::state::GachaRecord;
     use crate::testing::*;
+    use crate::types::{GachaType, PityKey};
 
     #[test]
     fn a_spawned_player_has_a_random_to_echo() {
@@ -83,15 +89,16 @@ mod tests {
     }
 
     #[test]
-    fn the_daily_refresh_clears_the_daily_count() {
+    fn the_daily_refresh_clears_the_daily_counts() {
         let mut harness = Harness::new(CHARACTER);
         let player = harness.player;
-        harness
-            .world
-            .get_mut::<GachaState>(player)
-            .unwrap()
-            .daily
-            .times = 20;
+        let mut state = harness.world.get_mut::<GachaState>(player).unwrap();
+        state.daily.times = 20;
+        let record = GachaRecord {
+            schedule_daily: 20,
+            ..GachaRecord::default()
+        };
+        state.records.insert(PityKey(GachaType::Standard), record);
 
         let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
         emit_player(&mut harness.world, player, refresh);
@@ -99,5 +106,7 @@ mod tests {
 
         let daily = harness.state().daily;
         assert_eq!((daily.times, daily.day_start), (0, NOW));
+        let record = &harness.state().records[&PityKey(GachaType::Standard)];
+        assert_eq!(record.schedule_daily, 0);
     }
 }
