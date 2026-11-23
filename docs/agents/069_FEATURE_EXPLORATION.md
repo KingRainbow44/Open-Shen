@@ -305,9 +305,11 @@ uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGG
 (level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:
 reached and not taken (`OFFERING_LEVEL_NOT_REACH`, `OFFERING_LEVEL_HAS_TAKEN`).
 `OfferingInteractReq`: first talk flag. Login sets a new record to its first level row and flags
-a raised version cap. Not built (Tasks): `SET_GADGET_CHAIN_LEVEL`, the routine actions, 7.2's
-newer action types and `OfferingOpenState.actionVec`, and the open state ids of post-3.4
-offerings, which read closed. Pari search (`OfferingPariSearchReq`) asks the world for a hint
+a raised version cap. `SET_GADGET_CHAIN_LEVEL` (param `"<chain>,<level>"`) sets the chain through
+player-core's `set_chain_level` with the notify, as official `execAction`; a param that is not at
+least two numbers is logged and skipped. The routine actions are under `routine`. Not built
+(Tasks): 7.2's newer action types and `OfferingOpenState.actionVec`, and the open state ids of
+post-3.4 offerings, which read closed. Pari search (`OfferingPariSearchReq`) asks the world for a hint
 (`FindOfferingHint { uid, offering_id }`, answered by `OfferingPariSearchResultNotify` from the
 seam) and is stage 3.
 
@@ -956,7 +958,8 @@ Unit tests per module:
 - `offering.rs`: `offering_pays_and_raises_one_level`, `the_version_cap_stops_offerings`,
   `an_auto_reward_level_grants_without_a_request`,
   `each_level_reached_emits_offering_level_changed`,
-  `the_offering_level_cond_reads_the_offering_record`, and the coop and claim tests.
+  `the_offering_level_cond_reads_the_offering_record`, `a_level_up_sets_its_gadget_chain_level`,
+  `a_chain_action_needs_a_chain_and_a_level`, and the coop and claim tests.
 - `watchers.rs`: one matcher test per reported trigger, for example
   `a_city_watcher_steps_only_on_the_level_it_names`.
 - world-group `api.rs` (the seam's `can_register`):
@@ -1036,6 +1039,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
   Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
   be claimed from the offering menu, one time only.
+- [ ] **In-game:** run `openstate 2000 1` and `give 304 75`, then offer at the Sacred Sakura at
+  the Grand Narukami Shrine; it climbs to level 3, the client gets `GadgetChainLevelChangeNotify`
+  with chain 100002 at 2, and after a relog `GadgetChainLevelUpdateNotify` still carries it.
 - [ ] **In-game (stage 2):** once player-quest has `QUEST_COND_CITY_REPUTATION_REQUEST` and the
   request cmd ids are in the 7.2 schema, accept a reputation request at the city's bulletin
   board; the quest starts; finishing it pays its reward and raises reputation exp.
@@ -1139,8 +1145,13 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] The 7.2 cmd ids of `GetBlossomBriefInfoListReq` (27168), `OpenBlossomCircleCampGuideNotify`
   (26611), `PlayerOfferingReq` (148) and `OfferingInteractReq` (8367), mapped by 009.
 - [x] Offering actions `OPEN_ROUTINE` and `CLOSE_ROUTINE`, with `routine.rs`.
-- [ ] Offering actions not built: `SET_GADGET_CHAIN_LEVEL`, 7.2's newer action types and
-  `OfferingOpenState.actionVec`, and the open state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read closed.
+- [x] Offering action `SET_GADGET_CHAIN_LEVEL`, over player-core's `set_chain_level`.
+- [ ] Offering actions not built: 7.2's newer action types and `OfferingOpenState.actionVec`, and
+  the open state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read
+  closed. The level rows add `GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR` and
+  `IMPROVE_TPS_STAMINA`; the open state rows' `actionVec` holds `SET_OPEN_STATE`, `ADD_SCENE_TAG`,
+  `DEL_SCENE_TAG`, `UNLOCK_POINT`, `REFRESH_GROUP_SUITE` and `PLAY_CUTSCENE`. Official 3.4 has none
+  of them and this plan has not designed them, nor when an open state row's actions run.
 - [x] Stage 2 rows for explore, reputation and investigation; `explore.rs`, `investigation.rs`
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
@@ -1374,3 +1385,7 @@ None.
   the aranara watcher link recovery, the investigation cmd ids). Each was checked against main:
   the 7.2 ids are mapped (27168, 26611, 148, 8367, 9056, 29063, 26100), the modules exist, and
   what is still open stays on its later box.
+- [11-22-2026] (20:08:05) Offering action `SET_GADGET_CHAIN_LEVEL` designed and built on
+  `feat/feature-exploration-offering-actions`, as official 3.4 `execAction`. The 7.2 action types,
+  the open state `actionVec` and the post-3.4 open state ids stay on their Tasks box: no official
+  behaviour or design, and the ids are client values.
