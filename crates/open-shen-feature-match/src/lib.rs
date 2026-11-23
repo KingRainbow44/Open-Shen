@@ -20,6 +20,9 @@ use open_shen_proto::game::PlayerStartMatchReq;
 /// Official `World::isWorldFull`.
 pub const MAX_WORLD_PLAYERS: usize = 4;
 
+/// The game's burst rank of official `PlayerScenePlayComp`; a test pins it to the table.
+const RANK_SCENE_PLAY: LoginRank = LoginRank(4200);
+
 pub const PLUGIN: Plugin = Plugin {
     name: "feature-match",
     api: 1,
@@ -35,9 +38,22 @@ fn build(r: &mut Registrar) {
     r.on_request(request::on_confirm);
     r.on_request(punish::on_ban_info);
     r.on_request(draft::on_owner_start);
+    r.login_notify(RANK_SCENE_PLAY, play::notify_scene_plays);
 }
 
 fn on_leaving(world: &mut World, player: Entity) {
     request::on_leaving(world, player);
     invite::finish(world, player);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_scene_play_burst_rank_matches_the_game_table() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+        assert!(burst.contains("pub const RANK_SCENE_PLAY: LoginRank = LoginRank(4200);"));
+        assert_eq!(RANK_SCENE_PLAY, LoginRank(4200));
+    }
 }

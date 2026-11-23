@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{ScenePlayInfo, ScenePlayInfoListNotify};
 use open_shen_types::Uid;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -60,6 +61,36 @@ pub fn on_play_closed(world: &mut World, player: Entity, kind: PlayKind, id: u32
     }
 }
 
+/// Official `PlayerScenePlayComp::notifyAllData`, sent even when it lists nothing.
+pub(crate) fn notify_scene_plays(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let notify = scene_play_list(world.get::<PlayRecords>(player));
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official lists its activated and open plays; a record here is open until it closes.
+fn scene_play_list(records: Option<&PlayRecords>) -> ScenePlayInfoListNotify {
+    let open = records
+        .into_iter()
+        .flat_map(|records| &records.scene_plays)
+        .filter(|(_, record)| !record.closed);
+    let play_info_list = open
+        .map(|(&play_id, record)| ScenePlayInfo {
+            play_type: record.play_type,
+            entry_id: record.entry_id,
+            play_id,
+            is_open: true,
+            ..ScenePlayInfo::default()
+        })
+        .collect();
+    ScenePlayInfoListNotify {
+        play_info_list,
+        ..ScenePlayInfoListNotify::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,5 +118,48 @@ mod tests {
         assert!(records.scene_plays[&9].closed);
         assert_eq!(records.scene_plays[&9].entry_id, 3);
         assert!(records.mp_plays.is_empty());
+    }
+
+    #[test]
+    fn the_login_list_holds_each_scene_play_not_closed() {
+        let mut harness = Harness::alone();
+        let open = PlayRecord {
+            entry_id: 3,
+            play_type: 1,
+            ..PlayRecord::default()
+        };
+        let closed = PlayRecord {
+            closed: true,
+            ..open.clone()
+        };
+        let records = PlayRecords {
+            mp_plays: BTreeMap::from([(5, open.clone())]),
+            scene_plays: BTreeMap::from([(9, open), (11, closed)]),
+        };
+        harness.world.entity_mut(harness.host).insert(records);
+
+        notify_scene_plays(&mut harness.world, harness.host);
+
+        let listed = ScenePlayInfo {
+            play_type: 1,
+            entry_id: 3,
+            play_id: 9,
+            is_open: true,
+            ..ScenePlayInfo::default()
+        };
+        let sent = harness.sent_of::<ScenePlayInfoListNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].play_info_list, [listed]);
+    }
+
+    #[test]
+    fn a_player_without_scene_plays_still_gets_an_empty_list() {
+        let mut harness = Harness::alone();
+
+        notify_scene_plays(&mut harness.world, harness.host);
+
+        let sent = harness.sent_of::<ScenePlayInfoListNotify>();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].play_info_list.is_empty());
     }
 }
