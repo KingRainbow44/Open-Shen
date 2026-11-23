@@ -657,8 +657,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] **In-game:** edit a deck, save it, relog; the deck, its name, card back and field are as
   saved.
 - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id and
-  `GCGSettleNotify` has a 7.2 command id, start a world NPC duel; the start screen shows both players, the duel table
+- [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
   loads, and a win shows the settle screen with the challenge rewards in the bag afterwards.
 - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck
   current and delete a third, then relog; every change is kept and the deleted deck's slot is
@@ -901,3 +900,5 @@ None.
   the watcher and quest reports, which no task named; none of the 13 GCG trigger kinds has a
   `Leaf` entry on main yet. The report to the lead stays open on that writer; the stage 1 test
   reruns, stage 2 and 3, the 834 verification and the client recovery stay open.
+- [11-23-2026] (06:58:00) On `feat/proto-base-escoffier-and-reward-plan`: the duel start and settle exit checks no longer wait on a
+  `GCGSettleNotify` id (7.2 2722); the exit check still waits on `GCGSettleOptionReq.option`.

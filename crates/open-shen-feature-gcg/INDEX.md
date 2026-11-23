@@ -43,10 +43,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   An ask or back with no duel is refused at once; every other back is forwarded, since 7.2's
   `is_back` is unmapped. A forwarded ask is answered by multi's reply, a forwarded back by none
   yet (`on_back_reply` sets state).
-  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
-    `GCGSettleNotify` has a 7.2 command id, start a world NPC duel; the start screen shows both
-    players, the duel table loads, and a win shows the settle screen with the challenge rewards
-    in the bag afterwards.
+  - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
+    loads, and a win shows the settle screen with the challenge rewards in the bag afterwards
+    (7.2: `GCGStartChallengeByCheckRewardReq` 834, `GCGSettleNotify` 2722).
   - [ ] **In-game:** once `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by
     relogging, then decline the prompt to go back; the client closes the prompt and stays in the
     world, and a new duel can be started.
@@ -58,8 +57,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, fill the material
     bag, then challenge a level whose unfinished challenge reward holds a new material; the
     exceeded-items prompt opens instead of the duel, and confirming it starts the duel.
-  - [ ] **In-game:** once `GCGSettleNotify` and `GCGSettleOptionReq.option` have 7.2 numbers,
-    after a win pick exit on the settle screen; the player leaves the duel table.
+  - [ ] **In-game:** once `GCGSettleOptionReq.option` has a 7.2 number, after a win pick exit on
+    the settle screen (`GCGSettleNotify` 2722); the player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi) and `LeaveDungeon`.
