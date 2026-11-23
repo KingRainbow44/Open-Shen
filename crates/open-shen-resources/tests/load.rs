@@ -3133,6 +3133,9 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     );
     let target = tables.investigation_targets.get(60001).unwrap();
     assert_eq!(target.quest_id, QuestId(6000001));
+    assert_eq!(tables.explore_materials.get(ItemId(107001)).unwrap().exp, 3);
+    let domain = tables.dungeon_map_areas.get(DungeonId(1003)).unwrap();
+    assert_eq!(domain.area_id, 2);
     assert_eq!(
         target.trigger_config.trigger,
         TypeName::Known(WatcherTriggerType::UnlockArea)

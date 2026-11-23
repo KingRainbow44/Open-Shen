@@ -23,6 +23,8 @@ pub struct ScenePoint {
     pub tran_rot: Vec3,
     pub tran_scene_id: SceneId,
     pub area_id: u32,
+    /// Official `explore_ratio`: unlocking adds it times `CONST_VALUE_EXPLORE` explore points.
+    pub explore_ratio: u32,
     pub gadget_id: GadgetId,
     /// Unlocked from the start; official `Scene::isPointUnlocked` reads it after the saved sets.
     pub unlocked: bool,
