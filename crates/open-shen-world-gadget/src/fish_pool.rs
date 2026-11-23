@@ -1451,7 +1451,7 @@ fn select_fish(
         for (&fish_id, &weight) in &stock.fish_weight {
             *weights.entry(fish_id).or_default() += weight;
         }
-        if !save.stocks.contains_key(&stock.stock_type) {
+        save.stocks.entry(stock.stock_type).or_insert_with(|| {
             let limit = row
                 .stock_limit_list
                 .iter()
@@ -1460,12 +1460,12 @@ fn select_fish(
                 let span = limit.max_num.saturating_sub(limit.min_num);
                 limit.min_num + below(span + 1)
             });
-            let fresh = FishStock {
+
+            FishStock {
                 gen_num: 0,
                 max_num,
-            };
-            save.stocks.insert(stock.stock_type, fresh);
-        }
+            }
+        });
     }
 
     let mut left = wanted;
