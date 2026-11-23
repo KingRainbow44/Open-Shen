@@ -11,8 +11,9 @@ use open_shen_feature_exploration::events::{
 };
 use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
+use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing};
-use open_shen_feature_exploration::{CityId, aranara, city, explore, request};
+use open_shen_feature_exploration::{CityId, aranara, city, explore, request, routine};
 use open_shen_lua::{GroupScript, ScriptEvent};
 use open_shen_player_core::scene_progress::is_area_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
@@ -22,12 +23,15 @@ use open_shen_proto::game::{
     GetInvestigationMonsterReq, GetInvestigationMonsterRsp, InvestigationMonster,
     InvestigationMonsterBasicInfo, InvestigationMonsterInfo, Vector,
 };
-use open_shen_resources::InvestigationMonsterRow;
+use open_shen_resources::{ExplorationTables, HuntingPointType, InvestigationMonsterRow};
 use open_shen_types::{ConfigId, GroupId, MonsterId, SceneId, Uid, Vec3};
 use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
+use open_shen_world_gadget::interact::{GadgetInteracted, InteractKind};
+use open_shen_world_gadget::monster::death::MonsterDied;
 use open_shen_world_group::api::{can_register_groups, find_group, is_group_dead, notify_lua};
+use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::event::GroupTarget;
@@ -35,9 +39,11 @@ use open_shen_world_group::group::{Group, MemberKind};
 use open_shen_world_group::load;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::scripts::SceneScripts;
+use open_shen_world_scene::events::SceneInitFinished;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use crate::coop::PlayerJoinedWorld;
@@ -49,8 +55,14 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(notify_offering_group);
     r.on_intent(group_request);
     r.on_event(player_joined_world);
+    r.on_event(owner_scene_init_finished);
+    r.on_event(monster_died);
+    r.on_event(world_gathered);
+    r.on_event(challenge_finished);
+    r.on_event(gadget_interacted);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
     r.init_world(|world, _| world.insert_resource(group_link_reads()));
+    r.init_world(|world, _| world.insert_resource(hunting_reads()));
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         r.init_world(|world, _| {
@@ -133,14 +145,151 @@ fn group_link_reads() -> GroupLinkReads {
     }
 }
 
-/// Official `notifyWorldAndOwnerData`: whoever enters gets the owner's bundles.
+/// Official `notifyWorldAndOwnerData`: whoever enters gets the owner's routines and bundles.
 fn player_joined_world(world: &mut World, event: &PlayerJoinedWorld) {
     let Some(host) = world.resource::<PlayerIndex>().get(event.host) else {
         return;
     };
 
+    if world.resource::<WorldOwner>().kind == WorldKind::Big {
+        let routines = routine::world_notify(world, host);
+        send(world, Recipient::Player(event.uid), routines);
+    }
+
     let notify = group_link::world_notify(world, host);
     send(world, Recipient::Player(event.uid), notify);
+}
+
+/// On the owner once told their own world's routines.
+#[derive(Component)]
+struct RoutinesNotified;
+
+/// Official `playerEnter` tells the owner too; scene changes after the first send nothing.
+fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
+    let owner = *world.resource::<WorldOwner>();
+    if event.uid != owner.uid || owner.kind != WorldKind::Big {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(owner.uid) else {
+        return;
+    };
+    if world.get::<RoutinesNotified>(player).is_some() {
+        return;
+    }
+
+    world.entity_mut(player).insert(RoutinesNotified);
+    let notify = routine::world_notify(world, player);
+    send(world, Recipient::Player(owner.uid), notify);
+}
+
+fn hunting_reads() -> HuntingReads {
+    HuntingReads {
+        avatar_pos,
+        group_pos: |world, group_id| group_place(world, group_id).map(|(_, pos)| pos),
+    }
+}
+
+/// Official chases end on any scene leave and resume only in the owner's main scene.
+fn avatar_pos(world: &World, player: Entity) -> Option<Vec3> {
+    let facts = WorldFacts::of(world, player);
+    let main_scene = world.get_resource::<WorldState>()?.main_scene;
+    if !facts.in_own_world || main_scene != Some(facts.scene_id) {
+        return None;
+    }
+
+    world.get::<PlayerLocation>(player).map(|location| location.pos)
+}
+
+/// What a world event did inside a hunting group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ClueAct {
+    Killed(ConfigId),
+    Gathered(ConfigId),
+    Interacted,
+}
+
+/// Official `HuntingRecord`'s clue branches: the loaded group's point type, then its clue row.
+fn finishes_clue(
+    tables: &ExplorationTables,
+    hunt: &OngoingHunt,
+    group: GroupId,
+    act: ClueAct,
+) -> bool {
+    if hunt.loaded_group != Some(group) {
+        return false;
+    }
+    let Some(row) = tables.hunting_groups.get(group) else {
+        return false;
+    };
+
+    match (row.point_type, act) {
+        (HuntingPointType::Interact, ClueAct::Interacted) => true,
+        (HuntingPointType::Monster, ClueAct::Killed(config_id)) => tables
+            .hunting_clue_monsters
+            .get(config_id.0)
+            .is_some_and(|clue| clue.is_clue_monster && clue.monster_group_id == hunt.ref_index),
+        (HuntingPointType::Gather, ClueAct::Gathered(config_id)) => tables
+            .hunting_clue_gathers
+            .get(config_id.0)
+            .is_some_and(|clue| clue.is_clue_gather && clue.gather_group_id == hunt.ref_index),
+        _ => false,
+    }
+}
+
+fn report_clue(world: &mut World, player: Entity, group: GroupId, act: ClueAct) {
+    let tables = world.resource::<GameData>().0.exploration();
+    let finishes = world
+        .get::<OngoingHunt>(player)
+        .is_some_and(|hunt| finishes_clue(tables, hunt, group, act));
+    if finishes {
+        hunting::on_clue_finished(world, player, group);
+    }
+}
+
+/// Official `Scene::getOwnPlayer`: kills, world gathers and challenges reach the scene's owner.
+fn scene_owner(world: &World) -> Option<Entity> {
+    let owner = world.resource::<WorldOwner>().uid;
+    world.resource::<PlayerIndex>().get(owner)
+}
+
+fn monster_died(world: &mut World, event: &MonsterDied) {
+    let Some(owner) = scene_owner(world) else {
+        return;
+    };
+    let (group, config_id) = (event.group_id, event.config_id);
+
+    report_clue(world, owner, group, ClueAct::Killed(config_id));
+    hunting::on_monster_died(world, owner, group, config_id.0);
+    routine::on_monster_died(world, owner, group);
+}
+
+/// Official `WorldGatherEvent`: the scene owner hears it, whoever gathered.
+fn world_gathered(world: &mut World, event: &Gathered) {
+    let Some(owner) = scene_owner(world) else {
+        return;
+    };
+    report_clue(world, owner, event.group_id, ClueAct::Gathered(event.config_id));
+    routine::on_gathered(world, owner, event.group_id);
+}
+
+fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
+    let Some(owner) = scene_owner(world) else {
+        return;
+    };
+    let success = event.result == ChallengeResult::Success;
+    routine::on_challenge_finished(world, owner, event.group_id, success);
+}
+
+/// Official `InteractGadgetEvent` reaches only the gadget's user, so only their chase moves.
+fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
+    if event.kind != InteractKind::QuestGadget {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    report_clue(world, player, event.group_id, ClueAct::Interacted);
 }
 
 /// Official `isActivityOpen` is `isOpening`: a record past its end but not yet settled is shut.
@@ -514,11 +663,11 @@ mod tests {
     use open_shen_ecs::world::WorldInit;
     use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
-    use open_shen_proto::game::GroupLinkAllNotify;
+    use open_shen_proto::game::{GroupLinkAllNotify, WorldAllRoutineTypeNotify};
     use open_shen_resources::{
-        AbilityTables, AvatarTables, DropTables, ExplorationTables, GadgetRow, GadgetTables,
-        GroupLinksBundleRow, ItemTables, MonsterRow, MonsterTables, ResourcePack, SceneRow,
-        SceneTables, Table, WeaponTables,
+        AbilityTables, AvatarTables, DropTables, GadgetRow, GadgetTables, GroupLinksBundleRow,
+        HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow,
+        MonsterTables, ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
     };
     use open_shen_types::{GadgetId, SceneType, UnixMillis, Vec2};
     use open_shen_world_gadget::kill_monster;
@@ -827,6 +976,32 @@ suites = {
             let rsp = on_get_investigation_monster(&mut self.world, &ctx, req);
             rsp.monster_list.iter().map(|monster| monster.id).collect()
         }
+
+        fn join_guest(&mut self) -> Vec<Outbound> {
+            self.world.resource_mut::<Outbox>().take();
+            let joined = PlayerJoinedWorld {
+                host: OWNER,
+                uid: GUEST,
+            };
+            player_joined_world(&mut self.world, &joined);
+            self.world.resource_mut::<Outbox>().take()
+        }
+
+        fn routine_notifies_after_init_finish(&mut self, uid: Uid) -> usize {
+            self.world.resource_mut::<Outbox>().take();
+            let finished = SceneInitFinished {
+                uid,
+                scene_id: BIG_WORLD,
+            };
+            owner_scene_init_finished(&mut self.world, &finished);
+
+            let sent = self.world.resource_mut::<Outbox>().take();
+            let notifies = sent
+                .into_iter()
+                .filter(|sent| WorldAllRoutineTypeNotify::try_from(sent.packet.clone()).is_ok());
+
+            notifies.count()
+        }
     }
 
     #[test]
@@ -853,27 +1028,40 @@ suites = {
             ..GroupLinks::default()
         };
         harness.world.entity_mut(harness.owner).insert(links);
-        harness.world.resource_mut::<Outbox>().take();
 
-        let joined = PlayerJoinedWorld {
-            host: OWNER,
-            uid: GUEST,
-        };
-        player_joined_world(&mut harness.world, &joined);
-
-        let [sent] = harness
-            .world
-            .resource_mut::<Outbox>()
-            .take()
-            .try_into()
+        let sent = harness.join_guest();
+        assert!(sent.iter().all(|sent| sent.to == Recipient::Player(GUEST)));
+        let notify = sent
+            .into_iter()
+            .find_map(|sent| GroupLinkAllNotify::try_from(sent.packet).ok())
             .unwrap();
-        assert_eq!(sent.to, Recipient::Player(GUEST));
-        let notify = GroupLinkAllNotify::try_from(sent.packet).unwrap();
         let bundle = &notify.bundle_list[0];
         assert_eq!(
             (bundle.bundle_id, bundle.scene_id),
             (CAMP_BUNDLE, BIG_WORLD.0)
         );
+    }
+
+    #[test]
+    fn a_guest_joining_the_world_hears_the_owners_routines_before_the_bundles() {
+        let mut harness = Harness::new();
+
+        let sent = harness.join_guest();
+
+        let first = sent.first().unwrap();
+        assert_eq!(first.to, Recipient::Player(GUEST));
+        assert!(WorldAllRoutineTypeNotify::try_from(first.packet.clone()).is_ok());
+    }
+
+    #[test]
+    fn the_owner_hears_the_world_routines_on_the_first_scene_init_only() {
+        let mut harness = Harness::new();
+
+        let guest = harness.routine_notifies_after_init_finish(GUEST);
+        let first = harness.routine_notifies_after_init_finish(OWNER);
+        let second = harness.routine_notifies_after_init_finish(OWNER);
+
+        assert_eq!((guest, first, second), (0, 1, 0));
     }
 
     #[test]
@@ -961,6 +1149,101 @@ suites = {
             order(vec![locked, elsewhere, far, near]),
             [20.0, 30.0, 2.0, 1.0]
         );
+    }
+
+    const MONSTER_CLUES: GroupId = GroupId(20);
+    const GATHER_CLUES: GroupId = GroupId(21);
+    const INTERACT_CLUES: GroupId = GroupId(22);
+    /// The `refIndex` the loaded clue group drew for this chase.
+    const DRAWN_SET: u32 = 5;
+    const CLUE_MONSTER: ConfigId = ConfigId(101);
+    const ESCORT: ConfigId = ConfigId(102);
+    const OTHER_SETS_CLUE: ConfigId = ConfigId(103);
+    const CLUE_GATHER: ConfigId = ConfigId(201);
+    const DECOY_GATHER: ConfigId = ConfigId(202);
+
+    fn clue_tables() -> ExplorationTables {
+        let group = |group_id, point_type| HuntingGroupRow {
+            group_id,
+            point_type,
+            ..HuntingGroupRow::default()
+        };
+        let monster = |config_id: ConfigId, monster_group_id, is_clue_monster| {
+            HuntingClueMonsterRow {
+                config_id: config_id.0,
+                monster_group_id,
+                is_clue_monster,
+                ..HuntingClueMonsterRow::default()
+            }
+        };
+        let gather = |config_id: ConfigId, is_clue_gather| HuntingClueGatherRow {
+            config_id: config_id.0,
+            gather_group_id: DRAWN_SET,
+            is_clue_gather,
+            ..HuntingClueGatherRow::default()
+        };
+
+        let groups = vec![
+            group(MONSTER_CLUES, HuntingPointType::Monster),
+            group(GATHER_CLUES, HuntingPointType::Gather),
+            group(INTERACT_CLUES, HuntingPointType::Interact),
+        ];
+        let monsters = vec![
+            monster(CLUE_MONSTER, DRAWN_SET, true),
+            monster(ESCORT, DRAWN_SET, false),
+            monster(OTHER_SETS_CLUE, DRAWN_SET + 1, true),
+        ];
+        let gathers = vec![gather(CLUE_GATHER, true), gather(DECOY_GATHER, false)];
+
+        ExplorationTables {
+            hunting_groups: Table::from_rows("groups", groups).unwrap(),
+            hunting_clue_monsters: Table::from_rows("monsters", monsters).unwrap(),
+            hunting_clue_gathers: Table::from_rows("gathers", gathers).unwrap(),
+            ..ExplorationTables::default()
+        }
+    }
+
+    fn chase_in(group: GroupId) -> OngoingHunt {
+        OngoingHunt {
+            started: true,
+            loaded_group: Some(group),
+            ref_index: DRAWN_SET,
+            ..OngoingHunt::default()
+        }
+    }
+
+    #[test]
+    fn only_the_drawn_sets_clue_monster_finishes_a_monster_clue() {
+        let (tables, hunt) = (clue_tables(), chase_in(MONSTER_CLUES));
+        let finishes = |config_id| {
+            finishes_clue(&tables, &hunt, MONSTER_CLUES, ClueAct::Killed(config_id))
+        };
+
+        assert!(finishes(CLUE_MONSTER));
+        assert!(!finishes(ESCORT));
+        assert!(!finishes(OTHER_SETS_CLUE));
+    }
+
+    #[test]
+    fn the_clue_gather_and_a_quest_gadget_use_finish_only_their_own_kind_of_clue() {
+        let tables = clue_tables();
+        let gathers = chase_in(GATHER_CLUES);
+        let interact = chase_in(INTERACT_CLUES);
+
+        let gathered = ClueAct::Gathered;
+        assert!(finishes_clue(&tables, &gathers, GATHER_CLUES, gathered(CLUE_GATHER)));
+        assert!(!finishes_clue(&tables, &gathers, GATHER_CLUES, gathered(DECOY_GATHER)));
+        assert!(!finishes_clue(&tables, &gathers, GATHER_CLUES, ClueAct::Interacted));
+        assert!(finishes_clue(&tables, &interact, INTERACT_CLUES, ClueAct::Interacted));
+        let killed = ClueAct::Killed(CLUE_MONSTER);
+        assert!(!finishes_clue(&tables, &interact, INTERACT_CLUES, killed));
+    }
+
+    #[test]
+    fn a_group_other_than_the_loaded_one_finishes_no_clue() {
+        let (tables, hunt) = (clue_tables(), chase_in(GATHER_CLUES));
+        let act = ClueAct::Interacted;
+        assert!(!finishes_clue(&tables, &hunt, INTERACT_CLUES, act));
     }
 
     #[test]
