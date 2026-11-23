@@ -425,13 +425,39 @@ without any presence push or node subscription.
   -> AvatarExcelInfo` (unit tested, each field distinct); an avatar with no row still carries an
   empty `excel_info`, as official always sets the field. 017's `AvatarRow` gains
   `prefab_path_hash`, `prefab_path_remote_hash`, `controller_path_hash` and
-  `controller_path_remote_hash` (`PathHash`), pinned on Ayaka by the real pack test. Another uid
-  answers `FAIL`, not
-  built: official rate-limits it by `ReqFriendAvatarTimeLimit` (retcode 7042), then asks multi,
-  which answers `PLAYER_NOT_EXIST` without a brief, 7034 when the brief hides the details, else
-  the `ShowAvatarInfo` list the game published beside the brief (`notifyShowAvatarInfo`, sent with
-  every brief publish). That path needs the blob in multi's `BriefBin`, its field on the brief
-  update, a new multi call in the transport catalogue and the game glue; see Tasks.
+  `controller_path_remote_hash` (`PathHash`), pinned on Ayaka by the real pack test. Another
+  uid, as official: no friendship check; a request sooner than the pack's
+  `CONST_VALUE_REQ_FRIEND_AVATAR_TIME_LIMIT` (500 in 7.2) after the last one is
+  `REQ_FRIEND_AVATAR_FREQUENTLY` (7042, no uid set); otherwise the time is stored (runtime only,
+  official `last_req_friend_avatar_time_` is a member, not saved) and `SocialCall`
+  `ShowAvatars { of }` goes to the shown player's partition (`social.brief.avatars`). Multi
+  answers `PLAYER_NOT_EXIST` without a stored brief, `PLAYER_NOT_SHOW_AVATAR` (7034) when its
+  `SHOW_AVATAR_DETAILS` stat is 0, else the `ShowAvatarInfo` list stored beside the brief, and
+  the reply becomes `GetFriendShowAvatarInfoRsp { retcode, uid, show_avatar_info_list }` (official
+  `onServerGetFriendShowAvatarInfoRsp`); a broker failure is `SVR_ERROR`. The handler moves from
+  `on_request` to `on_notify`, the own uid still answered at once. The limit is compared in
+  milliseconds against the clock, as official compares it with `getNowMs` (agent: the getter's
+  body is not in the sources, so it is read as the row's raw value); a pack without the row has
+  no limit.
+  The list multi stores is official `notifyShowAvatarInfo`: `showcase::show_avatar_info_list`
+  gives each shown avatar's `show_avatar_info` in showcase order, an avatar that cannot be filled
+  left out, and the game glue sends it, each encoded in base encoding, as
+  `UpdatePlayerBriefNotify.show_avatars` with every brief publish (official sends it only at
+  login, logout and the PS-only co-op toggle; every publish is a superset, agent). Multi stores
+  it as `BriefBin.show_avatars` and never decodes it; the glue decodes the reply, and a blob that
+  does not decode answers `FAIL`.
+
+  Types: `SocialRequest::ShowAvatars { of: Uid }`, `SocialReply::ShowAvatars(Vec<ShowAvatarInfo>)`,
+  `showcase::asked_too_soon(last: UnixMillis, now: UnixMillis, limit_ms: u64) -> bool` (official
+  `now < limit + last`), `showcase::show_avatar_info_list(&World, Entity) -> Vec<ShowAvatarInfo>`,
+  `showcase::on_show_avatars(world, ctx, of, reply)`; common gains `SHOW_AVATAR_DETAILS` and
+  `shows_avatar_details(&PlayerBrief)` (moved from `profile.rs`, so multi reads the same stat);
+  multi's `brief::StoredBrief { brief, show_avatars }` and `brief::show_avatars(Option<StoredBrief>)
+  -> Result<Vec<Vec<u8>>, Retcode>`; transport's `GetShowAvatarsReq { uid }` and
+  `GetShowAvatarsRsp { retcode, show_avatars }`. Unit tests: the limit, the published list, the
+  handler's ask and refusal, the reply's answer, multi's pure answer and its service on the
+  in-process bus, the glue's decode and partition. The client's view of the details is an
+  in-game check.
 - `GetFriendShowNameCardInfoReq`: not built; the base protocol gives it no command, so no
   handler can register.
 
@@ -503,7 +529,8 @@ Handled: `GetPlayerFriendListReq`, `AskAddFriendReq`, `DealAddFriendReq`, `Delet
 `AddBlacklistReq`, `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `SetFriendRemarkNameReq`,
 `GetPlayerSocialDetailReq`, `UpdatePlayerShowAvatarListReq`, `UpdatePlayerShowNameCardListReq`,
 `PrivateChatReq`, `PullPrivateChatReq`, `PullRecentChatReq`, `ReadPrivateChatReq`,
-`GetFriendShowAvatarInfoReq` (the own uid; another answers `FAIL`), and the five answered empty.
+`GetFriendShowAvatarInfoReq` (the own uid at once, another through multi), and the five
+answered empty.
 The profile requests (signature, name card, birthday, unlocked name cards) are 054's. Not
 handled: `GetPlayerAskFriendListReq` and `GetFriendShowNameCardInfoReq` (above). The 7.2 protocol maps no command id for
 `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
@@ -521,8 +548,9 @@ and the asker `AddFriendNotify` (official `onServerDealAddFriend`, `notifyAddFri
 
 ## Data
 
-None read here directly. Showcase validation goes through 056 (owned avatars) and 054 (unlocked
-name cards). Friend, request and blacklist caps are multi's (036: slots 0 to 2 of the pack's
+Showcase validation goes through 056 (owned avatars) and 054 (unlocked name cards). Another
+player's show avatar details are limited by the pack's `CONST_VALUE_REQ_FRIEND_AVATAR_TIME_LIMIT`
+(slot 0, 500 in 7.2, compared in milliseconds). Friend, request and blacklist caps are multi's (036: slots 0 to 2 of the pack's
 `CONST_VALUE_SOCIAL_CONFIG`, overridable in `[multi.social]`). The chat length is
 `CHAT_TEXT_MAX_CHARS` in `open-shen-common` (80, slot 1 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM`
 row, pinned by multi's real-pack test).
@@ -545,7 +573,10 @@ Unit tests:
   `a_show_avatar_info_carries_the_avatars_excel_hashes`,
   `the_own_showcase_details_list_the_shown_avatars_in_order`,
   `a_shown_avatar_that_cannot_be_filled_fails_the_own_details`,
-  `another_players_details_fail_without_asking_multi`.
+  `the_published_show_avatars_leave_out_one_that_cannot_be_filled`,
+  `a_friend_avatar_ask_is_too_soon_until_the_limit_has_passed`,
+  `another_players_details_ask_multi_then_refuse_a_second_ask_within_the_limit`,
+  `multis_answer_becomes_the_details_or_its_refusal`.
 - `profile.rs`: `the_brief_carries_the_showcase_in_display_order`,
   `a_detail_is_filled_from_the_brief_and_the_viewers_relation`,
   `the_contacts_detail_comes_from_its_profile`,
@@ -576,6 +607,8 @@ Unit tests:
 - `save.rs`: `showcase_round_trips`, `showcase_matches_golden_bytes`,
   `a_save_without_the_part_loads_an_empty_hidden_showcase`.
 - Game glue (`multi/social.rs`): `a_pair_call_goes_to_the_lower_uids_partition`,
+  `show_avatar_details_go_to_the_shown_players_partition`,
+  `published_show_avatars_decode_and_a_broken_one_fails`,
   `brief_entries_and_recent_chats_reach_the_feature_shape`,
   `a_login_brief_before_any_scene_and_a_hosts_with_guests_are_available`,
   `only_a_published_availability_that_no_longer_holds_has_moved`.
@@ -591,6 +624,14 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   command and the answer arrives as a chat message from it.
 - [ ] **In-game:** choose four showcase characters; another player opening this profile sees
   them in that order.
+- [ ] **In-game:** with two accounts, B shows avatar details and showcases two characters; A
+  opens B's profile card and a showcased character; its level, stats, weapon and artifacts match
+  B's character screen, and again after B logs out.
+- [ ] **In-game:** B hides the avatar details; A opens B's profile card and taps a showcased
+  character; the client shows its details-hidden message (7034), not an empty panel.
+- [ ] **In-game:** A opens two of B's showcased characters within half a second; the gate trace
+  shows the second answered `REQ_FRIEND_AVATAR_FREQUENTLY` (7042) and the client shows no broken
+  panel.
 - [ ] **In-game:** showcase two characters, open your own profile card and open a showcased
   character's details; its level, stats, weapon and artifacts match the character screen.
 - [ ] **In-game:** showcase twelve characters and sixteen name cards; the client accepts both and
@@ -641,10 +682,10 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 - [x] Create `crates/open-shen-feature-social/INDEX.md` with the in-game items; full gate.
 - [x] `GetFriendShowAvatarInfoReq` for the own uid, with the `ShowAvatarInfo` carrier
   `showcase::show_avatar_info`.
-- [ ] `GetFriendShowAvatarInfoReq` for another uid: the show avatar blob beside multi's brief
+- [x] `GetFriendShowAvatarInfoReq` for another uid: the show avatar blob beside multi's brief
   (published with the brief by the game glue, a transport catalogue call to fetch it, multi's
-  store and answer), the 7042 rate limit and the 7034 hidden-details refusal; and
-  `GetFriendShowNameCardInfoReq` (needs a base command).
+  store and answer), the 7042 rate limit and the 7034 hidden-details refusal.
+- [ ] `GetFriendShowNameCardInfoReq` (needs a base command; the 7.2 client has no id for it).
 - [x] `ShowAvatarInfo.excel_info`: read `prefabPathHash`, `prefabPathRemoteHash`,
   `controllerPathHash` and `controllerPathRemoteHash` into 017's `AvatarRow`, then fill it in
   `showcase::show_avatar_info`.
@@ -820,3 +861,15 @@ None.
   carries an empty `excel_info`. Tests seen failing on `todo!()` and `serde(skip)` first. The new
   in-game check is unticked. Official also fills `excel_info` on `AvatarInfo` and
   `SceneAvatarInfo`; neither is this plan's.
+- [11-23-2026] (02:42:27) Another uid's `GetFriendShowAvatarInfoReq` built on
+  `feat/feature-social-friend-show-avatar` as designed in Profiles of others: the 7042 limit from
+  the pack's `CONST_VALUE_REQ_FRIEND_AVATAR_TIME_LIMIT` (runtime only, milliseconds, agent read of
+  the missing getter), `SocialCall` `ShowAvatars` to `social.brief.avatars` on the shown player's
+  partition, multi's `PLAYER_NOT_EXIST` and 7034 refusals, and the `ShowAvatarInfo` list published
+  with every brief (`UpdatePlayerBriefNotify.show_avatars`, stored in `BriefBin`).
+  `SHOW_AVATAR_DETAILS` and `shows_avatar_details` moved to `open-shen-common`; `Retcode` gained
+  `PLAYER_NOT_SHOW_AVATAR` and `REQ_FRIEND_AVATAR_FREQUENTLY`. The handler is an `on_notify` now.
+  New tests seen failing on `todo!()` first, except the partition test, written with its one
+  match arm. Agent pick: the list goes out with every brief publish, official only at login,
+  logout and the PS-only co-op toggle. `GetFriendShowNameCardInfoReq` stays open (no 7.2 id).
+  New in-game checks unticked; not run in-game.

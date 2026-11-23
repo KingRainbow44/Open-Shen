@@ -866,7 +866,12 @@ acting on each other never deadlock, and the lower record is saved last as below
 Briefs: the game publishes `UpdatePlayerBriefNotify { uid, brief }` (topic, queue group multi) on
 login, logout and every change to a field below. Multi saves it write-through under the brief
 slot, and drops one whose `last_active_ms` is older than the stored brief's, so a publish that
-raced a newer one cannot overwrite it (066's fix review).
+raced a newer one cannot overwrite it (066's fix review). The notify also carries `show_avatars`,
+each shown avatar's `ShowAvatarInfo` in base encoding (066), stored beside the brief as
+`BriefBin.show_avatars` and never decoded here. `social.brief.avatars` (`GetShowAvatarsReq { uid
+}`, the shown player's partition) answers them as official `onServerGetFriendShowAvatarInfoReq`:
+`PLAYER_NOT_EXIST` without a stored brief, `PLAYER_NOT_SHOW_AVATAR` when the brief's
+`SHOW_AVATAR_DETAILS` stat is 0, else the stored list.
 
 ```proto
 // stored as BriefBin; sent as PlayerBrief
@@ -1257,6 +1262,7 @@ marked `(0)`. Routes come from 011's `PartitionRpc` and `PartitionTopic`. New li
 + R.multi.{part}.social.peer.apply         rpc    Q  multi -> multi       PeerEditReq
   R.multi.{part}.social.brief.get          rpc    Q  game -> multi        GetPlayerBriefsReq
 + R.multi.{part}.social.brief.peek         rpc    Q  multi -> multi       PeekBriefsReq
+  R.multi.{part}.social.brief.avatars      rpc    Q  game -> multi        GetShowAvatarsReq
   R.multi.{part}.social.brief.update       topic  Q  game -> multi        UpdatePlayerBriefNotify
   R.multi.{part}.social.chat.send          rpc    Q  game -> multi        SendPrivateChatReq
   R.multi.{part}.social.chat.pull          rpc    Q  game -> multi        PullPrivateChatReq
@@ -1968,3 +1974,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [11-22-2026] (22:28:19) 063 now lets a `GachaBanner` entry on a permanent schedule id replace
   that banner's always-open default (an ended entry closes it, removing it restores it); multi is
   unchanged (`feat/feature-gacha-calendar-control`).
+- [11-23-2026] (02:42:27) From 066 (`feat/feature-social-friend-show-avatar`): `BriefBin` gains
+  `show_avatars` (field 2) from `UpdatePlayerBriefNotify.show_avatars` (field 3), served by the
+  new `social.brief.avatars` with official 3.4's `PLAYER_NOT_EXIST` and 7034 refusals; the brief
+  slot holds `StoredBrief`. Tests `show_avatars_need_a_brief_then_shown_details` and
+  `show_avatars_answer_the_published_details_unless_unknown_or_hidden`, seen failing on `todo!()`
+  first; the `BriefBin` golden bytes and both schema locks updated.

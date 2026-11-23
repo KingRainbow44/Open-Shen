@@ -852,6 +852,7 @@ R.multi.{part}.social.block.remove      rpc    Q  game -> multi        RemoveBla
 R.multi.{part}.social.peer.apply        rpc    Q  multi -> multi       PeerEditReq              036
 R.multi.{part}.social.brief.get         rpc    Q  game -> multi        GetPlayerBriefsReq       036
 R.multi.{part}.social.brief.peek        rpc    Q  multi -> multi       PeekBriefsReq            036
+R.multi.{part}.social.brief.avatars     rpc    Q  game -> multi        GetShowAvatarsReq        036
 R.multi.{part}.social.brief.update      topic  Q  game -> multi        UpdatePlayerBriefNotify  036
 R.multi.{part}.social.chat.send         rpc    Q  game -> multi        SendPrivateChatReq       036
 R.multi.{part}.social.chat.pull         rpc    Q  game -> multi        PullPrivateChatReq       036

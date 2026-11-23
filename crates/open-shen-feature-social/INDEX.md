@@ -15,9 +15,9 @@ game's chat commands talk through.
 - `src/cache.rs`: `SocialCache` (friend, asker and blacklist uids, runtime only, fetched on every
   spawn, again after a failed fetch, and a stale fetch dropped by `generation`), `CacheState`,
   `is_friend`, `is_blocked`, `blacklist`.
-- `src/call.rs`: The multi intent `SocialCall` with `SocialRequest`, `Deal`, `BriefPurpose`,
-  `ChatBody`; the answers `SocialReply`, `FriendRecord`, `BriefEntry`, `RecentChat`, `SocialPush`;
-  `on_social_reply` and `on_social_push`, which the game calls.
+- `src/call.rs`: The multi intent `SocialCall` with `SocialRequest` (`ShowAvatars` among them),
+  `Deal`, `BriefPurpose`, `ChatBody`; the answers `SocialReply`, `FriendRecord`, `BriefEntry`,
+  `RecentChat`, `SocialPush`; `on_social_reply` and `on_social_push`, which the game calls.
 - `src/chat.rs`: `PrivateChatReq` (the contact's lines stay here: echo, `PrivateChatRsp`, then
   `ContactMessage`; a player's go to multi, echoed with multi's sequence before the response;
   local friend checks and common's `check_chat_text`, the official 80 characters with no control
@@ -101,14 +101,23 @@ game's chat commands talk through.
 - `src/showcase.rs`: `Showcase`, `Visibility`, `MAX_SHOW_AVATARS`, `MAX_SHOW_NAME_CARDS`, the
   official 3.4 checks, `UpdatePlayerShowAvatarListReq` and `UpdatePlayerShowNameCardListReq`,
   the `ShowcaseChanged` event; `show_avatar_info` (a shown avatar's `ShowAvatarInfo`, its
-  `excel_info` from the `AvatarRow` hashes) and `GetFriendShowAvatarInfoReq` for the own uid
-  (another uid is `FAIL`).
+  `excel_info` from the `AvatarRow` hashes), `show_avatar_info_list` (what the brief publish
+  carries to multi) and `GetFriendShowAvatarInfoReq` (the own uid from this world, another
+  through multi's `ShowAvatars` after the `CONST_VALUE_REQ_FRIEND_AVATAR_TIME_LIMIT` check).
   - [ ] **In-game:** showcase two characters, open your own profile card and open a showcased
     character's details; its level, stats, weapon and artifacts match the character screen.
   - [ ] **In-game:** show sixteen name cards, relog; the profile card shows them in the chosen
     order and the client offers no seventeenth slot.
   - [ ] **In-game:** choose four showcase characters; another player opening this profile sees them
     in that order.
+  - [ ] **In-game:** with two accounts, B shows avatar details and showcases two characters; A
+    opens B's profile card and a showcased character; its level, stats, weapon and artifacts
+    match B's character screen, and again after B logs out.
+  - [ ] **In-game:** B hides the avatar details; A opens B's profile card and taps a showcased
+    character; the client shows its details-hidden message (7034), not an empty panel.
+  - [ ] **In-game:** A opens two of B's showcased characters within half a second; the gate
+    trace shows the second answered `REQ_FRIEND_AVATAR_FREQUENTLY` (7042) and the client shows
+    no broken panel.
   - [ ] **In-game:** showcase twelve characters; the client accepts them and offers no thirteenth
     slot.
   - [ ] **In-game:** showcase a character and the Traveler, open your own profile card and each
