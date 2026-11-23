@@ -360,9 +360,20 @@ enum HomeEnterOutcome {
   HOME_ENTER_OUTCOME_NONE = 0; HOME_ENTER_OUTCOME_ALLOWED = 1; HOME_ENTER_OUTCOME_QUEUED = 2;
   HOME_ENTER_OUTCOME_REFUSED = 3;
 }
+enum HomeEnterTarget {
+  HOME_ENTER_TARGET_DEFAULT = 0; HOME_ENTER_TARGET_MAIN_HOUSE = 1;
+  HOME_ENTER_TARGET_SAFE_POINT = 2; HOME_ENTER_TARGET_POINT = 3;
+}
+message HomeOwnerFacts {                 // seam::home_world::OwnerFacts, 0 for an unset realm or rank
+  uint32 module_id = 1; uint32 level = 2; uint64 exp = 3; repeated uint32 modules = 4;
+  repeated uint32 suites = 5; repeated uint32 bgms = 6; string nickname = 7;
+  uint32 enter_option = 8;
+}
 message HomeEnterReq {
   uint32 visitor_uid = 1; uint32 owner_uid = 2; uint32 visitor_game_id = 3;
   GamePayload apply_notify = 4;          // PlayerApplyEnterHomeNotify, used when confirm is needed
+  HomeEnterTarget target = 5; uint32 target_point = 6;
+  HomeOwnerFacts owner_facts = 7;        // only while the owner is online on the visitor's game
 }
 message HomeEnterRsp {
   int32 retcode = 1; HomeEnterOutcome outcome = 2;
@@ -651,7 +662,8 @@ runs on the visitor's game (A):
    `Outbox::send` (intents carry no `HandlerCtx`) and go to step 5. For a friend's home,
    `runtime::defer` the async check; `TryEnterHomeRsp` waits for its verdict, as the official
    `onServerGetFriendEnterHomeOptionRsp` answers only once the owner's option is known.
-3. Async: `R.node.home.locate(owner)`. Hosted on C: `R.game.{C}.home.enter` (`HomeEnterReq`).
+3. Async: `R.node.home.locate(owner)`. Hosted on C: `R.game.{C}.home.enter` (`HomeEnterReq`,
+   with the requested spot and, while the owner is online on A, the owner's facts).
    Not hosted: start the home on A (`start_home`), then the same check locally.
 4. On the home's game, `home_judges`, in the official order (`onServerGetFriendEnterHomeOptionRsp`,
    then `tryEnterHome` with `HomeWorld::canTryEnter`):
@@ -1324,9 +1336,11 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] `home.rs`: home tests, then `start_home` (claim, load, restore), `HomeEnterReq` serve, the
   stop save and release path, home leave, the `EnterHome` executor and `HomeVisitorKicked` route
   (052 and 075 first).
-- [ ] `home.rs`: the requested `EnterTarget` and the owner's facts over `home.enter`, asking an
-  online owner under `NEED_CONFIRM`, and the owner's home facts reaching a home hosted on another
-  game (Still open below).
+- [x] `home.rs`: the requested `EnterTarget` and the owner's facts over `home.enter`, carried in
+  `HomeEnterReq` (lead decision). Built: `src/open-shen-game/src/coop/home_entry.rs`.
+- [ ] `home.rs`: asking an online owner under `NEED_CONFIRM` (no 7.2 id for
+  `PlayerApplyEnterHomeResultReq`), and the facts of an owner online on a third game, neither the
+  visitor's nor the home's, reaching the home.
 - [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
@@ -1972,3 +1986,14 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   the guest went home only after the two-minute hold. Mapped in the protocol and handled in 031's
   `save::on_force_exit` as a `Logout` leave, which sends the guest home at once
   (`KICK_BY_HOST_LOGOUT`). No change here; in-game check on `save/INDEX.md`, not run.
+- [11-23-2026] (08:52:22) Built on `feat/game-coop-home-enter-target-facts`, the lead's pick for
+  the cross-game half of the home entry: the target and the owner's facts travel in `HomeEnterReq`
+  (`target`, `target_point`, `owner_facts` as `HomeOwnerFacts`), not a `HomeFact` route through
+  `node.home.locate`. The visitor's game sends the requested spot, and the owner's facts when the
+  owner is the visitor or is online there; `serve_enter` applies carried facts to the home, live
+  or not, before `judge_entry` with the requested target, and counts the owner online when facts
+  came. Facts of an owner online on a third game still miss the home, and `NEED_CONFIRM` stays
+  unbuilt. Tests `the_requested_spot_and_the_owners_facts_survive_home_enter`,
+  `a_home_enter_from_another_game_lands_on_the_spot_it_asked_for` and
+  `a_home_enter_judges_on_the_owners_facts_it_carries` written against `todo!()` stubs. New
+  unticked in-game check on `coop/INDEX.md` (two clients, two game servers). Not run in-game.
