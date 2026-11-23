@@ -1,5 +1,7 @@
 //! Widget uses that change the world: the use requests, widget gadgets and `ApplyWidgetEffect`.
 
+mod detect;
+
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -14,10 +16,11 @@ use open_shen_feature_widget::use_plan::{
     Retract, UseContext, WidgetEffect, WidgetUsePlan, apply_use, check_bag_use, check_quick_use,
 };
 use open_shen_proto::game::{
-    AnchorPointOpReq, AnchorPointOpRsp, GadgetBornType, QuickUseWidgetReq, QuickUseWidgetRsp,
-    UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp, VisionType, WidgetCreateLocationInfo,
-    WidgetCreatorInfo, WidgetCreatorOpType, WidgetDoBagReq, WidgetDoBagRsp, WidgetGadgetData,
-    WidgetGadgetDataNotify, WidgetGadgetDestroyNotify, quick_use_widget_req, widget_do_bag_req,
+    AnchorPointOpReq, AnchorPointOpRsp, GadgetBornType, OneoffGatherPointDetectorData,
+    QuickUseWidgetReq, QuickUseWidgetRsp, UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp,
+    VisionType, WidgetCreateLocationInfo, WidgetCreatorInfo, WidgetCreatorOpType, WidgetDoBagReq,
+    WidgetDoBagRsp, WidgetGadgetData, WidgetGadgetDataNotify, WidgetGadgetDestroyNotify,
+    quick_use_widget_req, quick_use_widget_rsp, widget_do_bag_req,
 };
 use open_shen_resources::WidgetGadgetRow;
 use open_shen_types::{GadgetId, PermissionSet, Retcode, SceneId, Uid, UnixMillis, Vec3};
@@ -41,6 +44,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_anchor_point_op);
     r.on_intent(apply_widget_effect);
     r.on_event(left_scene);
+    r.on_event(detect::gathered);
+    r.on_event(detect::gadget_died);
 }
 
 /// Official `WidgetGadgetData`: who placed the gadget, where and when, and through what.
@@ -90,16 +95,23 @@ fn on_quick_use(world: &mut World, ctx: &HandlerCtx, req: QuickUseWidgetReq) -> 
         .get::<WidgetSlots>(ctx.player)
         .and_then(|slots| slots.quick_use)
         .unwrap_or_default();
-    let result = quick_use(world, ctx, &req);
+    let mut detector = None;
+    let result = quick_use(world, ctx, &req, &mut detector);
     QuickUseWidgetRsp {
         material_id: material.0,
         retcode: retcode(result),
+        param: detector.map(quick_use_widget_rsp::Param::DetectorData),
         ..QuickUseWidgetRsp::default()
     }
 }
 
-/// Official `onQuickUseWidgetReq`, then `quickUseWidgetNew`.
-fn quick_use(world: &mut World, ctx: &HandlerCtx, req: &QuickUseWidgetReq) -> Result<(), Retcode> {
+/// Official `onQuickUseWidgetReq`, then `quickUseWidgetNew`; a gather detector fills `detector`.
+fn quick_use(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &QuickUseWidgetReq,
+    detector: &mut Option<OneoffGatherPointDetectorData>,
+) -> Result<(), Retcode> {
     if quick_use_location(req).is_some_and(|location| !is_finite(location)) {
         return Err(Retcode::FLOAT_ERROR);
     }
@@ -107,7 +119,22 @@ fn quick_use(world: &mut World, ctx: &HandlerCtx, req: &QuickUseWidgetReq) -> Re
     let permissions = PermissionSet::empty();
     let cx = context(world, ctx.player, ctx.uid, &permissions);
     let plan = check_quick_use(world, ctx.player, req, &cx)?;
-    use_widget(world, ctx.player, ctx.uid, plan)
+    match plan.effect {
+        WidgetEffect::FindGatherPoint { .. } => {
+            let answer = detect::find_gather_point(world, ctx.player, cx.in_own_world, plan);
+            *detector = answer.data;
+            answer.result
+        }
+        WidgetEffect::DetectTreasureSpots { .. } => {
+            Err(detect::refuse_treasure(world, ctx.player, cx.in_own_world))
+        }
+        WidgetEffect::ScanEntity { entity_id } => {
+            detect::scan(world, ctx.player, ctx.uid, &plan, entity_id)?;
+            apply_use(world, ctx.player, plan);
+            Ok(())
+        }
+        _ => use_widget(world, ctx.player, ctx.uid, plan),
+    }
 }
 
 /// The Rsp's `material_id` stays 0: official `doBag` never sets it.
@@ -537,7 +564,7 @@ fn refuse_spawn(kind: WidgetKind, at: &Building, pos: Vec3, caps: Caps) -> Resul
     Ok(())
 }
 
-/// Runs one effect for the player; detection and scans have no world side here yet.
+/// Runs one effect for the player; gather finds, scans and treasure detection are `quick_use`'s.
 fn execute(
     world: &mut World,
     player: Entity,
@@ -545,7 +572,7 @@ fn execute(
     effect: WidgetEffect,
 ) -> Result<(), Retcode> {
     match effect {
-        WidgetEffect::None => Ok(()),
+        WidgetEffect::None | WidgetEffect::DetectNearby { .. } => Ok(()),
         // No distance or combat destruction yet; lasting time ends at the next builder use.
         WidgetEffect::SpawnGadget {
             gadget,

@@ -608,7 +608,9 @@ and info hooks, and the moderation callout.
   groups, anchor transfers (reason `AnchorPoint`; the host's anchors outside a home); a paid use
   whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
   needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
-  `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored.
+  `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A one-off
+  gather point detector, a camera scan and the treasure map detector go to `widget/detect.rs`
+  inside the quick use; the gather detector's answer fills the Rsp's `detector_data`.
   - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
@@ -628,3 +630,18 @@ and info hooks, and the moderation callout.
     aimed and burns.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
+- `widget/detect.rs`: The gather point search (official
+  `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
+  main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any
+  point inside `nearbyRadius` ends it, the nearest found and its centre scattered within half the
+  `hintRadius`) settled by
+  feature-widget's `apply_gather_search`; the camera scan (`FAIL`, `ENTITY_NOT_EXIST`,
+  `WIDGET_CAMERA_SCAN_ID_ERROR`, `GROUP_NOT_EXIST`, then `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the
+  target's group at once); the treasure map detector's refusal, `ACTIVITY_CLOSE` last; the world
+  owner's hint cleared on `Gathered` and `GadgetDied`.
+  - [ ] **In-game:** `give 220002 2`, slot the detector near Liyue Harbor and use it; a hint
+    circle appears on the map. Use it again after the cooldown; it is refused and the same circle
+    stays.
+  - [ ] **In-game:** gather the point the hint circle marks; the circle clears.
+  - [ ] **In-game:** once the camera's kind is recovered, scan a scannable gadget with 220036; the
+    scan quest step completes.
