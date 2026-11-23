@@ -348,9 +348,9 @@ pub fn take_attendance_reward(world: &mut World, player: Entity)
   feeds story keys is unknown.
 - Shared cap: a finished commission is rewarded while `finished_num + taken <= PARAM[3]`, and the
   score reward needs `finished_num + taken >= PARAM[1]`, so stages stand in for commissions.
-- Messages: `DailyAttendanceDataNotify` goes out in the login burst (after the commission
-  notifies), at the daily reset and after every earn, resin spend and claim, with the long-term
-  reset time 0. `DailyAttendanceTakeRewardReq` answers with `take_attendance_reward`'s retcode
+- Messages: `DailyAttendanceDataNotify` goes out, only with the page open, in the login burst
+  (after the commission notifies), at a daily reset that ends a started day and after every
+  earn, resin spend and claim, with the long-term reset time 0. `DailyAttendanceTakeRewardReq` answers with `take_attendance_reward`'s retcode
   and items. `TakeDailyTaskScoreRewardReq` refreshes like the score talk, then with the bool set
   claims the open stages first (assumption: what the bool asks for), then takes the score
   reward; its reply carries the score retcode, both claims' items and the bool echoed.
