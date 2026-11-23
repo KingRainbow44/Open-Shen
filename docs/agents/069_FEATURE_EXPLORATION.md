@@ -1765,7 +1765,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `death_zone`, the zone map over 017's optional `Server/ConfigDeathZone.json`, as designed
   under "`death_zone`: the zone map": seeding, save part, switch, the seam's notify on scene
   init and world join; tests first. Plays and polygon walking stay out.
-- [ ] Zones matched from the client polygons and the walking notify, as designed under
+- [x] Zones matched from the client polygons and the walking notify, as designed under
   "`death_zone`: zones matched from the client polygons": 017's common polygons, 046's
   listeners, `match_zones`, `DeathZoneConfigs` from 032's preset, the seam's walking timer;
   tests first.
@@ -2034,3 +2034,6 @@ None.
   designed above: `match_zones`, `DeathZoneConfigs`, `polygon_at`, `zone_of_polygon`,
   `with_configs`, and the seam's walk; every matched zone is closed at level 0, so no death field
   acts.
+- [11-23-2026] (18:04:50) Matched zones task ticked: tests seen failing on `todo!()` stubs of
+  `match_zones`, `polygon_at` and `zone_of_polygon` first; fmt, workspace clippy with
+  `-D warnings` and workspace tests pass. Its in-game checks stay unticked.

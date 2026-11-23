@@ -1646,7 +1646,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `DummyPoint` destination.
 - [x] `cutscene.rs`: tests, then `play_cut_scene`, the finish handler, the leave hook and the
   timer end; 053's binding and `EVENT_CUTSCENE_END` route.
-- [ ] Climate meter as designed under "Climate meter": 017's climate area shapes, the tests
+- [x] Climate meter as designed under "Climate meter": 017's climate area shapes, the tests
   first against `todo!()` stubs, then `ClimateMeter`, `climate_area_at`, the timer and
   `ClimateChanged`, 022's `climate_meter` switch, 032's props, buffs and login restore.
 - [ ] Client recovery: the pack carries `BinOutput/Climate/ConfigClimate.json` (resource pack
@@ -2183,3 +2183,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   as designed above (`climate.rs`, `climate_rates.rs`), off by default behind `[game.world]
   climate_meter` until 045's `ResistClimateMixin`; the rates are the 7.2 client's `ConfigClimate`
   values, copied in one place until the pack carries `BinOutput/Climate`.
+- [11-23-2026] (18:04:50) Climate meter task ticked: tests seen failing on `todo!()` stubs of
+  `update_by_area`, `server_buffs` and `climate_area_at` first; fmt, workspace clippy with
+  `-D warnings` and workspace tests pass. Its in-game checks stay unticked.
