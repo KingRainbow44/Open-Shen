@@ -42,6 +42,9 @@ settle and its countdown.
   `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
   transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up;
   a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`),
+  `quit_request` with `Departure` (official `handlePlayerQuitDungeon`: without
+  `is_quit_immediately` a lone player's running run only settles and its quit countdown moves
+  them; a tower level is left at once),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
   `RestartReason`.
@@ -75,6 +78,9 @@ settle and its countdown.
     of the platform; the fall stops with the team's death instead of going on forever, and the
     domain's revive prompt shows (official revives at the newest slip revive point instead, not
     built); choosing revive puts the team back at the start or the newest way point.
+  - [ ] **In-game:** quit a running domain alone from the pause menu; the player stays inside for
+    the row's quit countdown (3 s for most rows), then the loading screen returns them to the
+    entrance, with no hang on the way.
 - `src/instance.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
   `team`, `reset_ban` and `TowerTime`), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
