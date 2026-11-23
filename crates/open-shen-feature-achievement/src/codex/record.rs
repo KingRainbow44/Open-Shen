@@ -261,7 +261,10 @@ fn read_books(world: &mut World, player: Entity, item: ItemId) {
         return;
     };
 
-    let books = row.item_use.iter().filter(|item_use| item_use.use_op == ItemUseOp::UnlockCodex);
+    let books = row
+        .item_use
+        .iter()
+        .filter(|item_use| item_use.use_op == ItemUseOp::UnlockCodex);
     for item_use in books {
         let param = item_use.use_param.first();
         let Some(codex_id) = param.and_then(|param| param.trim().parse().ok()) else {
