@@ -277,10 +277,19 @@ impl Default for AuditSection {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DailySection {
     pub timezone: TimeZone,
+}
+
+/// Official resets at 4 am on its host's clock, so an unset zone is the host's.
+impl Default for DailySection {
+    fn default() -> Self {
+        Self {
+            timezone: TimeZone::host(),
+        }
+    }
 }
 
 /// Developer switches, all off by default; none belongs on a public server.
@@ -935,7 +944,7 @@ mod tests {
         assert_eq!(game.audit.nickname_monthly_limit, 5);
         assert_eq!(game.audit.signature_monthly_limit, 5);
         assert_eq!(game.audit.auto_pass_hours, 72);
-        assert_eq!(game.daily.timezone, TimeZone::default());
+        assert_eq!(game.daily.timezone, TimeZone::host());
         assert_eq!(game.player.bag.weapons, None);
         assert_eq!(game.player.bag.legendary_key_limit, 3);
         assert_eq!(game.region_id, 0);
