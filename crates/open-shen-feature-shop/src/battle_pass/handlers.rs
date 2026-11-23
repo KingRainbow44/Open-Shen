@@ -420,29 +420,32 @@ pub(crate) fn on_set_viewed(
     }
 }
 
-/// AstaPS's handling, official 3.4 having no plans: the request names no tier, so all take it.
+/// AstaPS's handling, reply then schedule notify: the request names no tier, so all take it.
 pub(crate) fn on_set_reward_plan(
     world: &mut World,
     ctx: &HandlerCtx,
     req: BattlePassSetRewardPlanReq,
-) -> BattlePassSetRewardPlanRsp {
+) {
     let player = ctx.player;
     let plan = req.battle_pass_plan;
     if let Err(code) = set_reward_plan(world, player, plan) {
-        return BattlePassSetRewardPlanRsp {
+        let rsp = BattlePassSetRewardPlanRsp {
             retcode: code.0,
             ..BattlePassSetRewardPlanRsp::default()
         };
+        world.resource_mut::<Outbox>().respond(ctx, rsp);
+        return;
     }
 
-    send_cur_schedule(world, player);
-    save(world, player);
-
-    BattlePassSetRewardPlanRsp {
+    let rsp = BattlePassSetRewardPlanRsp {
         affected_tier_id_list: (1..=REWARD_PLAN_TIERS).collect(),
         battle_pass_plan: plan,
         ..BattlePassSetRewardPlanRsp::default()
-    }
+    };
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
+
+    send_cur_schedule(world, player);
+    save(world, player);
 }
 
 /// A plan is a reward index some reward row carries (7.2: 1 to 4); the rest change nothing.
@@ -541,6 +544,8 @@ pub fn unlock_paid(world: &mut World, player: Entity) -> Result<(), Retcode> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::Packet;
+
     use super::*;
     use crate::testing::*;
 
@@ -578,15 +583,23 @@ mod tests {
         rsp
     }
 
-    fn choose_plan(harness: &mut Harness, plan: u32) -> BattlePassSetRewardPlanRsp {
+    fn choose_plan(harness: &mut Harness, plan: u32) -> Vec<Packet> {
         let ctx = harness.ctx();
         let req = BattlePassSetRewardPlanReq {
             battle_pass_plan: plan,
             ..BattlePassSetRewardPlanReq::default()
         };
-        let rsp = on_set_reward_plan(&mut harness.world, &ctx, req);
+        on_set_reward_plan(&mut harness.world, &ctx, req);
         harness.settle();
-        rsp
+        harness.sent()
+    }
+
+    fn plan_reply(sent: &[Packet]) -> BattlePassSetRewardPlanRsp {
+        let mut replies = sent
+            .iter()
+            .cloned()
+            .filter_map(|packet| packet.try_into().ok());
+        replies.next().expect("a reward plan reply")
     }
 
     fn at_level(level: u32) -> Harness {
@@ -821,19 +834,23 @@ mod tests {
     }
 
     #[test]
-    fn choosing_a_plan_sets_every_tier_and_redraws_the_schedule() {
+    fn choosing_a_plan_answers_then_redraws_the_schedule_on_every_tier() {
         let mut harness = at_level(0);
 
-        let rsp = choose_plan(&mut harness, PLAN_2);
+        let sent = choose_plan(&mut harness, PLAN_2);
 
+        let [
+            Packet::BattlePassSetRewardPlanRsp(rsp),
+            Packet::BattlePassCurScheduleUpdateNotify(notify),
+        ] = &sent[..]
+        else {
+            panic!("the reply then the schedule notify expected: {sent:?}");
+        };
         assert_eq!(rsp.retcode, 0);
         assert_eq!(rsp.battle_pass_plan, PLAN_2);
         assert_eq!(rsp.affected_tier_id_list, [1, 2, 3, 4, 5]);
         let every_tier: BTreeMap<u32, u32> = (1..=5).map(|tier| (tier, PLAN_2)).collect();
         assert_eq!(harness.pass().reward_plans, every_tier);
-        let [notify] = &harness.sent_of::<BattlePassCurScheduleUpdateNotify>()[..] else {
-            panic!("one notify expected");
-        };
         let schedule = notify.cur_schedule.clone().unwrap();
         let options = schedule.reward_plan_option_list.iter();
         let plans: Vec<_> = options.map(|option| option.battle_pass_plan).collect();
@@ -848,11 +865,11 @@ mod tests {
         let unknown = choose_plan(&mut harness, 9);
         let no_season = choose_plan(&mut idle, PLAN_2);
 
-        assert_eq!(unknown.retcode, Retcode::FAIL.0);
+        assert_eq!(unknown.len(), 1);
+        assert_eq!(plan_reply(&unknown).retcode, Retcode::FAIL.0);
         assert!(harness.pass().reward_plans.is_empty());
-        let notifies = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
-        assert!(notifies.is_empty());
-        assert_eq!(no_season.retcode, Retcode::BATTLE_PASS_NO_SCHEDULE.0);
+        let no_season = plan_reply(&no_season).retcode;
+        assert_eq!(no_season, Retcode::BATTLE_PASS_NO_SCHEDULE.0);
     }
 
     #[test]
