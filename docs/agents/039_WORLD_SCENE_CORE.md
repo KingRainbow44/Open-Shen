@@ -2030,3 +2030,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-22-2026] (16:17:54) The `InfoHooks` block synced with `info.rs` on main: `mp_level_enter`,
   `avatar_entered`, `avatar_left`, `may_enter`, `joining`, `joined` and `dungeon_id` added
   with their users. Docs only.
+- [11-22-2026] (19:22:53) The 7.2 clock menu's wait-until sends `ClientSetGameTimeReq` (792) with an
+  absolute game minute, which nothing handled, so the clock never moved. `time.rs` now answers it
+  with `ClientSetGameTimeRsp` (3517) through the same owner check and lock as `ChangeGameTimeReq`.
