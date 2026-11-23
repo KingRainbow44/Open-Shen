@@ -1,9 +1,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
 use open_shen_proto::game::PropChangeReason;
-use open_shen_resources::{ActionParams, ConfigAction};
+use open_shen_resources::{ActionParams, ConfigAction, SkillStartParams};
 use open_shen_types::SkillId;
-use open_shen_world_combat::{EnergyGain, add_energy, clear_energy};
+use open_shen_world_combat::{EnergyGain, add_energy, clear_energy, clear_special_energy};
 use tracing::debug;
 
 use crate::exec::actions::change_avatar_stamina;
@@ -54,7 +54,25 @@ pub(super) fn avatar_skill_start(
     if skill.cost_elem_val > NO_ENERGY_COST {
         clear_energy(world, avatar);
     }
+    if spends_special_energy(world, ctx, action, params, skill.special_energy_cost_start) {
+        clear_special_energy(world, avatar);
+    }
     Ok(())
+}
+
+/// A burst with a special cost spends the whole gauge unless the site's energy ratio is 0.
+fn spends_special_energy(
+    world: &World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+    params: &SkillStartParams,
+    cost_start: f32,
+) -> bool {
+    if cost_start <= NO_ENERGY_COST {
+        return false;
+    }
+
+    eval(world, ctx, &action.type_name, &params.cost_energy_ratio) > NO_ENERGY_COST
 }
 
 /// Official `reviveElemEnergyHandler`.
@@ -80,14 +98,14 @@ pub(super) fn revive_elem_energy(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_resources::{ActionKind, DynamicFloat, SkillStartParams};
+    use open_shen_resources::{ActionKind, DynamicFloat};
     use open_shen_types::FightProp;
-    use open_shen_world_combat::FightProps;
+    use open_shen_world_combat::{FightProps, add_special_energy};
 
     use super::*;
     use crate::exec::actions::stamina::testing::{alive, drowned, full_stamina, stamina};
     use crate::exec::testing::{Stage, action, on_added};
-    use crate::testing::{BURST_SKILL, STAMINA_SKILL};
+    use crate::testing::{BURST_SKILL, SPECIAL_BURST_SKILL, STAMINA_SKILL};
 
     const BASE: [(FightProp, f32); 2] =
         [(FightProp::BaseHp, 100.0), (FightProp::MaxFireEnergy, 60.0)];
@@ -101,6 +119,18 @@ mod tests {
         let params = SkillStartParams {
             skill_id: skill.0,
             cost_stamina_ratio: DynamicFloat::Const(ratio),
+            ..SkillStartParams::default()
+        };
+        action(
+            ActionKind::AvatarSkillStart,
+            ActionParams::SkillStart(params),
+        )
+    }
+
+    fn free_start(skill: SkillId) -> open_shen_resources::Site {
+        let params = SkillStartParams {
+            skill_id: skill.0,
+            cost_energy_ratio: DynamicFloat::Const(0.0),
             ..SkillStartParams::default()
         };
         action(
@@ -147,6 +177,34 @@ mod tests {
         assert_eq!(stamina(&mut stage), 24_000);
         stage.invoke(avatar, id, on_added(3), None, AbilityData::default());
         assert_eq!(stamina(&mut stage), 24_000 - 1_000);
+    }
+
+    fn gauge(stage: &Stage) -> f32 {
+        let props = stage.harness.world.get::<FightProps>(stage.avatar).unwrap();
+        props.special_energy().unwrap().0
+    }
+
+    #[test]
+    fn a_special_burst_start_spends_the_whole_gauge_unless_it_is_free() {
+        let base = [
+            (FightProp::BaseHp, 100.0),
+            (FightProp::MaxSpecialEnergy, 100.0),
+            (FightProp::StartSpecialEnergy, 50.0),
+        ];
+        let mut stage = Stage::new(&base);
+        let avatar = stage.avatar;
+        let sites = vec![
+            (on_added(1), free_start(SPECIAL_BURST_SKILL)),
+            (on_added(2), start(SPECIAL_BURST_SKILL, 1.0)),
+        ];
+        let id = stage.ability(avatar, sites, &[]);
+        let world = &mut stage.harness.world;
+        add_special_energy(world, avatar, 80.0, PropChangeReason::ABILITY);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        assert_eq!(gauge(&stage), 80.0);
+        stage.invoke(avatar, id, on_added(2), None, AbilityData::default());
+        assert_eq!(gauge(&stage), 0.0);
     }
 
     #[test]
