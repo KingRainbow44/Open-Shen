@@ -1,12 +1,10 @@
 //! Official `StatueComp`: a dungeon's reward statue, claimed once per player for resin.
 
-use std::collections::BTreeSet;
-
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{ResinCostType, Retcode};
 use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, Uid};
-use open_shen_world_gadget::{Gadget, GadgetState, GadgetStateComp, GadgetType};
+use open_shen_world_gadget::{Gadget, GadgetState, GadgetStateComp, GadgetType, StatueClaims};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 
@@ -18,10 +16,6 @@ use crate::instance::{DungeonScene, dungeon_of};
 const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
-
-/// On the statue gadget: who claimed it, official `opened_statue_uid_set_`.
-#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct StatueClaims(pub BTreeSet<Uid>);
 
 /// The seam pays `cost`, rolls `drop` `drop_count` times and checks the bag before `apply`.
 #[derive(Clone, Debug, PartialEq, Eq)]

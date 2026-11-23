@@ -3,8 +3,8 @@
 The binding crate for feature-activity (plan 053): the schedule reads, activity push tips, the
 treasure seelie and float signal, the effigy and channeller slab, the exhibition, the expedition
 challenge, the Graven Innocence photo mark, the mist trial, the fungus fighter, the Lantern
-Rite, vintage present, luminance stage and Luna Rite, and the roguelike and rogue diary
-`ScriptLib` functions.
+Rite, vintage present, luminance stage and Luna Rite, the roguelike and rogue diary, and the
+treasure map, winter camp, find hilichurl, crystal link and dig `ScriptLib` functions.
 
 ## Notes
 
@@ -34,20 +34,19 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     region. Walk east into region 71021 of that group (7 m around x 333, z 307); push tip
     2014012 is recorded and tutorial 1185 shows. Walking out and in again, also after a relog,
     shows nothing more. If `tp` cannot enter scene 9 yet, this waits on it.
-  - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
-    reason): run `open-shen-cli activity calendar set activity 5091001 5091
-    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`TREASURE_SEELIE`), `tp 55 252 2790 3` and
-    collect the energy orbs of group 133315072 (scene 3); the trace log's `MarkGroupLuaAction`
-    `ActivityTreasureSeelie1` carries `region_order` 1, that region's `openDay`.
-  - [ ] **In-game:** waits on a `NEW_ACTIVITY_SUMMER_TIME` kind registering its `dynamic_load`
-    groups: run `open-shen-cli activity calendar set activity 2005001 2005 2026-11-01T00:00:00Z
-    2027-01-01T00:00:00Z`, then `tp -264 202 -641 4` into region 71003 of group
-    144004071 (scene 4); the server log shows `ScriptLib.UnlockFloatSignal in group 144004071:
-    bad argument group_id: the float signal order is server-only data`.
-  - [ ] **In-game:** waits on the same dynamic group loading as the seelie day check above:
-    with the 5091001 entry set as above, `tp 55 252 2790 3` and collect an energy orb of group
-    133315072; the debug log reads `treasure seelie orbs <n> of 3
-    for <uid>, not sent: no command`.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5091001 5091
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`TREASURE_SEELIE`, whose kind loads the group),
+    `tp 55 252 2790 3` and collect the energy orbs of group 133315072 (scene 3); the trace log's
+    `MarkGroupLuaAction` `ActivityTreasureSeelie1` carries `region_order` 1, that region's
+    `openDay`.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`SUMMER_TIME`, whose kind loads the group), then
+    `tp -264 202 -641 4` into region 71003 of group 144004071 (scene 4); the server log shows
+    `ScriptLib.UnlockFloatSignal in group 144004071: bad argument group_id: the float signal
+    order is server-only data`.
+  - [ ] **In-game:** with the 5091001 entry set as in the seelie day check above,
+    `tp 55 252 2790 3` and collect an energy orb of group 133315072; the debug log reads
+    `treasure seelie orbs <n> of 3 for <uid>, not sent: no command`.
 - `src/bundle_play.rs`: `GetLanternRiteValue` and `SetLanternRiteValue` over 062's runtime
   Lantern Rite value, `VintageFinishGroupByPresentId` (-5 without the frame's group, a refused
   grant's retcode), `TryFinishLuminanceStoneChallengeStage` (needs the frame's group; `group_id`
@@ -72,6 +71,12 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     on worktop 582002 of group 166001582 and win the challenge. Its call is stage 4's, so at
     stage 1 the activity page still shows stage 1 (official refuses a stage that is not the
     current one); no other 7.2 group calls it.
+- `src/crystal_link.rs`: `CrystalLinkDungeonTeamSetUp`, always -1: official needs the crystal
+  link dungeon context, which only the unbuilt `CrystalLinkEnterDungeonReq` sets (053).
+- `src/dig.rs`: `DigSetSearchingTarget` (the frame group's bundle, the gadget's script position
+  and the hint group's place into feature-activity's `DigTargets`; 5 for a missing bundle,
+  gadget or hint place, as official) and `DigRetractAllWidget` (0 with an opening `DIG`: no dig
+  scanner gadget exists, the mark point notify has no command).
 - `src/effigy.rs`: The effigy reads (`GetEffigyChallengeLimitTime`,
   `GetEffigyChallengeMonsterLevel`, `IsEffigyChallengeConditionSelected`, true in a dungeon
   without the context) and
@@ -98,10 +103,10 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     loop dungeon 7223 (scene 44013) loads. Pick the option on the worktop of group 244013001;
     the challenge timer starts at 10:00 (condition 201) and condition 315's branch raises the
     first tide to 4, so 7 monsters spawn (6 without it).
-  - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
-    reason): with schedule 2004001 open, `tp 234 210 1257 3` to the slab camp of group 133103293
-    and defeat its five monsters; the reward gadget (config 293007) appears with the owner as
-    its qualified taker. Taking it is not built.
+  - [ ] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
+    133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its
+    treasure hoarders; the reward gadget (config 674007) appears with the owner as its qualified
+    taker. Taking it is not built.
 - `src/exhibition.rs`: The eleven exhibition functions over feature-activity's `exhibition`:
   key writes and clears on a scene player (-1 for an unknown key), id writes on the id's player
   (-1 without a recovered series), `ClearPermanentSeriesExhibitionData` (-1 for any series but
@@ -126,6 +131,8 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     `ScriptLib.ExpeditionChallengeEnterRegion` failure and the gate log drops
     `ExpeditionChallengeEnterRegionNotify` for the 7.2 client.
     Finish the challenge, then walk out and in again; nothing more is dropped for it.
+- `src/find_hilichurl.rs`: `FinishFindHilichurlLevel` over feature-activity's `finish_level`
+  for the frame's group, `CommonPlayerTipsNotify` to the scene's players on a finish.
 - `src/fungus_fighter.rs`: `GetCurFungusFighterPlotConfigIdList`, `GetCurFungusFighterTrainingParams`
   (`{0, 0, 0}` on failure, official's), `SetCurFungusFighterTrainingParams` and
   `GetCurFungusFighterTrainingValidBackupFungusIdList` (always empty: only the select request,
@@ -149,6 +156,15 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     as partners.
 - `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
   changed): the Graven Innocence kind and its photo records are not built (053).
+- `src/hide_and_seek.rs`: `GetHideAndSeekPlayIndex` (the scene owner's opening `HIDEANDSEEK`
+  counter, 0 without it) and `GetHideAndSeekPlayerSkillList` (`uid`'s camp's gallery indexes off
+  its own activity; `{}` without one, which every 7.2 skill is, 079).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
+    `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; 80 s later, as
+    group 133002118's hide stage starts, the server log shows `LF_Assign_Character_Card is
+    called` and no "ScriptLib.GetHideAndSeekPlayIndex" or
+    "ScriptLib.GetHideAndSeekPlayerSkillList" line saying "is not bound".
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
   `VmInstallers` after the core's, `ExhibitionPlays` and the challenge and gallery start and end
   subscribers.
@@ -179,7 +195,8 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     101, z 133); its `RogueDungeon_Gadget` `TriggerTrap` runs and the debug log reads `no
     roguelike curse triggered` or `roguelike trap disabled by SGV_ROGUE_TRAPBLOCK`, with no
     `ScriptLib.TriggerRoguelikeCurseByLua` or `DisableRoguelikeTrapBySgv` failure.
-- `src/testing.rs`: Test harness: the owner restored (stood in or taken out of scene 3 on
+- `src/testing.rs`: Test harness: 069's group link reads placing only the dig hint group, the
+  owner restored (stood in or taken out of scene 3 on
   demand, or entered with a team entity), group 7 of scene 3 loaded (reloadable, its
   `action_call` also run on a challenge fail; three points, a camp gadget in no suite), group 8
   left unloaded, one `SUMMER_TIME_2_8` activity with one push tip, an `EXPEDITION` whose
@@ -187,9 +204,21 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   a `MISTTRIAL` activity with their rows, a `SEA_LAMP_2_4`, a `VINTAGE` with two presents on
   group 7 (one whose reward overflows its material's stack) and one on group 8, a
   `LUMINANCE_STONE_CHALLENGE` whose first stage's bundle holds group 7 and the never loaded group
-  9, a `FUNGUS_FIGHTER` activity with one fungus, a `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY`, a
+  9 (and names the dig hint group), a `TREASURE_MAP` whose spot and bonus spot are group 7 (its
+  `monster_pools` holds pool 1004, a tag 2 and a tag 3 monster; its second gadget makes two snow
+  drifts), a `WINTER_CAMP` with two explores on group 7, a `FIND_HILICHURL` with levels on groups
+  7 and 8, a `CRYSTAL_LINK`, a `DIG`, a `FUNGUS_FIGHTER` activity with one fungus, a `ROGUELIKE_DUNGEON` and a `ROGUE_DIARY`, a
   general gallery and a kill count challenge, nine dungeons (two fungus fighter ones) that can be
   put on the scene with an
-  `ActivityDungeon`, one monster pool, operator calendar entries and the wall clock set by each
+  `ActivityDungeon`, two monster pools, operator calendar entries and the wall clock set by each
   test, the `Record` probe, and a `probe` gadget controller running the same call without a
   group.
+- `src/treasure_map.rs`: `GetBonusTreasureMapSolution` (`{}` without a drawn solution),
+  `CreateTreasureMapSpotRewardGadget` (the gadget with world-gadget's `GeneralReward` drop form:
+  the row's token drop for the spot's tokens and its misc drop) and `CreateMonstersFromMonsterPool`
+  (a weighted pool of the group's `monster_pools`, each monster on the first point of its tag,
+  at its level plus the row's revise level, with the drop tag; -5 for each failure, as
+  official), over feature-activity's `TREASURE_MAP` kind.
+- `src/winter_camp.rs`: `WinterCampGetExploreGroupBundleId`, `WinterCampGetBattleGroupBundleId`
+  and `WinterCampSnowDriftInteract` (1 for no drop, 0 for a drop, the group's gadget count as
+  its drifts) over feature-activity's `WINTER_CAMP` kind.

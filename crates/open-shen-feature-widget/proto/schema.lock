@@ -48,3 +48,4 @@ message WidgetCompBin
   field 13 backgrounds uint32 repeated
   field 14 shield uint32 implicit
   field 15 next_widget_id uint32 implicit
+  field 16 capture_skill uint32 repeated

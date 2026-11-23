@@ -39,10 +39,10 @@ pub enum Host {
     No,
 }
 
-/// Official `SceneTeam::getAllowAvatarNum`, the solo 10 capped by the team size of 4.
+/// Official `SceneTeam::getAllowAvatarNum`; solo is 10 so a quest's trial joins as a fifth avatar.
 pub const fn allowed_avatars(players: u32, host: Host) -> u32 {
     match (players, host) {
-        (0 | 1, _) => 4,
+        (0 | 1, _) => 10,
         (2, _) | (3, Host::Yes) => 2,
         _ => 1,
     }
@@ -192,7 +192,7 @@ pub(crate) fn sync_player_team(world: &mut World, player: Entity) {
     }
     for (slot, avatar) in desired.iter().enumerate() {
         if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
-            field.slot = u8::try_from(slot).expect("a team holds at most four avatars");
+            field.slot = u8::try_from(slot).expect("a field holds at most ten avatars");
         }
     }
 
@@ -264,7 +264,7 @@ pub fn grow_field(world: &mut World, player: Entity) {
     }
     for (slot, avatar) in grown.iter().enumerate() {
         if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
-            field.slot = u8::try_from(slot).expect("a team holds at most four avatars");
+            field.slot = u8::try_from(slot).expect("a field holds at most ten avatars");
         }
     }
 
@@ -304,7 +304,7 @@ fn resize_field(world: &mut World, scene: Entity, uid: Uid, player: Entity, play
 
     for (slot, avatar) in kept.iter().enumerate() {
         if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
-            field.slot = u8::try_from(slot).expect("a team holds at most four avatars");
+            field.slot = u8::try_from(slot).expect("a field holds at most ten avatars");
         }
     }
     let leaving: Vec<Entity> = held
@@ -418,13 +418,20 @@ mod tests {
 
     #[test]
     fn allowed_avatars_matches_the_official_table() {
-        assert_eq!(allowed_avatars(1, Host::Yes), 4);
+        assert_eq!(allowed_avatars(1, Host::Yes), 10);
         assert_eq!(allowed_avatars(2, Host::Yes), 2);
         assert_eq!(allowed_avatars(2, Host::No), 2);
         assert_eq!(allowed_avatars(3, Host::Yes), 2);
         assert_eq!(allowed_avatars(3, Host::No), 1);
         assert_eq!(allowed_avatars(4, Host::Yes), 1);
         assert_eq!(allowed_avatars(4, Host::No), 1);
+    }
+
+    #[test]
+    fn a_solo_trial_avatar_joins_a_full_team_as_a_fifth() {
+        let team = entities(5);
+        let field = field_avatars(&team, team[4], allowed_avatars(1, Host::Yes));
+        assert_eq!(field, team);
     }
 
     #[test]

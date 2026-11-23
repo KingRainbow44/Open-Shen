@@ -1,6 +1,7 @@
 //! Finish and fail content handlers, keyed by `QuestContentType`, and the progress they move.
 
 mod client;
+mod craft;
 mod dungeon;
 mod group;
 mod items;
@@ -16,7 +17,7 @@ use open_shen_proto::game as wire;
 use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
-use crate::handler::{EXPLORATION, Handlers, Needs, Provenance};
+use crate::handler::{CRAFT, EXPLORATION, Handlers, Needs, Provenance, TOWER};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
@@ -191,6 +192,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     official(QuestContentType::DestroyGadget, group::destroy_gadget, None),
     official(QuestContentType::NickName, player::nick_name, None),
     official(QuestContentType::WorktopSelect, group::worktop_select, None),
+    official(
+        QuestContentType::SealBattleResult,
+        group::seal_battle_result,
+        None,
+    ),
     official(QuestContentType::EnterRoom, scene::enter_room, None),
     official(
         QuestContentType::GameTimeTick,
@@ -268,6 +274,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         items::obtain_various_item,
         None,
     ),
+    ContentHandler {
+        kind: QuestContentType::FinishTowerLevel,
+        needs: Needs::Plugin(TOWER),
+        provenance: Provenance::Official,
+        update: dungeon::finish_tower_level,
+        refresh: None,
+    },
     official(QuestContentType::BargainSucc, bargain::bargain_succ, None),
     official(QuestContentType::BargainFail, bargain::bargain_fail, None),
     official(
@@ -276,6 +289,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         None,
     ),
     official(QuestContentType::UseItem, items::use_item, None),
+    official(
+        QuestContentType::EnterMyHomeWorld,
+        scene::enter_my_home_world,
+        None,
+    ),
     official(
         QuestContentType::EnterMyWorldScene,
         scene::enter_my_world_scene,
@@ -301,6 +319,21 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         quest::quest_state_not_equal,
         Some(quest::quest_state_not_equal_now),
     ),
+    ContentHandler {
+        kind: QuestContentType::UnlockedRecipe,
+        needs: Needs::Plugin(CRAFT),
+        provenance: Provenance::Official,
+        update: craft::unlocked_recipe,
+        refresh: Some(craft::unlocked_recipe_now),
+    },
+    ContentHandler {
+        kind: QuestContentType::NotUnlockedRecipe,
+        needs: Needs::Plugin(CRAFT),
+        provenance: Provenance::Official,
+        update: craft::not_unlocked_recipe,
+        refresh: Some(craft::not_unlocked_recipe_now),
+    },
+    official(QuestContentType::UseWidget, items::use_widget, None),
     official(
         QuestContentType::SceneLevelTagEq,
         scene::scene_level_tag_eq,

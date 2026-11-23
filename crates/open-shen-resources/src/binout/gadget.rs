@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Deserialize;
 
@@ -34,11 +34,65 @@ pub enum LevelOption {
     None,
 }
 
+/// A config's `vehicle` block, what official `GadgetVehicleComp` reads of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VehicleConfig {
+    pub default_level: u32,
+    pub stamina_upper_limit: f32,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ConfigGadget {
     combat: Combat,
     equipment: Equipment,
+    vehicle: Option<ConfigVehicle>,
+    misc: Misc,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ConfigVehicle {
+    vehicle_type: String,
+    default_level: u32,
+    stamina: VehicleStamina,
+}
+
+impl ConfigVehicle {
+    /// Official `createPlayerVehicle` refuses a `vehicleType` of `None`.
+    fn config(&self) -> Option<VehicleConfig> {
+        if self.vehicle_type.is_empty() || self.vehicle_type == "None" {
+            return None;
+        }
+        Some(VehicleConfig {
+            default_level: self.default_level,
+            stamina_upper_limit: self.stamina.stamina_upper_limit,
+        })
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Misc {
+    custom_gadget_node: Option<CustomGadgetNode>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct VehicleStamina {
+    stamina_upper_limit: f32,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CustomGadgetNode {
+    slot_map: BTreeMap<String, CustomGadgetSlot>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CustomGadgetSlot {
+    slot_config_id: u32,
 }
 
 #[derive(Default, Deserialize)]
@@ -53,11 +107,13 @@ struct Combat {
     property: Option<GadgetCombatProperty>,
 }
 
-/// The `combat.property` blocks and `equipment.attachTo` points of `BinOutput/Gadget`, by name.
+/// The `combat.property`, `equipment.attachTo`, `vehicle` and custom gadget slots, by name.
 #[derive(Debug, Default)]
 pub struct GadgetConfigs {
     properties: HashMap<String, GadgetCombatProperty>,
     attach_points: HashMap<String, String>,
+    vehicles: HashMap<String, VehicleConfig>,
+    custom_slots: HashMap<String, BTreeMap<String, u32>>,
 }
 
 impl GadgetConfigs {
@@ -74,11 +130,22 @@ impl GadgetConfigs {
         let mut configs = Self::default();
         for file in files {
             for (name, config) in file {
+                if let Some(node) = config.misc.custom_gadget_node {
+                    let slots = node
+                        .slot_map
+                        .into_iter()
+                        .map(|(identifier, slot)| (identifier, slot.slot_config_id))
+                        .collect();
+                    configs.custom_slots.entry(name.clone()).or_insert(slots);
+                }
                 if !config.equipment.attach_to.is_empty() {
                     configs
                         .attach_points
                         .entry(name.clone())
                         .or_insert(config.equipment.attach_to);
+                }
+                if let Some(vehicle) = config.vehicle.as_ref().and_then(ConfigVehicle::config) {
+                    configs.vehicles.entry(name.clone()).or_insert(vehicle);
                 }
                 if let Some(property) = config.combat.property {
                     configs.properties.entry(name).or_insert(property);
@@ -96,6 +163,31 @@ impl GadgetConfigs {
     /// A monster weapon's `equipment.attachTo`, official `addWeaponGadget`'s default part.
     pub fn attach_point(&self, json_name: &str) -> Option<&str> {
         self.attach_points.get(json_name).map(String::as_str)
+    }
+
+    pub fn vehicle(&self, json_name: &str) -> Option<&VehicleConfig> {
+        self.vehicles.get(json_name)
+    }
+
+    /// Adds the vehicle block of `json_name`, for packs built in code.
+    pub fn with_vehicle(mut self, json_name: &str, vehicle: VehicleConfig) -> Self {
+        self.vehicles.insert(json_name.to_owned(), vehicle);
+        self
+    }
+
+    /// `misc.customGadgetNode.slotMap`: slot identifier to `CusmtomGadgetSlotExcelConfigData` id.
+    pub fn custom_slots(&self, json_name: &str) -> Option<&BTreeMap<String, u32>> {
+        self.custom_slots.get(json_name)
+    }
+
+    /// Adds the custom gadget slots of `json_name`, for packs built in code.
+    pub fn with_custom_slots(mut self, json_name: &str, slots: &[(&str, u32)]) -> Self {
+        let slots = slots
+            .iter()
+            .map(|(identifier, slot)| ((*identifier).to_owned(), *slot))
+            .collect();
+        self.custom_slots.insert(json_name.to_owned(), slots);
+        self
     }
 
     /// Adds the attach point of `json_name`, for packs built in code.
@@ -120,6 +212,8 @@ impl FromIterator<(String, GadgetCombatProperty)> for GadgetConfigs {
         Self {
             properties: properties.into_iter().collect(),
             attach_points: HashMap::new(),
+            vehicles: HashMap::new(),
+            custom_slots: HashMap::new(),
         }
     }
 }
@@ -150,6 +244,25 @@ mod tests {
         assert_eq!((leaves.attack, leaves.defense), (20.0, 5.0));
         assert!(leaves.is_invincible && leaves.use_creator_property);
         assert_eq!(configs.len(), 3);
+    }
+
+    #[test]
+    fn a_custom_gadget_node_reads_its_slot_config_ids() {
+        let configs = configs(&[r#"{
+            "FlowerPot": { "misc": { "customGadgetNode": { "cameraSettings": {},
+                "slotMap": { "Flower1": { "namedTransform": "Slot1", "slotConfigId": 1 },
+                             "Flower2": { "namedTransform": "Slot2", "slotConfigId": 2 } } } } },
+            "Plain": { "misc": { "escapeEffect": "" } }
+        }"#]);
+        let slots = configs.custom_slots("FlowerPot").unwrap();
+        assert_eq!(
+            slots
+                .iter()
+                .map(|(name, id)| (name.as_str(), *id))
+                .collect::<Vec<_>>(),
+            [("Flower1", 1), ("Flower2", 2)]
+        );
+        assert!(configs.custom_slots("Plain").is_none());
     }
 
     #[test]
@@ -192,6 +305,26 @@ mod tests {
         assert_eq!(configs.attach_point("NoPoint"), None);
         assert_eq!(configs.attach_point("Plain"), None);
         assert_eq!(configs.len(), 1);
+    }
+
+    #[test]
+    fn a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none() {
+        let configs = configs(&[r#"{
+            "Skiff_Normal_01": { "vehicle": { "defaultLevel": 30, "maxSeatCount": 1,
+                "stamina": { "dashStaminaCost": 10.2, "staminaUpperLimit": 240.0 },
+                "vehicleType": "Skiff" } },
+            "Untyped": { "vehicle": { "defaultLevel": 30, "vehicleType": "None" } },
+            "Plain": { "hasModel": true }
+        }"#]);
+
+        let skiff = VehicleConfig {
+            default_level: 30,
+            stamina_upper_limit: 240.0,
+        };
+        assert_eq!(configs.vehicle("Skiff_Normal_01"), Some(&skiff));
+        assert_eq!(configs.vehicle("Untyped"), None);
+        assert_eq!(configs.vehicle("Plain"), None);
+        assert!(configs.is_empty());
     }
 
     #[test]

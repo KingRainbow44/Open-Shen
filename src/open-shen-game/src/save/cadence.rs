@@ -11,7 +11,7 @@ use open_shen_player_core::intent::RequestSave;
 use open_shen_types::{CloseReason, Uid, UnixMillis};
 use tracing::warn;
 
-use super::{LeaveReason, leave_world, save_blocks, save_now};
+use super::{LeaveReason, before_save, leave_world, save_blocks, save_now};
 use crate::login::ping::{LastPing, ping_timed_out};
 use crate::runtime::{WorldCx, defer};
 
@@ -56,6 +56,7 @@ pub(crate) fn check(cx: &mut WorldCx<'_>, uid: Uid) {
     let last_save = cx.world.get::<LastSave>(player).map(|last| last.0);
     let due = last_save.is_none_or(|at| now.saturating_since(at) >= config.save_interval());
     if due {
+        before_save(cx, player);
         match needs_save(cx.world, cx.registry.persist(), player) {
             SaveNeed::Dirty => save_now(cx, uid),
             SaveNeed::Clean => save_blocks(cx, uid),

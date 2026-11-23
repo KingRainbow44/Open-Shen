@@ -1,29 +1,43 @@
 //! The dungeon crossings: `PlayerEnterDungeonReq`, `EnterDungeon`, the settle and team notifies.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::DungeonStart;
 use open_shen_player_core::avatar::avatar_info;
-use open_shen_player_core::dungeon_records::{self, RunMode};
+use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::dungeon_records::{self, RunMode, roster_dungeons};
 use open_shen_player_core::intent::EnterDungeon;
+use open_shen_player_core::team::lock;
+use open_shen_player_quest::event::QuestStateChanged;
+use open_shen_player_quest::state::{QuestBook, QuestState};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
     DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
 };
-use open_shen_types::{DungeonId, PointId, Retcode, Uid};
+use open_shen_types::{DungeonId, Guid, PointId, Retcode, Uid};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
+use open_shen_world_dungeon::entry::dungeon_exists;
 use open_shen_world_dungeon::{
-    CandidateTeam, CandidateTeamChanged, DungeonOutcome, DungeonScene, DungeonSettled, EnterPlan,
-    check_enter, enter,
+    CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
+    EnterPlan, PassInput, check_enter, enter, pass_input,
 };
-use open_shen_world_scene::enter::ScenePresence;
-use tracing::debug;
+use open_shen_world_scene::enter::{Entering, ScenePresence};
+use tracing::{debug, warn};
+
+use super::dungeon_entry::live_start;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(player_enter_dungeon);
     r.on_intent(enter_dungeon);
     r.on_event(candidate_team_changed);
+    r.on_event(dungeon_left);
     r.on_event(dungeon_settled);
+}
+
+pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(quest_finished);
 }
 
 /// A lone entry from where the player stands; point 0 means no entrance to return to.
@@ -46,13 +60,12 @@ fn player_enter_dungeon(
     ctx: &HandlerCtx,
     req: PlayerEnterDungeonReq,
 ) -> PlayerEnterDungeonRsp {
-    let plan = plan_from(
-        world,
-        ctx.player,
-        DungeonId(req.dungeon_id),
-        PointId(req.point_id),
-    );
-    let retcode = match enter_checked(world, ctx.player, plan) {
+    let dungeon_id = DungeonId(req.dungeon_id);
+    let point_id = PointId(req.point_id);
+    let plan = plan_from(world, ctx.player, dungeon_id, point_id);
+    let entered = check_exists(world, ctx.player, dungeon_id, point_id)
+        .and_then(|()| enter_checked(world, ctx.player, plan));
+    let retcode = match entered {
         Ok(_) => Retcode::SUCC,
         Err(retcode) => {
             debug!(
@@ -68,6 +81,40 @@ fn player_enter_dungeon(
         point_id: req.point_id,
         ..PlayerEnterDungeonRsp::default()
     }
+}
+
+/// Official `onPlayerEnterDungeonReq`'s scene and row checks, then `checkDungeonExists`.
+fn check_exists(
+    world: &World,
+    player: Entity,
+    dungeon_id: DungeonId,
+    point_id: PointId,
+) -> Result<(), Retcode> {
+    let presence = world
+        .get::<ScenePresence>(player)
+        .ok_or(Retcode::NOT_IN_SELF_SCENE)?;
+    let data = &world.resource::<GameData>().0;
+    if data.dungeon().dungeons.get(dungeon_id).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    let now = world.resource::<WallClock>().now();
+    let daily = *world.resource::<DailyRules>();
+    let week_day = dungeon_records::week_day(now, daily);
+    let book = world.get::<QuestBook>(player);
+    let started = |quest| live_start(book.and_then(|book| book.quest(quest)));
+    let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
+    let exists = dungeon_exists(
+        data,
+        presence.scene_id,
+        point_id,
+        dungeon_id,
+        week_day,
+        started,
+        roster,
+    );
+
+    exists.then_some(()).ok_or(Retcode::NOT_FOUND_CONFIG)
 }
 
 /// A candidate team enters whole, then disbands without a notify, as official; gives the scene.
@@ -86,11 +133,54 @@ fn enter_checked(
         plan.players.clone_from(players);
     }
 
+    let dungeon_id = plan.dungeon_id;
     let scene = enter(world, plan).map_err(|error| error.retcode())?;
     if team.is_some() {
+        let chosen = candidate::chosen_avatars(world);
         candidate::disband_entered(world);
+        lock_chosen(world, dungeon_id, chosen);
     }
     Ok(scene)
+}
+
+/// Runtime only, on the player: the seam fielded its candidate team picks through the quest lock.
+#[derive(Component)]
+struct CandidateTeamLocked;
+
+/// Stand-in for official's candidate scene team: each member on its way in fields its picks.
+fn lock_chosen(world: &mut World, dungeon_id: DungeonId, chosen: BTreeMap<Uid, Vec<Guid>>) {
+    for (uid, guids) in chosen {
+        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+            continue;
+        };
+        let entering = world
+            .get::<Entering>(player)
+            .is_some_and(|entering| entering.dest.dungeon == Some(dungeon_id));
+        // A quest's own lock is left alone, as the tower does.
+        if !entering || lock::is_locked(world, player) {
+            continue;
+        }
+
+        match lock::lock_guids(world, player, &guids) {
+            Ok(()) => {
+                world.entity_mut(player).insert(CandidateTeamLocked);
+            }
+            Err(retcode) => {
+                warn!("{uid} enters dungeon {dungeon_id} with their own team: {retcode:?}");
+            }
+        }
+    }
+}
+
+fn dungeon_left(world: &mut World, left: &DungeonLeft) {
+    let Some(player) = world.resource::<PlayerIndex>().get(left.uid) else {
+        return;
+    };
+
+    let locked = world.entity_mut(player).take::<CandidateTeamLocked>();
+    if locked.is_some() {
+        lock::unlock(world, player);
+    }
 }
 
 /// An activity's start entered like a lone request, its picks and monster level on the scene.
@@ -133,6 +223,18 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
             intent.uid, intent.dungeon_id
         );
     }
+}
+
+/// Official `triggerQuestFinishEvent`: a finished sub quest feeds only its player's own dungeon.
+fn quest_finished(world: &mut World, event: &QuestStateChanged) {
+    if event.state != QuestState::Finished {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    pass_input(world, player, PassInput::QuestFinished(event.quest_id));
 }
 
 /// Official `DungeonCandidateTeam::toClient`, to every member; an empty slot has no avatar info.
@@ -236,9 +338,15 @@ mod tests {
         DropTables, DungeonRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, RewardRow,
         SceneRow, SceneTables, Table, WeaponTables,
     };
-    use open_shen_types::{ItemCount, ItemId, ItemType, RewardId, SceneId, SceneType, UnixMillis};
+    use open_shen_types::{
+        ItemCount, ItemId, ItemType, QuestId, RewardId, SceneId, SceneType, UnixMillis,
+    };
     use open_shen_world_dungeon::candidate::CandidateMember;
-    use open_shen_world_dungeon::{DungeonDef, PlayerSettle, PlayerStats, SettleResult};
+    use open_shen_world_dungeon::def::DungeonKind;
+    use open_shen_world_dungeon::{
+        DungeonDef, DungeonPhase, PassCond, PassLogic, PassRule, PassTracker, PlayerSettle,
+        PlayerStats, SettleResult,
+    };
 
     use super::*;
 
@@ -249,6 +357,7 @@ mod tests {
     const FIRST_PASS: RewardId = RewardId(9_000_000);
     const OWNER: Uid = Uid(1);
     const GUEST: Uid = Uid(2);
+    const PASS_QUEST: QuestId = QuestId(30_610);
 
     fn world() -> World {
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -407,6 +516,35 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_from_no_scene_is_not_in_self_scene() {
+        let world = world();
+        let owner = player(&world, OWNER);
+
+        let refused = check_exists(&world, owner, DUNGEON, PointId(1));
+
+        assert_eq!(refused, Err(Retcode::NOT_IN_SELF_SCENE));
+    }
+
+    #[test]
+    fn an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check() {
+        use open_shen_world_scene::kind::SceneKind;
+
+        let mut world = world();
+        let owner = player(&world, OWNER);
+        let scene = world.spawn_empty().id();
+        let presence = ScenePresence {
+            scene,
+            scene_id: SceneId(3),
+            kind: SceneKind::BigWorld,
+        };
+        world.entity_mut(owner).insert(presence);
+
+        let refused = check_exists(&world, owner, DungeonId(9999), PointId(1));
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    #[test]
     fn a_co_op_dungeon_counts_every_player_but_grants_no_first_pass() {
         let mut world = world();
         let settled = settled(&mut world, true);
@@ -417,6 +555,107 @@ mod tests {
             assert_eq!(count(&world, player(&world, uid), ORE), 0, "{uid:?}");
             assert_eq!(daily(&world, uid), Some(1), "{uid:?}");
         }
+    }
+
+    /// The host and a running instance that passes on `PASS_QUEST`, over the real plugins.
+    struct QuestRun {
+        registry: Arc<Registry>,
+        world: World,
+        host: Entity,
+        scene: Entity,
+        outside: ScenePresence,
+    }
+
+    impl QuestRun {
+        /// The host stands in the instance.
+        fn new() -> Self {
+            use open_shen_world_scene::kind::SceneKind;
+
+            use crate::coop::testing::{self, HOST};
+            use crate::runtime::testing::LEVEL;
+
+            let mut registrar = Registrar::new();
+            registrar.add(crate::login::plugin());
+            registrar.add(crate::coop::plugin());
+            registrar.add(open_shen_world_dungeon::PLUGIN);
+            registrar.add(open_shen_player_quest::PLUGIN);
+            registrar.add(crate::seam::PLUGIN);
+            registrar.persist(LEVEL);
+            let registry = Arc::new(registrar.finish().unwrap());
+            let mut world = testing::world(&registry, HOST);
+            let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+            let outside = *world.get::<ScenePresence>(host).unwrap();
+
+            testing::into_dungeon(&mut world, host, DungeonKind::Plot);
+            let scene = world.get::<ScenePresence>(host).unwrap().scene;
+            let rule = PassRule {
+                logic: PassLogic::And,
+                conds: vec![PassCond::FinishQuest { quest: PASS_QUEST }],
+            };
+            let mut instance = world.get_mut::<DungeonScene>(scene).unwrap();
+            instance.pass = PassTracker::new(rule);
+            instance.phase = DungeonPhase::Running;
+
+            Self {
+                registry,
+                world,
+                host,
+                scene,
+                outside,
+            }
+        }
+
+        fn step_outside(&mut self) {
+            self.world.entity_mut(self.host).insert(self.outside);
+        }
+
+        /// The instance's phase once the quest change settled.
+        fn quest(&mut self, quest_id: QuestId, state: QuestState) -> DungeonPhase {
+            let changed = QuestStateChanged {
+                uid: crate::coop::testing::HOST,
+                quest_id,
+                state,
+            };
+            emit(&mut self.world, changed);
+
+            let mut react = self.registry.build_react();
+            let routes = self.registry.routes();
+            settle(&mut self.world, routes, &mut react, SettleLimits::default());
+
+            self.world.get::<DungeonScene>(self.scene).unwrap().phase
+        }
+    }
+
+    #[test]
+    fn finishing_the_pass_quest_in_its_dungeon_passes_the_dungeon() {
+        let mut run = QuestRun::new();
+
+        let phase = run.quest(PASS_QUEST, QuestState::Finished);
+
+        assert_eq!(phase, DungeonPhase::Settled(DungeonOutcome::Success));
+    }
+
+    #[test]
+    fn another_quest_or_a_failed_pass_quest_leaves_the_dungeon_running() {
+        let mut run = QuestRun::new();
+
+        let other = run.quest(QuestId(30_604), QuestState::Finished);
+        let failed = run.quest(PASS_QUEST, QuestState::Failed);
+
+        assert_eq!(
+            (other, failed),
+            (DungeonPhase::Running, DungeonPhase::Running)
+        );
+    }
+
+    #[test]
+    fn the_pass_quest_finished_outside_the_dungeon_leaves_it_running() {
+        let mut run = QuestRun::new();
+        run.step_outside();
+
+        let phase = run.quest(PASS_QUEST, QuestState::Finished);
+
+        assert_eq!(phase, DungeonPhase::Running);
     }
 
     #[cfg(feature = "feature-activity")]

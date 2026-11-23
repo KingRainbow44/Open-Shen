@@ -17,8 +17,8 @@ pub struct WorldReads {
     pub group_scene: fn(&World, GroupId) -> Option<SceneId>,
     /// Official `isCurAvatarOnScene`; answers yes until the seam installs the world's.
     pub cur_avatar_on_scene: fn(&World, Entity) -> bool,
-    /// The group is loaded in a scene the player's group execs reach; yes until installed.
-    pub reaches_group: fn(&World, Uid, SceneId, GroupId) -> bool,
+    /// Found or loaded now in a scene the player's group execs reach; yes until installed.
+    pub reaches_group: fn(&mut World, Uid, SceneId, GroupId) -> bool,
     /// Official `getCurDungeonId`: the dungeon the player stands in, if any.
     pub cur_dungeon: fn(&World, Entity) -> Option<DungeonId>,
     /// Official `SceneScriptConfig::findDummyPointScriptConfig`: a named point's position.
@@ -31,6 +31,8 @@ pub struct WorldReads {
     pub reputation_request: fn(&World, Entity, QuestId) -> bool,
     /// Official `getCollectionState` by type and id; `None` for an invalid pair.
     pub aranara_state: fn(&World, Entity, u32, u32) -> Option<u32>,
+    /// Official `isRecipeUnlocked`; `None` until the seam installs feature-craft's.
+    pub recipe_unlocked: fn(&World, Entity, u32) -> Option<bool>,
 }
 
 impl Default for WorldReads {
@@ -49,6 +51,7 @@ impl Default for WorldReads {
             city_level: |_, _, _| None,
             reputation_request: |_, _, _| false,
             aranara_state: |_, _, _, _| None,
+            recipe_unlocked: |_, _, _| None,
         }
     }
 }

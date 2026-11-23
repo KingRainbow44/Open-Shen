@@ -10,6 +10,8 @@ pub mod audit;
 mod avatar;
 #[cfg(feature = "world-play")]
 mod char_amusement;
+#[cfg(feature = "feature-craft")]
+mod craft;
 mod dungeon;
 mod dungeon_entry;
 mod equip;
@@ -20,10 +22,14 @@ mod facts;
 mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
 mod gacha;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(crate) mod hide_and_seek;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
 pub(crate) mod home;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
 pub(crate) mod home_world;
+#[cfg(feature = "feature-exploration")]
+mod hunting;
 mod intents;
 mod interact;
 mod item;
@@ -81,14 +87,21 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    if r.has(open_shen_feature_match::PLUGIN.name) {
+        crate::multi::matching::register(r);
+    }
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         dungeon::register(r);
         dungeon_entry::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            dungeon::register_quest(r);
+        }
     }
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
         monster_drop::register(r);
         routes::register_gadget(r);
+        scene::register_vehicle(r);
     }
     if r.has(open_shen_player_quest::PLUGIN.name) {
         quest::register(r);
@@ -108,6 +121,10 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_world_gadget::PLUGIN.name) {
             watcher::register_world(r);
         }
+        #[cfg(feature = "world-play")]
+        if r.has(open_shen_world_play::PLUGIN.name) {
+            watcher::register_play(r);
+        }
     }
     #[cfg(feature = "feature-achievement")]
     if r.has(open_shen_feature_achievement::PLUGIN.name)
@@ -125,17 +142,26 @@ fn build(r: &mut Registrar) {
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
         fungus_fighter::register(r);
+        hide_and_seek::register(r);
         mist_trial::register(r);
     }
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {
         char_amusement::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            quest::register_play(r);
+        }
+    }
+    #[cfg(feature = "feature-craft")]
+    if r.has(open_shen_feature_craft::PLUGIN.name) && r.has(open_shen_player_quest::PLUGIN.name) {
+        craft::register_quest(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
         exploration::register(r);
+        hunting::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)
@@ -146,6 +172,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
         gacha::register(r);
+    }
+    #[cfg(feature = "feature-gcg")]
+    if r.has(open_shen_feature_gcg::PLUGIN.name) {
+        crate::multi::gcg::register(r);
     }
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {
@@ -284,10 +314,14 @@ mod tests {
             "script-feature-exploration",
             #[cfg(feature = "feature-gacha")]
             "feature-gacha",
+            #[cfg(feature = "feature-gcg")]
+            "feature-gcg",
             #[cfg(feature = "feature-home")]
             "feature-home",
             #[cfg(feature = "feature-mail")]
             "feature-mail",
+            #[cfg(feature = "feature-match")]
+            "feature-match",
             #[cfg(feature = "feature-shop")]
             "feature-shop",
             #[cfg(feature = "feature-social")]

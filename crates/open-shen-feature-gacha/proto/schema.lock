@@ -24,3 +24,5 @@ message GachaRecordBin
   field 11 wish_progress uint32 implicit
   field 12 new_wish bool implicit
   field 13 radiance_streak uint32 implicit
+  field 14 triggered_guarantees uint32 repeated
+  field 15 schedule_daily_times uint32 implicit

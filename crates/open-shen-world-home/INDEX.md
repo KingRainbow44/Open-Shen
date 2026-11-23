@@ -1,7 +1,7 @@
 # Index of `open-shen-world-home/`
 
 The home world (plan 052): the owner's realm layouts, their validation and comfort, edit mode,
-visitors, the trust rank, plant fields, picture frames and the weekend merchant.
+visitors, the trust rank, plant fields, picture frames, custom furniture and the weekend merchant.
 
 ## Notes
 
@@ -10,17 +10,22 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
 ---
 
 - `proto/save.proto`: The `world-home/*` save messages (`HomeBasicCompBin`, `HomeSceneCompBin`,
-  `HomePlantCompBin`, `HomeLimitedShopCompBin`, `HomePictureFrameCompBin`) and `schema.lock`.
+  `HomePlantCompBin`, `HomeLimitedShopCompBin`, `HomePictureFrameCompBin`,
+  `HomeCustomFurnitureCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions, `arrange_counts`,
-  and `apply` (store, room change on a new main house, plant and frame sync, shop refresh,
-  respawn, `HomeArrangementChanged` for the scene, and on a new house the old and new room).
+  and `apply` (store, room change on a new main house, plant, frame and custom furniture sync,
+  shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
+  new room).
   - [ ] **In-game:** swap the main house for another house piece and save; walking through its
     door loads the new house's interior with its default furniture.
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
   - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
     energy the client shows equals the server's module comfort.
+- `src/custom_tree.rs`: `check_tree`, `TreeNode`, `TreeParts`: a custom gadget's part tree against
+  its gadget slots, `CusmtomGadgetSlotExcelConfigData` and the parts limit (official
+  `convertCustomTreeInfo`, `checkCustomTreeInfo`).
 - `src/edit.rs`: `EditState`, `change_edit_mode` (the pre-change notify to every player in the
   home, the basic and comfort notifies to the owner), `enter_finish`,
   `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
@@ -31,13 +36,24 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
     guest is present and edit mode does not start.
 - `src/error.rs`: `HomeError` and `ArrangementError` with their retcodes.
 - `src/events.rs`: `HomeArrangementChanged` (with the module's room and comfort parts),
-  `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and the visitor events.
+  `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed`, `HomeOwnerLeft` and the visitor
+  events.
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
-  `update_frame`, `frame_list`.
+  `update_frame`, `frame_list`; `HomeCustomFurniture`, `sync_custom` (deployed
+  `CustomBaseFurnitrue` pieces), `init_custom`, `check_custom_edit`, `custom_edit_items`,
+  `apply_custom_edit` (the repair against owned parts), `custom_info`
+  (`HomeCustomFurnitureInfoNotify`).
   - [ ] **In-game:** place a coop picture frame, save, and choose a picture for it; the picture
     stays after leaving and re-entering the realm.
+  - [ ] **In-game:** place a customisable flower pot or flower shelf, save, open its customise
+    page and put flowers in its slots; the flowers show at once, stay after leaving and
+    re-entering the realm, and the page's owned counts drop by the flowers used.
+  - [ ] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is
+    used, then try to put that flower in a second pot; the client or the server refuses it, and
+    the first pot keeps its flowers.
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
-  frame requests, `notify_after_init` (plant then picture frame notify) and `notify_field`.
+  frame requests, `notify_after_init` (plant, custom furniture, then picture frame notify) and
+  `notify_field`.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`), `choose_first_module`, `change_module` (old scenes
@@ -46,7 +62,7 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
     realm loads with the default furniture and the teapot spirit stands at its spot.
   - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
     animals and teapot spirit each appear once, nothing doubled.
-- `src/persist.rs`: The five `world-home/*` save entries and their bin conversions.
+- `src/persist.rs`: The six `world-home/*` save entries and their bin conversions.
 - `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `check_sow`, `apply_sow`, `weed`,
   `sync_fields`, `field_list`.
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the
@@ -84,8 +100,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
     the server refuses the save without changing the realm.
   - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server
     refuses the save.
-- `src/visitors.rs`: `HomeRole`, `HomeAction`, `require`, `admission`, `kick`, `on_owner_leave`,
-  the visitor enter and leave announcements.
+- `src/visitors.rs`: `HomeRole`, `HomeAction`, `require`, `admission`, `kick`, `on_owner_leave`
+  (edit mode off, the card, `HomeOwnerLeft`), the visitor enter and leave announcements.
   - [ ] **In-game:** with a friend visiting, the owner logs out; the friend stays in the realm and
     can keep walking around it.
   - [ ] **In-game:** with the owner away, let three friends try to enter the realm in turn; the

@@ -5,19 +5,20 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Clock, Component, Entity, Fired, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
+    Clock, Component, Entity, Fired, GameData, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
     PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With, World, WorldKind,
     WorldOwner, schedule,
 };
 use open_shen_player_core::basic::is_open;
 use open_shen_proto::game::MpSettingType;
 use open_shen_protobuf::Message;
+use open_shen_resources::SceneMpType;
 use open_shen_transport::PartitionTopic;
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::proto::{
     MpListingBin, MpSettingKind, RemoveMpStatusNotify, UpdateMpStatusNotify,
 };
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::{Retcode, SceneId, Uid};
 use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, in_dungeon};
 use open_shen_world_scene::events::CrossWorldTransfer;
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -40,6 +41,10 @@ struct LastListing(MpListingBin);
 /// Runtime only: `NO_ENTER` left the last listing up unrefreshed, so the next pass republishes.
 #[derive(Component)]
 struct Held;
+
+/// Runtime only: held for reconnect with no session, official `isConnected` false.
+#[derive(Component)]
+struct Disconnected;
 
 /// Runtime only: the owner of the world a `LeavingWorld` player is bound for.
 #[derive(Component)]
@@ -117,18 +122,36 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     }
 }
 
-/// Official `checkMpSceneEnterable` in order; the scene mp type and play blocks have no fact here.
-fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
-    let current = world.get::<ScenePresence>(player).is_some();
-    let dest = world.get::<Entering>(player).is_some();
-    if !current && !dest {
+/// Official `checkMpSceneEnterable` in order; the play blocks have no fact here.
+pub(crate) fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
+    let current = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    let dest = world
+        .get::<Entering>(player)
+        .map(|entering| entering.dest.scene_id);
+    let scenes = [current, dest];
+    let single = scenes
+        .into_iter()
+        .flatten()
+        .any(|id| single_player(world, id));
+    if single {
+        return Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
+    }
+    if scenes == [None, None] {
         return Err(Retcode::FAIL);
     }
 
     my_world_enterable(world, player)
 }
 
-/// Official `checkMyWorldEnterable`; mp block, connection, battle and draft have no fact here.
+fn single_player(world: &World, scene_id: SceneId) -> bool {
+    let scenes = &world.resource::<GameData>().0.scene().scenes;
+    let row = scenes.get(scene_id);
+    row.is_some_and(|row| row.mp_type == SceneMpType::SinglePlayerSingleMode)
+}
+
+/// Official `checkMyWorldEnterable`; mp block, battle and draft have no fact here.
 fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let owner = *world.resource::<WorldOwner>();
     let owns = world
@@ -149,6 +172,9 @@ fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     }
     if world.resource::<PlayerIndex>().len() >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_WORLD_IS_FULL);
+    }
+    if world.get::<Disconnected>(player).is_some() {
+        return Err(Retcode::MP_PLAYER_DISCONNECTED);
     }
     let bound_for = world.get::<LeavingFor>(player).map(|leaving| leaving.0);
     let leaving = world.get::<LeavingWorld>(player).is_some();
@@ -190,6 +216,8 @@ fn setting(setting: MpSettingType) -> MpSettingKind {
 }
 
 fn on_login(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<Disconnected>();
+
     if let Verdict::List(listing) = verdict(world, player) {
         publish(world, player, listing);
     }
@@ -217,6 +245,13 @@ fn on_login(world: &mut World, player: Entity) {
 fn refresh(world: &mut World, fired: Fired) {
     if let Verdict::List(listing) = verdict(world, fired.owner) {
         publish(world, fired.owner, listing);
+    }
+}
+
+/// The player's session is gone but the player stays held; a rebind's `Login` hook clears it.
+pub(crate) fn on_detach(world: &mut World, uid: Uid) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
+        world.entity_mut(player).insert(Disconnected);
     }
 }
 
@@ -318,7 +353,7 @@ where
 }
 
 /// Runs `publish` once the one before it has finished; `done` drops when this one has.
-async fn in_turn<T>(
+pub(super) async fn in_turn<T>(
     previous: Option<oneshot::Receiver<()>>,
     publish: impl Future<Output = T>,
     done: oneshot::Sender<()>,
@@ -340,8 +375,9 @@ mod tests {
     use open_shen_ecs::prelude::{GameData, WallClock, fire_due};
     use open_shen_player_core::basic::open_state;
     use open_shen_proto::game::PlayerLogoutReq;
-    use open_shen_resources::{AvatarTables, OpenStateRow, Table};
-    use open_shen_types::UnixMillis;
+    use open_shen_resources::{AvatarTables, OpenStateRow, SceneRow, SceneTables, Table};
+    use open_shen_transport::tunnel::{CloseReason, OutboundBatch};
+    use open_shen_types::{SceneType, UnixMillis};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::enter::{
         CrossWorldDest, ScenePresence, TransferDest, TransferReason,
@@ -386,6 +422,40 @@ mod tests {
         assert_eq!(hosting.host_uid, 0);
         assert_eq!(enterable(&world, guest), Err(Retcode::FAIL));
         assert_eq!(verdict(&world, guest), Verdict::Unlist);
+    }
+
+    #[test]
+    fn a_disconnected_owner_is_unlisted_until_it_logs_in_again() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+
+        on_detach(&mut world, HOST);
+        assert_eq!(
+            enterable(&world, host),
+            Err(Retcode::MP_PLAYER_DISCONNECTED)
+        );
+        publish_changed(&mut world);
+        assert!(!is_listed(&world, host));
+
+        on_login(&mut world, host);
+        assert!(is_listed(&world, host));
+    }
+
+    #[test]
+    fn no_enter_keeps_a_disconnected_owners_listing_held() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        publish_changed(&mut world);
+        set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
+
+        on_detach(&mut world, HOST);
+        publish_changed(&mut world);
+        assert_eq!(verdict(&world, host), Verdict::Hold);
+        assert!(is_listed(&world, host));
     }
 
     #[test]
@@ -469,6 +539,39 @@ mod tests {
         assert_eq!(enterable(&world, host), Err(Retcode::MP_WORLD_IS_FULL));
         set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
         assert_eq!(verdict(&world, host), Verdict::Hold);
+    }
+
+    /// A pack whose only scene is 7.2's single player 1068.
+    fn single_player_room(world: &mut World) {
+        let room = SceneRow {
+            id: SINGLE_PLAYER_ROOM,
+            scene_type: SceneType::Room,
+            mp_type: SceneMpType::SinglePlayerSingleMode,
+            ..SceneRow::default()
+        };
+        let scenes = SceneTables {
+            scenes: Table::from_rows("scenes", vec![room]).unwrap(),
+            ..SceneTables::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_scene(scenes);
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    const SINGLE_PLAYER_ROOM: SceneId = SceneId(1068);
+
+    #[test]
+    fn a_player_in_a_single_player_scene_is_unlisted() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        single_player_room(&mut world);
+
+        world.get_mut::<ScenePresence>(host).unwrap().scene_id = SINGLE_PLAYER_ROOM;
+        let single = Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
+        assert_eq!(enterable(&world, host), single);
+        set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
+        assert_eq!(verdict(&world, host), Verdict::Unlist);
     }
 
     #[test]
@@ -644,6 +747,18 @@ mod tests {
 
         let logout = PlayerLogoutReq::default().into();
         coop.harness.gate.send_packet(7, logout, 10);
+        assert_eq!(removals.next().await, HOST.0);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_host_disconnect_takes_it_off_the_directory_before_the_hold_ends() {
+        let coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        let mut removals = coop.harness.mp_removals().await;
+
+        let mut batch = OutboundBatch::default();
+        batch.session_close(coop.harness.gate.key(7).session, CloseReason::ClientClose);
+        coop.harness.gate.tx.send(batch).unwrap();
         assert_eq!(removals.next().await, HOST.0);
         coop.shutdown().await;
     }

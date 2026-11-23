@@ -20,6 +20,8 @@ pub struct MaterialRow {
     pub gadget_id: GadgetId,
     pub is_split_drop: bool,
     pub material_type: MaterialType,
+    /// Star rarity, 1 to 5; 0 on the materials that omit it.
+    pub rank_level: u32,
     /// The 3.4 name: no 7.2 key carries it, so only `Server/DropMaterial`'s `autoPick` sets it.
     pub auto_enter_bag: bool,
     #[serde(deserialize_with = "item_uses")]
@@ -34,6 +36,10 @@ pub struct MaterialRow {
     pub cd_time_s: u32,
     /// Non-empty on dishes that fill satiation.
     pub satiation_params: Vec<f32>,
+    pub destroy_rule: DestroyRule,
+    /// Pairs with `destroy_return_material_count` by position; no 7.2 material carries any.
+    pub destroy_return_material: Vec<ItemId>,
+    pub destroy_return_material_count: Vec<u32>,
 }
 
 /// `useTarget`; absent means no target.
@@ -72,6 +78,16 @@ pub enum MaterialType {
     #[default]
     #[serde(other)]
     Other,
+}
+
+/// `destroyRule`; absent or unknown is `None`, since official returns only for the one rule.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum DestroyRule {
+    #[serde(rename = "DESTROY_RETURN_MATERIAL")]
+    ReturnMaterial,
+    #[default]
+    #[serde(other)]
+    None,
 }
 
 /// `{"useOp": "ITEM_USE_ADD_EXP", "useParam": ["1000", "", "", "", ""]}`.
@@ -142,6 +158,9 @@ pub enum ItemUseOp {
     /// The combine id.
     #[serde(rename = "ITEM_USE_UNLOCK_COMBINE")]
     UnlockCombine,
+    /// The `BooksCodexExcelConfigData` id, not the book's material id.
+    #[serde(rename = "ITEM_USE_UNLOCK_CODEX")]
+    UnlockCodex,
     /// The realm (home module) id.
     #[serde(rename = "ITEM_USE_UNLOCK_HOME_MODULE")]
     UnlockHomeModule,
@@ -270,6 +289,10 @@ pub struct ReliquaryRow {
     pub base_conv_exp: u32,
     /// Each level here rolls one sub stat on reaching it.
     pub add_prop_levels: Vec<u32>,
+    pub destroy_rule: DestroyRule,
+    /// Pairs with `destroy_return_material_count` by position.
+    pub destroy_return_material: Vec<ItemId>,
+    pub destroy_return_material_count: Vec<u32>,
 }
 
 /// `ReliquaryLevelExcelConfigData`: main stat values by prop type at one rank and level.
@@ -646,6 +669,17 @@ mod tests {
     }
 
     #[test]
+    fn a_material_row_reads_its_rank_level() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 1022, "materialType": "MATERIAL_AVATAR", "rankLevel": 5},
+                {"id": 131, "itemType": "ITEM_VIRTUAL"}]"#,
+        )
+        .unwrap();
+
+        assert_eq!((rows[0].rank_level, rows[1].rank_level), (5, 0));
+    }
+
+    #[test]
     fn a_material_row_reads_auto_enter_bag_under_its_3_4_name() {
         let rows: Vec<MaterialRow> =
             serde_json::from_str(r#"[{"id": 221001, "autoEnterBag": true}]"#).unwrap();
@@ -855,6 +889,21 @@ mod tests {
             ]
         );
         assert_eq!(rows[1].item_use[0].use_param[0], "15004");
+    }
+
+    #[test]
+    fn a_book_reads_the_unlock_codex_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 100178, "itemUse": [{"useOp": "ITEM_USE_UNLOCK_CODEX",
+                "useParam": ["50001001", "", "", "", ""]}, {"useParam": ["", "", ""]},
+                {"useParam": ["", ""]}], "useOnGain": true}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use.len(), 1);
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::UnlockCodex);
+        assert_eq!(row.item_use[0].use_param[0], "50001001");
+        assert!(row.use_on_gain);
     }
 
     #[test]

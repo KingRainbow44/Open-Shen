@@ -73,8 +73,9 @@ pub mod game {
     use crate::proto::{
         ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GcgPushNotify,
         GlobalMailNotify, HomeEnterReq, HomeEnterRsp, KickPlayerNotify, MatchResultNotify,
-        MpApplyReq, MpApplyResultNotify, MpApplyRsp, NewMailNotify, OfflineOpNotify, RunCommandReq,
-        RunCommandRsp, ServerAnnounce, SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
+        MpApplyReq, MpApplyResultNotify, MpApplyRsp, MpMatchJoinReq, MpMatchJoinRsp, NewMailNotify,
+        OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce, SocialPushNotify,
+        TunnelOpenReq, TunnelOpenRsp,
     };
     use crate::typed::{InstanceRpc, InstanceTopic, Topic};
 
@@ -105,6 +106,9 @@ pub mod game {
     /// `R.game.{id}.mp.apply_result`, back to the game named by `MpApplyReq.reply_game_id`.
     pub const MP_APPLY_RESULT: InstanceTopic<MpApplyResultNotify> =
         InstanceTopic::new(ServiceKind::Game, "mp.apply_result");
+    /// `R.game.{id}.mp.match_join`, from a matched guest's game to its host's.
+    pub const MP_MATCH_JOIN: InstanceRpc<MpMatchJoinReq, MpMatchJoinRsp> =
+        InstanceRpc::new(ServiceKind::Game, "mp.match_join");
     pub const PLAYER_KICK: InstanceTopic<KickPlayerNotify> =
         InstanceTopic::new(ServiceKind::Game, "player.kick");
     /// `R.game.{id}.push.gcg`, from the multi hosting a duel to a seat's game, in client order.
@@ -414,6 +418,7 @@ mod tests {
         subjects.push(game::MATCH_RESULT.to(&dev, id).unwrap().subject);
         subjects.push(game::MP_APPLY.to(&dev, id).unwrap().subject);
         subjects.push(game::MP_APPLY_RESULT.to(&dev, id).unwrap().subject);
+        subjects.push(game::MP_MATCH_JOIN.to(&dev, id).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
         subjects.push(game::PUSH_GCG.to(&dev, id).unwrap().subject);
         subjects.push(game::PUSH_MAIL.to(&dev, id).unwrap().subject);

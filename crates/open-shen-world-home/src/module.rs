@@ -1,6 +1,7 @@
 //! Realm layouts: the stored arrangement of every module used and the current one.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::HomeTables;
@@ -14,6 +15,7 @@ use crate::arrangement::{SceneArrangement, arrangement_changed};
 use crate::comfort::module_comfort;
 use crate::error::HomeError;
 use crate::events::{HomeComfortChanged, ModuleComfort};
+use crate::frames::{HomeCustomFurniture, sync_custom};
 use crate::root::{HomeLevel, HomeUnlocks, home_root, owner_of_root};
 use crate::scenes::LiveScenes;
 use crate::visitors::{HomeAction, require, visitors};
@@ -238,17 +240,32 @@ fn announce_current(world: &mut World) {
     emit(world, HomeComfortChanged { owner, modules });
 }
 
-/// Makes `module_id` current, creating its state from the default saves the first time.
+/// Makes `module_id` current, building it and its custom pieces from default saves once.
 fn select_module(world: &mut World, root: Entity, module_id: u32) -> Result<(), HomeError> {
     let data = world.resource::<GameData>().0.clone();
     let level = world.get::<HomeLevel>(root).map_or(1, |level| level.level);
     let mut modules = world
         .get_mut::<HomeModules>(root)
         .expect("the home root holds HomeModules");
-    if let std::collections::btree_map::Entry::Vacant(entry) = modules.modules.entry(module_id) {
-        entry.insert(ModuleState::new(data.home(), module_id, level)?);
-    }
+    let created = match modules.modules.entry(module_id) {
+        Entry::Vacant(entry) => {
+            let module = ModuleState::new(data.home(), module_id, level)?;
+            Some(entry.insert(module).clone())
+        }
+        Entry::Occupied(_) => None,
+    };
     modules.current = Some(module_id);
+
+    let Some(module) = created else {
+        return Ok(());
+    };
+    let mut entity = world.entity_mut(root);
+    if let Some(mut custom) = entity.get_mut::<HomeCustomFurniture>() {
+        for arrangement in module.scenes.values() {
+            sync_custom(&mut custom, data.home(), module_id, arrangement);
+        }
+    }
+
     Ok(())
 }
 

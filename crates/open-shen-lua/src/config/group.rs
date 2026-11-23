@@ -24,6 +24,8 @@ pub struct GroupScript {
     pub init_config: InitConfig,
     /// Lua `garbages.gadgets`.
     pub garbage_gadgets: Vec<GadgetScript>,
+    /// Pools of the scene's `monster.pool.lua` this group may spawn from.
+    pub monster_pools: Vec<GroupMonsterPool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +36,8 @@ pub struct MonsterScript {
     pub rot: Vec3,
     pub level: u32,
     pub area_id: Option<u32>,
+    /// Lua `room`, official `room_id`: the room of a room scene it spawns in; 0 is the lobby.
+    pub room: u32,
     pub drop_id: Option<u32>,
     pub drop_tag: Option<String>,
     pub pose_id: Option<u32>,
@@ -62,6 +66,8 @@ pub struct GadgetScript {
     pub level: u32,
     pub state: Option<i64>,
     pub area_id: Option<u32>,
+    /// As `MonsterScript::room`.
+    pub room: u32,
     pub drop_tag: Option<String>,
     pub drop_id: Option<u32>,
     pub chest_drop_id: Option<u32>,
@@ -115,6 +121,8 @@ pub struct NpcScript {
     pub pos: Vec3,
     pub rot: Vec3,
     pub area_id: Option<u32>,
+    /// As `MonsterScript::room`.
+    pub room: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -139,6 +147,13 @@ pub struct PointScript {
     pub pos: Vec3,
     pub rot: Vec3,
     pub tag: u32,
+}
+
+/// One `monster_pools` entry of a group script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GroupMonsterPool {
+    pub pool_id: u32,
+    pub rand_weight: u32,
 }
 
 /// One `pools` entry of `scene<N>_monster.pool.lua`.
@@ -263,6 +278,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         Some(garbages) => read_list(&garbages, "gadgets", gadget)?,
         None => Vec::new(),
     };
+    let monster_pools = read_list(root, "monster_pools", monster_pool)?;
     let init_config = match root.child("init_config")? {
         Some(config) => InitConfig {
             suite: config.opt("suite")?.unwrap_or_default(),
@@ -304,6 +320,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         suite_disk,
         init_config,
         garbage_gadgets,
+        monster_pools,
     })
 }
 
@@ -337,6 +354,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         rot: reader.vec3_or_zero("rot")?,
         level: reader.opt("level")?.unwrap_or_default(),
         area_id: reader.opt("area_id")?,
+        room: reader.opt("room")?.unwrap_or_default(),
         drop_id: reader.opt("drop_id")?,
         drop_tag: reader.opt("drop_tag")?,
         pose_id: reader.opt("pose_id")?,
@@ -385,6 +403,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         level: reader.opt("level")?.unwrap_or_default(),
         state: reader.opt("state")?,
         area_id: reader.opt("area_id")?,
+        room: reader.opt("room")?.unwrap_or_default(),
         drop_tag: reader.opt("drop_tag")?,
         drop_id: reader.opt("drop_id")?,
         chest_drop_id: reader.opt("chest_drop_id")?,
@@ -430,6 +449,7 @@ fn npc(reader: &TableReader) -> Result<NpcScript, LuaError> {
         pos: reader.vec3("pos")?,
         rot: reader.vec3_or_zero("rot")?,
         area_id: reader.opt("area_id")?,
+        room: reader.opt("room")?.unwrap_or_default(),
     })
 }
 
@@ -462,6 +482,13 @@ fn point(reader: &TableReader) -> Result<PointScript, LuaError> {
         pos: reader.vec3("pos")?,
         rot: reader.vec3_or_zero("rot")?,
         tag: reader.opt("tag")?.unwrap_or_default(),
+    })
+}
+
+fn monster_pool(reader: &TableReader) -> Result<GroupMonsterPool, LuaError> {
+    Ok(GroupMonsterPool {
+        pool_id: reader.req("pool_id")?,
+        rand_weight: reader.opt("rand_weight")?.unwrap_or_default(),
     })
 }
 
@@ -744,6 +771,23 @@ function condition_EVENT_ENTER_REGION_4007(context, evt) return true end
 "#;
 
     #[test]
+    fn a_group_reads_its_monster_pools_with_their_weights() {
+        let source = "monster_pools = {
+            { pool_id = 1004, rand_weight = 100 },
+            { pool_id = 1005 }
+        }";
+
+        let group = load(source).unwrap();
+
+        let pool = |pool_id, rand_weight| GroupMonsterPool {
+            pool_id,
+            rand_weight,
+        };
+        assert_eq!(group.monster_pools, [pool(1004, 100), pool(1005, 0)]);
+        assert!(load(FULL).unwrap().monster_pools.is_empty());
+    }
+
+    #[test]
     fn group_extraction_reads_gadgets_triggers_variables_suites_and_init_config() {
         let group = load(FULL).unwrap();
         assert_eq!(group.id, GroupId(133001004));
@@ -973,6 +1017,33 @@ suites = { { } }
         assert_eq!(group.triggers[0].event, 0);
         assert_eq!(group.suites[0].rand_weight, 10);
         assert_eq!(group.init_config, InitConfig::default());
+    }
+
+    #[test]
+    fn monsters_gadgets_and_npcs_read_their_room_absent_as_zero() {
+        let group = load(
+            r#"
+monsters = {
+	{ config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, room = 100401 },
+	{ config_id = 2, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 } }
+}
+gadgets = {
+	{ config_id = 3, gadget_id = 70800272, pos = { x = 0, y = 0, z = 0 }, room = 100402 },
+	{ config_id = 4, gadget_id = 70800272, pos = { x = 0, y = 0, z = 0 } }
+}
+npcs = {
+	{ config_id = 5, npc_id = 20218, pos = { x = 0, y = 0, z = 0 }, room = 100401 },
+	{ config_id = 6, npc_id = 20218, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        let monsters: Vec<_> = group.monsters.iter().map(|monster| monster.room).collect();
+        let gadgets: Vec<_> = group.gadgets.iter().map(|gadget| gadget.room).collect();
+        let npcs: Vec<_> = group.npcs.iter().map(|npc| npc.room).collect();
+        assert_eq!(monsters, [100401, 0]);
+        assert_eq!(gadgets, [100402, 0]);
+        assert_eq!(npcs, [100401, 0]);
     }
 
     #[test]

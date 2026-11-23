@@ -361,11 +361,23 @@ pub(crate) fn save_blocks(cx: &mut WorldCx<'_>, uid: Uid) {
         .insert((versions, LastSave(now)));
 }
 
+/// Official `PlayerSceneComp::toBin`: a live persistent dungeon into the owner's entry first.
+pub(crate) fn before_save(cx: &mut WorldCx<'_>, player: Entity) {
+    if cx
+        .registry
+        .plugins()
+        .contains(&open_shen_world_dungeon::PLUGIN.name)
+    {
+        open_shen_world_dungeon::persistent::snapshot_live(cx.world, player);
+    }
+}
+
 /// Saves now, whatever the cadence says; nothing is sent for a player without a restore.
 pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+    before_save(cx, player);
     let outcome = match cx.registry.snapshot_player(cx.world, player) {
         Ok(outcome) => outcome,
         Err(error) => {
@@ -412,6 +424,8 @@ fn hold(cx: &mut WorldCx<'_>, uid: Uid, player: Entity) {
 /// Left again once the grace runs out; with no grace, present until a relogin or the world stops.
 fn detach_and_hold(cx: &mut WorldCx<'_>, uid: Uid) {
     cx.detach(uid);
+    mp::on_detach(cx.world, uid);
+
     let login = cx.env().login.clone();
     login.locator.set_session(uid, None);
     if login.config.reconnect_grace().is_zero() {

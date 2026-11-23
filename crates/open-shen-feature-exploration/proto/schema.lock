@@ -8,6 +8,11 @@ message AreaBin
   field 1 area_id uint32 implicit
   field 2 points uint32 implicit
   field 3 events uint32 implicit
+  field 4 unlocked_points uint32 repeated
+  field 5 temples AreaTempleBin repeated
+message AreaTempleBin
+  field 1 group_id uint32 implicit
+  field 2 config_id uint32 implicit
 message BlossomCampBin
   field 1 circle_camp_id uint32 implicit
   field 2 round uint32 implicit

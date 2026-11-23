@@ -14,6 +14,7 @@ use tracing::warn;
 use crate::cook::item_params;
 use crate::life::LifeEffect;
 use crate::roll;
+use crate::watchers::{self, CombineReport};
 
 pub const OPEN_STATE: OpenStateId = OpenStateId(30);
 const MORA: ItemId = ItemId(202);
@@ -159,6 +160,12 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
     item::pay(world, paid);
     item::grant(world, player, &granted, ActionReason::new(reason));
 
+    let report = CombineReport {
+        count,
+        combine_type: row.combine_type,
+    };
+    watchers::combined(world, player, &report);
+
     Ok(Combined {
         cost: roll::lines(&unit_cost),
         result: roll::lines(&unit_result),
@@ -271,6 +278,7 @@ mod tests {
     use open_shen_ecs::prelude::ObjectGuid;
     use open_shen_player_core::basic::open_state;
     use open_shen_proto::game::ItemAddHintNotify;
+    use open_shen_resources::WatcherTriggerType;
     use open_shen_types::AvatarId;
 
     use super::*;
@@ -413,5 +421,29 @@ mod tests {
         assert_eq!(half, BTreeMap::from([(RICE, 3), (FLOUR, 1)]));
         assert_eq!(tiny.values().sum::<u32>(), 1);
         assert_eq!(return_share(&cost, 1, 1.5, &mut rng), None);
+    }
+
+    #[test]
+    fn a_combine_counts_once_toward_do_combine() {
+        let mut harness = ready();
+        let watcher = harness.watch(1, WatcherTriggerType::DoCombine, ["", ""]);
+        let request = req(&harness, COMBINE, 3, COOK);
+
+        combine(&mut harness.world, harness.player, &request).unwrap();
+
+        assert_eq!(harness.watched(watcher), 1);
+    }
+
+    #[test]
+    fn combine_item_counts_the_combined_items_of_its_type() {
+        let mut harness = ready();
+        let own_type = harness.watch(1, WatcherTriggerType::CombineItem, ["1", ""]);
+        let other_type = harness.watch(2, WatcherTriggerType::CombineItem, ["2", ""]);
+        let request = req(&harness, COMBINE, 3, COOK);
+
+        combine(&mut harness.world, harness.player, &request).unwrap();
+
+        assert_eq!(harness.watched(own_type), 3);
+        assert_eq!(harness.watched(other_type), 0);
     }
 }

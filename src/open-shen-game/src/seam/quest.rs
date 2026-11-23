@@ -20,6 +20,8 @@ use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::{GroupMonstersCleared, GroupTriggerFired};
 use open_shen_world_group::group::{Group, MemberKind};
 use open_shen_world_group::scripts::SceneScripts;
+#[cfg(feature = "world-play")]
+use open_shen_world_play::SealBattleEnded;
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::events::{
     EnteredScene, GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LevelTagChanged,
@@ -54,6 +56,11 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(unregister_scene_range);
 }
 
+#[cfg(feature = "world-play")]
+pub(super) fn register_play(r: &mut Registrar) {
+    r.on_event(seal_battle_ended);
+}
+
 fn world_reads() -> WorldReads {
     WorldReads {
         location,
@@ -66,7 +73,7 @@ fn world_reads() -> WorldReads {
         cur_dungeon,
         dummy_point: dummy_point_pos,
         own_world: super::quest_exec::own_world,
-        // seam/exploration.rs fills in the city, request and Aranara reads after this.
+        // seam/exploration.rs and seam/craft.rs fill in their leaf reads after this.
         ..WorldReads::default()
     }
 }
@@ -110,12 +117,13 @@ fn to_owner(world: &mut World, quest_trigger: QuestTrigger) {
     to_player(world, owner, quest_trigger);
 }
 
-/// Official `triggerEnterSceneEvent`: only the owner's own big world or room counts as theirs.
+/// Official `triggerEnterSceneEvent`: only the owner's own big world, room or home is theirs.
 fn enter_trigger(event: &EnteredScene) -> QuestTrigger {
     let own = event.owner_uid == event.uid;
     let kind = match event.kind {
         SceneKind::BigWorld if own => Entered::MyWorld,
         SceneKind::Room if own => Entered::MyRoom,
+        SceneKind::HomeWorld if own => Entered::MyHomeWorld,
         _ => Entered::Other,
     };
     QuestTrigger::EnterScene {
@@ -176,6 +184,18 @@ fn avatar_skill_started(world: &mut World, event: &AvatarSkillStarted) {
     };
     let skill_id = event.skill_id;
     trigger(world, player, QuestTrigger::Skill { skill_id });
+}
+
+/// Official `SealBattleEndEvent`, to the battle's starter only.
+#[cfg(feature = "world-play")]
+fn seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
+    let ended = QuestTrigger::SealBattle {
+        scene_id: event.scene_id,
+        group_id: event.group_id,
+        config_id: event.config_id,
+        win: event.win,
+    };
+    to_player(world, event.uid, ended);
 }
 
 fn left_quest_scene_range(world: &mut World, event: &LeftQuestSceneRange) {
@@ -466,5 +486,21 @@ mod tests {
         );
         assert_eq!(kind_of(&entered(SceneKind::Room, 10002)), Entered::Other);
         assert_eq!(kind_of(&entered(SceneKind::Dungeon, 10001)), Entered::Other);
+    }
+
+    #[test]
+    fn only_the_owners_own_home_world_scene_is_their_home() {
+        assert_eq!(
+            kind_of(&entered(SceneKind::HomeWorld, 10001)),
+            Entered::MyHomeWorld
+        );
+        assert_eq!(
+            kind_of(&entered(SceneKind::HomeWorld, 10002)),
+            Entered::Other
+        );
+        assert_eq!(
+            kind_of(&entered(SceneKind::HomeRoom, 10001)),
+            Entered::Other
+        );
     }
 }

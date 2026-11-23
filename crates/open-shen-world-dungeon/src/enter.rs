@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{DungeonId, LifeState, PointId, Retcode, SceneId, SceneType, Vec3};
+use open_shen_types::{DungeonId, LifeState, PointId, Retcode, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::Life;
 use open_shen_world_group::challenge::SceneDungeonType;
 use open_shen_world_scene::enter::{
@@ -24,6 +24,7 @@ use crate::events::DungeonLeft;
 use crate::instance::{DungeonPhase, DungeonScene, create, dungeon_of, reset};
 use crate::revive::revives_left;
 use crate::settle::{DungeonOutcome, FailReason, settle};
+use crate::tower::TowerRun;
 
 /// Where a quit without a `ReturnPoint` lands, with a warning.
 const FALLBACK_SCENE: SceneId = SceneId(3);
@@ -53,6 +54,24 @@ pub enum QuitReason {
     /// The all-dead prompt's give up.
     DieOption,
     CountdownElapsed,
+}
+
+/// `is_quit_immediately` of `PlayerQuitDungeonReq` and of `DungeonDieOptionReq`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Departure {
+    Immediate,
+    /// The run's quit countdown, or a second request, sends the player out.
+    AfterSettle,
+}
+
+impl Departure {
+    pub const fn from_flag(is_quit_immediately: bool) -> Self {
+        if is_quit_immediately {
+            Self::Immediate
+        } else {
+            Self::AfterSettle
+        }
+    }
 }
 
 /// Base `DungeonRestartReason`.
@@ -89,7 +108,7 @@ pub fn check_enter(world: &World, plan: &EnterPlan) -> Result<(), DungeonError> 
     }
 
     for player in &plan.players {
-        if dungeon_of(world, *player).is_some() {
+        if in_instance(world, *player) {
             return refuse(Retcode::DUNGEON_ENTER_FAIL);
         }
         if let Err(retcode) = can_transfer(world, *player) {
@@ -130,6 +149,16 @@ fn may_join(world: &World, def: &DungeonDef) -> bool {
             instance.phase,
             DungeonPhase::Created | DungeonPhase::Running
         )
+}
+
+/// On an instance's player list; a pass jump takes the player off it before its entry.
+fn in_instance(world: &World, player: Entity) -> bool {
+    let Some(uid) = world.get::<PlayerUid>(player) else {
+        return false;
+    };
+    dungeon_of(world, player)
+        .and_then(|scene| world.get::<DungeonScene>(scene))
+        .is_some_and(|instance| instance.players.contains(&uid.0))
 }
 
 fn is_dungeon_scene(world: &World, scene_id: SceneId) -> bool {
@@ -289,6 +318,25 @@ fn drop_unused(world: &mut World, scene: Entity) {
     despawn_scene(world, scene);
 }
 
+/// Official `handlePlayerQuitDungeon`: a lone run only settles unless immediate or a tower exit.
+pub(crate) fn quit_request(
+    world: &mut World,
+    player: Entity,
+    departure: Departure,
+    reason: QuitReason,
+) -> Result<(), DungeonError> {
+    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    // Official `is_temp_leave_tower` is read only for a player's own exit, not a give up.
+    let leaves_tower = reason == QuitReason::Client && world.get::<TowerRun>(scene).is_some();
+    if departure == Departure::AfterSettle
+        && !leaves_tower
+        && settle_lone_run(world, player, scene, reason)
+    {
+        return Ok(());
+    }
+    quit(world, player, reason)
+}
+
 /// A lone player leaving a running instance settles it first: a cancel, or a fail on giving up.
 pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(), DungeonError> {
     let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
@@ -296,16 +344,22 @@ pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(),
         .get::<PlayerUid>(player)
         .ok_or(DungeonError::NotInDungeon)?
         .0;
-    let instance = world
+    let id = world
         .get::<DungeonScene>(scene)
-        .ok_or(DungeonError::NotInDungeon)?;
-    let (id, phase, alone) = (instance.def.id, instance.phase, instance.players == [uid]);
-    if phase == DungeonPhase::Running && alone {
-        let outcome = match reason {
-            QuitReason::DieOption => DungeonOutcome::Fail(FailReason::Quit),
-            QuitReason::Client | QuitReason::CountdownElapsed => DungeonOutcome::Cancel,
-        };
-        settle(world, scene, outcome);
+        .ok_or(DungeonError::NotInDungeon)?
+        .def
+        .id;
+    settle_lone_run(world, player, scene, reason);
+
+    let left = DungeonLeft {
+        uid,
+        dungeon_id: id,
+        reason,
+    };
+    if let Some(jump) = world.get::<DungeonScene>(scene).and_then(pass_jump) {
+        jump_on(world, player, uid, scene, jump)?;
+        emit(world, left);
+        return Ok(());
     }
 
     let back = world.get::<ReturnPoint>(player).copied();
@@ -329,14 +383,77 @@ pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(),
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
         instance.players.retain(|other| *other != uid);
     }
-    emit(
-        world,
-        DungeonLeft {
-            uid,
-            dungeon_id: id,
-            reason,
-        },
+    emit(world, left);
+    Ok(())
+}
+
+fn settle_lone_run(world: &mut World, player: Entity, scene: Entity, reason: QuitReason) -> bool {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return false;
+    };
+    let Some(instance) = world.get::<DungeonScene>(scene) else {
+        return false;
+    };
+    if instance.phase != DungeonPhase::Running || instance.players != [uid] {
+        return false;
+    }
+
+    let outcome = match reason {
+        QuitReason::DieOption => DungeonOutcome::Fail(FailReason::Quit),
+        QuitReason::Client | QuitReason::CountdownElapsed => DungeonOutcome::Cancel,
+    };
+    settle(world, scene, outcome);
+    true
+}
+
+/// Official `quitToOtherScene`: a won single-player run moves on to the row's `passJumpDungeon`.
+fn pass_jump(instance: &DungeonScene) -> Option<DungeonId> {
+    let won = matches!(
+        instance.phase,
+        DungeonPhase::Settled(DungeonOutcome::Success)
+            | DungeonPhase::Closing(DungeonOutcome::Success)
     );
+    let single = instance.def.involve == Involve::OnlySingle;
+    instance.def.pass_jump.filter(|_| won && single)
+}
+
+/// Off the old instance first; a refused entry puts them back so the countdown still moves them.
+fn jump_on(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    scene: Entity,
+    jump: DungeonId,
+) -> Result<(), DungeonError> {
+    let back = world.get::<ReturnPoint>(player).copied();
+    let entry_point = world
+        .get::<DungeonScene>(scene)
+        .and_then(|instance| instance.entry_point);
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        instance.players.retain(|other| *other != uid);
+    }
+
+    debug!("{uid} enters dungeon {jump} because of pass_jump_dungeon");
+    let plan = EnterPlan {
+        dungeon_id: jump,
+        entry_point,
+        arrival: None,
+        players: vec![player],
+    };
+    if let Err(error) = enter(world, plan) {
+        if let Some(mut instance) = world.get_mut::<DungeonScene>(scene)
+            && !instance.players.contains(&uid)
+        {
+            instance.players.push(uid);
+        }
+        return Err(error);
+    }
+
+    // With no entry point `enter` aims it at the old dungeon; the first entrance must stay.
+    if let Some(back) = back {
+        world.entity_mut(player).insert(back);
+    }
+
     Ok(())
 }
 
@@ -379,7 +496,7 @@ fn may_restart(
     instance: &DungeonScene,
     reason: RestartReason,
 ) -> Result<(), Retcode> {
-    if instance.phase == DungeonPhase::Closing {
+    if matches!(instance.phase, DungeonPhase::Closing(_)) {
         return Err(Retcode::DUNGEON_IN_FORCE_QUIT);
     }
     let owner = world.resource::<WorldOwner>().uid;
@@ -446,6 +563,9 @@ pub(crate) fn team_dead(world: &World, player: Entity) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use open_shen_proto::game::PlayerEnterSceneNotify;
     use open_shen_world_scene::info::InfoHooks;
     use open_shen_world_scene::location::SavedPresence;
 
@@ -479,6 +599,28 @@ mod tests {
             (dest.scene_id, dest.pos, dest.rot),
             (DUNGEON_SCENE, at.0, at.1)
         );
+    }
+
+    #[test]
+    fn a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let teleport = TransferDest::Pos {
+            scene_id: DUNGEON_SCENE,
+            pos: Vec3::new(30.0, 1.0, 30.0),
+            rot: None,
+        };
+
+        begin_transfer(&mut harness.world, player, teleport, TransferReason::Gm).unwrap();
+
+        let dungeon_ids: Vec<u32> = harness
+            .sent::<PlayerEnterSceneNotify>()
+            .into_iter()
+            .filter(|(_, notify)| notify.scene_id == DUNGEON_SCENE.0)
+            .map(|(_, notify)| notify.dungeon_id)
+            .collect();
+        assert_eq!(dungeon_ids, [FIGHT.0, FIGHT.0]);
     }
 
     #[test]
@@ -518,6 +660,124 @@ mod tests {
         assert_eq!(entering.dest.scene_id, BIG_WORLD);
         assert_eq!(entering.dest.pos, ENTRANCE_TRAN_POS);
         assert!(harness.world.get::<ReturnPoint>(player).is_none());
+    }
+
+    #[test]
+    fn a_won_run_with_a_pass_jump_moves_on_to_the_jump_dungeon() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, JUMP);
+        pass(&mut harness);
+
+        harness.advance(Duration::from_secs(10));
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.scene_id, SECOND_SCENE);
+        assert_eq!(entering.reason, TransferReason::DungeonEnter);
+        assert_eq!(harness.events::<DungeonLeft>()[0].dungeon_id, JUMP);
+
+        harness.arrive(OWNER);
+
+        let scene = scene_entity(&harness.world, SECOND_SCENE).unwrap();
+        let instance = harness.world.get::<DungeonScene>(scene).unwrap();
+        assert_eq!(
+            (instance.def.id, instance.players.clone()),
+            (REVISED, vec![OWNER])
+        );
+        let player = harness.player(OWNER);
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+    }
+
+    #[test]
+    fn a_failed_run_with_a_pass_jump_returns_to_the_entrance() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, JUMP);
+        let failed = DungeonOutcome::Fail(FailReason::Script);
+        settle(&mut harness.world, scene, failed);
+        harness.settle();
+
+        harness.advance(Duration::from_secs(20));
+
+        let dest = harness.entering(OWNER).unwrap().dest;
+        assert_eq!((dest.scene_id, dest.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+    }
+
+    #[test]
+    fn a_client_quit_after_a_win_moves_on_to_the_jump_dungeon() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, JUMP);
+        pass(&mut harness);
+        let player = harness.player(OWNER);
+        let won = DungeonPhase::Settled(DungeonOutcome::Success);
+        assert_eq!(harness.instance().phase, won);
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.scene_id, SECOND_SCENE);
+        assert_eq!(entering.reason, TransferReason::DungeonEnter);
+    }
+
+    #[test]
+    fn a_multi_player_row_with_a_pass_jump_returns_to_the_entrance() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, TEAM_JUMP);
+        pass(&mut harness);
+
+        harness.advance(Duration::from_secs(10));
+
+        let dest = harness.entering(OWNER).unwrap().dest;
+        assert_eq!((dest.scene_id, dest.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+    }
+
+    #[test]
+    fn a_jump_without_an_entry_point_keeps_the_first_return_point() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+        let stood = Vec3::new(7.0, 0.0, 9.0);
+        harness
+            .world
+            .get_mut::<PlayerLocation>(player)
+            .unwrap()
+            .last_valid_pos = stood;
+        let plan = EnterPlan {
+            entry_point: None,
+            ..plan(&harness, JUMP)
+        };
+        enter(&mut harness.world, plan).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        pass(&mut harness);
+
+        harness.advance(Duration::from_secs(10));
+        harness.arrive(OWNER);
+
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, stood));
+    }
+
+    #[test]
+    fn a_refused_jump_keeps_the_player_on_the_old_instance() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, JUMP);
+        pass(&mut harness);
+        let player = harness.player(OWNER);
+        let teleport = TransferDest::Pos {
+            scene_id: DUNGEON_SCENE,
+            pos: Vec3::new(30.0, 1.0, 30.0),
+            rot: None,
+        };
+        begin_transfer(&mut harness.world, player, teleport, TransferReason::Gm).unwrap();
+
+        let refused = quit(&mut harness.world, player, QuitReason::Client);
+
+        assert_eq!(code_of(refused), Retcode::IN_TRANSFER);
+        assert_eq!(harness.instance().players, [OWNER]);
+
+        harness.arrive(OWNER);
+        harness.advance(Duration::from_secs(10));
+
+        assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, SECOND_SCENE);
     }
 
     fn code(checked: Result<(), DungeonError>) -> Result<(), Retcode> {
@@ -741,5 +1001,77 @@ mod tests {
         let rsp: PlayerQuitDungeonRsp = harness.request(OWNER, req);
 
         assert_eq!((rsp.retcode, rsp.point_id), (0, ENTRANCE.0));
+    }
+
+    #[test]
+    fn a_quit_request_not_made_at_once_settles_and_leaves_on_the_quit_countdown() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
+        harness.settle();
+
+        let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
+        assert_eq!(harness.instance().phase, cancelled);
+        assert!(harness.entering(OWNER).is_none());
+
+        harness.advance(Duration::from_secs(3));
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.scene_id, BIG_WORLD);
+        let left = harness.events::<DungeonLeft>();
+        assert_eq!(left[0].reason, QuitReason::CountdownElapsed);
+    }
+
+    #[test]
+    fn an_immediate_quit_request_settles_and_leaves_at_once() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::Immediate,
+            QuitReason::Client,
+        )
+        .unwrap();
+        harness.settle();
+
+        let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
+        assert_eq!(harness.instance().phase, cancelled);
+        assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, BIG_WORLD);
+    }
+
+    #[test]
+    fn a_second_quit_request_after_the_settle_leaves_at_once() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
+        harness.settle();
+
+        quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        )
+        .unwrap();
+
+        assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, BIG_WORLD);
     }
 }

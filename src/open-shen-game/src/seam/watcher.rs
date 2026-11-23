@@ -7,6 +7,10 @@ use open_shen_player_watcher::{SceneClass, WatcherEvent, feed};
 use open_shen_types::Uid;
 use open_shen_world_combat::AvatarDied;
 use open_shen_world_gadget::{BossKilledByHate, Gadget, Monster, MonsterDied};
+#[cfg(feature = "world-play")]
+use open_shen_world_play::{GalleryId, GallerySettled, StopReason};
+#[cfg(feature = "world-play")]
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::trace;
@@ -24,6 +28,11 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(boss_killed_by_hate);
     r.on_event(entered_scene);
     r.on_event(avatar_died);
+}
+
+#[cfg(feature = "world-play")]
+pub(super) fn register_play(r: &mut Registrar) {
+    r.on_event(gallery_settled);
 }
 
 fn quest_state_changed(world: &mut World, event: &QuestStateChanged) {
@@ -109,6 +118,33 @@ fn top_owner_or_self(world: &World, entity: Entity) -> Entity {
     if owner(top).is_none() { top } else { entity }
 }
 
+/// Official `onGalleryTimer` tells the gallery's players standing in its scene, no one else.
+#[cfg(feature = "world-play")]
+fn gallery_settled(world: &mut World, event: &GallerySettled) {
+    let Some(input) = gallery_time_up(event.result.reason, event.gallery_id) else {
+        return;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let in_scene = world
+        .get::<ScenePresence>(player)
+        .is_some_and(|presence| presence.scene == event.scene);
+
+    if in_scene {
+        feed(world, player, &input);
+    }
+}
+
+/// Official `GalleryTimeUpEvent` comes from the timer alone, not from any other stop.
+#[cfg(feature = "world-play")]
+fn gallery_time_up(reason: StopReason, gallery_id: GalleryId) -> Option<WatcherEvent> {
+    let input = WatcherEvent::GalleryTimeUp {
+        gallery_id: gallery_id.0,
+    };
+    (reason == StopReason::TimeUp).then_some(input)
+}
+
 fn feed_uid(world: &mut World, uid: Uid, input: &WatcherEvent) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         trace!("watcher route for {uid}, who is not in this world, skipped");
@@ -186,6 +222,19 @@ mod tests {
         assert_eq!(killed_by(&world, Some(monster)), hilichurl);
         assert_eq!(killed_by(&world, Some(shard)), hilichurl);
         assert_eq!(killed_by(&world, Some(stray)), None);
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn only_a_gallery_s_time_up_reaches_its_watchers() {
+        let gallery = GalleryId(7006);
+
+        assert_eq!(
+            gallery_time_up(StopReason::TimeUp, gallery),
+            Some(WatcherEvent::GalleryTimeUp { gallery_id: 7006 })
+        );
+        assert_eq!(gallery_time_up(StopReason::LuaSuccess, gallery), None);
+        assert_eq!(gallery_time_up(StopReason::ClientInterrupt, gallery), None);
     }
 
     #[test]

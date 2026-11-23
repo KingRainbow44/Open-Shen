@@ -74,6 +74,8 @@ fn to_bin(state: &GachaState) -> GachaCompBin {
             wish_progress: wish.progress,
             new_wish: record.new_wish,
             radiance_streak: pity.radiance_streak,
+            triggered_guarantees: pity.triggered.iter().copied().collect(),
+            schedule_daily_times: record.schedule_daily,
             ..GachaRecordBin::default()
         }
     });
@@ -97,6 +99,7 @@ fn record_from_bin(bin: GachaRecordBin) -> GachaRecord {
         since_item_type: from_counts(bin.since_item_type, GachaItemType::from_code),
         up_lost: from_counts(bin.up_lost, Rarity::from_code),
         guarantees: from_counts(bin.guarantees, Some),
+        triggered: bin.triggered_guarantees.into_iter().collect(),
         wish,
         total: bin.total,
         radiance_streak: bin.radiance_streak,
@@ -106,6 +109,7 @@ fn record_from_bin(bin: GachaRecordBin) -> GachaRecord {
         pity,
         schedule_id: bin.schedule_id,
         schedule_total: bin.schedule_total,
+        schedule_daily: bin.schedule_daily_times,
         total_ten: bin.total_ten,
         new_wish: bin.new_wish,
     }
@@ -133,6 +137,8 @@ fn from_bin(bin: GachaCompBin) -> GachaState {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     /// Random 7, one 301 record (schedule 12, three pulls, S5 at 3, streak 1), 3 today at 1000.
@@ -167,7 +173,8 @@ mod tests {
             since_rarity: BTreeMap::from([(Rarity::S5, 40), (Rarity::S4, 2)]),
             since_item_type: BTreeMap::from([(GachaItemType::WeaponS4, 1)]),
             up_lost: BTreeMap::from([(Rarity::S5, 1), (Rarity::S4, 0)]),
-            guarantees: BTreeMap::from([(0, 9)]),
+            guarantees: BTreeMap::from([(0, 9), (4, 1)]),
+            triggered: BTreeSet::from([4]),
             wish: Some(Wish {
                 item: ItemId(11501),
                 progress: 1,
@@ -179,6 +186,7 @@ mod tests {
             pity,
             schedule_id: 20,
             schedule_total: 60,
+            schedule_daily: 12,
             total_ten: 6,
             new_wish: true,
         };

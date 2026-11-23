@@ -27,7 +27,7 @@ pub struct UnregisterQuestSceneRange {
 
 impl Intent for UnregisterQuestSceneRange {}
 
-/// Official `Group::refresh` of a loaded group; suite 0 lets the group pick, as from Lua.
+/// Official `Group::refresh`, the group loaded now if missing; suite 0 lets the group pick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshGroupSuite {
     pub uid: Uid,
@@ -95,7 +95,7 @@ pub struct RefreshGroupMonster {
 
 impl Intent for RefreshGroupMonster {}
 
-/// Official `execNotifyGroupLua`: a loaded group hears the quest start or end.
+/// Official `execNotifyGroupLua`: the group, loaded if missing, hears the quest start or end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotifyGroupLua {
     pub uid: Uid,

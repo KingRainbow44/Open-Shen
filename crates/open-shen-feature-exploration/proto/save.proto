@@ -10,6 +10,13 @@ message AreaBin {
   uint32 area_id = 1;
   uint32 points = 2;
   uint32 events = 3;
+  repeated uint32 unlocked_points = 4;
+  repeated AreaTempleBin temples = 5;
+}
+
+message AreaTempleBin {
+  uint32 group_id = 1;
+  uint32 config_id = 2;
 }
 
 // The `feature-exploration/reputation` part: one record per city.

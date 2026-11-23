@@ -2,6 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::PlayerEnterSceneNotify;
 
 use crate::enter::transfer::{Entering, LastEnterToken, Origin};
+use crate::info::InfoHooks;
 use crate::scene::{SceneStamp, scene_entity};
 use crate::tags::active_scene_tags;
 use crate::world::WorldState;
@@ -16,7 +17,8 @@ pub(crate) fn player_enter_scene_notify(
     entering: &Entering,
 ) -> PlayerEnterSceneNotify {
     let owner = world.resource::<WorldState>().owner;
-    let stamp = scene_entity(world, entering.dest.scene_id)
+    let scene = scene_entity(world, entering.dest.scene_id);
+    let stamp = scene
         .and_then(|scene| world.get::<SceneStamp>(scene))
         .cloned()
         .unwrap_or_default();
@@ -30,6 +32,13 @@ pub(crate) fn player_enter_scene_notify(
         WorldKind::Home => HOME_WORLD_TYPE,
     };
     let dest = entering.dest;
+    // Official reads the scene's own instance, so a teleport inside a domain still names it.
+    let dungeon = scene
+        .and_then(|scene| {
+            let hooks = &world.resource::<InfoHooks>().dungeon_id;
+            hooks.iter().find_map(|dungeon_id| dungeon_id(world, scene))
+        })
+        .or(dest.dungeon);
     let mut notify = PlayerEnterSceneNotify {
         scene_id: dest.scene_id.0,
         pos: Some(to_vector(dest.pos)),
@@ -43,7 +52,7 @@ pub(crate) fn player_enter_scene_notify(
         // Official `!old_token`; an arrival's entity is new here, its player is not.
         is_first_login_enter_scene: matches!(entering.origin, Origin::Login(_))
             && world.get::<LastEnterToken>(player).is_none(),
-        dungeon_id: dest.dungeon.map_or(0, |dungeon| dungeon.0),
+        dungeon_id: dungeon.map_or(0, |dungeon| dungeon.0),
         scene_tag_id_list: active_scene_tags(world, dest.scene_id)
             .into_iter()
             .map(|tag| tag.0)

@@ -1,10 +1,11 @@
 //! Admission: which world and role a login with a transfer target enters, and the arrival there.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Entity, PlayerCard, PlayerIndex, PlayerUid, Recipient, Registrar, Resource, WallClock, World,
-    WorldKind, WorldRole, emit, send,
+    Entity, Fired, PlayerCard, PlayerIndex, PlayerUid, Recipient, Registrar, Resource, WallClock,
+    World, WorldKind, WorldRole, emit, send,
 };
 use open_shen_proto::game::PlayerPreEnterMpNotify;
 use open_shen_proto::game::player_pre_enter_mp_notify::State;
@@ -22,10 +23,15 @@ use open_shen_world_scene::world::{
 };
 use tracing::{debug, warn};
 
+use super::apply::after;
 use super::chat::{Hint, hint};
 use super::judge::{MAX_WORLD_PLAYERS, host_takes_guests};
 use super::{CoopTimes, PlayerJoinedWorld, Target};
-use crate::runtime::{RuntimeEnv, WorldHandle, WorldKey};
+use crate::runtime::{RuntimeEnv, WorldHandle, WorldKey, defer};
+use crate::save::{LeaveReason, leave_world};
+
+/// Official `PlayerWorld::onTimer` erases a slot nobody entered this long after its pre-enter.
+const SLOT_TTL: Duration = Duration::from_secs(300);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
@@ -84,15 +90,95 @@ impl AllowedGuests {
     }
 }
 
-/// Nicknames of guests `arrived` announced, until their world enter; official `slot_info_map_`.
-#[derive(Resource, Debug, Default)]
-struct PreEntered(BTreeMap<Uid, String>);
+/// Official `WorldPlayerSlotInfo`: a guest `arrived` announced and no world enter took yet.
+#[derive(Debug)]
+struct Slot {
+    nickname: String,
+    until: UnixMillis,
+    /// The timer ran while the guest was still here; its leave ends the slot.
+    timed_out: bool,
+}
 
-/// The nickname of a guest `arrived` announced, once, until its world enter or leave takes it.
-pub(super) fn take_pre_entered(world: &mut World, guest: Uid) -> Option<String> {
+/// Official `slot_info_map_`: an unentered guest's slot outlives its leave until the timer.
+#[derive(Resource, Debug, Default)]
+struct PreEntered(BTreeMap<Uid, Slot>);
+
+/// Official `isHasOtherPlayerPreEnter`; a timed-out slot is one official already erased.
+pub(crate) fn has_pre_entered(world: &World) -> bool {
     world
-        .get_resource_mut::<PreEntered>()
-        .and_then(|mut pre_entered| pre_entered.0.remove(&guest))
+        .get_resource::<PreEntered>()
+        .is_some_and(|pre_entered| pre_entered.0.values().any(|slot| !slot.timed_out))
+}
+
+/// Takes `guest`'s slot at its world enter; false without one, or once it timed out.
+fn take_slot(world: &mut World, guest: Uid) -> bool {
+    let Some(mut pre_entered) = world.get_resource_mut::<PreEntered>() else {
+        return false;
+    };
+    let open = pre_entered
+        .0
+        .get(&guest)
+        .is_some_and(|slot| !slot.timed_out);
+    if open {
+        pre_entered.0.remove(&guest);
+    }
+
+    open
+}
+
+/// Whether `guest` left without a world enter; a slot whose timer already ran ends here.
+pub(super) fn left_unentered(world: &mut World, guest: Uid) -> bool {
+    let Some(mut pre_entered) = world.get_resource_mut::<PreEntered>() else {
+        return false;
+    };
+    let Some(slot) = pre_entered.0.get(&guest) else {
+        return false;
+    };
+    if slot.timed_out {
+        pre_entered.0.remove(&guest);
+    }
+
+    true
+}
+
+/// Official `PlayerWorld::onTimer`: the slot times out; a guest still here is sent home.
+fn slot_expired(world: &mut World, fired: Fired) {
+    let Ok(guest) = u32::try_from(fired.payload).map(Uid) else {
+        return;
+    };
+    let now = world.resource::<WallClock>().now();
+    let here = world.resource::<PlayerIndex>().get(guest).is_some();
+    let Some(nickname) = expire(world, guest, now, here) else {
+        return;
+    };
+
+    let others = Recipient::World {
+        except: Some(guest),
+    };
+    send(world, others, pre_enter(guest, nickname, State::TIMEOUT));
+    if here {
+        debug!("{guest} never entered the world within its slot, sent home");
+        let home = LeaveReason::Transfer(Target::Player(guest));
+        defer(world, move |cx| leave_world(cx, guest, home));
+    }
+}
+
+/// The nickname of `guest`'s due slot, which ends now, or at the leave of a guest still here.
+fn expire(world: &mut World, guest: Uid, now: UnixMillis, here: bool) -> Option<String> {
+    let mut pre_entered = world.get_resource_mut::<PreEntered>()?;
+    let slot = pre_entered.0.get_mut(&guest)?;
+    if slot.timed_out || now < slot.until {
+        return None;
+    }
+
+    let nickname = slot.nickname.clone();
+    if here {
+        slot.timed_out = true;
+    } else {
+        pre_entered.0.remove(&guest);
+    }
+
+    Some(nickname)
 }
 
 /// Enter lines owed as (guest, recipient), held while either is still entering.
@@ -364,10 +450,18 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
         .and_then(|player| world.get::<PlayerCard>(player))
         .map(|card| card.0.nickname.clone())
         .unwrap_or_default();
+    let until = world.resource::<WallClock>().now().saturating_add(SLOT_TTL);
+    let slot = Slot {
+        nickname: nickname.clone(),
+        until,
+        timed_out: false,
+    };
     world
         .get_resource_or_init::<PreEntered>()
         .0
-        .insert(guest, nickname.clone());
+        .insert(guest, slot);
+    let root = world.resource::<WorldState>().root;
+    after(world, root, SLOT_TTL, u64::from(guest.0), slot_expired);
 
     // Not to the guest: unattached, it would read this ahead of its `PlayerLoginRsp`.
     let others = Recipient::World {
@@ -388,7 +482,7 @@ pub(super) fn entered(world: &mut World, player: Entity) {
     let Some(guest) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    if take_pre_entered(world, guest).is_none() {
+    if !take_slot(world, guest) {
         return;
     }
 
@@ -413,7 +507,7 @@ pub(super) fn entered(world: &mut World, player: Entity) {
 }
 
 /// Official `notifyPreEnterMpPlayer`: `START` from `playerPreEnter`, `TIMEOUT` as a slot ends.
-pub(super) fn pre_enter(guest: Uid, nickname: String, state: State) -> PlayerPreEnterMpNotify {
+fn pre_enter(guest: Uid, nickname: String, state: State) -> PlayerPreEnterMpNotify {
     PlayerPreEnterMpNotify {
         uid: guest.0,
         nickname,

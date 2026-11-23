@@ -8,15 +8,17 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
-    AvatarTables, CaptureRow, CaptureTag, CdGroupRow, HealMaterials, ItemTables, MaterialRow,
-    MonsterTables, ResourcePack, Table, WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
+    AvatarTables, CaptureRow, CaptureTag, CdGroupRow, ConstValueRow, ConstValues,
+    FireworksLaunchParam, FireworksLaunchRow, FireworksReformParam, FireworksReformRow,
+    FireworksRow, HealMaterials, ItemTables, MaterialRow, MonsterTables, ResourcePack, Table,
+    WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
 };
 use open_shen_types::{GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis};
 
-use crate::ApplyWidgetEffect;
 use crate::slot::WidgetSlots;
 use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
+use crate::{AnchorPointsExpired, ApplyWidgetEffect};
 
 pub(crate) const UID: Uid = Uid(10001);
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
@@ -25,10 +27,26 @@ pub(crate) const BUILDER: ItemId = ItemId(220017);
 pub(crate) const BUILDER_GADGET: GadgetId = GadgetId(70500014);
 pub(crate) const BUILDER_GROUP: u32 = 7;
 pub(crate) const DETECTOR: ItemId = ItemId(220001);
+/// In `DETECTOR`'s hint group.
+pub(crate) const DETECTOR_PAIR: ItemId = ItemId(220002);
+pub(crate) const DETECTOR_HINT_GROUP: u32 = 3;
 pub(crate) const CLIENT_DETECTOR: ItemId = ItemId(220003);
 pub(crate) const CLIENT_DETECTOR_GROUP: u32 = 2;
 /// Tags 1001 and 1003, beside a 0 slot.
 pub(crate) const CAPTURE_NET: ItemId = ItemId(220043);
+pub(crate) const CAPTURE_SHARED_GROUP: u32 = 23;
+/// An attach ability group whose quick use toggles `TOGGLE_ABILITY`.
+pub(crate) const TOGGLE: ItemId = ItemId(220027);
+pub(crate) const TOGGLE_ABILITY: &str = "Toggle_Test";
+pub(crate) const TOGGLE_SHARED_GROUP: u32 = 24;
+/// An attach ability group that leaves its cooldown to the ability trigger.
+pub(crate) const BOMB: ItemId = ItemId(220029);
+pub(crate) const FEATHER: ItemId = ItemId(220034);
+pub(crate) const FEATHER_ABILITY: &str = "Feather_Test";
+pub(crate) const FEATHER_GROUP: u32 = 26;
+pub(crate) const TRIGGER: ItemId = ItemId(220061);
+pub(crate) const TRIGGER_ABILITY: &str = "Trigger_Test";
+pub(crate) const TRIGGER_GROUP: u32 = 27;
 /// Capture tags 1001 and 1002.
 pub(crate) const CRAB: MonsterId = MonsterId(28030301);
 pub(crate) const COLLECTOR: ItemId = ItemId(220004);
@@ -38,6 +56,7 @@ pub(crate) const SEELIE_ABILITY: &str = "DynamicAbility_Toys_Seelie03";
 pub(crate) const BOTH_SLOTS: ItemId = ItemId(220023);
 pub(crate) const BOTH_SLOTS_ABILITY: &str = "DynamicAbility_Toys_Endora";
 pub(crate) const RING: ItemId = ItemId(220021);
+pub(crate) const SCAN_CAMERA: ItemId = ItemId(220062);
 pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
 pub(crate) const BUFF_TOY: ItemId = ItemId(220028);
@@ -48,11 +67,17 @@ pub(crate) const ABODE_GROUP: u32 = 15;
 pub(crate) const BACKGROUND: ItemId = ItemId(220050);
 pub(crate) const WEATHER_WIZARD: ItemId = ItemId(220072);
 pub(crate) const WEATHER_WIZARD_ABILITY: &str = "DynamicAbility_Toys_WeatherWizard";
+pub(crate) const WEATHER_CHAIN: u32 = 100005;
+pub(crate) const WEATHER_SGV: &str = "SGV_Weather_Wizard_Chain_Level";
 pub(crate) const BACKGROUND_ABILITY: &str = "Background_Test";
 /// A material with no widget row.
 pub(crate) const PLAIN: ItemId = ItemId(101001);
 pub(crate) const REVIVE_FOOD: ItemId = ItemId(108004);
 pub(crate) const HEAL_FOOD: ItemId = ItemId(108011);
+/// Color free in 50 to 410, rotation pinned to 360.
+pub(crate) const FIREWORKS: ItemId = ItemId(223001);
+/// Fireworks one launch may name.
+pub(crate) const LAUNCH_MAX: u32 = 2;
 
 fn row(material: ItemId, legacy: &str, cd_group: u32, tags: &[WidgetOccupyTag]) -> WidgetRow {
     WidgetRow {
@@ -83,6 +108,10 @@ fn widget_tables() -> WidgetTables {
     };
     let detector = WidgetRow {
         hint_radius: 160,
+        hint_group: DETECTOR_HINT_GROUP,
+        gather_point_type: 4001,
+        grid_search_range: 999,
+        nearby_radius: 80,
         is_consume_material: true,
         ..row(
             DETECTOR,
@@ -90,6 +119,11 @@ fn widget_tables() -> WidgetTables {
             1,
             &[ActionPanel],
         )
+    };
+    let detector_pair = WidgetRow {
+        material: DETECTOR_PAIR,
+        gather_point_type: 4002,
+        ..detector.clone()
     };
     let collector = WidgetRow {
         max_points: 5,
@@ -121,9 +155,51 @@ fn widget_tables() -> WidgetTables {
         type_name: "ConfigWidgetToyCaptureAnimal".to_owned(),
         legacy_type: None,
         capture_tag_array: vec![1001, 0, 1003],
+        ability_group_name_second: "Shoot_Test".to_owned(),
+        shared_cd_group: CAPTURE_SHARED_GROUP,
         ..row(CAPTURE_NET, "", 22, &[ActionPanel])
     };
+    let toggle = WidgetRow {
+        ability_group_name_second: TOGGLE_ABILITY.to_owned(),
+        shared_cd_group: TOGGLE_SHARED_GROUP,
+        ..row(
+            TOGGLE,
+            "ConfigWidgetUseAttachAbilityGroupToy",
+            16,
+            &[ActionPanel],
+        )
+    };
+    let bomb = WidgetRow {
+        ability_group_name_second: "Bomb_Test".to_owned(),
+        is_update_cd_after_ability_trigger: true,
+        ..row(
+            BOMB,
+            "ConfigWidgetUseAttachAbilityGroupToy",
+            18,
+            &[ActionPanel],
+        )
+    };
+    let feather = WidgetRow {
+        ability_group_name: FEATHER_ABILITY.to_owned(),
+        is_team: true,
+        ..row(
+            FEATHER,
+            "ConfigWidgetToyFeather",
+            FEATHER_GROUP,
+            &[ActionPanel],
+        )
+    };
+    let trigger = WidgetRow {
+        ability_group_name: TRIGGER_ABILITY.to_owned(),
+        ..row(
+            TRIGGER,
+            "ConfigWidgetUseAttachAbilityTrigger",
+            TRIGGER_GROUP,
+            &[ActionPanel],
+        )
+    };
     let ring = row(RING, "ConfigWidgetMiracleRing", 20, &[ActionPanel]);
+    let scan_camera = row(SCAN_CAMERA, "ConfigWidgetScanCamera", 6, &[ActionPanel]);
     let unresolved = WidgetRow {
         legacy_type: None,
         ..row(UNRESOLVED, "", 12, &[ActionPanel])
@@ -157,6 +233,8 @@ fn widget_tables() -> WidgetTables {
         shield_max: 3,
         ability_group_name: WEATHER_WIZARD_ABILITY.to_owned(),
         is_team: true,
+        gadget_chain_id: WEATHER_CHAIN,
+        level_sgv_key: WEATHER_SGV.to_owned(),
         ..row(
             WEATHER_WIZARD,
             "ConfigWidgetWeatherWizard",
@@ -176,6 +254,8 @@ fn widget_tables() -> WidgetTables {
     let rows = [
         builder,
         detector,
+        detector_pair,
+        scan_camera,
         collector,
         seelie,
         both,
@@ -189,6 +269,10 @@ fn widget_tables() -> WidgetTables {
         lunch_box,
         client_detector,
         capture_net,
+        toggle,
+        bomb,
+        feather,
+        trigger,
     ];
     let mut tables: WidgetTables = rows.into_iter().collect();
     let group = |success_s, fail_s| CdGroupRow {
@@ -200,6 +284,7 @@ fn widget_tables() -> WidgetTables {
         (1, group(300.0, 5.0)),
         (CLIENT_DETECTOR_GROUP, group(30.0, 5.0)),
         (3, group(2.0, 0.0)),
+        (6, group(1.0, 0.0)),
         (BUILDER_GROUP, group(120.0, 0.0)),
         (9, group(100.0, 0.0)),
         (10, group(60.0, 0.0)),
@@ -211,8 +296,49 @@ fn widget_tables() -> WidgetTables {
         (20, group(5.0, 0.0)),
         (21, group(1.0, 0.0)),
         (22, group(5.0, 0.0)),
+        (16, group(1.0, 0.0)),
+        (18, group(1.0, 0.0)),
+        (CAPTURE_SHARED_GROUP, group(3.0, 0.0)),
+        (TOGGLE_SHARED_GROUP, group(3.0, 0.0)),
+        (FEATHER_GROUP, group(2.0, 0.0)),
+        (TRIGGER_GROUP, group(2.0, 0.0)),
     ]);
+    tables.fireworks.insert(FIREWORKS, fireworks_row());
+    tables.fireworks_launch = fireworks_launch_rows();
     tables
+}
+
+fn fireworks_row() -> FireworksRow {
+    let color = FireworksReformRow {
+        kind: FireworksReformParam::Color,
+        is_can_reform: true,
+        value_range: vec![50, 410],
+        standard_value: 230,
+    };
+    let rotation = FireworksReformRow {
+        kind: FireworksReformParam::Rotation,
+        standard_value: 360,
+        ..FireworksReformRow::default()
+    };
+    FireworksRow {
+        material: FIREWORKS,
+        reform_param_list: vec![color, rotation, FireworksReformRow::default()],
+    }
+}
+
+fn fireworks_launch_rows() -> Vec<FireworksLaunchRow> {
+    use FireworksLaunchParam::{Delay, Interval, Repeat, RoundInterval};
+
+    let row = |launch_param_type, min, max| FireworksLaunchRow {
+        launch_param_type,
+        adjust_range: vec![min, max],
+    };
+    vec![
+        row(Repeat, 1, 3),
+        row(Interval, 20, 50),
+        row(Delay, 5, 30),
+        row(RoundInterval, 20, 80),
+    ]
 }
 
 fn material(id: ItemId) -> MaterialRow {
@@ -230,9 +356,16 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_weapon(WeaponTables::default());
     let widgets = widget_tables();
     let ids = widgets.widgets.keys().copied();
-    let materials = ids.chain([PLAIN, REVIVE_FOOD, HEAL_FOOD]).map(material);
+    let materials = ids
+        .chain([PLAIN, REVIVE_FOOD, HEAL_FOOD, FIREWORKS])
+        .map(material);
+    let launch_max = ConstValueRow {
+        name: "CONST_VALUE_FIREWORKS_LAUNCH_PARAM".to_owned(),
+        value: vec![LAUNCH_MAX.to_string()],
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials.collect()).unwrap(),
+        const_values: ConstValues::from_rows("constants", vec![launch_max]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_widget(widgets);
@@ -256,12 +389,23 @@ fn record_effect(world: &mut World, intent: ApplyWidgetEffect) {
     world.resource_mut::<Effects>().0.push(intent.effect);
 }
 
+#[derive(Resource, Default)]
+struct ExpiredAnchors(Vec<Uid>);
+
+fn record_expired(world: &mut World, event: &AnchorPointsExpired) {
+    world.resource_mut::<ExpiredAnchors>().0.push(event.uid);
+}
+
 const SEAM: Plugin = Plugin {
     name: "test-seam",
     api: 1,
     build: |r| {
-        r.init_world(|world, _| world.insert_resource(Effects::default()));
+        r.init_world(|world, _| {
+            world.insert_resource(Effects::default());
+            world.insert_resource(ExpiredAnchors::default());
+        });
         r.on_intent(record_effect);
+        r.on_event(record_expired);
     },
 };
 
@@ -314,6 +458,22 @@ impl Harness {
         self.settle();
     }
 
+    /// The `Spawned` hooks again, as a move into another world runs them.
+    pub fn spawned(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Spawned, player);
+        self.settle();
+    }
+
+    /// Moves the clock on and fires every timer due by then.
+    pub fn advance_secs(&mut self, secs: u64) {
+        let now = self.world.resource::<WallClock>().now();
+        self.set_now(UnixMillis(now.0 + secs * 1000));
+        fire_due(&mut self.world, &mut |_| {});
+        self.settle();
+    }
+
     pub fn give(&mut self, material: ItemId, count: u32) {
         let line = ItemCount {
             item: material,
@@ -358,6 +518,12 @@ impl Harness {
     pub fn effects(&mut self) -> Vec<WidgetEffect> {
         self.settle();
         std::mem::take(&mut self.world.resource_mut::<Effects>().0)
+    }
+
+    /// Every `AnchorPointsExpired` uid so far, after a settle.
+    pub fn expired_anchors(&mut self) -> Vec<Uid> {
+        self.settle();
+        std::mem::take(&mut self.world.resource_mut::<ExpiredAnchors>().0)
     }
 
     pub fn settle(&mut self) {

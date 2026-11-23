@@ -13,8 +13,9 @@ use open_shen_types::ItemId;
 use tracing::{debug, warn};
 
 use crate::combine::UnlockedCombines;
-use crate::cook::{self, Cooking};
+use crate::cook::{self, Cooking, RecipeUnlocked};
 use crate::forge::ForgeQueues;
+use crate::watchers;
 
 const OPS: [ItemUseOp; 3] = [
     ItemUseOp::UnlockCookRecipe,
@@ -64,6 +65,11 @@ pub(crate) fn unlock_recipe(world: &mut World, player: Entity, recipe_id: u32) {
     let mut entity = world.entity_mut(player);
     let mut cooking = entity.entry::<Cooking>().or_default().into_mut();
     cooking.recipes.insert(recipe_id, 0);
+
+    watchers::recipe_unlocked(world, player);
+    if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
+        emit(world, RecipeUnlocked { uid, recipe_id });
+    }
 
     let recipe_data = CookRecipeData {
         recipe_id,
@@ -135,6 +141,7 @@ fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::{self, ItemStacks, UseTargets};
+    use open_shen_resources::WatcherTriggerType;
 
     use super::*;
     use crate::testing::*;
@@ -282,5 +289,46 @@ mod tests {
                 .is_none_or(|cooking| cooking.recipes.is_empty())
         );
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_learned_recipe_counts_toward_unlock_recipe() {
+        let mut harness = Harness::new();
+        harness.give(RECIPE_SCROLL, 1);
+        let watcher = harness.watch(1, WatcherTriggerType::UnlockRecipe, ["", ""]);
+        let before = harness.watched(watcher);
+
+        use_item(&mut harness, RECIPE_SCROLL);
+
+        assert_eq!(harness.watched(watcher), before + 1);
+    }
+
+    #[test]
+    fn a_specific_recipe_watcher_counts_its_listed_recipes_unlocked() {
+        let mut harness = Harness::new();
+        harness.give(RECIPE_SCROLL, 1);
+        let listed = format!("{RECIPE};{LOCKED_RECIPE}");
+        let kind = WatcherTriggerType::UnlockSpecificRecipeOr;
+        let watcher = harness.watch(1, kind, [listed.as_str(), ""]);
+        let before = harness.watched(watcher);
+
+        use_item(&mut harness, RECIPE_SCROLL);
+
+        assert_eq!((before, harness.watched(watcher)), (1, 2));
+    }
+
+    #[test]
+    fn a_learned_recipe_is_published_for_the_quests() {
+        let mut harness = Harness::new();
+        harness.give(RECIPE_SCROLL, 1);
+
+        use_item(&mut harness, RECIPE_SCROLL);
+
+        let published = harness.world.resource::<Published>();
+        let learned = RecipeUnlocked {
+            uid: UID,
+            recipe_id: LOCKED_RECIPE,
+        };
+        assert_eq!(published.0, [learned]);
     }
 }

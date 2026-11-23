@@ -19,6 +19,8 @@ pub struct SceneRow {
     /// Only these formal avatars take the field here; empty on most rows.
     pub specified_avatar_list: Vec<AvatarId>,
     pub max_specified_avatar_num: u32,
+    /// Set on two 7.2 rows only.
+    pub mp_type: SceneMpType,
 }
 
 impl SceneRow {
@@ -51,6 +53,19 @@ pub enum WorldAreaType {
     Level1,
     #[serde(rename = "LEVEL_2")]
     Level2,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Official `SceneMpType`, as far as the server reads it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum SceneMpType {
+    /// No `mpType` on the row.
+    #[default]
+    #[serde(skip)]
+    Default,
+    #[serde(rename = "SCENE_MP_SINGLE_PLAYER_SINGLE_MODE")]
+    SinglePlayerSingleMode,
     #[serde(other)]
     Unknown,
 }
@@ -520,6 +535,24 @@ mod tests {
         assert_eq!(rows[0].min_total_promote_level, 0);
         assert!(rows[1].min_counts().is_empty());
         assert_eq!(rows[1].cond, TeamResonanceCond::AllDifferent);
+    }
+
+    #[test]
+    fn a_scene_row_reads_its_mp_type_and_defaults_without_one() {
+        let rows: Vec<SceneRow> = serde_json::from_str(
+            r#"[{"id": 1068, "type": "SCENE_ROOM", "mpType": "SCENE_MP_SINGLE_PLAYER_SINGLE_MODE"},
+                {"id": 3, "type": "SCENE_WORLD", "mpType": "SCENE_MP_DEFAULT_SINGLE_CAN_UNLOCK_MP"},
+                {"id": 4, "type": "SCENE_WORLD"}]"#,
+        )
+        .unwrap();
+
+        let types: Vec<SceneMpType> = rows.iter().map(|row| row.mp_type).collect();
+        let expected = [
+            SceneMpType::SinglePlayerSingleMode,
+            SceneMpType::Unknown,
+            SceneMpType::Default,
+        ];
+        assert_eq!(types, expected);
     }
 
     #[test]

@@ -129,7 +129,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddQuestProgress" Quest QUEST Official M5 Zero;
     "AddRegionRecycleProgress" Activity EXPLORATION Official M8 MinusOne;
     "AddRegionSearchProgress" Activity EXPLORATION Official M8 MinusOne;
-    "AddRegionalPlayVarValue" Activity STUB Official M8 Zero;
+    "AddRegionalPlayVarValue" Activity EXPLORATION Official M8 MinusOne;
     "AddSceneMultiStagePlayUidValue" Play PLAY Official M8 MinusOne;
     "AddScenePlayBattleProgress" Play PLAY Official M8 Zero;
     "AddSceneTag" Scene CORE Official M5 Zero;
@@ -147,7 +147,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "CancelGroupTimerEvent" Group CORE Official M2 Zero;
     "CauseDungeonFail" Dungeon DUNGEON Official M7 Zero;
     "CauseDungeonSuccess" Dungeon DUNGEON Official M7 Zero;
-    "ChangeDeathZone" Activity STUB Official M8 Zero;
+    "ChangeDeathZone" Activity EXPLORATION Official M8 MinusOne;
     "ChangeGroupGadget" Gadget GADGET Official M2 Zero;
     "ChangeGroupTempValue" Group CORE Official M2 Zero;
     "ChangeGroupVariableValue" Group CORE Official M2 Zero;
@@ -189,12 +189,12 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "CreateMonsterByConfigIdByPosByBornType" Monster GADGET Official M2 Zero;
     "CreateMonsterFaceAvatar" Monster GADGET Official M2 Zero;
     "CreateMonsterWithGlobalValue" Monster GADGET Official M3 Zero;
-    "CreateMonstersFromMonsterPool" Activity STUB Official M8 Zero;
+    "CreateMonstersFromMonsterPool" Activity ACTIVITY Official M8 MinusOne;
     "CreateScenePlayGeneralRewardGadget" Play PLAY Official M8 Zero;
-    "CreateTreasureMapSpotRewardGadget" Activity STUB Official M8 Zero;
+    "CreateTreasureMapSpotRewardGadget" Activity ACTIVITY Official M8 MinusOne;
     "CreateVariable" Group CORE Reference M8 Zero;
     "CreateVehicle" Gadget GADGET Official M8 Zero;
-    "CrystalLinkDungeonTeamSetUp" Activity STUB Official M8 Zero;
+    "CrystalLinkDungeonTeamSetUp" Activity ACTIVITY Official M8 MinusOne;
     "DeactivateGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
     "DeactivateGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
     "DelAllSubEntityByOriginOwnerConfigId" Entity CORE Official M3 Zero;
@@ -205,8 +205,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "DelWorktopOption" Gadget GADGET Official M2 Zero;
     "DelWorktopOptionByGroupId" Gadget GADGET Official M2 Zero;
     "DestroyIrodoriChessTower" Play PLAY Official M8 MinusOne;
-    "DigRetractAllWidget" Activity STUB Official M8 Zero;
-    "DigSetSearchingTarget" Activity STUB Official M8 Zero;
+    "DigRetractAllWidget" Activity ACTIVITY Official M8 MinusOne;
+    "DigSetSearchingTarget" Activity ACTIVITY Official M8 MinusOne;
     "DisableRoguelikeTrapBySgv" Activity ACTIVITY Official M8 MinusOne;
     "DoRoguelikeCardGachaByLua" Activity ACTIVITY Official M8 MinusOne;
     "DropSubfield" Gadget GADGET Official M3 Zero;
@@ -230,7 +230,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "FailMistTrialDungeonChallenge" Activity ACTIVITY Official M8 MinusOne;
     "FailScenePlayBattle" Play PLAY Official M8 Zero;
     "FinishExpeditionChallenge" Activity ACTIVITY Official M8 MinusOne;
-    "FinishFindHilichurlLevel" Activity STUB Official M8 Zero;
+    "FinishFindHilichurlLevel" Activity ACTIVITY Official M8 MinusOne;
     "FinishFleurFairGalleryStageByUid" Play PLAY Official M8 MinusOne;
     "FinishGroupLinkBundle" Activity EXPLORATION Official M8 MinusOne;
     "FinishGroupLinkBundleByBundleId" Activity EXPLORATION Official M8 MinusOne;
@@ -247,7 +247,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetAvatarEntityIdByUid" Player CORE Official M6 MinusOne;
     "GetBlossomRefreshTypeByGroupId" Activity EXPLORATION Official M8 Zero;
     "GetBlossomScheduleStateByGroupId" Activity EXPLORATION Official M8 Zero;
-    "GetBonusTreasureMapSolution" Activity STUB Official M8 EmptyTable;
+    "GetBonusTreasureMapSolution" Activity ACTIVITY Official M8 EmptyTable;
     "GetChainLevel" Activity CORE Official M8 Zero;
     "GetChallengeTransaction" Challenge CORE Official M2 EmptyString;
     "GetChannellerSlabLoopDungeonLimitTime" Activity ACTIVITY Official M8 MinusOne;
@@ -270,7 +270,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetCurrentLevelTagVec" Scene CORE Official M5 EmptyTable;
     "GetCustomDungeonCoinNum" Activity STUB Official M8 MinusOne;
     "GetCustomDungeonOpenRoomVec" Activity STUB Official M8 EmptyTable;
-    "GetDeathZoneStatus" Activity STUB Official M8 MinusOne;
+    "GetDeathZoneStatus" Activity EXPLORATION Official M8 MinusOne;
     "GetDungeonId" Dungeon DUNGEON Reference M7 MinusOne;
     "GetDungeonTeamPlayerNum" Dungeon DUNGEON Official M7 MinusOne;
     "GetDungeonTransaction" Dungeon DUNGEON Official M7 EmptyString;
@@ -318,11 +318,11 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetGroupTempValue" Group CORE Official M2 MinusOne;
     "GetGroupVariableValue" Group CORE Official M2 MinusOne;
     "GetGroupVariableValueByGroup" Group CORE Official M2 MinusOne;
-    "GetHideAndSeekHunter" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekMap" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekPlayGalleryId" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekPlayIndex" Play PLAY Official M8 MinusOne;
-    "GetHideAndSeekPlayerSkillList" Play PLAY Official M8 EmptyTable;
+    "GetHideAndSeekHunter" Play PLAY Official M8 Zero;
+    "GetHideAndSeekMap" Play PLAY Official M8 Zero;
+    "GetHideAndSeekPlayGalleryId" Play PLAY Official M8 Zero;
+    "GetHideAndSeekPlayIndex" Activity ACTIVITY Official M8 Zero;
+    "GetHideAndSeekPlayerSkillList" Activity ACTIVITY Official M8 EmptyTable;
     "GetHideAndSeekPreyUidList" Play PLAY Official M8 EmptyTable;
     "GetHostCityLevel" Activity EXPLORATION Official M8 MinusOne;
     "GetHostQuestState" Quest QUEST Official M5 MinusOne;
@@ -354,7 +354,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetQuestStateByUid" Quest QUEST Official M5 MinusOne;
     "GetRegionConfigId" Region CORE Official M2 MinusOne;
     "GetRegionEntityCount" Region CORE Official M2 MinusOne;
-    "GetRegionalPlayVarValue" Activity STUB Official M8 MinusOne;
+    "GetRegionalPlayVarValue" Activity EXPLORATION Official M8 Zero;
     "GetRogueCellState" Activity ACTIVITY Official M8 Zero;
     "GetRogueDiaryDungeonStage" Activity ACTIVITY Official M8 Zero;
     "GetRogueDiaryRoundAndRoom" Activity ACTIVITY Official M8 EmptyTable;
@@ -460,7 +460,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetChallengeEventMark" Challenge CORE Official M2 Zero;
     "SetChessMystery" Play PLAY Official M8 MinusOne;
     "SetCurFungusFighterTrainingParams" Activity ACTIVITY Official M8 MinusOne;
-    "SetDarkPressureLevel" Activity STUB Official M8 Zero;
+    "SetDarkPressureLevel" Activity EXPLORATION Official M8 MinusOne;
     "SetEntityServerGlobalValueByConfigId" Entity ABILITY Official M3 Zero;
     "SetEntityServerGlobalValueByEntityId" Entity ABILITY Official M3 Zero;
     "SetEnvironmentEffectState" Scene CORE Official M2 Zero;
@@ -502,7 +502,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetPlayerGroupVisionType" Player CORE Official M6 Zero;
     "SetPlayerInteractOption" Player CORE Official M2 Zero;
     "SetPlayerStartGallery" Play PLAY Official M8 MinusOne;
-    "SetRegionalPlayVarValue" Activity STUB Official M8 Zero;
+    "SetRegionalPlayVarValue" Activity EXPLORATION Official M8 MinusOne;
     "SetRogueCellState" Activity ACTIVITY Official M8 MinusOne;
     "SetSceneMultiStagePlayUidValue" Play PLAY Official M8 MinusOne;
     "SetSceneMultiStagePlayValue" Play PLAY Official M8 MinusOne;
@@ -559,9 +559,9 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "UpdatePlayerValidPos" Player CORE Official M2 Zero;
     "UpdateStakeHomePlayRecord" Home HOME Official M8 Zero;
     "VintageFinishGroupByPresentId" Activity ACTIVITY Official M8 MinusOne;
-    "WinterCampGetBattleGroupBundleId" Activity STUB Official M8 Zero;
-    "WinterCampGetExploreGroupBundleId" Activity STUB Official M8 Zero;
-    "WinterCampSnowDriftInteract" Activity STUB Official M8 Zero;
+    "WinterCampGetBattleGroupBundleId" Activity ACTIVITY Official M8 MinusOne;
+    "WinterCampGetExploreGroupBundleId" Activity ACTIVITY Official M8 MinusOne;
+    "WinterCampSnowDriftInteract" Activity ACTIVITY Official M8 MinusOne;
     "sendCloseCommonTipsToClient" Scene CORE Official M2 Zero;
     "sendShowCommonTipsToClient" Scene CORE Official M2 Zero;
     "updateBundleMarkShowStateByGroupId" Activity EXPLORATION Official M8 MinusOne;

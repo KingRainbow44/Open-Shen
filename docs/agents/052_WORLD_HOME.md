@@ -93,6 +93,7 @@ crates/open-shen-world-home/src/
   plant.rs         HomeFields, sow, weed, grow timers, harvest
   fish.rs          HomeFish, ponds and scene point fish
   frames.rs        HomePictureFrames, HomeCustomFurniture
+  custom_tree.rs   check_tree(): a custom gadget's part tree against its slots (pure)
   visitors.rs      HomeRole, HomeAction, allowed(), admission(), kick()
   shop.rs          HomeLimitedShop, DjinnSpot, HomeShopPools, refresh, the three limited shop
                    crossings
@@ -146,7 +147,8 @@ and when (the first entrant's transfer, owner or visitor) is 033's; saving uses 
 world keeps running while visitors are in it and the owner is elsewhere in the game or
 offline. When the owner leaves the home world, by logout or transfer, this crate does what the
 official `Home::onOwnerPlayerLeave` does: it ends edit mode if it is on (`HomeChangeEditModeReq
-(false)`'s path), refreshes `HomeOwnerCard.nickname` and saves; visitors are not sent home
+(false)`'s path), refreshes `HomeOwnerCard.nickname` and emits `HomeOwnerLeft`, on which the game
+saves the home if it is dirty (033's `home_save::owner_left`); visitors are not sent home
 (official `HomeWorld::playerLeave` only calls `Home::onOwnerPlayerLeave`, which kicks nobody). An
 empty home world stops only after it has had no player for the no-player time (033: the
 official `home_no_player_destroy_time`, never on the owner's logout); this crate only saves.
@@ -450,7 +452,51 @@ pub fn status(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> SubFieldSt
 
 `HomePictureFrames` (frame guid to picture id) and `HomeCustomFurniture` (custom assembled
 furniture: node trees of furniture ids and slots) per module and scene, with their update
-requests and notifies. Custom furniture node ids count towards validation's step 7.
+requests and notifies.
+
+Custom furniture follows official `HomeCustomFurnitureComp`:
+
+```rust
+pub struct TreeNode { pub parent_index: i32, pub config_id: u32, pub slot: String }  // custom_tree.rs
+pub struct TreeParts { pub needed: BTreeMap<ItemId, u32>, pub pass: BTreeMap<ItemId, u32> }
+/// Official `convertCustomTreeInfo` and `checkCustomTreeInfo`; `None` where official refuses.
+pub fn check_tree(home: &HomeTables, gadgets: &GadgetTables, max_parts: usize, root: GadgetId,
+                  nodes: &[TreeNode]) -> Option<TreeParts>;
+pub struct CustomFurniture { pub scene_id: SceneId, pub furniture_id: ItemId,
+                             pub nodes: Vec<TreeNode>, pub parts: TreeParts }
+#[derive(Component)]
+pub struct HomeCustomFurniture(pub BTreeMap<(u32, u32), CustomFurniture>);  // (module, guid)
+pub fn check_custom_edit(world: &World, uid: Uid, info: &HomeCustomFurnitureInfo)
+    -> Result<CustomEdit, Retcode>;
+pub fn custom_edit_items(world: &World, edit: &CustomEdit) -> BTreeSet<ItemId>;
+pub fn apply_custom_edit(world: &mut World, edit: CustomEdit, owned: &BTreeMap<ItemId, u32>);
+pub fn custom_info(world: &World) -> HomeCustomFurnitureInfoNotify;
+```
+
+- Every deployed piece of special type `CustomBaseFurnitrue` holds an entry (official `fromData`):
+  a new piece, or one whose furniture id changed, starts with no nodes; an entry whose piece left
+  its scene goes. `arrangement::apply` syncs each scene it stores (the old and new room on a
+  house swap) and sends `HomeCustomFurnitureInfoNotify` with the changed and deleted guids to the
+  whole home; a module's first selection syncs its default scenes; `restore_home` rechecks every
+  stored tree (official `checkAndInitSubFurnitureData`: one the pack no longer allows is emptied)
+  and syncs every module's scenes (official `initCustomFurnitureData`).
+- The tree check: the root is the piece's first `furnitureGadgetID`; each node hangs under an
+  earlier one; at most `CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM` nodes; breadth first from the
+  root, every slot of the gadget's `misc.customGadgetNode.slotMap` names a
+  `CusmtomGadgetSlotExcelConfigData` row; a filled slot takes a part from the row's optional
+  list, counted by its `CusmtomGadgetConfigIdExcelConfigData` item unless it is a default part
+  (pass parts apart), and a part whose gadget is a `CustomGadget` has its own slots checked; an
+  empty necessary slot, a second node in one slot or a node in no slot refuses the tree.
+- `HomeEditCustomFurnitureReq` is a seam handler (the owner's item counts): the owner in the own
+  home (`HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`), an entry of the current module
+  (`HOME_FURNITURE_GUID_ERROR`), a tree that checks (`HOME_CUSTOM_FURNITURE_INVALID`); then the
+  tree is stored and the module repaired as official `checkAndRepaireCustomFurniture`: pieces in
+  guid order share the owned counts, and a part past them, or a pass part not owned, goes with
+  every node under it. The answer carries the retcode only, as official.
+- Official validation does not count custom parts (step 7 refuses only arranging the special
+  types `Fish` and `CustomNodeFurnitrue`); the repair is what bounds parts by owned items.
+- `HomeCustomFurnitureInfoNotify` after scene init lists every entry of the current module with
+  `used_sub_furniture_count_map`, the module's needed part counts.
 
 ### Visitors and permissions (`visitors.rs`)
 
@@ -668,7 +714,7 @@ schema 1, payload messages in
 | `world-home/scene` | `HomeModules` | current module; per module: room, layout |
 | `world-home/plant` | `HomeFields` | per field: module, scene, guid, furniture, sub fields |
 | `world-home/fish` | `HomeFish` | per module: ponds and scene points with fish ids |
-| `world-home/custom-furniture` | `HomeCustomFurniture` | per scene: guid, furniture, nodes |
+| `world-home/custom-furniture` | `HomeCustomFurniture` | per module and guid: scene, furniture, nodes (parts rechecked on restore) |
 | `world-home/picture-frame` | `HomePictureFrames` | per scene: guid, furniture, picture id |
 | `world-home/group-record` | `HomeGroupRecords` | per group: record kind and entries |
 | `world-home/limited-shop` | `HomeLimitedShop` | last refresh, goods and bought counts, pool records, spot per module |
@@ -695,6 +741,7 @@ Published (mechanism 1):
   currency production; the owner is always present when it fires (only the owner edits).
 - `HomeVisitorEntered { owner, uid }`, `HomeVisitorLeft { owner, uid }`, `HomeVisitorKicked {
   owner, uid }`: 033 moves the kicked player out; 075 and watcher may count visits.
+- `HomeOwnerLeft { owner }`: after `on_owner_leave`; 033's home save saves a dirty home on it.
 - `HomeGallerySettled` is 051's `GallerySettled` for the home kinds.
 - `HomeShopRefreshed { owner, refresh: UnixMillis, djinn: Vec<(u32, DjinnSpot)> }` (module id
   and spot): 075's `shop::on_refreshed` keeps the owner's copy.
@@ -713,8 +760,9 @@ Transactions run by 032 with this crate's check and apply: `HomeUpdateArrangemen
 
 Handled here: `HomeChangeEditModeReq`, `HomeEnterEditModeFinishReq`, `HomeGetArrangementInfoReq`,
 `HomeSceneJumpReq`, `HomeTransferReq`, `HomeKickPlayerReq`, `HomeChangeBgmReq`,
-`HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`, `HomeUpdatePictureFrameInfoReq`,
-`HomeEditCustomFurnitureReq`. `HomePlantInfoReq` is not in the maintainer-supplied 7.2 version
+`HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`, `HomeUpdatePictureFrameInfoReq`.
+`HomeEditCustomFurnitureReq` (2609) is the seam's, with the owner's item counts. `HomePlantInfoReq`
+is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
 register. `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) were recovered
 from the 7.2 client (009); their handlers wait on `galleries.rs`. Handled by 032 with this crate:
@@ -738,8 +786,8 @@ data, fish data, `HomeMarkPointNotify`, custom furniture, picture frames, bluepr
 then `HomeSceneInitFinishRsp`. The seam's handler for `HomeSceneInitFinishReq` calls this crate's
 `notify_after_init` and 075's in that interleaved order. `comfort::info_notify` builds
 `HomeComfortInfoNotify` for the seam (every module: the exterior's block comfort in block order and
-the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify` then
-`HomePictureFrameInfoNotify`; fish, custom furniture and `HomeMarkPointNotify` are not built
+the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify`, `HomeCustomFurnitureInfoNotify`, then
+`HomePictureFrameInfoNotify`; fish and `HomeMarkPointNotify` are not built
 (the mark points need the client's scene safe points and the teleport and mark point furniture).
 
 ## Data
@@ -765,6 +813,11 @@ the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify`
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM` | merchant gadget, shop window | present |
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_CD_LIMIT` | edit cooldowns | present (10, 10) |
 | `ConfigHomeBlock` bounds | position check | not in the dump; recovered from the 7.2 client |
+| `HomeWorldFurnitureExcelConfigData` `furnitureGadgetID` | custom furniture root gadget (the first) | present |
+| `CusmtomGadgetSlotExcelConfigData` (sic) | custom slots: optional, pass and default parts, necessary | present (90); the two part lists named the other way round, 018 |
+| `CusmtomGadgetConfigIdExcelConfigData` (sic) | a part's gadget and item | present (299) |
+| `BinOutput/Gadget` `misc.customGadgetNode.slotMap` | a custom gadget's slots | present (39 configs) |
+| `ConstValueExcelConfigData` `CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM` | nodes per tree | present (20) |
 | home scene Lua (`scene2001` ...) | home groups | 7.1-era set; check coverage in 018 |
 
 ## Tests
@@ -841,10 +894,24 @@ Unit tests:
   `an_old_scene_goes_when_its_last_player_leaves_it`,
   `a_room_change_replaces_the_old_room_with_the_new_ones_default`.
 - `scenes.rs`: `a_piece_is_found_in_the_other_live_scene`.
-- `handlers.rs`: `after_init_sends_the_plant_notify_then_the_frame_notify`,
+- `custom_tree.rs`: `a_tree_counts_its_parts_but_not_a_slots_default`,
+  `a_pass_part_is_counted_apart_from_the_needed_ones`,
+  `a_custom_gadget_part_has_its_own_slots_checked`, `an_empty_necessary_slot_is_refused`,
+  `a_part_outside_its_slots_optional_list_is_refused`,
+  `a_node_in_a_slot_the_gadget_lacks_or_filled_twice_is_refused`,
+  `a_parent_index_naming_a_later_node_is_refused`, `more_parts_than_the_limit_are_refused`.
+- `frames.rs` (custom furniture): `custom_pieces_follow_the_arrangement_and_a_new_one_starts_empty`,
+  `only_the_owner_edits_a_known_piece_with_a_valid_tree`,
+  `an_edit_is_stored_and_the_home_told_the_piece_and_the_part_counts`,
+  `a_part_the_owner_lacks_goes_with_everything_under_it`,
+  `a_repair_keeps_the_parts_the_owner_still_has_and_renumbers_their_parents`,
+  `a_restored_tree_the_data_no_longer_allows_is_emptied`.
+- `handlers.rs`: `after_init_sends_the_plant_then_custom_furniture_then_frame_notify`,
   `a_kick_outside_a_home_world_is_refused`.
 - `visitors.rs` (world test): `visitors_stay_when_the_owner_logs_out`,
   `the_owner_leaving_ends_edit_mode_and_refreshes_the_card`,
+  `the_owner_leaving_asks_for_a_save_and_a_visitor_leaving_does_not` (and 033's
+  `the_owner_leaving_saves_a_changed_home_without_waiting_for_the_timer`),
   `a_visitors_first_home_scene_is_announced_to_the_owner_once`,
   `a_visitor_leaving_the_home_is_announced_to_the_owner`.
 
@@ -875,6 +942,13 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - `spawn.rs`:
   - [ ] **In-game:** place a companion in the realm and an animal; both appear at their positions
     for the owner and for a visiting friend.
+- `frames.rs`:
+  - [ ] **In-game:** place a customisable flower pot or flower shelf, save, open its customise
+    page and put flowers in its slots; the flowers show at once, stay after leaving and
+    re-entering the realm, and the page's owned counts drop by the flowers used.
+  - [ ] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is
+    used, then try to put that flower in a second pot; the client or the server refuses it, and
+    the first pot keeps its flowers.
 - `plant.rs`:
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the
     realm; the field shows sprouts, and after the full time the crop can be harvested.
@@ -958,7 +1032,7 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] 033's admission call.
 - [x] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
   the 7.2 pack carries `HomeWorldLeastShopExcelConfigData`.
-- [ ] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
+- [x] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
   instead of `HomeArrangementSaved`, that trust rank level and exp live here (`AddHomeExp`,
   `HomeLevelChanged`), and that the limited shop publishes `HomeShopRefreshed`.
 - [ ] Recover `ConfigHomeBlock` (block bounds) from the 7.2 client, then turn on validation step 12.
@@ -967,7 +1041,7 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] The sow transaction in 032.
 - [ ] `fish.rs`.
 - [x] `frames.rs`: picture frames.
-- [ ] Custom furniture in `frames.rs`.
+- [x] Custom furniture in `frames.rs`.
 - [ ] `galleries.rs` on 051's base: the home gallery kinds and their `HomeGroupRecords` with the
   `world-home/group-record` tag wait on `groups.rs` (nothing writes a record until a home gallery
   can run; `079#home-furniture-group-configs`).
@@ -977,7 +1051,7 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [ ] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` handlers, with `galleries.rs`.
 - [ ] `HomeMarkPointNotify`: needs the client's scene safe points and the teleport and mark
   point furniture.
-- [ ] A save when the owner leaves the home: needs a home save request from 031 or 015.
+- [x] A save when the owner leaves the home: `HomeOwnerLeft`, saved by 033's home save.
 - [x] `INDEX.md` with in-game items; full gate.
 
 ## Open questions
@@ -1080,3 +1154,20 @@ None.
 - [11-22-2026] (04:00:14) Correction to the line above: the owner's facts build any home
   restored with no realm yet, saved or not; a home started without a realm still saves at its
   stop and comes back realm-less.
+- [11-22-2026] (19:14:28) On `feat/world-home-rest`: the owner's leave emits `HomeOwnerLeft` and
+  033's home save saves a dirty home on it; custom furniture in `frames.rs` with `custom_tree.rs`
+  (official `fromData`, `checkCustomTreeInfo`, `onHomeEditCustomFurnitureReq` as a seam handler,
+  `checkAndRepaireCustomFurniture`, the scene init notify and the `world-home/custom-furniture`
+  tag), with 017's custom slot, config id and gadget slot data. The plan line that custom node ids
+  count towards validation step 7 is dropped: official validation does not count them, the repair
+  bounds them. Agent picks: the repair runs only on an edit, not after an arrangement update or
+  a room change (official also repairs after an update, which only matters when owned counts
+  drop); `HomeCustomFurnitureChangeEvent` is not sent (only activities consume it); a clean home
+  is not saved on the owner's leave. Not built: plant sprout and gather gadgets and harvest, and
+  `fish.rs` (kept out of this branch; `HomePlantSeedReq`, `HomeGetFishFarmingInfoReq` and
+  `HomeUpdateFishFarmingInfoRsp` have no 7.2 ids). Not compiled or run in-game yet.
+- [11-22-2026] (19:38:22) On `docs/m8-plan-tidy`, docs only: the "tell 075" box is ticked. 075's
+  Depends on and `snapshot.rs` design take `HomeArrangementChanged`, `HomeComfortChanged`,
+  `HomeLevelChanged`, `HomeShopRefreshed` and this side's `AddHomeExp`, and main's
+  `feature-home` has `snapshot::on_arrangement`, `on_comfort`, `on_level` and
+  `shop::on_refreshed`.

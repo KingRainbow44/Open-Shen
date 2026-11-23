@@ -37,6 +37,7 @@ pub use binout::ability::action::{
     ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
     ShieldParams, SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
     TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
+    UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, ClampDamageParams, DamageClampType, ModifiedBy, ModifyDamageParams,
@@ -55,7 +56,7 @@ pub use binout::ability::{
 };
 pub use binout::ability_group::{AbilityGroup, AbilityGroupTable};
 pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
-pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs, LevelOption};
+pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs, LevelOption, VehicleConfig};
 pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::level_entity::LevelEntity;
 pub use binout::quest::SubQuestRow;
@@ -76,20 +77,22 @@ pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTE
 pub use error::{LoadError, PackError};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::achievement::{
-    AchievementGoalRow, AchievementRow, AnimalCodexCountType, AnimalCodexRow, MaterialCodexRow,
-    PushTipsCodexRow, QuestCodexRow, ViewCodexRow, WeaponCodexRow,
+    AchievementGoalRow, AchievementRow, AnimalCodexCountType, AnimalCodexRow, BooksCodexRow,
+    MaterialCodexRow, PushTipsCodexRow, QuestCodexRow, ReliquaryCodexRow, ViewCodexRow,
+    WeaponCodexRow,
 };
 pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
     ActivityTables, ActivityWatcherRow, CoinCollectSkillRow, ExpeditionChallengeRow,
-    InstableSprayBuffRow, LuminanceStageRow, NewActivityCondType, NewActivityRow, NewActivityType,
-    ScoreRewardRow, TreasureSeelieRegionRow, VintagePresentRow,
+    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, LuminanceStageRow,
+    NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow, SummerTimeFloatSignalRow,
+    TreasureSeelieRegionRow, VintagePresentRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
-    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarIdentityType, AvatarLevelRow,
-    AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow,
-    AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarIdentityType,
+    AvatarLevelRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
+    AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond,
     FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
     ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
@@ -120,29 +123,35 @@ pub use excel::dungeon::{
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
     EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, SlabCampRow,
-    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
     SlabOneoffDungeonRow, SlabTables,
 };
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
     BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomRewardType,
-    BlossomSectionOrderRow, CityLevelupAction, CityLevelupCost, CityLevelupRow, EntranceCond,
-    EntranceCondType, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
-    InvestigationTargetRow, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType,
-    OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
-    OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow, ReputationEntrance,
-    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
-    ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
+    BlossomSectionOrderRow, CityLevelupAction, CityLevelupCost, CityLevelupRow, DungeonMapAreaRow,
+    EntranceCond, EntranceCondType, ExploreAreaTotalRow, ExploreMaterialRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MapMarkConditionType,
+    MapMarkCreateCondition, MapMarkCreateType, OfferingAction, OfferingActionType,
+    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
+    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
+    ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,
+    WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
+pub use excel::fireworks::{
+    FireworksLaunchParam, FireworksLaunchRow, FireworksReformParam, FireworksReformRow,
+    FireworksRow,
+};
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusPlotDungeonRow, FungusRow, FungusTables,
     FungusTrainingDungeonRow,
 };
 pub use excel::gacha::{
-    GachaBannerRow, GachaGuaranteeRow, GachaItemParentType, GachaItemType, GachaPoolRow,
-    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaTokenDropRow, GachaType, GachaUpRow,
-    GuaranteeKind, GuaranteeReset, TokenOutcome,
+    GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
+    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRuleRow, GachaRuleWeight,
+    GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind, GuaranteeReset,
+    TokenOutcome,
 };
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
@@ -159,24 +168,29 @@ pub use excel::gcg::{
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
+pub use excel::hide_and_seek::{
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
+    HideAndSeekTables,
+};
 pub use excel::home::{
-    DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, FurnitureMakeRow,
-    HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow, HomeEventRow, HomeEventType,
-    HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow, HomeGather, HomeLeastShopRow,
-    HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables,
-    HomeWoodRow, LimitShopCond, WoodMaterial,
+    CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
+    DefaultFurniture, FurnitureMakeRow, HomeAnimalRow, HomeAreaComfortRow, HomeComfortLevelRow,
+    HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow,
+    HomeGather, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow,
+    HomePlantRow, HomeTables, HomeWoodRow, LimitShopCond, WoodMaterial,
 };
 pub use excel::hunting::{
-    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingGroupRow,
-    HuntingMonsterRow, HuntingPointType, HuntingPosType, HuntingRefreshRow, HuntingRegionRow,
+    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
+    HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingPosType, HuntingRefreshCond,
+    HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow,
 };
 pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow,
 };
 pub use excel::item::{
-    BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, EquipAffixRow, FurnitureRow,
-    ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, MaterialType, ReliquaryAffixRow,
+    BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, DestroyRule, EquipAffixRow,
+    FurnitureRow, ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, MaterialType, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ServerBuffType, ShareCdRow, SpecialFurnitureType, SpeedLimits,
 };
@@ -205,7 +219,7 @@ pub use excel::routine::{
 };
 pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
-    MapAreaState, RefreshPolicyRow, RefreshType, SceneRow, SceneTagCond, SceneTagRow,
+    MapAreaState, RefreshPolicyRow, RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow,
     TeamResonanceCond, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
     WorldLevelRow,
 };
@@ -220,6 +234,10 @@ pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,
     TowerScheduleDetail, TowerScheduleRow,
 };
+pub use excel::treasure_map::{
+    BonusTreasureSolutionRow, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
+    TreasureMapTables,
+};
 pub use excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
 pub use excel::watcher::{
     GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig, WatcherPredicate,
@@ -227,6 +245,9 @@ pub use excel::watcher::{
 };
 pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
+pub use excel::winter_camp::{
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+};
 pub use formula::{
     BaseProps, avatar_base_props, drop, monster_base_props, reward, weapon_base_props,
 };

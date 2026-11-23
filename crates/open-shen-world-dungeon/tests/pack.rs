@@ -1,6 +1,10 @@
+use std::collections::BTreeSet;
+
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{DungeonId, PointId, QuestId, SceneId};
-use open_shen_world_dungeon::entry::{daily_entrances, dungeons_at, quest_dungeons, recommend};
+use open_shen_world_dungeon::entry::{
+    daily_entrances, dungeon_exists, dungeons_at, quest_dungeons, recommend,
+};
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -11,13 +15,25 @@ fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     Some(ResourcePack::load(&config, areas).unwrap())
 }
 
+fn closed(_: u32) -> BTreeSet<DungeonId> {
+    BTreeSet::new()
+}
+
+/// Roster 1's first weekly pool, standing in for player-core's `roster_dungeons`.
+fn first_pool(roster: u32) -> BTreeSet<DungeonId> {
+    match roster {
+        1 => [113, 110, 112, 111].map(DungeonId).into(),
+        _ => BTreeSet::new(),
+    }
+}
+
 #[test]
 fn the_valley_of_remembrance_lists_its_five_difficulties_and_recommends_by_level() {
     let Some(data) = real_pack(&[Area::Scene, Area::Dungeon]) else {
         return;
     };
 
-    let listed = dungeons_at(&data, SceneId(3), PointId(42), 1).unwrap();
+    let listed = dungeons_at(&data, SceneId(3), PointId(42), 1, closed).unwrap();
 
     let expected = [5008, 5009, 5010, 5011, 5012].map(DungeonId);
     assert_eq!(listed, expected);
@@ -30,7 +46,7 @@ fn a_daily_domain_lists_the_days_four_difficulties_and_every_series_on_sunday() 
     let Some(data) = real_pack(&[Area::Scene, Area::Dungeon]) else {
         return;
     };
-    let on = |week_day| dungeons_at(&data, SceneId(3), PointId(131), week_day).unwrap();
+    let on = |week_day| dungeons_at(&data, SceneId(3), PointId(131), week_day, closed).unwrap();
 
     assert_eq!(on(1), [5254, 5255, 5256, 5257].map(DungeonId));
     assert_eq!(on(6), [5262, 5263, 5264, 5265].map(DungeonId));
@@ -44,7 +60,7 @@ fn the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level() {
         return;
     };
 
-    let listed = daily_entrances(&data, SceneId(3), 1, 40, |_| true).unwrap();
+    let listed = daily_entrances(&data, SceneId(3), 1, 40, |_| true, closed).unwrap();
 
     assert_eq!(listed.len(), 51);
     let daily_domain = listed.iter().find(|daily| daily.config_id == 11).unwrap();
@@ -62,7 +78,62 @@ fn ambers_door_takes_the_temple_domain_of_quest_30602() {
 
     assert_eq!(quests.get(&DungeonId(1001)), Some(&vec![QuestId(30602)]));
     assert_eq!(
-        dungeons_at(&data, SceneId(3), PointId(20), 1).unwrap(),
+        dungeons_at(&data, SceneId(3), PointId(20), 1, closed).unwrap(),
         [DungeonId(4010)]
     );
+}
+
+#[test]
+fn an_entrance_admits_its_own_difficulties_and_a_live_quests_domain() {
+    let Some(data) = real_pack(&[Area::Scene, Area::Dungeon, Area::Quest]) else {
+        return;
+    };
+    let live = |quest: QuestId| (quest == QuestId(30602)).then_some(100);
+    let idle = |_: QuestId| None::<u32>;
+    let exists = |point, dungeon, started: &dyn Fn(QuestId) -> Option<u32>| {
+        dungeon_exists(
+            &data,
+            SceneId(3),
+            PointId(point),
+            DungeonId(dungeon),
+            1,
+            started,
+            closed,
+        )
+    };
+
+    assert!(exists(42, 5008, &idle));
+    assert!(!exists(42, 5256, &idle));
+    assert!(exists(131, 5256, &idle));
+    assert!(exists(20, 1001, &live));
+    assert!(!exists(20, 1001, &idle));
+}
+
+#[test]
+fn the_weekly_trial_lists_and_admits_roster_ones_open_pool() {
+    let Some(data) = real_pack(&[Area::Scene, Area::Dungeon, Area::Quest]) else {
+        return;
+    };
+    let idle = |_: QuestId| None::<u32>;
+    let admits = |dungeon, roster: &dyn Fn(u32) -> BTreeSet<DungeonId>| {
+        dungeon_exists(
+            &data,
+            SceneId(3),
+            PointId(271),
+            DungeonId(dungeon),
+            1,
+            idle,
+            roster,
+        )
+    };
+
+    let listed = dungeons_at(&data, SceneId(3), PointId(271), 1, first_pool).unwrap();
+
+    assert_eq!(listed, [110, 111, 112, 113].map(DungeonId));
+    assert_eq!(
+        dungeons_at(&data, SceneId(3), PointId(271), 1, closed),
+        Some(Vec::new())
+    );
+    assert!(admits(110, &first_pool));
+    assert!(!admits(110, &closed));
 }

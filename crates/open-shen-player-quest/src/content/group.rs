@@ -124,6 +124,25 @@ pub(super) fn worktop_select(
     (first_is(content, 0) && *content.param_str == *key).then_some(Step::Add(1))
 }
 
+/// Official `onSealBattleEnd`: `param[0]` the win as 1 or 0, `param_str` `"scene,group,config"`.
+pub(super) fn seal_battle_result(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::SealBattle {
+        scene_id,
+        group_id,
+        config_id,
+        win,
+    }) = *event
+    else {
+        return None;
+    };
+    let key = format!("{},{},{}", scene_id.0, group_id.0, config_id.0);
+    (first_is(content, u32::from(win)) && *content.param_str == *key).then_some(Step::Add(1))
+}
+
 pub(super) fn kill_monster(
     _: &ContentCx,
     content: &QuestContent,
@@ -224,6 +243,47 @@ mod tests {
             worktop_select(&cx, &selected(0, "3,133001,5"), &gadget),
             None
         );
+    }
+
+    #[test]
+    fn seal_battle_result_needs_both_the_outcome_and_the_seals_key() {
+        let harness = Harness::new();
+        let cx = cx(&harness);
+        let won = QuestContent {
+            param_str: "3,133001,5".into(),
+            ..content(QuestContentType::SealBattleResult, &[1])
+        };
+        let ended = |config, win| {
+            world(QuestTrigger::SealBattle {
+                scene_id: SceneId(3),
+                group_id: GroupId(133001),
+                config_id: ConfigId(config),
+                win,
+            })
+        };
+
+        assert_eq!(
+            seal_battle_result(&cx, &won, &ended(5, true)),
+            Some(Step::Add(1))
+        );
+        assert_eq!(seal_battle_result(&cx, &won, &ended(5, false)), None);
+        assert_eq!(seal_battle_result(&cx, &won, &ended(6, true)), None);
+
+        let lost = QuestContent {
+            params: vec![0],
+            ..won.clone()
+        };
+        assert_eq!(
+            seal_battle_result(&cx, &lost, &ended(5, false)),
+            Some(Step::Add(1))
+        );
+
+        let worktop = world(QuestTrigger::WorktopSelect {
+            scene_id: SceneId(3),
+            group_id: GroupId(133001),
+            config_id: ConfigId(5),
+        });
+        assert_eq!(seal_battle_result(&cx, &lost, &worktop), None);
     }
 
     #[test]

@@ -23,6 +23,18 @@ message HomeBlockBin
   field 10 fields HomeFieldBin repeated
   field 11 weekend_djinn HomePoseBin repeated
   field 12 dot_patterns HomeDotPatternBin repeated
+message HomeCustomFurnitureBin
+  field 1 module_id uint32 implicit
+  field 2 scene_id uint32 implicit
+  field 3 guid uint32 implicit
+  field 4 furniture_id uint32 implicit
+  field 5 nodes HomeCustomNodeBin repeated
+message HomeCustomFurnitureCompBin
+  field 1 pieces HomeCustomFurnitureBin repeated
+message HomeCustomNodeBin
+  field 1 parent_index int32 implicit
+  field 2 config_id uint32 implicit
+  field 3 slot_identifier string implicit
 message HomeCustomSuiteBin
   field 1 guid uint32 implicit
   field 2 pos open_shen.common.VecBin implicit

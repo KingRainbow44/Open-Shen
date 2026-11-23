@@ -3,6 +3,7 @@
 mod ability;
 mod fleur_fair;
 mod gallery;
+mod hide_and_seek;
 mod kinds;
 mod multistage;
 mod seal;
@@ -38,6 +39,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             ability::install(lua, &lib)?;
             fleur_fair::install(lua, &lib)?;
             gallery::install(lua, &lib)?;
+            hide_and_seek::install(lua, &lib)?;
             kinds::install(lua, &lib)?;
             multistage::install(lua, &lib)?;
             seal::install(lua, &lib)?;

@@ -62,8 +62,9 @@ pub fn entrance_list(
     week_day: u32,
     player_level: u32,
     started: impl Fn(QuestId) -> Option<u32>,
+    roster: impl Fn(u32) -> BTreeSet<DungeonId>,
 ) -> Option<EntranceList> {
-    let own = dungeons_at(data, scene_id, point_id, week_day)?;
+    let own = dungeons_at(data, scene_id, point_id, week_day, roster)?;
 
     let mut live: Vec<(u32, DungeonId)> = quest_dungeons(data, scene_id, point_id)
         .into_iter()
@@ -89,12 +90,32 @@ pub fn entrance_list(
     })
 }
 
-/// `dungeonIds`, then the daily domains of `week_day`, each with a row; None off an entrance.
+/// Official `checkDungeonExists`; `started` as in `entrance_list`, `roster` as in `dungeons_at`.
+pub fn dungeon_exists(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    point_id: PointId,
+    dungeon_id: DungeonId,
+    week_day: u32,
+    started: impl Fn(QuestId) -> Option<u32>,
+    roster: impl Fn(u32) -> BTreeSet<DungeonId>,
+) -> bool {
+    let quests = quest_dungeons(data, scene_id, point_id);
+    let quest_live = quests
+        .get(&dungeon_id)
+        .is_some_and(|quests| quests.iter().any(|&quest| started(quest).is_some()));
+    quest_live
+        || dungeons_at(data, scene_id, point_id, week_day, roster)
+            .is_some_and(|dungeons| dungeons.contains(&dungeon_id))
+}
+
+/// `dungeonIds`, the daily domains of `week_day`, then `roster`'s open pools; None off an entrance.
 pub fn dungeons_at(
     data: &ResourcePack,
     scene_id: SceneId,
     point_id: PointId,
     week_day: u32,
+    roster: impl Fn(u32) -> BTreeSet<DungeonId>,
 ) -> Option<Vec<DungeonId>> {
     let point = data.scene().points.get(&scene_id)?.get(point_id)?;
     if point.kind != ScenePointKind::DungeonEntry {
@@ -115,6 +136,13 @@ pub fn dungeons_at(
         }
         dungeons.extend(day);
     }
+
+    let rostered: BTreeSet<DungeonId> = point
+        .dungeon_roster_list
+        .iter()
+        .flat_map(|&roster_id| roster(roster_id))
+        .collect();
+    dungeons.extend(rostered);
     dungeons.retain(|&dungeon| tables.dungeons.get(dungeon).is_some());
 
     Some(dungeons)
@@ -148,12 +176,13 @@ pub fn daily_entrances(
     week_day: u32,
     player_level: u32,
     unlocked: impl Fn(PointId) -> bool,
+    roster: impl Fn(u32) -> BTreeSet<DungeonId>,
 ) -> Result<Vec<DailyEntrance>, PointId> {
     let rows = data.dungeon().entries.iter();
     let mut listed = Vec::new();
     for row in rows.filter(|row| row.is_show_in_adv_handbook && unlocked(row.dungeon_entry_id)) {
         let point_id = row.dungeon_entry_id;
-        let dungeons = dungeons_at(data, scene_id, point_id, week_day).ok_or(point_id)?;
+        let dungeons = dungeons_at(data, scene_id, point_id, week_day, &roster).ok_or(point_id)?;
         listed.push(DailyEntrance {
             config_id: row.id,
             point_id,
@@ -179,6 +208,8 @@ mod tests {
     const ENTRANCE: PointId = PointId(42);
     const WAYPOINT: PointId = PointId(7);
     const DAILY_DOMAIN: PointId = PointId(131);
+    /// Lists rosters 1 and 2 after the daily part.
+    const TRIAL: PointId = PointId(271);
     const MONDAY: u32 = 1;
     /// No `DungeonExcelConfigData` row.
     const MISSING: DungeonId = DungeonId(9999);
@@ -218,11 +249,19 @@ mod tests {
             dungeon_ids: vec![DungeonId(5008)],
             ..ScenePoint::default()
         };
+        let trial = ScenePoint {
+            kind: ScenePointKind::DungeonEntry,
+            dungeon_ids: ids(listed),
+            dungeon_random_list: random.to_vec(),
+            dungeon_roster_list: vec![1, 2],
+            ..ScenePoint::default()
+        };
         let points = ScenePoints {
             points: [
                 (ENTRANCE, entrance),
                 (WAYPOINT, waypoint),
                 (DAILY_DOMAIN, daily_domain),
+                (TRIAL, trial),
             ]
             .into(),
         };
@@ -238,6 +277,12 @@ mod tests {
             points: HashMap::from([(SCENE, points)]),
             ..SceneTables::default()
         });
+        pack.set_quest(QuestTables::new(
+            Table::default(),
+            Table::default(),
+            Table::default(),
+            Table::default(),
+        ));
         pack
     }
 
@@ -273,7 +318,11 @@ mod tests {
 
     /// Valley rows 5008 and 5009, quest dungeons 1001 and 1002; 1003 has no row.
     fn quest_pack(listed: &[u32], subs: Vec<SubQuestRow>) -> ResourcePack {
-        let mut data = pack(&[(5008, 25), (5009, 30), (1001, 1), (1002, 1)], listed);
+        let data = pack(&[(5008, 25), (5009, 30), (1001, 1), (1002, 1)], listed);
+        with_quests(data, subs)
+    }
+
+    fn with_quests(mut data: ResourcePack, subs: Vec<SubQuestRow>) -> ResourcePack {
         let subs = Table::from_rows("quests", subs).unwrap();
         data.set_quest(QuestTables::new(
             Table::default(),
@@ -309,6 +358,19 @@ mod tests {
         true
     }
 
+    fn closed(_: u32) -> BTreeSet<DungeonId> {
+        BTreeSet::new()
+    }
+
+    /// Each roster's open pool; a roster not named is closed.
+    fn open(pools: &[(u32, &[u32])]) -> impl Fn(u32) -> BTreeSet<DungeonId> {
+        let pools: HashMap<u32, BTreeSet<DungeonId>> = pools
+            .iter()
+            .map(|&(roster, dungeons)| (roster, ids(dungeons).into_iter().collect()))
+            .collect();
+        move |roster| pools.get(&roster).cloned().unwrap_or_default()
+    }
+
     fn ids(ids: &[u32]) -> Vec<DungeonId> {
         ids.iter().copied().map(DungeonId).collect()
     }
@@ -317,7 +379,7 @@ mod tests {
     fn an_entrance_lists_its_dungeons_in_order_without_those_lacking_a_row() {
         let data = pack(&[(5010, 35), (5008, 25)], &[5010, MISSING.0, 5008]);
 
-        let listed = dungeons_at(&data, SCENE, ENTRANCE, MONDAY);
+        let listed = dungeons_at(&data, SCENE, ENTRANCE, MONDAY, closed);
 
         assert_eq!(listed, Some(ids(&[5010, 5008])));
     }
@@ -328,11 +390,11 @@ mod tests {
         let dailies = vec![monday(17, &[3, 1, 3]), monday(18, &[2, MISSING.0])];
         let data = daily_pack(&levels, &[5010], &[17, 18], dailies, Vec::new());
 
-        let listed = dungeons_at(&data, SCENE, DAILY_DOMAIN, MONDAY);
+        let listed = dungeons_at(&data, SCENE, DAILY_DOMAIN, MONDAY, closed);
 
         assert_eq!(listed, Some(ids(&[5010, 1, 3, 2])));
         assert_eq!(
-            dungeons_at(&data, SCENE, DAILY_DOMAIN, 2),
+            dungeons_at(&data, SCENE, DAILY_DOMAIN, 2, closed),
             Some(ids(&[5010]))
         );
     }
@@ -345,11 +407,11 @@ mod tests {
         let empty_day = daily_pack(&levels, &[], &[17, 18, 19], dailies(), Vec::new());
 
         assert_eq!(
-            dungeons_at(&missing_row, SCENE, DAILY_DOMAIN, MONDAY),
+            dungeons_at(&missing_row, SCENE, DAILY_DOMAIN, MONDAY, closed),
             Some(ids(&[1]))
         );
         assert_eq!(
-            dungeons_at(&empty_day, SCENE, DAILY_DOMAIN, MONDAY),
+            dungeons_at(&empty_day, SCENE, DAILY_DOMAIN, MONDAY, closed),
             Some(ids(&[1]))
         );
     }
@@ -358,9 +420,15 @@ mod tests {
     fn only_an_entrance_point_lists_dungeons() {
         let data = valley();
 
-        assert_eq!(dungeons_at(&data, SCENE, WAYPOINT, MONDAY), None);
-        assert_eq!(dungeons_at(&data, SCENE, PointId(404), MONDAY), None);
-        assert_eq!(dungeons_at(&data, SceneId(5), ENTRANCE, MONDAY), None);
+        assert_eq!(dungeons_at(&data, SCENE, WAYPOINT, MONDAY, closed), None);
+        assert_eq!(
+            dungeons_at(&data, SCENE, PointId(404), MONDAY, closed),
+            None
+        );
+        assert_eq!(
+            dungeons_at(&data, SceneId(5), ENTRANCE, MONDAY, closed),
+            None
+        );
     }
 
     #[test]
@@ -404,7 +472,7 @@ mod tests {
             entrance(2, ENTRANCE, true),
         ]);
 
-        let listed = daily_entrances(&data, SCENE, MONDAY, 35, everywhere).unwrap();
+        let listed = daily_entrances(&data, SCENE, MONDAY, 35, everywhere, closed).unwrap();
 
         let points: Vec<(u32, PointId)> = listed
             .iter()
@@ -420,7 +488,14 @@ mod tests {
             entrance(11, DAILY_DOMAIN, true),
         ]);
 
-        let listed = daily_entrances(&data, SCENE, MONDAY, 35, |point| point == DAILY_DOMAIN);
+        let listed = daily_entrances(
+            &data,
+            SCENE,
+            MONDAY,
+            35,
+            |point| point == DAILY_DOMAIN,
+            closed,
+        );
 
         let configs: Vec<u32> = listed
             .unwrap()
@@ -437,7 +512,7 @@ mod tests {
             entrance(11, DAILY_DOMAIN, true),
         ]);
         let recommended = |week_day, level| {
-            daily_entrances(&data, SCENE, week_day, level, everywhere)
+            daily_entrances(&data, SCENE, week_day, level, everywhere, closed)
                 .unwrap()
                 .iter()
                 .map(|daily| daily.recommend)
@@ -459,11 +534,11 @@ mod tests {
         let not_404 = |point| point != PointId(404);
 
         assert_eq!(
-            daily_entrances(&data, SCENE, MONDAY, 35, everywhere),
+            daily_entrances(&data, SCENE, MONDAY, 35, everywhere, closed),
             Err(WAYPOINT)
         );
         assert_eq!(
-            daily_entrances(&data, SceneId(5), MONDAY, 35, not_404),
+            daily_entrances(&data, SceneId(5), MONDAY, 35, not_404, closed),
             Err(DAILY_DOMAIN)
         );
     }
@@ -475,7 +550,14 @@ mod tests {
             entrance(13, PointId(404), true),
         ]);
 
-        let listed = daily_entrances(&data, SCENE, MONDAY, 35, |point| point != PointId(404));
+        let listed = daily_entrances(
+            &data,
+            SCENE,
+            MONDAY,
+            35,
+            |point| point != PointId(404),
+            closed,
+        );
 
         assert_eq!(
             listed,
@@ -494,7 +576,15 @@ mod tests {
             vec![enter_dungeon(30602, 1001, ENTRANCE, "3")],
         );
 
-        let list = entrance_list(&data, SCENE, ENTRANCE, MONDAY, 60, started(&[(30602, 100)]));
+        let list = entrance_list(
+            &data,
+            SCENE,
+            ENTRANCE,
+            MONDAY,
+            60,
+            started(&[(30602, 100)]),
+            closed,
+        );
 
         let expected = EntranceList {
             dungeons: ids(&[1001, 5008, 5009]),
@@ -519,6 +609,7 @@ mod tests {
             MONDAY,
             60,
             started(&[(1, 100), (2, 100), (3, 50)]),
+            closed,
         );
 
         let list = list.unwrap();
@@ -542,6 +633,7 @@ mod tests {
             MONDAY,
             60,
             started(&[(1, 90), (2, 10), (3, 50)]),
+            closed,
         );
 
         assert_eq!(list.unwrap().dungeons, ids(&[1002, 1001]));
@@ -554,7 +646,7 @@ mod tests {
             vec![enter_dungeon(30602, 1001, ENTRANCE, "3")],
         );
 
-        let list = entrance_list(&data, SCENE, ENTRANCE, MONDAY, 30, started(&[]));
+        let list = entrance_list(&data, SCENE, ENTRANCE, MONDAY, 30, started(&[]), closed);
 
         let expected = EntranceList {
             dungeons: ids(&[5008, 5009]),
@@ -570,7 +662,15 @@ mod tests {
             vec![enter_dungeon(30602, 1001, ENTRANCE, "3")],
         );
 
-        let list = entrance_list(&data, SCENE, ENTRANCE, MONDAY, 60, started(&[(30602, 1)]));
+        let list = entrance_list(
+            &data,
+            SCENE,
+            ENTRANCE,
+            MONDAY,
+            60,
+            started(&[(30602, 1)]),
+            closed,
+        );
 
         assert_eq!(list.unwrap().dungeons, ids(&[1001, 5008]));
     }
@@ -579,7 +679,15 @@ mod tests {
     fn a_live_quest_lists_nothing_off_an_entrance() {
         let data = quest_pack(&[5008], vec![enter_dungeon(1, 1001, WAYPOINT, "3")]);
 
-        let list = entrance_list(&data, SCENE, WAYPOINT, MONDAY, 60, started(&[(1, 1)]));
+        let list = entrance_list(
+            &data,
+            SCENE,
+            WAYPOINT,
+            MONDAY,
+            60,
+            started(&[(1, 1)]),
+            closed,
+        );
 
         assert_eq!(list, None);
     }
@@ -605,5 +713,161 @@ mod tests {
         ]);
         assert_eq!(quests, expected);
         assert_eq!(pointless, BTreeMap::new());
+    }
+
+    fn admits(data: &ResourcePack, point_id: PointId, dungeon: u32, live: &[(u32, u32)]) -> bool {
+        dungeon_exists(
+            data,
+            SCENE,
+            point_id,
+            DungeonId(dungeon),
+            MONDAY,
+            started(live),
+            closed,
+        )
+    }
+
+    #[test]
+    fn an_entrance_admits_only_the_dungeons_it_lists_with_a_row() {
+        let data = pack(&[(5008, 25)], &[5008, MISSING.0]);
+
+        assert!(admits(&data, ENTRANCE, 5008, &[]));
+        assert!(!admits(&data, ENTRANCE, 5009, &[]));
+        assert!(!admits(&data, ENTRANCE, MISSING.0, &[]));
+    }
+
+    #[test]
+    fn a_daily_domain_admits_the_days_dungeons_only_on_that_day() {
+        let data = handbook(Vec::new());
+        let tuesday = dungeon_exists(
+            &data,
+            SCENE,
+            DAILY_DOMAIN,
+            DungeonId(3),
+            2,
+            started(&[]),
+            closed,
+        );
+        assert!(admits(&data, DAILY_DOMAIN, 3, &[]));
+        assert!(!tuesday);
+    }
+
+    #[test]
+    fn a_live_quests_dungeon_is_admitted_at_its_point_even_unlisted() {
+        let subs = vec![
+            enter_dungeon(1, 1003, ENTRANCE, "3"),
+            enter_dungeon(2, 1002, WAYPOINT, "3"),
+        ];
+        let data = quest_pack(&[5008], subs);
+        let live = [(1, 100), (2, 100)];
+
+        assert!(admits(&data, ENTRANCE, 1003, &live));
+        assert!(admits(&data, WAYPOINT, 1002, &live));
+        assert!(!admits(&data, ENTRANCE, 1003, &[]));
+        assert!(!admits(&data, ENTRANCE, 1002, &live));
+    }
+
+    #[test]
+    fn nothing_is_admitted_off_an_entrance_at_point_zero_or_in_another_scene() {
+        let data = valley();
+        let elsewhere = dungeon_exists(
+            &data,
+            SceneId(5),
+            ENTRANCE,
+            DungeonId(5008),
+            1,
+            started(&[]),
+            closed,
+        );
+
+        assert!(!admits(&data, WAYPOINT, 5008, &[]));
+        assert!(!admits(&data, PointId(0), 5008, &[]));
+        assert!(!elsewhere);
+    }
+
+    #[test]
+    fn a_trial_lists_its_rosters_open_dungeons_ascending_after_the_daily_part() {
+        let levels = [(5010, 35), (3, 1), (110, 1), (111, 1), (112, 1)];
+        let dailies = vec![monday(17, &[3])];
+        let data = daily_pack(&levels, &[5010], &[17], dailies, Vec::new());
+        let roster = open(&[(1, &[112, 110]), (2, &[111, 110, MISSING.0])]);
+
+        let listed = dungeons_at(&data, SCENE, TRIAL, MONDAY, roster);
+
+        assert_eq!(listed, Some(ids(&[5010, 3, 110, 111, 112])));
+    }
+
+    #[test]
+    fn the_roster_part_follows_a_failed_daily_part_and_a_closed_roster_lists_nothing() {
+        let data = daily_pack(&[(110, 1)], &[], &[404], Vec::new(), Vec::new());
+
+        let listed = dungeons_at(&data, SCENE, TRIAL, MONDAY, open(&[(1, &[110])]));
+
+        assert_eq!(listed, Some(ids(&[110])));
+        assert_eq!(
+            dungeons_at(&data, SCENE, TRIAL, MONDAY, closed),
+            Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_trial_recommends_from_its_open_pool_by_level_after_a_live_quests_dungeon() {
+        let data = pack(&[(110, 1), (111, 40)], &[]);
+        let data = with_quests(data, vec![enter_dungeon(1, 111, TRIAL, "3")]);
+        let roster = || open(&[(1, &[110, 111])]);
+
+        let idle = entrance_list(&data, SCENE, TRIAL, MONDAY, 50, started(&[]), roster());
+        let live = entrance_list(
+            &data,
+            SCENE,
+            TRIAL,
+            MONDAY,
+            50,
+            started(&[(1, 5)]),
+            roster(),
+        );
+
+        let idle = idle.unwrap();
+        assert_eq!(idle.dungeons, ids(&[110, 111]));
+        assert_eq!(idle.recommend, Some(DungeonId(111)));
+        let live = live.unwrap();
+        assert_eq!(live.dungeons, ids(&[111, 110]));
+        assert_eq!(live.recommend, Some(DungeonId(111)));
+    }
+
+    #[test]
+    fn a_handbook_trial_recommends_from_its_open_pool() {
+        let data = handbook(vec![entrance(23, TRIAL, true)]);
+        let tuesday = |roster: &dyn Fn(u32) -> BTreeSet<DungeonId>| {
+            daily_entrances(&data, SCENE, 2, 35, everywhere, roster)
+        };
+
+        let opened = tuesday(&open(&[(2, &[2, 3])])).unwrap();
+        let shut = tuesday(&closed).unwrap();
+
+        assert_eq!(opened[0].recommend, Some(DungeonId(2)));
+        assert_eq!(shut[0].recommend, None);
+    }
+
+    #[test]
+    fn a_roster_dungeon_is_admitted_only_while_its_pool_is_open() {
+        let data = pack(&[(110, 1), (114, 1)], &[]);
+        let exists = |point_id, dungeon, roster: &dyn Fn(u32) -> BTreeSet<DungeonId>| {
+            dungeon_exists(
+                &data,
+                SCENE,
+                point_id,
+                DungeonId(dungeon),
+                MONDAY,
+                started(&[]),
+                roster,
+            )
+        };
+        let first_pool = open(&[(1, &[110])]);
+
+        assert!(exists(TRIAL, 110, &first_pool));
+        assert!(!exists(TRIAL, 114, &first_pool));
+        assert!(!exists(TRIAL, 110, &closed));
+        assert!(!exists(ENTRANCE, 110, &first_pool));
     }
 }

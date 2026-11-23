@@ -138,6 +138,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         avatar::avatar_promote,
         Some(avatar::avatar_promote_refresh),
     ),
+    leaf(T::UnlockRecipe),
     server(
         T::ObtainMaterialNum,
         On::ItemsObtained,
@@ -151,21 +152,39 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::GachaNum),
+    leaf(T::SkilledAtRecipe),
+    leaf(T::UnlockSpecificRecipeOr),
     server(
         T::PossessMaterialNum,
         On::ItemsObtained,
         item::possess_material,
         Some(item::possess_material_refresh),
     ),
+    leaf(T::ExhibitionAccumulableValue),
+    leaf(T::ExhibitionReplaceableValueSettleNum),
     server(
         T::ObtainItemNum,
         On::ItemsObtained,
         item::obtain_listed,
         None,
     ),
+    leaf(T::FinishTowerLevel),
     leaf(T::FinishBlossomProgress),
+    leaf(T::DoneTowerStars),
+    leaf(T::TowerStarsNum),
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishRoutine),
+    server(
+        T::BounceConjuringFinishCount,
+        On::GalleryTimeUp,
+        scene::gallery_time_up,
+        None,
+    ),
+    leaf(T::DoCook),
+    leaf(T::DoForge),
+    leaf(T::DoCompound),
+    leaf(T::DoCombine),
+    leaf(T::ForgeWeapon),
     server(
         T::KillGroupMonster,
         On::MonsterKilled,
@@ -178,6 +197,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::kill_group_specific,
         None,
     ),
+    leaf(T::CombineItem),
     server(T::CostMaterial, On::ItemsLost, item::cost_listed, None),
     server(T::UseItem, On::ItemUsed, item::use_listed, None),
     server(
@@ -210,17 +230,28 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::killed_by_monster,
         None,
     ),
+    leaf(T::HuntingFinishNum),
+    leaf(T::HuntingFailNum),
     leaf(T::OfferingLevel),
     leaf(T::UnlockFurnitureCount),
     leaf(T::FurnitureMake),
     leaf(T::HomeLevel),
     leaf(T::HomeCoin),
+    leaf(T::HomeComfortLevel),
     leaf(T::HomeLimitedShopBuy),
+    leaf(T::FurnitureSuiteType),
+    leaf(T::ArrangementFurnitureCount),
+    leaf(T::EnterSelfHome),
+    leaf(T::HomeModuleComfortValue),
+    leaf(T::HomeEnterRoom),
+    leaf(T::HomeAvatarIn),
     leaf(T::HomeAvatarRewardEventCount),
     leaf(T::HomeAvatarTalkFinishCount),
     leaf(T::HomeAvatarRewardEventAllCount),
     leaf(T::HomeAvatarTalkFinishAllCount),
     leaf(T::HomeAvatarFetterGet),
+    leaf(T::HomeAvatarInCount),
+    leaf(T::ArrangementFurniture),
     leaf(T::HomeUnlockBgmCount),
     client(T::FishingKeepBonus),
     client(T::GcgShareDeck),
@@ -241,7 +272,7 @@ pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler> {
 }
 
 /// The ids a `;` or `,` separated param holds; the 3.4 data uses both.
-pub(crate) fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
+pub fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
     let Some(param) = config.params.get(slot) else {
         return Vec::new();
     };

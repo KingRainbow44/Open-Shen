@@ -1,6 +1,7 @@
 //! The Spiral Abyss, player side: schedules, floor records, stars, rewards and team setup.
 
 mod handlers;
+pub mod mirror;
 mod persist;
 pub mod progress;
 pub mod proto;
@@ -11,6 +12,7 @@ pub mod settle;
 pub mod team;
 #[cfg(test)]
 mod testing;
+mod watchers;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
@@ -57,7 +59,9 @@ pub const PLUGIN: Plugin = Plugin {
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
+    r.add(open_shen_player_watcher::PLUGIN);
     r.persist(persist::TOWER);
+    r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, record::on_spawned);
     r.on_player(PlayerPhase::Login, record::on_login);
     r.on_event::<PlayerEvent>(on_player_event);
@@ -70,13 +74,15 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_TOWER, handlers::notify_brief);
 }
 
-/// Official `onOpenStateChangeEvent`: opening the tower refreshes its schedule.
+/// Official `onOpenStateChangeEvent` and `onDailyRefresh`: both run `checkAndRefresh`.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
-    if let PlayerEventKind::OpenStateChanged { id, value } = event.kind
-        && id == OPEN_STATE
-        && value != 0
-    {
-        record::refresh_and_notify(world, event.player);
+    let refresh = match event.kind {
+        PlayerEventKind::OpenStateChanged { id, value } => id == OPEN_STATE && value != 0,
+        PlayerEventKind::DailyRefresh { .. } => true,
+        _ => false,
+    };
+    if refresh {
+        record::check_and_refresh(world, event.player);
     }
 }
 

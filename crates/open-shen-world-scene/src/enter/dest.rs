@@ -55,6 +55,7 @@ pub enum TransferReason {
     ForceDragBack,
     TeamJoin,
     TeamBack,
+    DungeonInviteAccept,
     Lua,
     LuaSkipUi,
     HostFromSingleToMp,
@@ -64,6 +65,7 @@ pub enum TransferReason {
     ExitHome,
     ChangeHomeModule,
     TalkExec,
+    HideAndSeek,
 }
 
 impl TransferReason {
@@ -82,6 +84,7 @@ impl TransferReason {
             Self::ForceDragBack => EnterReason::FORCE_DRAG_BACK,
             Self::TeamJoin => EnterReason::TEAM_JOIN,
             Self::TeamBack => EnterReason::TEAM_BACK,
+            Self::DungeonInviteAccept => EnterReason::DUNGEON_INVITE_ACCEPT,
             Self::Lua => EnterReason::LUA,
             Self::LuaSkipUi => EnterReason::LUA_SKIP_UI,
             Self::HostFromSingleToMp => EnterReason::HOST_FROM_SINGLE_TO_MP,
@@ -91,6 +94,7 @@ impl TransferReason {
             Self::ExitHome => EnterReason::EXIT_HOME,
             Self::ChangeHomeModule => EnterReason::CHANGE_HOME_MODULE,
             Self::TalkExec => EnterReason::TALK_EXEC_TRANSFER,
+            Self::HideAndSeek => EnterReason::HIDE_AND_SEEK,
         };
         reason.0 as u32
     }
@@ -653,6 +657,7 @@ mod tests {
             (ForceDragBack, 44),
             (TeamJoin, 52),
             (TeamBack, 53),
+            (DungeonInviteAccept, 55),
             (Lua, 56),
             (HostFromSingleToMp, 58),
             (AnchorPoint, 60),

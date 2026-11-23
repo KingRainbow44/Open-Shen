@@ -1,0 +1,284 @@
+//! With world-play and feature-activity, official `startHideAndSeekByGm` and the play's end.
+
+use std::collections::BTreeSet;
+
+use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::ActivityId;
+use open_shen_feature_activity::hide_and_seek::{
+    end_play, next_play_index, opening_hide_and_seek, set_in_play, state,
+};
+use open_shen_types::{Retcode, Uid};
+use open_shen_world_play::HideAndSeekEnded;
+use open_shen_world_play::multistage::hide_and_seek::{self, HideAndSeekStart};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::scene_entity;
+use tracing::warn;
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_event(on_ended);
+}
+
+/// Official `startHideAndSeekByGm` and `initHideAndSeekPlay`; answers the new play index.
+pub(crate) fn start_hide_and_seek(
+    world: &mut World,
+    player: Entity,
+    map_id: u32,
+) -> Result<u32, Retcode> {
+    let (activity, start) = check_start(world, player, map_id)?;
+    let play_index = next_play_index(world, player, activity)?;
+    if let Err(error) = hide_and_seek::start(world, play_index, start) {
+        warn!("hide and seek play {play_index} on map {map_id} refused: {error}");
+        return Err(Retcode::FAIL);
+    }
+    set_in_play(world, player, activity, map_id);
+    Ok(play_index)
+}
+
+/// Official `findCurrentHideAndSeekPlay`: the play `player`'s activity is running.
+pub(crate) fn running_play(world: &World, player: Entity) -> Option<Entity> {
+    let activity = opening_hide_and_seek(world, player)?;
+    let held = state(world, player, activity);
+    if !held.in_play {
+        return None;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let map = data.activity().hide_and_seek.maps.get(held.cur_map_id)?;
+    let scene = scene_entity(world, map.scene_id)?;
+    hide_and_seek::find(world, scene, map.group_id, held.play_index)
+}
+
+/// Official's checks, in its order; the hunter is the lowest uid of every world player.
+fn check_start(
+    world: &World,
+    player: Entity,
+    map_id: u32,
+) -> Result<(ActivityId, HideAndSeekStart), Retcode> {
+    let activity = opening_hide_and_seek(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let held = state(world, player, activity);
+    if held.in_play || held.cur_map_id != 0 {
+        return Err(Retcode::FAIL);
+    }
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    if world.resource::<WorldOwner>().uid != uid {
+        return Err(Retcode::DRAFT_NOT_IN_MY_WORLD);
+    }
+    let presence = world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
+    if presence.kind != SceneKind::BigWorld {
+        return Err(Retcode::FAIL);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    if data.activity().hide_and_seek.maps.get(map_id).is_none() {
+        return Err(Retcode::FAIL);
+    }
+    let players: BTreeSet<Uid> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    if !(2..=4).contains(&players.len()) {
+        return Err(Retcode::FAIL);
+    }
+    let start = HideAndSeekStart {
+        map_id,
+        activity_id: activity.0,
+        owner: uid,
+        hunter: *players.first().expect("two players at least"),
+        players,
+    };
+    Ok((activity, start))
+}
+
+/// Official `onEnd`'s `HideAndSeekActivity::onHideAndSeekEnd` on the owner, for its own play.
+fn on_ended(world: &mut World, event: &HideAndSeekEnded) {
+    let Some(owner) = world.resource::<PlayerIndex>().get(event.owner) else {
+        return;
+    };
+    let Some(activity) = opening_hide_and_seek(world, owner) else {
+        return;
+    };
+
+    // The index starts over at login, so a stale play's may name a newer running play.
+    let ours = state(world, owner, activity).play_index == event.play_index;
+    if ours && running_play(world, owner).is_none() {
+        end_play(world, owner);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
+    use open_shen_resources::{
+        ActivityTables, HideAndSeekMapRow, HideAndSeekTables, NewActivityRow, NewActivityType,
+        ResourcePack, Table, TypeName,
+    };
+    use open_shen_types::{SceneId, UnixMillis};
+
+    use super::*;
+    use crate::runtime::testing::{LEVEL, fixture_pack};
+
+    const OWNER: Uid = Uid(1);
+    const GUEST: Uid = Uid(2);
+    const ACTIVITY: u32 = 5111;
+    const MAP: u32 = 1_001_039;
+    /// 2026-11-18 03:00 UTC.
+    const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
+    const DAY_MS: u64 = 86_400_000;
+
+    fn pack() -> ResourcePack {
+        let mut pack = fixture_pack();
+        let activity = NewActivityRow {
+            activity_id: ACTIVITY,
+            activity_type: TypeName::Known(NewActivityType::Hideandseek),
+            ..NewActivityRow::default()
+        };
+        let map = HideAndSeekMapRow {
+            id: MAP,
+            scene_id: SceneId(3),
+            duration_list: vec![10, 70, 40, 240, 20],
+            ..HideAndSeekMapRow::default()
+        };
+        pack.set_activity(ActivityTables {
+            activities: Table::from_rows("activities", vec![activity]).unwrap(),
+            hide_and_seek: HideAndSeekTables {
+                maps: Table::from_rows("maps", vec![map]).unwrap(),
+                ..HideAndSeekTables::default()
+            },
+            ..ActivityTables::default()
+        });
+        pack
+    }
+
+    /// The owner, and `guest` when given, in the owner's big world, standing in scene 3.
+    fn fixture(guest: Option<Uid>) -> (World, Entity, Option<Entity>) {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_play::PLUGIN);
+        registrar.add(open_shen_feature_activity::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(pack()),
+            now: NOW,
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let mut restore = |uid, role| {
+            registry
+                .restore_player(&mut world, uid, &SaveEnvelope::default(), role)
+                .unwrap()
+        };
+        let owner = restore(OWNER, WorldRole::Owner);
+        let guest = guest.map(|uid| restore(uid, WorldRole::Guest));
+        let scene = world.spawn_empty().id();
+        for player in [Some(owner), guest].into_iter().flatten() {
+            let presence = ScenePresence {
+                scene,
+                scene_id: SceneId(3),
+                kind: SceneKind::BigWorld,
+            };
+            world.entity_mut(player).insert(presence);
+        }
+        (world, owner, guest)
+    }
+
+    fn ended(play_index: u32) -> HideAndSeekEnded {
+        HideAndSeekEnded {
+            owner: OWNER,
+            play_index,
+        }
+    }
+
+    fn open(world: &mut World) {
+        let entry = RawActivityEntry {
+            id: ACTIVITY * 1000 + 1,
+            ref_id: ACTIVITY,
+            begin: NOW,
+            end: UnixMillis(NOW.0 + DAY_MS),
+            conditions: Vec::new(),
+            payload: Vec::new(),
+        };
+        apply_calendar(world, 1, [entry]);
+    }
+
+    #[test]
+    fn a_start_takes_every_world_player_with_the_lowest_uid_as_hunter() {
+        let (mut world, owner, _) = fixture(Some(GUEST));
+        open(&mut world);
+
+        let (activity, start) = check_start(&world, owner, MAP).unwrap();
+
+        assert_eq!(activity, ActivityId(ACTIVITY));
+        let expected = HideAndSeekStart {
+            map_id: MAP,
+            activity_id: ACTIVITY,
+            owner: OWNER,
+            hunter: OWNER,
+            players: BTreeSet::from([OWNER, GUEST]),
+        };
+        assert_eq!(start, expected);
+    }
+
+    #[test]
+    fn a_start_is_refused_without_the_activity_a_guest_or_a_second_player() {
+        let (mut world, owner, guest) = fixture(Some(GUEST));
+        let guest = guest.unwrap();
+        let refusal = |world: &World, player, map| check_start(world, player, map).err();
+        assert_eq!(refusal(&world, owner, MAP), Some(Retcode::ACTIVITY_CLOSE));
+
+        open(&mut world);
+        assert_eq!(
+            refusal(&world, guest, MAP),
+            Some(Retcode::DRAFT_NOT_IN_MY_WORLD)
+        );
+        assert_eq!(refusal(&world, owner, 1), Some(Retcode::FAIL));
+        world.get_mut::<ScenePresence>(owner).unwrap().kind = SceneKind::Dungeon;
+        assert_eq!(refusal(&world, owner, MAP), Some(Retcode::FAIL));
+        world.get_mut::<ScenePresence>(owner).unwrap().kind = SceneKind::BigWorld;
+        set_in_play(&mut world, owner, ActivityId(ACTIVITY), MAP);
+        assert_eq!(refusal(&world, owner, MAP), Some(Retcode::FAIL));
+
+        let (mut alone, owner, _) = fixture(None);
+        open(&mut alone);
+        assert_eq!(refusal(&alone, owner, MAP), Some(Retcode::FAIL));
+    }
+
+    #[test]
+    fn the_end_of_the_play_clears_the_activity() {
+        let (mut world, owner, _) = fixture(Some(GUEST));
+        open(&mut world);
+        let activity = ActivityId(ACTIVITY);
+        assert_eq!(next_play_index(&mut world, owner, activity), Ok(1));
+        set_in_play(&mut world, owner, activity, MAP);
+
+        on_ended(&mut world, &ended(1));
+
+        let held = state(&world, owner, activity);
+        assert_eq!(
+            (held.play_index, held.cur_map_id, held.in_play),
+            (1, 0, false)
+        );
+        assert!(check_start(&world, owner, MAP).is_ok());
+        assert_eq!(running_play(&world, owner), None);
+    }
+
+    #[test]
+    fn an_end_naming_another_play_leaves_the_activity_in_play() {
+        let (mut world, owner, _) = fixture(Some(GUEST));
+        open(&mut world);
+        let activity = ActivityId(ACTIVITY);
+        next_play_index(&mut world, owner, activity).unwrap();
+        assert_eq!(next_play_index(&mut world, owner, activity), Ok(2));
+        set_in_play(&mut world, owner, activity, MAP);
+
+        on_ended(&mut world, &ended(1));
+
+        let held = state(&world, owner, activity);
+        assert_eq!((held.play_index, held.in_play), (2, true));
+    }
+}

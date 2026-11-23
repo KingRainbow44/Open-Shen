@@ -1,9 +1,11 @@
 //! Gadgets in the bag, player side: slots, cooldown groups, per-kind state and use plans.
 
 pub mod anchor;
+pub mod attach_group;
 pub mod capture;
 pub mod config;
 pub mod cooldown;
+pub mod detect;
 pub mod fireworks;
 pub mod handlers;
 pub mod kind;
@@ -15,6 +17,7 @@ pub mod state;
 #[cfg(test)]
 mod testing;
 pub mod use_plan;
+pub mod weather_wizard;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
@@ -51,10 +54,20 @@ pub struct ApplyWidgetEffect {
 
 impl Intent for ApplyWidgetEffect {}
 
+/// The expiry timer dropped some of the player's anchor points; the seam takes their gadgets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnchorPointsExpired {
+    pub uid: Uid,
+}
+
+impl Event for AnchorPointsExpired {}
+
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::WIDGET);
     r.persist(persist::FIREWORKS);
+    r.on_player(PlayerPhase::Spawned, anchor::on_spawned);
+    r.on_player(PlayerPhase::Spawned, slot::on_spawned);
     r.on_player(PlayerPhase::Login, anchor::on_login);
     r.on_request(handlers::on_get_slot);
     r.on_request(handlers::on_set_slot);
@@ -63,6 +76,10 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_set_up_lunch_box);
     r.on_request(handlers::on_report);
     r.on_request(handlers::on_change_background);
+    r.on_request(fireworks::on_reform);
+    r.on_request(fireworks::on_launch);
+    r.on_request(attach_group::on_update_extra_cd);
+    r.on_event(weather_wizard::on_player_event);
     r.login_notify(RANK_WIDGET, handlers::notify_all);
     r.login_notify(RANK_FIREWORKS, fireworks::notify_all);
 }
