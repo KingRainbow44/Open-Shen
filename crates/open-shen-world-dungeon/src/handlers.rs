@@ -7,7 +7,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::Retcode;
 
-use crate::enter::{QuitReason, RestartReason, quit, restart};
+use crate::enter::{Departure, RestartReason, quit_request, restart};
 use crate::instance::{DungeonScene, dungeon_of};
 use crate::revive::{DieOption, die_option, revives_used};
 
@@ -20,7 +20,12 @@ pub(crate) fn on_quit(
     ctx: &HandlerCtx,
     req: PlayerQuitDungeonReq,
 ) -> PlayerQuitDungeonRsp {
-    let retcode = retcode(quit(world, ctx.player, QuitReason::Client));
+    let departure = if req.is_quit_immediately {
+        Departure::Immediate
+    } else {
+        Departure::AfterSettle
+    };
+    let retcode = retcode(quit_request(world, ctx.player, departure));
     PlayerQuitDungeonRsp {
         point_id: req.point_id,
         retcode: retcode.0,
