@@ -26,7 +26,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [ ] **In-game:** with Ballad in Goblets open and the wish menu up, run `open-shen-cli activity
     calendar set banner 1019 19 <its begin> <now>`, then reopen the menu; it is gone without a
     restart and the two permanent banners stay. Set a later end and it returns with that end date.
-  - [ ] **In-game:** with a player in the world, run `open-shen-cli activity calendar
+  - [x] **In-game:** with a player in the world, run `open-shen-cli activity calendar
     disable-banner 893 22`, then open the wish menu; Wanderlust Invocation is gone without a
     restart. Run `open-shen-cli activity calendar remove banner 893` and reopen; it is back.
   - [ ] **In-game:** on a fresh account, run `open-shen-cli activity calendar disable-banner 803
