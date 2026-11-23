@@ -19,7 +19,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use metrics::{Unit, describe_counter, describe_gauge, describe_histogram, gauge};
 use open_shen_ecs::prelude::{PLUGIN_API, Plugin, ProtocolVersion, Registrar};
 use open_shen_proto::Packet;
-use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq, SetPlayerBornDataReq};
+use open_shen_proto::game::{
+    PingReq, PlayerForceExitReq, PlayerLogoutReq, PlayerSetLanguageReq, SetPlayerBornDataReq,
+};
 use open_shen_transport::proto::TunnelSessionOpen;
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
 use open_shen_transport::{Context, HotfixConfig, TraceId, hotfix_for};
@@ -57,6 +59,7 @@ fn register(registrar: &mut Registrar) {
     registrar.on_request::<PingReq, _>(ping::on_ping);
     registrar.on_request::<PlayerSetLanguageReq, _>(language::on_set_language);
     registrar.on_notify::<PlayerLogoutReq>(crate::save::on_logout);
+    registrar.on_request::<PlayerForceExitReq, _>(crate::save::on_force_exit);
     // Whatever the plugin order: without player-core it answers FAIL, as no born screen was sent.
     registrar.on_notify::<SetPlayerBornDataReq>(born::on_set_born_data);
 }

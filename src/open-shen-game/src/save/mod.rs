@@ -16,7 +16,7 @@ use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{
     Component, Entity, HandlerCtx, PersistError, PlayerIndex, WallClock, World, WorldKind,
 };
-use open_shen_proto::game::PlayerLogoutReq;
+use open_shen_proto::game::{PlayerForceExitReq, PlayerForceExitRsp, PlayerLogoutReq};
 use open_shen_transport::proto::{PlayerPresence, PlayerStatus};
 use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::{BlockId, Uid};
@@ -483,6 +483,17 @@ pub(crate) fn on_logout(world: &mut World, ctx: &HandlerCtx, _: PlayerLogoutReq)
     defer(world, move |cx| leave_world(cx, uid, LeaveReason::Logout));
 }
 
+/// Official `onPlayerForceExitReq`: answered, then left as a `CLIENT_REQ` logout.
+pub(crate) fn on_force_exit(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: PlayerForceExitReq,
+) -> PlayerForceExitRsp {
+    let uid = ctx.uid;
+    defer(world, move |cx| leave_world(cx, uid, LeaveReason::Logout));
+    PlayerForceExitRsp::default()
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -592,6 +603,28 @@ mod tests {
             .gate
             .send_packet(7, PlayerLogoutReq::default().into(), 2);
         assert_eq!(harness.gate.closed(7).await, CloseReason::ClientClose);
+        let save_wait = harness.node.next_status().await;
+        assert_eq!(save_wait.presence, PlayerPresence::SAVE_WAIT);
+        assert_eq!(written(harness.dbgate.next_save().await).await, 1);
+        let offline = harness.node.next_status().await;
+        assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_force_exit_is_answered_then_logs_out_with_client_close() {
+        let mut harness = harness(120_000).await;
+        harness.log_in_new(7, UID).await;
+        harness
+            .gate
+            .send_packet(7, PlayerForceExitReq::default().into(), 2);
+
+        let (_, rsp, _) = harness
+            .gate
+            .kinds_until(7, MessageKind::PlayerForceExitRsp)
+            .await;
+        assert_eq!(PlayerForceExitRsp::try_from(rsp).unwrap().retcode, 0);
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ClientClose);
+
         let save_wait = harness.node.next_status().await;
         assert_eq!(save_wait.presence, PlayerPresence::SAVE_WAIT);
         assert_eq!(written(harness.dbgate.next_save().await).await, 1);
