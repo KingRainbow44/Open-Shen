@@ -79,8 +79,13 @@ settle and its countdown.
     domain's revive prompt shows (official revives at the newest slip revive point instead, not
     built); choosing revive puts the team back at the start or the newest way point.
   - [ ] **In-game:** quit a running domain alone from the pause menu; the player stays inside for
-    the row's quit countdown (3 s for most rows), then the loading screen returns them to the
-    entrance, with no hang on the way.
+    the row's quit countdown (3 s for dungeon 10, 30 s for daily and boss domains, 999 s for some
+    activity dungeons), then the loading screen returns them to the entrance, with no hang on
+    the way.
+  - [ ] **In-game:** quit a daily domain (30 s quit countdown) alone from the pause menu, then a
+    999 s row (a `DUNGEON_CHAR_MASTER` dungeon); record whether the 7.2 client sends
+    `PlayerQuitDungeonReq` again or sets `is_quit_immediately`; the player should not wait out
+    the whole countdown.
 - `src/instance.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
   `team`, `reset_ban` and `TowerTime`), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,

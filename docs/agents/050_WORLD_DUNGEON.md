@@ -1497,3 +1497,9 @@ None.
   once. `quit_request` with `Departure` in `enter.rs`; `quit` keeps its contract for the
   countdown, the give-up and the logout. Before this the scene change went out ahead of
   `DungeonSettleNotify` and the quest notifies its settle caused. Tests are named in 058's entry.
+- [11-22-2026] (21:24:10) Risk on the quit countdown (review of `fix/player-quest-rollback`): the
+  7.2 rows' `quitSettleCountdownTime` is 3 s for dungeon 10 and most tower, fight, activity and
+  plot rows, but 30 s for `DUNGEON_DAILY_FIGHT` and `DUNGEON_BOSS` and 999 s for
+  `DUNGEON_CHAR_MASTER` and `DUNGEON_MULTI_CHARACTER`. With `is_quit_immediately` false a
+  pause-menu quit keeps a lone player inside for that long unless the client asks again; only
+  dungeon 10 was seen. In-game check added on `handlers.rs`, not run.
