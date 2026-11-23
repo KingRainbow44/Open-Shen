@@ -476,9 +476,11 @@ pub struct HuntingOffer { pub pair: HuntingPair, pub city: CityId,
 pub enum OfferState { Unstarted, Started, Succeeded }
 /// Runtime only, never saved: a relog ends the chase as official `onLogout`.
 pub struct OngoingHunt { .. }
-/// Installed by the seam: the avatar's position and a group's position.
+/// Installed by the seam: the avatar's and a group's position, the game hour and the climate.
 pub struct HuntingReads { pub avatar_pos: fn(&World, Entity) -> Option<Vec3>,
-    pub group_pos: fn(&World, GroupId) -> Option<Vec3> }
+    pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
+    pub game_hour: fn(&World, Entity) -> Option<u32>,
+    pub weather: fn(&World, Entity) -> Option<u32> }
 pub fn on_clue_finished(world: &mut World, owner: Entity, group: GroupId);
 pub fn on_monster_died(world: &mut World, owner: Entity, group: GroupId, config_id: u32);
 ```
@@ -499,9 +501,60 @@ pub fn on_monster_died(world: &mut World, owner: Entity, group: GroupId, config_
   and the other requests follow the official checks. Login repairs a started offer; an unfinished
   chase is told in the login burst at 3700 (official `HuntingRecord::onLogin`, filled as
   `notifyOngoing`), since the burst drops what login hooks send; leaving ends the chase.
-- Not built: the 7.2 time and weather refresh conds (no 7.2 rows use them), safe groups on group
-  replacement, `ScriptLib` clue spawning, the ability group, guest events,
-  `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933.
+- The rest of `HuntingRecord` (refresh conds, safe groups, finish types, the final group event,
+  ability groups, watchers) is the next section.
+
+#### Refresh conds, safe groups, finish types and ability groups
+
+Official `isMeetRefreshCond`, `onGroupsReplace`, `onClearGroupMonsterEvent`,
+`notifyHuntingFinalEvent`, the ability group calls and `WorldHuntingStartEvent` and
+`WorldHuntingEndEvent`:
+
+```rust
+pub fn on_group_monsters_cleared(world: &mut World, owner: Entity, group: GroupId);
+pub fn on_groups_replaced(world: &mut World, owner: Entity, replaced: &[GroupId]);
+pub fn on_guest_entered(world: &mut World, owner: Entity, guest: Entity);
+// events.rs
+pub struct HuntingSettled { pub uid: Uid, pub outcome: HuntingOutcome }  // Event
+pub enum HuntingOutcome { Finished, Failed }
+pub struct HuntingAbilityGroup { pub uid: Uid, pub ability_group: String,
+    pub change: AbilityChange }  // Intent
+pub enum AbilityChange { Attach, Detach }
+pub struct NotifyHuntingFinal { pub group_id: GroupId, pub succeeded: bool }  // Intent
+```
+
+- Refresh conds: entering the region starts the chase only while every `refreshCond` of the
+  bounty holds: `HUNTING_REFRESH_COND_TIME` is `[from, to)` in game hours, and
+  `HUNTING_REFRESH_COND_WEATHER` the climate type where the owner stands; a cond with the wrong
+  param count fails, `NONE` holds. Until then the 1 s poll goes on. Every 7.2 row carries two
+  empty (`NONE`) conds; the key names inside a cond are 3.4's (`condType`, `param`). The seam's
+  `HuntingReads` gives the game hour and the climate.
+- Safe groups: when the seam reports the loaded group replaced (official `GroupsReplaceEvent`),
+  the chase drops it from its chosen set and loads a random `safeDestinationGroup` (for a final
+  group) or `safeClueGroup` (any other), drawing the ref index by the new group's own point type
+  as official `processClueGroup` does, which `advance` now shares. No notify is sent, the replaced
+  group is not unregistered and the destination does not move, as official. 14 of the 83 7.2
+  safe groups have no `HuntingGroupInfo` row; official then loads nothing, and so does this. No
+  world code replaces groups at runtime yet, so nothing calls it (a seam follow-up).
+- Finish types: `HUNTING_FINISH_TYPE_ALL` succeeds when the seam reports every monster of the
+  loaded final group dead (official `ClearGroupMonsterEvent`); any other type succeeds on the
+  bounty monster's death. Every 7.2 row reads `NONE`, which official never finishes, so `NONE`
+  finishes on the kill (agent); the real values are server data
+  (`079#hunting-bounty-finish-type-and-associated-group`). Both checks read the loaded group's
+  `HUNTING_CLUE_FINAL` row instead of the destination, so a safe destination counts.
+- Success and the time limit tell a loaded final group `EVENT_HUNTING_FINISH_FINAL` (`param1` 1
+  or 0) through `NotifyHuntingFinal`; 7.2 groups such as 133212187 set `IS_BOSS_DEAD` on it.
+  They also raise `HuntingSettled`: `Finished` on success, `Failed` on the time limit only, as
+  official `HuntingFailEvent` (a give-up or a new week fails silently). `watchers.rs` reports
+  them as `TRIGGER_HUNTING_FINISH_NUM` (932) and `TRIGGER_HUNTING_FAIL_NUM` (933), leaves in
+  061's table (achievements 81026 to 81028 and 81032, battle pass mission 73013).
+- Ability group: the bounty's `abilityGroup` (51 of the 137 7.2 rows) goes on the owner's
+  avatars from the take (and the login repair) until the chase is cleared (claim, give-up, time
+  limit, new week, leaving), through `HuntingAbilityGroup`; the seam attaches it as a none filter
+  group. Guests take it when the chase starts in the region and when they join a begun chase
+  (`on_guest_entered`, from 033's `PlayerJoinedWorld`), and drop it when the chase succeeds or
+  fails. A guest leaving the world takes its runtime ability groups with it, so official
+  `onPlayerLeaveWorld` needs nothing.
 
 #### `ScriptLib` clue spawning
 
@@ -535,14 +588,18 @@ pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32>;
   affixes in `CONST_VALUE_CITY_REPUTATION_PARAM` slot 3 (`4043` in 7.2). No rows, no clue row or
   no point is -1, as official.
 - The final group puts the bounty monster (config id = the pair's monster, `HuntingMonster`'s
-  `monsterId`, level as above, `affix`, `initialPose`) on one random point. Official's
-  `associatedMonsterGroupId` extras are not built: no 7.2 row has one. `routeId` is not built:
-  scene routes on monsters are not (048).
+  `monsterId`, level as above, `affix`, `initialPose`) on one random point, and every
+  `HuntingClueMonster` row of its `associatedMonsterGroupId` (level as above, no affixes) on
+  further random points, one each, while points last; an id with no rows is -1, as official. No
+  7.2 row has an associated group (079 entry above). `routeId` (36 7.2 rows) is not built:
+  official creates the bounty on that scene route, and world-gadget routes monsters only along
+  point arrays (048). `isDisableWandering` no official server code reads.
 - An interact clue group spawns nothing and answers 0, as official.
 - Tests: `a_clue_monster_group_puts_the_clue_monster_on_the_first_point_with_its_affixes`,
   `a_clue_group_draws_no_more_than_its_points_or_rows`,
   `a_clue_gather_group_puts_its_clue_gather_on_a_point`,
   `the_final_group_puts_the_bounty_monster_on_one_point_at_its_revised_level`,
+  `the_final_group_puts_the_associated_monster_group_on_the_other_points`,
   `no_begun_chase_spawns_nothing_and_another_group_is_refused`,
   `extra_suites_are_the_bounty_monsters_on_its_final_group_only`. The spawns and the chase moving
   on are in-game checks (blocked on `TakeHuntingOfferReq`'s 7.2 cmd id and the seam feeds).
@@ -870,7 +927,7 @@ official, a relog ends the chase and login repairs the offer.
 | explore | `ChestOpened`, `Gathered` | none |
 | reputation | `ParentQuestStateChanged` (player-quest, direct) for requests | `recheck(CityReputationLevel)` |
 | tribal | `ItemsObtained` (direct) | `recheck(TribalReputationFinishNum)` |
-| hunting | `on_clue_finished`, `on_monster_died` (seam calls), `HuntingReads` | `GroupRequest` |
+| hunting | `on_clue_finished`, `on_monster_died`, `on_group_monsters_cleared`, `on_groups_replaced`, `on_guest_entered` (seam calls), `HuntingReads` | `GroupRequest`, `HuntingAbilityGroup`, `NotifyHuntingFinal`, `HuntingSettled`, watcher reports |
 | investigation | `WatcherProgressed`, `PlayerEvent` open state and level up (direct) | none |
 | routine | `on_monster_died`, `on_gathered`, `on_challenge_finished` (seam calls), offering actions, daily refresh | `GroupRequest`, `RoutineFinished`, watcher reports |
 | region_search | not built (activity system) | none |
@@ -969,7 +1026,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `OfferingLevelUp`, `OfferingVersion`, `OfferingOpenStateConfigData` | offering | present |
 | `ExploreAreaTotalExpExcelConfigData`, `WorldAreaExploreEventConfigData` | explore | present (73 areas, 78 events) |
 | `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`, to be confirmed from the 7.2 client; behaviour does not depend on the order until the values differ |
-| `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present |
+| `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present; `HuntingMonster`'s `huntingFinishType` and `associatedMonsterGroupId` blank on every row (079) |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
 | `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order |
 | `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds); `RegionSearch` (`id`, `searchGroupId`) and `RegionSearchCond` (`id`, `groupId`, `regionList`) read, optional |
@@ -1033,8 +1090,19 @@ Unit tests per module:
   `a_relog_with_a_taken_offer_sends_the_ongoing_bounty_in_the_burst`,
   `the_ongoing_notify_carries_a_started_chase_and_skips_a_finished_one`,
   `the_last_clue_reveals_the_final_group`, `the_bounty_fails_at_its_time_limit`,
-  `the_bounty_monster_succeeds_and_its_reward_pays_once_then_redraws_the_slot`, and the cap and
-  give-up tests.
+  `the_bounty_monster_succeeds_and_its_reward_pays_once_then_redraws_the_slot`,
+  `a_refresh_cond_needs_its_game_hours_or_its_weather`,
+  `the_chase_waits_in_the_region_until_its_refresh_conds_hold`,
+  `a_replaced_clue_group_gives_way_to_a_safe_clue_group`,
+  `a_replaced_final_group_gives_way_to_a_safe_destination_that_still_succeeds`,
+  `the_finish_type_picks_between_the_bounty_kill_and_the_final_group_clear`,
+  `a_success_tells_the_final_group_and_settles_as_finished`,
+  `a_time_out_tells_a_loaded_final_group_and_settles_as_failed`,
+  `the_bounty_ability_group_follows_the_owner_from_take_to_claim`,
+  `guests_hold_the_ability_group_while_the_chase_runs`, and the cap and give-up tests (a give-up
+  settles nothing). `watchers.rs`: `a_bounty_outcome_moves_only_its_own_hunting_watcher`. 017's
+  `hunting.rs`: `the_3_4_only_hunting_columns_read_their_3_4_keys`, and the 7.2 keys test reads
+  the ability group, the empty conds and the safe groups.
 - `investigation.rs`: `login_gives_every_unfinished_target_its_watcher_under_the_investigation_kind`,
   `a_finished_watcher_finishes_its_target_and_drops_the_watcher`,
   `chapter_progress_counts_target_rewards_taken`, the claim and chapter unlock tests.
@@ -1097,6 +1165,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game (stage 2):** once the seam installs `HuntingReads` and `TakeHuntingOfferReq` has
   a 7.2 cmd id (the 7.2 schema has only its response), take a bounty and relog; the bounty still
   shows as taken and its tracker returns.
+- [ ] **In-game (stage 2):** blocked as above. Defeat three bounties; achievement 81026 shows as
+  complete. Let a fourth time out in its region; achievement 81032 shows as complete. A give-up
+  completes neither. The seam's own bounty checks (ability group, `EVENT_HUNTING_FINISH_FINAL`,
+  a co-op guest's ability group) are in `src/open-shen-game/src/seam/INDEX.md`.
 - [ ] **In-game (stage 2):** in the handbook, claim an experience target already met; the reward
   arrives once.
 - [ ] **In-game (stage 3):** once the seam feeds the routine kills and sends `world_notify`,
@@ -1189,9 +1261,16 @@ In-game checks, recorded in the crate's `INDEX.md`:
   and explore point routes.
 - [x] Stage 2 hunting rows and `hunting.rs`, built on the 7.1-era group scripts.
 - [x] `ScriptLib` clue spawning: `clue_spawns` and `extra_suites`, bound by 053.
-- [ ] Hunting not built: the time and weather refresh conds, safe groups on group replacement,
-  the ability group, guest events, `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933, and
-  the bounty's `routeId` and `associatedMonsterGroupId`.
+- [x] Hunting's time and weather refresh conds, safe groups on group replacement, the ability
+  group, guest events, `HUNTING_FINISH_TYPE_ALL`, `EVENT_HUNTING_FINISH_FINAL`, watcher triggers
+  932 and 933 (with 061's leaves) and the bounty's `associatedMonsterGroupId`; the seam's
+  ability group and final event executors and its `PlayerJoinedWorld` call
+  (`src/open-shen-game/src/seam/hunting.rs`).
+- [ ] The bounty's `routeId`: blocked on monster scene routes in world-gadget (048's owner).
+- [ ] The seam (032's owner): fill `HuntingReads.game_hour` and `weather` (the world's game time
+  hour and the owner's `PlayerWeather` climate), call `hunting::on_group_monsters_cleared` when
+  the last monster of a group dies and `hunting::on_groups_replaced` once groups are replaced at
+  runtime.
 - [x] The seam (032's owner): install `HuntingReads`, call `hunting::on_clue_finished` and
   `hunting::on_monster_died`, and the routine feeds `on_monster_died`, `on_gathered` and
   `on_challenge_finished`; send `routine::world_notify` to whoever enters a world; run 059's
@@ -1423,6 +1502,12 @@ None.
   joining guest and to the owner's first `SceneInitFinished`, and `TribalRules` from
   `[game.exploration]` in the game's `WorldPreset`. A chase ending on a scene leave and its
   main scene repair are a new Tasks line; `set_last_rod` stays blocked on 048's fish pool.
+- [11-22-2026] (17:40:39) Hunting's rest built on `feat/feature-exploration-hunting-rest`: refresh
+  conds, safe groups, `HUNTING_FINISH_TYPE_ALL`, `EVENT_HUNTING_FINISH_FINAL`, watchers 932 and
+  933, the ability group for the owner and guests, the associated monster group, and the seam's
+  executors in a new `seam/hunting.rs`. Agent picks: `NONE` finish type finishes on the kill
+  (every 7.2 row is blank; 079 entry `hunting-bounty-finish-type-and-associated-group`); the
+  refresh cond keys are 3.4's. `routeId` stays blocked on 048's monster scene routes.
 - [11-22-2026] (19:38:22) Tasks tidied on `docs/m8-plan-tidy`, docs only: seven unticked boxes
   that repeated a ticked one were dropped (the first offering actions line, the blossom and
   offering cmd ids, the first `tribal.rs` line, the first stage 3 line, the 018 name map line,

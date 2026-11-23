@@ -2000,3 +2000,6 @@ None.
 - [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
   that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
   `fix/game-dungeon-quest-pass`). Docs only.
+- [11-22-2026] (17:40:39) `seam/hunting.rs` (069): the `HuntingAbilityGroup` and
+  `NotifyHuntingFinal` executors and `PlayerJoinedWorld` to `hunting::on_guest_entered`
+  (`feat/feature-exploration-hunting-rest`).

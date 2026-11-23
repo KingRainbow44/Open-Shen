@@ -1119,3 +1119,6 @@ None.
   `UnlockTransPointReq`). In-game: achievement 80031 (23 Mondstadt waypoints).
 - [11-21-2026] (19:18:26) Built as designed above, tests seen failing on a `todo!()` stub first. The
   `PointUnlocked` emitters are 057's `scene_progress::unlock_point` and `unlock_all`.
+- [11-22-2026] (17:40:39) `TRIGGER_HUNTING_FINISH_NUM` (932) and `TRIGGER_HUNTING_FAIL_NUM` (933)
+  are leaves, reported by 069's `watchers.rs` from `HuntingSettled`
+  (`feat/feature-exploration-hunting-rest`).

@@ -222,10 +222,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
   make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075.
-- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow`,
-  `HuntingRegionRow`, `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and
-  `HuntingClueGatherRow`, and their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType`
-  and `HuntingPosType`.
+- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its
+  `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
+  `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and
+  their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType` and `HuntingPosType`.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
