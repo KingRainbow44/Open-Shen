@@ -274,7 +274,7 @@ fn schedule_finish(world: &mut World, avatar: Entity, ends: UnixMillis) {
 /// A timer left by an expedition since called back finds nothing due and does nothing.
 fn on_finish(world: &mut World, fired: Fired) {
     let avatar = fired.owner;
-    if !finish_if_due(world, avatar) {
+    if restart_if_ahead(world, avatar) || !finish_if_due(world, avatar) {
         return;
     }
     let (Some((_, uid)), Some(guid)) = (owner_of(world, avatar), world.get::<ObjectGuid>(avatar))
@@ -305,9 +305,26 @@ fn finish_if_due(world: &mut World, avatar: Entity) -> bool {
     true
 }
 
+/// A start later than now was stamped before the admin clock went back; it starts again now.
+fn restart_if_ahead(world: &mut World, avatar: Entity) -> bool {
+    let now = world.resource::<WallClock>().now();
+    let Some(mut expedition) = world.get_mut::<AvatarExpedition>(avatar) else {
+        return false;
+    };
+    if expedition.state != ExpeditionState::Doing || expedition.started <= now {
+        return false;
+    }
+
+    expedition.started = now;
+    let ends = expedition.ends();
+    schedule_finish(world, avatar, ends);
+
+    true
+}
+
 /// `Spawned`: a finished expedition waits for its reward silently, a running one is rescheduled.
 pub(super) fn resume(world: &mut World, avatar: Entity) {
-    if finish_if_due(world, avatar) {
+    if restart_if_ahead(world, avatar) || finish_if_due(world, avatar) {
         return;
     }
     let Some(expedition) = world.get::<AvatarExpedition>(avatar).copied() else {
@@ -575,6 +592,7 @@ mod tests {
     use crate::team::tests::born;
 
     const FOUR_HOURS: u64 = 4 * 3_600_000;
+    const WEEK: u64 = 7 * 24 * 3_600_000;
     const NO_ROW: u32 = 9_999_999;
 
     fn every_item(rsp: &AvatarExpeditionGetRewardRsp) -> Vec<ItemParam> {
@@ -696,6 +714,29 @@ mod tests {
         restored.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
         fire_due(&mut restored.world, &mut |_| {});
         let back = restored.world.get::<AvatarExpedition>(avatar).copied();
+        assert_eq!(
+            back.map(|back| back.state),
+            Some(ExpeditionState::FinishWaitReward)
+        );
+    }
+
+    #[test]
+    fn an_expedition_started_before_the_clock_went_back_restarts_on_load() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        harness.set_now(UnixMillis(NOW.0 + WEEK));
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        let envelope = harness.snapshot();
+
+        let mut restored = Harness::restored(&envelope, NOW, false);
+        let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
+        let away = restored.world.get::<AvatarExpedition>(avatar).copied();
+        restored.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut restored.world, &mut |_| {});
+        let back = restored.world.get::<AvatarExpedition>(avatar).copied();
+
+        assert_eq!(away.map(|away| away.started), Some(NOW));
         assert_eq!(
             back.map(|back| back.state),
             Some(ExpeditionState::FinishWaitReward)
