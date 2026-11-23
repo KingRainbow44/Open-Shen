@@ -35,7 +35,8 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
     at the cooking pot three times; the target completes.
 - `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
   extra dishes, proficiency), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`, which
-  answers `FAIL`, reached by `AvatarEscoffierSkillCookReq` (`on_escoffier_cook`).
+  answers `FAIL` (`CAN_NOT_FIND_AVATAR` for an avatar the player lacks), reached by
+  `AvatarEscoffierSkillCookReq` (`on_escoffier_cook`).
   - [ ] **In-game:** with Escoffier in the team, hold her elemental skill until its cook progress
     fills; the gate log shows `AvatarEscoffierSkillCookReq` (2787) answered by
     `AvatarEscoffierSkillCookRsp` (2713), no dish arrives, and the server log shows the ability
