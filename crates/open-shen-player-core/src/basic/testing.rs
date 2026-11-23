@@ -9,7 +9,7 @@ use open_shen_resources::{
     AvatarExtraLevelRow, AvatarHeroEntityRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow,
     AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow,
     AvatarTraceEffectRow, AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo,
-    DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
+    DestroyRule, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond,
     FetterCondType, FetterLevelRow, FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables,
     ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, MaterialRow, MaterialType, MultiTable,
@@ -32,6 +32,7 @@ use super::resin::ResinRules;
 use crate::avatar::{CostumeId, TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
+use crate::item::Currency;
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -398,7 +399,12 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
         ..ReliquaryRow::default()
     };
     vec![
-        relic(RELIC, 9000, EquipType::Bracer),
+        ReliquaryRow {
+            destroy_rule: DestroyRule::ReturnMaterial,
+            destroy_return_material: vec![Currency::Mora.item_id()],
+            destroy_return_material_count: vec![420],
+            ..relic(RELIC, 9000, EquipType::Bracer)
+        },
         relic(UNWEIGHTED_RELIC, 9001, EquipType::Bracer),
         relic(RELIC_NECKLACE, 9000, EquipType::Necklace),
     ]
@@ -622,7 +628,10 @@ fn material_rows() -> Vec<MaterialRow> {
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),
         relic_exp(UNCTION, "2500"),
-        material(PROMOTE_ORE, 2000, false),
+        MaterialRow {
+            destroy_rule: DestroyRule::ReturnMaterial,
+            ..material(PROMOTE_ORE, 2000, false)
+        },
         material(AWAKEN_MATERIAL, 9999, false),
         MaterialRow {
             item_use: vec![ItemUse {
@@ -1110,6 +1119,9 @@ fn weapon_tables() -> WeaponTables {
         weapon_promote_id: 11101,
         weapon_prop: vec![attack(23.245, "GROW_CURVE_ATTACK_101")],
         skill_affix: vec![0, 0],
+        destroy_rule: DestroyRule::ReturnMaterial,
+        destroy_return_material: vec![ORE],
+        destroy_return_material_count: vec![1],
         ..Default::default()
     };
     let aquila = WeaponRow {
@@ -1137,6 +1149,10 @@ fn weapon_tables() -> WeaponTables {
         weapon_type: WeaponType::Bow,
         rank_level: 1,
         weapon_promote_id: 11101,
+        destroy_rule: DestroyRule::ReturnMaterial,
+        // 42 is in no table, so that return is unknown.
+        destroy_return_material: vec![SINGLE, ItemId(42)],
+        destroy_return_material_count: vec![2, 1],
         ..Default::default()
     };
     let unfeedable = WeaponRow {
