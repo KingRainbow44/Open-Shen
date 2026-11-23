@@ -49,7 +49,7 @@ record handbook.
     refused.
   - [ ] **In-game:** pick a blessing in a chamber, fail it and retry; the retry offers the
     blessing choice again and the old pick is not on the team.
-  - [ ] **In-game:** surrender inside a chamber; the run ends and the Abyss menu shows no run in
+  - [x] **In-game:** surrender inside a chamber; the run ends and the Abyss menu shows no run in
     progress.
   - [ ] **In-game:** enter chamber 1 of a floor and note the blessings offered; surrender, pick
     the teams again, relog and enter chamber 1 again; the same blessings show. After the daily
