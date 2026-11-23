@@ -220,10 +220,6 @@ impl CodexIndex {
         self.push_tip_of.get(&codex_id).copied()
     }
 
-    pub fn push_tip_codex(&self, push_tip_id: u32) -> Option<u32> {
-        self.by_push_tip.get(&push_tip_id).copied()
-    }
-
     pub fn main_quests(&self) -> impl Iterator<Item = (MainQuestId, u32)> + '_ {
         self.by_main_quest.iter().map(|(&main, &id)| (main, id))
     }
