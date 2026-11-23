@@ -22,7 +22,8 @@ admin.
   `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every tier the
   schedule offers, an option's 1-based position; the reply listing them, then the schedule
   notify),
-  `GetBattlePassProductReq` (no product id: play type codes are unrecovered),
+  `GetBattlePassProductReq` (the play type's product id and price tier, official 3.4's play
+  type codes), the schedule's `product_info`,
   `BuyBattlePassLevelReq` (`buy_levels`) and `unlock_paid` for the admin grant;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
@@ -56,9 +57,11 @@ admin.
     schedule plan 2 on every option, open the level page without choosing a plan; the track draws
     plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
-    season's schedule repeats an option value (10, 10, 0), choose plan 1 on the level page; the
-    track redraws with plan 1's rewards on every option and keeps them after a relog, and a
-    reached level's plan 1 free reward can be claimed.
+    season's schedule lists bands 1 to 5 as `(1, t, 1), (2, t, 1), (3, f, 2), (4, f, 2),
+    (5, f, 2)`, open the level page; levels 1 to 20 show plan 1's rewards and 21 to 50 plan 2's,
+    and choosing plan 1 redraws every band with plan 1's rewards and keeps them after a relog.
+  - [ ] **In-game:** with a `battle-pass` calendar entry and `sdk.pack_path` set, open the
+    "Unlock Gnostic Hymn" page; it shows the pass's USD price ($9.99, `Tier_10`) instead of none.
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
@@ -95,8 +98,8 @@ admin.
   with the first-purchase bonus once per config id, cards with their crystals or, past
   `totalLimitDays`, the replacement crystals, and the paid pass; `OrderFinishNotify.add_mcoin`
   the crystals paid), the card daily primogems, the mall product lists with the mcoin
-  amounts and purchase counts, `PlayerRechargeDataNotify` (rank 2800: every product's price tier
-  and the Welkin card's days left), and the refused `RechargeReq` (retcode 661, the one top-up
+  amounts and purchase counts, `PlayerRechargeDataNotify` (rank 2800: every mcoin, card and
+  battle pass product's price tier, and the Welkin card's days left), and the refused `RechargeReq` (retcode 661, the one top-up
   refusal the 7.2 client singles out, where official's closed recharge system sends
   `FEATURE_CLOSED`) and `TakeResinCardDailyRewardReq`.
   - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
