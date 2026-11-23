@@ -89,7 +89,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     command; each of the four gains 1000 exp in its details, an avatar off the team gains none.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
     bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
-  - [ ] **In-game:** grant 1000 Mora and a Dull Blade in one command grant; the Mora counter
+  - [x] **In-game:** grant 1000 Mora and a Dull Blade in one command grant; the Mora counter
     rises by 1000, the blade appears in the weapon tab, and the pickup popup lists both.
   - [ ] **In-game:** with the weapon bag at its soft limit, open a chest whose drop is only Mora
     and a weapon; nothing from the chest is picked up. With weapon room, the same chest's Mora and
