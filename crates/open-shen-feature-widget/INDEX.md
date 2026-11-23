@@ -28,14 +28,21 @@ and fireworks.
 - `src/attach_group.rs`: Attach ability group widgets (official
   `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
   second group (`WidgetUseAttachAbilityGroupChangeNotify`), leaving quick use takes it off
-  silently, `on_avatar_changed` takes it off with a notify, and `WidgetUpdateExtraCDReq` starts
-  the shared group and arms a capture widget's skill.
+  silently, `take_off` (official `takeoffUseAttachAbilityGroupWidget`, on a vehicle or scene
+  entry) and `on_avatar_changed` take it off with a notify, a loss of its own material runs
+  official `onLoseItemEvent` (`ItemsLost`), and `WidgetUpdateExtraCDReq` starts the shared group
+  and arms a capture widget's skill.
+  - [ ] **In-game:** `give 220027 1`, slot it in quick use, use it and teleport to a waypoint; the
+    serve ability is off after the teleport.
   - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on,
     a second use takes it off, and switching character while it is on takes it off.
   - [ ] **In-game:** once a capture net's kind is recovered, slot it and use its skill; the shared
     cooldown ring starts and a second use inside it is refused.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
-  widget's non-zero `captureTagArray` tags the monster's capture row also lists.
+  widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
+  (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
+  `can_capture` (official `checkMonsterCanCapture`), `loot` (official `checkAndGetDropResult`:
+  each tag's drop and trifle item).
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
   `AbilityScope` (`isTeam`).
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
@@ -75,25 +82,30 @@ and fireworks.
 - `src/report.rs`: `report` (collector points for the slotted, owned collector, hint clears,
   weather wizard shield up to `shieldMax`),
   `on_gather_hint`, `on_gather_collected` (untouched state when no hint points at the point),
-  `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data.
+  `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data,
+  `collector_data` for a collector's quick use Rsp.
   - [ ] **In-game:** (stage 2) once the seam answers `FindGatherPoint`, use an ore detector near
     a one-off gather point; the hint circle appears, and collecting the point clears it.
   - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect
     points in the field; the point count rises to its maximum.
+  - [ ] **In-game:** with that collector holding points, use it; the point count drops by one,
+    and with none left the use is refused.
 - `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`), `set_slot`
   (official `setSlot`: the config's tags pick the slots), `set_slot_req` (an ability group
   generator's or weather wizard's group follows the attach-avatar slot, a feather's or attach
   ability trigger's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
-  off with its widget), `on_spawned` (official `onLogin`: the slotted one's group again in each
-  world), `slot_list`.
+  off with its widget), `on_spawned` (official `onLogin`: each slot's group again in each world),
+  `slot_list`.
   - [ ] **In-game:** once the feather's kind is recovered, slot it in quick use; its ability
     applies to the team, and clearing the slot removes it.
+  - [ ] **In-game:** once the feather's kind is recovered, slot it in quick use and relog; its
+    ability is on the team again.
   - [ ] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
     shows it after a relog.
   - [ ] **In-game:** `give 220014 1`, equip the seelie into the attach-avatar slot, then relog;
     the seelie still follows the active character.
 - `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
-- `src/testing.rs`: Test-only widget rows, a capture row and `Harness` over a hand-built pack,
+- `src/testing.rs`: Test-only widget rows, two capture rows and `Harness` over a hand-built pack,
   with spawn hooks, a clock that fires timers, and the recorded effects and expired anchors.
 - `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire, buff toy and
   gadget creator only), `effect_of`, `apply_use` (toggles an attach group; a feather or trigger
@@ -102,7 +114,8 @@ and fireworks.
   avatar without the group cooldown, and its id rides on the `SpawnGadget` effect; a gadget
   creator (official `doAction`) creates, retracts and creates, or retracts, the last without the
   group cooldown; a client detector's use leaves its group to the script, a scan camera's quick
-  use is `FAIL`, a camera's needs its camera param.
+  use is `FAIL`, a camera's needs its camera param, a collector's spends a point
+  (`WIDGET_CLIENT_COLLECTOR_NEED_POINTS` when none is left).
   - [ ] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and
     use it twice in a row; the second use is refused and the cooldown ring counts down.
 - `src/weather_wizard.rs`: The slotted weather wizard sets its gadget chain level as the team

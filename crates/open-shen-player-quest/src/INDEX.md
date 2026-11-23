@@ -90,7 +90,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     vanishes, the step completes and the next objective shows.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
-  `USE_ITEM`, `USE_WIDGET` (the widget's material), and the recovered `ITEM_NUM_EQUAL`,
+  `USE_ITEM`, `USE_WIDGET` (the widget's material), `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`
+  and `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any), and the recovered `ITEM_NUM_EQUAL`,
   `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
   rewritten on every change of the item).
   - [ ] **In-game:** once main 76113 is startable, run step 7611301 holding exactly one each of
@@ -444,7 +445,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
-  battle ends, widget uses and vehicle boardings too), `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings and captures too), `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

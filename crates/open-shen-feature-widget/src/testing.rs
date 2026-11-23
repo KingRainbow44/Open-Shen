@@ -13,7 +13,9 @@ use open_shen_resources::{
     FireworksRow, HealMaterials, ItemTables, MaterialRow, MonsterTables, ResourcePack, Table,
     WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
 };
-use open_shen_types::{GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis};
+use open_shen_types::{
+    DropId, GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis,
+};
 
 use crate::slot::WidgetSlots;
 use crate::state::WidgetState;
@@ -35,6 +37,7 @@ pub(crate) const CLIENT_DETECTOR_GROUP: u32 = 2;
 /// Tags 1001 and 1003, beside a 0 slot.
 pub(crate) const CAPTURE_NET: ItemId = ItemId(220043);
 pub(crate) const CAPTURE_SHARED_GROUP: u32 = 23;
+pub(crate) const CAPTURE_ABILITY: &str = "Net_Test";
 /// An attach ability group whose quick use toggles `TOGGLE_ABILITY`.
 pub(crate) const TOGGLE: ItemId = ItemId(220027);
 pub(crate) const TOGGLE_ABILITY: &str = "Toggle_Test";
@@ -49,6 +52,9 @@ pub(crate) const TRIGGER_ABILITY: &str = "Trigger_Test";
 pub(crate) const TRIGGER_GROUP: u32 = 27;
 /// Capture tags 1001 and 1002.
 pub(crate) const CRAB: MonsterId = MonsterId(28030301);
+pub(crate) const FINCH: MonsterId = MonsterId(28020101);
+pub(crate) const FINCH_DROP: DropId = DropId(21330001);
+pub(crate) const FINCH_TRIFLE: ItemId = ItemId(2800);
 pub(crate) const COLLECTOR: ItemId = ItemId(220004);
 pub(crate) const SEELIE: ItemId = ItemId(220014);
 pub(crate) const SEELIE_ABILITY: &str = "DynamicAbility_Toys_Seelie03";
@@ -155,7 +161,9 @@ fn widget_tables() -> WidgetTables {
         type_name: "ConfigWidgetToyCaptureAnimal".to_owned(),
         legacy_type: None,
         capture_tag_array: vec![1001, 0, 1003],
+        ability_group_name: CAPTURE_ABILITY.to_owned(),
         ability_group_name_second: "Shoot_Test".to_owned(),
+        is_consume_material: true,
         shared_cd_group: CAPTURE_SHARED_GROUP,
         ..row(CAPTURE_NET, "", 22, &[ActionPanel])
     };
@@ -369,13 +377,30 @@ pub(crate) fn test_pack() -> ResourcePack {
         ..ItemTables::default()
     });
     pack.set_widget(widgets);
-    let tag = |capture_type| CaptureTag { capture_type };
+    let tag = |capture_type| CaptureTag {
+        capture_type,
+        ..CaptureTag::default()
+    };
     let crab = CaptureRow {
         monster_id: CRAB,
         tags: vec![tag(1001), tag(1002), tag(0)],
     };
+    let finch = CaptureRow {
+        monster_id: FINCH,
+        tags: vec![
+            CaptureTag {
+                drop_id: FINCH_DROP,
+                ..tag(1001)
+            },
+            tag(1002),
+            CaptureTag {
+                item_id: FINCH_TRIFLE,
+                ..tag(1003)
+            },
+        ],
+    };
     pack.set_monster(MonsterTables {
-        captures: Table::from_rows("captures", vec![crab]).unwrap(),
+        captures: Table::from_rows("captures", vec![crab, finch]).unwrap(),
         ..MonsterTables::default()
     });
     pack

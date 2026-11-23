@@ -140,6 +140,39 @@ pub fn collect(state: &mut WidgetState, config: &WidgetConfig) {
         .min(config.max_points);
 }
 
+pub(crate) fn points(world: &World, player: Entity, material: ItemId) -> u32 {
+    let state = world.get::<WidgetState>(player);
+    state.map_or(0, |state| {
+        state.collectors.get(&material).copied().unwrap_or(0)
+    })
+}
+
+/// Official `WidgetClientCollector::onQuickUse`: one point per use.
+pub(crate) fn spend(state: &mut WidgetState, material: ItemId) {
+    if let Some(points) = state.collectors.get_mut(&material) {
+        *points = points.saturating_sub(1);
+    }
+}
+
+/// The quick use's `client_collector_data`; `None` for no collector.
+pub fn collector_data(
+    world: &World,
+    player: Entity,
+    material: ItemId,
+) -> Option<ClientCollectorData> {
+    let data = world.resource::<GameData>().0.clone();
+    let config = WidgetConfig::find(&data, material)?;
+    if config.kind != Some(WidgetKind::ClientCollector) {
+        return None;
+    }
+    let state = world
+        .get::<WidgetState>(player)
+        .cloned()
+        .unwrap_or_default();
+
+    Some(collector_to_client(&state, &config))
+}
+
 pub(crate) fn collector_to_client(
     state: &WidgetState,
     config: &WidgetConfig,

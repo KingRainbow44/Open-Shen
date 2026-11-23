@@ -334,6 +334,17 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         refresh: Some(craft::not_unlocked_recipe_now),
     },
     official(QuestContentType::UseWidget, items::use_widget, None),
+    official(QuestContentType::CaptureSucc, items::capture_succ, None),
+    official(
+        QuestContentType::CaptureUseCapturetagList,
+        items::capture_use_capture_tag_list,
+        None,
+    ),
+    official(
+        QuestContentType::CaptureUseMaterialList,
+        items::capture_use_material_list,
+        None,
+    ),
     official(
         QuestContentType::EnterVehicle,
         scene::enter_vehicle,
