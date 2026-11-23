@@ -713,7 +713,7 @@ and info hooks, and the moderation callout.
     shows it appear and go.
   - [ ] **In-game:** in co-op with a guest, as the host with four avatars in the team, press
     the number key of an avatar outside your two on the field; nothing switches.
-  - [ ] **In-game:** rename a team on the party setup screen; the new name shows there, also
+  - [x] **In-game:** rename a team on the party setup screen; the new name shows there, also
     after a relog, and a name of seventeen characters is refused.
   - [ ] **In-game:** reach a quest step that locks the team (11102 step 1110204); the party
     setup screen refuses a change with the quest lock message until the quest unlocks it.
