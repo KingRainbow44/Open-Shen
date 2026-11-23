@@ -19,11 +19,12 @@ monster weapons and the monster death pipeline.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` and `GroupMonstersCompBin`; pinned by
   `proto/schema.lock`.
 - `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
-  `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose, owned by the
-  source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
+  `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose and in its room,
+  owned by the source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
   `CreateMovingPlatform` (an `Ability` platform at the source, with `AbilityGadget` too),
   `KillServerGadget` (the target's `SubCreature` gadgets of one id) and
-  `ServerCreateGadgetOnKillMixin`'s kill hook. Every created gadget is `Viewer`; `CreateGadget`
+  `ServerCreateGadgetOnKillMixin`'s kill hook (in the killed creature's room). Every created
+  gadget is `Viewer`; `CreateGadget`
   and `CreateMovingPlatform` ones are first held by their owner's authority peer
   (`force_authority`) and move on when that peer leaves. Its
   `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
@@ -99,7 +100,8 @@ monster weapons and the monster death pipeline.
   sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
   config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
   lacks so it reads 1, sender's world level or config). An id must carry the client mark of the
-  sender's `ProtocolVersion` (`sender_mark`), the common mark when the version is unknown.
+  sender's `ProtocolVersion` (`sender_mark`), the common mark when the version is unknown. It
+  spawns in the notify's `room_id`, which the 7.2 mapping lacks, so a 7.2 gadget lands in the lobby.
   - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
@@ -114,14 +116,15 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** fight the Zharptitsa until it raises its ice pillars
     (`Zharptitsa_01_IcePillar_Impulse`, `levelOption` `Creator`, 999 HP); hitting a pillar wears
     it down and it breaks, and the server log has no `client gadget` drop warning.
-- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
+- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes, `IMMOVABLE` as official
+  `Entity::isMovable`), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered state values).
-- `src/death.rs`: `GadgetDied` (killer, owners: the killer else the world owner, the script's
-  drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
+- `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
+  script's drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
   gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
   gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
   naming the killer.
@@ -134,7 +137,7 @@ monster weapons and the monster death pipeline.
   `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
   phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
   than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
-  own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`. Its real-pack
+  own owner-only trifles at the payload's position and room, born `IN_AIR` under `ABILITY`. Its real-pack
   tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,
   and `DropBall_Base_1` applied to a monster to two Anemo particles.
   - [x] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles
@@ -194,8 +197,8 @@ monster weapons and the monster death pipeline.
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
   `SceneGadgetInfo` hook (with `gadget_talk_state`, `ClientGadgetInfo` for a client gadget, and
   `statue_gadget` from `StatueClaims` for every reward statue)
-  and the `KillHooks::gadget_owner` and `gadget_type` hooks, and `lua_gadget_id`, 045's
-  `LuaCallHooks::gadget_id`.
+  and the `KillHooks::gadget_owner` and `gadget_type` hooks, `lua_gadget_id`, 045's
+  `LuaCallHooks::gadget_id`, and `movable`, 039's `InfoHooks::movable`.
   - [ ] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
     basin 54024 (`gadget-levels.md`) is not there, and the server log names the missing
     `GadgetCurveExcelConfigData` row for level 0.
@@ -279,8 +282,8 @@ monster weapons and the monster death pipeline.
 - `src/monster/death.rs`: `kill_monster` (official `killSuiteEntity`: a monster with HP goes to
   zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
   runs the pipeline), the official
-  `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (script
-  `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
+  `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (room,
+  script `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
   killer, else the world owner), `BossKilledByHate` (engaged players and the killer, skipped on a
   `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
   `on_creature_died`, world-combat's `CreatureDied` subscriber; its `kill_self_type` is
@@ -498,7 +501,8 @@ monster weapons and the monster death pipeline.
   `Harness::with_data`), Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
-  `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`),
+  `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`; the source's
+  room, official `Scene::dropItem`),
   `spawn_world_drops` (owner-only, official scatter ring), `spawn_trifle` (one trifle of the
   item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
   and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.

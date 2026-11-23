@@ -366,6 +366,7 @@ fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
     WorldSceneConfig {
         area_polygon_check: section.area_polygon_check,
         strict_point_scene: section.strict_point_scene,
+        strict_force_sync: section.strict_force_sync,
         speed_check: SpeedCheckConfig {
             enforce: section.speed_check.enforce,
             kick: section.speed_check.kick,
