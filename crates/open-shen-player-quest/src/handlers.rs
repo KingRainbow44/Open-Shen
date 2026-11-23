@@ -6,6 +6,7 @@ use open_shen_resources::QuestContentType;
 use open_shen_types::{MainQuestId, Retcode};
 
 use crate::content::ContentEvent;
+use crate::notify::video_key_text;
 use crate::state::{ParentQuestState, QuestBook};
 use crate::tables;
 use crate::trigger::update;
@@ -73,6 +74,7 @@ pub(crate) fn on_get_video_key(
         retcode: retcode.0,
         parent_quest_id: req.parent_quest_id,
         video_key,
+        video_key_text: video_key_text(video_key),
         ..Default::default()
     }
 }
@@ -145,6 +147,7 @@ mod tests {
         let rsp = ask(&mut harness, MAIN);
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!((rsp.parent_quest_id, rsp.video_key), (MAIN.0, VIDEO_KEY));
+        assert_eq!(rsp.video_key_text, VIDEO_KEY.to_string());
     }
 
     #[test]
@@ -157,6 +160,7 @@ mod tests {
         });
         let rsp = ask(&mut harness, TIME_MAIN);
         assert_eq!((rsp.retcode, rsp.video_key), (Retcode::SUCC.0, 0));
+        assert_eq!(rsp.video_key_text, "");
     }
 
     #[test]

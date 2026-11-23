@@ -291,9 +291,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** in quest 383, reach step 38303 in scene 3 and click the Holy Lyre repair
     page's button once; the page plays its repair, shows its complete button and sends no second
     `AddQuestContentProgressReq`.
-  - [ ] **In-game:** blocked until the 7.2 cmd id of `GetParentQuestVideoKeyReq` is mapped: on a
-    pack whose `Server/QuestVideoKey.json` holds the key of a running main quest's encrypted
-    cutscene, play up to that cutscene; it plays instead of being skipped or hanging.
+  - [ ] **In-game:** on a pack whose `Server/QuestVideoKey.json` holds the key of a main quest's
+    encrypted cutscene, accept that quest in session and play up to the cutscene; the gate log
+    shows `GetParentQuestVideoKeyReq` (2974) answered by 9768 with the key text, and the cutscene
+    plays instead of being skipped or hanging.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
@@ -360,9 +361,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars, accept time and, while it runs, its video key), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
-  `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list).
+  `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list);
+  `video_key_text`, the key as the decimal text 7.2 reads.
   - [ ] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest
     with its current step, and still does after a relog.
+  - [ ] **In-game:** on a pack whose `Server/QuestVideoKey.json` holds the key of a main quest's
+    encrypted cutscene, relog with that quest running and play up to the cutscene; it plays, and
+    the gate log shows no `GetParentQuestVideoKeyReq` (2974), the key having come with the login
+    `FinishedParentQuestNotify`.
   - [ ] **In-game:** blocked: the 7.2 quest log has no completed tab and no 7.2 screen that lists
     finished world quests is confirmed from the client yet; once one is, `quest accept 1000501
     --force`, `quest finish 1000501`, `quest finish 1000502`, relog and open it; "Old Friends and
