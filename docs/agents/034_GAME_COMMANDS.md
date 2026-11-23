@@ -1344,3 +1344,6 @@ None.
   and `REVERT` and why `lockpoint` differs. Test
   `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line` updated and passing; in-game check
   now covers 113, unticked, not run.
+- [11-23-2026] (02:32:08) `recharge battle-pass` built on `feat/feature-shop-battle-pass-unlock`:
+  the parser reads no config id, `exec` grants 064's `Product::BattlePass` and replies `granted
+  the paid battle pass to <uid>`. Gate passed; the in-game check is unticked, not run.

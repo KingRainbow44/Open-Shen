@@ -1448,3 +1448,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   disable-banner <schedule_id> <banner_id>` (an entry from 0 to now) and `enable-banner
   <schedule_id> <banner_id> [--end T]` (now to `T`, 2031-01-01 UTC without it), both sent through
   `SetCalendarEntries`; no rpc or node changed.
+- [11-23-2026] (02:32:08) `BATTLE_PASS = 3` on `GrantProduct.Kind` and `ProductKind` built on
+  `feat/feature-shop-battle-pass-unlock`: `convert.rs` maps it, the CLI's `player recharge <uid>
+  battle-pass` needs no config id while `mcoin` and `card` still do. Gate passed; the in-game
+  check is unticked, not run.

@@ -650,3 +650,7 @@ None.
 - [11-21-2026] (13:07:53) Review fixes: the ticked Crystal Top-Up check is unticked, since the card
   products it lists now carry `card_product_type`; the Tests list names the Welkin hcoin test and
   carries the Welkin page check.
+- [11-23-2026] (02:32:08) The paid track's admin unlock is built on
+  `feat/feature-shop-battle-pass-unlock`: 034's `recharge battle-pass` and 035's `BATTLE_PASS`
+  product kind reach `grant_product(Product::BattlePass)`. Gate passed; the in-game check is
+  unticked, not run.
