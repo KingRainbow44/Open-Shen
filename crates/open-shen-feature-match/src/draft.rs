@@ -36,7 +36,7 @@ impl DraftExec {
     }
 }
 
-/// Both rounds agreed: the seam starts the gallery in 051.
+/// Both rounds agreed: the seam starts a `Gallery` exec's gallery; no other exec runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunDraftExec {
     pub host: Uid,

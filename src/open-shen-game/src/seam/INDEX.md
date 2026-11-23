@@ -87,9 +87,13 @@ and info hooks, and the moderation callout.
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
 - `draft.rs`: With feature-match, the `MoveToDraftPositions` executor (official
   `transferPlayerToDraftPos`): each player in turn jumped to the next draft position that
-  resolves, a `points` entry of the group's script by group id alone, in the host's scene.
+  resolves, a `points` entry of the group's script by group id alone, in the host's scene. With
+  world-play, the `RunDraftExec` executor (official `onDraftProgressFinish`): a `Gallery` exec
+  starts its gallery for every player of the host's scene; other execs only log.
   - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; a loading screen
     shows and the avatar stands at the draft's first transfer point in the same scene.
+  - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; after the jump to
+    the draft point the gallery's countdown or score UI shows.
   - [ ] **In-game:** once the protocol maps the draft guest replies, as host with a guest in the
     world start a gallery draft; when the guest agrees the invite, both load onto their own draft
     transfer points before the second confirm shows.
