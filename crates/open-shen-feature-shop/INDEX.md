@@ -55,7 +55,7 @@ admin.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`
   save parts; unknown track and status codes are dropped on load.
 - `src/shop/buy.rs`: `check_buy` (official `checkBuyGoods` order) and `apply_buy` (pay, grant,
-  record, the `TRIGGER_BUY_SHOP_GOODS` report and the save request).
+  record, the purchase to the shop watchers and the save request).
   - [ ] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
     the item arrives; relog and the count is still lower.
   - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows
@@ -82,6 +82,13 @@ admin.
 - `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
   - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
     on sale match the official rotation for the current month from the 2020-10-01 anchor.
+- `src/shop/watchers.rs`: `ShopBuy` (official `PlayerBuyShopEvent`) and `report_buy` to the
+  `TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID` and `_AND` leaves; a row naming material types
+  counts nothing, as resources keeps no material type codes.
+  - [ ] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
+    516005) once; hidden achievement 81230 shows as finished.
+  - [ ] **In-game:** with Adventurer Handbook target 60050 listed, buy any goods from a
+    `SHOP_TYPE_CITY` (1002) shop; the target finishes.
 - `src/testing.rs`: Test-only shop, battle pass and product tables over made-up items, and a
   `Harness` with one level 30 player that catches its mails.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 rotating goods, the
