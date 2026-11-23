@@ -17,7 +17,7 @@ use tracing::error;
 use crate::banner::{Banner, BannerSet, BannerWindows};
 use crate::card::{AvatarCard, avatar_card, client_item};
 use crate::handlers::{
-    SINGLE_PULL, TEN_PULL, cost_of, find_open, record_for, store_record, times_limit,
+    SINGLE_PULL, TEN_PULL, cost_of, find_open, is_locked, record_for, store_record, times_limit,
 };
 use crate::history::AppendGachaRecords;
 use crate::roll::{Pulled, UpResult, roll_one};
@@ -26,8 +26,15 @@ use crate::types::{GachaItemType, GachaType};
 
 const GACHA: ActionReasonType = ActionReasonType::GACHA;
 
-/// A refusal still carries the moved-on random, as official: the client echoes it next time.
+/// A refusal carries the moved-on random the client echoes next; a locked one is a bare 141.
 pub(crate) fn on_do_gacha(world: &mut World, ctx: &HandlerCtx, req: DoGachaReq) -> DoGachaRsp {
+    if is_locked(world, ctx.player) {
+        return DoGachaRsp {
+            retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
+            ..DoGachaRsp::default()
+        };
+    }
+
     do_gacha(world, ctx, &req).unwrap_or_else(|retcode| {
         let state = world.get::<GachaState>(ctx.player);
         DoGachaRsp {
@@ -458,6 +465,25 @@ mod tests {
         assert_eq!(harness.count(FATE), 10);
         assert!(harness.appends().is_empty());
         assert_eq!(rsp.new_gacha_random, harness.random());
+    }
+
+    #[test]
+    fn a_wish_while_the_wish_state_is_locked_pays_nothing_and_answers_a_bare_141() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 10);
+        harness.lock_wishes();
+        let before = harness.random();
+
+        let rsp = wish(&mut harness, 10);
+
+        let bare = DoGachaRsp {
+            retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
+            ..DoGachaRsp::default()
+        };
+        assert_eq!(rsp, bare);
+        assert_eq!(harness.count(FATE), 10);
+        assert_eq!(harness.random(), before);
+        assert!(harness.appends().is_empty());
     }
 
     #[test]
