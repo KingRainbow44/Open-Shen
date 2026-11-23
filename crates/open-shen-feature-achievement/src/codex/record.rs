@@ -323,11 +323,12 @@ mod tests {
     use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
     use open_shen_player_quest::state::ParentQuestState;
     use open_shen_player_watcher::push_tips::{self, PushTipsState};
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::{
         CodexDataUpdateNotify, CodexType as ProtoCodexType, CodexTypeData, ViewCodexReq,
     };
     use open_shen_protobuf::Message;
-    use open_shen_resources::{TriggerConfig, TypeName, WatcherTriggerType};
+    use open_shen_resources::{AnimalCodexCountType, TriggerConfig, TypeName, WatcherTriggerType};
 
     use super::*;
     use crate::codex::handlers::on_view;
@@ -680,6 +681,40 @@ mod tests {
 
         assert_eq!(respawned, [TIP_CODEX, BARE_TIP_CODEX]);
         assert_eq!(viewed_tutorials(&harness), [TIP_CODEX, BARE_TIP_CODEX]);
+    }
+
+    #[test]
+    fn a_new_animal_entry_moves_only_its_count_type_watcher() {
+        let mut harness = Harness::new();
+        let watcher = |count_type: AnimalCodexCountType| {
+            let param = count_type.code().to_string();
+            WatcherConfig::new(
+                &TriggerConfig {
+                    trigger: TypeName::Known(WatcherTriggerType::UnlockSpecificAnimalCodex),
+                    params: [param.as_str(), "", "", "", ""].map(Box::from),
+                },
+                20,
+            )
+        };
+        let captured = WatcherId::new(WatcherKind::Activity, 1);
+        let killed = WatcherId::new(WatcherKind::Activity, 2);
+        harness.run(|world, player| {
+            let capture = watcher(AnimalCodexCountType::Capture);
+            let kill = watcher(AnimalCodexCountType::Kill);
+            open_shen_player_watcher::add(world, player, captured, &capture);
+            open_shen_player_watcher::add(world, player, killed, &kill);
+        });
+
+        record_in(
+            &mut harness,
+            CodexInput::AnimalCaptured { monster_id: BIRD },
+        );
+
+        let cur = |id| {
+            let progress = open_shen_player_watcher::progress(&harness.world, harness.player, id);
+            progress.unwrap().cur
+        };
+        assert_eq!((cur(captured), cur(killed)), (1, 0));
     }
 
     #[test]

@@ -212,6 +212,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::ExhibitionAccumulableValue),
     leaf(T::ExhibitionReplaceableValueSettleNum),
+    leaf(T::UnlockSpecificAnimalCodex),
     server(
         T::ObtainItemNum,
         On::ItemsObtained,
