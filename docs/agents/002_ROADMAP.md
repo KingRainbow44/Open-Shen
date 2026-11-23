@@ -278,5 +278,5 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
 - [11-23-2026] (11:22:41) With the matched entry (05:22:13, 08:36:38) and both legs above, every
   M7 exit clause is now PASS in-game.
 - [11-23-2026] (11:41:46) Final step: the message catalogue exists as plan 081, 1182 rows over
-  1115 messages (906 mapped, 55 partial, 154 missing for 7.2) with recovery methods and gaps; its
-  final review is next.
+  1115 messages (906 mapped, 55 partial, 154 missing for 7.2) with recovery methods and gaps,
+  checked by two reviewers per component and a final review against the protocol crate.
