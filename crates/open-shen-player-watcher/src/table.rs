@@ -230,6 +230,18 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::gallery_time_up,
         None,
     ),
+    server(
+        T::EnterVehicle,
+        On::VehicleEntered,
+        scene::enter_vehicle,
+        None,
+    ),
+    server(
+        T::VehicleDuration,
+        On::VehicleExited,
+        scene::vehicle_duration,
+        None,
+    ),
     leaf(T::DoCook),
     leaf(T::DoForge),
     leaf(T::DoCompound),

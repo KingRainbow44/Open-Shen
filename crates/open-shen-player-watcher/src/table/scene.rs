@@ -226,6 +226,31 @@ pub(super) fn gallery_time_up(
     (config.param(0) == Some(gallery_id)).then_some(Step::Add(1))
 }
 
+/// Official `EnterVehicleWatcher`: p0 the vehicle type.
+pub(super) fn enter_vehicle(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::VehicleEntered { vehicle_type } = *event else {
+        return None;
+    };
+    (config.param(0) == Some(vehicle_type)).then_some(Step::Add(1))
+}
+
+/// Official `VehicleDurationWatcher`: p0 the vehicle type, p1 the fewest seconds seated.
+pub(super) fn vehicle_duration(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::VehicleExited {
+        vehicle_type,
+        seated_s,
+    } = *event
+    else {
+        return None;
+    };
+    let long_enough = seated_s >= config.param(1).unwrap_or(0);
+    (config.param(0) == Some(vehicle_type) && long_enough).then_some(Step::Add(1))
+}
+
 /// Official `UnlockAreaWatcher`: done once every area p0 lists is unlocked.
 pub(super) fn unlock_area(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AreaUnlocked { area_id } = *event else {
@@ -546,6 +571,46 @@ mod tests {
         harness.feed(WatcherEvent::GalleryTimeUp { gallery_id: 7007 });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn enter_vehicle_counts_each_boarding_of_its_type() {
+        let mut harness = Harness::new();
+        let watcher = config(WatcherTriggerType::EnterVehicle, ["2", "", "", "", ""], 2);
+        harness.add(ID, &watcher);
+
+        harness.feed(WatcherEvent::VehicleEntered { vehicle_type: 2 });
+        harness.feed(WatcherEvent::VehicleEntered { vehicle_type: 1 });
+        harness.feed(WatcherEvent::VehicleExited {
+            vehicle_type: 2,
+            seated_s: 600,
+        });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn vehicle_duration_needs_its_type_seated_at_least_its_seconds() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::VehicleDuration,
+            ["2", "180", "", "", ""],
+            5,
+        );
+        harness.add(ID, &watcher);
+        let exited = |vehicle_type, seated_s| WatcherEvent::VehicleExited {
+            vehicle_type,
+            seated_s,
+        };
+
+        harness.feed(exited(2, 179));
+        harness.feed(exited(1, 600));
+        harness.feed(WatcherEvent::VehicleEntered { vehicle_type: 2 });
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        harness.feed(exited(2, 180));
+        harness.feed(exited(2, 900));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
     }
 
     fn area_watcher(areas: &str) -> crate::state::WatcherConfig {
