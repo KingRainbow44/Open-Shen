@@ -19,7 +19,23 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "AddChessBuildingPoints", no_tower_defense)?;
     bind(lua, lib, "GetChessBuildingPoints", no_chess_points)?;
     bind(lua, lib, "GetChessMonsterPoolIdVecByRound", no_chess_pool)?;
-    bind(lua, lib, "SetChessMystery", no_tower_defense)
+    bind(lua, lib, "SetChessMystery", no_tower_defense)?;
+    bind(lua, lib, "AddIrodoriChessBuildingPoints", no_tower_defense)?;
+    bind(lua, lib, "GetIrodoriChessBuildingPoints", no_chess_points)?;
+    bind(lua, lib, "GetIrodoriChessSelectedCards", no_chess_pool)?;
+    bind(lua, lib, "DestroyIrodoriChessTower", no_tower_defense)?;
+    bind(
+        lua,
+        lib,
+        "ForceSetIrodoriFoundationTowers",
+        no_tower_defense,
+    )?;
+    bind(
+        lua,
+        lib,
+        "AddIrodoriChessTowerServerGlobalValue",
+        no_tower_defense,
+    )
 }
 
 /// Official `findPlay<MechanicusMultistagePlay>`: the key alone, no group lookup.
@@ -228,5 +244,22 @@ mod tests {
         );
 
         assert_eq!(harness.call(), ["-1", "0", "0", "-1", "-1"]);
+    }
+
+    #[test]
+    fn the_irodori_chess_calls_answer_officials_failure() {
+        let mut harness = mechanicus_dungeon(
+            r#"
+            Record(context, ScriptLib.InitSceneMultistagePlay(context, 2, 6, {}, { 1 }))
+            Record(context, ScriptLib.AddIrodoriChessBuildingPoints(context, 9, 1, 5))
+            Record(context, ScriptLib.GetIrodoriChessBuildingPoints(context, 9, 1))
+            Record(context, #ScriptLib.GetIrodoriChessSelectedCards(context, 9, 1))
+            Record(context, ScriptLib.DestroyIrodoriChessTower(context, 0, 9, 1))
+            Record(context, ScriptLib.ForceSetIrodoriFoundationTowers(context, { [93] = 1 }, 9, 1))
+            Record(context, ScriptLib.AddIrodoriChessTowerServerGlobalValue(context, 9, 1, 70350413, { SGV_AttackDamageLevel = 1 }))
+            "#,
+        );
+
+        assert_eq!(harness.call(), ["-1", "-1", "0", "0", "-1", "-1", "-1"]);
     }
 }

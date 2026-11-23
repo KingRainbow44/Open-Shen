@@ -1541,6 +1541,22 @@ references inits a type 5 play (`079#tower-defense-controller-scripts`), so the 
 level, exp, map unlocks and settle stay unbuilt with it. 053 binds the names on official's
 no-play failure.
 
+### Fleur fair and Irodori (not built, 053 batch 20)
+
+For 053's fleur fair and Irodori chess names. Neither `FLEUR_FAIR` (activity 2003) nor `IRODORI`
+(2012) gets a `KINDS` entry (agent, pending review); both run on the base.
+
+- `GetFleurFairDungeonSectionId` is official `FleurFairActivity::getLastestDungeonSectionId`
+  of the first player in a dungeon scene: the GM override, else the highest section whose
+  `is_open` is set. Only the activity's `NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION`
+  execs set it, and the exec table is server-only
+  (079#fleur-fair-dungeon-params-and-section-execs), so no section opens and the binding
+  answers 0. Its `initDungeonParam` for 051's fleur fair play needs the same entry's columns.
+- Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
+  through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`, neither with a 7.2
+  command id (009), so 051's Irodori chess play is never inited. Its flowers, poetry and master
+  galleries are out of this batch.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -2195,6 +2211,11 @@ None.
 - [11-22-2026] (10:50:48) Built `hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as designed. Its
   tests were written alongside the code (no compile slot for a failing run first). Not run
   in-game.
+- [11-22-2026] (12:08:41) Designed "Fleur fair and Irodori" for 053's batch 20: no kind for
+  either (server-only section execs, `079#fleur-fair-dungeon-params-and-section-execs`; the
+  Irodori chess requests have no 7.2 command id), so the bindings take official's failure.
+- [11-22-2026] (12:11:36) Designed the reduced treasure map, winter camp and find hilichurl kinds
+  and the dig search targets for 053's batch 21.
 - [11-22-2026] (17:00:36) Designed and built "Treasure seelie regions, slab camps and summer time
   groups" on `feat/feature-activity-world-group-kinds`: three `KINDS` entries that register their
   `dynamic_load` groups while the activity is open, client days and tables standing in for
@@ -2226,8 +2247,6 @@ None.
   `activity.rs` task, 018's overlay and name map rows, 036's and 035's `Activity` entry,
   022's `activity_kind`, built). The expedition paths line now records its client recovery: none
   of its four requests has a 7.2 command id.
-- [11-22-2026] (12:11:36) Designed the reduced treasure map, winter camp and find hilichurl kinds
-  and the dig search targets for 053's batch 21.
 - [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`: the exhibition watcher
   triggers are designed under "Exhibitions" and built in `watcher.rs`; every landed write reports
   `EXHIBITION_ACCUMULABLE_VALUE` or `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`, the first

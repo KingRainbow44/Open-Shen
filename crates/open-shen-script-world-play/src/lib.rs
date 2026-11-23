@@ -1,6 +1,7 @@
 //! The `ScriptLib` bindings whose state lives in world-play.
 
 mod ability;
+mod fleur_fair;
 mod gallery;
 mod hide_and_seek;
 mod kinds;
@@ -37,6 +38,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
             ability::install(lua, &lib)?;
+            fleur_fair::install(lua, &lib)?;
             gallery::install(lua, &lib)?;
             hide_and_seek::install(lua, &lib)?;
             kinds::install(lua, &lib)?;
