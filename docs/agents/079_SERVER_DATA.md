@@ -1139,6 +1139,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `304` to `306` (and `308` before them) for prefabs no source names. Their windows, the four-star
   up lists of `304` and `305` and the order of each phase's two character banners come from one
   `GetGachaInfoRsp` per official window (063, `feat/feature-gacha-all-banners`).
+- [11-23-2026] (15:29:44) `title_textmap` needs no capture: every banner title is a key of the 7.2
+  client's `ManualTextMapConfigData`, and each row's key is checked against it (063).
 
 ### Battle pass seasons
 

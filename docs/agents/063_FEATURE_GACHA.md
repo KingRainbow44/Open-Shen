@@ -761,7 +761,12 @@ has a four-star up list), `306` their weapon banner (Bloodsoaked Ruins and Fract
 polearms on its art) and `308` Vodyanitsa with Diona, Chongyun and Faruzan. Of a phase's two
 character rows the lower prefab is the character event wish and the higher the wish-2, as in
 Grasscutter's pairs (agent); `308` keeps the character event wish it was written with. A rerun
-takes its first run's title. No source checked names a prefab for Vesna or Mitya, and most rows
+takes its first run's title. Titles are client recovery, not server data: every row's
+`titleTextmap` is a key of the 7.2 client's `ManualTextMapConfigData`, whose text map holds each
+title (`A007` to `A0252`, `B001` to `B006` and `C001` for wishes with no type code here). From
+`A0100` on a key has four digits and follows the character's first run, not the row's prefab, and
+every weapon row takes `A021`; each row's key is checked against that table. No source checked
+names a prefab for Vesna or Mitya, and most rows
 after 3.2 have no four-star up list (no source checked holds one); the overlay README lists them.
 
 A pack without these tables opens no banner, and a rotating banner opens only once an operator
@@ -905,6 +910,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [ ] **In-game:** run `activity calendar set banner 1302 302 <now> <in a year>`, the same for
   `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its own art
   (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
+- [ ] **In-game:** run `activity calendar set banner 1280 280 <now> <in a year>` and the same for
+  `1308 308`, then open the wish menu; Skirk's banner is titled Void Star's Advent and
+  Vodyanitsa's Surging Ballad.
 - [ ] **In-game:** after a few pulls, open the history page from the wish menu; it lists the
   pulls with time, item type, item name and rarity, avatars by name, not id.
 - [ ] **In-game:** with the wish menu open, have an operator end a banner early through admin, then
@@ -988,6 +996,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   (human, 11-22-2026), weapon rule `3`, Vesna, Vodyanitsa and Mitya reported without a prefab.
 - [x] Rows for the prefabs the 7.2 client ships past every source (`302`, `304` to `306`, `308`),
   inferred from their art; the calendar's open banners unchanged.
+- [x] Banner titles: every row's `titleTextmap` checked against the 7.2 client's
+  `ManualTextMapConfigData`, so no title needs a capture.
 - [ ] Four-star up lists of `304` and `305`: name the three four-stars their art shows.
 - [ ] Banner rows changeable without a restart: pick one of "Banner rows at runtime", then build
   it.
@@ -1190,3 +1200,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   Agent picks: the lower prefab of a phase is the character event wish, a rerun takes its first
   run's title. Not built: four-star up lists for `304` and `305` (not identified). In-game checks
   are unticked on the crate's `INDEX.md`.
+- [11-23-2026] (15:29:44) Banner titles after the 3.2 rows: the 7.2 text map is client data and
+  ships in the excel dump, so no capture is needed. Every row's `titleTextmap` is a key of the 7.2
+  `ManualTextMapConfigData` (the rows already carry the character-keyed `A0{n}` titles, Skirk's
+  `UI_GACHA_SHOW_PANEL_A0236_TITLE` among them), and each coloured title matches its five-star's
+  element. The pack repository's overlay README says where the keys come from. In-game check
+  unticked on the crate's `INDEX.md`.
