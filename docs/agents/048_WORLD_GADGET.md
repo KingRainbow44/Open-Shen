@@ -1307,6 +1307,79 @@ pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)>;   // official g
   (`onDisappearInCurScene`, `getVehicleTransferMaxDistance`, another unrecovered slot) and
   `VehicleInteractRsp.vehicle_type` and `gadget_id`, which 3.4 does not set.
 
+### General rewards (`reward.rs`)
+
+Official `GadgetGeneralRewardComp` on a gadget a script gave a `GroupGadgetGeneralRewardParam`
+(053's slab camp, Aster mid and treasure map spot bindings). Taken through 032's
+`GadgetInteractReq`, which answers `INTERACT_TYPE_GENERAL_REWARD` (8), like the statue and the
+blossom chest: the seam finds it before `interact::plan`.
+
+```rust
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct GeneralReward {
+    pub reward_id: RewardId,
+    pub drop: Option<RewardDrop>,
+    pub qualified: BTreeSet<Uid>,
+    pub remaining: BTreeSet<Uid>,
+    pub resin: u32,       // original resin per take, 0 for none
+    pub dead_time: u32,   // unix seconds, 0 until a co-op take starts `destroy_cd`
+    pub destroy_cd: u32,  // seconds; the script creators all pass 10
+}
+
+pub struct GeneralRewardPlan { pub gadget: Entity, pub uid: Uid, pub cost: Option<ItemCount>,
+    pub reward_id: RewardId, pub drop: Option<RewardDrop>, pub auto_pick: bool }
+
+/// Official `TakeGeneralRewardEvent`, to the taker's activities (062).
+pub struct GeneralRewardTaken { pub uid: Uid, pub group_id: GroupId, pub gadget_id: GadgetId }
+
+pub fn is_general_reward(world: &World, gadget: Entity) -> bool;
+pub fn plan(world: &World, player: Entity, gadget: Entity, cost_type: ResinCostType)
+    -> Result<GeneralRewardPlan, Retcode>;
+pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
+```
+
+- `plan` is official `interactCheck`, read-only, first failure wins: past a nonzero `dead_time`
+  `GENERAL_REWARD_LIFE_TIME_OVER` (821); the uid not qualified `GENERAL_REWARD_NO_QUALIFICATION`
+  (820); not remaining `GENERAL_REWARD_HAS_TAKEN` (822); `RESIN_COST_TYPE_MATERIAL` `FAIL`, since
+  no creator gives a material cost (official's -1 for an empty `item_param`); any other cost type
+  costs `resin` original resin, which the seam checks as `RESIN_NOT_ENOUGH` (660).
+  `auto_pick` is the gadget's script `autopick` (official copies `is_auto_pick` from the script
+  config at creation).
+- The seam's take, official `interact` in order: on `Start` only the checks. On `Finish`, under
+  `ACTION_REASON_TAKE_GENERAL_REWARD`: with no `drop_id`, the reward id's items through a strict
+  bag check and `grant` (a refusal answers before anything is paid; reward id 0 grants nothing,
+  as official's "both empty" warning); with a `drop_id`, `drop_num` rolls at the taker's level,
+  to the bag when `auto_pick` and the strict check pass, else dropped at the gadget as
+  `Scene::dropItems` (a failure answers its retcode). Each `drop_map` drop then rolls its count
+  and drops at the gadget, a failure only logged. Then the resin is paid and `apply` runs.
+- `apply` removes the uid from `remaining`, sets state `ChestOpened` (102), emits
+  `GeneralRewardTaken`, and raises `EVENT_GENERAL_REWARD_TAKEN` on the group (source the gadget,
+  `param1` its config id, `param2` its gadget id). The last taker, or any take outside co-op,
+  destroys it; in co-op a first take with `dead_time` 0 and a nonzero `destroy_cd` sets
+  `dead_time` to now plus `destroy_cd` and starts a wall timer, and every co-op take sends
+  `GadgetGeneralRewardInfoNotify` (7.2 id 23495) to the gadget's viewers.
+- Destroy is official `destroySelf`: interaction off, dead (`ANY_GADGET_DIE` as the blossom
+  chest), `VISION_DIE`, then `EVENT_GENERAL_REWARD_DIE` (`param1` the config id). The life timer
+  destroys it once its `dead_time` passes.
+- The appear's `GadgetGeneralRewardInfo` carries `resin`, `dead_time` and both uid lists
+  (official `fillGeneralRewardInfo`).
+- Not built: `item_limit_type` (player-core has no output limits), `is_general_reward_hiden` (no
+  hidden flag on player-core's `ActionReason`), `open_state_set` and a material `item_param` (no
+  7.2 creator sets them), open state 45 set by the check (as the blossom chest), the owner's
+  `GeneralRewardDestroyEvent` (only official's Aster kind reads it, and 062 builds none), world
+  reward points (`onInteractRewardPoint`, `onDestroyRewardPoint`), the
+  `TRIGGER_TAKE_GENERAL_REWARD` watcher, and saving the component with the group (official
+  `toBin`): a group unload loses the gadget, as every script-made gadget here.
+- Tests (`reward.rs`): `a_take_checks_life_qualification_and_taken_in_official_order`,
+  `resin_costs_original_resin_and_a_material_cost_type_is_refused`,
+  `a_single_player_take_opens_reports_and_destroys_the_gadget`,
+  `a_coop_take_keeps_the_gadget_for_its_destroy_cd_and_notifies_its_viewers`,
+  `the_last_coop_taker_destroys_it_at_once`, the appear test with the resin; the seam's
+  (`interact.rs`): `a_general_reward_take_grants_its_reward_once_and_a_start_only_checks`,
+  `a_general_reward_take_pays_its_resin_and_refuses_when_short`,
+  `a_general_reward_drop_goes_to_the_bag_when_auto_picked`. Whether the client shows and
+  removes the gadget is an in-game check.
+
 ### Death (`death.rs`)
 
 A gadget with HP dies through 042: a hit takes its HP to zero, or a script kill
@@ -1475,6 +1548,8 @@ Published (mechanism 1), types in this crate:
   `INTERACT_GADGET`; never for a caught env animal, monster or gadget.
 - `SceneryViewed { uid, scene_id, group_id, config_id }`: 067's codex (`ViewpointUnlocked`),
   through 032.
+- `GeneralRewardTaken { uid, group_id, gadget_id }`: 062's activity kinds (official
+  `TakeGeneralRewardEvent`), through 032.
 
 Consumed: 043's `CreatureDied` for gadgets and for the owners of `ByOwner` client gadgets;
 `LeftScene` for a creator's client gadgets; 041's `OnField` added and removed (weapons).
@@ -1497,6 +1572,8 @@ calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSum
 - Vehicles (`vehicle.rs`): handled `VehicleInteractReq` (`on_notify`), sent `VehicleInteractRsp`
   (to the scene, or a refusal to the sender) and `VehicleStaminaNotify` (to the driver);
   `CreateVehicleReq` -> `CreateVehicleRsp { retcode, vehicle_id, entity_id }` is the seam's.
+- General rewards (`reward.rs`): sent `GadgetGeneralRewardInfoNotify` (to the gadget's viewers,
+  on a co-op take that leaves it standing).
 - `GadgetInteractReq` is 032's handler. Order to the player for a chest: item notifies from the
   grant, `GadgetStateNotify`, `LifeStateChangeNotify`, the `VISION_DIE` disappear, quest updates, `GadgetInteractRsp { gadget_entity_id,
   interact_type, gadget_id, op_type, retcode }` (032); world drops appear (040) in the same batch.
@@ -1959,6 +2036,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   exit on a far teleport.
 - [x] `VehicleEntered` and `VehicleExited` for 059 and 061, with 017's `VehicleType` and its 3.4
   codes; tests first.
+- [x] General reward take (`reward.rs` and 032's `interact.rs`), as designed under "General
+  rewards"; tests first.
 - [ ] Vehicle remainder: the `serverBuffId` team buff on enter and exit (player-core, through the
   seam), stamina use and recovery once 045's stamina mixins run on vehicles, the killed event,
   the 7.2 codes of the post-3.4 vehicle types (client recovery), and
@@ -2867,3 +2946,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `VehicleConfig` gains `vehicle_type` (`VehicleType`, official 3.4 `Ship` 1 and `Skiff` 2, a
   later name `Unrecovered`). Tests seen failing against `todo!()` first. Not built: the killed
   event and `triggerVehicleFriends`.
+- [11-23-2026] (04:20:07) `feat/world-gadget-general-reward-take`: the general reward take as
+  designed under "General rewards": `GeneralReward` gains `resin`, `dead_time` and `destroy_cd`
+  (10 from every script creator), `plan` and `apply` here, the seam's take in `interact.rs`
+  (`INTERACT_TYPE_GENERAL_REWARD`), `GeneralRewardTaken` to 062's slab camp rotation. 053's Aster
+  mid binding now gives its row's drop and resin, as official. Tests seen failing against
+  `todo!()` stubs first, then passing. Gate: `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D warnings`
+  pass; the touched crates' unit tests pass. The real-pack tests of resources (`load.rs`) and
+  game (`pack.rs`) fail at load on `Server/QuestAccept.json`'s `Inferred` source, which `main`
+  reads since this branch was cut; not this change. In-game checks recorded, not run.

@@ -26,14 +26,14 @@ use open_shen_resources::{
     ItemTables, LogicType, LuminanceStageRow, MaterialRow, NewActivityCondType, NewActivityRow,
     NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, SlabCampRow,
     SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabOneoffDungeonRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow, TriggerConfig, TypeName,
-    VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TriggerConfig, TypeName, VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
-    ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode, RewardId,
-    SceneId, Uid, UnixMillis,
+    ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode,
+    RewardId, SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -192,6 +192,8 @@ pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
 pub(crate) const FIRST_CAMP_GROUP: GroupId = GroupId(133_104_674);
 /// Stage 1's next camp in the same round.
 pub(crate) const SECOND_CAMP_GROUP: GroupId = GroupId(133_104_668);
+/// The slab activity's `levelRewardGadgetID`.
+pub(crate) const CAMP_REWARD_GADGET: GadgetId = GadgetId(70_360_163);
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
@@ -922,6 +924,10 @@ fn slab_tables() -> SlabTables {
         dungeon_id: ONEOFF_DUNGEON,
         reward_id: ONEOFF_REWARD,
     };
+    let preview = SlabPreviewRow {
+        activity_id: SLAB,
+        level_reward_gadget_id: CAMP_REWARD_GADGET,
+    };
 
     SlabTables {
         loop_dungeons: Table::from_rows(
@@ -941,6 +947,7 @@ fn slab_tables() -> SlabTables {
         camps: Table::from_rows("camps", camps).unwrap(),
         oneoff_dungeons: Table::from_rows("one-off dungeons", vec![oneoff]).unwrap(),
         chapters: Table::from_rows("chapters", chapters).unwrap(),
+        previews: Table::from_rows("previews", vec![preview]).unwrap(),
     }
 }
 

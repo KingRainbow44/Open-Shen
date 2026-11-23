@@ -8,6 +8,7 @@ use open_shen_player_core::avatar::mirror::SnapshotKind;
 use open_shen_proto::ClientCode;
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_resources::{ActivityCondItem, NewActivityType, TypeName};
+use open_shen_types::{GadgetId, GroupId};
 
 use crate::ids::ActivityId;
 use crate::play::PlaySettle;
@@ -28,6 +29,8 @@ pub struct ActivityKind {
     pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
     /// Official `GroupBundleFinishEvent` of an opening record, before the refresh.
     pub on_group_bundle_finished: fn(&mut World, Entity, ActivityId, u32),
+    /// Official `TakeGeneralRewardEvent` of an opening record: the reward gadget's group and id.
+    pub on_general_reward_taken: fn(&mut World, Entity, ActivityId, GroupId, GadgetId),
     /// Asked for a cond type the base does not know.
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
@@ -46,6 +49,7 @@ impl ActivityKind {
             on_login: |_, _, _| {},
             on_daily_refresh: |_, _, _| {},
             on_group_bundle_finished: |_, _, _, _| {},
+            on_general_reward_taken: |_, _, _, _, _| {},
             cond: |_, _, _, _| None,
             on_play: |_, _, _, _| {},
             detail: |_, _, _| None,

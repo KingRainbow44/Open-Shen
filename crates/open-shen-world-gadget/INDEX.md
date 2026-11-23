@@ -453,9 +453,21 @@ monster weapons and the monster death pipeline.
     110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/reward.rs`: `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
-  `RewardDrop` drop form, qualified and remaining uids), inserted on a spawned gadget; appear notifies carry it as
-  `general_reward`, and no `GadgetGeneralRewardInfoNotify` goes out until a take, as official.
-  Taking it is not built.
+  `RewardDrop` drop form, qualified and remaining uids, resin, dead time, destroy cd), inserted on
+  a spawned gadget; appear notifies carry it as `general_reward`. The take (official
+  `GadgetGeneralRewardComp`): `plan` (`interactCheck`: 821, 820, 822, a material cost `FAIL`, the
+  resin cost, the script's `autopick`) and `apply` (state 102, `GeneralRewardTaken`,
+  `EVENT_GENERAL_REWARD_TAKEN`; destroyed with `EVENT_GENERAL_REWARD_DIE` at the last taker or
+  outside co-op, else a `destroy_cd` life timer and `GadgetGeneralRewardInfoNotify` to viewers).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, `tp 1145 212 849 3` and defeat the
+    treasure hoarders of group 133104674 until the camp's reward gadget (70210114) appears;
+    interact with it. Reward 3031003's items arrive in the bag and the gadget opens and goes; a
+    second interact before it goes is refused.
+  - [ ] **In-game:** in co-op with a guest in the host's world, take a general reward gadget
+    both players qualify for (one made by `CreateAsterMidGeneralRewardGadget`, once a 7.2 script
+    calls it); it stays for the guest for 10 seconds and then goes, and a second take by the
+    host is refused.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
   `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`.

@@ -1,10 +1,30 @@
 //! General reward gadgets: who may take a gadget's reward, shown on its appear.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::GadgetGeneralRewardInfo;
-use open_shen_types::{RewardId, Uid};
+use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::{
+    GadgetGeneralRewardInfo, GadgetGeneralRewardInfoNotify, ResinCostType, Retcode,
+};
+use open_shen_types::{GadgetId, GroupId, ItemCount, ItemId, RewardId, Uid};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::{FromGroup, Group};
+use open_shen_world_scene::aoi::viewers_of;
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::world::{WorldMode, WorldState};
+use tracing::warn;
+
+use crate::consts::GadgetState;
+use crate::gadget::{Gadget, Interactable, leave_dead, now_s, report_death};
+use crate::state::{set_state, write_interactable};
+
+const ORIGINAL_RESIN: ItemId = ItemId(106);
+
+/// Official's slab camp, Aster mid and treasure map spot creators all pass 10.
+const SCRIPT_DESTROY_CD: u32 = 10;
 
 /// Official `GroupGadgetGeneralRewardParam`; the appear carries it, only a take notifies.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -14,6 +34,11 @@ pub struct GeneralReward {
     pub drop: Option<RewardDrop>,
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
+    /// Original resin each take costs; 0 is free.
+    pub resin: u32,
+    /// Unix seconds, 0 until a co-op take leaves it `destroy_cd` seconds.
+    pub dead_time: u32,
+    pub destroy_cd: u32,
 }
 
 /// `drop_num` rolls of `drop_id`, then each `drop_map` drop id rolled its count of times.
@@ -32,6 +57,9 @@ impl GeneralReward {
             drop: None,
             remaining: players.clone(),
             qualified: players,
+            resin: 0,
+            dead_time: 0,
+            destroy_cd: SCRIPT_DESTROY_CD,
         }
     }
 
@@ -44,9 +72,224 @@ impl GeneralReward {
     }
 }
 
+/// The seam checks and pays `cost`, grants or drops the reward, then calls `apply`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GeneralRewardPlan {
+    pub gadget: Entity,
+    pub uid: Uid,
+    pub cost: Option<ItemCount>,
+    pub reward_id: RewardId,
+    pub drop: Option<RewardDrop>,
+    /// The script's `autopick`: a rolled `drop_id` goes to the bag when it all fits.
+    pub auto_pick: bool,
+}
+
+/// Official `TakeGeneralRewardEvent`, to the taker's activities; `group_id` is 0 outside one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GeneralRewardTaken {
+    pub uid: Uid,
+    pub group_id: GroupId,
+    pub gadget_id: GadgetId,
+}
+
+impl Event for GeneralRewardTaken {}
+
+pub fn is_general_reward(world: &World, gadget: Entity) -> bool {
+    world.get::<GeneralReward>(gadget).is_some()
+}
+
+/// Official `interactCheck`; read-only.
+pub fn plan(
+    world: &World,
+    player: Entity,
+    gadget: Entity,
+    cost_type: ResinCostType,
+) -> Result<GeneralRewardPlan, Retcode> {
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    let reward = world.get::<GeneralReward>(gadget).ok_or(Retcode::FAIL)?;
+    if reward.dead_time != 0 && now_s(world) >= reward.dead_time {
+        return Err(Retcode::GENERAL_REWARD_LIFE_TIME_OVER);
+    }
+    if !reward.qualified.contains(&uid) {
+        return Err(Retcode::GENERAL_REWARD_NO_QUALIFICATION);
+    }
+    if !reward.remaining.contains(&uid) {
+        return Err(Retcode::GENERAL_REWARD_HAS_TAKEN);
+    }
+    // Official's material cost needs an `item_param`, which no creator gives.
+    if cost_type == ResinCostType::MATERIAL {
+        return Err(Retcode::FAIL);
+    }
+
+    let cost = (reward.resin != 0).then_some(ItemCount {
+        item: ORIGINAL_RESIN,
+        count: reward.resin,
+    });
+
+    Ok(GeneralRewardPlan {
+        gadget,
+        uid,
+        cost,
+        reward_id: reward.reward_id,
+        drop: reward.drop.clone(),
+        auto_pick: auto_pick(world, gadget),
+    })
+}
+
+/// Official copies the script config's `is_auto_pick` onto the reward at creation.
+fn auto_pick(world: &World, gadget: Entity) -> bool {
+    let Some(from) = world.get::<FromGroup>(gadget) else {
+        return false;
+    };
+    let Some(group) = world.get::<Group>(from.group) else {
+        return false;
+    };
+    let mut gadgets = group.script.gadgets.iter();
+
+    gadgets.any(|script| script.config_id == from.config_id && script.autopick)
+}
+
+/// Official `interact` after the items: the take, state 102, the events, then it goes or waits.
+pub fn apply(world: &mut World, plan: &GeneralRewardPlan) {
+    let Some(mut reward) = world.get_mut::<GeneralReward>(plan.gadget) else {
+        return;
+    };
+    reward.remaining.remove(&plan.uid);
+    let everyone_took = reward.remaining.is_empty();
+    let (dead_time, destroy_cd) = (reward.dead_time, reward.destroy_cd);
+    if let Err(error) = set_state(world, plan.gadget, GadgetState::CHEST_OPENED) {
+        warn!("general reward {} not set opened: {error}", plan.gadget);
+    }
+    report_taken(world, plan);
+
+    let coop = world
+        .get_resource::<WorldState>()
+        .is_some_and(|state| state.mode == WorldMode::Multi);
+    if everyone_took || !coop {
+        destroy(world, plan.gadget);
+        return;
+    }
+    if dead_time == 0 && destroy_cd != 0 {
+        let dead_time = now_s(world).saturating_add(destroy_cd);
+        if let Some(mut reward) = world.get_mut::<GeneralReward>(plan.gadget) {
+            reward.dead_time = dead_time;
+        }
+        start_life_timer(world, plan.gadget, dead_time);
+    }
+
+    notify_info(world, plan.gadget);
+}
+
+/// `TakeGeneralRewardEvent` to the taker, then `EVENT_GENERAL_REWARD_TAKEN` on the group.
+fn report_taken(world: &mut World, plan: &GeneralRewardPlan) {
+    let Some(gadget_id) = world.get::<Gadget>(plan.gadget).map(|held| held.gadget_id) else {
+        return;
+    };
+    let from = world.get::<FromGroup>(plan.gadget).copied();
+    let taken = GeneralRewardTaken {
+        uid: plan.uid,
+        group_id: from.map_or(GroupId(0), |from| from.group_id),
+        gadget_id,
+    };
+    emit(world, taken);
+
+    let Some(from) = from else {
+        return;
+    };
+    let evt = ScriptEvent {
+        param1: from.config_id.0.into(),
+        param2: gadget_id.0.into(),
+        source_eid: world
+            .get::<InScene>(plan.gadget)
+            .map(|in_scene| in_scene.id),
+        ..ScriptEvent::default()
+    };
+    let target = GroupTarget::Group(from.group);
+    raise(
+        world,
+        GroupEvent::new(EventType::GeneralRewardTaken, target, evt),
+    );
+}
+
+/// Official `startLifeTimer`; a timer of an older `dead_time` finds another and does nothing.
+fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
+    let life = dead_time.saturating_sub(now_s(world)).max(1);
+    let timer = TimerSpec {
+        clock: Clock::Wall,
+        delay: Duration::from_secs(life.into()),
+        repeat: Repeat::Once,
+        owner: gadget,
+        callback: on_life_over,
+        payload: dead_time.into(),
+    };
+    if let Err(error) = schedule(world, timer) {
+        warn!("general reward {gadget} life timer not started: {error}");
+    }
+}
+
+fn on_life_over(world: &mut World, fired: Fired) {
+    let due = world
+        .get::<GeneralReward>(fired.owner)
+        .is_some_and(|reward| u64::from(reward.dead_time) == fired.payload);
+    if due {
+        destroy(world, fired.owner);
+    }
+}
+
+/// Official `destroySelf`: interact off, dead and gone, then `EVENT_GENERAL_REWARD_DIE`.
+fn destroy(world: &mut World, gadget: Entity) {
+    let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
+        return;
+    };
+    let from = world.get::<FromGroup>(gadget).copied();
+    write_interactable(world, gadget, Interactable::Disabled);
+    if let Some(from) = from {
+        report_death(world, gadget, from, Some(source_eid), None);
+    }
+    leave_dead(world, gadget);
+
+    let Some(from) = from else {
+        return;
+    };
+    let evt = ScriptEvent {
+        param1: from.config_id.0.into(),
+        source_eid: Some(source_eid),
+        ..ScriptEvent::default()
+    };
+    let target = GroupTarget::Group(from.group);
+    raise(
+        world,
+        GroupEvent::new(EventType::GeneralRewardDie, target, evt),
+    );
+}
+
+/// Official `notifyGeneralRewardInfo`, to the gadget's viewers.
+fn notify_info(world: &mut World, gadget: Entity) {
+    let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
+        return;
+    };
+    let Some(info) = world.get::<GeneralReward>(gadget).map(info) else {
+        return;
+    };
+    let viewers = viewers_of(world, gadget);
+    if viewers.is_empty() {
+        return;
+    }
+
+    let notify = GadgetGeneralRewardInfoNotify {
+        entity_id: entity_id.raw(),
+        general_reward_info: Some(info),
+        ..GadgetGeneralRewardInfoNotify::default()
+    };
+    send(world, Recipient::Players(viewers), notify);
+}
+
+/// Official `fillGeneralRewardInfo`; no creator gives an `item_param`.
 pub(crate) fn info(reward: &GeneralReward) -> GadgetGeneralRewardInfo {
     let uids = |set: &BTreeSet<Uid>| set.iter().map(|uid| uid.0).collect();
     GadgetGeneralRewardInfo {
+        resin: reward.resin,
+        dead_time: reward.dead_time,
         qualify_uid_list: uids(&reward.qualified),
         remain_uid_list: uids(&reward.remaining),
         ..GadgetGeneralRewardInfo::default()
@@ -56,15 +299,67 @@ pub(crate) fn info(reward: &GeneralReward) -> GadgetGeneralRewardInfo {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        GadgetBornType, GadgetGeneralRewardInfoNotify, SceneEntityInfo, scene_entity_info,
-        scene_gadget_info,
+        GadgetBornType, SceneEntityInfo, scene_entity_info, scene_gadget_info,
     };
     use open_shen_types::Vec3;
+    use open_shen_world_scene::world::set_mode;
 
     use super::*;
-    use crate::GadgetState;
-    use crate::gadget::{GadgetSpawn, Interactable, scene_gadget_info, spawn_gadget};
-    use crate::testing::{Harness, WORKTOP};
+    use crate::gadget::{GadgetSpawn, GadgetStateComp, scene_gadget_info, spawn_gadget};
+    use crate::testing::{GUEST, Harness, OWNER, PLAIN, WORKTOP};
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    const REWARD: RewardId = RewardId(3_031_008);
+
+    fn source() -> String {
+        format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"taken\", \
+               event = EventType.EVENT_GENERAL_REWARD_TAKEN, source = \"\", \
+               action = \"action_taken\", trigger_count = 0 }}, \
+             {{ config_id = 12, name = \"reward_die\", \
+               event = EventType.EVENT_GENERAL_REWARD_DIE, source = \"\", \
+               action = \"action_reward_die\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"taken\", \"reward_die\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_taken(context, evt) \
+               Record(context, \"taken \" .. evt.param1 .. \" \" .. evt.param2) end\n\
+             function action_reward_die(context, evt) \
+               Record(context, \"reward die \" .. evt.param1) end\n"
+        )
+    }
+
+    /// The owner viewing group 7's gadget 1, which qualifies `uids` for the reward.
+    fn rewarded(uids: &[Uid]) -> (Harness, Entity) {
+        let source = source();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let gadget = harness.gadget(group, 1).unwrap();
+        let players = uids.iter().copied().collect();
+        let reward = GeneralReward::for_players(REWARD, players);
+        harness.world.entity_mut(gadget).insert(reward);
+        harness.settle();
+        harness.log();
+        harness.sent_kinds();
+        (harness, gadget)
+    }
+
+    fn try_plan(harness: &Harness, uid: Uid, gadget: Entity) -> Result<GeneralRewardPlan, Retcode> {
+        let normal = ResinCostType::NORMAL;
+        plan(&harness.world, harness.player(uid), gadget, normal)
+    }
+
+    fn edit(harness: &mut Harness, gadget: Entity, change: impl FnOnce(&mut GeneralReward)) {
+        change(&mut harness.world.get_mut::<GeneralReward>(gadget).unwrap());
+    }
+
+    fn now_s(harness: &Harness) -> u32 {
+        u32::try_from(harness.world.resource::<WallClock>().now().0 / 1000).unwrap()
+    }
 
     #[test]
     fn a_general_reward_gadget_shows_its_uids_on_its_appear_without_a_notify() {
@@ -86,12 +381,16 @@ mod tests {
         let gadget = spawn_gadget(&mut harness.world, spawn).unwrap();
 
         let players = BTreeSet::from([Uid(1), Uid(2)]);
-        let reward = GeneralReward::for_players(RewardId(3_031_008), players);
+        let reward = GeneralReward {
+            resin: 20,
+            ..GeneralReward::for_players(RewardId(3_031_008), players)
+        };
         harness.world.entity_mut(gadget).insert(reward);
         harness.settle();
 
         assert!(harness.sent::<GadgetGeneralRewardInfoNotify>().is_empty());
         let expected = GadgetGeneralRewardInfo {
+            resin: 20,
             qualify_uid_list: vec![1, 2],
             remain_uid_list: vec![1, 2],
             ..GadgetGeneralRewardInfo::default()
@@ -103,5 +402,118 @@ mod tests {
         };
         let content = Some(scene_gadget_info::Content::GeneralReward(expected));
         assert_eq!(shown.content, content);
+    }
+
+    #[test]
+    fn a_take_checks_life_qualification_and_taken_in_official_order() {
+        let (mut harness, gadget) = rewarded(&[GUEST]);
+        let refused = |harness: &Harness| try_plan(harness, OWNER, gadget).unwrap_err();
+
+        let past = now_s(&harness) - 1;
+        edit(&mut harness, gadget, |reward| reward.dead_time = past);
+        assert_eq!(refused(&harness), Retcode::GENERAL_REWARD_LIFE_TIME_OVER);
+        edit(&mut harness, gadget, |reward| reward.dead_time = 0);
+        assert_eq!(refused(&harness), Retcode::GENERAL_REWARD_NO_QUALIFICATION);
+
+        edit(&mut harness, gadget, |reward| {
+            reward.qualified.insert(OWNER);
+        });
+        assert_eq!(refused(&harness), Retcode::GENERAL_REWARD_HAS_TAKEN);
+        edit(&mut harness, gadget, |reward| {
+            reward.remaining.insert(OWNER);
+        });
+        let planned = try_plan(&harness, OWNER, gadget).unwrap();
+        assert_eq!((planned.reward_id, planned.drop), (REWARD, None));
+        assert!(!planned.auto_pick);
+    }
+
+    #[test]
+    fn resin_costs_original_resin_and_a_material_cost_type_is_refused() {
+        let (mut harness, gadget) = rewarded(&[OWNER]);
+        assert_eq!(try_plan(&harness, OWNER, gadget).unwrap().cost, None);
+
+        edit(&mut harness, gadget, |reward| reward.resin = 20);
+        let resin = ItemCount {
+            item: ItemId(106),
+            count: 20,
+        };
+        assert_eq!(try_plan(&harness, OWNER, gadget).unwrap().cost, Some(resin));
+        let player = harness.player(OWNER);
+        let material = plan(&harness.world, player, gadget, ResinCostType::MATERIAL);
+        assert_eq!(material, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_single_player_take_opens_reports_and_destroys_the_gadget() {
+        let (mut harness, gadget) = rewarded(&[OWNER]);
+        let id = harness.entity_id(gadget);
+
+        let planned = try_plan(&harness, OWNER, gadget).unwrap();
+        apply(&mut harness.world, &planned);
+        harness.settle();
+
+        let taken = GeneralRewardTaken {
+            uid: OWNER,
+            group_id: GroupId(7),
+            gadget_id: PLAIN,
+        };
+        assert_eq!(harness.events::<GeneralRewardTaken>(), [taken]);
+        let log = harness.log();
+        assert_eq!(
+            log,
+            [format!("7 taken 1 {}", PLAIN.0), "7 reward die 1".into()]
+        );
+        assert!(harness.world.get::<InScene>(gadget).is_none());
+        harness.assert_died_then_left(id);
+    }
+
+    #[test]
+    fn a_coop_take_keeps_the_gadget_for_its_destroy_cd_and_notifies_its_viewers() {
+        let (mut harness, gadget) = rewarded(&[OWNER, GUEST]);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        harness.sent_kinds();
+
+        let planned = try_plan(&harness, OWNER, gadget).unwrap();
+        apply(&mut harness.world, &planned);
+        harness.settle();
+
+        let held = harness.world.get::<GeneralReward>(gadget).unwrap().clone();
+        assert_eq!(held.remaining, BTreeSet::from([GUEST]));
+        assert_eq!(held.dead_time, now_s(&harness) + 10);
+        assert_eq!(
+            harness.world.get::<GadgetStateComp>(gadget),
+            Some(&GadgetStateComp(GadgetState::CHEST_OPENED))
+        );
+        let sent = harness.sent::<GadgetGeneralRewardInfoNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
+        let info = sent[0].1.general_reward_info.clone().unwrap();
+        assert_eq!(info.remain_uid_list, [GUEST.0]);
+        assert_eq!(info.dead_time, held.dead_time);
+        let taken = try_plan(&harness, OWNER, gadget);
+        assert_eq!(taken, Err(Retcode::GENERAL_REWARD_HAS_TAKEN));
+        assert_eq!(harness.log(), [format!("7 taken 1 {}", PLAIN.0)]);
+
+        harness.advance(Duration::from_secs(10));
+
+        assert_eq!(harness.log(), ["7 reward die 1"]);
+        assert!(harness.world.get::<InScene>(gadget).is_none());
+    }
+
+    #[test]
+    fn the_last_coop_taker_destroys_it_at_once() {
+        let (mut harness, gadget) = rewarded(&[OWNER]);
+        set_mode(&mut harness.world, WorldMode::Multi);
+
+        let planned = try_plan(&harness, OWNER, gadget).unwrap();
+        apply(&mut harness.world, &planned);
+        harness.settle();
+
+        assert!(harness.world.get::<InScene>(gadget).is_none());
+        assert!(harness.sent::<GadgetGeneralRewardInfoNotify>().is_empty());
+        assert_eq!(
+            harness.log().last().map(String::as_str),
+            Some("7 reward die 1")
+        );
     }
 }

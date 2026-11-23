@@ -49,9 +49,9 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     `tp 55 252 2790 3` and collect an energy orb of group 133315072; the debug log reads
     `treasure seelie orbs <n> of 3 for <uid>, not sent: no command`.
 - `src/aster.rs`: `CreateAsterMidGeneralRewardGadget`: the frame group's gadget made with the
-  Aster mid difficulty's reward for every world player; 0 for a dead one-off, -1 for no group,
-  owner, table key, difficulty row or spawn. No Aster activity check, as official. No in-game
-  check: no 7.2 script calls it.
+  Aster mid difficulty's drop, reward and resin for every world player; 0 for a dead one-off, -1
+  for no group, owner, table key, difficulty row or spawn. No Aster activity check, as official.
+  No in-game check: no 7.2 script calls it.
 - `src/bundle_play.rs`: `GetLanternRiteValue` and `SetLanternRiteValue` over 062's runtime
   Lantern Rite value, `VintageFinishGroupByPresentId` (-5 without the frame's group, a refused
   grant's retcode), `TryFinishLuminanceStoneChallengeStage` (needs the frame's group; `group_id`

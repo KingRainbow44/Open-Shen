@@ -1566,3 +1566,7 @@ In-game checks:
 - [11-23-2026] (02:43:00) Built on `feat/script-scene-play-battle`: `AsterMidDifficultyRow` and
   `ActivityTables.aster_mid_difficulties`, as designed; both tests pass, with the touched crates'
   gate, after merging main.
+- [11-23-2026] (04:20:07) For 062's slab camp rotation (`feat/world-gadget-general-reward-take`):
+  `SlabTables` gains `previews` (`SlabPreviewRow` from the optional
+  `ChannellerSlabPreviewExcelConfigData`: `activityId` as the key, `levelRewardGadgetID`, both
+  named in 7.2). Test: `a_slab_preview_is_keyed_by_its_activity_and_reads_its_reward_gadget`.
