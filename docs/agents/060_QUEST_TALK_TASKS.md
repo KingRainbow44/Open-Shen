@@ -915,4 +915,8 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   for 080. The design text above that accepts `startQuestId` directly as
   `AcceptSource::PersonalLine` is superseded by official's cond-only accept. No code change
   (`fix/game-ingame-r01-r03-fails`); the in-game check in `src/INDEX.md` names the row.
+- [11-23-2026] (16:55:20) The 27 rows are on the resource pack repository's branch
+  `fix/game-ingame-r01-r03-fails` (not merged). A pack built from it loads in Open Shen's reader;
+  the pack tool's `validate` refuses it at the first `Inferred` row only because its pinned Open
+  Shen revision predates that source, as it refuses main's pack.
 
