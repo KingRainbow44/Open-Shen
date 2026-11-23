@@ -189,6 +189,8 @@ impl GameServer {
         let push_stop = CancellationToken::new();
         let _push_guard = push_stop.clone().drop_guard();
         let pushes = multi::push::start(env.clone(), push_stop.clone()).await?;
+        #[cfg(feature = "feature-gcg")]
+        let duel_pushes = multi::gcg::start(env.clone(), push_stop.clone()).await?;
         let identity = TunnelIdentity::generate()?;
         let tunnel = &config.game.tunnel;
         let mut listener = TunnelListener::start(broker, tunnel, identity, stop.clone()).await?;
@@ -228,6 +230,10 @@ impl GameServer {
         push_stop.cancel();
         if let Err(error) = pushes.await {
             error!("multi push task failed: {error}");
+        }
+        #[cfg(feature = "feature-gcg")]
+        if let Err(error) = duel_pushes.await {
+            error!("card game push task failed: {error}");
         }
         env.login.stop().await;
         worlds.cancel();

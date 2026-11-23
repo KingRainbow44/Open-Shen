@@ -43,10 +43,13 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is
     full, the current avatar's burst castable at once.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`, `announce`,
-  `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`, `weather`, `grouplink`,
+  `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,
+  `announce`, `mail`, `recharge`, `permission`, `openstate`, `relog`, `avatar`, `weather`, `grouplink`,
   `home`, `actdungeon`, `fungus`, `hideandseek`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
-  report that both `quest-report` and a uid 0 `QuestReport` op print; `openstate` runs as a
+  report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
+  <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
+  and answering how many of the distinct points it found unlocked;
+  `openstate` runs as a
   custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
   sends the target a `ClientReconnectNotify`; `avatar add <id>` is custom, player-core's `obtain`
@@ -67,6 +70,11 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   and feature-activity, is custom, official GM `HIDE_AND_SEEK` over the seam's
   `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone (its checks are
   on world-play's index).
+  - [ ] **In-game:** on the account that `unlockmap` gave Eula's door, run `lockpoint 3 262 1862
+    113 @<uid>` (leave out 113 when quest 37706 is finished and 2010151 is not) and `relog
+    @<uid>`, then `tp 1762 238 -962 3 @<uid>`; the reply said `locked 3 of 3 points of scene 3`
+    (`2 of 2` without 113), and the Fatui hideout door no longer offers Eula's domain, dungeon
+    1302 or, when 113 was locked, Chasing Shadows.
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives
@@ -111,7 +119,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   skipped with `--force`) or `force_finish`, refused for a step that is not running, or for
   `quest clear <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`). `heal` revives and refills every field avatar of
   the player through world-combat's `revive` and `heal` under `AddGm`. `unlockmap` is
-  player-core's `unlock_all` on every scene of the scene table, then `open_all` on the map areas.
+  player-core's `unlock_all` on every scene of the scene table, quest doors left out, then
+  `open_all` on the map areas.
   `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode.
   - [x] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
     `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.

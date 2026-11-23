@@ -337,7 +337,7 @@ where
 }
 
 /// Runs `publish` once the one before it has finished; `done` drops when this one has.
-async fn in_turn<T>(
+pub(super) async fn in_turn<T>(
     previous: Option<oneshot::Receiver<()>>,
     publish: impl Future<Output = T>,
     done: oneshot::Sender<()>,

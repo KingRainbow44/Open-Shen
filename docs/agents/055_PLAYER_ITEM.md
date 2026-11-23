@@ -876,10 +876,10 @@ pub struct ItemCooldowns(BTreeMap<u32, UnixMillis>);   // cd group to ready time
   `checkSubItemBatch` on the materials, then on the equipment guids; pay both with `DESTROY_MATERIAL`; then each summed return, in item id order,
   through `checkAddItem` with `DESTROY_MATERIAL` and the exceed notify off, granted whole when it
   passes, else through `addMaterialBatchWithStackLimit`. The response lists each returned id and
-  count with a non-zero count. In 7.2 no material row carries return lists, so destroying a
-  material returns nothing; weapons and artifacts do. Not built: 017's `MaterialRow` has no
-  `destroyRule`, and `WeaponRow` and `ReliquaryRow` lack `destroyRule` (and `ReliquaryRow` the
-  return lists), all named in the 7.2 dump.
+  count with a non-zero count; a return whose add fails, such as an id no table holds, is left
+  out. In 7.2 no material row carries return lists, so destroying a
+  material returns nothing; weapons and artifacts do. Built in `src/item/destroy.rs` on 017's
+  `DestroyRule` and return lists.
 - `McoinExchangeHcoinReq`: Genesis to Primogem one to one, reason `MCOIN_EXCHANGE_HCOIN`.
 - `DropItemReq` answers `ITEM_NOT_DROPABLE` (agent: dropping into the world needs a world gadget
   and nothing in 7.2 uses it).
@@ -1287,6 +1287,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M4: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
     `ReliquaryUpgradeReq`, with `check_equipment_cost` and `CostToken::and`.
   - [x] M4: `SetEquipLockStateReq` (`set_lock`).
+  - [x] M4: `DestroyMaterialReq`, in `crates/open-shen-player-core/src/item/destroy.rs`.
 - [x] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
   Built: `crates/open-shen-player-core/src/item/use_item.rs`.
   - [x] M4: the rules, `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the energy and stamina effects, cooldowns,
@@ -1654,3 +1655,27 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   pack (the three artifact weight overlays are); the 7.2 material delete recovery; `expire.rs`, not
   built; the handler task, since `DestroyMaterialReq` is not built; the in-game items and full gate
   task. Docs only.
+- [11-22-2026] (12:03:01) Design on `feat/player-core-destroy-material`: 017 adds `DestroyRule`
+  (`ReturnMaterial` for `DESTROY_RETURN_MATERIAL`, `None` when absent or anything else, since
+  official returns only for the former) to `MaterialRow`, `WeaponRow` and `ReliquaryRow`, and
+  the two return lists to `MaterialRow` and `ReliquaryRow`. `item/destroy.rs`:
+  `check_destroy(world, player, &[(Guid, u32)]) -> Result<DestroyPlan, Retcode>` (official
+  `validDestroyMaterial`: per entry a zero count, a guid not held or held short, an item whose row
+  lacks the rule or whose lists differ; then `check_cost` on the materials, then
+  `check_equipment_cost` on the gear), `destroy(world, DestroyPlan) -> Vec<ItemCount>` (pay with
+  `DESTROY_MATERIAL`, then each summed return in id order through `check_grant` with the exceed
+  notify off, whole when it passes, else `grant_with_stack_limit`), and `on_destroy_material`,
+  registered by player-core. The 7.2 `DestroyMaterialRsp` (20672, ids at 10, counts at 9,
+  retcode at 12) is checked in the client first (009). Unit tests through the harness: a weapon
+  returning its ores, a material returning nothing, the refusals destroying nothing, a return
+  cut at its stack limit; a real pack test for the rule counts; a v72 golden test. In-game:
+  destroying a weapon and a material from the bag.
+- [11-22-2026] (12:06:56) Built as designed on `feat/player-core-destroy-material`; the four
+  `destroy.rs` tests and the real pack test were seen failing first. Agent pick: a guid naming a
+  currency, a furniture or a use-on-gain material answers `FAIL`, as official's failed
+  `findItemInPack` for items outside the pack. In-game checks recorded unticked in
+  `src/item/INDEX.md`, not run.
+- [11-22-2026] (19:34:19) Review fixes on `feat/player-core-destroy-material`: a return id no
+  table holds is left out of `DestroyMaterialRsp`, as official `returnMaterial` lists only a
+  successful add (test seen failing first); a test destroys an artifact for Mora, and an unticked
+  in-game check destroys the one-star artifact 51110 for 420 Mora.

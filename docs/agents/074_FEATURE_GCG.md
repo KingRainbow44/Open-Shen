@@ -476,7 +476,9 @@ Intents pushed here, executed by the game (`src/open-shen-game/src/multi/gcg.rs`
 `BackToDuel`. Each carries `uid`; replies come back as plain calls on this crate:
 `duel::on_created`, `duel::on_ask_reply`, `duel::on_back_reply`, `duel::on_push`,
 `duel::apply_settle`, all `fn(&mut World, Uid, ...)` that drop at `debug!` when the uid is no
-longer in the world.
+longer in the world. An ask, back or give-up reply whose `duel_id` and verify code no longer
+match the player's `GcgActiveDuel` (settled meanwhile, or a newer duel) reaches only
+`on_ask_reply`, which still answers the queued ask.
 
 Also pushed: 032's `EnterDungeon`, and this crate's own `LeaveDungeon` (a leaf-only intent lives
 in the leaf; 032 executes it).
@@ -805,3 +807,39 @@ None.
   `on_back` no longer reads `is_back` and forwards every back with a duel (test seen failing
   first); the decline, with its give-up and the removal of `GcgActiveDuel` and `GcgDuelLink`,
   waits on the number. The settle and decline checks now name these prerequisites.
+- [11-22-2026] (16:33:16) Design for the game side, `feat/game-gcg-executors`: the `feature-gcg`
+  Cargo feature (game and facade, in `all-logic`) puts `PLUGIN` in `stock_plugins`, and
+  `src/open-shen-game/src/multi/gcg.rs` holds the glue.
+  - Executors on 036's `ServerCalls`: `CreateDuel` calls `gcg.duel.create` on the uid's
+    partition with one `GcgPlayerData` (profile, deck, faces, back, field, `fixed_deck`) and
+    `business_type` from `BusinessType::wire`; the reply, or `FAIL` when multi never answers,
+    goes to `on_created` with the brief taken out of its `GCGGameBriefDataNotify`.
+    `ForwardDuelInit` and `ForwardDuelOperation` publish `gcg.duel.init` and `gcg.duel.operate`
+    on `of_key(duel_id)` with this game's id, one world's publishes in order (mp's `in_turn`).
+    `AskDuel`, `BackToDuel` and `GiveUpDuel` call `gcg.duel.ask`, `back` and `give_up` on
+    `of_key(duel_id)`: the ask's board, or a bare `GCGAskDuelRsp` with the retcode, goes to
+    `on_ask_reply`; the back's retcode to `on_back_reply`; a `GCG_BACK_DUEL_NO_GAME` ask or
+    give-up also forgets the duel through `on_back_reply`, and the ask leaves the duel table
+    (037: a duel multi lost). `LeaveDungeon` runs world-dungeon's `quit(QuitReason::Client)`,
+    registered with the world-dungeon plugin.
+  - `R.game.{id}.push.gcg`: its own subscription task, started beside multi's other pushes; each
+    push runs `on_push` in the player's world before the next is read, so packets keep client
+    order. An undecodable packet is dropped alone.
+  - `OfflineOpKind::GcgSettle`: a stock offline op handler mapping transport's `GcgSettle` into
+    `Settle` for `duel::apply_settle`.
+  - Unit tests for the pure mappings only: the create request, the create reply, the operate
+    payload, the push, the ask answer and the settle. The calls, the subscription and the
+    registrations are wiring, left to the in-game checks.
+- [11-22-2026] (19:46:59) Game executors built on `feat/game-gcg-executors` as designed above; the
+  ten mapping tests were seen failing against `todo!()` stubs first. Not built: the
+  `GcgExpOverflowed` writer, since player-quest has neither a `gcg_exp_overflow` fact nor a
+  `QUEST_COND_GCG_EXP_OVERFLOW` evaluator (official 3.4 raises it on a `GCGLevelLock` row in
+  `GCGBasic::addExp`, not at the max level). Every duel still waits on the 834 handler, so the
+  executors' in-game check is recorded on the game's `src/multi/` entry.
+- [11-22-2026] (20:07:40) Review fixes on `feat/game-gcg-executors`, designed before code: the
+  ask, back and give-up replies go through `ask_replied`, `back_replied` and `give_up_replied`,
+  which act only while `GcgActiveDuel` still holds the called `duel_id` and verify code (a
+  finished room answers `SUCC` to a back in its linger, after the settle ended the duel here);
+  the queued ask is answered either way. Unit tests drive those three on a bare world. The
+  `push.gcg` reader no longer awaits a world: pushes go into an unbounded queue drained in order
+  by one forwarding task, like `match.result`, since a full subscription drops messages.

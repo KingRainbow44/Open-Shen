@@ -1173,6 +1173,8 @@ mod tests {
         assert_eq!(refusal(&harness), Some(Retcode::FAIL));
         set_core(&mut harness, avatar, 39, 0, 1);
         assert_eq!(refusal(&harness), Some(Retcode::FAIL));
+        set_core(&mut harness, avatar, 35, 0, 1);
+        assert_eq!(refusal(&harness), Some(Retcode::FAIL));
         set_core(&mut harness, avatar, 42, 0, 1);
         assert_eq!(refusal(&harness), Some(Retcode::FAIL));
         set_core(&mut harness, avatar, 50, 0, 1);
