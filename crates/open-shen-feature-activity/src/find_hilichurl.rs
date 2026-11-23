@@ -120,12 +120,21 @@ mod tests {
     fn a_level_finishes_from_its_group_and_updates_the_conds() {
         let mut harness = Harness::open(HILICHURL);
         let player = harness.player;
-        assert_eq!(opening_find_hilichurl(&harness.world, player), Some(ActivityId(HILICHURL)));
+        assert_eq!(
+            opening_find_hilichurl(&harness.world, player),
+            Some(ActivityId(HILICHURL))
+        );
 
         let [first, second] = HILICHURL_GROUPS;
-        assert_eq!(finish(&mut harness, second), Err(LevelRefusal::OtherGroup(first)));
+        assert_eq!(
+            finish(&mut harness, second),
+            Err(LevelRefusal::OtherGroup(first))
+        );
         assert_eq!(finish(&mut harness, first), Ok(()));
-        assert_eq!(finish(&mut harness, first), Err(LevelRefusal::OtherGroup(second)));
+        assert_eq!(
+            finish(&mut harness, first),
+            Err(LevelRefusal::OtherGroup(second))
+        );
         assert_eq!(finish(&mut harness, second), Ok(()));
         assert_eq!(finish(&mut harness, second), Err(LevelRefusal::NoLevel));
 
@@ -140,6 +149,9 @@ mod tests {
         close_content(&mut harness.world, player, ActivityId(HILICHURL));
 
         let [first, _] = HILICHURL_GROUPS;
-        assert_eq!(finish(&mut harness, first), Err(LevelRefusal::ContentClosed));
+        assert_eq!(
+            finish(&mut harness, first),
+            Err(LevelRefusal::ContentClosed)
+        );
     }
 }

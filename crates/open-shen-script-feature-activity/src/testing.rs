@@ -15,18 +15,18 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, AvatarTables,
-    BonusTreasureSolutionRow, ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow, DungeonTables,
-    EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables,
-    FindHilichurlLevelRow, FindHilichurlRow, FungusRow, FungusTables, GadgetRow, GadgetTables,
-    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
-    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, LuminanceStageRow,
-    MaterialRow, MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables,
-    QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
-    SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
-    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
-    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    BonusTreasureSolutionRow, ChallengeDifficulty, DropTables, DungeonChallengeRow, DungeonRow,
+    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
+    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow, FungusRow,
+    FungusTables, GadgetRow, GadgetTables, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
+    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    ItemTables, LuminanceStageRow, MaterialRow, MonsterRow, MonsterTables, NewActivityRow,
+    NewActivityType, NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables,
+    SlabCampRow, SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables,
+    Table as ResourceTable, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
+    TreasureMapTables, TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{

@@ -137,7 +137,10 @@ mod tests {
         let row: TreasureMapRegionRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.group_list, [GroupId(133220219), GroupId(133220220)]);
-        assert_eq!((row.spot_num_list, row.token_num_list), (vec![3, 5, 8], vec![20, 8, 4]));
+        assert_eq!(
+            (row.spot_num_list, row.token_num_list),
+            (vec![3, 5, 8], vec![20, 8, 4])
+        );
         assert_eq!(row.misc_drop_id, 200020004);
         assert_eq!(row.misc_drop_prob_list, [250, 2500, 7250]);
     }
@@ -150,6 +153,9 @@ mod tests {
         let row: TreasureMapRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.key(), 5011);
-        assert_eq!((row.spot_revise_level_id, row.unit_token_drop_id), (8, 200020003));
+        assert_eq!(
+            (row.spot_revise_level_id, row.unit_token_drop_id),
+            (8, 200020003)
+        );
     }
 }

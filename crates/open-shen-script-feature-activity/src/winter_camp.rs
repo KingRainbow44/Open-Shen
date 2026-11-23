@@ -38,12 +38,16 @@ fn snow_drift_interact(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptE
     let group = cx.group()?;
     let (owner, activity) = opening(cx)?;
     let script = cx.world.get::<Group>(group);
-    let script = script.ok_or(ScriptError::NoGroup(cx.frame.group_id))?.script.clone();
+    let script = script
+        .ok_or(ScriptError::NoGroup(cx.frame.group_id))?
+        .script
+        .clone();
     let drift_count = u32::try_from(script.gadgets.len()).unwrap_or(u32::MAX);
 
     let group_id = cx.frame.group_id;
     let dropped = snow_drift(cx.world, owner, activity, group_id, config_id, drift_count);
-    let dropped = dropped.map_err(|refusal| refused(&format!("snow drift refused: {refusal:?}")))?;
+    let dropped =
+        dropped.map_err(|refusal| refused(&format!("snow drift refused: {refusal:?}")))?;
 
     Ok(if dropped.is_some() { 0 } else { 1 })
 }

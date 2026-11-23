@@ -6,12 +6,7 @@ use open_shen_script::{ScriptCx, ScriptError, bind};
 use tracing::debug;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
-    bind(
-        lua,
-        lib,
-        "CrystalLinkDungeonTeamSetUp",
-        dungeon_team_set_up,
-    )
+    bind(lua, lib, "CrystalLinkDungeonTeamSetUp", dungeon_team_set_up)
 }
 
 /// Official needs the owner's crystal link dungeon context, which only the unbuilt entry sets.

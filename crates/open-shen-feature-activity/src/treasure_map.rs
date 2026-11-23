@@ -42,7 +42,11 @@ pub fn bonus_solution(
     let detail = read_detail::<TreasureMapDetailBin>(world, player, activity)?;
     let solution_id = detail.bonus_solutions.get(&group.0)?;
     let data = world.resource::<GameData>().0.clone();
-    let row = data.activity().treasure_map.bonus_solutions.get(*solution_id)?;
+    let row = data
+        .activity()
+        .treasure_map
+        .bonus_solutions
+        .get(*solution_id)?;
 
     Some(row.solution.clone())
 }
@@ -58,7 +62,10 @@ pub fn spot_reward(
     let tokens = *detail.spot_tokens.get(&group.0)?;
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().treasure_map;
-    let region = tables.regions.iter().find(|row| row.group_list.contains(&group));
+    let region = tables
+        .regions
+        .iter()
+        .find(|row| row.group_list.contains(&group));
     let roll = world.resource_mut::<WorldRng>().below(MISC_DROP_ROLL) + 1;
 
     Some(SpotReward {
@@ -112,12 +119,18 @@ pub(crate) fn draw_bonus_solutions(
     let drawn = draw_distinct(&ids, wanted, below);
 
     let spots = tables.bonus_regions.iter();
-    spots.zip(drawn).map(|(spot, id)| (spot.group_id.0, id)).collect()
+    spots
+        .zip(drawn)
+        .map(|(spot, id)| (spot.group_id.0, id))
+        .collect()
 }
 
 /// The tier whose token count is `tokens` drops its misc drop when `roll` is at most its chance.
 fn misc_drop(region: &TreasureMapRegionRow, tokens: u32, roll: u32) -> Option<u32> {
-    let mut tiers = region.token_num_list.iter().zip(&region.misc_drop_prob_list);
+    let mut tiers = region
+        .token_num_list
+        .iter()
+        .zip(&region.misc_drop_prob_list);
     let (_, &chance) = tiers.find(|(tier, _)| **tier == tokens)?;
 
     (roll <= chance).then_some(region.misc_drop_id)
@@ -137,7 +150,7 @@ fn draw_distinct<T: Copy>(items: &[T], count: u32, below: &mut dyn FnMut(u32) ->
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{BonusTreasureSolutionRow, TreasureMapBonusRegionRow, Table};
+    use open_shen_resources::{BonusTreasureSolutionRow, Table, TreasureMapBonusRegionRow};
 
     use super::*;
     use crate::testing::*;
@@ -180,8 +193,7 @@ mod tests {
         let spots = vec![spot(1, 70), spot(2, 71), spot(3, 72)];
         let tables = TreasureMapTables {
             bonus_regions: Table::from_rows("spots", spots).unwrap(),
-            bonus_solutions: Table::from_rows("solutions", vec![solution(5), solution(6)])
-                .unwrap(),
+            bonus_solutions: Table::from_rows("solutions", vec![solution(5), solution(6)]).unwrap(),
             ..TreasureMapTables::default()
         };
         let mut last = |bound: u32| bound - 1;
@@ -210,10 +222,19 @@ mod tests {
 
         let solution = bonus_solution(&harness.world, player, activity, TREASURE_BONUS_GROUP);
         assert_eq!(solution, Some(TREASURE_SOLUTION.to_vec()));
-        assert_eq!(bonus_solution(&harness.world, player, activity, GroupId(1)), None);
+        assert_eq!(
+            bonus_solution(&harness.world, player, activity, GroupId(1)),
+            None
+        );
 
         let reward = spot_reward(&mut harness.world, player, activity, TREASURE_SPOT_GROUP);
-        assert_eq!(reward.map(|reward| reward.tokens), Some(TREASURE_SPOT_TOKENS));
-        assert_eq!(spot_reward(&mut harness.world, player, activity, GroupId(1)), None);
+        assert_eq!(
+            reward.map(|reward| reward.tokens),
+            Some(TREASURE_SPOT_TOKENS)
+        );
+        assert_eq!(
+            spot_reward(&mut harness.world, player, activity, GroupId(1)),
+            None
+        );
     }
 }

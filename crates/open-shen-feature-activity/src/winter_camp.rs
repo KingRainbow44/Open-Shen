@@ -77,7 +77,8 @@ pub fn snow_drift(
     config_id: u32,
     drift_count: u32,
 ) -> Result<Option<u32>, SnowDriftRefusal> {
-    let mut detail = read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
+    let mut detail =
+        read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
     if detail.is_content_closed {
         return Err(SnowDriftRefusal::ContentClosed);
     }
@@ -134,7 +135,9 @@ fn grant_drop(world: &mut World, player: Entity, drop_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let level = basic::level(world, player);
     let mut rng = world.resource_mut::<WorldRng>();
-    let rolled = drop::roll(&data, DropId(drop_id), 1, level, &mut |bound| rng.below(bound));
+    let rolled = drop::roll(&data, DropId(drop_id), 1, level, &mut |bound| {
+        rng.below(bound)
+    });
     let items = match rolled {
         Ok(items) => items,
         Err(error) => {
@@ -251,7 +254,7 @@ fn next_battle(tables: &WinterCampTables, current: u32) -> Option<&WinterCampBat
 }
 
 /// The first of `rows` for `current` 0, else the one after `current`.
-fn next_after<'a, R>(rows: &'a [R], current: u32, id: fn(&R) -> u32) -> Option<&'a R> {
+fn next_after<R>(rows: &[R], current: u32, id: fn(&R) -> u32) -> Option<&R> {
     if current == 0 {
         return rows.first();
     }
@@ -283,8 +286,14 @@ mod tests {
         let (player, activity) = (harness.player, ActivityId(WINTER_CAMP));
 
         assert_eq!(opening_winter_camp(&harness.world, player), Some(activity));
-        assert_eq!(explore_bundle(&harness.world, player, activity), WINTER_EXPLORE_BUNDLES[0]);
-        assert_eq!(battle_bundle(&harness.world, player, activity), WINTER_BATTLE_BUNDLE);
+        assert_eq!(
+            explore_bundle(&harness.world, player, activity),
+            WINTER_EXPLORE_BUNDLES[0]
+        );
+        assert_eq!(
+            battle_bundle(&harness.world, player, activity),
+            WINTER_BATTLE_BUNDLE
+        );
     }
 
     #[test]
@@ -316,7 +325,10 @@ mod tests {
         let next = explore(&harness);
         assert_eq!((next.id, next.is_finished), (2, false));
         assert!(next.drop_records.is_empty());
-        assert_eq!(explore_bundle(&harness.world, player, activity), WINTER_EXPLORE_BUNDLES[1]);
+        assert_eq!(
+            explore_bundle(&harness.world, player, activity),
+            WINTER_EXPLORE_BUNDLES[1]
+        );
     }
 
     #[test]

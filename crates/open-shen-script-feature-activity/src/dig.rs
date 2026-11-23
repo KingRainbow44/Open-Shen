@@ -22,21 +22,37 @@ fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, Script
     let data = cx.world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     let Some(bundle_id) = bundle_of_group(tables, group_id) else {
-        debug!("dig target refused: group {} is in no group link bundle", group_id.0);
+        debug!(
+            "dig target refused: group {} is in no group link bundle",
+            group_id.0
+        );
         return Ok(TARGET_NOT_FOUND);
     };
-    let script = cx.frame.group.and_then(|group| cx.world.get::<Group>(group));
+    let script = cx
+        .frame
+        .group
+        .and_then(|group| cx.world.get::<Group>(group));
     let gadget = script.and_then(|group| {
         let gadgets = group.script.gadgets.iter();
-        gadgets.find(|gadget| gadget.config_id == ConfigId(config_id)).cloned()
+        gadgets
+            .find(|gadget| gadget.config_id == ConfigId(config_id))
+            .cloned()
     });
     let Some(gadget) = gadget else {
-        debug!("dig target refused: group {} has no gadget {config_id}", group_id.0);
+        debug!(
+            "dig target refused: group {} has no gadget {config_id}",
+            group_id.0
+        );
         return Ok(TARGET_NOT_FOUND);
     };
-    let hint_group = tables.group_link_bundles.get(bundle_id).map(|row| row.hint_group);
+    let hint_group = tables
+        .group_link_bundles
+        .get(bundle_id)
+        .map(|row| row.hint_group);
     let reads = cx.world.get_resource::<GroupLinkReads>().copied();
-    let place = hint_group.zip(reads).and_then(|(hint, reads)| (reads.group_place)(cx.world, hint));
+    let place = hint_group
+        .zip(reads)
+        .and_then(|(hint, reads)| (reads.group_place)(cx.world, hint));
     let Some((_, center)) = place else {
         debug!("dig target refused: bundle {bundle_id}'s hint group has no place");
         return Ok(TARGET_NOT_FOUND);
