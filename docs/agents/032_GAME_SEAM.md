@@ -354,9 +354,10 @@ event that crosses and is not here is a defect, and a new one is added here with
   the world-gadget plugin, calls its `rescale_monsters` (049) on both.
 - `CityLevelChanged`, `ReputationRequestChanged`, `AranaraStateChanged` (069): the `QuestFacts`
   writers of `city_levels`, `reputation_requests` and `aranara_states`.
-- `ActivityCondChanged { uid, activity_id, cond_id, state }` (062): `QuestFacts.activity_conds`;
-  `ActivityStarted` and `ActivitySettled` (062): `activity_open` and `activity_ended`, keyed by
-  the event's `activity_id`, never its schedule id.
+- `ActivitySettled` (062): `QuestTrigger::ActivityEnded`, which re-checks the `ACTIVITY_END`
+  accepts (official `refreshActivity`; built in `seam/activity.rs`). `ActivityCondChanged` and
+  `ActivityStarted` get no quest route, as official quests hear neither: the activity conds read
+  062's records and calendar through `WorldReads` (mechanism 8) instead of `QuestFacts`.
 - `GcgExpOverflowed { uid }` (074): sets `QuestFacts.gcg_exp_overflow`.
 - `SceneLocked`, `SceneUnlocked`, `ForceChanged { scene_id, force_id, state }` (057):
   `facts::scene_unlocks`, the only writer of 039's `SceneUnlockFacts` on the owner's player
@@ -441,8 +442,10 @@ Each item: intent, who pushes it, what the executor calls.
 - `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` (059): quest; 039
   `register_quest_scene_range(world, uid, QuestSceneRange { .. })` and
   `unregister_quest_scene_range`; 039 emits `LeftQuestSceneRange`, routed above.
-- `SetActivityCondState` (059): quest; 062 `feature_activity::set_cond_state(world, player,
-  cond, state)`. `SetAranaraCollection { uid, id, state }` (059): 069 `aranara::set_state(world,
+- `SetActivityCondState { uid, activity_id, cond_id, state }` (059): quest; only for an opening
+  record of an activity whose row lists the cond (official `onQuestChangeCondState` and
+  `setCondDefaultState`), then 062 `feature_activity::set_cond_state(world, player, cond,
+  state)`. `SetAranaraCollection { uid, id, state }` (059): 069 `aranara::set_state(world,
   player, id, state)`.
 - `OpenBored` (059): blocked; no world plan has a bored play entry point (051 defines none).
 - `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups` (060): world-group's daily task groups.
@@ -1155,7 +1158,9 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass` (fixture reward rows, calling
   `dungeon_settled` directly), `a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode`.
 - `activity.rs`: `gallery_settle_builds_a_gallery_play_settle`,
-  `dungeon_settle_is_none_for_a_player_not_in_the_dungeon`.
+  `dungeon_settle_is_none_for_a_player_not_in_the_dungeon`,
+  `a_record_holds_a_cond_state_only_while_opening`,
+  `a_cond_state_exec_needs_an_opening_record_of_an_activity_listing_the_cond`.
 - `item.rs`: `every_item_effect_maps_to_one_world_call`,
   `use_targets_mark_dead_avatars_and_the_chosen_guid`.
 - `facts.rs`: `apply_scene_entered_records_scene_and_ownership`,

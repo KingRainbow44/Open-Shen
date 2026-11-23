@@ -1937,3 +1937,11 @@ None.
 - [11-22-2026] (10:50:48) Built `hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as designed. Its
   tests were written alongside the code (no compile slot for a failing run first). Not run
   in-game.
+- [11-22-2026] (16:46:10) From 059 and 032 on `feat/player-quest-activity-conds`: the quest's
+  `SetActivityCondState` now carries the activity (official `ChangeCondStateEvent` names both),
+  and the seam calls `set_cond_state` only for an opening record of that activity whose row lists
+  the cond; the quest's activity conds read `Activities` and `ActivityCalendar` through the
+  seam's `WorldReads`, and `ActivitySettled` re-runs the `ACTIVITY_END` accepts, so
+  `ActivityCondChanged` feeds no quest fact. 7.2's `condGroupId` names cond groups, not conds, in
+  243 of 247 rows, so `ActivityIndex` and `evaluate` see few conds until
+  `079#activity-schedules-and-conditions` recovers the group table. This crate is unchanged.

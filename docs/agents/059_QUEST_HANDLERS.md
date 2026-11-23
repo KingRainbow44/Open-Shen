@@ -424,7 +424,8 @@ pub struct RegisterQuestSceneRange { pub uid: Uid, pub quest: QuestId, pub scene
                                      pub center: Vec3, pub radius: f32 }
 pub struct UnregisterQuestSceneRange { pub uid: Uid, pub quest: QuestId }
 // executed by 032 through a leaf function: 062 and 069
-pub struct SetActivityCondState { pub uid: Uid, pub cond_id: u32, pub state: CondActive } // 062
+pub struct SetActivityCondState { pub uid: Uid, pub activity_id: u32, pub cond_id: u32,
+                                  pub state: CondActive }                            // 062
 pub enum CondActive { Active, Inactive }
 pub struct SetAranaraCollection { pub uid: Uid, pub collection_type: u32, pub id: u32,
                                  pub state: u32 }                                       // 069
@@ -509,10 +510,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `MAIN_COOP_ENTER_SAVE_POINT` | 0 | 0 | coop id, save point | 060 hangout | M5+ | - |
 | `MAIN_COOP_START` | 0 | 0 | coop id | 060 hangout | M5+ | GA |
 | `PERSONAL_LINE_UNLOCK` | 0 | 0 | personal line id | 060 personal line | M5+ | GA |
-| `ACTIVITY_COND` | 6 | 0 | activity cond id | fact `activity_conds` (062) | M8+ | GA |
-| `ACTIVITY_END` | 5 | 0 | activity id | fact `activity_ended` (062) | M8+ | GA |
+| `ACTIVITY_COND` | 6 | 0 | activity cond id, 1 met or 2 expired | `WorldReads::activity_cond_met` and `activity_cond_expired` (062 cond states), needs feature-activity; built | M8+ | GA |
+| `ACTIVITY_END` | 5 | 0 | schedule id | `WorldReads::activity_schedule_ended` (062 calendar), needs feature-activity; built | M8+ | GA |
 | `CITY_LEVEL_EQUAL_GREATER` | 0 | 1 | city id, level | `WorldReads::city_level` (069 `city::level`), needs feature-exploration; built | M8+ | - |
-| `ACTIVITY_SCHEDULE_OPEN_AND_COND` | 0 | 0 | activity id, cond id | facts `activity_open`, `activity_conds` | M8+ | - |
+| `ACTIVITY_SCHEDULE_OPEN_AND_COND` | 0 | 0 | schedule id, cond id | `WorldReads::activity_schedule_cond_met` (062 records and calendar), needs feature-activity; built | M8+ | - |
 | `ARANARA_COLLECTION_STATE_EQ` | 0 | 0 | collection type, id, state | `WorldReads::aranara_state` (069 `aranara::state`, `None` for an invalid pair), needs feature-exploration; built | M8+ | - |
 | `CITY_REPUTATION_REQUEST` | 0 | 0 | none (the accepting quest) | `WorldReads::reputation_request` (069 `request::is_accepted_by_request`), needs feature-exploration; built | M8+ | - |
 | `GCG_EXP_OVERFLOW` | 0 | 0 | none | fact `gcg_exp_overflow` (074) | M8+ | - |
@@ -582,9 +583,9 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `FINISH_DAILY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
 | `FINISH_TOWER_LEVEL` | 0 | Event | floor, level | 070 calls `trigger` | M7 | - |
 | `FINISH_WEEKLY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
-| `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity trigger id | 062 calls `trigger` | M8+ | - |
+| `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity id, key | 062 `updateQuestContent` and the record's quest content map, not built | M8+ | - |
 | `GCG_LEVEL_WIN` | 30 | Event | gcg level id | 074 calls `trigger` | M8+ | - |
-| `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity trigger id | 062 calls `trigger` | M8+ | - |
+| `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity id | 062 delivery's failed watcher, not built | M8+ | - |
 | `ENTER_MY_HOME_WORLD` | 17 | Event | home scene id list | `EnterScene` (home, 052) | M8+ | - |
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id | `EnterVehicle` (051) | M8+ | GA |
 | `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
@@ -693,8 +694,8 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `FAIL_MAINCOOP` | 0 | coop id | 060 `coop::fail` | M5+ | - |
 | `START_BARGAIN` | 0 | bargain id | 060 `bargain::start` | M5+ | GA |
 | `MODIFY_ARANARA_COLLECTION_STATE` | 31 | collection type, id, state | intent `SetAranaraCollection` (032 calls 069 `aranara::set_state`), needs feature-exploration; built | M8+ | - |
-| `ACTIVE_ACTIVITY_COND_STATE` | 18 | activity cond id | intent `SetActivityCondState` (032 calls 062) | M8+ | - |
-| `INACTIVE_ACTIVITY_COND_STATE` | 18 | activity cond id | intent `SetActivityCondState` | M8+ | - |
+| `ACTIVE_ACTIVITY_COND_STATE` | 18 | activity id, activity cond id | intent `SetActivityCondState` (032 calls 062 `set_cond_state`), needs feature-activity; built | M8+ | - |
+| `INACTIVE_ACTIVITY_COND_STATE` | 18 | activity id, activity cond id | intent `SetActivityCondState`, needs feature-activity; built | M8+ | - |
 | `OPEN_BORED` | 0 | bored id | intent `OpenBored`, blocked (no world entry point) | M8+ | - |
 
 Notes on the exec table (agent):
@@ -1012,7 +1013,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [x] Exec groups, test-first: scene progress; avatars and team (the scene lock, force, skill
   depot and team lock execs).
 - [ ] Exec groups, test-first: quest and vars; items; world intents.
-- [ ] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
+- [x] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
   `LockWeather` mapping `QuestLock` to 039's `TimeLock`, `SetAranaraCollection`,
   `SetActivityCondState`); routes for each `QuestTrigger` variant.
 - [x] Run `quest-report` against the built pack and record the counts in this plan's catalog.
