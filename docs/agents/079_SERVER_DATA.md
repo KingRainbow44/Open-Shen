@@ -170,6 +170,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/world-home-batch7-follow-ups`).
 - [11-23-2026] (17:48:02) The encounter point amounts entry (060,
   `feat/feature-daily-encounter-points`).
+- [11-23-2026] (18:24:03) The encounter point amounts entry now names the resin release and the
+  `Server/DailyAttendanceConfig.json` defaults that stand in for the missing amounts.
 
 ## Entries
 
@@ -2318,9 +2320,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `060_QUEST_TALK_TASKS.md` (`open-shen-player-quest` `daily/attendance.rs`).
 - **Missing:** how many encounter points each source gives (opened chests by kind, finished
   quests by type, collected objects, event rewards) and which sources count at all; the daily
-  point max; the commission reward row a claimed stage grants; the long-term store's reset date.
-  The server guesses 40 a chest, 200 a non-commission parent quest, a 1600 max and reward row 2,
-  and never resets the long-term store.
+  point max; how much stored point spending resin releases; the commission reward row a claimed
+  stage grants; the long-term store's reset date. Every amount is tweakable in the optional
+  `Server/DailyAttendanceConfig.json` (018), whose built-in defaults are: a 1600 max over four
+  stages, 120 resin releasing a full day (30 a stage, the price the 7.2 client prints; human), a
+  quarter stage for a common or exquisite chest and half for a precious or luxurious one (human
+  assumption), and 200 for a non-commission parent quest. Reward row 2 is a constant, and the
+  long-term store never resets.
 - **Why server-side:** the server sends the max and the running total; no client table lists a
   source or an amount (the one `DailyAttendanceBaseExcelConfigData` row holds page settings).
 - **Packets:** `DailyAttendanceDataNotify` (down, 7297) after login and after every change:
@@ -2328,9 +2334,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   long-term reset time. Record with what caused each change: `WorldChestOpenNotify` and the
   chest's `SceneEntityAppearNotify` (gadget id, group and config id), `QuestListUpdateNotify`
   and `FinishedParentQuestUpdateNotify` (the parent and its type), `ItemAddHintNotify` (the
-  action reason), and `DailyAttendanceTakeRewardRsp` (down, 4259) with its items after a claim.
+  action reason), `ResinChangeNotify` around a resin spend, and `DailyAttendanceTakeRewardRsp`
+  (down, 4259) with its items after a claim.
 - **Derivation:** the field 12 delta (plus any field 2 delta past the max) right after one action
-  is that source's amount; field 10 is the max outright (one recording per adventure rank band,
+  is that source's amount, and a field 2 drop after a resin spend is what that resin released;
+  field 10 is the max outright (one recording per adventure rank band,
   in case it varies). A claim's items, matched against the `DailyTaskRewardExcelConfigData`
   drops of the player's band, name the reward row. Field 4 across a reset gives the reset date.
 - **Recoverable:** full for amounts of the sources recorded and the max; sources never recorded

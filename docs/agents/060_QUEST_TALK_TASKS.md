@@ -287,50 +287,75 @@ Read from the client (facts, not picks):
   long-term panel prints ("for each 30 Original Resin"), `AABJACLOKIE` 42 is printed when no
   reset time is set, `IFDGGPIOBAE` 100 is the step the page rounds a stage's progress to, and
   `HIPFCGBDNIJ` 5 is a page setting not traced further.
-- Messages: `DailyAttendanceTakeRewardRsp` (4259: retcode 10, items 4, one uint32 at 9 not
-  traced), `TakeDailyTaskScoreRewardRsp` (7357: retcode 3, items 12, a claim-attendance bool 6
-  and two exceed lists); the requests `DailyAttendanceTakeRewardReq` (no fields in 7.0) and
-  `TakeDailyTaskScoreRewardReq` (a claim-attendance bool) have no recovered 7.2 cmd id, and the
-  base schema has none of the four messages nor field 12 of `DailyTaskDataNotify`.
+- Messages: `DailyAttendanceTakeRewardReq` (27764, no fields; the daily task module's sender),
+  `DailyAttendanceTakeRewardRsp` (4259: retcode 10, items 4, one uint32 at 9 not traced),
+  `TakeDailyTaskScoreRewardReq` (20001: a claim-attendance bool at 2) and
+  `TakeDailyTaskScoreRewardRsp` (7357: retcode 3, items 12, the bool echoed at 6 and two exceed
+  lists not mapped). The base schema carries them as commands 1786 to 1790, with field 12 of
+  `DailyTaskDataNotify` (009).
 
 Design, every rule not listed above an assumption:
 
 ```rust
-pub(crate) struct Attendance { points: u32, taken: u32, long_term: u32, day: UnixMillis }
-pub(crate) struct Rules { daily_max: u32, stages: u32 }
-pub enum Source { Chest, Quest }
+pub(crate) struct Attendance {
+    points: u32, taken: u32, long_term: u32, day: UnixMillis, resin_carry: u32,
+}
+pub(crate) struct Rules { daily_max: u32, stages: u32, resin_per_stage: u32 }
+pub enum PointSource { Chest(GadgetId), Quest }
+pub(crate) fn chest_points(config: &DailyAttendanceConfig, json_name: &str) -> u32;
 impl Attendance {
     fn earn(&mut self, rules: Rules, points: u32);          // past the max goes to long_term
+    fn spend_resin(&mut self, rules: Rules, resin: u32);    // long_term back onto the bar
     fn reached(&self, rules: Rules) -> u32;
     fn claimable(&self, rules: Rules, finished_num: u32) -> u32;
     fn take(&mut self, rules: Rules, finished_num: u32) -> Result<u32, Retcode>;
     fn new_day(&mut self, now: UnixMillis);                  // long_term stays
 }
-pub fn earn_attendance(world: &mut World, player: Entity, source: Source);
-pub fn take_attendance_reward(world: &mut World, player: Entity) -> Result<u32, Retcode>;
+pub fn earn_attendance(world: &mut World, player: Entity, source: PointSource);
+pub fn take_attendance_reward(world: &mut World, player: Entity)
+    -> Result<Vec<ItemCount>, Retcode>;
 ```
 
-- State: `DailyTasks.attendance`, saved in `DailyTaskCompBin` fields 11 to 14. It keeps its own
-  day stamp and resets `points` and `taken` on the first use past 054's daily boundary, never in
-  the commission refresh (which runs again on every call of a day that issued no task).
-- Earning (guesses; the client lists the sources, "complete quests, collect specific objects,
-  open chests, or obtain event-related rewards", and no amounts): an opened chest is 40 points,
-  a finished parent quest that is not a commission (`DQ`) is 200; the daily max is 1600 (400 a
-  stage, a multiple of the client's 100 step). Only in the player's own world and with the page
-  open. Collected objects and event rewards are not built: no source names which. The official
-  amounts and max are server-only: `079#encounter-point-amounts`.
-- Claiming (`take_attendance_reward`): own world, else `FAIL`; page closed is 1334; the shared
-  cap already met is 1335; nothing claimable is `FAIL`; else every claimable stage at once (the
-  client's confirm text claims "{0} rewards" together), each the commission drop of
-  `DailyTaskRewardExcelConfigData` row 2 (the reward most commissions carry; the client names
-  none) for the player's level band, granted with action reason 116, counted in
-  `total_reward_num`. No `DailyTaskFinished`: whether a stage feeds story keys is unknown.
+- State: `DailyTasks.attendance`, saved in `DailyTaskCompBin` fields 11 to 15. It keeps its own
+  day stamp and resets `points`, `taken` and `resin_carry` on the first use past 054's daily
+  boundary, never in the commission refresh (which runs again on every call of a day that issued
+  no task).
+- Amounts: every one comes from the optional `Server/DailyAttendanceConfig.json` (018, as
+  `DailyTaskTables::attendance`), with built-in defaults when the file or a key is absent. One
+  stage is `dailyMaxPoint / stages`, the client's own division, so the stage size is tweaked
+  through the max. The official amounts are server-only: `079#encounter-point-amounts`.
+- Earning (the client lists the sources, "complete quests, collect specific objects, open
+  chests, or obtain event-related rewards", and no amounts): an opened chest earns its opener
+  points by the `_Lv` suffix of its gadget's config name, a quarter stage (100) for a common
+  (`Lv1`) or exquisite (`Lv2`) chest and half a stage (200) for a precious (`Lv3`) or luxurious
+  (`Lv4`) one (human assumption); `Lv5` counts as luxurious and a chest without a level as
+  common (agent). A finished parent quest that is not a commission (`DQ`) earns 200 (agent
+  guess). The daily max defaults to 1600 (400 a stage, a multiple of the client's 100 step).
+  Only in the player's own world and with the page open. Collected objects and event rewards
+  are not built: no source names which.
+- Resin (human): 120 resin fills all four stages, 30 a stage, the price the client prints. Every
+  resin spend (any `ItemsLost` of item 106) adds to `resin_carry`; each full `resinPerStage`
+  moves one stage of points from the long-term store onto today's bar, never more than the store
+  holds or the bar has room for, and the remainder carries until the day ends. Assumption: the
+  spend draws the store by itself; the page's "Use Long-Term Encounter Points" button sends a
+  request not yet traced.
+- Claiming (`take_attendance_reward`), in order: own world, else `FAIL`; page closed is 1334; a
+  pack without the reward row is `NOT_FOUND_CONFIG`; the shared cap already met is 1335; nothing
+  claimable is `FAIL`; else every claimable stage at once (the client's confirm text claims "{0}
+  rewards" together), each the commission drop of `DailyTaskRewardExcelConfigData` row 2 (the
+  reward most commissions carry; the client names none) for the player's level band, granted
+  with action reason 116, counted in `total_reward_num`. No `DailyTaskFinished`: whether a stage
+  feeds story keys is unknown.
 - Shared cap: a finished commission is rewarded while `finished_num + taken <= PARAM[3]`, and the
   score reward needs `finished_num + taken >= PARAM[1]`, so stages stand in for commissions.
-- Not built: the long-term store's resin conversion (the client button's request and the resin
-  rule are not recovered), the yearly long-term reset (`079#encounter-point-amounts`), and every
-  message above until the protocol carries them; `take_attendance_reward` waits for
-  `DailyAttendanceTakeRewardReq`.
+- Messages: `DailyAttendanceDataNotify` goes out in the login burst (after the commission
+  notifies), at the daily reset and after every earn, resin spend and claim, with the long-term
+  reset time 0. `DailyAttendanceTakeRewardReq` answers with `take_attendance_reward`'s retcode
+  and items. `TakeDailyTaskScoreRewardReq` refreshes like the score talk, then with the bool set
+  claims the open stages first (assumption: what the bool asks for), then takes the score
+  reward; its reply carries the score retcode, both claims' items and the bool echoed.
+- Not built: the long-term store's button request and its yearly reset
+  (`079#encounter-point-amounts`).
 
 ### Random tasks (`rand_task.rs`)
 
@@ -517,11 +542,20 @@ Unit tests:
   `a_stage_is_reached_at_each_share_of_the_daily_max`,
   `stages_and_commission_rewards_share_the_daily_cap`, `taking_claims_every_reached_stage_once`,
   `taking_at_the_shared_cap_is_refused_with_reward_max`,
-  `a_new_day_clears_points_and_claims_but_keeps_the_long_term_store`; in `daily.rs`:
+  `a_new_day_clears_points_and_claims_but_keeps_the_long_term_store`,
+  `a_chest_earns_by_its_level_and_one_without_a_level_counts_as_common`,
+  `spent_resin_moves_one_stage_per_resin_price_from_the_store`,
+  `spent_resin_moves_no_more_than_the_store_holds_or_the_bar_has_room_for`; in `daily.rs`:
   `encounter_points_need_the_page_open`, `a_claim_grants_one_commission_drop_per_stage`,
   `claimed_stages_count_toward_the_commission_reward_cap`,
   `claimed_stages_count_toward_the_score_reward`, `points_reset_on_the_next_day`,
-  `a_finished_parent_quest_earns_points_but_a_commission_quest_does_not`.
+  `a_finished_parent_quest_earns_points_but_a_commission_quest_does_not`,
+  `spent_resin_draws_stored_points_onto_the_bar_and_tells_the_client`,
+  `the_claim_request_answers_with_the_items_and_the_new_bar`,
+  `the_flagged_score_claim_takes_open_stages_before_the_score_reward`,
+  `the_burst_sends_cities_data_vars_the_task_list_then_the_encounter_bar`. In resources: the
+  config's defaults, a partial override and an unknown key (`server/daily_attendance.rs`), and
+  the absent and present file (`tests/load.rs`).
 - `coop.rs`: `a_chapter_moves_to_cond_meet_when_its_conds_hold`,
   `a_point_is_locked_until_a_previous_point_finishes`,
   `failing_a_main_coop_resets_the_point_and_keeps_save_points`,
@@ -538,12 +572,14 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   with the NPC's mistake line, the right ones finish the step and leave the bag.
 - [ ] **In-game:** after the daily reset, open the commission list while commissions are
   blocked; it opens empty and the menu does not hang.
-- [ ] **In-game:** (once the protocol carries the encounter messages) open the handbook's
-  commission page past adventure rank 24; the encounter point bar shows, empty, with four stages.
+- [ ] **In-game:** open the handbook's commission page past adventure rank 24; the encounter
+  point bar shows, empty, with four stages.
 - [ ] **In-game:** open chests and finish a world quest, then reopen the page; the bar fills by
   the points earned.
 - [ ] **In-game:** with a full stage, claim it on the page; one commission reward lands in the
   bag and the stage shows as claimed.
+- [ ] **In-game:** with points in the long-term store, spend 30 resin on a ley line; the page's
+  bar gains one stage and the store shrinks by as much.
 - [ ] **In-game:** after the daily reset, reopen the page; the bar is empty again.
 - [ ] **In-game:** start a hangout event while hangouts are blocked; the client gets
   `COOP_POINT_LOCKED` and the hangout page stays usable.
@@ -587,11 +623,12 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 - [x] `personal_line.rs`, `rand_task.rs`: tests, then code.
 - [x] `persist_tasks.rs` and messages: round-trip tests, then entries; burst hooks.
 - [x] Wire 059's M5+ handlers to these modules; record the in-game items; full gate.
-- [ ] Encounter points: `daily/attendance.rs` rule tests, then the rules; earning from chests
-  and parent quests, the claim, the shared cap; `DailyTaskCompBin` fields 11 to 14.
-- [ ] Encounter point messages once the protocol carries them: `DailyAttendanceDataNotify` in
-  the burst and after each change, `DailyAttendanceTakeRewardReq` on `take_attendance_reward`,
-  `TakeDailyTaskScoreRewardReq` with its claim-attendance path (open questions 2 and 3).
+- [x] Encounter points: `daily/attendance.rs` rule tests, then the rules; earning from chests
+  and parent quests, the claim, the shared cap, the resin release; `DailyTaskCompBin` fields 11
+  to 15; amounts from `Server/DailyAttendanceConfig.json`.
+- [x] Encounter point messages: `DailyAttendanceDataNotify` in the burst and after each change,
+  `DailyAttendanceTakeRewardReq` on `take_attendance_reward`, `TakeDailyTaskScoreRewardReq` with
+  its claim-attendance path.
 
 ## Open questions
 
@@ -599,13 +636,12 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
    no request in the 7.2 client's coop module carrying a main coop id and a dialog id. Is the
    request gone from 7.2, or sent from another module? Its handler is not built until a 7.2
    command is recovered (009 open question 4).
-2. Encounter points: which 7.2 cmd ids do `DailyAttendanceTakeRewardReq` and
-   `TakeDailyTaskScoreRewardReq` use, and what do `DailyAttendanceDataNotify` fields 1 and 13 and
-   `DailyAttendanceTakeRewardRsp` field 9 carry? Until the protocol (009) carries the four
-   messages, the page shows nothing the server sends.
-3. Encounter points: how does the long-term store convert? The page's "Use Long-Term Encounter
-   Points" button sends a request not yet traced, and the text ties it to 30 resin spent; is the
-   resin taken by the button or counted from resin spent elsewhere that day?
+2. Encounter points: what do `DailyAttendanceDataNotify` fields 1 and 13 and
+   `DailyAttendanceTakeRewardRsp` field 9 carry, and does the score request's bool mean "claim
+   the open stages too"?
+3. Encounter points: the page's "Use Long-Term Encounter Points" button sends a request not yet
+   traced. The server releases the store on resin spent by itself (human rule); does the
+   button add anything, such as choosing when the release happens?
 
 ## Progress
 
@@ -1025,3 +1061,8 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   four-a-day cap and the claim, recovered from its daily task module and handbook page; the
   amounts, the daily max and the reward row are agent guesses recorded in
   `079#encounter-point-amounts`. The messages wait on the protocol (open question 2).
+- [11-23-2026] (18:24:03) Encounter points built on `feat/feature-daily-encounter-points`: the
+  protocol carries the messages (27764, 4259, 20001, 7357, 7297), the amounts come from the
+  optional `Server/DailyAttendanceConfig.json` with the human's defaults, spent resin releases the
+  long-term store, and the notify and both replies are wired. Pure and resources tests seen
+  failing on `todo!()` stubs first; the `daily.rs` integration tests were written with the code.

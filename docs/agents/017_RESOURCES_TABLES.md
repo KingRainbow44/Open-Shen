@@ -450,6 +450,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 5 | `TriggerExcelConfigData`, the `TRIGGER_FIRE` ids (059) | excel | Scene |
 | 6 | `BinOutput/Coop` (060) | binout | Quest |
 | 7 | `DungeonExcelConfigData`, `DungeonEntryExcelConfigData`, `TowerFloorExcelConfigData`, `TowerLevelExcelConfigData`, `TowerScheduleExcelConfigData` | excel | Dungeon, Tower |
+| 5 | `Server/DailyAttendanceConfig` (060) | overlay, optional, one object with built-in defaults | Quest |
 | 7 | `Server/TowerScheduleOverride` (070) | overlay, optional, operator-written | Tower |
 | 8+ | `ShopExcelConfigData`, `ShopGoodsExcelConfigData`; `AchievementExcelConfigData`; `GCG*` tables | excel | Shop, Achievement, Gcg |
 | 8+ | `BinOutput/GCG` (074, 076); `BinOutput/Widget`, `BinOutput/WidgetNew` (072) | binout | Gcg (GCG), Item (widgets) |
@@ -998,6 +999,10 @@ In-game checks:
 - [x] 064's battle pass follow-ups, tests first: `BattlePassLevelRow::band` (the scrambled
   `DFNKAOGBKEB`), a `Server/BattlePassRewardPlan.json` option value outside the bands failing the
   load, and `ProductPlayDetailConfigData` as `ShopTables::play_products`.
+- [x] Server-only overlay for 060, tests first, optional: `Server/DailyAttendanceConfig.json`, one
+  object (018's shape), as `DailyTaskTables::attendance` (`server/daily_attendance.rs`,
+  `079#encounter-point-amounts`); an absent file or key keeps the built-in default, an unknown key
+  fails the load.
 
 ## Progress
 
@@ -1667,3 +1672,6 @@ In-game checks:
   `ProductPlayDetailConfigData` (required; the minimal fixture pack gets an empty file), with
   `ProductPlayType` (official 3.4's codes through `from_code`; 7.2's discount types read as
   `Other`), `battle_pass_products` and `play_product`. Tests seen failing on `todo!()` stubs first.
+- [11-23-2026] (18:24:03) `Server/DailyAttendanceConfig.json` loads as `DailyTaskTables::attendance`
+  with built-in defaults for 060's encounter points; tests seen failing on a `todo!()` default
+  first.
