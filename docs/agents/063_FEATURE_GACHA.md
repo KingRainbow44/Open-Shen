@@ -242,6 +242,38 @@ banner never answers a wish `GACHA_INAVAILABLE` at random. With these checks a l
 never reaches the roll's fallback of a `Lost` with no non-up item; it stays for tables that were
 not checked.
 
+### Banner rows at runtime (design, not built)
+
+Only a banner's window is runtime state today: the calendar entry lives in multi's store and
+reaches every world on `ActivityChangedNotify`, so opening, closing or moving a banner is instant.
+The row itself (prefab, title, type, costs, up lists, pool, rule) is pack data, read once per
+process (016, "Hot reload: none"), so a new or changed row needs a pack rebuild and a game server
+restart; only up lists and sort id can already change per entry through `BannerOverridesBin`. Ways
+to make rows changeable without a restart, for a later task:
+
+1. **Wider overrides** (smallest). Add `prefab_path`, `preview_prefab_path`, `title_textmap`,
+   `gacha_type` and `extra_pool: repeated (item_id, item_type)` to `BannerOverridesBin`. An
+   operator reuses any row as a base and gives the entry its own art and items; validation runs
+   in `apply_banner_windows` as it does now. No new store or admin command, but every banner still
+   needs a base row with a usable pool and rule, the entry payload grows by the pool rows, and a
+   wrong prefab only shows in the client.
+2. **Rows in the database** (matches 001 and 016: operator values live in the database). A new
+   multi blob kind holding `GachaBannerRowBin`, `GachaPoolRowBin` and `GachaProbRuleRowBin`, set by
+   a new `activity gacha set <file.json>` admin command that takes the overlay's JSON shape, fetched
+   by the calendar glue with the windows, and merged over the pack's rows by id in
+   `BannerSet::build`, the database winning. Instant and per region, survives restarts, and the
+   pack keeps the defaults. Costs: three new store messages with schema locks, an admin command,
+   two sources for one row id (the admin listing has to say which won), and history records that
+   name a row id whose meaning can change.
+3. **Reload the gacha area only.** An admin command makes each game server re-read
+   `Server/Gacha*` into a new `GachaTables` and rebuild every world's `BannerSet`. No spawned
+   entity derives from these tables, so 016's reason against hot reload does not bite here, but
+   the pack file must be redeployed to every game server first, a server that misses the command
+   serves old rows, and it breaks the "a pack is read once" rule 016 and 017 rely on.
+
+Recommended: 1 when the need is new art or items on existing rules, 2 when operators must author
+whole banners; 3 only if neither is built. Open until a human picks one.
+
 ### The roll
 
 Probabilities are in ten-thousandths. Two levels, as the official `calcGachaDrop`: first the
@@ -573,9 +605,9 @@ last (020's request rule gives this).
 
 | Table | Source | 7.2 status |
 |---|---|---|
-| `Server/GachaBanner` | none; Grasscutter's hand-authored `Banners.tsj` is the nearest | seeded, Curated from Grasscutter: Beginners' Wish and Wanderlust Invocation (permanent), the 1.0 Venti banner (an operator calendar entry opens it) |
+| `Server/GachaBanner` | none; Grasscutter's hand-authored `Banners.tsj` is the nearest | seeded, Curated from Grasscutter: Beginners' Wish and Wanderlust Invocation (permanent), the 1.0 Venti banner; script-written from Grasscutter and AstaPS: 188 more event banners, one per client prefab either names (each opened by an operator calendar entry) |
 | `Server/GachaPool` | none; official pools lived in the database | seeded, Curated from Grasscutter's default pools |
-| `Server/GachaProbRule` | none; the published rates are the only source | seeded, Curated from Grasscutter's weights; the `radiance` table is marked recovered |
+| `Server/GachaProbRule` | none; the published rates are the only source | seeded, Curated from Grasscutter's weights (rule `3` its weapon curves); the `radiance` table is marked recovered |
 | `ConstValueExcelConfigData` `CONST_VALUE_RARE_GROWTH_PARAM` | excel, present: `["5", "225", "104300", "7016", "6", ""]` | 056 reads quality 5, item 104300 and six constellations from it; 225 and 7016 unread |
 | `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | seeded, Curated from Grasscutter's amounts |
 | `GachaRestrictConfigData` | excel, present | not read (restrictions off) |
@@ -632,6 +664,21 @@ seeded the same way as `http://localhost:8080/gacha/details`, the sdk's details 
 endpoint 38). How that URL names the banner was 024's open question 1; its recommended answer is
 adopted (agent): seed `http://localhost:8080/gacha/details?banner={banner}`, and the `{banner}`
 placeholder (the `GachaBanner` row id) is part of the substitution above.
+
+Event banner rows (human, 11-22-2026: "The resource pack should include all the banners, and the
+schedules should be controllable by the dbgate. This means any banner can be enabled/disabled with
+the admin CLI."): the pack repository's 7.2.0 overlay carries one row per event banner prefab a
+source names, written by a script: every Grasscutter `CHARACTER`, `CHARACTER2` and `WEAPON` row
+(`A018` to `A108`, 1.0 to 3.2, reruns their own prefab and row) and, from AstaPS, one prefab per
+character and per weapon pair after 3.2 (`A121` to `A303`). Row id, pool id and prefab number are
+one number, the schedule id this plan suggests is 1000 plus it, and none is permanent, so each opens
+only through `activity calendar set banner <1000 + row> <row> <begin> <end>` and closes through
+`activity calendar remove banner <1000 + row>` or an end of now. Character rows use rule `2`, wish-2
+rows `GACHA_TYPE_SPECIAL_ACTIVITY_AVATAR`, weapon rows `GACHA_TYPE_ACTIVITY_WEAPON` and rule `3`
+(Grasscutter's weapon curves, 75% up) with `wishMaxProgress` 0, since `GachaWishReq` has no 7.2 id.
+Sort ids (agent): 10000 character, 9900 wish-2, 9800 weapon, all below the Beginners' Wish. No
+source checked names a prefab for Vesna, Vodyanitsa or Mitya, and most rows after 3.2 have no
+four-star up list (no source checked holds one); the overlay README lists them.
 
 A pack without these tables opens no banner, and a rotating banner opens only once an operator
 adds its calendar entry; with no banner open `GetGachaInfoReq` answers `GACHA_INAVAILABLE` and the
@@ -780,10 +827,16 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [x] 061's `TRIGGER_GACHA_NUM` leaf entry, so the wish's `GachaNum` report moves watchers.
 - [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
   `GachaType` variant once 009 records it, then accept its banners.
+- [x] Event banner rows in the pack repository for every prefab Grasscutter or AstaPS names
+  (human, 11-22-2026), weapon rule `3`, Vesna, Vodyanitsa and Mitya reported without a prefab.
+- [ ] Banner rows changeable without a restart: pick one of "Banner rows at runtime", then build
+  it.
 
 ## Open questions
 
-None.
+1. Which way makes banner rows changeable without a restart: wider `BannerOverridesBin`
+   overrides, rows in the database, or a reload of the gacha area ("Banner rows at runtime")?
+   Recommended: wider overrides first, database rows when operators must author whole banners.
 
 ## Progress
 
@@ -848,3 +901,14 @@ None.
   Noelle within the first ten beginner wishes, Grasscutter's pool balancing and the slow part of its
   five-star curve. Agent picks: row and pool ids are the prefab numbers, the Venti row's sort id
   `10000` and its schedule id `1019`. In-game checks are unticked on the crate's `INDEX.md`.
+- [11-22-2026] (22:29:26) Event banners (human, 11-22-2026: add the Keqing limited banner, Raiden
+  Shogun, Columbina, Escoffier, Skirk, Nicole, Vesna, Odette and Vodyanitsa, applied instantly
+  through dbgate, else statically now and reloadable later; then "The resource pack should include
+  all the banners ..."). Only windows were in dbgate; rows are pack data. The pack repository's
+  `feat/pack-more-banners` adds 188 script-written event rows (89 from Grasscutter's
+  `Banners.tsj`, 99 from AstaPS's prefab map at `a49f51aa`) and weapon rule `3`; Keqing's is her
+  1.3 run, `32`. Not built: Vesna, Vodyanitsa and Mitya rows (no prefab in any source), four-star
+  up lists for most rows after 3.2, Epitomized Path on weapon rows. "Banner rows at runtime" holds
+  the reload design, docs only. Agent picks: one row per prefab, schedule id 1000 plus the row,
+  sort ids 10000, 9900 and 9800, rule `3`'s one-ramp flattening. In-game checks are unticked on
+  the crate's `INDEX.md`.

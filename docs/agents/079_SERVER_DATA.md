@@ -938,6 +938,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `weights4`, and `GachaTokenDrop` rows from its starglitter and stardust amounts (063,
   `feat/feature-gacha-permanent-banners`). A capture of `GetGachaInfoRsp` and `DoGachaRsp` on the
   official server still replaces them.
+- [11-22-2026] (22:29:26) Written by a script, not official: 188 event banner rows, one per
+  prefab, with their pools (Grasscutter `Banners.tsj` rows `A018` to `A108`; AstaPS
+  `data/GachaEpitomizedPrefabMap.json` and `data/GachaEpitomizedCompanions.json` at
+  `a49f51aa6f2787ffbc25cee46801b70dee860d23` for `A121` to `A303`) and weapon rule `3` from
+  Grasscutter's weapon weights (063, pack repository `feat/pack-more-banners`). Still missing: the
+  four-star up lists of most banners after 3.2, every rerun after 3.2 but the one AstaPS names, and
+  any prefab for Vesna, Vodyanitsa and Mitya; one `GetGachaInfoRsp` per official banner window
+  gives each.
 
 ### Battle pass seasons
 
