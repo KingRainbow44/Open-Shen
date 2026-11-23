@@ -48,7 +48,10 @@ impl BalloonParam {
         }
 
         Some(Self {
-            scores: scores.into_iter().map(|(id, score)| (GadgetId(id), score)).collect(),
+            scores: scores
+                .into_iter()
+                .map(|(id, score)| (GadgetId(id), score))
+                .collect(),
             combo_window_ms: window_s.saturating_mul(1000),
             ratios,
         })
@@ -56,7 +59,10 @@ impl BalloonParam {
 
     /// Official `getComboUpRatio`: the combo's own ratio, else the one of the highest combo below.
     fn ratio(&self, combo: u32) -> Option<f32> {
-        self.ratios.range(..=combo).next_back().map(|(_, ratio)| *ratio)
+        self.ratios
+            .range(..=combo)
+            .next_back()
+            .map(|(_, ratio)| *ratio)
     }
 }
 
@@ -124,7 +130,10 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
 /// Table key `trigger_gadget_id`, the balloon shot.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let uid = scoring_player(world, gallery, update)?;
-    let shot = update.numbers.get("trigger_gadget_id").ok_or(Retcode::FAIL)?;
+    let shot = update
+        .numbers
+        .get("trigger_gadget_id")
+        .ok_or(Retcode::FAIL)?;
     let shot = GadgetId(u32::try_from(*shot).map_err(|_| Retcode::FAIL)?);
     let gallery_id = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?.id.0;
     let now_ms = world.resource::<WallClock>().now().0;
@@ -144,22 +153,28 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
         ..GalleryBalloonShootNotify::default()
     };
     let scores = GalleryBalloonScoreNotify {
-        uid_score_map: players.iter().map(|(uid, held)| (uid.0, held.score)).collect(),
+        uid_score_map: players
+            .iter()
+            .map(|(uid, held)| (uid.0, held.score))
+            .collect(),
         gallery_id,
         ..GalleryBalloonScoreNotify::default()
     };
 
     send(world, Recipient::Player(uid), shoot);
-    send(world, Recipient::Players(recipients(world, gallery)), scores);
+    send(
+        world,
+        Recipient::Players(recipients(world, gallery)),
+        scores,
+    );
 
     Ok(())
 }
 
 fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
-    let (Some(held), Some(balloon)) = (
-        world.get::<Gallery>(gallery),
-        world.get::<Balloon>(gallery),
-    ) else {
+    let (Some(held), Some(balloon)) =
+        (world.get::<Gallery>(gallery), world.get::<Balloon>(gallery))
+    else {
         return;
     };
     let scene_player_balloon_info_map = balloon
@@ -244,7 +259,10 @@ mod tests {
         assert_eq!((first, second), (Some(100), Some(120)));
         assert_eq!(rising, [Some(120), Some(120), Some(150)]);
         assert_eq!(after_window, Some(20));
-        assert_eq!((player.combo, player.max_combo, player.shoot_count), (1, 5, 6));
+        assert_eq!(
+            (player.combo, player.max_combo, player.shoot_count),
+            (1, 5, 6)
+        );
         assert_eq!(player.score, 100 + 120 + 120 + 120 + 150 + 20);
         assert_eq!(player.combo_disable_ms, 13_000);
     }
@@ -260,7 +278,10 @@ mod tests {
         let negative = player.shoot(-50, &row, 1_700);
 
         assert_eq!((zero, negative), (Some(0), Some(-50)));
-        assert_eq!((player.combo, player.max_combo, player.shoot_count), (0, 2, 2));
+        assert_eq!(
+            (player.combo, player.max_combo, player.shoot_count),
+            (0, 2, 2)
+        );
         assert_eq!(player.score, 0);
         assert_eq!(player.combo_disable_ms, 4_500);
     }
@@ -274,7 +295,10 @@ mod tests {
         let refused = player.shoot(100, &row, 1_500);
 
         assert_eq!(refused, None);
-        assert_eq!((player.combo, player.score, player.shoot_count), (2, 100, 1));
+        assert_eq!(
+            (player.combo, player.score, player.shoot_count),
+            (2, 100, 1)
+        );
         assert_eq!(row.ratio(4), Some(2.0));
     }
 
@@ -295,7 +319,10 @@ mod tests {
         assert_eq!(shots.len(), 1);
         let (to, notify) = &shots[0];
         assert_eq!(*to, Recipient::Player(GUEST));
-        assert_eq!((notify.add_score, notify.cur_score, notify.combo), (100, 100, 1));
+        assert_eq!(
+            (notify.add_score, notify.cur_score, notify.combo),
+            (100, 100, 1)
+        );
         assert_eq!(notify.trigger_entity_id, BALLOON_ENTITY.raw());
         let now_ms = harness.world.resource::<WallClock>().now().0;
         assert_eq!(notify.combo_disable_time, now_ms + 3_000);

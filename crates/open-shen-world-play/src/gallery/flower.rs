@@ -96,7 +96,10 @@ fn on_start(world: &mut World, gallery: Entity) {
 /// Table key `catch_flower_score`, signed.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     scoring_player(world, gallery, update)?;
-    let delta = update.numbers.get("catch_flower_score").ok_or(Retcode::FAIL)?;
+    let delta = update
+        .numbers
+        .get("catch_flower_score")
+        .ok_or(Retcode::FAIL)?;
     let delta = i32::try_from(*delta).map_err(|_| Retcode::FAIL)?;
     let gallery_id = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?.id.0;
 
@@ -108,7 +111,11 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
         gallery_id,
         ..GalleryFlowerCatchNotify::default()
     };
-    send(world, Recipient::Players(recipients(world, gallery)), notify);
+    send(
+        world,
+        Recipient::Players(recipients(world, gallery)),
+        notify,
+    );
 
     if reached {
         stop(world, gallery, StopReason::None, true);
@@ -118,10 +125,8 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
 }
 
 fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
-    let (Some(held), Some(flower)) = (
-        world.get::<Gallery>(gallery),
-        world.get::<Flower>(gallery),
-    ) else {
+    let (Some(held), Some(flower)) = (world.get::<Gallery>(gallery), world.get::<Flower>(gallery))
+    else {
         return;
     };
     let flower_info = SceneGalleryFlowerInfo {

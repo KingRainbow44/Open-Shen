@@ -291,7 +291,12 @@ fn galleries() -> Vec<GalleryRow> {
             FALL,
             "GALLERY_TYPE_FALL",
             150,
-            ["70360137:35,70360138:200,70360139:400", "70360139", "10", ""],
+            [
+                "70360137:35,70360138:200,70360139:400",
+                "70360139",
+                "10",
+                "",
+            ],
         ),
         timed(
             FLOWER,
@@ -299,7 +304,12 @@ fn galleries() -> Vec<GalleryRow> {
             93,
             ["200", "1:1;2:1.2;3:1.4;4:1.6", "", ""],
         ),
-        timed(BROKEN_FLOOR, "GALLERY_TYPE_BROKEN_FLOOR", 63, ["", "", "", ""]),
+        timed(
+            BROKEN_FLOOR,
+            "GALLERY_TYPE_BROKEN_FLOOR",
+            63,
+            ["", "", "", ""],
+        ),
         timed(BULLET, "GALLERY_TYPE_BULLET_GAME", 63, ["", "", "", ""]),
     ]
 }

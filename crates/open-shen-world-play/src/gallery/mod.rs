@@ -715,7 +715,9 @@ fn do_start(world: &mut World, gallery: Entity) {
         start_time: start_s,
         owner_uid: owner.0,
         end_time: end_s,
-        detail: world.get::<StartDetail>(gallery).map(|detail| detail.0.clone()),
+        detail: world
+            .get::<StartDetail>(gallery)
+            .map(|detail| detail.0.clone()),
         ..GalleryStartNotify::default()
     };
     send(

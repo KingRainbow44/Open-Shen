@@ -99,7 +99,11 @@ fn add_falls(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result
 fn counts_and_end(world: &World, gallery: Entity) -> Option<(BTreeMap<u32, u32>, u32)> {
     let end_time = world.get::<Gallery>(gallery)?.stage.end_s();
     let counts = world.get::<PlayerCounts>(gallery)?;
-    let by_uid = counts.0.iter().map(|(uid, count)| (uid.0, *count)).collect();
+    let by_uid = counts
+        .0
+        .iter()
+        .map(|(uid, count)| (uid.0, *count))
+        .collect();
     Some((by_uid, end_time))
 }
 
@@ -211,6 +215,13 @@ mod tests {
         for refused in [missing, negative, outsider] {
             assert_eq!(refused, Err(Retcode::FAIL));
         }
-        assert!(harness.world.get::<PlayerCounts>(gallery).unwrap().0.is_empty());
+        assert!(
+            harness
+                .world
+                .get::<PlayerCounts>(gallery)
+                .unwrap()
+                .0
+                .is_empty()
+        );
     }
 }
