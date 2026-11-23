@@ -614,7 +614,7 @@ and info hooks, and the moderation callout.
   `may_enter_scene` its `may_enter` hook: any transfer into a scene whose row lists specified
   avatars, none of them owned, fails with `FAIL` (official `beginEnterScene`).
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
-  `allowed_avatars` share. `ChangeAvatarReq` first needs the avatar
+  `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
   included). `ChangeTeamNameReq` goes straight to player-core's `rename`.
   - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one

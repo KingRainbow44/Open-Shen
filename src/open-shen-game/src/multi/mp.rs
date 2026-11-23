@@ -16,7 +16,7 @@ use open_shen_resources::SceneMpType;
 use open_shen_transport::PartitionTopic;
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::proto::{
-    MpListingBin, MpSettingKind, RemoveMpStatusNotify, UpdateMpStatusNotify,
+    MpListingBin, MpSettingKind, MpStatusVersion, RemoveMpStatusNotify, UpdateMpStatusNotify,
 };
 use open_shen_types::{Retcode, SceneId, Uid};
 use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, in_dungeon};
@@ -27,7 +27,7 @@ use tracing::warn;
 
 use super::ServerCalls;
 use crate::coop::judge::{MAX_WORLD_PLAYERS, OPEN_STATE_MULTIPLAYER, mp_mode_available};
-use crate::save::LeaveReason;
+use crate::login::LoginEpoch;
 
 /// Well inside multi's 180 s listing expiry.
 const REFRESH: Duration = Duration::from_secs(60);
@@ -57,6 +57,13 @@ struct RefreshTimer;
 /// Runtime only: the world's last mp status publish, which the next one waits for.
 #[derive(Resource, Default)]
 struct LastPublish(Option<oneshot::Receiver<()>>);
+
+/// Runtime only: the session's login epoch and the last status sequence stamped under it.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct StatusVersion {
+    login_epoch: u64,
+    sequence: u64,
+}
 
 /// What official `updateMpPlayerInfo` leaves on the directory for a player.
 #[derive(Debug, PartialEq)]
@@ -255,14 +262,49 @@ pub(crate) fn on_detach(world: &mut World, uid: Uid) {
     }
 }
 
-/// Whether `player`'s listing is up; a leave reads it before its extract despawns the player.
-pub(crate) fn is_listed(world: &World, player: Entity) -> bool {
+/// From the login and a rebind, before their `Login` hooks; only a newer epoch restarts the count.
+pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch) {
+    let login_epoch = epoch.get();
+    let current = world.get::<StatusVersion>(player).copied();
+    if current.is_some_and(|version| version.login_epoch >= login_epoch) {
+        return;
+    }
+
+    let fresh = StatusVersion {
+        login_epoch,
+        sequence: 0,
+    };
+    world.entity_mut(player).insert(fresh);
+}
+
+/// Multi drops any status of this uid older than the last it saw, so this only counts up.
+fn next_version(world: &mut World, player: Entity) -> MpStatusVersion {
+    let mut version = world
+        .get::<StatusVersion>(player)
+        .copied()
+        .unwrap_or_default();
+    version.sequence += 1;
+    world.entity_mut(player).insert(version);
+
+    MpStatusVersion {
+        login_epoch: version.login_epoch,
+        sequence: version.sequence,
+        ..MpStatusVersion::default()
+    }
+}
+
+fn is_listed(world: &World, player: Entity) -> bool {
     world.get::<LastListing>(player).is_some()
 }
 
+/// The version a leave unlists `player` at, `None` when unlisted; read before the extract.
+pub(crate) fn unlisting(world: &mut World, player: Entity) -> Option<MpStatusVersion> {
+    is_listed(world, player).then(|| next_version(world, player))
+}
+
 /// Every reason unlists: a transfer's target never lists a guest, nor anyone in a home.
-pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason) {
-    remove(world, uid);
+pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion) {
+    remove(world, uid, version);
 }
 
 /// Once per react pass: a change goes out at once; an unlistable player not held is removed.
@@ -301,12 +343,14 @@ fn unlist(world: &mut World, player: Entity) {
     }
 
     world.entity_mut(player).remove::<(LastListing, Held)>();
-    remove(world, uid);
+    let version = next_version(world, player);
+    remove(world, uid, version);
 }
 
-fn remove(world: &mut World, uid: Uid) {
+fn remove(world: &mut World, uid: Uid, version: MpStatusVersion) {
     let removed = RemoveMpStatusNotify {
         uid: uid.0,
+        version: Some(version),
         ..RemoveMpStatusNotify::default()
     };
     send(world, uid, &multi::MP_STATUS_REMOVE, removed);
@@ -321,6 +365,7 @@ fn publish(world: &mut World, player: Entity, listing: MpListingBin) {
     let uid = Uid(listing.uid);
     let notify = UpdateMpStatusNotify {
         listing: Some(listing),
+        version: Some(next_version(world, player)),
         ..UpdateMpStatusNotify::default()
     };
     send(world, uid, &multi::MP_STATUS_UPDATE, notify);
@@ -422,6 +467,70 @@ mod tests {
         assert_eq!(hosting.host_uid, 0);
         assert_eq!(enterable(&world, guest), Err(Retcode::FAIL));
         assert_eq!(verdict(&world, guest), Verdict::Unlist);
+    }
+
+    fn stamp(login_epoch: u64, sequence: u64) -> MpStatusVersion {
+        MpStatusVersion {
+            login_epoch,
+            sequence,
+            ..MpStatusVersion::default()
+        }
+    }
+
+    fn epoch(epoch: u64) -> LoginEpoch {
+        LoginEpoch::new(epoch).unwrap()
+    }
+
+    #[test]
+    fn each_status_counts_up_within_the_login_epoch() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
+        begin_session(&mut world, host, epoch(7));
+        assert_eq!(next_version(&mut world, host), stamp(7, 1));
+        assert_eq!(next_version(&mut world, host), stamp(7, 2));
+    }
+
+    #[test]
+    fn a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        begin_session(&mut world, host, epoch(7));
+        next_version(&mut world, host);
+        next_version(&mut world, host);
+
+        begin_session(&mut world, host, epoch(7));
+        assert_eq!(next_version(&mut world, host), stamp(7, 3));
+        begin_session(&mut world, host, epoch(9));
+        assert_eq!(next_version(&mut world, host), stamp(9, 1));
+    }
+
+    #[test]
+    fn an_older_epoch_keeps_the_newer_epochs_count() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        begin_session(&mut world, host, epoch(9));
+        next_version(&mut world, host);
+
+        begin_session(&mut world, host, epoch(7));
+        assert_eq!(next_version(&mut world, host), stamp(9, 2));
+    }
+
+    #[test]
+    fn a_leave_unlists_a_listed_player_after_its_last_publish() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        begin_session(&mut world, host, epoch(7));
+        begin_session(&mut world, guest, epoch(8));
+
+        publish_changed(&mut world);
+        assert_eq!(unlisting(&mut world, host), Some(stamp(7, 2)));
+        assert_eq!(unlisting(&mut world, guest), None);
     }
 
     #[test]
@@ -747,7 +856,12 @@ mod tests {
 
         let logout = PlayerLogoutReq::default().into();
         coop.harness.gate.send_packet(7, logout, 10);
-        assert_eq!(removals.next().await, HOST.0);
+        let (uid, version) = removals.next_stamped().await;
+        assert_eq!((uid, version.login_epoch), (HOST.0, 7));
+        assert!(
+            version.sequence > 1,
+            "the removal comes after the login's publish"
+        );
         coop.shutdown().await;
     }
 

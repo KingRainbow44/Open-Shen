@@ -18,6 +18,7 @@ use open_shen_world_scene::events::{SceneEnterDone, TransferFinished};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::{PlayerLocation, SavedPresence};
+use open_shen_world_scene::team::Unentered;
 use open_shen_world_scene::world::{
     WorldMode, WorldState, notify_mp_mode, notify_world_players, set_mode,
 };
@@ -444,12 +445,14 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
         allowed.arriving.remove(&guest);
     }
 
-    let nickname = world
-        .resource::<PlayerIndex>()
-        .get(guest)
+    let player = world.resource::<PlayerIndex>().get(guest);
+    let nickname = player
         .and_then(|player| world.get::<PlayerCard>(player))
         .map(|card| card.0.nickname.clone())
         .unwrap_or_default();
+    if let Some(player) = player {
+        world.entity_mut(player).insert(Unentered);
+    }
     let until = world.resource::<WallClock>().now().saturating_add(SLOT_TTL);
     let slot = Slot {
         nickname: nickname.clone(),
@@ -551,6 +554,7 @@ mod tests {
     use open_shen_types::{SceneId, Vec3};
     use open_shen_world_scene::enter::{LeavingWorld, set_return_location};
     use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::team::field_players;
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW};
@@ -777,6 +781,16 @@ mod tests {
         arrived(world, uid);
         testing::sent(world);
         player
+    }
+
+    #[test]
+    fn an_arriving_guest_is_left_out_of_the_field_count() {
+        let (registry, mut world, _) = host_world();
+
+        let guest = arrive(&mut world, &registry, GUEST);
+
+        assert!(world.get::<Unentered>(guest).is_some());
+        assert_eq!(field_players(&world), 1);
     }
 
     #[test]

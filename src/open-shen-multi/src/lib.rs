@@ -25,7 +25,6 @@ use open_shen_resources::{Area, LoadError, ResourcePack};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::Endpoint;
 use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Scope};
-use open_shen_types::Uid;
 use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
@@ -41,6 +40,7 @@ use crate::limits::{Limits, MatchSizes};
 pub use crate::push::{Pushed, Pusher};
 pub use crate::service::MultiService;
 pub use crate::slots::{Slot, SlotGuard, Slots};
+use crate::status::Offline;
 
 /// Node stores it verbatim, as `"mail,social"`.
 const SERVICES_ENDPOINT: &str = "services";
@@ -214,7 +214,7 @@ async fn start_players_actors(
     config: &MultiConfig,
     match_sizes: &MatchSizes,
     assignments: &[(MultiService, Partition)],
-    gcg_offline: Option<mpsc::Sender<Vec<Uid>>>,
+    gcg_offline: Option<mpsc::Sender<Vec<Offline>>>,
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
     let mut sinks = Vec::new();
