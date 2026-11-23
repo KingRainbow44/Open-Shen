@@ -363,6 +363,9 @@ fn a_save_at_adventure_rank_25_accepts_the_first_ascension_at_login() {
 /// Main 398's talk steps, each adding 1 to the hidden counter 39805's progress as it finishes.
 const WIND_TALKS: [QuestId; 3] = [QuestId(39802), QuestId(39803), QuestId(39804)];
 
+/// Chapter 1003's `needPlayerLevel`; below it 398's steps stay `Unstarted`.
+const WIND_CHAPTER_LEVEL: i64 = 18;
+
 #[test]
 fn quest_398_s_counters_finish_once_its_three_talk_steps_have() {
     let Some(data) = real_pack() else {
@@ -372,6 +375,7 @@ fn quest_398_s_counters_finish_once_its_three_talk_steps_have() {
     let player = registry
         .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
         .unwrap();
+    set_prop(&mut world, player, PlayerProp::PlayerLevel, WIND_CHAPTER_LEVEL);
 
     force_accept(&mut world, player, QuestId(39801), Gate::Skip).unwrap();
     settled(&mut world, &registry, &mut react);
