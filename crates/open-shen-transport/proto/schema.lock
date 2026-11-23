@@ -382,6 +382,7 @@ message GcgSettle
   field 8 custom_params uint32 repeated
   field 9 stats GcgDuelStats implicit
   field 10 character_cards uint32 repeated
+  field 11 winner_controller uint32 implicit
 message GetAccountReq
   field 1 account_id uint32 implicit oneof key
   field 2 username string implicit oneof key

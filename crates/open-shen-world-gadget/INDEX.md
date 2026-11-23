@@ -558,7 +558,7 @@ monster weapons and the monster death pipeline.
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `enter`, `exit`,
   `riding`, the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
-  the `LeftScene` cleanup (off the vehicle, a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
+  the `LeftScene` cleanup (a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
   `player_leaving` hook that gets a rider off as it leaves its scene, avatar guid intact, the
   `leaving` and `despawning` hooks that unseat riders of a vehicle or scene going away,
   `SceneGadgetInfo.vehicle_info` and the rider avatar's `cur_vehicle_info`, and the rider's

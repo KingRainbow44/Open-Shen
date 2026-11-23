@@ -80,6 +80,9 @@ pub fn apply_battle_pass_windows(
         return debug!("battle pass windows revision {revision} dropped, {current} is newer");
     }
 
+    let now = world.resource::<WallClock>().now();
+    let before = loaded_season(world.resource::<BattlePassWindows>(), now);
+
     let data = world.resource::<GameData>().0.clone();
     let schedules = &data.shop().battle_pass_schedules;
     let mut by_season = BTreeMap::new();
@@ -108,14 +111,36 @@ pub fn apply_battle_pass_windows(
         by_season,
     };
 
+    let after = loaded_season(world.resource::<BattlePassWindows>(), now);
+    let notify = if before == after {
+        Notify::Changes
+    } else {
+        Notify::Always
+    };
     let players: Vec<_> = world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(_, player)| player)
         .collect();
     for player in players {
-        refresh(world, player, true);
+        refresh(world, player, notify);
     }
+}
+
+/// `None` before the first calendar, else the entry open at `now`.
+fn loaded_season(windows: &BattlePassWindows, now: UnixMillis) -> Option<Option<(u32, Season)>> {
+    windows.is_loaded().then(|| windows.current(now))
+}
+
+/// What a refresh sends the client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Notify {
+    /// The login burst sends the pass itself.
+    Never,
+    /// A changed pass only: a calendar fetch that moved no season.
+    Changes,
+    /// Official `tryRefreshSchedule(true)`: the schedule even when nothing changed.
+    Always,
 }
 
 /// One cycle of a season; all zero before the first and after the season.
@@ -179,7 +204,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
 }
 
 pub(crate) fn on_login(world: &mut World, player: Entity) {
-    refresh(world, player, false);
+    refresh(world, player, Notify::Never);
 }
 
 /// Official `onDailyRefresh` and `onOpenStateChange`.
@@ -189,7 +214,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::OpenStateChanged { id: OPEN_STATE_BATTLE_PASS, value } if value != 0
     );
     if opened || matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
-        refresh(world, event.player, true);
+        refresh(world, event.player, Notify::Always);
     }
 }
 
@@ -225,7 +250,7 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
 }
 
 /// Ends a season that closed, starts the open one, refreshes the missions and the mail.
-pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
+pub(crate) fn refresh(world: &mut World, player: Entity, notify: Notify) {
     let windows = world.resource::<BattlePassWindows>();
     if !windows.is_loaded() || !props::is_open(world, player, OPEN_STATE_BATTLE_PASS) {
         return;
@@ -250,7 +275,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
     let mail = reminder_mail(world, player, &data, &mut pass, current, now, rules);
     if pass == before {
         // Official notifies an unchanged schedule too; the login notify may predate the calendar.
-        if notify {
+        if notify == Notify::Always {
             send_cur_schedule(world, player);
         }
         return;
@@ -263,7 +288,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
     if let Some(mail) = mail {
         request(world, mail);
     }
-    if notify {
+    if notify != Notify::Never {
         let gone: Vec<_> = changes
             .removed
             .iter()
@@ -829,6 +854,19 @@ mod tests {
                 .last()
                 .is_some_and(|notify| notify.have_cur_schedule)
         );
+    }
+
+    #[test]
+    fn a_calendar_fetch_that_moves_no_season_sends_an_unchanged_pass_nothing() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        let before = harness.pass();
+        harness.sent();
+
+        harness.open_season(SEASON, SCHEDULE);
+
+        assert_eq!(harness.pass(), before);
+        assert!(harness.sent().is_empty());
     }
 
     #[test]

@@ -88,7 +88,7 @@ fn open_and_send(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official opens a stage by a server-only exec (079); here once its `unlockCondId` cond holds.
+/// Official opens a stage by a server-only exec; here once its `unlockCondId` cond holds.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
         return false;
@@ -184,6 +184,8 @@ fn on_bundle_finished(world: &mut World, player: Entity, activity: ActivityId, b
     write_detail(world, player, activity, &detail);
     if is_finished(stage, &detail) {
         register_stage(world, player, activity, &data, stage, &detail);
+        // Opened before the one send below; the recheck after this hook then sends nothing more.
+        open_due_stages(world, player, activity);
     }
 
     send_info(world, player, activity);
@@ -348,12 +350,16 @@ mod tests {
         harness.advance_to(UnixMillis(BEGIN.0 + (day - 1) * DAY_MS + 3_600_000));
     }
 
-    fn info_sent(harness: &mut Harness) -> bool {
+    fn infos_sent(harness: &mut Harness) -> usize {
         let infos = harness.sent_of::<ActivityInfoNotify>();
         let sent = infos
             .iter()
             .filter_map(|notify| notify.activity_info.as_ref());
-        sent.map(|info| info.activity_id).any(|id| id == LANTERN)
+        sent.filter(|info| info.activity_id == LANTERN).count()
+    }
+
+    fn info_sent(harness: &mut Harness) -> bool {
+        infos_sent(harness) > 0
     }
 
     /// Stage 1's unlock cond reads quest global var `VAR_KEY` at 1.
@@ -425,9 +431,11 @@ mod tests {
 
         finish(&mut harness, &[first_land, second_land]);
         assert!(!harness.registered_bundles().contains(&carriage));
+        harness.sent();
 
         finish(&mut harness, &[SALVAGE_SEA]);
         assert_eq!(state(&harness).open_salvage_stages, [1, 2, 3]);
+        assert_eq!(infos_sent(&mut harness), 1);
         let registered = harness.registered_bundles();
         assert_eq!(registered[4..], [carriage, late_land]);
 

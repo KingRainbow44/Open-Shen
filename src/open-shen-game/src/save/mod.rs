@@ -85,9 +85,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
-    let dungeon = open_shen_world_dungeon::PLUGIN.name;
-    if matches!(reason, LeaveReason::Disconnect(_)) && cx.registry.plugins().contains(&dungeon) {
-        open_shen_world_dungeon::candidate::on_disconnect(cx.world, uid);
+    if matches!(reason, LeaveReason::Disconnect(_)) {
+        on_disconnect(cx, uid);
     }
 
     let login = cx.env().login.clone();
@@ -490,8 +489,22 @@ pub(crate) fn on_force_exit(
     _: PlayerForceExitReq,
 ) -> PlayerForceExitRsp {
     let uid = ctx.uid;
-    defer(world, move |cx| leave_world(cx, uid, LeaveReason::Logout));
+    defer(world, move |cx| force_exit(cx, uid));
     PlayerForceExitRsp::default()
+}
+
+/// Official runs `doOnDisconnect` before the logout, so the candidate team hears a disconnect.
+fn force_exit(cx: &mut WorldCx<'_>, uid: Uid) {
+    on_disconnect(cx, uid);
+    leave_world(cx, uid, LeaveReason::Logout);
+}
+
+/// Official `doOnDisconnect`, for the hooks this server has.
+fn on_disconnect(cx: &mut WorldCx<'_>, uid: Uid) {
+    let dungeon = open_shen_world_dungeon::PLUGIN.name;
+    if cx.registry.plugins().contains(&dungeon) {
+        open_shen_world_dungeon::candidate::on_disconnect(cx.world, uid);
+    }
 }
 
 #[cfg(test)]
@@ -873,6 +886,43 @@ mod tests {
             dismiss_reasons(cx.world)
         };
         let reasons = harness.world(UID).run(disconnect).await.unwrap();
+
+        assert_eq!(
+            reasons,
+            [DungeonCandidateTeamDismissReason::TPDR_DISCONNECT]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_force_exit_leaves_the_candidate_team_as_a_disconnect() {
+        let built = crate::GameBuilder::stock().assemble().unwrap();
+        let preset = scene_three_preset("");
+        let mut harness = Harness::start(
+            built.registry,
+            LoginSaveConfig::default(),
+            fixture_pack(),
+            preset,
+            built.offline_ops,
+        )
+        .await;
+        harness.log_in_new(7, UID).await;
+
+        let exit = |cx: &mut WorldCx<'_>| {
+            let leader = CandidateMember {
+                uid: Uid(UID),
+                avatars: Vec::new(),
+                state: MemberState::Ready,
+            };
+            let team = CandidateTeam {
+                dungeon_id: Some(DungeonId(1)),
+                members: vec![leader],
+                ..CandidateTeam::default()
+            };
+            cx.world.insert_resource(team);
+            force_exit(cx, Uid(UID));
+            dismiss_reasons(cx.world)
+        };
+        let reasons = harness.world(UID).run(exit).await.unwrap();
 
         assert_eq!(
             reasons,
