@@ -707,7 +707,7 @@ and info hooks, and the moderation callout.
     and confirm; both join the field and the chosen one leads.
   - [x] **In-game:** switch a party member with the number keys; the avatar on the field changes,
     and a second press within a second is refused.
-  - [ ] **In-game:** set up team two, then pick it on the party setup screen; its first avatar
+  - [x] **In-game:** set up team two, then pick it on the party setup screen; its first avatar
     takes the field, and the choice survives a relog.
   - [x] **In-game:** add a backup team from the party setup screen, then delete it; the screen
     shows it appear and go.
@@ -719,7 +719,7 @@ and info hooks, and the moderation callout.
     setup screen refuses a change with the quest lock message until the quest unlocks it.
   - [ ] **In-game:** in co-op, change your co-op team from the party screen; your share of the
     field shows the picked avatars led by the picked lead.
-  - [ ] **In-game:** with a full team, `tp -4.25 -0.3 46.14 1005` (scene 1008's jump point into
+  - [x] **In-game:** with a full team, `tp -4.25 -0.3 46.14 1005` (scene 1008's jump point into
     room scene 1005); the party shows only the traveler, and picking another team on the party
     setup screen is refused (159) with the field unchanged.
   - [x] **In-game:** on an account with the traveler, `tp -4.25 -0.3 46.14 1005`; the room

@@ -33,7 +33,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
     world level from the paimon menu at adventure rank 45; it shows world level 3, a second
     change is refused until the 24 hour cooldown ends, then restoring shows world level 5.
-  - [ ] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure
+  - [x] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure
     rank page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice
     arrive, and after a relog the rank 2 reward shows as claimed.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
