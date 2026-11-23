@@ -628,9 +628,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   The resource pack's `overlay/7.2.0/QuestAccept.json` gives each first step a `Curated` row on
   `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER` at the adventure rank the quest becomes available at in
   game, as the maintainer reports it: 25, 35, 45, 50 and 58 (25015's lock row also asks
-  `unlockPlayerLevel` 58). Their second steps keep the seed's chain. The hidden mains between
-  them (25000, 25002 to 25014, each finished by `PLAYER_LEVEL_UP` 25, 30, 35, 40, 45, 50, 55,
-  58) are placeholders too and stay unfilled. Recoverable from one account per ascension: the
+  `unlockPlayerLevel` 58). Their second steps keep the seed's chain. The hidden mains (the even
+  ids 25000 to 25014, each finished by `PLAYER_LEVEL_UP` `[0, 0]`) and the visible
+  `MAINQUEST_TAG_GUIDE` ascensions no lock row names (25003, 25007 and 25013, finished on
+  dungeons 2010, 2012 and 2015) are placeholders too and stay unfilled. Recoverable from one account per ascension: the
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `PlayerPropNotify` (down, 22660) of `PROP_PLAYER_LEVEL` just before it. The missing accept
   list is now 5,952 steps in 4,389 mains.

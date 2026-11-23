@@ -335,7 +335,29 @@ fn reaching_adventure_rank_25_accepts_the_first_ascension() {
 
     assert_eq!(level(&world, player), 25);
     assert_eq!(held(&world, first), Some(QuestState::Unfinished));
+    assert_eq!(held(&world, QuestId(2500102)), None);
     assert_eq!(held(&world, second), None);
+}
+
+#[test]
+fn a_save_at_adventure_rank_25_accepts_the_first_ascension_at_login() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(&mut world, player, PlayerProp::PlayerLevel, 25);
+
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let state = |quest| book.quest(quest).map(|quest| quest.state);
+    assert_eq!(state(QuestId(2500101)), Some(QuestState::Unfinished));
+    assert_eq!(state(QuestId(2500102)), None);
+    assert_eq!(state(QuestId(2500501)), None);
 }
 
 fn server(data: Arc<ResourcePack>) -> (Arc<Registry>, World, Schedule) {

@@ -1378,3 +1378,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   written before compiling and not yet seen failing: the five rows match the lock table and are
   startable, and a level-up from 24 to 25 accepts 2500101 alone; both pass only on a pack
   rebuilt with the new overlay. The in-game check is on `tests/pack.rs`.
+- [11-22-2026] (20:28:03) Ascension review on `fix/player-quest-ascension-review`. The two
+  ascension tests in `tests/pack.rs` failed on the pack before the overlay rows and pass on the
+  rebuilt `7.2.0-next`. Added a login at Adventure Rank 25 accepting 2500101 and neither 2500102
+  nor 2500501 (the existing-save path, seen failing with the login hook removed), and the
+  level-up test now checks 2500102 stays unheld.

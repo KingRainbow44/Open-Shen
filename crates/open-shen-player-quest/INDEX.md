@@ -20,7 +20,7 @@ deduction pages, the quest notifies and the quest save part.
   a forced 1000501's finish; all 63 statue steps accepted at login past 35205 or live with 353's
   next steps on its finish, none before it; one statue talk finishes only its own step; each
   ascension main a lock row names is startable and waits only on its adventure rank (25, 35, 45,
-  50, 58), and a level-up from 24 to 25 accepts 2500101 alone.
+  50, 58), and a level-up from 24 to 25, or a login at 25, accepts 2500101 alone.
   - [ ] **In-game:** on an account at Adventure Rank 24 without main 25001, grant adventure exp
     up to rank 25; the "Adventure Rank Ascension" quest appears in the quest log at once,
     without a relog.
