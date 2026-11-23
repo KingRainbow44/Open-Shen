@@ -1068,7 +1068,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     11-23 on `feat/world-gadget-vehicle-feeds`).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
-  - [ ] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` with 062's quest contents, and
+  - [x] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` with 062's quest contents, and
     `AVATAR_RENAME_COMPLETE` with `QuestRenameAvatarReq` and 056's renames, as designed under
     "Quest avatar rename"; tests first.
 - [ ] Record the in-game items; full gate.
@@ -2121,3 +2121,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   implementation are not compiled yet (no compile slot), so the red run is not seen. Not built:
   the remote word filter (132), the rename audit, `ItemRenameAvatarReq` (056), and any
   `ACTIVITY_TRIGGER_FAILED` producer (062's delivery kind). In-game checks recorded, not run.
+- [11-23-2026] (06:03:22) Batch 15 compiled after merging `main`. Red run: with the new functions
+  stubbed to `todo!()`, every new rename and activity content test failed. Gate: `cargo fmt --all
+  --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
+  player-core, player-quest, feature-activity and game with all features pass, the save schema lock
+  tests among them. In-game checks recorded, not run.

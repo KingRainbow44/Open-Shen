@@ -1277,7 +1277,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `crates/open-shen-player-core/src/avatar/persist.rs`.
   - [x] M4: worn artifacts in `AvatarBin.relic_guids` (10), linked by `EquipType`.
   - [x] The equipment link, traveler depot and mirror round trip tests.
-- [ ] `rename.rs`: tests, then `AvatarRenames`, `rename_by_quest`, the save field and the
+- [x] `rename.rs`: tests, then `AvatarRenames`, `rename_by_quest`, the save field and the
   burst list, as designed under "Renames"; 017's rename and inappropriate name rows.
   - [ ] `ItemRenameAvatarReq`, the rename audit and its reset.
 - [ ] Record the in-game items; run the full gate.
@@ -1909,3 +1909,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `rename.rs` written as designed under "Renames", saved at `AvatarCompBin` field 8 and listed in
   `AvatarDataNotify`. Not compiled yet (no compile slot). `ItemRenameAvatarReq` and the audit are
   not built.
+- [11-23-2026] (06:03:22) From 059's batch 15: `rename.rs` compiled; its four tests failed with the
+  functions stubbed, then pass. The real-pack test first assumed `Jester` was refused only for
+  rename 1, but the 7.2 list refuses it for renames 2 to 4 as well; it now checks `Venti`. Gate:
+  `cargo fmt --all --check` and workspace clippy with `-D warnings` pass; tests of resources (with
+  the 7.2 pack), player-core, player-quest, feature-activity and game with all features pass, the
+  save schema lock tests among them.

@@ -2135,9 +2135,9 @@ entry, set through admin):
   map, winter camp and find hilichurl kinds"), and a seam for a kind to register its group link
   bundles with 069.
 - [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
-- [ ] `quest_content.rs` and the record's `quest_contents`, as designed under "Quest contents";
+- [x] `quest_content.rs` and the record's `quest_contents`, as designed under "Quest contents";
   tests first.
-  - [ ] The fungus fighter's finished camp counts at login.
+  - [x] The fungus fighter's finished camp counts at login.
   - [ ] The other 3.4 callers (cultivation, gear, gacha, vintage hunting) and the delivery kind's
     `ACTIVITY_TRIGGER_FAILED`, each with its kind.
 
@@ -2403,3 +2403,8 @@ None.
   `update_quest_content`, `quest_content`, the seam's read and trigger, and the fungus fighter's
   login count of finished camps. Not compiled yet (no compile slot), so the red run is not seen.
   The other 3.4 callers and `ACTIVITY_TRIGGER_FAILED`'s delivery kind are not built.
+- [11-23-2026] (06:03:22) Batch 15 compiled after merging `main`. Red run: the `quest_content.rs`
+  tests and the fungus login count test failed with the functions stubbed. Gate: `cargo fmt --all
+  --check` and workspace clippy with `-D warnings` pass; tests of resources (with the 7.2 pack),
+  player-core, player-quest, feature-activity and game with all features pass, the save schema lock
+  tests among them. In-game check recorded on 059's `content/activity.rs`, not run.
