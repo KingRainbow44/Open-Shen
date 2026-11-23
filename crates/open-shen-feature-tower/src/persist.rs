@@ -6,11 +6,12 @@ use open_shen_types::{AvatarId, Guid, UnixMillis};
 
 use crate::progress::{RunState, TowerProgress};
 use crate::proto::{
-    FightPairBin, FightSummaryBin, FloorRecordBin, MonthlySummaryBin, TeamBin, TowerBuffListBin,
-    TowerCompBin, TowerProgressBin,
+    FightPairBin, FightStatisticBin, FightSummaryBin, FloorRecordBin, MonthlySummaryBin, TeamBin,
+    TowerBuffListBin, TowerCompBin, TowerProgressBin,
 };
 use crate::record::{
-    DailyOffers, FightPair, FightSummary, FloorRecord, MonthlySummary, TowerRecords,
+    DailyOffers, FightPair, FightStatistic, FightSummary, FloorRecord, MonthlySummary,
+    TowerRecords,
 };
 use crate::{StarMask, TowerBuffId, TowerFloorId, TowerScheduleId};
 
@@ -80,9 +81,21 @@ fn to_bin(records: &TowerRecords, run: &TowerProgress) -> TowerCompBin {
         summaries,
         first_interact_done: records.first_interact_done,
         progress: Some(progress_to_bin(run)),
+        fight: Some(statistic_to_bin(&records.fight)),
         daily_offers: daily_offers.collect(),
         daily_offers_cleared_ms: records.daily_offers.cleared.0,
         ..TowerCompBin::default()
+    }
+}
+
+fn statistic_to_bin(fight: &FightStatistic) -> FightStatisticBin {
+    FightStatisticBin {
+        reveals: fight
+            .reveals
+            .iter()
+            .map(|(avatar, &count)| (avatar.0, count))
+            .collect(),
+        ..FightStatisticBin::default()
     }
 }
 
@@ -189,6 +202,15 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress) {
         floors,
         summaries,
         first_interact_done: bin.first_interact_done,
+        fight: FightStatistic {
+            reveals: bin
+                .fight
+                .unwrap_or_default()
+                .reveals
+                .into_iter()
+                .map(|(avatar, count)| (AvatarId(avatar), count))
+                .collect(),
+        },
         daily_offers,
     };
 
@@ -261,6 +283,9 @@ mod tests {
             ]),
             summaries: BTreeMap::from([(TowerScheduleId(125), summary)]),
             first_interact_done: true,
+            fight: FightStatistic {
+                reveals: BTreeMap::from([(AvatarId(10000002), 4), (AvatarId(10000003), 2)]),
+            },
             daily_offers: DailyOffers {
                 levels: BTreeMap::from([
                     (13401, vec![TowerBuffId(4), TowerBuffId(23)]),

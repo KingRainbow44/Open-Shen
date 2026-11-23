@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ActionReasonType, AvatarPromoteGetRewardReq, AvatarPromoteGetRewardRsp, AvatarPromoteReq,
-    AvatarPromoteRsp, ProudSkillChangeNotify, Retcode,
+    ActionReasonType, AvatarExtraLevelUpgradeReq, AvatarExtraLevelUpgradeRsp,
+    AvatarPromoteGetRewardReq, AvatarPromoteGetRewardRsp, AvatarPromoteReq, AvatarPromoteRsp,
+    ProudSkillChangeNotify, Retcode,
 };
 use open_shen_resources::{
     AvatarPromoteRow, AvatarTables, ConstValues, ItemUseOp, MaterialRow, MaterialType, QualityType,
@@ -50,6 +51,14 @@ pub struct UpgradePlan {
 #[derive(Debug)]
 pub struct PromotePlan {
     avatar: Entity,
+    cost: CostToken,
+}
+
+/// Built only by `check_extra_level`.
+#[derive(Debug)]
+pub struct ExtraLevelPlan {
+    avatar: Entity,
+    to_level: u32,
     cost: CostToken,
 }
 
@@ -431,6 +440,94 @@ pub(crate) fn on_avatar_promote(
     }
 }
 
+/// The 7.2 client's own check: the top promote row, at its cap, and a step from this level.
+pub fn check_extra_level(
+    world: &World,
+    player: Entity,
+    guid: Guid,
+) -> Result<ExtraLevelPlan, Retcode> {
+    let avatar = by_guid(world, player, guid).ok_or(Retcode::FAIL)?;
+    let (Some(avatar_id), Some(core)) = (
+        world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
+        world.get::<AvatarCore>(avatar).copied(),
+    ) else {
+        return Err(Retcode::FAIL);
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let current = promote_row(tables, avatar_id, core.promote_level).ok_or(Retcode::FAIL)?;
+    let at_top = promote_row(tables, avatar_id, core.promote_level + 1).is_none();
+    if !at_top || core.level < current.unlock_max_level {
+        return Err(Retcode::FAIL);
+    }
+
+    let step = tables.extra_levels.get(core.level).ok_or(Retcode::FAIL)?;
+    let cost = Cost(step.cost_items.clone());
+    let reason = ActionReasonType::AVATAR_EXTRA_LEVEL_UPGRADE;
+    let cost = check_cost(world, player, &cost, reason)?;
+
+    Ok(ExtraLevelPlan {
+        avatar,
+        to_level: step.to_level,
+        cost,
+    })
+}
+
+/// Pays and sets the step's level with no exp; props, scene info and event as `add_exp`'s.
+pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome {
+    let ExtraLevelPlan {
+        avatar,
+        to_level,
+        cost,
+    } = plan;
+    let Some(before) = world.get::<AvatarCore>(avatar).copied() else {
+        return AvatarExpOutcome {
+            old_level: 0,
+            new_level: 0,
+        };
+    };
+    pay(world, cost);
+
+    let after = AvatarCore {
+        level: to_level,
+        exp: 0,
+        ..before
+    };
+    world.entity_mut(avatar).insert(after);
+    props::rebuild_base(world, avatar);
+    info::write_scene_info(world, avatar);
+    info::send_changed_props(world, avatar, &before);
+    emit_level_up(world, avatar, before.level, to_level);
+
+    AvatarExpOutcome {
+        old_level: before.level,
+        new_level: to_level,
+    }
+}
+
+/// 7.2 only: the level reaches the client by `AvatarPropNotify`, both levels 0 on a refusal.
+pub(crate) fn on_avatar_extra_level_upgrade(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: AvatarExtraLevelUpgradeReq,
+) -> AvatarExtraLevelUpgradeRsp {
+    let (retcode, old_level, cur_level) =
+        match check_extra_level(world, ctx.player, Guid(req.avatar_guid)) {
+            Ok(plan) => {
+                let raised = extra_level(world, plan);
+                (Retcode::SUCC, raised.old_level, raised.new_level)
+            }
+            Err(retcode) => (retcode, 0, 0),
+        };
+    AvatarExtraLevelUpgradeRsp {
+        retcode: retcode.0,
+        avatar_guid: req.avatar_guid,
+        old_level,
+        cur_level,
+        ..Default::default()
+    }
+}
+
 /// Official `takeAvatarPromoteReward`: every refusal is `FAIL` but the bag check's own.
 pub fn take_promote_reward(
     world: &mut World,
@@ -527,7 +624,7 @@ mod tests {
     use crate::avatar::{AddNotify, ObtainOutcome, WorldAvatarView, by_id, obtain};
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
-        AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, NOW, ORE, OTHER_AVATAR, PROMOTE_REWARD,
+        AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, NOW, ORE, OTHER_AVATAR, PROMOTE_REWARD, STELLA,
         WANDERERS_ADVICE,
     };
     use crate::item::{count, grant};
@@ -1011,5 +1108,117 @@ mod tests {
         let rsp = on_avatar_promote_get_reward(&mut harness.world, &ctx, req);
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.reward_id, PROMOTE_REWARD.0);
+    }
+
+    fn base_hp(harness: &Harness, avatar: Entity) -> f32 {
+        let sources = harness.world.get::<PropSources>(avatar).unwrap();
+        let base = sources.get(PropSource::Base).unwrap();
+        let (_, hp) = base
+            .0
+            .iter()
+            .find(|(prop, _)| *prop == FightProp::BaseHp)
+            .unwrap();
+        *hp
+    }
+
+    #[test]
+    fn an_extra_level_pays_the_row_and_raises_the_level_with_the_props_and_the_event() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let level_1_hp = base_hp(&harness, avatar);
+        fund(&mut harness, &[(STELLA, 3)]);
+        set_core(&mut harness, avatar, 40, 0, 1);
+        let player = harness.player;
+
+        let plan = check_extra_level(&harness.world, player, guid).unwrap();
+        let outcome = extra_level(&mut harness.world, plan);
+        assert_eq!(
+            outcome,
+            AvatarExpOutcome {
+                old_level: 40,
+                new_level: 45
+            }
+        );
+        assert_eq!(core(&harness, avatar), (45, 0, 1));
+        assert_eq!(count(&harness.world, player, STELLA), 2);
+        assert!((base_hp(&harness, avatar) - 45.0 * level_1_hp).abs() < 0.01);
+
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::AvatarPropNotify]);
+        let notify = AvatarPropNotify::try_from(sent[0].clone()).unwrap();
+        let props: Vec<_> = notify.prop_map.into_iter().collect();
+        assert_eq!(props, [(4001, 45)]);
+        harness.settle();
+        let level_up = PlayerEventKind::AvatarLevelUp {
+            guid,
+            old_level: 40,
+            new_level: 45,
+        };
+        assert!(harness.events().contains(&level_up));
+
+        let plan = check_extra_level(&harness.world, player, guid).unwrap();
+        extra_level(&mut harness.world, plan);
+        assert_eq!(core(&harness, avatar), (50, 0, 1));
+        assert_eq!(count(&harness.world, player, STELLA), 0);
+    }
+
+    #[test]
+    fn an_extra_level_needs_the_top_promote_row_its_cap_and_a_row_for_the_level() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(STELLA, 5)]);
+        let player = harness.player;
+        let refusal = |harness: &Harness| check_extra_level(&harness.world, player, guid).err();
+
+        set_core(&mut harness, avatar, 40, 0, 0);
+        assert_eq!(refusal(&harness), Some(Retcode::FAIL));
+        set_core(&mut harness, avatar, 39, 0, 1);
+        assert_eq!(refusal(&harness), Some(Retcode::FAIL));
+        set_core(&mut harness, avatar, 35, 0, 1);
+        assert_eq!(refusal(&harness), Some(Retcode::FAIL));
+        set_core(&mut harness, avatar, 42, 0, 1);
+        assert_eq!(refusal(&harness), Some(Retcode::FAIL));
+        set_core(&mut harness, avatar, 50, 0, 1);
+        assert_eq!(refusal(&harness), Some(Retcode::FAIL));
+        let stranger = check_extra_level(&harness.world, player, Guid(guid.0 + 99));
+        assert_eq!(stranger.err(), Some(Retcode::FAIL));
+
+        set_core(&mut harness, avatar, 45, 0, 1);
+        assert_eq!(refusal(&harness), None);
+    }
+
+    #[test]
+    fn an_extra_level_short_of_the_cost_answers_the_cost_retcode() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(STELLA, 1)]);
+        set_core(&mut harness, avatar, 45, 0, 1);
+        let player = harness.player;
+
+        let short = check_extra_level(&harness.world, player, guid);
+        assert_eq!(short.err(), Some(Retcode::ITEM_COUNT_NOT_ENOUGH));
+        assert_eq!(count(&harness.world, player, STELLA), 1);
+        assert_eq!(core(&harness, avatar), (45, 0, 1));
+    }
+
+    #[test]
+    fn the_extra_level_handler_answers_both_levels_on_success_and_none_on_a_refusal() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let ctx = harness.ctx();
+        let req = AvatarExtraLevelUpgradeReq {
+            avatar_guid: guid.0,
+            ..Default::default()
+        };
+        let refused = on_avatar_extra_level_upgrade(&mut harness.world, &ctx, req.clone());
+        assert_eq!(refused.retcode, Retcode::FAIL.0);
+        let levels = (refused.avatar_guid, refused.old_level, refused.cur_level);
+        assert_eq!(levels, (guid.0, 0, 0));
+
+        fund(&mut harness, &[(STELLA, 1)]);
+        set_core(&mut harness, avatar, 40, 0, 1);
+        let rsp = on_avatar_extra_level_upgrade(&mut harness.world, &ctx, req);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(
+            (rsp.avatar_guid, rsp.old_level, rsp.cur_level),
+            (guid.0, 40, 45)
+        );
     }
 }

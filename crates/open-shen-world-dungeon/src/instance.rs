@@ -43,6 +43,9 @@ pub struct DungeonScene {
     /// Activation order, the last is the newest.
     pub way_points: Vec<PointId>,
     pub slip_points: Vec<PointId>,
+    /// Unix seconds of each list's newest activation, official's stamps; a save keeps neither.
+    pub way_stamp: u64,
+    pub slip_stamp: u64,
     pub kills: u32,
     pub timers: InstanceTimers,
     /// More than one player joined the creating entry, official `isMpDungeonMode`.
@@ -68,7 +71,8 @@ pub enum DungeonPhase {
     Created,
     Running,
     Settled(DungeonOutcome),
-    Closing,
+    /// The settle's outcome stays: official `quitToOtherScene` reads it for `passJumpDungeon`.
+    Closing(DungeonOutcome),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -90,6 +94,8 @@ impl DungeonScene {
             entry_point,
             way_points: Vec::new(),
             slip_points: Vec::new(),
+            way_stamp: 0,
+            slip_stamp: 0,
             kills: 0,
             timers: InstanceTimers::default(),
             multi_player: false,
@@ -210,7 +216,7 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
         keep_return_location(world, finished.uid);
     }
     notify_way_points(world, scene, finished.uid);
-    if phase == DungeonPhase::Closing {
+    if matches!(phase, DungeonPhase::Closing(_)) {
         send_out(world, finished.uid);
     }
 }
@@ -510,7 +516,8 @@ mod tests {
         )
         .unwrap();
         harness.advance(Duration::from_secs(10));
-        assert_eq!(harness.instance().phase, DungeonPhase::Closing);
+        let closing = DungeonPhase::Closing(DungeonOutcome::Success);
+        assert_eq!(harness.instance().phase, closing);
 
         harness.arrive(OWNER);
 

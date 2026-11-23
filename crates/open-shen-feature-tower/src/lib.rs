@@ -11,6 +11,7 @@ pub mod settle;
 pub mod team;
 #[cfg(test)]
 mod testing;
+mod watchers;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
@@ -57,7 +58,9 @@ pub const PLUGIN: Plugin = Plugin {
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
+    r.add(open_shen_player_watcher::PLUGIN);
     r.persist(persist::TOWER);
+    r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, record::on_spawned);
     r.on_player(PlayerPhase::Login, record::on_login);
     r.on_event::<PlayerEvent>(on_player_event);
