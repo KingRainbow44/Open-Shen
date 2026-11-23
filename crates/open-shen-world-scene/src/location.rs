@@ -20,7 +20,7 @@ pub struct PlayerLocation {
     pub rot: Vec3,
     pub last_valid_pos: Vec3,
     pub last_valid_rot: Vec3,
-    /// The scene `last_valid_*` belongs to; None until `place_player`, and nothing drags back.
+    /// The scene `last_valid_*` belongs to; None until `place_player`.
     pub last_valid_scene: Option<Entity>,
 }
 

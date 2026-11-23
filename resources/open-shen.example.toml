@@ -89,6 +89,7 @@ instructions_per_call = 5000000
 [game.world]
 area_polygon_check = false
 strict_point_scene = false
+strict_force_sync = false
 world_spawns = false
 
 [game.world.speed_check]

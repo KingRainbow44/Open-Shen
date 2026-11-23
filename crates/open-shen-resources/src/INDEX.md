@@ -162,7 +162,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findGroupReviseLevel`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
-  `isDynamicLevel`, day enter count, enter cost, first pass reward, serial), `DungeonEntryRow`
+  `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
+  plot, quest and big world mirror types), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons and the handbook flag),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
@@ -190,9 +191,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `featureTagGroupID` with the zero padding dropped.
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus, camp, base, training dungeon and plot
   dungeon rows, every file optional) and `by_capture_monster`.
-- `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window),
-  `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance `GachaRadianceRow`,
-  `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
+- `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window; an optional
+  permanent schedule id), `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance
+  `GachaRadianceRow`, `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`,
+  `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
@@ -229,7 +231,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
+  `MaterialType`, `rankLevel`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
   count, `ItemUseTarget`, use level, cooldown group and time, satiation params, `DestroyRule`
   and return lists),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
@@ -344,7 +346,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   paths leaving the pack root.
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
-  `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, the inference tables, and
+  `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, `locks_point` (a step's
+  `LOCK_POINT` exec) and `enters_dungeon` (a step's `ENTER_DUNGEON` goal), the inference tables, and
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at

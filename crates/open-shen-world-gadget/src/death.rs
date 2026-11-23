@@ -5,6 +5,7 @@ use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, Uid, Vec3};
 use open_shen_world_combat::CreatureDied;
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::GroupRecords;
+use open_shen_world_scene::aoi::room_of;
 use open_shen_world_scene::entity::{Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
@@ -19,6 +20,8 @@ pub struct GadgetDied {
     pub entity_id: EntityId,
     pub pos: Vec3,
     pub rot: Vec3,
+    /// 0 outside a room scene, as `room_of`.
+    pub room: u32,
     pub killer: Option<Uid>,
     pub gadget_id: GadgetId,
     pub group_id: GroupId,
@@ -59,6 +62,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         entity_id: in_scene.id,
         pos: at.pos,
         rot: at.rot,
+        room: room_of(world, died.entity),
         killer: died.killer,
         gadget_id,
         group_id: from.map_or(GroupId(0), |from| from.group_id),
