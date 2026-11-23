@@ -1472,3 +1472,6 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `NoAcceptData`. Real-pack test `quest_398_s_counters_finish_once_its_three_talk_steps_have` in
   `tests/pack.rs`, which passes only on a pack rebuilt with the rows; the in-game check on
   `exec/quest.rs` is unblocked by them, not run.
+- [11-23-2026] (03:16:06) By the 21:43:58 answer, 398's two counter rows are `Inferred` too
+  (not seen in game); the resource pack's `fix/inferred-source-label` relabels them after merging
+  its main, so that pack has 63 `Inferred` and 7 `Curated` hand-authored rows.

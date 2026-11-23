@@ -203,7 +203,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** once main 75024 is startable, finish step 7502401 (var 1 -> 1) and step
     7502409; the quest var notify carries var 1 back at 0, and when 7502410 later finishes, step
     7502411 finishes as soon as it starts.
-  - [ ] **In-game:** on a pack built with the resource pack's `Curated` 39805 and 39806 rows,
+  - [ ] **In-game:** on a pack built with the resource pack's `Inferred` 39805 and 39806 rows,
     take 398 (When the Wind Dies Down) past 39801 and talk to the three people 39802 to 39804
     send you to; after the third talk, 39805 and 39806 finish on their own and 39807's objective
     shows.
