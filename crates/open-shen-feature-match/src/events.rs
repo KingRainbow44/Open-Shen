@@ -495,7 +495,7 @@ mod tests {
         on_match_event(&mut harness.world, HOST, MatchEvent::Host);
         harness.settle();
         assert!(matches!(harness.state(), MatchState::Hosting { begin, .. } if begin == NOW));
-        assert_eq!(harness.captured().mp_modes, [SetWorldMpMode { host: HOST }]);
+        assert!(harness.captured().mp_modes.is_empty());
         harness.sent();
         let estimate = Duration::from_secs(90);
         on_match_reply(&mut harness.world, HOST, MultiReply::Started { estimate });
@@ -541,14 +541,25 @@ mod tests {
     }
 
     #[test]
-    fn a_dungeon_host_turns_its_world_multiplayer() {
-        let mut harness = Harness::alone();
+    fn a_dungeon_host_with_company_turns_its_world_multiplayer() {
+        let mut harness = Harness::host_with_guest();
         harness.set_state(queued(DUNGEON));
 
         on_match_event(&mut harness.world, HOST, MatchEvent::Host);
         harness.settle();
 
         assert_eq!(harness.captured().mp_modes, [SetWorldMpMode { host: HOST }]);
+    }
+
+    #[test]
+    fn a_lone_dungeon_host_keeps_its_world_single() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued(DUNGEON));
+
+        on_match_event(&mut harness.world, HOST, MatchEvent::Host);
+        harness.settle();
+
+        assert!(harness.captured().mp_modes.is_empty());
     }
 
     #[test]
