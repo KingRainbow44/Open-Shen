@@ -126,9 +126,10 @@ fn product_op(product: &v1::GrantProduct) -> Result<GrantProductOp, AdminError> 
     let kind = match product.kind() {
         v1::grant_product::Kind::Mcoin => ProductKind::MCOIN,
         v1::grant_product::Kind::Card => ProductKind::CARD,
+        v1::grant_product::Kind::BattlePass => ProductKind::BATTLE_PASS,
         v1::grant_product::Kind::Unspecified => {
             return Err(AdminError::BadArgument(
-                "recharge needs an mcoin or card kind".to_owned(),
+                "recharge needs an mcoin, card or battle pass kind".to_owned(),
             ));
         }
     };
@@ -715,6 +716,18 @@ mod tests {
             run_op(&run_op_of(spawn)),
             Err(AdminError::BadArgument(_))
         ));
+    }
+
+    #[test]
+    fn a_battle_pass_product_converts_to_the_battle_pass_kind() {
+        let product = v1::run_op_request::Op::GrantProduct(v1::GrantProduct {
+            kind: v1::grant_product::Kind::BattlePass as i32,
+            config_id: 0,
+        });
+        let Some(admin_op::Op::GrantProduct(op)) = run_op(&run_op_of(product)).unwrap().op else {
+            panic!("not a product grant");
+        };
+        assert_eq!((op.kind, op.config_id), (ProductKind::BATTLE_PASS, 0));
     }
 
     #[test]

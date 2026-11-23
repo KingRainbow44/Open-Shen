@@ -180,7 +180,8 @@ pub enum PlayerCommand {
     Recharge {
         uid: u32,
         kind: ProductKind,
-        config_id: u32,
+        #[arg(required_if_eq_any([("kind", "mcoin"), ("kind", "card")]))]
+        config_id: Option<u32>,
     },
     Godmode {
         uid: u32,
@@ -459,6 +460,7 @@ pub enum QuestAction {
 pub enum ProductKind {
     Mcoin,
     Card,
+    BattlePass,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -729,8 +731,33 @@ mod tests {
         };
         assert_eq!(
             (uid, kind, config_id),
-            (100_000_001, ProductKind::Card, 101)
+            (100_000_001, ProductKind::Card, Some(101))
         );
+    }
+
+    #[test]
+    fn recharge_battle_pass_needs_no_config_id_and_the_others_do() {
+        let args = ["player", "recharge", "100000001", "battle-pass"];
+        let Command::Player(PlayerCommand::Recharge {
+            kind, config_id, ..
+        }) = parse(&args).command
+        else {
+            panic!("not a recharge");
+        };
+        assert_eq!((kind, config_id), (ProductKind::BattlePass, None));
+
+        for kind in ["mcoin", "card"] {
+            let full = [
+                "open-shen-cli",
+                "--token",
+                "t",
+                "player",
+                "recharge",
+                "1",
+                kind,
+            ];
+            assert!(Cli::try_parse_from(full).is_err());
+        }
     }
 
     #[test]

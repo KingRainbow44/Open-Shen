@@ -424,9 +424,10 @@ fn recharge(
     let product = match op.kind {
         ProductKind::MCOIN => Product::Mcoin { config_id },
         ProductKind::CARD => Product::Card { config_id },
+        ProductKind::BATTLE_PASS => Product::BattlePass,
         _ => {
             return Err(ExecError::Custom(
-                "the product kind is neither mcoin nor card".to_owned(),
+                "the product kind is not mcoin, card or battle pass".to_owned(),
             ));
         }
     };
@@ -436,7 +437,12 @@ fn recharge(
         .get::<PlayerUid>(player)
         .map(|uid| uid.0)
         .unwrap_or_default();
-    Ok(vec![format!("granted product {config_id} to {uid}")])
+    let granted = match product {
+        Product::BattlePass => "the paid battle pass".to_owned(),
+        _ => format!("product {config_id}"),
+    };
+
+    Ok(vec![format!("granted {granted} to {uid}")])
 }
 
 #[cfg(not(feature = "feature-shop"))]
@@ -1258,9 +1264,19 @@ mod tests {
             assert_eq!(
                 exec(&mut world, player, &product(ProductKind::NONE, 101)),
                 Err(ExecError::Custom(
-                    "the product kind is neither mcoin nor card".to_owned()
+                    "the product kind is not mcoin, card or battle pass".to_owned()
                 ))
             );
+        }
+
+        #[test]
+        fn a_battle_pass_product_reaches_the_paid_track_unlock() {
+            let (mut world, player) = bag_world();
+
+            let granted = exec(&mut world, player, &product(ProductKind::BATTLE_PASS, 0));
+
+            let no_season = Err(ExecError::Rejected(Retcode::BATTLE_PASS_NO_SCHEDULE));
+            assert_eq!(granted, no_season);
         }
     }
 

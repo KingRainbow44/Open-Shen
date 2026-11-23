@@ -197,7 +197,7 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "recharge",
             aliases: &[],
-            usage: "recharge mcoin|card <config_id>",
+            usage: "recharge mcoin|card <config_id> | recharge battle-pass",
             summary: "grant a recharge product as if it were bought",
             node: Some("command.recharge"),
             target: TargetRule::Online,
@@ -848,12 +848,16 @@ fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
 }
 
 fn recharge(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
-    let kind = match args.word("mcoin or card")? {
+    let kind = match args.word("mcoin, card or battle-pass")? {
         "mcoin" => ProductKind::MCOIN,
         "card" => ProductKind::CARD,
+        "battle-pass" => ProductKind::BATTLE_PASS,
         other => return Err(ArgError::UnknownChoice(other.to_owned())),
     };
-    let config_id = args.u32("config_id")?;
+    let config_id = match kind {
+        ProductKind::BATTLE_PASS => 0,
+        _ => args.u32("config_id")?,
+    };
 
     Ok(op(admin_op::Op::GrantProduct(GrantProductOp {
         kind,
@@ -1304,10 +1308,19 @@ mod tests {
             Ok(product(ProductKind::CARD, 101))
         );
         assert_eq!(
-            parse(recharge, "battle-pass 1"),
-            Err(ArgError::UnknownChoice("battle-pass".to_owned()))
+            parse(recharge, "battle-pass"),
+            Ok(product(ProductKind::BATTLE_PASS, 0))
         );
-        assert_eq!(parse(recharge, ""), Err(ArgError::Missing("mcoin or card")));
+        assert_eq!(
+            parse(recharge, "battle-pass 1"),
+            Err(ArgError::TrailingArgs("1".to_owned()))
+        );
+        assert_eq!(
+            parse(recharge, "pass 1"),
+            Err(ArgError::UnknownChoice("pass".to_owned()))
+        );
+        let missing = ArgError::Missing("mcoin, card or battle-pass");
+        assert_eq!(parse(recharge, ""), Err(missing));
         assert_eq!(parse(recharge, "card"), Err(ArgError::Missing("config_id")));
         assert_eq!(
             parse(recharge, "card 101 2"),

@@ -381,10 +381,11 @@ async fn player(
             let kind = match kind {
                 args::ProductKind::Mcoin => v1::grant_product::Kind::Mcoin,
                 args::ProductKind::Card => v1::grant_product::Kind::Card,
+                args::ProductKind::BattlePass => v1::grant_product::Kind::BattlePass,
             };
             let product = v1::GrantProduct {
                 kind: kind as i32,
-                config_id: *config_id,
+                config_id: config_id.unwrap_or_default(),
             };
             (*uid, Op::GrantProduct(product))
         }

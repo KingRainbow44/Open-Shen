@@ -92,6 +92,7 @@ enum ProductKind {
   PRODUCT_KIND_NONE = 0;
   PRODUCT_KIND_MCOIN = 1;
   PRODUCT_KIND_CARD = 2;
+  PRODUCT_KIND_BATTLE_PASS = 3;   // config_id ignored
 }
 
 message GrantProductOp {
