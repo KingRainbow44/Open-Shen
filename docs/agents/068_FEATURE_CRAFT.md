@@ -1037,3 +1037,6 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   7.2 client has exactly one method of the same shape, which builds and sends 2787, an empty class.
   Base has no message for it, so nothing is mapped here. Still not recovered: how the dish is
   chosen and what it costs; `ability_cook` still answers `FAIL` and the recovery task stays open.
+- [11-23-2026] (06:48:35) Protocol: base now has `AvatarEscoffierSkillCookReq` (command 1781, no field), mapped
+  to 7.2 2787 with a golden test, next to the cook reply 1777 (7.2 2713) and data notify 1778
+  (7.2 9613). Not wired: `ability_cook` does not handle the request yet and still answers `FAIL`.

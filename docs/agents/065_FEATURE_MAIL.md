@@ -385,13 +385,14 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
 - [x] `SendMail` in `offline_op.proto` with its golden test; the durable path in the glue and
   the `SendMail` handoff in the run, tests first.
 - [x] Create `crates/open-shen-feature-mail/INDEX.md` with the in-game items; full gate.
+- [x] Set `ClientNewMailNotify`'s 7.2 red dot flag in `reply.rs`'s badge while either count is
+  nonzero (open question 1), test first.
 
 ## Open questions
 
-1. The 7.2 client's mailbox red dot follows only `ClientNewMailNotify`'s bool at 7 (base
-   `AABECKMMEAC`, no official 3.4 field); it reads neither count. Should the notify set the bool
-   whenever either count is nonzero, the rule the client applies itself after a fetch? Agent
-   recommendation: yes.
+1. Answered (human, 11-23-2026): yes. The 7.2 client's mailbox red dot follows only
+   `ClientNewMailNotify`'s bool at 7 (base `AABECKMMEAC`, no official 3.4 field); the notify sets
+   it whenever either count is nonzero, the rule the client applies itself after a fetch.
 
 ## Progress
 
@@ -448,3 +449,6 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
   `ClientNewMailNotify` handler keeps only the bool at 7 (base `AABECKMMEAC`) as the mailbox red
   dot and reads neither count; after a fetch the client sets the dot itself when any mail is unread
   or holds unclaimed attachments. The server never sets the bool (open question 1).
+- [11-23-2026] (06:34:49) `reply.rs`'s badge sets `ClientNewMailNotify`'s 7.2 red dot flag (base
+  `AABECKMMEAC`, bool at 7) while either count is nonzero (open question 1), test first; the
+  silent zero-count fetch rule is unchanged. In-game check added to the crate index, not run.

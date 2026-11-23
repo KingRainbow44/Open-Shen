@@ -1864,3 +1864,6 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1306 of 1774 base commands have a 7.2 cmd id;
     1111 base fields absent.
+- [11-23-2026] (06:48:35) Base `AvatarEscoffierSkillCookReq` added as command 1781 and mapped to 7.2 2787 (068),
+  rebased onto the cook reply, data notify and reward plan mappings. Mailbox ids and the red dot
+  flag from batch 2 are mapped as recorded above.
