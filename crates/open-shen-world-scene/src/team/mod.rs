@@ -39,6 +39,20 @@ pub enum Host {
     No,
 }
 
+/// On a co-op guest from its arrival until its `join_scene`; field sizes leave it out till then.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Unentered;
+
+/// The player count every field size reads; official counts only the scene team's players.
+pub fn field_players(world: &World) -> u32 {
+    let players = world.resource::<PlayerIndex>().iter();
+    let entered = players
+        .filter(|&(_, player)| world.get::<Unentered>(player).is_none())
+        .count();
+
+    u32::try_from(entered).unwrap_or(u32::MAX)
+}
+
 /// Official `SceneTeam::getAllowAvatarNum`; solo is 10 so a quest's trial joins as a fifth avatar.
 pub const fn allowed_avatars(players: u32, host: Host) -> u32 {
     match (players, host) {
@@ -163,7 +177,7 @@ pub(crate) fn sync_player_team(world: &mut World, player: Entity) {
     } else {
         first
     };
-    let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
+    let players = field_players(world);
     let host = world_host(world, uid);
     let in_mp = host == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi;
     let allowed = allowed_avatars(players, host);
@@ -248,7 +262,7 @@ pub fn grow_field(world: &mut World, player: Entity) {
     };
 
     let held = on_field(world, player);
-    let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
+    let players = field_players(world);
     let grown = grown_field(&held, &team.avatars, allowed_avatars(players, host));
     if grown.len() == held.len() {
         return;
@@ -277,7 +291,7 @@ pub fn grow_field(world: &mut World, player: Entity) {
 pub(crate) fn resize_fields(world: &mut World, scene: Entity) {
     let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
     players.sort_unstable();
-    let count = u32::try_from(players.len()).unwrap_or(u32::MAX);
+    let count = field_players(world);
     for (uid, player) in players {
         resize_field(world, scene, uid, player, count);
     }
@@ -559,6 +573,25 @@ mod tests {
         let owner_uid = harness.owner;
         let events = harness.events::<SceneTeamChanged>();
         assert_eq!(events[changed..], [SceneTeamChanged { uid: owner_uid }]);
+    }
+
+    #[test]
+    fn a_guest_on_its_way_in_cuts_no_field_until_its_scene_join() {
+        let mut harness = testing::harness();
+        let (owner, team) = four_avatar_owner(&mut harness);
+        let guest = harness.add_player(Uid(20));
+        harness.world.entity_mut(guest).insert(Unentered);
+
+        crate::enter::jump_in_place(&mut harness.world, owner).unwrap();
+        harness.ready_and_init(harness.owner);
+        harness.done_and_post(harness.owner);
+        assert_eq!(on_field(&harness.world, owner), team);
+        assert_eq!(field_players(&harness.world), 1);
+
+        set_mode(&mut harness.world, WorldMode::Multi);
+        harness.arrive_until_init(Uid(20));
+        assert!(harness.world.get::<Unentered>(guest).is_none());
+        assert_eq!(on_field(&harness.world, owner), [team[2], team[0]]);
     }
 
     #[test]
