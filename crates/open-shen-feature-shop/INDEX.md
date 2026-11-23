@@ -41,11 +41,19 @@ admin.
   level, which takes no more.
 - `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
   `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
-  refresh, open state 1300 opening and every window change, none before the first calendar; a
+  refresh, open state 1300 opening and every window change, none before the first calendar,
+  each but the login's sending the schedule whether it changed or not; a
   closed season leaves the pass alone, cross watchers restart weekly, missions are watchers re-added on
   spawn, and the reminder mail.
   - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
     opens without a relog and lists its missions.
+  - [ ] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
+    pass leaves the Paimon menu without a relog. Set the same entry again; it comes back without a
+    relog and the gate trace shows `BattlePassCurScheduleUpdateNotify` with `have_cur_schedule`.
+  - [ ] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
+    screen, five times; the pass is in the Paimon menu every time, and when
+    `BattlePassAllDataNotify` lacks `cur_schedule` a `BattlePassCurScheduleUpdateNotify` with it
+    follows within seconds.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/recharge.rs`: `Product`, `grant_product` (official `processOrder`'s purchase count clear
