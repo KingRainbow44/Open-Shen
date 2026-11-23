@@ -1187,3 +1187,10 @@ None.
 - [11-23-2026] (02:59:37) 053's `open-shen-script-world-home` built and gated on
   `feat/script-ugc-home-records`: `UpdateStakeHomePlayRecord` answers -1 until `HomeGroupRecords`
   and the group to furniture link exist.
+- [11-23-2026] (11:13:30) Client recovery batch 5 on `fix/proto-v72-client-recovered-ids-5` (009):
+  `HomeEnterEditModeFinishReq` is 7.2 7167 (the home module's sender sets the pending flag the 7570
+  reply clears), so its handler can put a 7.2 client in edit mode before an arrangement save;
+  `HomePlantSeedReq` is 20900 (`seed_id_list` 10, `index` 3, `field_guid` 9). Not recovered:
+  `HomeSceneInitFinishReq` (several empty requests leave the home module; none is tied to the empty
+  2648 reply handler); `HomePlantSeedRsp` and `HomeLimitedShopGoodsListReq` were not reached in this
+  batch. The in-game checks are recorded in the v72 `INDEX.md`, not run.

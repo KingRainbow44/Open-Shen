@@ -895,3 +895,12 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 - [11-22-2026] (21:55:00) The Holy Lyre repair page that talks 37903 and 38303 open waits only on
   a `QuestListUpdateNotify` with its step at state 3, which the server sends. Findings and the
   runtime check that settles the freeze are in 059's progress of this date. Docs only.
+- [11-23-2026] (11:13:30) Client recovery batch 5 on `fix/proto-v72-client-recovered-ids-5` (009):
+  `ItemGivingReq` is 7.2 3192 (`giving_id` 2, `item_param_list` 10, `item_guid_count_map` 7; 7.2
+  sends no giving type, which the handler never read), `BargainOfferPriceReq` 29926 (`bargain_id`
+  15, `price` 11) and `UnlockPersonalLineReq` 28530 (`personal_line_id` 13), so their handlers now
+  answer a 7.2 client. `PersonalLineAllDataRsp` carries the unlockable lines at 10 and the ongoing
+  ones at 13: the 7.2 unlock reply handler moves a line from the first list to the second. Still
+  unmapped: `RedeemLegendaryKeyReq` (three empty requests leave the quest module; none is tied to
+  the 25939 reply), `MeetNpcReq`, `GetAllActivatedBargainDataReq` and the coop requests. The in-game
+  checks are recorded in the v72 `INDEX.md`, not run.
