@@ -46,7 +46,7 @@ impl ScheduleDays {
         begin_secs_by_open_day(open_day, self.begin, self.rules)
     }
 
-    /// Official opens by server-only execs (079); the row's `openDay` stands in.
+    /// Official opens by server-only execs; the row's `openDay` stands in.
     fn is_open(&self, open_day: u32) -> bool {
         open_day <= self.day
     }
