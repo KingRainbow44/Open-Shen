@@ -10,6 +10,7 @@ use open_shen_world_group::load::block_group_script;
 #[cfg(feature = "world-play")]
 use open_shen_world_play::{GalleryId, gallery};
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::movement::place_player;
 use tracing::warn;
 
 pub(super) fn register(r: &mut Registrar) {
@@ -40,6 +41,12 @@ fn move_to_draft_positions(world: &mut World, intent: MoveToDraftPositions) {
             warn!("{intent:?}: draft position {next} not found for {uid}");
             continue;
         };
+
+        // Official locates before the jump; a player in another scene is placed on arrival.
+        let here = scene_of(world, uid).is_some_and(|presence| presence.scene == host_scene.scene);
+        if here {
+            place_player(world, player, host_scene.scene, pos, rot);
+        }
 
         let dest = TransferDest::Pos {
             scene_id: host_scene.scene_id,
