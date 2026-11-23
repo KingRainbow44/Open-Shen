@@ -1508,3 +1508,11 @@ In-game checks:
   (`crates/open-shen-resources/src/formula/prop.rs`) and the M3 `LevelEntity` read
   (`crates/open-shen-resources/src/binout/level_entity.rs`) ticked. Left open: the standing
   later-milestone rows task and the `isDefaultShowMark` client recovery (069). Docs only.
+- [11-22-2026] (17:00:36) For 062's treasure seelie, slab and summer time kinds
+  (`feat/feature-activity-world-group-kinds`): `TreasureSeelieRegionRow` gains `scheduleId`,
+  `SlabCampRow` its `stageID` and `waveID`, `SlabTables` gains `chapters` (`SlabChapterRow`,
+  `ChannellerSlabChapterExcelConfigData`: `chapterId` as the key, `openDay`) and
+  `ActivityTables` gains `summer_time_float_signals` (`SummerTimeFloatSignalRow`,
+  `ActivitySummerTimeFloatSignalExcelConfigData`: `Id`, `groupId`), every file optional and
+  every field named in 7.2. Tests: the new row shapes and the real pack's 4 chapters, 60 signals
+  and region 1's schedule.

@@ -34,20 +34,19 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     region. Walk east into region 71021 of that group (7 m around x 333, z 307); push tip
     2014012 is recorded and tutorial 1185 shows. Walking out and in again, also after a relog,
     shows nothing more. If `tp` cannot enter scene 9 yet, this waits on it.
-  - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
-    reason): run `open-shen-cli activity calendar set activity 5091001 5091
-    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`TREASURE_SEELIE`), `tp 55 252 2790 3` and
-    collect the energy orbs of group 133315072 (scene 3); the trace log's `MarkGroupLuaAction`
-    `ActivityTreasureSeelie1` carries `region_order` 1, that region's `openDay`.
-  - [ ] **In-game:** waits on a `NEW_ACTIVITY_SUMMER_TIME` kind registering its `dynamic_load`
-    groups: run `open-shen-cli activity calendar set activity 2005001 2005 2026-11-01T00:00:00Z
-    2027-01-01T00:00:00Z`, then `tp -264 202 -641 4` into region 71003 of group
-    144004071 (scene 4); the server log shows `ScriptLib.UnlockFloatSignal in group 144004071:
-    bad argument group_id: the float signal order is server-only data`.
-  - [ ] **In-game:** waits on the same dynamic group loading as the seelie day check above:
-    with the 5091001 entry set as above, `tp 55 252 2790 3` and collect an energy orb of group
-    133315072; the debug log reads `treasure seelie orbs <n> of 3
-    for <uid>, not sent: no command`.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5091001 5091
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`TREASURE_SEELIE`, whose kind loads the group),
+    `tp 55 252 2790 3` and collect the energy orbs of group 133315072 (scene 3); the trace log's
+    `MarkGroupLuaAction` `ActivityTreasureSeelie1` carries `region_order` 1, that region's
+    `openDay`.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`SUMMER_TIME`, whose kind loads the group), then
+    `tp -264 202 -641 4` into region 71003 of group 144004071 (scene 4); the server log shows
+    `ScriptLib.UnlockFloatSignal in group 144004071: bad argument group_id: the float signal
+    order is server-only data`.
+  - [ ] **In-game:** with the 5091001 entry set as in the seelie day check above,
+    `tp 55 252 2790 3` and collect an energy orb of group 133315072; the debug log reads
+    `treasure seelie orbs <n> of 3 for <uid>, not sent: no command`.
 - `src/bundle_play.rs`: `GetLanternRiteValue` and `SetLanternRiteValue` over 062's runtime
   Lantern Rite value, `VintageFinishGroupByPresentId` (-5 without the frame's group, a refused
   grant's retcode), `TryFinishLuminanceStoneChallengeStage` (needs the frame's group; `group_id`
@@ -98,10 +97,10 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     loop dungeon 7223 (scene 44013) loads. Pick the option on the worktop of group 244013001;
     the challenge timer starts at 10:00 (condition 201) and condition 315's branch raises the
     first tide to 4, so 7 monsters spawn (6 without it).
-  - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
-    reason): with schedule 2004001 open, `tp 234 210 1257 3` to the slab camp of group 133103293
-    and defeat its five monsters; the reward gadget (config 293007) appears with the owner as
-    its qualified taker. Taking it is not built.
+  - [ ] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
+    133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its
+    treasure hoarders; the reward gadget (config 674007) appears with the owner as its qualified
+    taker. Taking it is not built.
 - `src/exhibition.rs`: The eleven exhibition functions over feature-activity's `exhibition`:
   key writes and clears on a scene player (-1 for an unknown key), id writes on the id's player
   (-1 without a recovered series), `ClearPermanentSeriesExhibitionData` (-1 for any series but

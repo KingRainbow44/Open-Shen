@@ -134,8 +134,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
-  `ActivityMistTrialLevelRow`, `VintagePresentRow`, `LuminanceStageRow` and `ActivityTables`
-  (with `effigy`, `slab` and `fungus`), all twelve files optional.
+  `ActivityMistTrialLevelRow`, `VintagePresentRow`, `LuminanceStageRow`,
+  `SummerTimeFloatSignalRow` and `ActivityTables` (with `effigy`, `slab` and `fungus`), all
+  thirteen files optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -170,7 +171,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   minutes).
 - `excel/effigy.rs`: 062's `EffigyTables` (challenge, difficulty, limiting condition, V2 level
   and V2 difficulty rows, the highest V2 difficulty the largest row id) and `SlabTables` (loop
-  dungeon, loop difficulty, loop condition, camp and one-off dungeon rows), with official's
+  dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon and
+  chapter rows), with official's
   difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,

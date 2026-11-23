@@ -109,6 +109,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on its 7.2 command id.
 - [11-22-2026] (10:40:55) The death zone and regional play configs entry (053 and 069,
   `feat/script-death-zones-bindings`).
+- [11-22-2026] (17:00:36) The activity group loading execs entry (062,
+  `feat/feature-activity-world-group-kinds`), and a dated line under the summer time float signal
+  order entry.
 
 ## Entries
 
@@ -1496,6 +1499,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full once the two notifies' 7.2 ids are recovered from the client; until then
   unknown.
 - **Recorded:** `[11-22-2026]` plan 053, `feat/script-activity-world-event-bindings`.
+- `[11-22-2026]` 062's `SUMMER_TIME` kind now registers every float signal's group, so the 60
+  groups load and call `UnlockFloatSignal`; the order is still missing and the binding still
+  answers -1 (`#activity-group-loading-execs`).
 ### Gallery and activity ability groups
 
 - **Plans:** `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`, the resources
@@ -1718,3 +1724,35 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (defaults and group lists from recordings; the play config's SGV
   names and value limits guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`.
+
+### Activity group loading execs
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `treasure_seelie.rs`,
+  `channeller_slab.rs`, `summer_time.rs`).
+- **Missing:** the `NewActivityExec` rows, and when each runs, of activity 5091
+  (`TREASURE_SEELIE`, `NEW_ACTIVITY_ACTION_OPEN_TREASURE_SEELIE_REGION` with an open day, and
+  whatever registers each region's group or its bundle 50910101 to 50910106), activities 2004 and
+  5053 (`CHANNELER_SLAB`, `NEW_ACTIVITY_ACTION_OPEN_CHANNELLER_SLAB_STAGE` and `..._CLOSE_...`
+  with a stage id) and activity 2005 (`SUMMER_TIME`, the base's
+  `NEW_ACTIVITY_ACTION_LOAD_DYNAMIC_GROUP` or `..._REGISTER_GROUP_BUNDLE` with its group list).
+  Without them a seelie region's group registers from its row's `openDay`, a slab stage's first
+  camps from its chapter's `openDay`, and the summer time kind registers every float signal's
+  group for the whole schedule while every other scene 4 event group stays unloaded (agent
+  picks).
+- **Why server-side:** official runs them from the server's activity exec table, which the 7.2
+  pack does not carry; the client only sees their effects.
+- **Packets:**
+  - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746) on each day of a
+    schedule: `TreasureSeelieActivityDetailInfo` `region_data_list` `is_open`,
+    `ChannelerSlabActivityDetailInfo` `stage_list` `is_open` and `open_time`,
+    `SummerTimeDetailInfo` `stage_map` `is_open`.
+  - `GroupLinkChangeNotify` (down, 22695) and the login's `GroupLinkAllNotify` (down): the
+    seelie region bundles as registered.
+  - `SceneEntityAppearNotify` (down, 4469): walking each candidate group's area (scene 4's event
+    groups for 2005) under a running schedule; a group whose entities appear is loaded.
+- **Derivation:** the first day a region's or stage's `is_open` turns true is its exec's day; the
+  first day a bundle shows in the group link notifies is its registration day; the groups seen
+  appearing under 2005 are its load list. One login per day of a schedule, one walk per group.
+- **Recoverable:** partial (open days full; the summer time group list only as far as the walk
+  covers).
+- **Recorded:** `[11-22-2026]` plan 062, `feat/feature-activity-world-group-kinds`.
