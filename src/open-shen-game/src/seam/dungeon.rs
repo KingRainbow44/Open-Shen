@@ -5,7 +5,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::DungeonStart;
 use open_shen_player_core::avatar::avatar_info;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_player_core::dungeon_records::{self, RunMode};
+use open_shen_player_core::dungeon_records::{self, RunMode, roster_dungeons};
 use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::{QuestBook, QuestState};
@@ -95,9 +95,11 @@ fn check_exists(
     }
 
     let now = world.resource::<WallClock>().now();
-    let week_day = dungeon_records::week_day(now, *world.resource::<DailyRules>());
+    let daily = *world.resource::<DailyRules>();
+    let week_day = dungeon_records::week_day(now, daily);
     let book = world.get::<QuestBook>(player);
     let started = |quest| live_start(book.and_then(|book| book.quest(quest)));
+    let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
     let exists = dungeon_exists(
         data,
         presence.scene_id,
@@ -105,6 +107,7 @@ fn check_exists(
         dungeon_id,
         week_day,
         started,
+        roster,
     );
 
     exists.then_some(()).ok_or(Retcode::NOT_FOUND_CONFIG)
