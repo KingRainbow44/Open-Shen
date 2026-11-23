@@ -1130,6 +1130,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   between avatars and weapons, no item type balancing), `GachaRuleConfig` rule `1` the beginner's
   Noelle on the 10th pull, no `GachaWishConfig` row and no `flashCardProb` (063,
   `feat/feature-gacha-hk4e-parity`).
+- [11-23-2026] (15:26:06) Authored, not recovered: one `GachaWishConfig` row,
+  `GACHA_TYPE_ACTIVITY_WEAPON` with `wishMaxProgress` 2 (the 3.4 Fate Points, Grasscutter's
+  `GachaBanner.java` default), so weapon banners offer an Epitomized Path. One `GetGachaInfoRsp`
+  carrying a weapon banner gives 7.2's own `wish_max_progress` and replaces it (063,
+  `feat/feature-gacha-all-banners`).
+- [11-23-2026] (15:29:04) Inferred from the 7.2 client's banner art, not recovered: rows `302`,
+  `304` to `306` (and `308` before them) for prefabs no source names. Their windows, the four-star
+  up lists of `304` and `305` and the order of each phase's two character banners come from one
+  `GetGachaInfoRsp` per official window (063, `feat/feature-gacha-all-banners`).
+- [11-23-2026] (15:29:44) `title_textmap` needs no capture: every banner title is a key of the 7.2
+  client's `ManualTextMapConfigData`, and each row's key is checked against it (063).
+- [11-23-2026] (15:30:14) Prefabs are client data too: Vesna's is `A307` and Vodyanitsa's `A308`.
+  Mitya's and the six five-star weapons' are still to be found in the 7.2 client (063).
 
 ### Battle pass seasons
 
