@@ -15,7 +15,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `proto/schema.lock`.
 - `src/challenge.rs`: `Settle` and `DuelStats` (multi's settle as plain values), challenge
   judgement against the settle's counters, `settle` (a win finishes each challenge once and
-  returns its reward), `is_unlocked` over a level's `condList` (`GCG_LEVEL` only).
+  returns its reward), `unfinished_rewards` (the rewards of a level's challenges not yet done),
+  `is_unlocked` over a level's `condList` (`GCG_LEVEL` only).
   - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
     stay done after a relog.
 - `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
@@ -34,22 +35,29 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     the new name is kept.
   - [ ] **In-game:** switch an owned golden card face on and off in the collection; the card
     shows the chosen face, also after a relog.
-- `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start`, `on_created` (echoes the
-  start request), `GCGOperationReq` forwarding, `on_push`, `apply_settle` (notifies and ends only
-  the matching duel); the start, init finish, ask, back and settle option (exit only) handlers.
+- `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start`, `on_created` (answers
+  the start request with its own reply), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
+  (notifies and ends only the matching duel); the start, init finish, ask, back and settle option
+  (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
+  unfinished challenge's reward; guide, break and quest levels unchecked), unmapped on 7.2.
   An ask or back with no duel is refused at once; every other back is forwarded, since 7.2's
   `is_back` is unmapped. A forwarded ask is answered by multi's reply, a forwarded back by none
   yet (`on_back_reply` sets state).
-  - [ ] **In-game:** once a `GCGStartChallengeByCheckRewardReq` (834) handler exists and
+  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
     `GCGSettleNotify` has a 7.2 command id, start a world NPC duel; the start screen shows both
     players, the duel table loads, and a win shows the settle screen with the challenge rewards
     in the bag afterwards.
   - [ ] **In-game:** once `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by
     relogging, then decline the prompt to go back; the client closes the prompt and stays in the
     world, and a new duel can be started.
-  - [ ] **In-game:** once a `GCGStartChallengeByCheckRewardReq` handler exists, start one duel of
-    each kind (world, character, boss); each loads dungeon 2162 at point 0 with the right table
+  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, start one duel
+    of each kind (world, character, boss); each loads dungeon 2162 at point 0 with the right table
     art.
+  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, challenge a
+    tavern NPC; the card table loads and the first turn plays.
+  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, fill the material
+    bag, then challenge a level whose unfinished challenge reward holds a new material; the
+    exceeded-items prompt opens instead of the duel, and confirming it starts the duel.
   - [ ] **In-game:** once `GCGSettleNotify` and `GCGSettleOptionReq.option` have 7.2 numbers,
     after a win pick exit on the settle screen; the player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
@@ -68,7 +76,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     screens show correct data without any client error.
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern`,
-  `GcgActiveDuel`, the runtime `GcgDuelLink`, `BusinessType` and its proto number.
+  `GcgActiveDuel`, the runtime `GcgDuelLink` with its `StartRequest`, `BusinessType` and its proto
+  number.
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
 - `src/progress.rs`: `add_exp` through the level table, exp from item 146, `GCGGrowthLevelNotify`,
   the `CondKind::GcgLevel` evaluator, `GcgExpOverflowed`.

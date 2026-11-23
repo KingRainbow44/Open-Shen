@@ -28,7 +28,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `sort` and `remove`; `Cost`, `CostKind`, `pay` (exact cover only) and `Payment`.
 - `src/effect.rs`: The `Effect` interpreter (`Duel::run_effect`), `Target` resolution, cards
   entering play (`CreateCard`, starting `LIFE` and `SHIELD`) and leaving it, `set_token` and
-  `consume`.
+  `consume`; an `AttachElement` that reacts sends `NoDamageSkillResult` first, and its reaction's
+  hits name that result as their origin.
+  - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches
+    Pyro without damage; the client shows Melt on that character and the reaction's damage.
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its
     usages run out; the status appears on that character and disappears when its count reaches 0.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`.
@@ -45,8 +48,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     the dice roll.
   - [ ] **In-game:** play an event card while the opponent watches; its face shows on their
     client before it leaves the hand.
-- `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof), `ActionKind`, `Reason`, `PerformKind`,
-  `CardSnapshot`.
+- `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
+  that reacted), `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
   phase an effect grants.

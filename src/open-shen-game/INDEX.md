@@ -86,7 +86,7 @@ The game server: world tasks, login and save, offline operations.
   acting only on the duel still played, the `push.gcg` subscription queued to one forwarding
   task that runs each push in its world before the next, the `GcgSettle` offline op and the
   `LeaveDungeon` quit).
-  - [ ] **In-game:** once a `GCGStartChallengeByCheckRewardReq` (834) handler exists and
+  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
     `GCGGameBriefData` has its 7.2 fields, start a world NPC duel; the table loads with both
     players and the opening hand, and confirming the hand moves on to the dice roll.
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
