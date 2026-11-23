@@ -230,7 +230,7 @@ authorities read.
     effects (a shield, a summon) appear on the host's avatar.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's; grants sync before
   `CombatSet::Recalc`) and the `InfoHooks` it registers.
-  - [ ] **In-game:** change an avatar's weapon to one whose passive raises a stat; the attributes
+  - [x] **In-game:** change an avatar's weapon to one whose passive raises a stat; the attributes
     page shows the new value at once, without a relog.
 - `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
   properties and `duration` evaluated on the parent instance; an applied one with a

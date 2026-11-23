@@ -138,7 +138,7 @@ the avatar save part and the avatar login notifies.
     the roster and the current team, and the reward popup shows his card. Same for 308 and Lisa.
   - [x] **In-game:** obtain an avatar through a command, then again; a constellation item
     appears in the bag and the card screen shows it as the transfer item.
-  - [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
+  - [x] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
     Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
   - [x] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
     item is added and the card screen shows no transfer item.

@@ -215,7 +215,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
-  - [ ] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then
+  - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then
     out; the Pyro resonance shows at once and goes at once, without another team change.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
   (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,
