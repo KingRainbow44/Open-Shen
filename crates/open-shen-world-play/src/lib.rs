@@ -16,8 +16,8 @@ use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
 pub use events::{
-    CharAmusementEnded, CharAmusementTeamSwitch, GallerySettled, GalleryStarted,
-    HideAndSeekEnded, SealBattleEnded,
+    CharAmusementEnded, CharAmusementTeamSwitch, GallerySettled, GalleryStarted, HideAndSeekEnded,
+    SealBattleEnded,
 };
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
