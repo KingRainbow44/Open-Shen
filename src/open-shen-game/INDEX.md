@@ -28,8 +28,9 @@ The game server: world tasks, login and save, offline operations.
   `[game.combat] max_hit_damage` that is not a positive number, a `[game.mail]` reason that is
   no `ActionReasonType` name, mail text over multi's byte limits or a first-login mail without
   exactly one of text and template or with more than 50 items, a `[game.player.teams]` with a
-  `default_teams` other than 4 or a `max_teams` below it, and an empty or duplicate hotfix
-  `version`), `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
+  `default_teams` other than 4 or a `max_teams` below it, an empty or duplicate hotfix
+  `version`, and a `[game.shop] rotate_anchor` that is not RFC 3339 or is before 1970),
+  `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
   `reply_timeout_ms`), `DebugSection` (`[game.debug] auto_born`).
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the executor, the admin subjects, the stdin and chat consoles, indexed in
@@ -123,7 +124,8 @@ The game server: world tasks, login and save, offline operations.
     fresh; the first open of the wish menu shows the banner.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
-  `[game.dungeon]` as world-dungeon's `DungeonConfig`,
+  `[game.dungeon]` as world-dungeon's `DungeonConfig`, with `feature-shop` `[game.shop]` as
+  feature-shop's `ShopRules`,
   `[game.mail]` as feature-mail's `MailSettings`, with `feature-exploration` `[game.exploration]`
   as feature-exploration's `TribalRules`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
@@ -153,6 +155,9 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts
     with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise
     still shows trees, chests and monsters as they come in range.
+  - [ ] **In-game:** set `[game.shop] rotate_anchor = "2020-09-01T04:00:01+08:00"`, restart, open
+    Paimon's Bargains; the monthly characters on sale are the pair the default rotation shows next
+    month.
   - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group
     133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974,
     z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget

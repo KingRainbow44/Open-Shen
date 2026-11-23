@@ -382,10 +382,11 @@ pub async fn gacha_records(
 ) -> Result<(Vec<GachaRecordRow>, bool), DataError> {
     let size = size.clamp(1, MAX_GACHA_PAGE);
     let offset = page.saturating_mul(size);
-    let records = store
-        .gacha_records(uid, gacha_types, since, offset, size)
+    let mut records = store
+        .gacha_records(uid, gacha_types, since, offset, size + 1)
         .await?;
-    let more = records.len() == size as usize;
+    let more = records.len() > size as usize;
+    records.truncate(size as usize);
     Ok((records, more))
 }
 

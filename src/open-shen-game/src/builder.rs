@@ -31,6 +31,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_script_world_dungeon::PLUGIN,
         #[cfg(feature = "script-world-play")]
         open_shen_script_world_play::PLUGIN,
+        #[cfg(feature = "script-world-home")]
+        open_shen_script_world_home::PLUGIN,
         open_shen_player_quest::PLUGIN,
         #[cfg(feature = "script-player-quest")]
         open_shen_script_player_quest::PLUGIN,
@@ -65,6 +67,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_feature_tower::PLUGIN,
         #[cfg(feature = "feature-ugc")]
         open_shen_feature_ugc::PLUGIN,
+        #[cfg(feature = "script-feature-ugc")]
+        open_shen_script_feature_ugc::PLUGIN,
         #[cfg(feature = "feature-widget")]
         open_shen_feature_widget::PLUGIN,
         #[cfg(feature = "script-feature-widget")]

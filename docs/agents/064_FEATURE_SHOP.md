@@ -195,13 +195,46 @@ friends, comes back as is); room for `itemCount * count` through `check_grant`
 (`ITEM_EXCEED_LIMIT`).
 
 `apply_buy`: `pay`, `grant(.., ActionReason::SHOP)`, update the record (`bought` reset first when
-the cycle moved), `report(BuyShopGoods, goods_id, count)`.
+the cycle moved), then the purchase goes to the shop watchers below.
 
 `BatchBuyGoodsReq` checks every entry first (one shop type, at most 20 entries,
 `SHOP_BATCH_BUY_COUNT_LIMIT` above that, agent) and applies all or none.
 
 No discounts: `discountRate`, `originalPrice` and city reputation discounts are display fields the
 client reads itself; prices charged are the row prices (agent).
+
+### Shop: watcher reports
+
+Each purchase is official `PlayerBuyShopEvent { shop_type, item_id, shop_id, goods_id, buy_count }`
+(raised in `internalBuyGoods` after the record): `item_id` is the item sold, after rotation,
+`shop_id` the `ShopExcelConfigData` row's own id (not its type), `buy_count` the goods bought.
+`shop/watchers.rs` reports it to the four official 3.4 watchers on that event, each a `Leaf` kind
+of 061:
+
+```rust
+/// Official `PlayerBuyShopEvent`.
+pub(crate) struct ShopBuy { pub shop_type: u32, pub shop_id: u32, pub goods_id: u32,
+                            pub item: ItemId, pub count: u32 }
+pub(crate) fn report_buy(world: &mut World, player: Entity, buy: &ShopBuy);
+```
+
+| Trigger | 7.2 rows | Params | Step |
+|---|---|---|---|
+| `TRIGGER_BUY_SHOP_GOODS` | 3 | p0 shop types, p1 material types | 1 per purchase |
+| `TRIGGER_BUY_SHOP_GOODS_COUNT` | 6 | p0 shop types, p1 material types | `buy_count` |
+| `TRIGGER_BUY_SHOP_ITEM_ID` | 1 | p0 shop types, p1 item ids | `buy_count` |
+| `TRIGGER_BUY_SHOP_GOODS_AND` | 1 | p0 the shop id, p1 goods ids | marks the goods; 1 once every listed goods is marked |
+
+- The slots follow the official param fields (`shop_type_set`, `goods_type_set`,
+  `material_type_set`, `item_id_set`, `shop_id`, `goods_id_set`) and every 7.2 row. Lists are `;`
+  or `,` separated. An empty shop type, item or goods list matches nothing (official
+  `isContains`); an empty material type list skips the type check.
+- `_AND` keeps the goods bought in the watcher's vars (official `var_map_`), so it reads them
+  through 061's `report_with_cx`; the other three use `report_with`.
+- A row naming material types counts nothing: 017's `MaterialType` carries no type codes. The 7.2
+  rows name 33 (`MATERIAL_FISH_ROD`) and 42 (`MATERIAL_GCG_CARD`), both 3.4 codes, and 53 and 57,
+  which the 3.4 enum lacks (client values). Of the nine `BUY_SHOP_GOODS` and
+  `BUY_SHOP_GOODS_COUNT` rows only handbook target 60050 names no type.
 
 ### Battle pass
 
@@ -401,8 +434,9 @@ Official 3.4 over the text above, where they differ:
   genesis crystals (the bag refuses them as official `addVirtualItem` does; official uses
   `addMcoin`), so a card grants its days and daily primogems but not its 300 crystals, and crystal
   products answer `FAIL`. The save keeps cards by config id and no mcoin purchase counts.
-- `[game.shop] rotate_anchor` is not read yet: `ShopRules` keeps the official row begin until
-  022's config carries the section.
+- `[game.shop] rotate_anchor` is parsed at config load (not RFC 3339, or before 1970, refuses the
+  start); the game's world preset inserts it as `ShopRules`, and the plugin's init only fills in
+  the default when no preset did.
 - The recommend tab (shop type 900) is official `getShopmallRecommendShop`: each
   `ShopmallRecommendConfigData` row whose conds hold (level, begin and end time; the rows name
   no `condComb`, so official's default AND) lists its goods and its products; 7.2 has one row,
@@ -453,8 +487,9 @@ Consumed: `WatcherProgressed` (061); `PlayerPhase::{Spawned, Login}` (031); `Dai
 the game: `apply_battle_pass_windows` (036 glue, with the calendar's `BattlePassSeason` entries,
 at world creation and on every `ActivityChangedNotify`). Pushed:
 `player_core::intent::SendMail` (battle pass reminder mail), `RequestSave` (031). Watcher reports:
-`BuyShopGoods`. Published: none (no crate below may depend on a purchase; quests that react to a
-purchase see the item through 055's `ItemsObtained`).
+`BuyShopGoods`, `BuyShopGoodsCount`, `BuyShopItemId`, `BuyShopGoodsAnd`. Published: none (no
+crate below may depend on a purchase; quests that react to a purchase see the item through 055's
+`ItemsObtained`).
 
 ## Packets
 
@@ -505,7 +540,14 @@ Unit tests:
   `an_unknown_precondition_hides_the_goods`, `quest_finish_any_needs_one_of_the_quests`.
 - `buy.rs`: `a_cost_mismatch_with_the_client_fails_with_content_not_match`,
   `buying_more_than_remaining_fails_with_buy_num_not_enough`,
-  `a_rejected_buy_charges_nothing`, `a_batch_with_one_bad_entry_buys_nothing`.
+  `a_rejected_buy_charges_nothing`, `a_batch_with_one_bad_entry_buys_nothing`,
+  `a_buy_moves_the_shop_watchers`.
+- `shop/watchers.rs`: `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`,
+  `buy_shop_goods_count_adds_the_goods_bought`, `a_row_naming_a_material_type_counts_nothing`,
+  `buy_shop_item_id_needs_the_shop_type_and_the_item`,
+  `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`.
+- game `config.rs`: `a_shop_rotate_anchor_reads_as_unix_millis`,
+  `a_rotate_anchor_that_is_not_rfc_3339_or_before_1970_is_refused`.
 - `points.rs`: `points_carry_over_level_boundaries`, `points_stop_at_the_last_level`.
 - `schedule.rs`: `a_new_schedule_resets_the_pass_and_adds_its_missions`,
   `a_new_season_of_the_same_schedule_row_resets_the_pass`,
@@ -558,13 +600,23 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
   on sale match the official rotation for the current month from the 2020-10-01 anchor.
+- [ ] **In-game** (game `src/preset.rs`): set `[game.shop] rotate_anchor =
+  "2020-09-01T04:00:01+08:00"`, restart, open Paimon's Bargains; the monthly characters on sale
+  are the pair the default rotation shows next month.
+- [ ] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
+  516005) once; hidden achievement 81230 shows as finished.
+- [ ] **In-game:** with Adventurer Handbook target 60050 listed, buy any goods from a
+  `SHOP_TYPE_CITY` (1002) shop; the target finishes.
 
 ## References
 
 - hk4e-sources: `gameserver/src/player/shop/player_shop_comp.cpp` (`onGetShopReq`,
   `onBuyGoodsReq`, `onBatchBuyGoodsReq`, `checkBuyGoods`, `checkPreconditionSatisfy`,
   `refreshAndGetShopGoodsBoughtNum`, `getPassedDays`, `getPassedWeeks`, `getPassedMonths`,
-  `getNextRefreshTime`, `getSellingItemId`),
+  `getNextRefreshTime`, `getSellingItemId`, `internalBuyGoods`),
+  `gameserver/src/player/watcher/watcher.cpp` (`BuyShopGoodsWatcher`, `BuyShopGoodsCountWatcher`,
+  `BuyShopItemIdWatcher` and `BuyShopGoodsAndWatcher` `tryUpdateProgressImpl`),
+  `gameserver/src/player/event/event.h` (`PlayerBuyShopEvent`),
   `gameserver/src/player/battle_pass/player_battle_pass_comp.cpp`
   (`tryRefreshSchedule`, `tryRefreshMission`, `takeMissionPoint`, `takeBattlePassReward`,
   `tryBuyBattlePassLevel`, `unlockPaidBattlePass`, `internalCheckSendNotifyMail`),
@@ -597,7 +649,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   the paid pass grant.
 - [ ] The card's crystals and the crystal products, once 055 grants genesis crystals and 018 names
   the mcoin base and first-purchase keys.
-- [ ] `[game.shop] rotate_anchor` into `ShopRules`, once 022's config has the section.
+- [x] `[game.shop] rotate_anchor` into `ShopRules`, once 022's config has the section.
+- [x] `shop/watchers.rs` tests, then the four `PlayerBuyShopEvent` watchers from `apply_buy`, with
+  061's `Leaf` entries and `report_with_cx`; material type rows wait on 017's type codes.
 - [x] The paid track's admin unlock: `Product::BattlePass` from a `BATTLE_PASS` kind on 035's
   `GrantProduct` and `GrantProductOp`, and 034's `recharge battle-pass`.
 - [x] Report to the lead: `grant_product` returns `Result<(), Retcode>`, so 034's `GrantReport`
@@ -654,3 +708,13 @@ None.
   `feat/feature-shop-battle-pass-unlock`: 034's `recharge battle-pass` and 035's `BATTLE_PASS`
   product kind reach `grant_product(Product::BattlePass)`. Gate passed; the in-game check is
   unticked, not run.
+- [11-22-2026] (16:46:28) Design: `[game.shop] rotate_anchor` parsed at config load and inserted
+  by the game's world preset as `ShopRules` (As built); the purchase reported as official
+  `PlayerBuyShopEvent` to the four shop watchers (Shop: watcher reports), replacing the dropped
+  `report(BuyShopGoods, goods_id, count)`. Material type rows stay unmatched until 017 reads the
+  type codes; 53 and 57 are client values.
+- [11-23-2026] (02:52:42) Built as designed, the tests seen failing on `todo!()` stubs first:
+  `[game.shop] rotate_anchor` read at config load into the preset's `ShopRules`, and
+  `shop/watchers.rs` reporting each purchase to the four shop watchers from `apply_buy`. fmt,
+  clippy and the shop, watcher and game tests pass, the 7.2 pack tests included. The three
+  in-game checks are recorded unticked.

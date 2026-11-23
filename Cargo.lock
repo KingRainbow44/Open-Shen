@@ -2767,11 +2767,13 @@ dependencies = [
  "open-shen-resources",
  "open-shen-script-feature-activity",
  "open-shen-script-feature-exploration",
+ "open-shen-script-feature-ugc",
  "open-shen-script-feature-widget",
  "open-shen-script-player-quest",
  "open-shen-script-world-ability",
  "open-shen-script-world-dungeon",
  "open-shen-script-world-gadget",
+ "open-shen-script-world-home",
  "open-shen-script-world-play",
  "open-shen-sdk",
  "open-shen-transport",
@@ -3197,6 +3199,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "bytes",
+ "jiff",
  "libc",
  "metrics",
  "open-shen-bootstrap",
@@ -3228,11 +3231,13 @@ dependencies = [
  "open-shen-script",
  "open-shen-script-feature-activity",
  "open-shen-script-feature-exploration",
+ "open-shen-script-feature-ugc",
  "open-shen-script-feature-widget",
  "open-shen-script-player-quest",
  "open-shen-script-world-ability",
  "open-shen-script-world-dungeon",
  "open-shen-script-world-gadget",
+ "open-shen-script-world-home",
  "open-shen-script-world-play",
  "open-shen-transport",
  "open-shen-types",
@@ -3628,6 +3633,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-script-feature-ugc"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-resources",
+ "open-shen-script",
+ "open-shen-types",
+ "open-shen-world-group",
+ "open-shen-world-scene",
+]
+
+[[package]]
 name = "open-shen-script-feature-widget"
 version = "0.1.0"
 dependencies = [
@@ -3713,6 +3732,20 @@ dependencies = [
  "open-shen-world-group",
  "open-shen-world-scene",
  "tracing",
+]
+
+[[package]]
+name = "open-shen-script-world-home"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-resources",
+ "open-shen-script",
+ "open-shen-types",
+ "open-shen-world-group",
+ "open-shen-world-scene",
 ]
 
 [[package]]

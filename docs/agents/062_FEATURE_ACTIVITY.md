@@ -570,6 +570,8 @@ needs). Both are base behaviour, so 062's no-per-activity-logic scope is untouch
 impl ActivityCalendar {
     /// The entry of `schedule`, open, ended or still to come.
     pub fn schedule(&self, schedule: ActivityScheduleId) -> Option<&ActivityEntry>;
+    /// Past its end; a schedule the calendar lacks has ended once a calendar arrived.
+    pub fn schedule_ended(&self, schedule: ActivityScheduleId, now: UnixMillis) -> bool;
 }
 /// Reset days since the schedule's begin, from 1; 0 before it, `None` without the entry.
 pub fn schedule_day_index(world: &World, schedule: ActivityScheduleId) -> Option<u32>;
@@ -579,6 +581,12 @@ pub enum PushTipsRefusal { UnknownTip(u32), NotOpening(ActivityId), Recorded(u32
 pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<(), PushTipsRefusal>;
 ```
 
+- `schedule_ended` is the read behind 059's `ACTIVITY_END` (official `getScheduleEndTime` against
+  now). A schedule missing from the operator calendar counts as ended (human, 2026-11-22; not
+  official, whose excel never lacked a row), so the 7.2 accepts waiting on schedules nobody
+  entered (2013001 for 101907, 102901 and 103001; 2005001 for 200001; 2003001 for 800001) are
+  accepted without an operator entry. Before the world's first calendar arrives, nothing is
+  known to be missing, so it reads not ended (agent).
 - `schedule_day_index` is official `getTimeDay(now) - getTimeDay(begin) + 1`, its offset and
   `gmtoff` being 054's `DailyRules`: `boundaries_crossed(begin, now) + 1`, 0 while `now` is
   before the begin. Official does not stop at the end, nor does this.
@@ -1541,6 +1549,22 @@ references inits a type 5 play (`079#tower-defense-controller-scripts`), so the 
 level, exp, map unlocks and settle stay unbuilt with it. 053 binds the names on official's
 no-play failure.
 
+### Fleur fair and Irodori (not built, 053 batch 20)
+
+For 053's fleur fair and Irodori chess names. Neither `FLEUR_FAIR` (activity 2003) nor `IRODORI`
+(2012) gets a `KINDS` entry (agent, pending review); both run on the base.
+
+- `GetFleurFairDungeonSectionId` is official `FleurFairActivity::getLastestDungeonSectionId`
+  of the first player in a dungeon scene: the GM override, else the highest section whose
+  `is_open` is set. Only the activity's `NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION`
+  execs set it, and the exec table is server-only
+  (079#fleur-fair-dungeon-params-and-section-execs), so no section opens and the binding
+  answers 0. Its `initDungeonParam` for 051's fleur fair play needs the same entry's columns.
+- Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
+  through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`, neither with a 7.2
+  command id (009), so 051's Irodori chess play is never inited. Its flowers, poetry and master
+  galleries are out of this batch.
+
 ### Stub rule for world-side activity play
 
 051 and 050 cite this rule for the world side of undesigned activities: activity gallery kinds,
@@ -1975,6 +1999,8 @@ entry, set through admin):
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
   `push_tips` (save field 16) and the info list, as designed under "Schedule reads and push
   tips"; 017's push tips and treasure seelie rows; tests first.
+- [ ] `ActivityCalendar::schedule_ended`, as designed under "Schedule reads and push tips"; tests
+  first. 059's `ACTIVITY_END` cond calls it from the game seam.
 - [x] `dungeon_context.rs` with 017's effigy and slab rows, as designed under "Effigy, effigy
   challenge V2 and slab dungeons"; the three start requests leave `stubs.rs` for 032's seam;
   tests first.
@@ -2195,6 +2221,19 @@ None.
 - [11-22-2026] (10:50:48) Built `hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as designed. Its
   tests were written alongside the code (no compile slot for a failing run first). Not run
   in-game.
+- [11-22-2026] (12:08:41) Designed "Fleur fair and Irodori" for 053's batch 20: no kind for
+  either (server-only section execs, `079#fleur-fair-dungeon-params-and-section-execs`; the
+  Irodori chess requests have no 7.2 command id), so the bindings take official's failure.
+- [11-22-2026] (12:11:36) Designed the reduced treasure map, winter camp and find hilichurl kinds
+  and the dig search targets for 053's batch 21.
+- [11-22-2026] (16:46:10) From 059 and 032 on `feat/player-quest-activity-conds`: the quest's
+  `SetActivityCondState` now carries the activity (official `ChangeCondStateEvent` names both),
+  and the seam calls `set_cond_state` only for an opening record of that activity whose row lists
+  the cond; the quest's activity conds read `Activities` and `ActivityCalendar` through the
+  seam's `WorldReads`, and `ActivitySettled` re-runs the `ACTIVITY_END` accepts, so
+  `ActivityCondChanged` feeds no quest fact. 7.2's `condGroupId` names cond groups, not conds, in
+  243 of 247 rows, so `ActivityIndex` and `evaluate` see few conds until
+  `079#activity-schedules-and-conditions` recovers the group table. This crate is unchanged.
 - [11-22-2026] (17:00:36) Designed and built "Treasure seelie regions, slab camps and summer time
   groups" on `feat/feature-activity-world-group-kinds`: three `KINDS` entries that register their
   `dynamic_load` groups while the activity is open, client days and tables standing in for
@@ -2226,8 +2265,6 @@ None.
   `activity.rs` task, 018's overlay and name map rows, 036's and 035's `Activity` entry,
   022's `activity_kind`, built). The expedition paths line now records its client recovery: none
   of its four requests has a 7.2 command id.
-- [11-22-2026] (12:11:36) Designed the reduced treasure map, winter camp and find hilichurl kinds
-  and the dig search targets for 053's batch 21.
 - [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`: the exhibition watcher
   triggers are designed under "Exhibitions" and built in `watcher.rs`; every landed write reports
   `EXHIBITION_ACCUMULABLE_VALUE` or `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`, the first
@@ -2246,3 +2283,9 @@ None.
   feature-exploration and game. In-game checks unchanged, unticked, not run.
 - [11-23-2026] (02:43:00) 053's `CreateAsterMidGeneralRewardGadget` built on
   `feat/script-scene-play-battle` over 017's Aster mid difficulty rows; this crate is unchanged.
+- [11-22-2026] (21:43:58) Human answer: a schedule missing from the operator calendar counts as
+  ended for `ACTIVITY_END`, not official (official's excel never lacked a row). Designed and written
+  as `ActivityCalendar::schedule_ended`, with tests `a_schedule_has_ended_from_its_end_on` and
+  `a_schedule_the_calendar_lacks_has_ended_once_a_calendar_arrived`; not yet compiled. The cond and
+  its seam read are 059's, on `feat/player-quest-activity-conds`, which must call it instead of
+  reading a missing schedule as not ended.

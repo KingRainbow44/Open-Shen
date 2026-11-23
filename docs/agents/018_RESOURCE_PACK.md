@@ -1117,3 +1117,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `Scene/SceneNpcBorn`, the client's born NPC entries (`scene<N>_npcborn.json`, 41 files in the
   7.2 dump), which 017 now reads into `SceneTables::npc_born` when present. Adding it is a
   `format_minor` bump; until a pack carries it, NPCs of groups no block lists stay hidden.
+- [11-22-2026] (21:43:58) `QuestAccept`'s `source` gains `Inferred`, hand-authored rows not yet seen
+  in game (058, human); `Curated` keeps rows seen working in game or confirmed by the maintainer.
+  The pack repository's `fix/inferred-source-label` refuses any label the server does not read and
+  relabels 61 of main 303's statue rows. No `format_minor` bump: a label is not a field, but a pack
+  carrying `Inferred` needs a server that reads it.

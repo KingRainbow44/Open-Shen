@@ -1,18 +1,25 @@
 //! `GetGachaInfoReq` and `GachaWishReq`, and which banners a player may wish on.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::intent::RequestSave;
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{
-    GachaInfo, GachaUpInfo, GachaWishReq, GachaWishRsp, GetGachaInfoReq, GetGachaInfoRsp,
+    GachaInfo, GachaOpenWishNotify, GachaUpInfo, GachaWishReq, GachaWishRsp, GetGachaInfoReq,
+    GetGachaInfoRsp,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
+use tracing::debug;
 
 use crate::banner::{Banner, BannerCond, BannerSet, BannerWindows};
 use crate::card::client_item;
 use crate::roll::{GuaranteeRule, Wish};
 use crate::state::{GachaRecord, GachaState};
-use crate::types::{GachaType, PityKey};
+use crate::types::{GachaType, PityKey, Rarity};
+
+/// The only two `gacha_times` official accepts.
+pub(crate) const SINGLE_PULL: u32 = 1;
+pub(crate) const TEN_PULL: u32 = 10;
 
 /// Banners open at `now` whose conditions hold for `player`, by sort id.
 pub(crate) fn open_for<'a>(
@@ -77,7 +84,7 @@ pub(crate) fn record_for(
     };
     // No 301 open: official rolls on the record as it stands.
     if let Some(owner) = owner {
-        record.switch_schedule(owner.schedule_id, &owner.rules);
+        record.switch_schedule(owner.schedule_id, &owner.rules, owner.wish);
     }
 
     let rules = set.rules_of(record.pity.guarantees.keys().copied());
@@ -116,22 +123,29 @@ pub(crate) fn cost_of(banner: &Banner, record: &GachaRecord, times: u32) -> Item
     };
 
     let (item, count) = match times {
-        10 if record.total_ten == 0 => (
+        TEN_PULL if record.total_ten == 0 => (
             newbie.first_ten_cost_item_id,
             newbie.first_ten_cost_item_num,
         ),
-        10 => (newbie.ten_cost_item_id, newbie.ten_cost_item_num),
+        TEN_PULL => (newbie.ten_cost_item_id, newbie.ten_cost_item_num),
         _ => (newbie.single_cost_item_id, newbie.single_cost_item_num),
     };
     ItemCount { item, count }
 }
 
-/// `{schedule}`, `{type}` and `{banner}` filled in.
+/// `{schedule}`, `{type}`, `{banner}`, and `{up5}` and `{up4}` as `,`-joined ids after overrides.
 fn url(template: &str, banner: &Banner) -> String {
     template
         .replace("{schedule}", &banner.schedule_id.to_string())
         .replace("{type}", &banner.gacha_type().code().to_string())
         .replace("{banner}", &banner.row.id.to_string())
+        .replace("{up5}", &joined(banner.up_items(Rarity::S5)))
+        .replace("{up4}", &joined(banner.up_items(Rarity::S4)))
+}
+
+fn joined(items: &[ItemId]) -> String {
+    let ids: Vec<String> = items.iter().map(|item| item.0.to_string()).collect();
+    ids.join(",")
 }
 
 fn secs(at: UnixMillis) -> u32 {
@@ -155,8 +169,8 @@ fn gacha_info(data: &ResourcePack, banner: &Banner, record: &GachaRecord) -> Gac
     let record_url = url(&row.record_url, banner);
     let prob_url = url(&row.prob_url, banner);
     let (limit, left) = times_limit(banner, record);
-    let single = cost_of(banner, record, 1);
-    let ten = cost_of(banner, record, 10);
+    let single = cost_of(banner, record, SINGLE_PULL);
+    let ten = cost_of(banner, record, TEN_PULL);
 
     let mut info = GachaInfo {
         gacha_record_url_oversea: record_url.clone(),
@@ -236,12 +250,27 @@ pub(crate) fn on_get_gacha_info(
     }
 }
 
+/// Official `onGachaOpenWishNotify`: the open banner's path is no longer new.
+pub(crate) fn on_gacha_open_wish(world: &mut World, ctx: &HandlerCtx, notify: GachaOpenWishNotify) {
+    let set = world.resource::<BannerSet>().clone();
+    let windows = world.resource::<BannerWindows>().clone();
+    let (schedule_id, gacha_type) = (notify.gacha_schedule_id, notify.gacha_type);
+    let found = find_open(world, ctx.player, &set, &windows, schedule_id, gacha_type);
+    let Ok(banner) = found else {
+        return debug!("wish path of schedule {schedule_id} opened but it is not open");
+    };
+
+    let (mut record, _) = record_for(world, ctx.player, &banner);
+    record.new_wish = false;
+    store_record(world, ctx.player, &banner, record);
+}
+
 pub(crate) fn on_gacha_wish(
     world: &mut World,
     ctx: &HandlerCtx,
     req: GachaWishReq,
 ) -> GachaWishRsp {
-    set_wish(world, ctx.player, &req).unwrap_or_else(|retcode| GachaWishRsp {
+    set_wish(world, ctx, &req).unwrap_or_else(|retcode| GachaWishRsp {
         retcode: retcode.0,
         gacha_type: req.gacha_type,
         gacha_schedule_id: req.gacha_schedule_id,
@@ -253,9 +282,10 @@ pub(crate) fn on_gacha_wish(
 /// Official `onGachaWishReq`: a pool item up at the path's rarity, or 0 to clear the path.
 fn set_wish(
     world: &mut World,
-    player: Entity,
+    ctx: &HandlerCtx,
     req: &GachaWishReq,
 ) -> Result<GachaWishRsp, Retcode> {
+    let player = ctx.player;
     let set = world.resource::<BannerSet>().clone();
     let windows = world.resource::<BannerWindows>().clone();
     let config = *set.wish_config(req.gacha_type).ok_or(Retcode::FAIL)?;
@@ -283,6 +313,7 @@ fn set_wish(
 
     record.pity.wish = (item.0 != 0).then_some(Wish { item, progress: 0 });
     store_record(world, player, &banner, record);
+    request(world, RequestSave { uid: ctx.uid });
 
     Ok(GachaWishRsp {
         wish_item_id: item.0,
@@ -297,9 +328,11 @@ fn set_wish(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{DoGachaReq, DoGachaRsp};
+    use open_shen_protobuf::Message;
 
     use super::*;
-    use crate::banner::apply_banner_windows;
+    use crate::banner::{RawBannerEntry, apply_banner_windows};
+    use crate::proto::BannerOverridesBin;
     use crate::testing::*;
     use crate::wish::on_do_gacha;
 
@@ -338,7 +371,7 @@ mod tests {
         );
         assert_eq!(
             info.gacha_prob_url,
-            "http://localhost:8080/gacha/details?banner=1001"
+            "http://localhost:8080/gacha/details?banner=1001&up5=10000089&up4=10000050"
         );
         assert_eq!(info.display_up5_item_list, [card(PROMO).0]);
         assert_eq!(info.gacha_up_info_list[0].item_parent_type, 1);
@@ -346,6 +379,29 @@ mod tests {
         assert_eq!(info.gacha_times_limit, u32::MAX);
         assert_eq!((info.cost_item_num, info.ten_cost_item_num), (1, 10));
         assert_eq!(info.wish_max_progress, 0);
+    }
+
+    #[test]
+    fn the_details_url_carries_the_up_lists_an_entry_overrides() {
+        let mut harness = Harness::new(CHARACTER);
+        let mut payload = Vec::new();
+        let overrides = BannerOverridesBin {
+            up5_items: vec![STANDARD_FIVE.0],
+            ..BannerOverridesBin::default()
+        };
+        overrides.encode(&mut payload);
+        let rerun = RawBannerEntry {
+            payload,
+            ..entry(SCHEDULE, CHARACTER)
+        };
+        apply_banner_windows(&mut harness.world, 2, [rerun]);
+
+        let rsp = info(&mut harness);
+
+        assert_eq!(
+            rsp.gacha_info_list[0].gacha_prob_url,
+            "http://localhost:8080/gacha/details?banner=1001&up5=10000003&up4=10000050"
+        );
     }
 
     #[test]
@@ -450,6 +506,34 @@ mod tests {
             info(&mut harness).gacha_info_list[0].wish_item_id,
             WEAPON_UP[1].0
         );
+    }
+
+    #[test]
+    fn setting_a_wish_item_requests_a_save() {
+        let mut harness = Harness::new(WEAPON);
+
+        wish(&mut harness, WEAPON_UP[1]);
+        harness.settle();
+
+        assert_eq!(harness.saves(), [UID]);
+    }
+
+    #[test]
+    fn a_new_path_shows_as_new_until_the_client_opens_it() {
+        let mut harness = Harness::new(WEAPON);
+        let ctx = harness.ctx();
+
+        let before = info(&mut harness).gacha_info_list[0].is_new_wish;
+        let opened = GachaOpenWishNotify {
+            gacha_type: 302,
+            gacha_schedule_id: SCHEDULE,
+            ..GachaOpenWishNotify::default()
+        };
+        on_gacha_open_wish(&mut harness.world, &ctx, opened);
+        let after = info(&mut harness).gacha_info_list[0].is_new_wish;
+
+        assert!(before);
+        assert!(!after);
     }
 
     #[test]

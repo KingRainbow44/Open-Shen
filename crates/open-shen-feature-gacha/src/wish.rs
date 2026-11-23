@@ -1,5 +1,7 @@
 //! `DoGachaReq`: check, pay, roll and grant as one transaction, then the record and the save.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AddNotify, ObtainOutcome};
 use open_shen_player_core::intent::RequestSave;
@@ -9,12 +11,14 @@ use open_shen_proto::game::{
     ActionReasonType, DoGachaReq, DoGachaRsp, GachaItem, GachaTransferItem, ItemParam,
 };
 use open_shen_resources::{ResourcePack, TokenOutcome, WatcherTriggerType};
-use open_shen_types::{ItemCount, ItemId, Retcode};
+use open_shen_types::{AvatarId, ItemCount, ItemId, Retcode};
 use tracing::error;
 
 use crate::banner::{Banner, BannerSet, BannerWindows};
 use crate::card::{AvatarCard, avatar_card, client_item};
-use crate::handlers::{cost_of, find_open, record_for, store_record, times_limit};
+use crate::handlers::{
+    SINGLE_PULL, TEN_PULL, cost_of, find_open, record_for, store_record, times_limit,
+};
 use crate::history::AppendGachaRecords;
 use crate::roll::{Pulled, UpResult, roll_one};
 use crate::state::{GachaRecord, GachaState};
@@ -45,7 +49,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         return Err(Retcode::GACHA_RANDOM_NOT_MATCH);
     }
     let times = match req.gacha_times {
-        1 | 10 => req.gacha_times,
+        SINGLE_PULL | TEN_PULL => req.gacha_times,
         _ => return Err(Retcode::GACHA_INVALID_TIMES),
     };
 
@@ -54,7 +58,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     let (schedule_id, gacha_type) = (req.gacha_schedule_id, req.gacha_type);
     let banner = find_open(world, player, &set, &windows, schedule_id, gacha_type)?;
     let newbie = banner.gacha_type() == GachaType::Newbie;
-    if newbie && times == 1 {
+    if newbie && times == SINGLE_PULL {
         return Err(Retcode::GACHA_INVALID_TIMES);
     }
 
@@ -87,16 +91,21 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         }
     }
 
-    pay(world, token);
     let data = world.resource::<GameData>().0.clone();
+    let grants = plan_grants(world, player, &data, &pulls);
+    let room = room_needed(&data, &grants);
+    check_grant(world, player, &room, ActionReason::new(GACHA))
+        .map_err(|_| Retcode::ITEM_EXCEED_LIMIT)?;
+    pay(world, token);
     let items: Vec<GachaItem> = pulls
         .iter()
-        .map(|pulled| grant_pull(world, player, &data, pulled))
+        .zip(&grants)
+        .map(|(pulled, grant)| apply_grant(world, player, &data, pulled, grant))
         .collect();
 
     record.pity = pity;
     record.schedule_total += times;
-    record.total_ten += u32::from(times == 10);
+    record.total_ten += u32::from(times == TEN_PULL);
     if !newbie {
         record.schedule_daily += times;
     }
@@ -148,8 +157,8 @@ fn next_random(world: &mut World, player: Entity) -> u32 {
 
 /// The costs, the times left and the path, as they stand after the pulls.
 fn fill_record_fields(rsp: &mut DoGachaRsp, banner: &Banner, record: &GachaRecord) {
-    let single = cost_of(banner, record, 1);
-    let ten = cost_of(banner, record, 10);
+    let single = cost_of(banner, record, SINGLE_PULL);
+    let ten = cost_of(banner, record, TEN_PULL);
     let (limit, left) = times_limit(banner, record);
     rsp.cost_item_id = single.item.0;
     rsp.cost_item_num = single.count;
@@ -198,40 +207,151 @@ fn count_daily(world: &mut World, player: Entity, times: u32) -> (u32, u32) {
     (state.daily.times, state.random)
 }
 
-/// A new avatar is obtained, a known one converts; tokens join the transfer item in one grant.
-fn grant_pull(
+/// What one pull hands out, worked out before anything is paid.
+struct PullGrant {
+    /// Not owned yet: obtained, never granted as an item.
+    new_avatar: Option<AvatarId>,
+    /// The pulled weapon or material.
+    item: Option<ItemCount>,
+    transfer: Option<ItemCount>,
+    tokens: Vec<ItemCount>,
+    outcome: TokenOutcome,
+}
+
+impl PullGrant {
+    fn new(outcome: TokenOutcome) -> Self {
+        Self {
+            new_avatar: None,
+            item: None,
+            transfer: None,
+            tokens: Vec::new(),
+            outcome,
+        }
+    }
+
+    fn lines(&self) -> impl Iterator<Item = ItemCount> + '_ {
+        let tokens = self.tokens.iter().copied();
+        self.item.into_iter().chain(self.transfer).chain(tokens)
+    }
+}
+
+/// In pull order, so a later copy sees the avatar and constellation items an earlier one gave.
+fn plan_grants(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    pulls: &[Pulled],
+) -> Vec<PullGrant> {
+    let mut constellations = BTreeMap::new();
+    let mut grants = Vec::with_capacity(pulls.len());
+    for pulled in pulls {
+        let mut grant = if pulled.item_type.is_avatar() {
+            plan_avatar(world, player, data, pulled.item, &mut constellations)
+        } else {
+            let line = ItemCount {
+                item: pulled.item,
+                count: 1,
+            };
+            PullGrant {
+                item: Some(line),
+                ..PullGrant::new(TokenOutcome::New)
+            }
+        };
+        grant.tokens = token_items(data, pulled.item_type, grant.outcome);
+        grants.push(grant);
+    }
+
+    grants
+}
+
+/// A new avatar is obtained, a known one converts; `constellations` counts this batch's copies.
+fn plan_avatar(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    item: ItemId,
+    constellations: &mut BTreeMap<AvatarId, u32>,
+) -> PullGrant {
+    let Some(AvatarCard {
+        avatar: avatar_id, ..
+    }) = avatar_card(data, item)
+    else {
+        error!("gacha avatar item {item} paid for but gains no avatar");
+        return PullGrant::new(TokenOutcome::New);
+    };
+    let first_copy = !constellations.contains_key(&avatar_id);
+    let count = constellations
+        .entry(avatar_id)
+        .or_insert_with(|| avatar::constellation_count(world, player, avatar_id));
+    if first_copy && avatar::by_id(world, player, avatar_id).is_none() {
+        return PullGrant {
+            new_avatar: Some(avatar_id),
+            ..PullGrant::new(TokenOutcome::New)
+        };
+    }
+
+    let transfer = avatar::duplicate_item(data, avatar_id, *count);
+    let constellation = avatar::constellation_item(data.avatar(), avatar_id);
+    let below_six = transfer.is_some() && transfer.map(|line| line.item) == constellation;
+    *count += u32::from(below_six);
+    let outcome = if below_six {
+        TokenOutcome::Duplicate
+    } else {
+        TokenOutcome::Maxed
+    };
+    PullGrant {
+        transfer,
+        ..PullGrant::new(outcome)
+    }
+}
+
+/// Every grant line, plus each new avatar's initial weapon, which `avatar::obtain` grants.
+fn room_needed(data: &ResourcePack, grants: &[PullGrant]) -> Vec<ItemCount> {
+    let mut lines: Vec<ItemCount> = grants.iter().flat_map(PullGrant::lines).collect();
+    for avatar_id in grants.iter().filter_map(|grant| grant.new_avatar) {
+        if let Some(row) = data.avatar().avatars.get(avatar_id) {
+            lines.push(ItemCount {
+                item: row.initial_weapon,
+                count: 1,
+            });
+        }
+    }
+    lines
+}
+
+/// Room was checked before paying, so a lost line here is a bug worth an `error!`.
+fn apply_grant(
     world: &mut World,
     player: Entity,
     data: &ResourcePack,
     pulled: &Pulled,
+    grant: &PullGrant,
 ) -> GachaItem {
-    let (outcome, transfer) = if pulled.item_type.is_avatar() {
-        avatar_outcome(world, player, data, pulled.item)
-    } else {
-        (TokenOutcome::New, None)
-    };
-    let tokens = token_items(data, pulled.item_type, outcome);
-
-    let mut lines = Vec::new();
-    if !pulled.item_type.is_avatar() {
-        lines.push(ItemCount {
-            item: pulled.item,
-            count: 1,
-        });
+    if let Some(avatar_id) = grant.new_avatar {
+        let obtained = avatar::obtain(world, player, avatar_id, GACHA, AddNotify::Send);
+        if !matches!(obtained, ObtainOutcome::Created { .. }) {
+            error!(
+                "gacha avatar {} paid for but not obtained: {obtained:?}",
+                avatar_id.0
+            );
+        }
     }
-    lines.extend(transfer);
-    lines.extend(tokens.iter().copied());
+    let lines: Vec<ItemCount> = grant.lines().collect();
     let granted = if lines.is_empty() {
         item::GrantReport::default()
     } else {
         item::grant(world, player, &lines, ActionReason::new(GACHA))
     };
+    if !granted.lost.is_empty() || !granted.unknown.is_empty() {
+        let (lost, unknown) = (&granted.lost, &granted.unknown);
+        error!("gacha grant paid for but lost {lost:?}, unknown {unknown:?}");
+    }
     let is_new = |item: ItemId| {
         let mut obtained = granted.obtained.iter();
         obtained.any(|obtained| obtained.item_id == item && obtained.new)
     };
 
-    let transfer_items = transfer.map(|line| GachaTransferItem {
+    let transfer_items = grant.transfer.map(|line| GachaTransferItem {
         item: Some(param(line)),
         is_transfer_item_new: is_new(line.item),
         ..GachaTransferItem::default()
@@ -243,49 +363,12 @@ fn grant_pull(
     GachaItem {
         gacha_item: Some(param(gacha_item)),
         transfer_items: transfer_items.into_iter().collect(),
-        token_item_list: tokens.into_iter().map(param).collect(),
-        is_gacha_item_new: outcome == TokenOutcome::New
+        token_item_list: grant.tokens.iter().copied().map(param).collect(),
+        is_gacha_item_new: grant.outcome == TokenOutcome::New
             && (pulled.item_type.is_avatar() || is_new(pulled.item)),
         is_flash_card: pulled.flash,
         ..GachaItem::default()
     }
-}
-
-/// Obtains an avatar not yet owned; a duplicate's transfer item follows the constellation rule.
-fn avatar_outcome(
-    world: &mut World,
-    player: Entity,
-    data: &ResourcePack,
-    item: ItemId,
-) -> (TokenOutcome, Option<ItemCount>) {
-    let Some(AvatarCard {
-        avatar: avatar_id, ..
-    }) = avatar_card(data, item)
-    else {
-        error!("gacha avatar item {item} paid for but gains no avatar");
-        return (TokenOutcome::New, None);
-    };
-    let Some(owned) = avatar::by_id(world, player, avatar_id) else {
-        let obtained = avatar::obtain(world, player, avatar_id, GACHA, AddNotify::Send);
-        if !matches!(obtained, ObtainOutcome::Created { .. }) {
-            error!(
-                "gacha avatar {} paid for but not obtained: {obtained:?}",
-                avatar_id.0
-            );
-        }
-        return (TokenOutcome::New, None);
-    };
-
-    let talents = avatar::talent_count(world, owned);
-    let transfer = avatar::duplicate_item(data, avatar_id, talents);
-    let constellation = avatar::constellation_item(data.avatar(), avatar_id);
-    let below_six = transfer.is_some() && transfer.map(|line| line.item) == constellation;
-    let outcome = if below_six {
-        TokenOutcome::Duplicate
-    } else {
-        TokenOutcome::Maxed
-    };
-    (outcome, transfer)
 }
 
 /// The first token drop row of this item type whose outcome matches or is unset.
@@ -315,7 +398,6 @@ mod tests {
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::AvatarAddNotify;
     use open_shen_resources::TypeName;
-    use open_shen_types::AvatarId;
 
     use super::*;
     use crate::banner::apply_banner_windows;
@@ -512,7 +594,7 @@ mod tests {
     }
 
     #[test]
-    fn copies_of_one_avatar_in_a_ten_pull_give_one_avatar_then_constellation_items() {
+    fn copies_of_one_avatar_in_a_ten_pull_stop_at_six_constellation_items() {
         let mut harness = Harness::new(SURE_PROMO);
         harness.give(FATE, 10);
 
@@ -520,14 +602,51 @@ mod tests {
 
         let first = &rsp.gacha_item_list[0];
         assert!(first.is_gacha_item_new && first.transfer_items.is_empty());
-        let copies = &rsp.gacha_item_list[1..];
-        assert!(
-            copies
-                .iter()
-                .all(|copy| transfer(copy) == [(constellation(PROMO).0, 1)])
+        let transfers: Vec<Vec<(u32, u32)>> =
+            rsp.gacha_item_list[1..].iter().map(transfer).collect();
+        let six = vec![(constellation(PROMO).0, 1)];
+        let stella = vec![(STELLA.0, 1)];
+        assert_eq!(
+            transfers[..6],
+            [
+                six.clone(),
+                six.clone(),
+                six.clone(),
+                six.clone(),
+                six.clone(),
+                six
+            ]
         );
-        assert_eq!(harness.count(constellation(PROMO)), 9);
-        assert_eq!(harness.count(STARGLITTER), 100);
+        assert_eq!(transfers[6..], [stella.clone(), stella.clone(), stella]);
+        assert_eq!(harness.count(constellation(PROMO)), 6);
+        assert_eq!(harness.count(STELLA), 3);
+        assert_eq!(harness.count(STARGLITTER), 7 * 10 + 3 * 25);
+    }
+
+    #[test]
+    fn constellation_items_in_the_bag_count_toward_six() {
+        let mut harness = Harness::new(SURE_PROMO);
+        harness.own(PROMO, 5);
+        harness.give(constellation(PROMO), 1);
+        harness.give(FATE, 1);
+
+        let rsp = wish(&mut harness, 1);
+
+        assert_eq!(transfer(&rsp.gacha_item_list[0]), [(STELLA.0, 1)]);
+        assert_eq!(harness.count(constellation(PROMO)), 1);
+    }
+
+    #[test]
+    fn a_wish_whose_token_items_do_not_fit_charges_nothing() {
+        let mut harness = Harness::new(SURE_PROMO);
+        harness.give(STARGLITTER, 9999);
+        harness.give(FATE, 1);
+
+        let rsp = wish(&mut harness, 1);
+
+        assert_eq!(rsp.retcode, Retcode::ITEM_EXCEED_LIMIT.0);
+        assert_eq!(harness.count(FATE), 1);
+        assert!(avatar::by_id(&harness.world, harness.player, AvatarId(PROMO.0)).is_none());
     }
 
     #[test]

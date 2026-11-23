@@ -77,14 +77,14 @@ only some of them.
 
 ```json
 {{\"subId\": 31801, \"acceptCond\": [{{\"type\": \"QUEST_COND_STATE_EQUAL\", \"param\": [<quest>, 3]}}],
- \"source\": \"Curated\"}}
+ \"source\": \"Inferred\"}}
 ```
 
 Take the values from what the official 7.2 server does: which step, talk or level starts this
-one. Mark a hand-authored row `Curated` and record its in-game check, unticked until it is run,
-on the Open Shen code that reads it. A `7.2.0` row replaces the seeded
-row of the same `subId` whole, so one for a seeded step restates its `acceptCondComb`,
-`beginExec`, `finishCondComb`, `failCondComb` and `gainItems`.
+one. Mark a hand-authored row `Inferred` and record its in-game check, unticked until it is run,
+on the Open Shen code that reads it; relabel it `Curated` once the check is seen working. A
+`7.2.0` row replaces the seeded row of the same `subId` whole, so one for a seeded step restates
+its `acceptCondComb`, `beginExec`, `finishCondComb`, `failCondComb` and `gainItems`.
 
 Some rows follow a rule where no source holds the step; 079's Quest accept data entry records
 each rule with its evidence. The ascension entrances `PlayerLevelLockExcelConfigData` names

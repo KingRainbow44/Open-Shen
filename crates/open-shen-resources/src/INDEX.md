@@ -385,7 +385,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
-- `server/quest_accept.rs`: `AcceptData` and `OverlaySource`, the optional
+- `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
+  maintainer-confirmed, `Inferred` hand-written and unchecked), the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs, gain items (`{"itemId",
   "count"}`) and the finish and fail combs the 7.2 binout leaves `LOGIC_NONE`; `seededFrom` is
   accepted and ignored; a repeated `subId` or an unknown key fails the load.

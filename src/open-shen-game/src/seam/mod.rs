@@ -138,6 +138,9 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_world_dungeon::PLUGIN.name) {
             activity_dungeon::register(r);
         }
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            activity::register_quest(r);
+        }
     }
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
@@ -296,6 +299,8 @@ mod tests {
             "script-world-dungeon",
             #[cfg(feature = "script-world-play")]
             "script-world-play",
+            #[cfg(feature = "script-world-home")]
+            "script-world-home",
             "player-quest",
             #[cfg(feature = "script-player-quest")]
             "script-player-quest",
@@ -330,6 +335,8 @@ mod tests {
             "feature-tower",
             #[cfg(feature = "feature-ugc")]
             "feature-ugc",
+            #[cfg(feature = "script-feature-ugc")]
+            "script-feature-ugc",
             #[cfg(feature = "feature-widget")]
             "feature-widget",
             #[cfg(feature = "script-feature-widget")]

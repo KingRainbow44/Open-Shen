@@ -111,6 +111,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/script-death-zones-bindings`).
 - [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the capture that
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
+- [11-22-2026] (12:08:41) The fleur fair dungeon params and section execs entry, and a dated
+  line under the tower defense controller scripts entry for the Irodori chess modules (051, 053
+  and 062, `feat/script-irodori-fleur-fair`).
 - [11-22-2026] (17:00:36) The activity group loading execs entry (062,
   `feat/feature-activity-world-group-kinds`), and a dated line under the summer time float signal
   order entry.
@@ -136,6 +139,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (22:47:23) The gacha banners entry follows the official 3.4 config model: prob
   rules per item type, guarantee rules, wish and newbie configs, flash card chances (063,
   `feat/feature-gacha-hk4e-parity`).
+- [11-22-2026] (12:11:18) The custom dungeon tables and stages entry, and a dated line under the
+  home furniture group configs entry for the stake record (053, 052 and 073,
+  `feat/script-ugc-home-records`).
 
 ## Entries
 
@@ -699,6 +705,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each fail path, and the closing `NpcTalkReq` (up, 28616) or `AddQuestContentProgressReq` (up,
   6284). 080's "Capture" has the moments and the derivation; its task C1 writes the per-main
   recording list here.
+- [11-22-2026] plan 058: hand-authored rows not yet seen in game are now `source: Inferred`;
+  `Curated` keeps rows seen working in game or confirmed by the maintainer (human). Of main
+  303's rows, 30302 and 30303 stay `Curated` and the other 61 are `Inferred`; the five ascension
+  rows stay `Curated`. A recording as described above turns an `Inferred` row `Curated`.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -960,6 +970,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   50790101 to 50790105 (activity 5079) and 20160107 to 20160121 (activity 2016) on each day of a
   recorded schedule gives each registration's day; `VintageActivityDetailInfo.camp_stage_map`
   (field 5 in 7.2) `is_open` gives each camp stage's.
+- `[11-22-2026]` `NewActivityCondGroupExcelConfigData` is missing too: official 3.4 resolves
+  `NewActivityExcelConfigData.condGroupId` through it (`rewriteNewActivityCondGroupExcelConfig`,
+  then `getActivitySetByCondId`), and 243 of the 247 7.2 entries name a group (`201301` for
+  2013) where only 4 (2003001 among them) name a cond. Without it 062's cond index and cond
+  evaluation see those 4 alone, so 059's `ACTIVITY_COND` and `ACTIVITY_SCHEDULE_OPEN_AND_COND`
+  conds and `ACTIVE/INACTIVE_ACTIVITY_COND_STATE` execs reach almost no activity. Neither the 7.2
+  excel output nor the 3.x data holds it. Every cond id an activity's `ActivityInfo` lists
+  (`ActivityInfoNotify`, `GetActivityInfoRsp`; base fields `meet_cond_list` and
+  `expire_cond_list`, unmapped in v72, so keep the raw bytes) or its
+  `ActivityCondStateChangeNotify` carries belongs to that activity's group; a cond that never
+  meets stays a guess (7.2 ids follow `activity * 1000 + n`, 2013001 to 2013016 for 2013).
+- `[11-22-2026]` 059's `ACTIVITY_END` reads the operator calendar: a schedule nobody entered
+  reads not ended, as official reads a schedule with no row (agent pick, pending human review).
+  Official's excel held every past schedule, so the 7.2 accepts waiting on 2013001 (101907,
+  102901 and 103001, one branch of an OR there), 2005001 (200001) and 2003001 (800001) wait for
+  an operator entry with a past end.
+- `[11-22-2026]` 059's `ACTIVITY_END` reads 062's `ActivityCalendar::schedule_ended`: a schedule
+  missing from the operator calendar counts as ended (human answer, not official: official's
+  excel held every past schedule). The 7.2 accepts waiting on 2013001 (101907, 102901 and
+  103001), 2005001 (200001) and 2003001 (800001) need no operator entry. A recording of one of
+  those quests entering `ServerCondMeetQuestListUpdateNotify` (down, 27761) on an account past
+  the event still confirms the official end.
 
 ### Sign-in, bonus and op activity schedules
 
@@ -1381,6 +1413,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown. Settled by finding whether the 7.2 client carries the
   `HomeworldGroup_*` json in its assets; if it does, it is client recovery for 052 instead.
 - **Recorded:** `[11-21-2026]` plan 052, `feat/world-home`.
+- [11-22-2026] The stake record needs it too: official `getRecordTypeByGroupId` maps a group to
+  the furniture that placed it through these configs, then reads that piece's `groupRecordType`
+  (in the 7.2 table). Without the link no home group record is created, so `ScriptLib`
+  `UpdateStakeHomePlayRecord` answers -1 (053 batch 22, `feat/script-ugc-home-records`).
 
 ### Home reward event conditions
 
@@ -1833,6 +1869,52 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording per map, more for each card and gear branch.
 - **Recoverable:** guess only. The packets show what the module did, never the code.
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-tower-defense-bindings`.
+- `[11-22-2026]` The Irodori chess modules are empty too: `V2_6/TowerDefense_Challenge_V3.0`,
+  `_Gear_V3.0`, `_Monster_V3.0`, `_MonsterWaveConfig_V3.0` and `_SpecialGears_V3.0`, required
+  by the groups of the eight `DUNGEON_IRODORI_CHESS` dungeons (7500 to 7507; scenes 45013 to
+  45020, groups `2450xx001` to `2450xx005`). No script inits type 6 or calls the six Irodori chess names. Record
+  `MultistagePlayInfoNotify` with `play_type` 6 and `irodori_chess_info` (field 1258), and
+  `FoundationNotify`, as above (053 batch 20, `feat/script-irodori-fleur-fair`).
+
+### Fleur fair dungeon params and section execs
+
+- **Plans:** `051_WORLD_PLAY.md` (the unbuilt fleur fair kind), `053_SCRIPT_LIB.md`
+  (`open-shen-script-world-play`'s `fleur_fair.rs`), `062_FEATURE_ACTIVITY.md` (the unbuilt
+  `FLEUR_FAIR` kind).
+- **Missing:**
+  - `FleurFairDungeonExcelConfigData`'s two server columns: the gallery weights (one gallery id
+    to weight map per room, official `getFleurFairDungeonGalleryWeightVec`) and the ability
+    groups (one id list per `energyGradeList` entry, `getFleurFairDungeonAbilityGroupMap`).
+    Official `FleurFairActivity::initDungeonParam` draws a gallery per room and a group per
+    grade from them and refuses without them, so no type 2 play is ever inited here.
+  - The `NewActivityExec` rows of activity 2003 (`NEW_ACTIVITY_FLEUR_FAIR`):
+    `NEW_ACTIVITY_ACTION_UNLOCK_FLEUR_FAIR_DUNGEON` and
+    `NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION` (its section id), and when each runs.
+    Without them no section opens, so `GetFleurFairDungeonSectionId` answers 0.
+  - The body of `Common/WindFlora_Main`, required by group 235800001 of dungeon 5310 (scene
+    35800); the pack holds a placeholder line. It is the only script
+    that would init type 2 and call the seven fleur fair names.
+- **Why server-side:** the 7.2 row and AstaPS-Resource's carry only the client columns
+  (`energyGradeList`, `initialEnergy`, `energyLimit`, `miniGameList`, `openDay`); official reads
+  the rest from its own `txt` copy (hk4e-sources `ActivityFleurFairExcelConfigMgr`). The exec
+  table and the shared Lua are server files.
+- **Packets:**
+  - `GetActivityInfoRsp` (down, 26746) and `ActivityInfoNotify` (down, 3191) for activity 2003:
+    `fleur_fair_info` (field 362) `is_dungeon_unlocked` and `dungeon_section_info_map`
+    (`is_open`, `open_time` per section), on each day of a schedule.
+  - `MultistagePlayInfoNotify` (down, 23302) in dungeon 5310: `play_type` 2, each stage's
+    `stage_type` (4 gallery, 5 boss, 6 preview), `stage_index` and `duration`.
+  - `GalleryStartNotify` (down, 21594) in dungeon 5310: the gallery of each gallery stage.
+  - `AbilityChangeNotify` (down, 3232): the ability groups the avatars gain as the buff energy
+    passes each grade (100, 200 and 300 in 7.2).
+- **Derivation:** a section's open day is the first day its `is_open` reads true, the unlock
+  the first day `is_dungeon_unlocked` does; one login per day of a schedule. Each run gives one
+  gallery per room in stage order; the weights need many runs per section. Each grade's group
+  is the one added as it is passed; its pool needs many runs. The module's stage loop follows
+  the stage sequence, its energy rules stay a guess.
+- **Recoverable:** partial (open days and gallery and group pools full; weights estimates; the
+  Lua guess only).
+- **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-irodori-fleur-fair`.
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
@@ -1935,3 +2017,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   killed after the bounty, gives `ALL`. One recording per bounty config id.
 - **Recoverable:** full (both columns, one chase per bounty).
 - **Recorded:** `[11-22-2026]` plan 069, `feat/feature-exploration-hunting-rest`.
+
+### Custom dungeon tables and stages
+
+- **Plans:** `073_FEATURE_UGC.md` ("Custom dungeon script reads", not built), `053_SCRIPT_LIB.md`
+  (`open-shen-script-feature-ugc` `custom_dungeon.rs`).
+- **Missing:** official's custom dungeon config (`CustomDungeonExcelConfigMgr`: the brick and
+  room tables, which bricks are coins, the official stages and the groups holding them) and the
+  stages themselves (each `CustomDungeon`: `dungeon_id`, `dungeon_guid`, rooms of bricks and the
+  `CustomDungeonSetting` of open rooms, start room, lives, coin limit, forbidden skills,
+  arrive-finish and time limit). Official enters a player into one with `EnterCustomDungeonReq`
+  or `TryCustomDungeonReq` and five `ScriptLib` names read it. Without them nobody enters a
+  custom dungeon: `GetCurrentCustomDungeonParamVec` and `GetCustomDungeonOpenRoomVec` answer
+  `{}`, `GetCurrentCustomDungeonForbidSkill` false, `GetCustomDungeonCoinNum` 0, and
+  `EnterCustomDungeonOfficialEdit` 11057 in a dungeon scene.
+- **Why server-side:** the stages are player-made content official kept in its UGC service and
+  never shipped; no custom dungeon table is in the 7.2 pack, AstaPS-Resource or
+  CustomGCResources, and no reference server loads one.
+- **Packets:** none recordable on 7.2 today. Its numbering maps only `RemoveCustomDungeonRsp`
+  and `CustomDungeonAbstract` of the custom dungeon commands. Were the menu reachable (073's
+  in-game check), `EnterCustomDungeonRsp` and `CustomDungeonUpdateNotify` (down, unmapped) would
+  carry a stage's `CustomDungeon` (`room_list` of bricks, `setting`) as the player enters it.
+- **Derivation:** one recording per stage gives its rooms, bricks and setting; the brick and
+  room tables stay unknown beyond the ids seen.
+- **Recoverable:** unknown. Settled by 073's in-game check of whether the 7.2 client still
+  offers the custom dungeon menu; if it does not, nothing is recoverable.
+- **Recorded:** `[11-22-2026]` plans 053 and 073, `feat/script-ugc-home-records`.

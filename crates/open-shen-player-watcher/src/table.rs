@@ -234,7 +234,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::DoForge),
     leaf(T::DoCompound),
     leaf(T::DoCombine),
+    leaf(T::BuyShopGoods),
     leaf(T::ForgeWeapon),
+    leaf(T::BuyShopGoodsAnd),
     server(
         T::KillGroupMonster,
         On::MonsterKilled,
@@ -323,6 +325,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::HomeUnlockBgmCount),
     client(T::FishingKeepBonus),
     client(T::GcgShareDeck),
+    leaf(T::BuyShopItemId),
+    leaf(T::BuyShopGoodsCount),
     server(
         T::EnterSceneNotDungeon,
         On::SceneEntered,
@@ -395,6 +399,19 @@ mod tests {
         let mode = handler(T::GachaNum).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_shop_buys_are_leaves_the_shop_reports() {
+        for kind in [
+            T::BuyShopGoods,
+            T::BuyShopGoodsAnd,
+            T::BuyShopItemId,
+            T::BuyShopGoodsCount,
+        ] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]

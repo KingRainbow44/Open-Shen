@@ -17,7 +17,7 @@ use open_shen_types::{ItemId, UnixMillis};
 use serde::Deserialize;
 use tracing::warn;
 
-use crate::accounts::Accounts;
+use crate::accounts::{AccountError, Accounts};
 use crate::http::announce::board_time;
 use crate::http::gacha_items::{item_label, name_cell, page_lang};
 use crate::http::stubs::StubError;
@@ -226,14 +226,29 @@ fn links(query: &RecordQuery, tab: GachaType, more: bool) -> String {
     format!("<span>{previous}</span><span>{next}</span>")
 }
 
+/// The page for a failed authkey check: a store failure is ours, anything else the authkey's.
+fn refusal(error: &AccountError) -> (StatusCode, &'static str) {
+    match error {
+        AccountError::Store(_) => (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE),
+        _ => (StatusCode::OK, EXPIRED),
+    }
+}
+
 async fn record(
     State(history): State<HistoryPage>,
     Query(mut query): Query<RecordQuery>,
 ) -> (StatusCode, Html<String>) {
     query.page = query.page.max(1);
     let now = UnixMillis::now();
-    let Ok(owner) = history.accounts.verify_authkey(&query.authkey, now).await else {
-        return history.message(StatusCode::OK, EXPIRED);
+    let owner = match history.accounts.verify_authkey(&query.authkey, now).await {
+        Ok(owner) => owner,
+        Err(error) => {
+            if let AccountError::Store(store) = &error {
+                warn!("wish history authkey check failed: {store}");
+            }
+            let (status, message) = refusal(&error);
+            return history.message(status, message);
+        }
     };
 
     let tab = tab_of(query.gacha_type);
@@ -277,7 +292,7 @@ mod tests {
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
     use open_shen_bootstrap::ConfigDoc;
-    use open_shen_data::{NewAccount, Store};
+    use open_shen_data::{DataError, NewAccount, Store};
     use open_shen_transport::proto::ListGachaRecordsRsp;
     use open_shen_transport::{
         BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, ServerId, ServiceKind,
@@ -355,6 +370,21 @@ mod tests {
         let status = response.status();
         let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
         (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    #[test]
+    fn only_a_refused_authkey_reads_as_an_expired_session() {
+        let store = AccountError::Store(DataError::Sql(sqlx::Error::PoolClosed));
+
+        assert_eq!(
+            refusal(&store),
+            (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE)
+        );
+        assert_eq!(
+            refusal(&AccountError::TokenRejected),
+            (StatusCode::OK, EXPIRED)
+        );
+        assert_eq!(refusal(&AccountError::Deleted), (StatusCode::OK, EXPIRED));
     }
 
     #[test]

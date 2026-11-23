@@ -122,13 +122,14 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `hp.rs`, `monster.rs`, `platform.rs` |
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `gallery.rs`, `seal.rs` |
-| `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
+| `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs`: `UpdateStakeHomePlayRecord`; `StartHomeGallery` to come |
 | `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `giving.rs`: `ActiveGadgetItemGiving`, `GetGivingItemList` |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day; `exhibition.rs`: the exhibition reads and writes |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown`, `IsInWidgetCaptureMonsterMatchTags` |
+| `open-shen-script-feature-ugc` | `open-shen-feature-ugc` (073) | `custom_dungeon.rs`: the five custom dungeon reads |
 
 022 compiles each in with the facade feature `script-<provider>`, which needs both `world-group`
 and the provider, so a binding crate is present exactly when both are. A binding crate's `PLUGIN`
@@ -2798,6 +2799,103 @@ value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
 - In-game, on `scene_play.rs`'s entry: `BigAster.lua`'s `AddScenePlayBattleProgress` once
   something loads group 133001413. `aster.rs` has none: no 7.2 script calls it.
 
+### M8 Irodori chess and fleur fair bindings (batch 20, `open-shen-script-world-play`)
+
+Each matches official 3.4 `script_lib.cpp`. The Irodori chess calls find
+`findPlay<SceneMultistagePlay>` keyed `(group_id, play_index)` (or `main_group_id`) and then its
+`IrodoriTowerDefensePlay` part; the fleur fair calls find `findPlay<FleurFairMultistagePlay>`.
+Neither kind is built (051 "Fleur fair and Irodori chess kinds"), so every call takes official's
+failure for a missing play, without reading its arguments, as batch 19's chess calls do.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `AddIrodoriChessBuildingPoints` | `(group_id, play_index, delta)` | -1: no Irodori chess play exists |
+| `GetIrodoriChessBuildingPoints` | `(group_id, play_index)` | 0, as above |
+| `GetIrodoriChessSelectedCards` | `(main_group_id, play_index)` | `{}`, as above |
+| `DestroyIrodoriChessTower` | `(entity_id, main_group_id, play_index)` | -1, as above |
+| `ForceSetIrodoriFoundationTowers` | `(config_id_to_gear, main_group_id, play_index)` | -1, as above |
+| `AddIrodoriChessTowerServerGlobalValue` | `(main_group_id, play_index, gadget_id, sgv_table)` | -1, as above |
+| `GetFleurFairMultistagePlayGalleryIdVec` | `(group_id, play_index)` | `{}`: no fleur fair play exists |
+| `SetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, value)` | -1, as above |
+| `AddFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid, delta)` | -1, as above |
+| `GetFleurFairMultistagePlayBuffEnergy` | `(group_id, play_index, uid)` | 0, as above |
+| `FinishFleurFairGalleryStageByUid` | `(group_id, play_index, uid, is_last_player)` | -1, as above |
+| `GetFleurFairMultistagePlayGalleryTempValue` | `(group_id, play_index, key)` | 0, as above |
+| `GetFleurFairDungeonSectionId` | `()` | 0: no section ever opens (062) |
+
+- The Irodori calls go in `tower_defense.rs` beside the chess calls, sharing their no-play
+  failure; the fleur fair calls and `GetFleurFairDungeonSectionId` in a new `fleur_fair.rs`.
+  `GetFleurFairDungeonSectionId` is class `Activity` but reads no activity state, as no section
+  opens (062, 079#fleur-fair-dungeon-params-and-section-execs), so it binds here too.
+- Official's checks before the play (the frame's group, the Irodori tower gadget and ability
+  string checks of `AddIrodoriChessTowerServerGlobalValue`, the dungeon scene of the section
+  read) end in the same values, so none is built.
+- Catalogue: `ForceSetIrodoriFoundationTowers` and `GetFleurFairDungeonSectionId` move from
+  `stub only` to this crate. Fallbacks become official's failure values:
+  `GetFleurFairDungeonSectionId`, `GetFleurFairMultistagePlayBuffEnergy`,
+  `GetFleurFairMultistagePlayGalleryTempValue` and `GetIrodoriChessBuildingPoints` 0 (were -1);
+  `AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
+  `FinishFleurFairGalleryStageByUid`, `AddIrodoriChessBuildingPoints`,
+  `AddIrodoriChessTowerServerGlobalValue`, `DestroyIrodoriChessTower` and
+  `ForceSetIrodoriFoundationTowers` -1 (were 0); the two lists stay `{}`.
+- Tests, through Lua on the crate's harness in the mechanicus dungeon with a mechanicus play
+  keyed `(9, 1)`, so a play of another kind at the key still fails, and an init of type 6 or 2
+  answering -1 first: `the_irodori_chess_calls_answer_officials_failure` (`tower_defense.rs`),
+  `the_fleur_fair_play_calls_answer_officials_failure` and
+  `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`).
+- In-game: none. No 7.2 script calls the thirteen names or inits type 2 or 6: the fleur fair
+  dungeon's controller is empty (079#fleur-fair-dungeon-params-and-section-execs) and so are
+  the Irodori chess modules (079#tower-defense-controller-scripts).
+
+### M8 custom dungeon and stake record bindings (batch 22, `open-shen-script-feature-ugc`, `open-shen-script-world-home`)
+
+Batch 22 of the M8 bindings; no 7.2 script calls any of the six. Each answers what official 3.4
+`script_lib.cpp` answers in the only state this server can reach, and nothing is built behind
+them (073, 052):
+
+- The five custom dungeon names read official `PlayerCustomDungeonComp::cur_dungeon_ptr_` on the
+  scene owner, which only entering a custom dungeon sets. 073 answers every custom dungeon
+  request "not open", the 7.2 numbering maps none of them, and no source holds the custom dungeon
+  tables or stages (`079#custom-dungeon-tables-and-stages`), so the owner is never in one.
+- `UpdateStakeHomePlayRecord` ends in official `HomeGroupRecordComp::addRecord` for the frame's
+  group, which creates the group's record from the record type of the furniture that placed the
+  group. That furniture comes from the home furniture group configs
+  (`079#home-furniture-group-configs`), so no home group loads, no record exists and none can be
+  created.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `EnterCustomDungeonOfficialEdit` | `(room_id)` | 11057 (`NOT_IN_CUSTOM_DUNGEON`) in a dungeon scene with its owner; -1 in any other scene or without the owner |
+| `GetCurrentCustomDungeonParamVec` | `()` | `{}` |
+| `GetCurrentCustomDungeonForbidSkill` | `()` | false |
+| `GetCustomDungeonOpenRoomVec` | `()` | `{}` |
+| `GetCustomDungeonCoinNum` | `()` | 0 |
+| `UpdateStakeHomePlayRecord` | `(uid_list)` | -1 |
+
+- "Dungeon scene" is official `dynamic_pointer_cast<DungeonScene>`: a scene whose `SceneRoot`
+  kind is `Dungeon`. The owner is official `Scene::getOwnPlayer`, the frame's `owner_uid` in the
+  world. The other four answer the same in or out of a dungeon, so they check neither.
+- Each answer goes through `bind`'s failure path, so it is logged as a refused call naming the
+  missing state, except the 11057, which official returns as a value.
+- `UpdateStakeHomePlayRecord` reads no argument: its home scene, uid list and player checks each
+  fail with -1 too, and the record lookup fails after them.
+- The crates add only the core's `PLUGIN`, not their provider's: neither binding reads provider
+  state yet. 022's `script-feature-ugc` and `script-world-home` still need `feature-ugc` and
+  `world-home`, and the game registers each right after its provider (`script-world-home` after
+  `script-world-play`, as world-home is registered before the script crates).
+- `Retcode` gains `NOT_IN_CUSTOM_DUNGEON` (11057), 003's list.
+- Catalogue: the five custom dungeon names move from `stub only` to
+  `open-shen-script-feature-ugc`. Fallbacks become official's failure values:
+  `EnterCustomDungeonOfficialEdit` and `UpdateStakeHomePlayRecord` -1 (were 0),
+  `GetCustomDungeonCoinNum` 0 (was -1); the other three stay `{}` or false.
+- Tests, through Lua on each crate's harness (scene 3 spawned as the test's scene kind, group 7
+  running the call): `custom_dungeon.rs`
+  `enter_official_edit_is_not_in_custom_dungeon_in_a_dungeon_scene`,
+  `enter_official_edit_is_minus_one_outside_a_dungeon_or_without_the_owner`,
+  `the_custom_dungeon_reads_answer_no_current_custom_dungeon`; `home.rs`
+  `update_stake_home_play_record_is_minus_one`.
+- In-game: none. No 7.2 script calls the six and no console command runs a group Lua call.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -3170,6 +3268,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   battle names and `aster.rs` in `open-shen-script-feature-activity` with
   `CreateAsterMidGeneralRewardGadget`, as designed under "M8 scene play battle and Aster mid
   bindings", on 017's Aster mid difficulty rows; tests first.
+- [x] The six Irodori chess names in `tower_defense.rs` and `fleur_fair.rs` with the seven fleur
+  fair names, as designed under "M8 Irodori chess and fleur fair bindings", on official's no-play
+  failure; the catalogue rows moved; tests first.
+- [x] Batch 22: `open-shen-script-feature-ugc` with the five custom dungeon names and
+  `UpdateStakeHomePlayRecord` in `open-shen-script-world-home`, as designed under "M8 custom
+  dungeon and stake record bindings", with their facade and game features; tests first.
 
 ## Open questions
 
@@ -4081,6 +4185,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   takes a `Created` instance, as official, so `CauseDungeonSuccess` and `CauseDungeonFail` settle
   one; `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` becomes
   `cause_dungeon_success_settles_a_created_instance_once`.
+- [11-22-2026] (12:08:41) Designed batch 20, the Irodori chess and fleur fair bindings, on
+  official's no-play failure (051, 062, `079#fleur-fair-dungeon-params-and-section-execs`).
+- [11-22-2026] (12:11:36) Designed batch 21, the dormant activity hooks (`treasure_map.rs`,
+  `winter_camp.rs`, `find_hilichurl.rs`, `crystal_link.rs`, `dig.rs`), over 062's reduced kinds.
 - [11-22-2026] (17:38:22) On `feat/script-create-vehicle`: `CreateVehicle` in
   `open-shen-script-world-gadget` with 048's player vehicles, as designed under "M8 world record
   bindings"; its test is written but not yet seen failing, since the run had no compile slot.
@@ -4101,3 +4209,18 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `CreateAsterMidGeneralRewardGadget`, and the catalogue fallbacks moved. Tests written first by
   the design pass; fmt, clippy and the touched crates' tests pass after merging main. The
   `scene_play.rs` in-game check stays unticked (blocked on group 133001413 loading).
+- [11-23-2026] (02:44:07) Built batch 20 on `feat/script-irodori-fleur-fair`: the Irodori chess
+  calls in `tower_defense.rs` on the chess calls' no tower defense failure, the fleur fair calls
+  in `fleur_fair.rs` on official's no-play failure and `GetFleurFairDungeonSectionId` always 0,
+  the catalogue's two rows moved and eleven fallbacks set to official's failure values. Tests seen
+  failing first; fmt, clippy and the touched crates' tests pass. No in-game check: no 7.2 script
+  calls the thirteen names (079#fleur-fair-dungeon-params-and-section-execs,
+  079#tower-defense-controller-scripts).
+- [11-22-2026] (12:11:18) Batch 22 designed on `feat/script-ugc-home-records`: the five custom
+  dungeon names in a new `open-shen-script-feature-ugc` and `UpdateStakeHomePlayRecord` in a new
+  `open-shen-script-world-home` (orchestrator picks, pending human review), each answering
+  official's value with no custom dungeon and no home group record, both blocked on data no
+  source has (079); `Retcode::NOT_IN_CUSTOM_DUNGEON`.
+- [11-23-2026] (02:59:37) Batch 22 built on `feat/script-ugc-home-records` as designed, with the
+  `script-feature-ugc` and `script-world-home` features, and gated (fmt, clippy, the touched
+  crates' tests). Both crates have an `INDEX.md`; no in-game check, as no 7.2 script calls the six.

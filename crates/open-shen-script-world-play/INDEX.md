@@ -1,7 +1,7 @@
 # Index of `open-shen-script-world-play/`
 
 The binding crate for world-play (plan 053): the gallery, seal battle, multistage, tower
-defense and scene play battle `ScriptLib` functions, bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
+defense, scene play battle and fleur fair `ScriptLib` functions, bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 ## Notes
 
@@ -18,6 +18,9 @@ defense and scene play battle `ScriptLib` functions, bound into the core's `Scri
     the gate trace shows an `AbilityChangeNotify` adding `selectableAbilityGroups[0]` of gallery
     7007 to the avatars, with no "ScriptLib.AttachGalleryAbilityGroup is not bound" line. Waits
     on 062's `MistTrialSelectAvatarAndEnterDungeonReq`, a stub.
+- `src/fleur_fair.rs`: The fleur fair play calls answer official's no-play failure, as no fleur
+  fair play is built; `GetFleurFairDungeonSectionId` is always 0, as no section opens. No in-game
+  check: no 7.2 script calls them.
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
@@ -86,6 +89,6 @@ defense and scene play battle `ScriptLib` functions, bound into the core's `Scri
   outside its suite.
 - `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
   the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
-  card is picked) and `CreateFoundation` (spawns into the frame's group); the chess calls and
-  `CreateFoundations` answer official's failure, as no tower defense play is built. No in-game
-  check: no 7.2 script inits a mechanicus or chess play.
+  card is picked) and `CreateFoundation` (spawns into the frame's group); the chess, Irodori
+  chess and `CreateFoundations` calls answer official's failure, as no tower defense play is
+  built. No in-game check: no 7.2 script inits a mechanicus, chess or Irodori chess play.

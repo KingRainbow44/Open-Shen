@@ -66,8 +66,8 @@ fn obtain_by_card(
         );
         return ObtainOutcome::Unknown;
     };
-    if let Some(owned) = by_id(world, player, avatar_id) {
-        return convert_duplicate(world, player, owned, avatar_id, card, reason);
+    if by_id(world, player, avatar_id).is_some() {
+        return convert_duplicate(world, player, avatar_id, card, reason);
     }
     let Some(guid) = next_guid(world, player) else {
         return ObtainOutcome::Failed;
@@ -245,6 +245,16 @@ pub fn add_talent_material(
     grant(world, player, &[line], reason.into());
 }
 
+/// Unlocked constellations plus constellation items still held, as the duplicate rule counts them.
+pub fn constellation_count(world: &World, player: Entity, avatar_id: AvatarId) -> u32 {
+    let data = &world.resource::<GameData>().0;
+    let item = constellation_item(data.avatar(), avatar_id);
+    let held = item.map_or(0, |item| crate::item::count(world, player, item));
+    let owned = by_id(world, player, avatar_id);
+    let unlocked = owned.map_or(0, |avatar| super::talent_count(world, avatar));
+    unlocked.saturating_add(held)
+}
+
 /// A duplicate's transfer item, recovered from 7.2 data: the Stella Fortuna for a five-star at six.
 pub fn duplicate_item(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -> Option<ItemCount> {
     let tables = pack.avatar();
@@ -275,14 +285,13 @@ pub fn duplicate_item(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) ->
 fn convert_duplicate(
     world: &mut World,
     player: Entity,
-    avatar: Entity,
     avatar_id: AvatarId,
     card: Option<ItemId>,
     reason: ActionReasonType,
 ) -> ObtainOutcome {
     let data = world.resource::<GameData>().0.clone();
-    let talents = super::talent_count(world, avatar);
-    let items: Vec<ItemCount> = duplicate_item(&data, avatar_id, talents)
+    let constellations = constellation_count(world, player, avatar_id);
+    let items: Vec<ItemCount> = duplicate_item(&data, avatar_id, constellations)
         .into_iter()
         .collect();
     let report = grant(world, player, &items, reason.into());
@@ -675,6 +684,33 @@ mod tests {
             crate::item::count(&harness.world, harness.player, CONSTELLATION),
             0
         );
+    }
+
+    #[test]
+    fn constellation_items_still_held_count_toward_six_constellations() {
+        let mut harness = Harness::spawned();
+        obtain_other(&mut harness, AddNotify::Skip);
+        set_talents(&mut harness, 5);
+        let held = ItemCount {
+            item: CONSTELLATION,
+            count: 1,
+        };
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[held],
+            ActionReasonType::GM.into(),
+        );
+
+        let again = obtain_other(&mut harness, AddNotify::Send);
+
+        let items = vec![ItemCount {
+            item: STELLA,
+            count: 1,
+        }];
+        assert_eq!(again, ObtainOutcome::Converted { items });
+        let count = constellation_count(&harness.world, harness.player, OTHER_AVATAR);
+        assert_eq!(count, 6);
     }
 
     #[test]

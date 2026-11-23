@@ -9,6 +9,9 @@ use crate::exec::{EXECS, ExecHandler};
 use crate::gate::HandlerKind;
 use crate::talk::talk_exec_handler;
 
+/// The plugin whose records the activity cond handlers read.
+pub(crate) const ACTIVITY: &str = "feature-activity";
+
 /// The plugin whose recipes the recipe contents read.
 pub(crate) const CRAFT: &str = "feature-craft";
 

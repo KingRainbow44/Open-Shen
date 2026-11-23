@@ -10,8 +10,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 ---
 
 - `api.rs`: `add` (official `addWatcher` with its change notify; a watcher already at its target
-  fires `WatcherProgressed` at once, others refresh), `remove`, `progress`, `report` and
-  `report_with` (`Leaf` kinds only), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
+  fires `WatcherProgressed` at once, others refresh), `remove`, `progress`, `report`,
+  `report_with` and `report_with_cx` (`Leaf` kinds only; the last hands the matcher a `Cx` with
+  the watcher's vars), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
   like a server watcher's), `finish`, `finish_raw`, `Step` (`Mark` also records a var), and
   `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
   - [ ] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
@@ -94,7 +95,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
   `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` are feature-craft's, which installs the recipe refreshes and
   reads `table::id_set`. `TRIGGER_FINISH_TOWER_LEVEL`, `TRIGGER_DONE_TOWER_STARS` (with its
-  refresh) and `TRIGGER_TOWER_STARS_NUM` are reported by feature-tower. The home formula, craft,
+  refresh) and `TRIGGER_TOWER_STARS_NUM` are reported by feature-tower. `TRIGGER_BUY_SHOP_GOODS`,
+  `_AND`, `_ITEM_ID` and `_COUNT` are feature-shop's. The home formula, craft,
   level, coin, companion talk, reward, fetter and music kinds are feature-home's, and the home
   limited shop buy is the game seam's. Feature-home also reports the arrangement kinds (comfort
   level, suite type, furniture count, module comfort, arranged furniture, each with its refresh),

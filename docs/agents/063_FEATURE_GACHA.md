@@ -1064,3 +1064,20 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   record), item type balancing values (none seeded), and listing a spent beginner's wish as
   official does (the human's answer leaves it out, confirmed 11-22-2026). The calendar override of
   permanent banners belongs to another branch.
+- [11-23-2026] (03:26:48) Review fixes. A duplicate counts its unlocked constellations, the
+  constellation items still in the bag and those earlier pulls of the same wish gave toward six
+  (official counts repeats; no repeat count is stored here). Every pull's grant is planned before
+  paying and its bag room checked with `check_grant`, new avatars' initial weapons included
+  (`ITEM_EXCEED_LIMIT`). A calendar entry that has ended closes its schedule without the row
+  checks and one that fails them closes it with `error!`, so neither reopens a permanent default;
+  multi refuses a `GachaBanner` entry naming a row its pack lacks. An `up4` override also shows
+  as `display_up4`. The details page reads the up lists from the url (`{up5}` and `{up4}`, filled
+  after overrides): the sdk has no calendar of its own, and the pack's `gachaProbUrl` templates
+  need the two placeholders before it shows. `GachaWishReq` requests a save. The history page
+  answers a store failure as unavailable, and dbgate's `more` reads one row past the page.
+  `is_new_wish` follows official: set on a schedule change of a type with a wish config, cleared
+  by `GachaOpenWishNotify`, which has no 7.2 cmd id yet. Kept as official, against the review: a
+  met rule stays `triggered` across a schedule change unless its reset is `ACTIVITY_CHANGE`
+  (`refreshGachaRecord`), which is what step 7's "until the schedule changes" means; a
+  `_WITH_CHILDS` rule's wish and up paths are not narrowed to its item types (`calcGachaDrop`).
+  In-game checks whose code changed are unticked on the crate's and sdk's `INDEX.md`.

@@ -1,6 +1,7 @@
 mod calendar;
 mod service;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use open_shen_transport::catalogue::multi;
@@ -18,9 +19,10 @@ use service::ActivityService;
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
+    banners: BTreeSet<u32>,
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
-    let service = Arc::new(ActivityService::new(broker.clone()));
+    let service = Arc::new(ActivityService::new(broker.clone(), banners));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     let tag = (MultiService::Activity, PartitionMap::REGION);
 

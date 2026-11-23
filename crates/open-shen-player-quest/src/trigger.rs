@@ -99,6 +99,8 @@ pub enum QuestTrigger {
     },
     /// Official `AranaraCollectionStateChangeEvent`; only accept checks hear it.
     AranaraState,
+    /// Official `refreshActivity` after an activity settled; only accept checks hear it.
+    ActivityEnded,
     /// Official `UnlockRecipeEvent`, one per recipe learned from its item.
     RecipeUnlocked {
         recipe_id: u32,
@@ -138,6 +140,10 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         }
         QuestTrigger::AranaraState => {
             accept_by_cond(world, player, QuestCondType::AranaraCollectionStateEq, None);
+            return;
+        }
+        QuestTrigger::ActivityEnded => {
+            accept_by_cond(world, player, QuestCondType::ActivityEnd, None);
             return;
         }
         QuestTrigger::LevelTag { .. } => {
@@ -320,8 +326,9 @@ mod tests {
     use crate::reads::WorldReads;
     use crate::state::QuestState;
     use crate::testing::{
-        ARANARA_QUEST, CITY_QUEST, FAN_FOLLOW, FAN_GATE, FAN_STEPS, HISTORY_QUEST, Harness,
-        LUA_QUEST, MATERIAL, PRESENT_QUEST, QUEST, TAG_QUEST, fan_step,
+        ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, ENDED_SCHEDULE, FAN_FOLLOW, FAN_GATE,
+        FAN_STEPS, HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL, PRESENT_QUEST, QUEST, TAG_QUEST,
+        fan_step,
     };
 
     fn with_built_conds() -> Harness {
@@ -408,6 +415,35 @@ mod tests {
 
         assert_eq!(
             state(&harness.world, harness.player, ARANARA_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn an_activity_settle_accepts_quests_waiting_on_their_schedule_s_end() {
+        let mut harness = with_built_conds();
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::ActivityEnded,
+        );
+        harness.settle();
+        assert!(harness.book().quest(ACTIVITY_END_QUEST).is_none());
+
+        harness.world.insert_resource(WorldReads {
+            activity_schedule_ended: |_, schedule| schedule == ENDED_SCHEDULE,
+            ..WorldReads::default()
+        });
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::ActivityEnded,
+        );
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, ACTIVITY_END_QUEST),
             QuestState::Unfinished
         );
     }

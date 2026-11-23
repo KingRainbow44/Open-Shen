@@ -19,6 +19,16 @@ and info hooks, and the moderation callout.
     page lists Starfell Lake (codex 70100001), still after a relog.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
+  With player-quest too, the activity cond and schedule `WorldReads` over the records and the
+  calendar (a schedule the calendar lacks has ended once a calendar arrived), `ActivitySettled`
+  as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState` executor (an opening
+  record of an activity listing the cond, then feature-activity's `set_cond_state`).
+  - [ ] **In-game:** once `quest-report` lists main 1029 startable, on an account with 102807
+    finished and 102901 not started, run
+    `open-shen-cli activity calendar set activity 2013001 2013 <begin> <end>` with `<begin>` a
+    day ago and `<end>` two minutes ahead (both like `2026-11-22T05:00:00Z`), stay logged in past
+    `<end>`; once the activity settles, 102901 starts without a relog (its `ACTIVITY_END` on
+    schedule 2013001).
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official) and
   `ChannellerSlabEnterLoopDungeonReq`: feature-activity's start checks (the slab request also
