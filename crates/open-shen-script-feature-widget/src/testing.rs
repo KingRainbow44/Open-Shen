@@ -135,7 +135,10 @@ fn widgets() -> WidgetTables {
 
 /// Monster 28030301 carries capture tags 1001 and 1002.
 fn monsters() -> MonsterTables {
-    let tag = |capture_type| CaptureTag { capture_type };
+    let tag = |capture_type| CaptureTag {
+        capture_type,
+        ..CaptureTag::default()
+    };
     let crab = CaptureRow {
         monster_id: MonsterId(28030301),
         tags: vec![tag(1001), tag(1002), tag(0)],

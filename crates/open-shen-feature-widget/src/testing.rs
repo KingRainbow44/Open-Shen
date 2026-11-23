@@ -369,7 +369,10 @@ pub(crate) fn test_pack() -> ResourcePack {
         ..ItemTables::default()
     });
     pack.set_widget(widgets);
-    let tag = |capture_type| CaptureTag { capture_type };
+    let tag = |capture_type| CaptureTag {
+        capture_type,
+        ..CaptureTag::default()
+    };
     let crab = CaptureRow {
         monster_id: CRAB,
         tags: vec![tag(1001), tag(1002), tag(0)],
