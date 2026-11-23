@@ -13,10 +13,10 @@ use open_shen_resources::{
 };
 use open_shen_types::{GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis};
 
-use crate::{AnchorPointsExpired, ApplyWidgetEffect};
 use crate::slot::WidgetSlots;
 use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
+use crate::{AnchorPointsExpired, ApplyWidgetEffect};
 
 pub(crate) const UID: Uid = Uid(10001);
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);

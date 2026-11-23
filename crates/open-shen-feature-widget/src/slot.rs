@@ -148,7 +148,9 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
 
 /// Official `WidgetAbilityGroupGenerator::onLogin`: world-ability's groups start empty per world.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
-    let slotted = world.get::<WidgetSlots>(player).and_then(|slots| slots.attach_avatar);
+    let slotted = world
+        .get::<WidgetSlots>(player)
+        .and_then(|slots| slots.attach_avatar);
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     let (Some(material), Some(uid)) = (slotted, uid) else {
         return;
