@@ -191,13 +191,15 @@ monster weapons and the monster death pipeline.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`, `BlossomChestError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load), `VehicleError`.
-- `src/fish_pool.rs`: `FishPool`, `FishPoolSave` and `Fish` (official `FishPoolComp` and
-  `MonsterFishComp`) on a `FishPool` gadget with a script `fishing_id`: `FishingRules`
-  (`CONST_VALUE_FISHING`, agent slot order), the one-second timer (anglers and their timeouts,
-  the flee radius dispersal, the 5 s fish refresh over the stocks, the daily count), the cast
-  steps the seam calls (`check_enter`, `enter`, `start`, `cast`, `check_bite`, `bite`,
-  `begin_battle`, `check_battle_end`, `take_catch`, `empty_after_catch`, `finish_battle`,
-  `exit`), `AnglerExited`, the hurt dispersal, the leaving hooks and the pool and fish infos.
+- `src/fish_pool/`: `FishPool`, `FishPoolSave` and `Fish` (official `FishPoolComp` and
+  `MonsterFishComp`) on a `FishPool` gadget with a script `fishing_id`. `mod.rs`: the types,
+  `FishingRules` (`CONST_VALUE_FISHING`, agent slot order), `attach`, `AnglerExited`, the hurt
+  dispersal, the leaving hooks and the pool and fish infos. `angler.rs`: the cast steps the seam
+  calls (`check_enter`, `enter`, `start`, `cast`, `check_bite`, `bite`, `begin_battle`,
+  `check_battle_end`, `take_catch`, `empty_after_catch`, `finish_battle`, `exit`) and the cast
+  filter. `upkeep.rs`: the one-second timer (anglers and their timeouts, the flee radius
+  dispersal, the 5 s fish refresh, the daily count). `stock.rs`: the pure refresh plan over the
+  stocks (official `refreshFish` and `selectFish`).
   - [ ] **In-game:** `tp 1850 196 -1271 3` (scene 3 group 133001055, pool 1002, gadget
     70950099); fish swim in the pond, walking into it scatters them, and 10 s after leaving it
     they come back.

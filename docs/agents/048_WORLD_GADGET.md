@@ -1092,7 +1092,7 @@ pub fn set_gear_value(world: &mut World, gadget: Entity, which: GearValue, value
   seeded from AstaPS-Resource's fan-made `Server/GadgetMapping.json` (agent). Without the overlay
   no gadget has a controller and every controller call is official's "getScript failed".
 
-### Fish pools (`fish_pool.rs`)
+### Fish pools (`fish_pool/`)
 
 Official `FishPoolComp` (gadget type `FishPool`, case 61) and `MonsterFishComp`, with every rule
 of a cast that stays inside the world; items, the team swap, rewards, quests and watchers are the
