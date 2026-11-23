@@ -279,9 +279,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   rotation.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
-  - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
-    GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
-    reloads in night lighting.
+  - [ ] **In-game:** with `leveltag 2 @<uid>` (official GM `LEVEL_TAG CHANGE`), switch the scene 5
+    level tag from day (1) to night (2); the scene reloads in night lighting.
   - [ ] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
     `quest accept 7513607 --force` and `quest finish 7513607`, whose exec changes to level tag
     137 `5_2_TKC_02` (in no series); scene tag 1499 comes on (1517 is on by default), 1498

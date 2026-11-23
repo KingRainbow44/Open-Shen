@@ -1310,7 +1310,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   trip test.
 - [x] `open-shen-cli`: args and output tests, then `main.rs`.
 - [x] Create both `INDEX.md` files with the in-game items; run the full gate.
-- [ ] `ClockOp` (`AdminOp.clock = 18`) with its lock file entries; `admin/clock.rs` tests
+- [x] `ClockOp` (`AdminOp.clock = 18`) with its lock file entries; `admin/clock.rs` tests
   (`next_offset`, `clock_lines`) with `todo!()` bodies, then the router's `Clock` row; transport's
   `ClockSetting` round trip.
 
@@ -1486,3 +1486,6 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   (`next_offset`, `clock_lines`); transport's `CLOCK_PREFIX`, `clock_key` and `ClockSetting`
   beside the maintenance ones. No API op or CLI subcommand: the CLI's `run -- time ...` reaches
   034's `time` (agent).
+- [11-23-2026] (13:09:19) Built on `feat/game-admin-clock-and-gm-commands`: `ClockOp`, its
+  blessed lock entries, `admin/clock.rs` and the router's `Clock` row; gate green. The stubs were
+  written before a compile slot was free, so the red run was never seen.
