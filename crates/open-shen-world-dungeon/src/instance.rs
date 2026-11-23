@@ -43,6 +43,9 @@ pub struct DungeonScene {
     /// Activation order, the last is the newest.
     pub way_points: Vec<PointId>,
     pub slip_points: Vec<PointId>,
+    /// Unix seconds of each list's newest activation, official's stamps; a save keeps neither.
+    pub way_stamp: u64,
+    pub slip_stamp: u64,
     pub kills: u32,
     pub timers: InstanceTimers,
     /// More than one player joined the creating entry, official `isMpDungeonMode`.
@@ -91,6 +94,8 @@ impl DungeonScene {
             entry_point,
             way_points: Vec::new(),
             slip_points: Vec::new(),
+            way_stamp: 0,
+            slip_stamp: 0,
             kills: 0,
             timers: InstanceTimers::default(),
             multi_player: false,

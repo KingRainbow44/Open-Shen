@@ -509,6 +509,7 @@ mod tests {
             entity_id: EntityId::from_raw(1),
             pos: Vec3::ZERO,
             rot: Vec3::ZERO,
+            room: 0,
             killer: Some(OWNER),
             monster_id: MonsterId(1),
             group_id,

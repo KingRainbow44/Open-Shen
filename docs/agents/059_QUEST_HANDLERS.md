@@ -1885,3 +1885,17 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     resulting notifies, not the effect. Its code was not examined on either branch; the 079
     capture settles all three.
   - 058's "Lent avatars" now notes the cross-main release against its pop at parent end.
+- [11-22-2026] (20:25:09) Quest chests, designed then built on `fix/world-scene-quest-entity-miss`
+  (the human's live finding: 38003 asked for chest 70211021 with `chest_drop_id` 1010500 by the
+  statue and got `FAIL`, so Dvalin's tear 100158 could never be obtained). After official 3.4
+  `createEntityFromClient` and `ChestComp`: a share-listed chest gadget spawns as any quest
+  gadget, then world-gadget's `set_chest_drop` gives its `Chest` the request's `chest_drop_id`
+  (a gadget that is no chest ignores it, as official adds `ChestComp` only to a chest). Opening
+  goes through the existing `GadgetInteractReq` chest path: the drop rolled once, `ChestOpened`
+  with group and config 0, then the chest dies. Not built: `is_show_cutscene` (official
+  `ChestComp::toClient` sets it for a group-less chest while the scene owner is not in
+  multiplayer; the flag needs the owner's multiplayer state, which world-gadget cannot read).
+  Tests: a group-less chest given a drop plans it and opens (world-gadget), and a real-pack test
+  where 38003's request spawns the chest and opening it puts the tear straight in the bag (the
+  existing drop path; its other two items land as trifles), finishing 38003 at player level 10.
+  The room scene `MISS` of quest gadgets (379's lyre) is fixed in 040's room sight, same branch.

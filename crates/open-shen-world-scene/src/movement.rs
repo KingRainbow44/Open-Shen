@@ -2,17 +2,24 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
-use open_shen_proto::game::{CombatInvokeEntry, ForceDragAvatarNotify, MotionInfo, MotionState};
+use open_shen_proto::game::{
+    CombatInvokeEntry, EntityForceSyncReq, EntityForceSyncRsp, ForceDragAvatarNotify, MotionInfo,
+    MotionState, Retcode,
+};
 use open_shen_resources::SpeedLimits;
 use open_shen_types::{EntityCategory, EntityId, Vec3};
 use tracing::{debug, trace, warn};
 
+use crate::aoi::{SightMode, move_room};
 use crate::config::WorldSceneConfig;
+use crate::enter::{ScenePresence, is_entering};
 use crate::entity::{EntityKind, Motion, Transform};
-use crate::events::SpeedKick;
+use crate::events::{AvatarOutOfBounds, SpeedKick};
 use crate::ids::{InScene, entity_by_id};
+use crate::info::InfoHooks;
 use crate::invoke::{InvokeCtx, InvokeVerdict, controls};
 use crate::location::{LastValidTimer, PlayerLocation, check_quest_ranges};
+use crate::peer::Peer;
 use crate::scene::{SceneLayout, SceneLayouts, SceneRoot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,8 +223,9 @@ pub(crate) fn on_entity_move(
     };
     let current = is_current_avatar(world, ctx.player, entity);
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
-        if owns_avatar(world, ctx, entity) {
-            drag_to_last_valid(world, ctx, entity);
+        // Official `Avatar::checkPosition` kills the team; `controls` passes only one's own avatar.
+        if world.get::<Avatar>(entity).is_some() && !is_entering(world, ctx.player) {
+            emit(world, AvatarOutOfBounds { uid: ctx.uid });
         }
         return InvokeVerdict::Drop;
     }
@@ -274,7 +282,7 @@ pub(crate) fn on_force_set_pos(
     }
 }
 
-/// `SYNC_TRANSFORM`: entity move's checks, minus drag-back and state.
+/// `SYNC_TRANSFORM`: entity move's checks, minus the void-out report and the motion state.
 pub(crate) fn on_sync_transform(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -310,6 +318,136 @@ pub(crate) fn on_sync_transform(
     }
 }
 
+/// Official `onEntityForceSyncReq`: its motion, then its room in a room scene.
+pub(crate) fn on_entity_force_sync(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: EntityForceSyncReq,
+) -> EntityForceSyncRsp {
+    match force_sync(world, ctx, &req) {
+        Ok(motion) => EntityForceSyncRsp {
+            fail_motion: Some(motion),
+            retcode: Retcode::SUCC.0,
+            entity_id: req.entity_id,
+            scene_time: req.scene_time,
+            ..EntityForceSyncRsp::default()
+        },
+        Err(why) => {
+            debug!("{} force sync of {:#x}: {why}", ctx.uid, req.entity_id);
+            EntityForceSyncRsp {
+                retcode: Retcode::FAIL.0,
+                ..EntityForceSyncRsp::default()
+            }
+        }
+    }
+}
+
+fn force_sync(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &EntityForceSyncReq,
+) -> Result<MotionInfo, &'static str> {
+    let presence = world
+        .get::<ScenePresence>(ctx.player)
+        .copied()
+        .ok_or("not in a scene")?;
+    let entity = force_sync_target(world, ctx, presence.scene, req.entity_id)?;
+    let room_scene = presence.kind.sight() == SightMode::Room;
+    if room_scene && req.room_id == 0 {
+        return Err("room 0 in a room scene");
+    }
+
+    let motion = req.motion_info.clone().unwrap_or_default();
+    let pos = motion.pos.as_ref().map(from_vector).unwrap_or_default();
+    let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
+    if !valid_rot(rot) {
+        return Err("invalid rotation");
+    }
+    let avatar = world.get::<Avatar>(entity).is_some();
+    match check_move(scene_layout(world, presence.scene).as_ref(), pos) {
+        Ok(()) => {}
+        Err(MoveRejection::OutOfBounds) => {
+            // Official `Avatar::checkPosition` kills the team with `PLAYER_DIE_ABYSS`.
+            if avatar {
+                emit(world, AvatarOutOfBounds { uid: ctx.uid });
+            }
+            return Err("out of the scene's bounds");
+        }
+        Err(_) => return Err("position not finite"),
+    }
+
+    let speed = motion.speed.as_ref().map(from_vector).unwrap_or_default();
+    let reliable_seq = world
+        .get::<Motion>(entity)
+        .map_or(0, |held| held.last_reliable_seq);
+    world.entity_mut(entity).insert((
+        Transform { pos, rot },
+        Motion {
+            state: motion.state,
+            speed,
+            last_scene_time_ms: req.scene_time,
+            last_reliable_seq: reliable_seq,
+        },
+    ));
+    if avatar && let Some(mut location) = world.get_mut::<PlayerLocation>(ctx.player) {
+        location.pos = pos;
+        location.rot = rot;
+    }
+    if room_scene {
+        move_room(world, entity, req.room_id);
+    }
+
+    Ok(MotionInfo {
+        pos: Some(to_vector(pos)),
+        rot: Some(to_vector(rot)),
+        speed: Some(to_vector(speed)),
+        state: motion.state,
+        ..MotionInfo::default()
+    })
+}
+
+/// The current avatar or a movable non-avatar; `strict_force_sync` adds the control check.
+fn force_sync_target(
+    world: &World,
+    ctx: &HandlerCtx,
+    scene: Entity,
+    raw_id: u32,
+) -> Result<Entity, &'static str> {
+    let current = crate::team::current_avatar(world, ctx.player).ok_or("no current avatar")?;
+    let entity = entity_by_id(world, scene, EntityId::from_raw(raw_id)).ok_or("no such entity")?;
+    if entity == current {
+        return Ok(entity);
+    }
+    if world.get::<Avatar>(entity).is_some() {
+        return Err("an avatar other than the current one");
+    }
+
+    let hooks = &world.resource::<InfoHooks>().movable;
+    if !hooks.iter().all(|movable| movable(world, entity)) {
+        return Err("an entity that never moves");
+    }
+    if world.resource::<WorldSceneConfig>().strict_force_sync
+        && !sender_controls(world, ctx, scene, entity)
+    {
+        return Err("an entity the sender does not control");
+    }
+
+    Ok(entity)
+}
+
+fn sender_controls(world: &World, ctx: &HandlerCtx, scene: Entity, entity: Entity) -> bool {
+    let Some(Peer(peer)) = world.get::<Peer>(ctx.player).copied() else {
+        return false;
+    };
+    let invoke = InvokeCtx {
+        uid: ctx.uid,
+        player: ctx.player,
+        scene,
+        peer,
+    };
+    controls(world, &invoke, entity)
+}
+
 /// The entity is in the sender's scene and the sender drives it.
 fn find_controlled(world: &World, ctx: &InvokeCtx, raw_id: u32) -> Result<Entity, MoveRejection> {
     let Some(entity) = entity_by_id(world, ctx.scene, EntityId::from_raw(raw_id)) else {
@@ -339,58 +477,6 @@ fn is_current_avatar(world: &World, player: Entity, entity: Entity) -> bool {
     world
         .get::<ActiveTeam>(player)
         .is_some_and(|team| team.current == entity)
-}
-
-fn owns_avatar(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
-    world.get::<Avatar>(entity).is_some()
-        && owner_of(world, entity).is_some_and(|(_, uid)| uid == ctx.uid)
-}
-
-/// Out of bounds: snap to the last valid position; official kills with `PLAYER_DIE_ABYSS`.
-fn drag_to_last_valid(world: &mut World, ctx: &InvokeCtx, avatar: Entity) {
-    let Some(in_scene) = world.get::<InScene>(avatar).copied() else {
-        return;
-    };
-    let location = world
-        .get::<PlayerLocation>(ctx.player)
-        .copied()
-        .unwrap_or_default();
-    if location.last_valid_scene != Some(ctx.scene) {
-        debug!(
-            "{} has no last valid position in this scene, not dragged",
-            ctx.uid
-        );
-        return;
-    }
-    let scene_time = world
-        .get::<PausableClock>(ctx.scene)
-        .map_or(0, |clock| u32::try_from(clock.now_ms()).unwrap_or(u32::MAX));
-    let notify = ForceDragAvatarNotify {
-        entity_id: in_scene.id.raw(),
-        motion_info: Some(MotionInfo {
-            pos: Some(to_vector(location.last_valid_pos)),
-            rot: Some(to_vector(location.last_valid_rot)),
-            ..MotionInfo::default()
-        }),
-        scene_time,
-        is_first_valid: true,
-        ..ForceDragAvatarNotify::default()
-    };
-    send(world, Recipient::Player(ctx.uid), notify);
-    let transform = Transform {
-        pos: location.last_valid_pos,
-        rot: location.last_valid_rot,
-    };
-    world.entity_mut(avatar).insert(transform);
-    if is_current_avatar(world, ctx.player, avatar) {
-        let mut player = world.entity_mut(ctx.player);
-        player.insert(PlayerLocation {
-            pos: transform.pos,
-            rot: transform.rot,
-            ..location
-        });
-        player.remove::<SpeedSamples>();
-    }
 }
 
 /// Official `Avatar` drag-back state, on the player: wall ms of the last checked move.
@@ -615,8 +701,10 @@ mod tests {
     use open_shen_types::{QuestId, SceneId, Uid, UnixMillis};
 
     use super::*;
+    use crate::aoi::viewers_of;
     use crate::config::SpeedCheckConfig;
     use crate::events::LeftQuestSceneRange;
+    use crate::kind::SceneKind;
     use crate::location::{QuestSceneRange, register_quest_scene_range};
     use crate::testing::{self, Harness};
 
@@ -720,51 +808,46 @@ mod tests {
     }
 
     #[test]
-    fn an_out_of_bounds_own_avatar_move_drags_back_to_the_last_valid_position() {
+    fn an_own_avatar_move_out_of_bounds_or_into_the_void_reports_it_and_stays_put() {
         let mut harness = testing::harness();
         with_bounds(&mut harness);
         let scene = harness.big_world();
         let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         let player = harness.player(harness.owner);
-        harness
-            .world
-            .get_mut::<PlayerLocation>(player)
-            .unwrap()
-            .last_valid_pos = Vec3::new(1.0, 2.0, 3.0);
+        let at = Vec3::new(1.0, 0.0, 0.0);
+        harness.walk(harness.owner, avatar, at, MotionState::RUN);
+        harness.sent::<CombatInvocationsNotify>();
 
-        harness.walk(
-            harness.owner,
-            avatar,
-            Vec3::new(1.0, 0.0, 0.0),
-            MotionState::RUN,
-        );
-        harness.walk(
-            harness.owner,
-            avatar,
-            Vec3::new(5000.0, 0.0, 0.0),
-            MotionState::RUN,
-        );
+        for out in [Vec3::new(5000.0, 0.0, 0.0), Vec3::new(1.0, -100.0, 0.0)] {
+            harness.walk(harness.owner, avatar, out, MotionState::DROP);
+        }
+        harness.settle();
 
-        let dragged_to = Vec3::new(1.0, 2.0, 3.0);
-        assert_eq!(
-            harness.world.get::<Transform>(avatar).unwrap().pos,
-            dragged_to
-        );
-        let location = harness.world.get::<PlayerLocation>(player).unwrap();
-        assert_eq!(location.pos, dragged_to);
-        assert!(harness.world.get::<SpeedSamples>(player).is_none());
-        let drags = harness.sent::<ForceDragAvatarNotify>();
-        assert_eq!(drags.len(), 1);
-        assert_eq!(drags[0].0, Recipient::Player(harness.owner));
-        let drag = &drags[0].1;
-        assert!(drag.is_first_valid);
-        assert_eq!(
-            drag.entity_id,
-            harness.world.get::<InScene>(avatar).unwrap().id.raw()
-        );
-        let pos = drag.motion_info.clone().unwrap().pos.unwrap();
-        assert_eq!(from_vector(&pos), Vec3::new(1.0, 2.0, 3.0));
+        let reported = AvatarOutOfBounds { uid: harness.owner };
+        assert_eq!(harness.events::<AvatarOutOfBounds>(), [reported, reported]);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, at);
+        assert_eq!(harness.world.get::<PlayerLocation>(player).unwrap().pos, at);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
         assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_own_avatar_falling_into_the_void_during_a_transfer_reports_nothing() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        with_bounds(&mut harness);
+        let avatar = crate::team::current_avatar(&harness.world, owner).unwrap();
+        let born = crate::enter::TransferDest::Born {
+            scene_id: SceneId(3),
+        };
+        let reason = crate::enter::TransferReason::Revival;
+        crate::enter::begin_transfer(&mut harness.world, owner, born, reason).unwrap();
+
+        let void = Vec3::new(1.0, -500.0, 0.0);
+        harness.walk(harness.owner, avatar, void, MotionState::DROP);
+        harness.settle();
+
+        assert!(harness.events::<AvatarOutOfBounds>().is_empty());
     }
 
     fn send_move(harness: &mut Harness, entity: Entity, motion_info: Option<MotionInfo>) {
@@ -836,31 +919,24 @@ mod tests {
     }
 
     #[test]
-    fn an_out_of_bounds_move_never_drags_to_an_unset_or_foreign_last_valid() {
+    fn an_out_of_bounds_move_of_a_monster_or_of_anothers_avatar_reports_nothing() {
         let mut harness = testing::harness();
         with_bounds(&mut harness);
         let scene = harness.big_world();
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
-        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
-        let player = harness.player(harness.owner);
+        let owner_avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let void = Vec3::new(0.0, -500.0, 0.0);
 
-        for last_valid_scene in [None, Some(dungeon)] {
-            harness
-                .world
-                .get_mut::<PlayerLocation>(player)
-                .unwrap()
-                .last_valid_scene = last_valid_scene;
-            harness.walk(
-                harness.owner,
-                avatar,
-                Vec3::new(5000.0, 0.0, 0.0),
-                MotionState::RUN,
-            );
-            assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
-            assert_eq!(
-                harness.world.get::<Transform>(avatar).unwrap().pos,
-                Vec3::ZERO
-            );
+        harness.walk(harness.owner, monster, void, MotionState::RUN);
+        harness.walk(Uid(20), owner_avatar, void, MotionState::RUN);
+        harness.settle();
+
+        assert!(harness.events::<AvatarOutOfBounds>().is_empty());
+        for entity in [monster, owner_avatar] {
+            let pos = harness.world.get::<Transform>(entity).unwrap().pos;
+            assert_eq!(pos, Vec3::ZERO);
         }
     }
 
@@ -1415,5 +1491,185 @@ mod tests {
         harness.walk(harness.owner, avatar, far, MotionState::RUN);
         assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
         assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+
+    fn force_sync_to(entity_id: u32, room_id: u32, pos: Vec3) -> EntityForceSyncReq {
+        EntityForceSyncReq {
+            motion_info: Some(MotionInfo {
+                pos: Some(to_vector(pos)),
+                rot: Some(to_vector(Vec3::new(0.0, 90.0, 0.0))),
+                state: MotionState::STANDBY,
+                ..MotionInfo::default()
+            }),
+            scene_time: 500,
+            entity_id,
+            room_id,
+            ..EntityForceSyncReq::default()
+        }
+    }
+
+    fn raw_id(harness: &Harness, entity: Entity) -> u32 {
+        harness.world.get::<InScene>(entity).unwrap().id.raw()
+    }
+
+    #[test]
+    fn a_force_sync_moves_the_current_avatar_into_the_clients_room() {
+        let mut harness = testing::harness();
+        let room = harness.scene(testing::ROOM, SceneKind::Room);
+        let avatar = harness.field_avatar(harness.owner, room, Vec3::ZERO);
+        let lamp = harness.spawn_in(room, EntityCategory::Gadget, Vec3::ZERO);
+        crate::aoi::move_room(&mut harness.world, lamp, 2);
+        harness.tick();
+        assert!(viewers_of(&harness.world, lamp).is_empty());
+
+        let to = Vec3::new(3.0, 0.0, 4.0);
+        let id = raw_id(&harness, avatar);
+        let ctx = harness.ctx(harness.owner);
+        let rsp = on_entity_force_sync(&mut harness.world, &ctx, force_sync_to(id, 2, to));
+        harness.tick();
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!((rsp.entity_id, rsp.scene_time), (id, 500));
+        assert_eq!(
+            rsp.fail_motion.and_then(|motion| motion.pos),
+            Some(to_vector(to))
+        );
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
+        let location = harness
+            .world
+            .get::<PlayerLocation>(harness.player(harness.owner));
+        assert_eq!(location.unwrap().pos, to);
+        assert_eq!(viewers_of(&harness.world, lamp), [harness.owner]);
+    }
+
+    #[test]
+    fn a_force_sync_without_a_room_in_a_room_scene_fails() {
+        let mut harness = testing::harness();
+        let room = harness.scene(testing::ROOM, SceneKind::Room);
+        let avatar = harness.field_avatar(harness.owner, room, Vec3::ZERO);
+        let to = Vec3::new(3.0, 0.0, 4.0);
+        let ctx = harness.ctx(harness.owner);
+
+        let no_room = force_sync_to(raw_id(&harness, avatar), 0, to);
+        let rsp = on_entity_force_sync(&mut harness.world, &ctx, no_room);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::ZERO
+        );
+    }
+
+    #[test]
+    fn a_force_sync_moves_a_controlled_monster_into_the_clients_room() {
+        let mut harness = testing::harness();
+        let room = harness.scene(testing::ROOM, SceneKind::Room);
+        harness.field_avatar(harness.owner, room, Vec3::ZERO);
+        let monster = harness.spawn_in(room, EntityCategory::Monster, Vec3::ZERO);
+        harness.tick();
+        assert_eq!(viewers_of(&harness.world, monster), [harness.owner]);
+
+        let to = Vec3::new(3.0, 0.0, 4.0);
+        let ctx = harness.ctx(harness.owner);
+        let req = force_sync_to(raw_id(&harness, monster), 2, to);
+        let rsp = on_entity_force_sync(&mut harness.world, &ctx, req);
+        harness.tick();
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(harness.world.get::<Transform>(monster).unwrap().pos, to);
+        assert!(viewers_of(&harness.world, monster).is_empty());
+    }
+
+    #[test]
+    fn a_force_sync_of_another_avatar_or_an_immovable_entity_fails() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let owner_avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let to = Vec3::new(3.0, 0.0, 4.0);
+
+        let guest = harness.ctx(Uid(20));
+        let req = force_sync_to(raw_id(&harness, owner_avatar), 0, to);
+        let rsp = on_entity_force_sync(&mut harness.world, &guest, req);
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .movable
+            .push(|_, _| false);
+        let owner = harness.ctx(harness.owner);
+        let req = force_sync_to(raw_id(&harness, monster), 0, to);
+        let rsp = on_entity_force_sync(&mut harness.world, &owner, req);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        for entity in [owner_avatar, monster] {
+            let pos = harness.world.get::<Transform>(entity).unwrap().pos;
+            assert_eq!(pos, Vec3::ZERO);
+        }
+    }
+
+    #[test]
+    fn an_uncontrolled_entity_force_syncs_unless_strict_force_sync_is_on() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let guest = harness.ctx(Uid(20));
+        let first = Vec3::new(3.0, 0.0, 4.0);
+
+        let req = force_sync_to(raw_id(&harness, monster), 0, first);
+        let rsp = on_entity_force_sync(&mut harness.world, &guest, req);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(harness.world.get::<Transform>(monster).unwrap().pos, first);
+        harness.world.insert_resource(WorldSceneConfig {
+            strict_force_sync: true,
+            ..WorldSceneConfig::default()
+        });
+        let req = force_sync_to(raw_id(&harness, monster), 0, Vec3::new(6.0, 0.0, 8.0));
+        let rsp = on_entity_force_sync(&mut harness.world, &guest, req);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(harness.world.get::<Transform>(monster).unwrap().pos, first);
+    }
+
+    #[test]
+    fn an_own_avatar_force_sync_out_of_bounds_reports_it_and_stays_put() {
+        let mut harness = testing::harness();
+        with_bounds(&mut harness);
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        let before = *harness.world.get::<Transform>(avatar).unwrap();
+        let ctx = harness.ctx(harness.owner);
+
+        let req = force_sync_to(raw_id(&harness, avatar), 0, Vec3::new(5000.0, 0.0, 0.0));
+        let rsp = on_entity_force_sync(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        let reported = AvatarOutOfBounds { uid: harness.owner };
+        assert_eq!(harness.events::<AvatarOutOfBounds>(), [reported]);
+        assert_eq!(*harness.world.get::<Transform>(avatar).unwrap(), before);
+        let location = harness.world.get::<PlayerLocation>(player).unwrap();
+        assert_eq!(location.pos, before.pos);
+    }
+
+    #[test]
+    fn a_force_sync_outside_a_room_scene_needs_no_room() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let to = Vec3::new(3.0, 0.0, 4.0);
+        let ctx = harness.ctx(harness.owner);
+
+        let req = force_sync_to(raw_id(&harness, avatar), 0, to);
+        let rsp = on_entity_force_sync(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
     }
 }
