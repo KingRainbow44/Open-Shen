@@ -12,7 +12,8 @@ record handbook.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_tower`.
 - `proto/save.proto`: Save messages `TowerCompBin`, `FloorRecordBin`, `MonthlySummaryBin`,
-  `FightSummaryBin`, `TowerProgressBin`, `TeamBin`; pinned by `proto/schema.lock`.
+  `FightSummaryBin`, `TowerProgressBin`, `TeamBin`, `AvatarStateBin`; pinned by
+  `proto/schema.lock`.
 - `src/handlers.rs`: `TowerAllDataReq` (refresh, first interact, the next enterable floor's
   record, floor open times, monthly briefs), `TowerRecordHandbookReq`, `TowerBriefDataNotify`
   (the login burst at rank 2600), `TowerFloorRecordChangeNotify`, `TowerCurLevelRecordChangeNotify`.
@@ -22,10 +23,21 @@ record handbook.
     period shows with its best floor, chamber and stars, and the running period does not.
 - `src/lib.rs`: `PLUGIN` (`feature-tower`), `OPEN_STATE` (42, no 7.2 row, so always open), the
   ids `TowerScheduleId`, `TowerFloorId`, `TowerBuffId` and `StarMask`.
-- `src/persist.rs`: The `feature-tower/tower` save part; a run saved inside a level loads with
-  its teams chosen.
-- `src/progress.rs`: `TowerProgress` (official `cur_level_record`, plus the saved
-  `reset_pending` and the runtime attempt, offers and level pick) and `RunState`; the intents
+- `src/mirror.rs`: Official mirror avatars as state on the real avatars: `AvatarState` (HP and
+  energy as fractions, alive at 0.01 HP), `OverworldAvatars` (the real values kept while a level
+  holds the avatars), `level_start` (each team avatar full unless carried).
+  - [ ] **In-game:** hurt the team in the overworld, pick it for a floor and enter chamber 1;
+    every avatar starts at full HP and full energy.
+  - [ ] **In-game:** take damage in chamber 1 and pass it, then continue to chamber 2; the HP and
+    energy left at the end of chamber 1 carry over. Fail chamber 2 and retry; it starts again
+    from those values.
+  - [ ] **In-game:** leave the Abyss after a chamber; the overworld team shows the HP and energy
+    it had before entering.
+- `src/persist.rs`: The `feature-tower/tower` save part, `OverworldAvatars` included; a run saved
+  inside a level loads with its teams chosen.
+- `src/progress.rs`: `TowerProgress` (official `cur_level_record` with the mirror values, plus
+  the saved `reset_pending` and the runtime attempt, offers and level pick) and `RunState`; the
+  intents
   `SelectTowerBuff`, `SurrenderTowerLevel`; `enter_level`, the `TowerEnterLevelReq` checks the
   seam answers with (one weighted offer per buff list, the `EnterTowerLevel` it runs, with the
   level row's monster level), `TowerBuffSelectReq`, `TowerSurrenderReq` and `on_enter_failed` for
@@ -63,7 +75,7 @@ record handbook.
     floor 9 stays locked. Pass chamber 3; floor 9 opens.
 - `src/settle.rs`: `TowerSettle`, `LevelOutcome` and `on_dungeon_settled` (official
   `onDungeonSettle`): stars joined per level, the first pass reward granted or mailed, the next
-  level or the next floor's record, the summary's best floor and stars, the end notify the seam
+  level with the team's values carried or the next floor's record, the summary's best floor and stars, the end notify the seam
   puts in `DungeonSettleNotify`; a stale attempt changes nothing.
   - [ ] **In-game:** clear a chamber with three stars; the end screen lists the first-clear
     reward and the floor shows three stars afterwards. Clear it again; no second first-clear

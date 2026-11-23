@@ -555,9 +555,12 @@ and info hooks, and the moderation callout.
   `SurrenderTowerLevel` executors, `TowerEnterFailed` to
   070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
   `DungeonLeft`, and `settle_detail`: 070's `TowerSettle` from
-  `DungeonSettled` and 050's `tower::outcome`, its `TowerLevelEndNotify` in
-  `DungeonSettleNotify.tower_level_end_notify`. In-game checks are on world-dungeon's and
-  feature-tower's indexes.
+  `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, its
+  `TowerLevelEndNotify` in `DungeonSettleNotify.tower_level_end_notify`. Mirror avatars as
+  state: an entry keeps the real HP and energy in 070's `OverworldAvatars` and puts the run's
+  level start values on (revive or death at 0.01 HP); `DungeonLeft`, `PlayerPhase::Leaving` and
+  any arrival outside a tower level put the kept values back. In-game checks are on
+  world-dungeon's and feature-tower's indexes.
   - [ ] **In-game:** pick two teams for floor 9 and enter chamber 1; the first team is on the
     field, and quitting the Abyss gives back the normal party.
   - [ ] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once,

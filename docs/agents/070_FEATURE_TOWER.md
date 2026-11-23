@@ -158,7 +158,7 @@ impl AvatarState {
 #[derive(Component, Default)]
 pub struct OverworldAvatars(pub BTreeMap<Guid, AvatarState>);
 impl OverworldAvatars {
-    pub fn keep(&mut self, read: BTreeMap<Guid, AvatarState>);   // only when none are kept
+    pub fn keep(&mut self, read: BTreeMap<Guid, AvatarState>);   // an avatar's first values
     pub fn take(&mut self) -> BTreeMap<Guid, AvatarState>;
 }
 pub fn level_start(run: &TowerProgress) -> Vec<(Guid, AvatarState)>;
@@ -170,9 +170,10 @@ pub fn level_start(run: &TowerProgress) -> Vec<(Guid, AvatarState)>;
   fail or cancel keeps it, so a retry starts from the level's start values. Every reset of the
   run drops it.
 - `EnterTowerLevel.avatars` is `level_start`: every team avatar with its stored or full values.
-- 032, once 050's entry succeeded: the team's real values, read before the entry, go into
-  `OverworldAvatars` unless values are already kept (the next level or a retry from inside a
-  level); then each team avatar takes its level start values, energy first, then its HP, a
+- 032, once 050's entry succeeded: the team's values, read before the entry, go into
+  `OverworldAvatars` for each avatar not kept yet (the next level, a retry or the next floor's
+  new team from inside a level read the run's values off the kept ones, which stay); then each
+  team avatar takes its level start values, energy first, then its HP, a
   revive at that HP (`revive` with `ReviveHp::Ratio` and `HpReason::AddRevive`, as the dungeon
   revive) or a death (`set_life_state`), as official.
 - 032 puts the kept values back the same way and clears them on `DungeonLeft`, on
@@ -524,7 +525,7 @@ Unit tests:
   `the_kept_overworld_values_round_trip`.
 - `mirror.rs`: `reading_takes_hp_and_energy_as_fractions_of_their_max`,
   `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`,
-  `the_overworld_values_are_kept_once_and_taken_once`,
+  `an_avatar_keeps_its_first_overworld_values_until_taken`,
   `the_level_start_lists_every_team_avatar_full_unless_carried`.
 - `progress.rs` and `settle.rs` (mirror): `a_new_run_enters_with_every_team_avatar_full`,
   `a_pass_carries_the_team_values_into_the_next_level`,
@@ -713,3 +714,7 @@ None.
   team and 050 moves it to the born point): the half change itself, with real avatars. This
   plan's `is_upper_part` and current tower team still read team 1, and mirror avatars are not
   built.
+- [11-22-2026] (23:27:25) Mirror avatar state built on `feat/feature-tower-mirror-avatar-state` as
+  designed: `mirror.rs` (`AvatarState`, `OverworldAvatars`, `level_start`), `TowerProgress.mirror`
+  and its save fields, the settle carry and the seam's keep, put on and put back. The tests were
+  written against `todo!()` stubs first. Not run in-game.
