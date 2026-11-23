@@ -126,7 +126,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `recharge battle-pass` grants the paid battle pass track.
   - [x] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
     `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set, type `recharge battle-pass @<uid>`
+  - [x] **In-game:** with a `battle-pass` calendar entry set, type `recharge battle-pass @<uid>`
     on stdin; the reply says `granted the paid battle pass to <uid>` and the Battle Pass shows the
     paid track unlocked without a relog.
   - [ ] **In-game:** on a fresh account, type `unlockmap @<uid>` on stdin; the map shows every

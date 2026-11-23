@@ -55,7 +55,7 @@ monster weapons and the monster death pipeline.
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears
     as the script's gadget 70210106. Open it with at least 20 Original Resin; the
     resin drops by 20, the rewards reach the bag once and the chest fades.
-  - [ ] **In-game:** as above, but `give 220007 1` first and pick Condensed Resin; one condensed
+  - [x] **In-game:** as above, but `give 220007 1` first and pick Condensed Resin; one condensed
     resin goes, the rewards come three times and the chest fades.
   - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the same blossom;
     each player opens the chest once, and 10 s after the first claim the chest fades for both.
