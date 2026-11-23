@@ -155,7 +155,8 @@ impl BannerSet {
         open
     }
 
-    pub fn get<'a>(&'a self, windows: &'a BannerWindows, schedule_id: u32) -> Option<Banner<'a>> {
+    #[cfg(test)]
+    fn get<'a>(&'a self, windows: &'a BannerWindows, schedule_id: u32) -> Option<Banner<'a>> {
         let entry = match windows.by_schedule.get(&schedule_id) {
             Some(entry) => entry,
             None if windows.closed.contains(&schedule_id) => return None,
