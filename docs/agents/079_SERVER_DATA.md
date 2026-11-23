@@ -994,6 +994,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   103001), 2005001 (200001) and 2003001 (800001) need no operator entry. A recording of one of
   those quests entering `ServerCondMeetQuestListUpdateNotify` (down, 27761) on an account past
   the event still confirms the official end.
+- `[11-23-2026]` One more stand-in (062 "Char amusement stage records and effigy V2 rooms"):
+  official opens char amusement stages with `NEW_ACTIVITY_ACTION_OPEN_CHAR_AMUSEMENT_STAGE`
+  (its params the stage ids); here a stage opens on its row's `dayIndex`, for the detail's
+  `is_open`, the entry check and the stage record. `ActivityInfoNotify` (down, 3191) on each day
+  of a recorded 5099, 5141 or 5232 schedule gives each stage's open day: `ActivityInfo`
+  `char_amusement_info` (7.2 field 1849), its `stage_data_list` entries' `is_open` (field 2).
 
 ### Sign-in, bonus and op activity schedules
 

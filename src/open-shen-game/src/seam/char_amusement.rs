@@ -1,4 +1,4 @@
-//! With world-play, the char amusement dungeon's trial avatars: lent, fielded and recalled.
+//! With world-play, the char amusement dungeon's trial avatars, and its won stages for 062.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::TrialId;
@@ -26,6 +26,26 @@ pub(super) fn register(r: &mut Registrar) {
     });
     r.on_event(on_team_switch);
     r.on_event(on_left_scene);
+}
+
+/// With feature-activity, 062 records a won stage.
+#[cfg(feature = "feature-activity")]
+pub(super) fn register_activity(r: &mut Registrar) {
+    r.on_event(on_ended);
+}
+
+/// Official `onMultistagePlayEnd`; a loss's settle notify has no 7.2 command id.
+#[cfg(feature = "feature-activity")]
+fn on_ended(world: &mut World, event: &open_shen_world_play::CharAmusementEnded) {
+    if !event.success {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    let (stage_id, cost_time_s) = (event.stage_id, event.cost_time_s);
+    open_shen_feature_activity::char_amusement::finish_stage(world, player, stage_id, cost_time_s);
 }
 
 /// Official `createAvatarsAndSetToScene`: each listed uid standing in the scene.

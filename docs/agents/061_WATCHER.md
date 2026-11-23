@@ -1282,3 +1282,5 @@ None.
   request quest finishes); both take a `;` list in param 0, empty meaning any. Tests first, gated
   with 069's change. `FINISH_BLOSSOM_GROUP_VARIABLE_GT` stays out: it appears only in post-3.4
   activity rows and its params need client recovery.
+- [11-23-2026] (05:21:09) `EFFIGY_CHALLENGE_V2_FINISH_ROOM` and `CHAR_AMUSEMENT_FINISH_STAGE_ID`
+  are `Leaf` entries in enum order; 062 reports both through `report_with`.

@@ -2,9 +2,11 @@
 
 pub mod calendar;
 mod channeller_slab;
+pub mod char_amusement;
 pub mod cond;
 pub mod dig;
 pub mod dungeon_context;
+pub mod effigy_v2;
 pub mod event;
 pub mod exhibition;
 pub mod expedition;

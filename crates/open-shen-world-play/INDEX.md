@@ -72,7 +72,8 @@ mechanicus kinds.
   `set_ball` on a running handball gallery, its `handball_info` once a ball is set.
 - `src/gallery/kinds.rs`: `GalleryKind` (every 7.2 `GALLERY_TYPE_*`, `Unknown` past them),
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
-  `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial kind),
+  `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial, fungus
+  capture and effigy V2 kinds),
   `ScoreUpdate` (whole numbers, booleans, the caller's uid and source entity); a type with no
   module runs on the base and warns once.
 - `src/gallery/luminance.rs`: Official `LuminanceStoneChallengeGallery`: `LuminanceStone` from the
@@ -85,7 +86,8 @@ mechanicus kinds.
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
   `set_progress_score`, `set_revive_point`, `update_player_score` (`scoring_player` for the
   kinds), `StartDetail` in the start notify, `scene_info`, the coalesced
-  `SceneGalleryInfoNotify`, the leave-scene stop, `on_quit_mp_mode` (033's quit to single stops
+  `SceneGalleryInfoNotify` (`mark_info` and `recipients` open to the game seam's kinds), the
+  leave-scene stop, `on_quit_mp_mode` (033's quit to single stops
   every gallery of the host's scene, interrupted, reason `None`), the kinds' avatar death and
   player enter calls and the despawning hook; the row's ability groups go on at the start,
   before the kind's `on_start`, and come off at the stop and on leaving.

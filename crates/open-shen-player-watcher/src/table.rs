@@ -340,6 +340,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::ArrangementFurniture),
     leaf(T::HomeUnlockBgmCount),
     client(T::FishingKeepBonus),
+    leaf(T::EffigyChallengeV2FinishRoom),
+    leaf(T::CharAmusementFinishStageId),
     client(T::GcgShareDeck),
     leaf(T::BuyShopItemId),
     leaf(T::BuyShopGoodsCount),

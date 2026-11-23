@@ -176,7 +176,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
   minutes).
 - `excel/effigy.rs`: 062's `EffigyTables` (challenge, difficulty, limiting condition, V2 level
-  and V2 difficulty rows, the highest V2 difficulty the largest row id) and `SlabTables` (loop
+  (with its normal galleries' skills), V2 difficulty (key 0 kept, the scrambled T use limit), V2
+  skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
+  largest row id, a V2 level by either dungeon) and `SlabTables` (loop
   dungeon, loop difficulty, loop condition, camp (with its stage and round), one-off dungeon and
   chapter rows), with official's
   difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),

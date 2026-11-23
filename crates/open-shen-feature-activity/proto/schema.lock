@@ -20,6 +20,8 @@ message ActivityRecordBin
   field 16 push_tips uint32 repeated
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
+message CharAmusementDetailBin
+  field 1 finish_times map<uint32,uint32> repeated
 message CondOverrideBin
   field 1 cond_id uint32 implicit
   field 2 active bool implicit

@@ -151,3 +151,9 @@ message SlabRoundBin {
   // Into the round's camps in id order; past the last, every camp is done.
   uint32 active_camp_index = 3;
 }
+
+// `ActivityRecordBin.detail` of a char amusement; official `CharAmusementScheduleBin`'s stages.
+message CharAmusementDetailBin {
+  // Stage id to its best finish time in seconds.
+  map<uint32, uint32> finish_times = 1;
+}

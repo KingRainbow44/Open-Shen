@@ -64,7 +64,7 @@ fn start_floor_level(world: &mut World, owner: Uid, scene: Entity) -> bool {
     set_server_global_value(world, team, &row.server_global_value_key, 1.0)
 }
 
-fn team_entity(world: &World, owner: Uid, scene: Entity) -> Option<Entity> {
+pub(super) fn team_entity(world: &World, owner: Uid, scene: Entity) -> Option<Entity> {
     let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;
     teams
         .iter(world)

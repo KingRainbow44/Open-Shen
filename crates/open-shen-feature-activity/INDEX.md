@@ -18,7 +18,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
   `LuminanceDetailBin`, `TreasureMapDetailBin`, the winter camp's `WinterCampDetailBin`,
-  `WinterCampExploreBin` and `WinterCampBattleBin`, and `FindHilichurlDetailBin`; pinned by
+  `WinterCampExploreBin` and `WinterCampBattleBin`, `FindHilichurlDetailBin`, and the char
+  amusement's `CharAmusementDetailBin` (best finish time by stage); pinned by
   `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
@@ -48,6 +49,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     camps' reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take
     its reward gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next
     camp, has loaded its monsters. After a relog it still loads and 133104674 does not.
+- `src/char_amusement.rs`: The `CHAR_AMUSEMENT` kind (official `CharAmusementActivity`):
+  `finish_stage` for a won stage open from its `dayIndex` (079), keeping each stage's best finish
+  time, moving `CHAR_AMUSEMENT_FINISH_STAGE_ID` watchers and resending the info; the detail lists
+  every stage row with its open flag and record, resent at the daily refresh.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1` and win
+    every level of stage 1; back in the world the event page shows stage 1's finish time.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
   069's finished set, and the post-3.4 ones matched by
   name), `eval_group`, `update_conds` with `ActivityCondStateChangeNotify`, and `set_cond_state`
@@ -67,6 +75,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   level with no trial avatars is refused), and the
   reads 053's bindings answer from: time limits, monster level, affixes by pool, V2 difficulty,
   camp reward.
+- `src/effigy_v2.rs`: `room_finished`, official
+  `EffigyChallengeV2Activity::onGallerySettleEvent`: with the activity open and the dungeon some
+  V2 level's, the room's `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers for its gallery at its
+  difficulty or below move.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 0` and win
+    the room; the event page's challenge list ticks that room's finish challenge.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
   `ActivityPlaySettled`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
