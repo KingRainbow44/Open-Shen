@@ -1013,7 +1013,7 @@ In-game checks, recorded in `src/open-shen-game/src/runtime/INDEX.md`, on `task.
 - [x] Create `src/open-shen-game/src/runtime/INDEX.md` with the in-game items; run the full gate.
 - [x] `runtime/flush.rs` and `task.rs`: the oversize frame drop, its kick and its metric, tests
   first.
-- [ ] `runtime/clock.rs`: offset tests with `todo!()` bodies, then the offset; `clock_setting.rs`
+- [x] `runtime/clock.rs`: offset tests with `todo!()` bodies, then the offset; `clock_setting.rs`
   and its start in `GameServer::serve`; `real_now` for the login ban check.
 
 ## Open questions
@@ -1200,3 +1200,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   the region's admin offset (`now` shifted, `real_now`, `offset_ms`, `set_offset_ms`,
   `instant_at` through the offset) and `runtime/clock_setting.rs` follows sdk's `clock/<region>`
   into it; the login ban check reads `real_now`.
+- [11-23-2026] (13:09:19) Built on `feat/game-admin-clock-and-gm-commands`: the offset on
+  `RuntimeClock`, `clock_setting::follow` and the `real_now` ban check; gate green. The stubs were
+  written before a compile slot was free, so the red run was never seen.
