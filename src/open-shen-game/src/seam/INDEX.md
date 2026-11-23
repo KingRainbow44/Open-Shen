@@ -152,9 +152,10 @@ and info hooks, and the moderation callout.
   the level's difficulty row (T uses), the dungeon creator as host and the room's skill (a normal
   room's paired with the gallery id, a challenge room's picked); with a skill row the host's team
   gets the overall row's T skill value and the skill's team ability group, again when the host
-  enters and off when the host leaves (no T uses left) or the room stops; the four score keys and
-  the info oneof (start time on the highest difficulty only); a `LuaSuccess` stop calls 062's
-  `effigy_v2::room_finished` for each gallery player in the room.
+  enters and off when the host leaves (no T uses left; a leave that empties the room through a
+  `despawning` hook, since the room is gone before `LeftScene` runs) or the room stops; the four
+  score keys and the info oneof (start time on the highest difficulty only); a `LuaSuccess` stop
+  calls 062's `effigy_v2::room_finished` for each gallery player in the room.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 2 3`; start
     the challenge at the worktop of group 240061001. The gate trace shows a
@@ -162,6 +163,9 @@ and info hooks, and the moderation callout.
     entity and `SceneGalleryInfoNotify` as monsters die; the timer and kill UI run (their 7.2
     fields stay empty until 009 maps `SceneGalleryEffigyChallengeV2Info`), and a win settles the
     room and ticks its finish challenge on the event page.
+  - [ ] **In-game:** alone, start a V2 room the same way, then leave the domain mid-fight; in the
+    open world the gate trace shows the team entity's ability change without the room skill's
+    ability, and the skill's effect no longer triggers.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then

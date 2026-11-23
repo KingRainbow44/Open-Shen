@@ -77,7 +77,8 @@ and `pay` (063, 064, 068).
 src/item/mod.rs        register, ItemClass, classify
 src/item/stacks.rs     ItemStacks, Stack, Currency, CurrencyDebt, ItemHistory, charge_back
 src/item/equipment.rs  Weapon, Reliquary, EquipLock, TrialEquip, spawn_equipment, EquipInit
-src/item/grant.rs      grant, grant_or_mail, grant_with_stack_limit, check_grant, check_loose
+src/item/grant.rs      grant, grant_or_mail, grant_with_stack_limit, check_grant, check_loose,
+                       loose_exceeded
 src/item/pay.rs        check_cost, check_equip_cost, CostToken, pay
 src/item/limits.rs     BagLimits, capacity checks
 src/item/notify.rs     StoreBatch, flush_store (react system), flush_item_notifies, item_proto,
@@ -315,6 +316,11 @@ pub fn check_grant(world: &mut World, player: Entity, items: &[ItemCount], reaso
 /// `FAIL` for an id with no item row.
 pub fn check_loose(world: &mut World, player: Entity, items: &[ItemCount], reason: ActionReason)
     -> Result<(), Retcode>;
+/// `check_loose`'s sets with no notify, empty when the batch fits; `FAIL` for an unknown id.
+pub fn loose_exceeded(world: &World, player: Entity, items: &[ItemCount])
+    -> Result<Exceeded, Retcode>;
+/// The notify's two sets: item ids past their `stackLimit`, full stores' `ItemType` codes.
+pub struct Exceeded { pub items: BTreeSet<ItemId>, pub stores: BTreeSet<u32> }
 /// Rewards: the whole batch to the bag when `check_grant` passes, else the whole batch to mail.
 pub fn grant_or_mail(world: &mut World, player: Entity, items: &[ItemCount],
     reason: ActionReason) -> GrantOrMail;
@@ -1103,6 +1109,7 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `check_loose_passes_a_batch_that_goes_past_the_soft_limit`,
   `check_loose_refuses_a_weapon_when_weapons_are_already_at_the_soft_limit`,
   `check_loose_sets_is_drop_and_check_grant_does_not`,
+  `loose_exceeded_names_the_full_store_without_a_notify`,
   `a_reason_that_hides_the_exceed_notify_refuses_without_sending_it`,
   `a_currency_past_its_cap_refuses_without_the_exceed_notify`,
   `grant_or_mail_refuses_without_the_exceed_notify`,
@@ -1698,3 +1705,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
 - [11-23-2026] (04:59:41) `add_mcoin` (official `addMcoin`) for 064's recharge crystals: debt
   repaid first, the props notify only; `grant` still loses Genesis. `add_currency` keeps the
   Genesis refusal and hands the rest to `store_currency`. Test seen failing first.
+- [11-23-2026] (06:08:27) `loose_exceeded` for 074's `GCGStartChallengeByCheckRewardRsp`
+  (official `FrontLooseCheckResult`): `check_loose`'s sets handed back with no notify, and
+  `check_loose` now calls it; `Exceeded` is public. Test seen failing on a `todo!()` stub first;
+  fmt, workspace clippy and the player-core tests pass.

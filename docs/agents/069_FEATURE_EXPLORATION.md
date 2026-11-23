@@ -237,7 +237,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, refresh_type: u32);
 pub struct BagReward { pub drop_id: DropId, pub reason: ActionReasonType }
 fn bag_reward(row: &BlossomRefreshRow, world_level: u32) -> Option<BagReward>;
 // events.rs
-pub struct GrantBlossomBagReward { pub uid: Uid, pub group_id: GroupId, pub reward: BagReward }
+pub struct GrantBlossomBagReward { pub group_id: GroupId, pub reward: BagReward }
 impl Intent for GrantBlossomBagReward {}
 ```
 
@@ -1769,3 +1769,6 @@ None.
   (`feat/player-quest-video-keys`); `register` takes the overlaid `isDefaultActivate` unchanged.
   Gate passed (fmt, workspace clippy, `cargo test` on resources and feature-exploration). Its
   in-game check is on 017's `server/group_link_default.rs` entry, unticked, not run.
+- [11-23-2026] (06:08:27) Integration I and J review fix on `fix/game-integration-ij-review`:
+  `GrantBlossomBagReward` drops its `uid`, which the seam's executor never read (it pays the
+  players of the world it runs in).
