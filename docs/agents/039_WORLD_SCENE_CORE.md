@@ -284,8 +284,7 @@ pub struct SceneLayout { pub begin: Vec2, pub size: Vec2, pub born_pos: Vec3, pu
 pub struct SceneLayouts(pub Arc<HashMap<SceneId, SceneLayout>>);
 
 impl SceneLayout {
-    /// x and z inside the rectangle, edges included; y is not checked (falling below die_y is
-    /// the client's void-out, not an invalid position).
+    /// x and z inside the rectangle, edges included, and y above die_y (official isPosValid).
     pub fn contains(&self, pos: Vec3) -> bool;
 }
 
@@ -663,13 +662,15 @@ of the three is speed checked, as official. `on_entity_move`:
    entity it has not unloaded yet).
 3. Sender must control it: an avatar must be owned by the sender (`owner_of`); anything else
    must have `Authority` equal to the sender's peer. Otherwise `Drop`, throttled `debug!`.
-4. Position finite and `SceneLayout::contains`; otherwise `MoveRejection::OutOfBounds`. For the
-   sender's own avatar push `ForceDragAvatarNotify { entity_id, motion_info: last valid position,
-   scene_time, is_first_valid: true }` and move `Transform` (and `PlayerLocation` for the current
-   avatar) there, dropping `SpeedSamples`; no drag when `PlayerLocation.last_valid_scene` is not
-   this scene. Other entities: `Drop`. Deviation: official `Avatar::checkPosition` kills the team
-   with `PLAYER_DIE_ABYSS` instead; the drag-back stays until the death pipeline (042, 049)
-   exists, then this step moves to it.
+4. Position finite and `SceneLayout::contains` (official `SceneScriptConfig::isPosValid`, so a
+   fall to `die_y` or below fails too); otherwise `MoveRejection::OutOfBounds` and `Drop`, the
+   move not applied. For the sender's own avatar emit `AvatarOutOfBounds { uid }` first: official
+   `Scene::entityMoveTo` calls `Avatar::checkPosition`, which runs
+   `allAvatarDie(PLAYER_DIE_ABYSS)` for the avatar's player. 043's `all_avatar_die` answers the
+   event (world-scene cannot call world-combat); the existing death pipeline then revives a
+   no-hurt team at its last valid position (041) or prompts in a dungeon (050). Nothing is
+   dragged back. Monsters falling out (official `Monster::checkPosition`, `SubAbyss` unless a
+   boss) are not built: their moves are still only dropped.
 5. Speed, for the sender's current avatar (official `PlayerAvatarComp::checkMoveSpeed` and
    `checkSceneTimeMoveSpeed`, below): an over-limit move is always logged with the power-of-two
    throttle. With enforcement on it is `MoveRejection::TooFast`, not applied, and answered as
@@ -1222,6 +1223,8 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
   broadcast (unlock, lock, world scene tag change); 032 sends it into the owner's loaded home.
 - `GameTimeChanged { owner, minutes: u64 }`, `GameHourPassed { owner, hour: u32 }`.
 - `LeftQuestSceneRange { uid, quest: QuestId }` (059 through 032).
+- `AvatarOutOfBounds { uid }`: an own avatar's move failed `contains`; 043 kills the uid's
+  team with `PLAYER_DIE_ABYSS`, every such move again (a dead team is left as it is).
 - `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled, once per player).
 - `WorldFullKick { uid }`: 032 kicks a player spawned into a world with no free peer.
 - `CutSceneEnded { scene: Entity, group_id, cutscene_id, outcome: CutSceneOutcome }`: 053's
@@ -2033,3 +2036,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-22-2026] (19:22:53) The 7.2 clock menu's wait-until sends `ClientSetGameTimeReq` (792) with an
   absolute game minute, which nothing handled, so the clock never moved. `time.rs` now answers it
   with `ClientSetGameTimeRsp` (3517) through the same owner check and lock as `ChangeGameTimeReq`.
+- [11-22-2026] (20:31:51) Void-out (the 7.2 client's endless fall in dungeon 10): the bounds deviation is
+  switched to official. `SceneLayout::contains` now needs `y > die_y` (official `isPosValid`);
+  an own avatar's move that fails it emits `AvatarOutOfBounds`, which 043's `all_avatar_die`
+  answers with `PLAYER_DIE_ABYSS` (official `Avatar::checkPosition`); the drag back to the last
+  valid position is gone. Tests: `contains` at and below `die_y`, the event for an own avatar
+  out of the rectangle or into the void and none for a monster or another player's avatar.
+  Still deviating: inclusive edges, and a monster falling out is dropped, not killed (official
+  `Monster::checkPosition`). In-game check added on `movement.rs`, not run.
