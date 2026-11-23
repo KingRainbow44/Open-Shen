@@ -1022,3 +1022,9 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [11-23-2026] (03:56:27) M8 batch B8 on `feat/game-ability-item-cook-routes`: 032's seam row is
   built (`seam/craft.rs`), so an `AbilityCookRequested` from 045 reaches `ability_cook`, which
   still answers `FAIL` until the 7.2 rule is recovered (the open recovery task above).
+- [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`, static analysis of the 7.2
+  client. The cook request is 7.2 2787 with no field: the 7.1 client's only sender of 29232
+  (AstaPS's 7.1 id for the request) builds that empty message in a five-argument method, and the
+  7.2 client has exactly one method of the same shape, which builds and sends 2787, an empty class.
+  Base has no message for it, so nothing is mapped here. Still not recovered: how the dish is
+  chosen and what it costs; `ability_cook` still answers `FAIL` and the recovery task stays open.

@@ -2417,3 +2417,8 @@ None.
   finish stage watcher), `effigy_v2.rs` (finish room watcher), 017's V2 skill and overall rows.
   The new tests failed against `todo!()` stubs first; fmt, clippy and tests pass. In-game checks
   recorded unticked, not run.
+- [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`: `CharAmusementSettleNotify`'s
+  7.2 cmd id was not recovered. The 7.2 settle handler matches the 7.1 one's shape (two bools and
+  a uint32 copied into the result page) but is reached only through a registered callback, and no
+  7.2 command class has both its field layout and the dump's numbering (`is_succ` 1,
+  `is_new_record` 2, `finish_time` 3). Still not built.

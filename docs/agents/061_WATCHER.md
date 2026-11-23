@@ -1284,3 +1284,5 @@ None.
   activity rows and its params need client recovery.
 - [11-23-2026] (05:21:09) `EFFIGY_CHALLENGE_V2_FINISH_ROOM` and `CHAR_AMUSEMENT_FINISH_STAGE_ID`
   are `Leaf` entries in enum order; 062 reports both through `report_with`.
+- [11-23-2026] (06:27:23) `CAPTURE_ANIMAL`'s param layout, read by value from the 7.2 data,
+  is recorded under 072's Open questions for a ruling; the watcher is still not built.

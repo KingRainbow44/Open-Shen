@@ -987,6 +987,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
   id set and a capture tag set from `CaptureAnimalWatcherParam`, but hk4e-sources holds no parse
   for it: which `WatcherExcelConfigData` params, or `param_str` parts, carry each? Not built
   until answered.
+  - Client recovery (11-23-2026), by value from the 7.2 client's data, awaiting a ruling: the five
+    7.2 rows that use it (achievements 80127 to 80129, 81182 and 81183) put the material in param 1
+    (220043, a capture net), a capture tag in param 3 (1002, in that net's `captureTagArray` and in
+    every listed monster's capture row) and a `;`-joined monster id list in param 4 (wisps 28050101
+    to 28050109, birds 28030401 to 28030411, each with a capture row). Param 2 is empty on every
+    row, so official's fourth set, `describe_id_set`, has no 7.2 source.
 
 ## Progress
 
@@ -1108,3 +1114,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   before the code and seen failing on `todo!()` first. Agent picks: the tags excel is
   not read (above); drops are rolled before the bag check, which official runs per drop id. Not
   built: 061's `CAPTURE_ANIMAL` watcher (Open questions), the codex and per-monster capture counts.
+- [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`, static analysis of the 7.2
+  client, report only. The `$type` classes of the capture nets (220043, 220046, 220050 and 220073
+  share `BJDIOFNCDCA`) and of the feather were not recovered: neither the `$type` values nor the
+  config class names occur in the 7.2 executable (searched as ASCII and UTF-16 text and as the
+  C# string switch hash), so static analysis of the binary cannot tie a value to its class. The
+  recovery task stays open for runtime inspection. The `CAPTURE_ANIMAL` param layout found in the
+  7.2 data is recorded under Open questions.

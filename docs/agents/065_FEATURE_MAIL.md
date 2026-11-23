@@ -388,7 +388,10 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
 
 ## Open questions
 
-None.
+1. The 7.2 client's mailbox red dot follows only `ClientNewMailNotify`'s bool at 7 (base
+   `AABECKMMEAC`, no official 3.4 field); it reads neither count. Should the notify set the bool
+   whenever either count is nonzero, the rule the client applies itself after a fetch? Agent
+   recommendation: yes.
 
 ## Progress
 
@@ -438,3 +441,10 @@ None.
   still make a repeated first login's mails `DUPLICATE`. Admin and global mails carry at most 20
   items (official muip); the game's mails keep 50. A delivered global mail expires at its window's
   end (built before, official `expire_time`).
+- [11-23-2026] (06:27:23) Client recovery on `fix/proto-v72-client-recovered-ids-2`, static analysis of the 7.2 client,
+  no code change. `GetMailItemReq` 29775, `DelMailReq` 24171 and `ReadMailNotify` 6678 now map in
+  v72 (009), so the 7.2 client's claim, delete and read reach the handlers; its Claim All sends
+  `ReadMailNotify` for the unread mails it claims before `GetMailItemReq`. The 7.2
+  `ClientNewMailNotify` handler keeps only the bool at 7 (base `AABECKMMEAC`) as the mailbox red
+  dot and reads neither count; after a fetch the client sets the dot itself when any mail is unread
+  or holds unclaimed attachments. The server never sets the bool (open question 1).

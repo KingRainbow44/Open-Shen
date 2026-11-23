@@ -1490,3 +1490,8 @@ None.
   `recipients` opened to it, and the seam's char amusement end handed to 062's `finish_stage`.
   fmt, workspace clippy and the world-play, feature-activity, player-watcher and game tests pass;
   the in-game checks are recorded unticked, not run.
+- [11-23-2026] (06:27:23) Client recovery batch 2 on `fix/proto-v72-client-recovered-ids-2`: 7.2's
+  `SceneGalleryEffigyChallengeV2Info` (oneof 1127) holds five uint32s at 1 to 5 (official 3.4
+  numbers them 15, 6, 9, 10 and 14). The client's gallery handler copies them in field order into
+  the dungeon page's state and fires a UI event; which is which was not recovered, so the oneof
+  stays unmapped.
