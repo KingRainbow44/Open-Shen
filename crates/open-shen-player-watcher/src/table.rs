@@ -163,7 +163,10 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         item::obtain_listed,
         None,
     ),
+    leaf(T::FinishTowerLevel),
     leaf(T::FinishBlossomProgress),
+    leaf(T::DoneTowerStars),
+    leaf(T::TowerStarsNum),
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishRoutine),
     server(
