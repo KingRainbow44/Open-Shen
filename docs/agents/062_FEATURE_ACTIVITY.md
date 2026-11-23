@@ -1838,8 +1838,12 @@ For 053's fleur fair and Irodori chess names. Neither `FLEUR_FAIR` (activity 200
   of the first player in a dungeon scene: the GM override, else the highest section whose
   `is_open` is set. Only the activity's `NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION`
   execs set it, and the exec table is server-only
-  (079#fleur-fair-dungeon-params-and-section-execs), so no section opens and the binding
-  answers 0. Its `initDungeonParam` for 051's fleur fair play needs the same entry's columns.
+  (079#fleur-fair-dungeon-params-and-section-execs). Built without a kind as `fleur_fair.rs`'s
+  `latest_dungeon_section`: the highest section with a `FleurFairDungeonExcelConfigData` row
+  that 017's optional `Server/NewActivityExec.json` opens by the schedule's day (its day index,
+  from 1), 0 without one; the GM override is not built. The unlock exec, the dungeon entry gate
+  and the `fleur_fair_info` detail wait on a `FLEUR_FAIR` kind. Its `initDungeonParam` for 051's
+  fleur fair play needs the same entry's columns, which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
   through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`, neither with a 7.2
   command id (009), so 051's Irodori chess play is never inited. Its flowers, poetry and master
@@ -2376,6 +2380,10 @@ entry, set through admin):
   map, winter camp and find hilichurl kinds"), and a seam for a kind to register its group link
   bundles with 069.
 - [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
+- [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
+  described under "Fleur fair and Irodori"; tests first.
+- [ ] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
+  `fleur_fair_info` detail.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
   amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
   and 061's two leaves; 017's V2 rows; tests first.
@@ -2766,3 +2774,8 @@ None.
   `activity_id` 2), so watcher reward claims reach the handlers on 7.2. A second same-shaped pair
   (31123 and 39318, replies 37882 and 33224) belongs to another client module and stays unmapped.
   The in-game check is recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (11:40:27) Built `fleur_fair.rs`'s `latest_dungeon_section` on
+  `feat/resources-home-group-and-fleur-fair-overlays` over 017's `day_execs` and
+  `fleur_fair_dungeons`; the harness gains a `FLEUR_FAIR` activity with section execs on days 1
+  and 4. 053's `GetFleurFairDungeonSectionId` answers it. Tests seen failing on a `todo!()` stub
+  first; fmt, workspace clippy and workspace tests pass.

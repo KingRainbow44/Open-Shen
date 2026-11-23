@@ -146,6 +146,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/feature-shop-battle-pass-blank`).
 - [11-23-2026] (05:00:48) The parent quest video keys entry, and a dated line under the group link
   bundle server fields entry for its overlay (059, 017 and 069, `feat/player-quest-video-keys`).
+- [11-23-2026] (11:40:27) Dated lines under the home furniture group configs and fleur fair
+  dungeon params entries for their overlays (017, 052 and 062,
+  `feat/resources-home-group-and-fleur-fair-overlays`).
 - [11-23-2026] (06:15:10) A dated line under the battle pass reward plans entry: which tiers a
   plan choice changes (064, `feat/proto-base-escoffier-and-reward-plan`).
 - [11-23-2026] (06:59:56) A dated line under the parent quest video keys entry for the 7.2 key
@@ -1466,6 +1469,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the furniture that placed it through these configs, then reads that piece's `groupRecordType`
   (in the 7.2 table). Without the link no home group record is created, so `ScriptLib`
   `UpdateStakeHomePlayRecord` answers -1 (053 batch 22, `feat/script-ugc-home-records`).
+- [11-23-2026] The configs have a home: the optional `Server/HomeworldGroup/<jsonName>.json`, in
+  official's `ConfigHomeworldGroup` shape (`radius`, `height`, `sceneGroupMap`, `groupUnits` of
+  `groupConfigID` and `furnitureID`; unit poses read and ignored, as official), unknown keys
+  refused. `radius` and `height` may be absent, and the size check is then skipped; a file with
+  `sceneGroupMap` and `groupUnits` only is enough (017 `server/home_group.rs`). A piece without a
+  file keeps today's behaviour. 052's arrangement check reads them (the scene's group, the exact
+  units, the cylinder); the home scene group loading and the stake record still have no reader
+  (`feat/resources-home-group-and-fleur-fair-overlays`).
 
 ### Home reward event conditions
 
@@ -1968,6 +1979,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (open days and gallery and group pools full; weights estimates; the
   Lua guess only).
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-irodori-fleur-fair`.
+- [11-23-2026] Both tables have a home. The exec rows go in the optional
+  `Server/NewActivityExec.json`, official `NewActivityExec` with the activity day each ran on:
+  `[{"activityId": 2003, "openDay": 1, "type":
+  "NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION", "param": ["1"]}]` (017 `server/activity_exec.rs`); an activity the excel lacks, day 0 or a
+  repeated row fails the load. The two columns go on the excel row as `galleryWeights` (per room,
+  `{"<galleryId>": <weight>}`) and `abilityGroups` (per `energyGradeList` entry, an id list),
+  one non-empty pool per grade or the load fails (017 `excel/fleur_fair.rs`). 062's
+  `latest_dungeon_section` reads the open section execs and 053's
+  `GetFleurFairDungeonSectionId` moved to script-feature-activity to answer it; the unlock exec,
+  the two columns and `Common/WindFlora_Main` still have no reader, as no fleur fair kind or type
+  2 play is built (`feat/resources-home-group-and-fleur-fair-overlays`).
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),

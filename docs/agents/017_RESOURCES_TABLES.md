@@ -973,6 +973,16 @@ In-game checks:
   `079#death-zone-and-regional-play-configs`); a zone listed twice, or a group two zones list
   (official `rewriteDeathZoneConfig`), fails the load. The file keeps official's name under
   `Server/`, as 018's overlay rule 1 wants every overlay there (agent pick).
+- [x] Server-only overlays for 052, 051 and 062, tests first, all optional:
+  `Server/HomeworldGroup/<jsonName>.json`, official `ConfigHomeworldGroup` for each
+  `GroupFurnitrue` row (`radius` and `height` optional, `sceneGroupMap`, `groupUnits`), as
+  `HomeTables::furniture_groups` (`server/home_group.rs`, `079#home-furniture-group-configs`; a
+  size of 0 or below, a unit that is not `VirtualFurnitrue` or listed twice, or a group two
+  pieces name fails the load); `Server/NewActivityExec.json` (`activityId`, `openDay`, `type`,
+  `param`) as `ActivityTables::day_execs` (`server/activity_exec.rs`); and
+  `FleurFairDungeonExcelConfigData` as `ActivityTables::fleur_fair_dungeons` with the server
+  columns `galleryWeights` and `abilityGroups` (`excel/fleur_fair.rs`,
+  `079#fleur-fair-dungeon-params-and-section-execs`). The furniture row gains `jsonName`.
 
 ## Progress
 
@@ -1625,3 +1635,8 @@ In-game checks:
   `ChannellerSlabLoopDungeonPreviewExcelConfigData`: `activityId` as the key, `openDay`), all
   named in 7.2. Test: `slab_previews_read_the_stay_time_and_the_loop_dungeon_open_day`; the real
   pack holds 2 rows of each. Compiled; resources tests pass with the 7.2 pack.
+- [11-23-2026] (11:40:27) Built the home group, day exec and fleur fair section loaders on
+  `feat/resources-home-group-and-fleur-fair-overlays` for 052, 051 and 062, with golden row tests
+  and the temp pack load tests, each seen failing on a `todo!()` stub first (the serde refusal
+  tests pass on the derive alone). Gate: fmt, workspace clippy with `-D warnings` and workspace
+  tests pass.
