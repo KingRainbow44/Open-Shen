@@ -629,8 +629,8 @@ mod tests {
     use open_shen_resources::{
         AvatarTables, BlossomChestRow, BlossomRefreshType, ConstValueRow, ConstValues, CountRange,
         DropEntry, DropRow, DropTables, DungeonRow, DungeonTables, ExplorationTables, FurnitureRow,
-        ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, RewardRow, Table,
-        WeaponTables,
+        ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, RewardRow,
+        Table, WeaponTables,
     };
     use open_shen_types::{
         DropId, DungeonId, FightProp, GadgetId, ItemId, ItemType, SceneId, Uid, UnixMillis,
