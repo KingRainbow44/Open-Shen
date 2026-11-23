@@ -229,7 +229,10 @@ as official `WeaponGadget::toClient`. No `GroupVisionType` is inserted: 040 has 
 
 A group member's `title_id` and `special_name_id` come from `group_names`, official
 `Group::createMonster`: the describe row's `titleID` and a random name of its `specialNameLabID`,
-a nonzero script value winning over either. The describe row is official's digit rule
+a nonzero script value winning over either. A describe whose lab has no names refuses the spawn
+(`SpawnError::EmptySpecialNameLab`), whatever names the script sets, as official
+`randSpecialNameId` fails before the script values are read; no 7.2 describe has an empty or
+zero lab. The describe row is official's digit rule
 (`type_describe`, digits 2 to 6 of the monster id); only when that finds no row does the monster
 row's own 7.2 `describeId` column name it (deviation: official has no fallback). Where the two
 disagree (241 monsters in 7.2) the digit rule stays. In the 7.2 pack the column adds a row for
@@ -1487,3 +1490,13 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   so nothing changes on screen with the 7.2 pack. Test:
   `a_monster_the_digit_rule_misses_falls_back_to_its_describe_id_column`. No in-game check: no
   7.2 spawn shows the difference.
+- [11-23-2026] (12:53:28) An empty special name lab refuses the monster's spawn, as official
+  `Group::createMonster` does when `randSpecialNameId` fails (a lab missing from the name table,
+  lab 0 included), instead of spawning it with special name 0. `group_names` returns
+  `Result<MonsterNames, SpawnError>` and picks the lab name before the script values, as official
+  does, so a scripted name no longer skips the pick; the new `SpawnError::EmptySpecialNameLab`
+  reaches 046 as a missing `MonsterSpecialNameExcelConfigData` row, which the suite loader
+  logs. Every 7.2 describe names a lab with names, so nothing changes on screen. Tests:
+  `an_empty_special_name_lab_refuses_the_spawn_whatever_the_script_names` and
+  `a_monster_without_any_describe_keeps_zero` (split from the old zero test). No in-game check:
+  bad data only.

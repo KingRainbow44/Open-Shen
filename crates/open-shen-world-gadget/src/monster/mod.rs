@@ -141,20 +141,16 @@ pub(crate) fn group_names(
     monster_id: MonsterId,
     script: &MonsterScript,
     pick: impl FnOnce(u32) -> u32,
-) -> MonsterNames {
-    let describe = name_describe(tables, monster_id);
-    let title_id = script
-        .title_id
-        .filter(|id| *id != 0)
-        .unwrap_or_else(|| describe.map_or(0, |row| row.title_id));
-    let special_name_id = script
-        .special_name_id
-        .filter(|id| *id != 0)
-        .unwrap_or_else(|| describe.map_or(0, |row| lab_name(tables, row, pick)));
-    MonsterNames {
-        title_id,
-        special_name_id,
-    }
+) -> Result<MonsterNames, SpawnError> {
+    let (title_id, special_name_id) = match name_describe(tables, monster_id) {
+        Some(row) => (row.title_id, lab_name(tables, row, pick)?),
+        None => (0, 0),
+    };
+    let scripted = |id: Option<u32>| id.filter(|id| *id != 0);
+    Ok(MonsterNames {
+        title_id: scripted(script.title_id).unwrap_or(title_id),
+        special_name_id: scripted(script.special_name_id).unwrap_or(special_name_id),
+    })
 }
 
 /// Official's digit rule, else the 7.2 `describeId` column for the few group monsters it misses.
@@ -166,21 +162,20 @@ fn name_describe(tables: &MonsterTables, monster_id: MonsterId) -> Option<&Monst
     })
 }
 
-/// Official refuses the spawn on an empty lab; a missing name costs less than a missing monster.
+/// Official `randSpecialNameId` fails on a lab with no names, before any script name can win.
 fn lab_name(
     tables: &MonsterTables,
     describe: &MonsterDescribeRow,
     pick: impl FnOnce(u32) -> u32,
-) -> u32 {
+) -> Result<u32, SpawnError> {
     let lab = tables.special_names.get(describe.special_name_lab_id);
     if lab.is_empty() {
-        warn!(
-            "describe {} has no special names in lab {}",
-            describe.id, describe.special_name_lab_id
-        );
-        return 0;
+        return Err(SpawnError::EmptySpecialNameLab {
+            describe: describe.id,
+            lab: describe.special_name_lab_id,
+        });
     }
-    lab[pick(lab.len() as u32) as usize].special_name_id
+    Ok(lab[pick(lab.len() as u32) as usize].special_name_id)
 }
 
 /// Spawns the monster and one weapon per non-zero `equips` entry, all or nothing.
@@ -206,10 +201,13 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         .unwrap_or_else(|| vision_level(world, &row.vision_level));
     let pose_id = script.and_then(|script| script.pose_id).unwrap_or(0);
     let script_affix = script.map_or(&[][..], |script| script.affix.as_slice());
-    let names = script.map_or(MonsterNames::default(), |script| {
-        let pick = |len| world.resource_mut::<WorldRng>().below(len);
-        group_names(data.monster(), spawn.monster_id, script, pick)
-    });
+    let names = match script {
+        Some(script) => {
+            let pick = |len| world.resource_mut::<WorldRng>().below(len);
+            group_names(data.monster(), spawn.monster_id, script, pick)?
+        }
+        None => MonsterNames::default(),
+    };
     let monster = match spawn.entity {
         Some(entity) => entity,
         None => world.spawn_empty().id(),
@@ -570,7 +568,7 @@ mod tests {
             1
         };
 
-        let names = group_names(&tables, MonsterId(20020101), &script(None, None), pick);
+        let names = group_names(&tables, MonsterId(20020101), &script(None, None), pick).unwrap();
 
         assert_eq!(asked, Some(2));
         let expected = MonsterNames {
@@ -584,11 +582,11 @@ mod tests {
     fn nonzero_script_names_win_over_the_describe_row() {
         let tables = name_tables();
         let set = script(Some(3), Some(4));
-        let names = group_names(&tables, MonsterId(20020101), &set, |_| panic!("no pick"));
+        let names = group_names(&tables, MonsterId(20020101), &set, |_| 1).unwrap();
         assert_eq!((names.title_id, names.special_name_id), (3, 4));
 
         let zeros = script(Some(0), Some(0));
-        let names = group_names(&tables, MonsterId(20020101), &zeros, |_| 0);
+        let names = group_names(&tables, MonsterId(20020101), &zeros, |_| 0).unwrap();
         assert_eq!((names.title_id, names.special_name_id), (1201, 2120101));
     }
 
@@ -597,8 +595,8 @@ mod tests {
         let tables = name_tables();
 
         let unnamed = script(None, None);
-        let fallback = group_names(&tables, MonsterId(26050501), &unnamed, |_| 0);
-        let official = group_names(&tables, MonsterId(20020101), &unnamed, |_| 0);
+        let fallback = group_names(&tables, MonsterId(26050501), &unnamed, |_| 0).unwrap();
+        let official = group_names(&tables, MonsterId(20020101), &unnamed, |_| 0).unwrap();
 
         assert_eq!(
             (fallback.title_id, fallback.special_name_id),
@@ -608,13 +606,31 @@ mod tests {
     }
 
     #[test]
-    fn a_monster_without_a_type_describe_or_lab_names_keeps_zero() {
+    fn a_monster_without_any_describe_keeps_zero() {
         let tables = name_tables();
         let unnamed = group_names(&tables, MonsterId(20030101), &script(None, None), |_| 0);
-        assert_eq!((unnamed.title_id, unnamed.special_name_id), (0, 0));
+        assert_eq!(unnamed.unwrap(), MonsterNames::default());
+    }
 
-        let empty_lab = group_names(&tables, MonsterId(21010101), &script(None, None), |_| 0);
-        assert_eq!((empty_lab.title_id, empty_lab.special_name_id), (3001, 0));
+    #[test]
+    fn an_empty_special_name_lab_refuses_the_spawn_whatever_the_script_names() {
+        let tables = name_tables();
+        let refused = |names: Result<MonsterNames, SpawnError>| {
+            matches!(
+                names,
+                Err(SpawnError::EmptySpecialNameLab {
+                    describe: 10101,
+                    lab: 4040
+                })
+            )
+        };
+
+        let (bare, named) = (script(None, None), script(Some(3), Some(4)));
+        let bare = group_names(&tables, MonsterId(21010101), &bare, |_| 0);
+        let named = group_names(&tables, MonsterId(21010101), &named, |_| 0);
+
+        assert!(refused(bare));
+        assert!(refused(named));
     }
 
     #[test]
