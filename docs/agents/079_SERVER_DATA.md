@@ -120,6 +120,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/world-gadget-lightlock-bullets`).
 - [11-22-2026] (21:40:00) A second dated line under the vision level entry: the `LittleRemote`
   agent pick, range 160 and width 40 (040, `fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] (22:47:23) The gacha banners entry follows the official 3.4 config model: prob
+  rules per item type, guarantee rules, wish and newbie configs, flash card chances (063,
+  `feat/feature-gacha-hk4e-parity`).
 
 ## Entries
 
@@ -916,8 +919,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Gacha banners and pools
 
 - **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `024_SDK_ENDPOINTS.md`,
-  `036_MULTI_SERVICES.md`, `063_FEATURE_GACHA.md` (`Server/GachaBanner`, `Server/GachaPool`,
-  `Server/GachaProbRule`, `Server/GachaTokenDrop`).
+  `036_MULTI_SERVICES.md`, `063_FEATURE_GACHA.md` (`Server/GachaScheduleConfig`,
+  `Server/GachaPool`, `Server/GachaProbRuleConfig`, `Server/GachaRuleConfig`,
+  `Server/GachaWishConfig`, `Server/GachaTokenDrop`).
 - **Missing:** official `GachaPoolData`, `GachaRuleData`, `GachaProbData`, `GachaNewbieData`,
   `GachaTokenDropData`, `GachaWish` and the database `t_gacha_schedule_config` and
   `t_gacha_newbie_url_config`: banners, their windows, record and probability urls, pools, pity
@@ -933,7 +937,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `title_textmap`, `display_up4_item_list`, `display_up5_item_list`, `gacha_up_info_list`,
     `gacha_times_limit`, `gacha_sort_id` and the urls.
   - `DoGachaRsp` (down, 6373), wishing: `gacha_item_list` with `transfer_items` and
-    `token_item_list`, `wish_progress`, `wish_max_progress`.
+    `token_item_list`, `is_flash_card`, `wish_progress`, `wish_max_progress`, `ten_cost_item_num`.
   - `GachaWishRsp` (down, 25996), setting Epitomized Path.
 - **Derivation:** one `GachaInfo` per banner is a full `GachaBanner` row. The pool is every item
   id ever pulled on that banner together with the up lists; pity and rate rules come from the
@@ -942,7 +946,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the pool and rules take thousands of pulls. Guarantee rule ids (official `gacha_rule_id`) are
   not on the wire, yet they decide which pity counters carry over: give one rule the same id on
   every banner row that shares its counter (both character event rows, every rerun of a banner
-  type), and different rules different ids.
+  type), and different rules different ids. The official 3.4 model adds what this needs per
+  table: a `GachaProbRuleConfig` row per item type, its `baseProb` from how often each item type
+  lands outside any pity (the parent's soft pity follows from the client constants), and its
+  `startGuaranteeCount` and `incGuaranteeProb` from the pull index since the last drop of that
+  item type at which a long-missing type (a five-star weapon on the standard wish) starts winning
+  more often; `GachaRuleConfig` rows from pulls that land the same item or rarity at a fixed
+  count whatever the draws (the beginner's Noelle on the 10th pull, as a `SPECIFIED_COUNT` rule);
+  `GachaWishConfig` from `wish_max_progress` in `GetGachaInfoRsp` per gacha type; the newbie
+  costs from `ten_cost_item_num` on a fresh account and after its first ten-pull; each pool
+  row's `flashCardProb` from the share of its pulls with `is_flash_card` set.
 - **Recoverable:** full for banner rows and token drops; pools and probability rules partial,
   checked against the published rates.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
@@ -966,6 +979,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   are their `MATERIAL_AVATAR` card ids (`1036` for Chongyun), as official 3.4 `doGacha` adds the
   pool item and sends it in `gacha_item`; a capture's `gacha_item.item_id` is the pool row's id as
   it stands (063, `fix/feature-gacha-avatar-item-ids`).
+- [11-22-2026] (22:47:23) Format 2.7 reshapes the overlay to the official 3.4 config model,
+  Inferred where official held the rows in its database: `GachaProbRuleConfig` from the published
+  base rates (five-star 0.6%, four-star 5.1%, weapon wish 0.7% and 6.0%, each split evenly
+  between avatars and weapons, no item type balancing), `GachaRuleConfig` rule `1` the beginner's
+  Noelle on the 10th pull, no `GachaWishConfig` row and no `flashCardProb` (063,
+  `feat/feature-gacha-hk4e-parity`).
 
 ### Battle pass seasons
 

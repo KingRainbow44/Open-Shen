@@ -14,7 +14,8 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   `proto/schema.lock`.
 - `proto/store.proto`: `BannerOverridesBin`, a `GachaBanner` calendar entry's payload.
 - `src/banner.rs`: `Banner`, `BannerSet` (rows validated once per world, draws and guarantee
-  rarities included, so a loaded banner always finishes a pull; `permanentScheduleId` rows open
+  rules included, so a loaded banner always finishes a pull; the official parent prob rows derived
+  from the client's gacha constants; `rules_of` and `wish_config`; `permanentScheduleId` rows open
   with no calendar entry), `BannerEntry`, `BannerCond` (3.4 level and quest condition codes),
   `BannerOverrides`, `BannerWindows`, `RawBannerEntry` and `apply_banner_windows` (an entry on a
   permanent schedule id replaces its always-open default; removing it restores the default).
@@ -43,13 +44,14 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [x] **In-game:** on an event banner, make a ten-pull; every character it gives shows on its
     result card, none as a blank card, and the history page lists the pulls.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}` and `{banner}`
-  url placeholders filled in), `GachaWishReq`, the open banner lookup, the times limit and
-  `record_for` (a wish-2 banner refreshes the shared record against the open 301 schedule and
-  rolls with its guarantee rules; a wish no longer up is cleared); a banner whose times limit is
-  spent is left out of the info list.
-  - [ ] **In-game:** blocked until `GachaWishReq` has a 7.2 id and a weapon row carries a
-    `wishMaxProgress` (the event rows carry 0): on a weapon banner, set a wish item in the
-    epitomized path dialog; reopening the dialog shows the chosen item and its fate points.
+  url placeholders filled in; it moves the random on), `GachaWishReq` (official retcodes, item 0
+  clears), the open banner lookup, the official times limit and cost (`cost_of`) and `record_for`
+  (a wish-2 banner refreshes the shared record against the open 301 schedule; every banner rolls
+  with the rules its record counts); a banner whose times limit is spent is left out of the info
+  list.
+  - [ ] **In-game:** blocked until the 7.2 `GachaWishReq` has a cmd id and the pack carries a
+    `GachaWishConfig` row: on a weapon banner, set a wish item in the epitomized path dialog;
+    reopening the dialog shows the chosen item and its fate points.
   - [ ] **In-game:** on a pack without the `Server/Gacha*` overlay rows, open the wish menu from
     the Paimon menu; it stops loading at once with the client's wish-unavailable result (retcode
     1401), and the game stays responsive in the world, no relog needed.
@@ -61,21 +63,27 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     the Standard Wish tab lists the ten pulls newest first with their time, each weapon as Weapon
     and each avatar as Character, both by name (not id), four-stars marked (4-Star) in purple.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the
-  daily count reset.
+  daily counts reset.
 - `src/proto.rs`: The generated save and store messages and the schema lock test.
-- `src/roll.rs`: `roll_one` over `RollTables` and `PityState`: rarity, 50/50, Capturing Radiance,
-  item type and item, with the golden and consolidated rate tests.
+- `src/roll.rs`: `roll_one` over `RollTables` and `PityState`, ported from official 3.4: parent
+  rows from the client constants, guarantee rules, wish, dynamic up chance, Capturing Radiance,
+  item type, item and flash, with the golden and consolidated rate tests.
 - `src/save.rs`: The `feature-gacha/gacha` save part.
-- `src/state.rs`: `GachaState`, `GachaRecord` with its schedule switch, `DailyCount`.
+- `src/state.rs`: `GachaState`, `GachaRecord` with official `refreshGachaRecord` as
+  `switch_schedule`, `DailyCount`.
 - `src/testing.rs`: Test-only gacha tables over made-up items and a `Harness`.
 - `src/types.rs`: `GachaType`, `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
-- `src/wish.rs`: `DoGachaReq`: checks (no single pull on the newbie banner), pay, rolls, grants
-  with duplicate conversion and token items, the record, the append intent under the banner's
-  own type (a wish-2 pull as 400, as official logs it), the `TRIGGER_GACHA_NUM` report (every
-  pull, params unread, as official) and the save request; a refusal still carries the stored
-  random.
+- `src/wish.rs`: `DoGachaReq`: checks in official order (the random moves on first; no single
+  pull on the newbie banner), pay, rolls, grants with duplicate conversion and token items, the
+  record, the append intent under the banner's own type (a wish-2 pull as 400, as official logs
+  it), the `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save
+  request; a refusal still carries the moved-on random.
   - [ ] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
     and the bag holds none left.
+  - [ ] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
+    ten results.
+  - [ ] **In-game:** open the wish menu, close it, open it again, then make a single pull on
+    Wanderlust Invocation; it goes through, so the client follows the random the menu moved on.
   - [ ] **In-game:** make a ten-pull with enough fates; the wish animation plays ten results and
     the bag gains exactly what the result screen showed.
   - [ ] **In-game:** pull an avatar already owned; the result screen shows the constellation item

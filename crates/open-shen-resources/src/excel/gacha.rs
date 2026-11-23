@@ -150,7 +150,7 @@ impl GachaItemType {
     }
 }
 
-/// Official `GachaGuaranteeType`, without the `_WITH_CHILDS` forms.
+/// Official `GachaGuaranteeType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum GuaranteeKind {
     #[serde(rename = "GACHA_GUARANTEE_SPECIFIED_COUNT")]
@@ -159,8 +159,13 @@ pub enum GuaranteeKind {
     LoopCount,
     #[serde(rename = "GACHA_GUARANTEE_N_COUNT")]
     NCount,
+    #[serde(rename = "GACHA_GUARANTEE_LOOP_COUNT_WITH_CHILDS")]
+    LoopCountWithChilds,
+    #[serde(rename = "GACHA_GUARANTEE_N_COUNT_WITH_CHILDS")]
+    NCountWithChilds,
 }
 
+/// Official `GachaGuaranteeResetType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum GuaranteeReset {
     #[serde(rename = "GACHA_GUARANTEE_RESET_NONE")]
@@ -169,54 +174,113 @@ pub enum GuaranteeReset {
     ScheduleChange,
 }
 
-/// `{"rarity": "GACHA_ITEM_PARENT_S5", "prob": 5000, "items": [10000089]}`.
+/// Official `GachaUpConfig`: `prob` is in thousandths, as the 3.4 database held it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaUpRow {
+    #[serde(rename = "itemParentType")]
     pub rarity: GachaItemParentType,
     pub prob: u32,
+    #[serde(rename = "itemList")]
     pub items: Vec<ItemId>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+/// One parent type of a `GACHA_GUARANTEE_LOOP_COUNT` rule; `itemTypes` only for `_WITH_CHILDS`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GachaGuaranteeRow {
+pub struct GachaRuleWeight {
+    #[serde(rename = "itemParentType")]
+    pub rarity: GachaItemParentType,
+    pub weight: u32,
+    #[serde(default)]
+    pub item_types: Vec<GachaItemType>,
+}
+
+/// Official `GachaRuleExcelConfig`, its string params typed by kind.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GachaRuleRow {
     /// Official `gacha_rule_id`: pity counters follow it across banners and reruns.
     pub id: u32,
+    /// Lowest first; the first rule that fires decides the pull.
+    pub priority: u32,
+    #[serde(rename = "gachaGuaranteeType")]
     pub kind: GuaranteeKind,
-    pub count: u32,
-    pub rarity: GachaItemParentType,
+    #[serde(rename = "gachaGuaranteeTimes")]
+    pub times: u32,
+    /// `SPECIFIED_COUNT`: the pool item it hands out.
+    #[serde(default, rename = "gachaGuaranteeItem")]
+    pub item: Option<ItemId>,
+    /// `N_COUNT` and `N_COUNT_WITH_CHILDS`.
+    #[serde(default, rename = "gachaGuaranteeItemParentType")]
+    pub rarity: Option<GachaItemParentType>,
+    /// `N_COUNT_WITH_CHILDS`: the item types its pull may draw.
+    #[serde(default)]
+    pub item_types: Vec<GachaItemType>,
+    /// `LOOP_COUNT` and `LOOP_COUNT_WITH_CHILDS`.
+    #[serde(default)]
+    pub parent_type_weights: Vec<GachaRuleWeight>,
+    #[serde(rename = "gachaGuaranteeResetType")]
     pub reset: GuaranteeReset,
 }
 
-/// A banner definition; operator calendar entries give its windows unless it is permanent.
+impl Row for GachaRuleRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// Official `GachaNewbieDataConfig`'s costs and limit; the first ten-pull may cost less.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GachaNewbieCost {
+    pub single_cost_item_id: ItemId,
+    pub single_cost_item_num: u32,
+    pub ten_cost_item_id: ItemId,
+    pub ten_cost_item_num: u32,
+    pub first_ten_cost_item_id: ItemId,
+    pub first_ten_cost_item_num: u32,
+    pub gacha_times_limit: u32,
+}
+
+/// Official `GachaScheduleConfig` without its window, which operator calendar entries give.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaBannerRow {
     pub id: u32,
     pub gacha_type: GachaType,
+    #[serde(rename = "gachaSortId")]
     pub sort_id: u32,
+    /// A ten-pull costs ten times `costItemNum`, as official.
     pub cost_item_id: ItemId,
     pub cost_item_num: u32,
-    pub ten_cost_item_id: ItemId,
-    pub ten_cost_item_num: u32,
+    #[serde(rename = "gachaPoolId")]
     pub pool_id: u32,
+    #[serde(rename = "gachaProbRuleId")]
     pub prob_rule_id: u32,
-    /// 0 is unlimited.
-    pub gacha_times_limit: u32,
-    /// 0 is a banner without Epitomized Path.
-    pub wish_max_progress: u32,
+    #[serde(rename = "gachaUpConfig")]
     pub up: Vec<GachaUpRow>,
+    /// `GachaRule` ids.
+    #[serde(rename = "gachaRuleConfig")]
+    pub rules: Vec<u32>,
+    #[serde(rename = "displayUp4ItemList")]
     pub display_up4: Vec<ItemId>,
-    pub display_up5: Vec<ItemId>,
-    pub guarantees: Vec<GachaGuaranteeRow>,
+    #[serde(rename = "gachaPrefabPath")]
     pub prefab_path: String,
+    #[serde(rename = "gachaPreviewPrefabPath")]
     pub preview_prefab_path: String,
     pub title_textmap: String,
     /// `{schedule}`, `{type}` and `{banner}` are filled in per banner.
+    #[serde(rename = "gachaRecordUrl")]
     pub record_url: String,
+    #[serde(rename = "gachaProbUrl")]
     pub prob_url: String,
-    /// Set: open for everyone at all times under this schedule id, with no calendar entry.
+    /// Set and required on the `GACHA_TYPE_NEWBIE` row only.
+    #[serde(default)]
+    pub newbie: Option<GachaNewbieCost>,
+    /// Set: open for everyone under this schedule id unless a calendar entry on it says otherwise.
     #[serde(default)]
     pub permanent_schedule_id: Option<u32>,
 }
@@ -236,6 +300,9 @@ pub struct GachaPoolRow {
     pub item_id: ItemId,
     pub item_type: GachaItemType,
     pub weight: u32,
+    /// Percent; the result card flashes when `below(100)` lands under it.
+    #[serde(default)]
+    pub flash_card_prob: u32,
 }
 
 impl Row for GachaPoolRow {
@@ -246,13 +313,22 @@ impl Row for GachaPoolRow {
     }
 }
 
-/// Official `base_prob + inc_guarantee_prob * (times - start_guarantee_count)`, ten-thousandths.
+/// Official `GachaProbRuleConfig` for one item type; the parent row is summed from these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GachaProbRow<T> {
-    pub key: T,
+pub struct GachaProbRow {
+    #[serde(rename = "gachaItemType")]
+    pub item_type: GachaItemType,
+    #[serde(rename = "roundTablePriority")]
+    pub priority: u32,
+    /// Ten-thousandths.
+    #[serde(rename = "baseProb")]
     pub base: u32,
+    #[serde(rename = "isGuaranteed")]
+    pub guaranteed: bool,
+    #[serde(rename = "startGuaranteeCount")]
     pub start: u32,
+    #[serde(rename = "incGuaranteeProb")]
     pub inc: u32,
 }
 
@@ -260,7 +336,7 @@ pub struct GachaProbRow<T> {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaRadianceRow {
-    /// The last entry covers every longer streak.
+    /// Ten-thousandths; the last entry covers every longer streak.
     pub chance_by_streak: Vec<u32>,
     pub source: String,
 }
@@ -268,10 +344,9 @@ pub struct GachaRadianceRow {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaProbRuleRow {
+    #[serde(rename = "gachaProbRuleId")]
     pub id: u32,
-    /// Priority order, highest first; the last absorbs whatever the others leave of 10000.
-    pub rarities: Vec<GachaProbRow<GachaItemParentType>>,
-    pub item_types: Vec<GachaProbRow<GachaItemType>>,
+    pub item_types: Vec<GachaProbRow>,
     #[serde(default)]
     pub radiance: Option<GachaRadianceRow>,
 }
@@ -281,6 +356,23 @@ impl Row for GachaProbRuleRow {
 
     fn key(&self) -> u32 {
         self.id
+    }
+}
+
+/// Official `GachaWishConfig`: the Epitomized Path of one gacha type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GachaWishRow {
+    pub gacha_type: GachaType,
+    pub wish_parent_type: GachaItemParentType,
+    pub wish_max_progress: u32,
+}
+
+impl Row for GachaWishRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.gacha_type.code()
     }
 }
 
@@ -317,39 +409,53 @@ impl Row for GachaTokenDropRow {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_banner_row_reads_the_overlay_shape() {
-        let json = r#"{ "id": 1001, "gachaType": "GACHA_TYPE_ACTIVITY_AVATAR", "sortId": 1000,
-            "costItemId": 223, "costItemNum": 1, "tenCostItemId": 223, "tenCostItemNum": 10,
-            "poolId": 1001, "probRuleId": 1, "gachaTimesLimit": 0, "wishMaxProgress": 0,
-            "up": [ { "rarity": "GACHA_ITEM_PARENT_S5", "prob": 5000, "items": [10000089] } ],
-            "displayUp4": [], "displayUp5": [10000089],
-            "guarantees": [ { "id": 1, "kind": "GACHA_GUARANTEE_SPECIFIED_COUNT", "count": 10,
-                "rarity": "GACHA_ITEM_PARENT_S4", "reset": "GACHA_GUARANTEE_RESET_NONE" } ],
-            "prefabPath": "", "previewPrefabPath": "", "titleTextmap": "",
-            "recordUrl": "", "probUrl": "" }"#;
+    const BANNER: &str = r#"{ "id": 19, "gachaType": "GACHA_TYPE_ACTIVITY_AVATAR",
+        "gachaSortId": 10000, "costItemId": 223, "costItemNum": 1, "gachaPoolId": 19,
+        "gachaProbRuleId": 2,
+        "gachaUpConfig": [ { "itemParentType": "GACHA_ITEM_PARENT_S5", "prob": 500,
+            "itemList": [1022] } ],
+        "gachaRuleConfig": [1, 2], "displayUp4ItemList": [1014],
+        "gachaPrefabPath": "", "gachaPreviewPrefabPath": "", "titleTextmap": "",
+        "gachaRecordUrl": "", "gachaProbUrl": "" }"#;
 
-        let row: GachaBannerRow = serde_json::from_str(json).unwrap();
+    #[test]
+    fn a_banner_row_reads_the_schedule_config_shape() {
+        let row: GachaBannerRow = serde_json::from_str(BANNER).unwrap();
 
         assert_eq!(row.gacha_type.code(), 301);
-        assert_eq!(row.up[0].items, [ItemId(10000089)]);
-        assert_eq!(row.guarantees[0].kind, GuaranteeKind::SpecifiedCount);
-        assert_eq!(row.guarantees[0].rarity, GachaItemParentType::S4);
-        assert_eq!(row.permanent_schedule_id, None);
+        assert_eq!(row.up[0].items, [ItemId(1022)]);
+        assert_eq!(row.up[0].prob, 500);
+        assert_eq!(row.rules, [1, 2]);
+        assert_eq!((row.newbie, row.permanent_schedule_id), (None, None));
     }
 
     #[test]
-    fn a_permanent_banner_row_reads_its_schedule_id() {
-        let json = r#"{ "id": 22, "gachaType": "GACHA_TYPE_STANDARD", "sortId": 1000,
-            "costItemId": 224, "costItemNum": 1, "tenCostItemId": 224, "tenCostItemNum": 10,
-            "poolId": 22, "probRuleId": 1, "gachaTimesLimit": 0, "wishMaxProgress": 0,
-            "up": [], "displayUp4": [], "displayUp5": [], "guarantees": [],
-            "prefabPath": "", "previewPrefabPath": "", "titleTextmap": "",
-            "recordUrl": "", "probUrl": "", "permanentScheduleId": 893 }"#;
+    fn a_permanent_newbie_row_reads_its_costs_and_schedule_id() {
+        let json = BANNER.replace(
+            r#""gachaProbUrl": """#,
+            r#""gachaProbUrl": "", "permanentScheduleId": 803, "newbie": {
+                "singleCostItemId": 224, "singleCostItemNum": 1, "tenCostItemId": 224,
+                "tenCostItemNum": 8, "firstTenCostItemId": 224, "firstTenCostItemNum": 8,
+                "gachaTimesLimit": 20 }"#,
+        );
 
-        let row: GachaBannerRow = serde_json::from_str(json).unwrap();
+        let row: GachaBannerRow = serde_json::from_str(&json).unwrap();
 
-        assert_eq!(row.permanent_schedule_id, Some(893));
+        assert_eq!(row.permanent_schedule_id, Some(803));
+        let newbie = row.newbie.unwrap();
+        assert_eq!(
+            (newbie.first_ten_cost_item_num, newbie.gacha_times_limit),
+            (8, 20)
+        );
+    }
+
+    #[test]
+    fn a_banner_row_of_the_2_6_shape_is_refused() {
+        let json = r#"{ "id": 1, "sortId": 1000, "tenCostItemNum": 10 }"#;
+
+        let error = serde_json::from_str::<GachaBannerRow>(json).unwrap_err();
+
+        assert!(error.to_string().contains("unknown field"), "{error}");
     }
 
     #[test]
@@ -361,31 +467,54 @@ mod tests {
     }
 
     #[test]
-    fn a_banner_row_with_a_window_is_refused() {
-        let json = r#"{ "id": 1, "beginTime": "2026-11-16 04:00:00" }"#;
-
-        let error = serde_json::from_str::<GachaBannerRow>(json).unwrap_err();
-
-        assert!(error.to_string().contains("unknown field"), "{error}");
-    }
-
-    #[test]
-    fn a_prob_rule_reads_its_radiance_table() {
-        let json = r#"{ "id": 1,
-            "rarities": [ { "key": "GACHA_ITEM_PARENT_S5", "base": 60, "start": 73, "inc": 600 } ],
-            "itemTypes": [ { "key": "GACHA_ITEM_AVATAR_S5", "base": 10000, "start": 0, "inc": 0 } ],
+    fn a_prob_rule_reads_its_item_type_rows_and_radiance_table() {
+        let json = r#"{ "gachaProbRuleId": 1,
+            "itemTypes": [ { "gachaItemType": "GACHA_ITEM_AVATAR_S5", "roundTablePriority": 1,
+                "baseProb": 60, "isGuaranteed": true, "startGuaranteeCount": 0,
+                "incGuaranteeProb": 0 } ],
             "radiance": { "chanceByStreak": [1000], "source": "Recovered" } }"#;
 
         let row: GachaProbRuleRow = serde_json::from_str(json).unwrap();
 
-        assert_eq!(row.rarities[0].key, GachaItemParentType::S5);
-        assert_eq!(row.item_types[0].key, GachaItemType::AvatarS5);
+        assert_eq!(row.item_types[0].item_type, GachaItemType::AvatarS5);
+        assert!(row.item_types[0].guaranteed);
         assert_eq!(row.radiance.unwrap().chance_by_streak, [1000]);
     }
 
     #[test]
+    fn rule_rows_read_each_kind_of_param() {
+        let specified = r#"{ "id": 1, "priority": 1,
+            "gachaGuaranteeType": "GACHA_GUARANTEE_SPECIFIED_COUNT", "gachaGuaranteeTimes": 10,
+            "gachaGuaranteeItem": 1034, "gachaGuaranteeResetType": "GACHA_GUARANTEE_RESET_NONE" }"#;
+        let looped = r#"{ "id": 2, "priority": 2,
+            "gachaGuaranteeType": "GACHA_GUARANTEE_LOOP_COUNT_WITH_CHILDS",
+            "gachaGuaranteeTimes": 10,
+            "parentTypeWeights": [ { "itemParentType": "GACHA_ITEM_PARENT_S4", "weight": 9940,
+                "itemTypes": ["GACHA_ITEM_AVATAR_S4"] } ],
+            "gachaGuaranteeResetType": "GACHA_GUARANTEE_RESET_ACTIVITY_CHANGE" }"#;
+
+        let specified: GachaRuleRow = serde_json::from_str(specified).unwrap();
+        let looped: GachaRuleRow = serde_json::from_str(looped).unwrap();
+
+        assert_eq!(specified.item, Some(ItemId(1034)));
+        assert_eq!(looped.kind, GuaranteeKind::LoopCountWithChilds);
+        assert_eq!(looped.parent_type_weights[0].weight, 9940);
+        assert_eq!(looped.reset, GuaranteeReset::ScheduleChange);
+    }
+
+    #[test]
+    fn a_wish_row_is_keyed_by_its_gacha_type_code() {
+        let json = r#"{ "gachaType": "GACHA_TYPE_ACTIVITY_WEAPON",
+            "wishParentType": "GACHA_ITEM_PARENT_S5", "wishMaxProgress": 1 }"#;
+
+        let row: GachaWishRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.key(), 302);
+    }
+
+    #[test]
     fn pool_and_token_rows_read_their_shapes() {
-        let pool = r#"{ "poolId": 1001, "itemId": 10000089, "itemType": "GACHA_ITEM_AVATAR_S5",
+        let pool = r#"{ "poolId": 1001, "itemId": 1089, "itemType": "GACHA_ITEM_AVATAR_S5",
             "weight": 1 }"#;
         let token = r#"{ "id": 1, "itemType": "GACHA_ITEM_WEAPON_S3",
             "items": [ { "itemId": 222, "count": 15 } ] }"#;
@@ -394,6 +523,7 @@ mod tests {
         let token: GachaTokenDropRow = serde_json::from_str(token).unwrap();
 
         assert_eq!(pool.item_type.rarity(), GachaItemParentType::S5);
+        assert_eq!(pool.flash_card_prob, 0);
         assert_eq!(token.outcome, None);
         let stardust = ItemCount {
             item: ItemId(222),

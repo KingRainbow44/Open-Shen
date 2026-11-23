@@ -84,7 +84,7 @@ const fn stars(rarity: GachaItemParentType) -> u8 {
     }
 }
 
-/// One row per rarity of the rule: its base probability, the promotional items and their share.
+/// One row per rarity: its item types' summed rate, the promotional items and their share.
 fn rates(
     pack: &ResourcePack,
     banner: &GachaBannerRow,
@@ -92,10 +92,19 @@ fn rates(
     lang: Lang,
 ) -> String {
     let mut rows = Vec::new();
-    for rarity in &rule.rarities {
-        let (stars, base) = (stars(rarity.key), percent(rarity.base));
-        let (names, share) = match banner.up.iter().find(|up| up.rarity == rarity.key) {
-            Some(up) => (up_names(pack, &up.items, lang), percent(up.prob)),
+    for rarity in GachaItemParentType::ALL {
+        let item_types = rule.item_types.iter();
+        let item_types = item_types.filter(|row| row.item_type.rarity() == rarity);
+        let Some(base) = item_types
+            .map(|row| row.base)
+            .reduce(|sum, base| sum + base)
+        else {
+            continue;
+        };
+        let (stars, base) = (stars(rarity), percent(base));
+        // The up chance is in thousandths, as the 3.4 database held it.
+        let (names, share) = match banner.up.iter().find(|up| up.rarity == rarity) {
+            Some(up) => (up_names(pack, &up.items, lang), percent(up.prob * 10)),
             None => (String::new(), String::new()),
         };
         rows.push(format!(
@@ -176,22 +185,36 @@ mod tests {
     /// Banner 19: Venti up at five stars, Noelle at four, over a pool of all four test items.
     fn gacha_pack() -> ResourcePack {
         let banner: GachaBannerRow = serde_json::from_str(&format!(
-            r#"{{ "id": {BANNER}, "gachaType": "GACHA_TYPE_ACTIVITY_AVATAR", "sortId": 1,
-                "costItemId": 223, "costItemNum": 1, "tenCostItemId": 223, "tenCostItemNum": 10,
-                "poolId": {BANNER}, "probRuleId": 2, "gachaTimesLimit": 0, "wishMaxProgress": 0,
-                "up": [ {{ "rarity": "GACHA_ITEM_PARENT_S5", "prob": 5000, "items": [{VENTI}] }},
-                        {{ "rarity": "GACHA_ITEM_PARENT_S4", "prob": 5000, "items": [{NOELLE}] }} ],
-                "displayUp4": [], "displayUp5": [], "guarantees": [], "prefabPath": "",
-                "previewPrefabPath": "", "titleTextmap": "", "recordUrl": "", "probUrl": "" }}"#
+            r#"{{ "id": {BANNER}, "gachaType": "GACHA_TYPE_ACTIVITY_AVATAR", "gachaSortId": 1,
+                "costItemId": 223, "costItemNum": 1, "gachaPoolId": {BANNER},
+                "gachaProbRuleId": 2,
+                "gachaUpConfig": [
+                    {{ "itemParentType": "GACHA_ITEM_PARENT_S5", "prob": 500,
+                       "itemList": [{VENTI}] }},
+                    {{ "itemParentType": "GACHA_ITEM_PARENT_S4", "prob": 500,
+                       "itemList": [{NOELLE}] }} ],
+                "gachaRuleConfig": [], "displayUp4ItemList": [], "gachaPrefabPath": "",
+                "gachaPreviewPrefabPath": "", "titleTextmap": "", "gachaRecordUrl": "",
+                "gachaProbUrl": "" }}"#
         ))
         .unwrap();
-        let rule: GachaProbRuleRow = serde_json::from_str(
-            r#"{ "id": 2, "itemTypes": [], "rarities": [
-                { "key": "GACHA_ITEM_PARENT_S5", "base": 80, "start": 74, "inc": 584 },
-                { "key": "GACHA_ITEM_PARENT_S4", "base": 510, "start": 9, "inc": 4745 },
-                { "key": "GACHA_ITEM_PARENT_S3", "base": 9410, "start": 0, "inc": 0 } ] }"#,
-        )
-        .unwrap();
+        let item_type = |item_type: &str, base: u32| {
+            format!(
+                r#"{{ "gachaItemType": "{item_type}", "roundTablePriority": 1, "baseProb": {base},
+                    "isGuaranteed": false, "startGuaranteeCount": 0, "incGuaranteeProb": 0 }}"#
+            )
+        };
+        let item_types = [
+            item_type("GACHA_ITEM_AVATAR_S5", 40),
+            item_type("GACHA_ITEM_WEAPON_S5", 40),
+            item_type("GACHA_ITEM_AVATAR_S4", 510),
+            item_type("GACHA_ITEM_WEAPON_S3", 9410),
+        ];
+        let rule = format!(
+            r#"{{ "gachaProbRuleId": 2, "itemTypes": [{}] }}"#,
+            item_types.join(", ")
+        );
+        let rule: GachaProbRuleRow = serde_json::from_str(&rule).unwrap();
         let pool_row = |item_id: u32, item_type: &str| {
             let row = format!(
                 r#"{{ "poolId": {BANNER}, "itemId": {item_id}, "itemType": "{item_type}",
