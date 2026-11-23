@@ -589,10 +589,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `ENTER_VEHICLE` | 9 | State | vehicle gadget id | `EnterVehicle` (051) | M8+ | GA |
 | `FISHING_SUCC` | 4 | Event | fish id | leaf fishing calls `trigger` | M8+ | - |
 | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | Event | activity param | 062 calls `trigger` | M8+ | - |
-| `UNLOCKED_RECIPE` | 4 | State | recipe id | 068 calls `trigger` | M8+ | - |
+| `UNLOCKED_RECIPE` | 4 | Event and refresh | `param_str` recipe id list | `QuestTrigger::RecipeUnlocked` (seam from 068 `RecipeUnlocked`), refresh `WorldReads::recipe_unlocked`, needs feature-craft; built | M8+ | - |
 | `IRODORI_POETRY_FINISH_FILL_POETRY` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
 | `IRODORI_POETRY_REACH_MIN_PROGRESS` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
-| `NOT_UNLOCKED_RECIPE` | 3 | State | recipe id | 068 calls `trigger` | M8+ | - |
+| `NOT_UNLOCKED_RECIPE` | 3 | Refresh | `param_str` recipe id list | refresh `WorldReads::recipe_unlocked` only, needs feature-craft; built | M8+ | - |
 | `CITY_LEVEL_UP` | 2 | Event and refresh | city id, level | `QuestTrigger::CityLevelUp` (seam from 069 `CityLevelChanged`), refresh `WorldReads::city_level`, needs feature-exploration; built | M8+ | - |
 | `AVATAR_RENAME_COMPLETE` | 1 | State | avatar id | 056 rename (assumed) | M8+ | - |
 | `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list | leaf capture calls `trigger` | M8+ | - |
@@ -1826,3 +1826,21 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `refresh_group_suite`, `register_dynamic` and `refresh_world_quest_flow` refresh after a
   `GROUP_LOAD` trigger that sets its own suite, as official `Group::enterScene` handles the event
   inside `Scene::findGroup`. A group a dynamic registration reloads itself still queues it.
+- [11-22-2026] (17:02:37) Design for the 068 recipe contents on
+  `feat/feature-craft-watcher-reports`, official 3.4 (`player/quest/quest.cpp`):
+  `content/craft.rs`, both entries `Needs::Plugin(CRAFT)` (`"feature-craft"`). The recipes are
+  `param_str` split on `,` (official `rewriteQuestContent`, types 138 and 139; the 7.2 rows carry
+  `"3107,2105,2102"`, `"2703,1701"`, `"3701"`), a bad or empty list moving nothing (official
+  refuses to load it). `UNLOCKED_RECIPE`: `QuestTrigger::RecipeUnlocked { recipe_id }` sets 1
+  when the recipe is listed and every listed one is learned (`isParamMatch`, `UPDATE_SET` 1 in
+  `onUnlockRecipeEvent`); the refresh writes 1 once every listed one is learned.
+  `NOT_UNLOCKED_RECIPE`: no event matches it; the refresh writes 1 while none of them is learned.
+  Both read the new `WorldReads::recipe_unlocked` (`None` until the seam installs feature-craft's
+  `cook::is_recipe_unlocked`, so nothing moves), and the seam's `seam/craft.rs` routes craft's
+  `RecipeUnlocked` event into `trigger`. Tests: `unlocked_recipe_steps_once_every_listed_recipe_is_learned`,
+  `unlocked_recipe_waits_for_the_rest_of_its_list`, `unlocked_recipe_ignores_a_recipe_off_its_list`,
+  `unlocked_recipe_refreshes_to_1_only_with_every_listed_recipe_learned`,
+  `not_unlocked_recipe_refreshes_to_1_only_while_none_is_learned`,
+  `recipe_contents_stay_put_until_the_read_is_installed`, `a_malformed_recipe_list_moves_nothing`,
+  `craft_entries_are_official_and_need_its_plugin`. In-game: 77681's step 7768110 and 40015's
+  step 4001503, on the `content/craft.rs` entry, unticked.

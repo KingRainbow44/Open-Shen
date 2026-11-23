@@ -2000,3 +2000,9 @@ None.
 - [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
   that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
   `fix/game-dungeon-quest-pass`). Docs only.
+- [11-22-2026] (17:02:37) From 068 and 059 on `feat/feature-craft-watcher-reports`:
+  `seam/craft.rs` `register_quest`, with feature-craft and player-quest, routes craft's
+  `cook::RecipeUnlocked { uid, recipe_id }` to `QuestTrigger::RecipeUnlocked { recipe_id }` and
+  fills in 058's `WorldReads::recipe_unlocked` from `cook::is_recipe_unlocked` after
+  `seam/quest.rs` installs it, as `seam/exploration.rs` does for the city reads. Craft's watcher
+  reports stay inside feature-craft (it depends on player-watcher).
