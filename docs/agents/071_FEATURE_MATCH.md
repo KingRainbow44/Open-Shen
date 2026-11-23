@@ -524,6 +524,10 @@ fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)>;
 - `MatchFacts` is written beside `WorldFacts` by the seam's fact refresh, on the same triggers:
   `world_host` is the owner of a big world and `None` in a home (official `isInMyPlayerWorld`),
   `world_members` the world's players host first then by uid, `in_dungeon` the player's scene.
+- Login burst: `ScenePlayInfoListNotify` at `RANK_SCENE_PLAY` (4200, official
+  `PlayerScenePlayComp`'s construction index 42), from `play.rs`: official `notifyAllData` sends
+  it even empty and lists the activated and open plays with `is_open` for an open one; a record
+  here has no activated phase, so each record not `closed` is listed open (agent).
 
 Not built, as official 3.4 does not: moving matched players into the dungeon. Official
 `onHostUnitMatchSucc` only turns the host's world multiplayer (with a jump in place), the agreed
@@ -674,7 +678,10 @@ Unit tests:
   `a_draft_without_a_second_round_runs_once_the_invite_is_agreed`,
   `a_draft_exec_leaves_out_a_player_no_longer_in_the_world`, `only_the_gallery_execs_are_run_here`.
 - `persist.rs`: `punish_and_play_records_round_trip`.
-- `play.rs`: `a_closed_play_keeps_its_record_marked_closed`.
+- `play.rs`: `a_closed_play_keeps_its_record_marked_closed`,
+  `the_login_list_holds_each_scene_play_not_closed`,
+  `a_player_without_scene_plays_still_gets_an_empty_list`.
+- `lib.rs`: `the_scene_play_burst_rank_matches_the_game_table`.
 - `proto.rs`: `schema_matches_the_lock_file`.
 - `tests/pack.rs` (with `OPEN_SHEN_TEST_PACK`):
   `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`,
@@ -744,7 +751,8 @@ In-game checks (need 037, 033 and 050):
   and guest reply handlers. Blocked: the base requests carry no command id and no 7.2 id is
   recovered, and the invite countdown (`getInviteValidTimeSec`) is not in the 7.2 client.
 - [x] `persist.rs`; record in-game items; full gate.
-- [ ] Login notifies: `ScenePlayInfoListNotify` needs a burst rank in the game's table.
+- [x] Login notifies: `ScenePlayInfoListNotify` needs a burst rank in the game's table. Built:
+  `RANK_SCENE_PLAY` (4200) in the game's `login/burst.rs`, `play::notify_scene_plays`.
 - [x] Report to 033 and 037: official answers a matched guest's `REASON_SUCC` from the host after
   its checks (`REASON_TARGET_SCENE_CANNOT_ENTER` when `pre_approve` refuses), and a guest's join
   can reach the host before its `PreApproveGuests` runs. Built in 033's `matchjoin.rs`: the host
@@ -819,3 +827,7 @@ None.
   match host in place when its world turns multiplayer, as built, and nothing times that jump out
   or cancels it. The refused start it caused is fixed on the dungeon side (050, 041): a dungeon
   entry replaces a jump the client has not answered. No change here.
+- [11-23-2026] (08:59:01) On `feat/game-match-m6-m7-closure-gaps`: `ScenePlayInfoListNotify`
+  in the login burst at rank 4200 (official `PlayerScenePlayComp`), sent even empty, each record
+  not closed listed open. Tests seen failing first; the gate passed (fmt, workspace clippy, the
+  touched crates' tests). In-game check recorded, not run.
