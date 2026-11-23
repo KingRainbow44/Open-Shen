@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Deserialize;
 
@@ -39,6 +39,25 @@ pub enum LevelOption {
 struct ConfigGadget {
     combat: Combat,
     equipment: Equipment,
+    misc: Misc,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Misc {
+    custom_gadget_node: Option<CustomGadgetNode>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CustomGadgetNode {
+    slot_map: BTreeMap<String, CustomGadgetSlot>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CustomGadgetSlot {
+    slot_config_id: u32,
 }
 
 #[derive(Default, Deserialize)]
@@ -53,11 +72,12 @@ struct Combat {
     property: Option<GadgetCombatProperty>,
 }
 
-/// The `combat.property` blocks and `equipment.attachTo` points of `BinOutput/Gadget`, by name.
+/// The `combat.property` blocks, `equipment.attachTo` points and custom gadget slots, by name.
 #[derive(Debug, Default)]
 pub struct GadgetConfigs {
     properties: HashMap<String, GadgetCombatProperty>,
     attach_points: HashMap<String, String>,
+    custom_slots: HashMap<String, BTreeMap<String, u32>>,
 }
 
 impl GadgetConfigs {
@@ -74,6 +94,14 @@ impl GadgetConfigs {
         let mut configs = Self::default();
         for file in files {
             for (name, config) in file {
+                if let Some(node) = config.misc.custom_gadget_node {
+                    let slots = node
+                        .slot_map
+                        .into_iter()
+                        .map(|(identifier, slot)| (identifier, slot.slot_config_id))
+                        .collect();
+                    configs.custom_slots.entry(name.clone()).or_insert(slots);
+                }
                 if !config.equipment.attach_to.is_empty() {
                     configs
                         .attach_points
@@ -98,6 +126,21 @@ impl GadgetConfigs {
         self.attach_points.get(json_name).map(String::as_str)
     }
 
+    /// `misc.customGadgetNode.slotMap`: slot identifier to `CusmtomGadgetSlotExcelConfigData` id.
+    pub fn custom_slots(&self, json_name: &str) -> Option<&BTreeMap<String, u32>> {
+        self.custom_slots.get(json_name)
+    }
+
+    /// Adds the custom gadget slots of `json_name`, for packs built in code.
+    pub fn with_custom_slots(mut self, json_name: &str, slots: &[(&str, u32)]) -> Self {
+        let slots = slots
+            .iter()
+            .map(|(identifier, slot)| ((*identifier).to_owned(), *slot))
+            .collect();
+        self.custom_slots.insert(json_name.to_owned(), slots);
+        self
+    }
+
     /// Adds the attach point of `json_name`, for packs built in code.
     pub fn with_attach_point(mut self, json_name: &str, attach_to: &str) -> Self {
         self.attach_points
@@ -120,6 +163,7 @@ impl FromIterator<(String, GadgetCombatProperty)> for GadgetConfigs {
         Self {
             properties: properties.into_iter().collect(),
             attach_points: HashMap::new(),
+            custom_slots: HashMap::new(),
         }
     }
 }
@@ -150,6 +194,22 @@ mod tests {
         assert_eq!((leaves.attack, leaves.defense), (20.0, 5.0));
         assert!(leaves.is_invincible && leaves.use_creator_property);
         assert_eq!(configs.len(), 3);
+    }
+
+    #[test]
+    fn a_custom_gadget_node_reads_its_slot_config_ids() {
+        let configs = configs(&[r#"{
+            "FlowerPot": { "misc": { "customGadgetNode": { "cameraSettings": {},
+                "slotMap": { "Flower1": { "namedTransform": "Slot1", "slotConfigId": 1 },
+                             "Flower2": { "namedTransform": "Slot2", "slotConfigId": 2 } } } } },
+            "Plain": { "misc": { "escapeEffect": "" } }
+        }"#]);
+        let slots = configs.custom_slots("FlowerPot").unwrap();
+        assert_eq!(
+            slots.iter().map(|(name, id)| (name.as_str(), *id)).collect::<Vec<_>>(),
+            [("Flower1", 1), ("Flower2", 2)]
+        );
+        assert!(configs.custom_slots("Plain").is_none());
     }
 
     #[test]
