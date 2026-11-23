@@ -1092,6 +1092,76 @@ paragraph "Stage A kinds run on the base ..." under "Gallery kinds" where they d
   Notifies and stops are checked on the test world, as the other kinds.
 - In-game, unticked on each module's entry: blocked on the common module bodies above.
 
+### Effigy challenge V2 kind (agent, M8 sweep)
+
+Read against official 3.4 `EffigyChallengeV2Gallery` (`onStart`, `updatePlayerScore`, `toClient`,
+`onStop`, `onPlayerEnter`, `onPlayerLeaveScene`, `addHostAbilityGroup`, `delHostAbilityGroup`,
+`addTSkillTeamGlobalValue`) and `ActivityEffigyChallengeV2ExcelConfigMgr`. The kind reads 062's
+`ActivityDungeon::EffigyV2` on the dungeon scene, so the game seam registers it
+(`seam/effigy_v2.rs`), as it does the mist trial kind; this crate only opens `mark_info` and
+`recipients` to it. 7.2's `HypostasisChallenge` common module starts it with
+`SetPlayerStartGallery` in every V2 room and scores it with the four keys below.
+
+```rust
+// seam/effigy_v2.rs
+/// Official `EffigyChallengeV2Gallery`'s fields, on the gallery from `init`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+struct EffigyV2Gallery { difficulty: u32, host: Uid, skill_no: u32, t_use_time_limit: u32,
+    t_remain_use_time: u32, killed_monster_cnt: u32, total_target_kill_cnt: u32,
+    boss_violent_level: u32 }
+
+/// Official `onStart`'s reads; `None` where official logs and returns.
+fn start_values(tables: &EffigyTables, dungeon: DungeonId, context: &ActivityDungeon,
+    gallery_id: u32, creator: Uid) -> Option<EffigyV2Gallery>;
+impl EffigyV2Gallery {
+    /// Official `updatePlayerScore` past its stage check.
+    fn update(&mut self, update: &ScoreUpdate, host_in_scene: bool);
+    /// Official `toClient`'s oneof.
+    fn info(&self, start_s: u32, highest_difficulty: u32) -> SceneGalleryEffigyChallengeV2Info;
+}
+```
+
+- `init` puts a zeroed `EffigyV2Gallery` on the gallery and accepts.
+- `on_start`, official `onStart`: the scene's `DungeonScene` dungeon must be some level's normal
+  or challenge dungeon (official `getLevelIdAccordingToDungeonId`) and the scene must hold
+  `ActivityDungeon::EffigyV2`. Its difficulty picks the `EffigyChallengeV2DifficultyExcelConfigData`
+  row (row 0 is the normal mode's; 017 keeps key 0 for this table), whose `skillUseTimeLimit`
+  (7.2's scrambled `MIGOGNBFAFD`) sets both T counters. The host is the dungeon's creator. A
+  normal dungeon's skill is the one its level pairs with the gallery id (`normalGalleryIdList`
+  and `normalSkillIdList` index by index, official `getNormalSkillNo`), a challenge dungeon's the
+  context's `skill_no`. With an `EffigyChallengeV2SkillExcelConfigData` row for that skill, the
+  host's team entity in the scene gets the overall row's T skill key (7.2's scrambled
+  `BMFGCNKNDGK`, `SGV_HypostasisChallenge_T_MaxTriggerCount`) set to the limit through 044's
+  `set_server_global_value`, and the host gets the row's `abilityName` as a team ability group.
+  Anything missing leaves the zeroed values and logs, as official.
+- `update_score`: `total_kill_cnt` (nonzero) sets the target; `kill_monster_cnt` (nonzero) adds
+  one kill whatever its value; `violent_level` sets the boss level, 0 included;
+  `t_remain_use_time` is taken only while the host stands in the gallery's scene. Then the info
+  notify is queued. A key absent, or not a `u32`, is skipped.
+- `fill_info`: the five values; `scene_start_time` is the gallery's start (scene seconds) only on
+  the highest difficulty (062's `v2_highest_difficulty`), else 0.
+- `on_player_enter`: a uid not yet among the gallery's players joins them and queues the info;
+  the host joining gets the T skill value and the team ability group again.
+- The host leaving the gallery's scene while it runs loses the team ability group and the
+  remaining T uses (0), and the info is queued (world-scene's `LeftScene`).
+- `on_stop`: the host's team ability group comes off when the host is in the scene. On
+  `StopReason::LuaSuccess` (official `GALLERY_STOP_LUA_INTERRUPT_SUCCESS`, 3) each gallery player
+  in the scene raises official `GalleryEffigyChallengeV2SettleEvent`: 062's
+  `effigy_v2::room_finished` with the scene's dungeon and the context's difficulty.
+- Not built: official `onStop`'s best cost time on the highest difficulty and its settle info
+  list in the dungeon context, read only by 062's unbuilt `onDungeonSettle`; the stat logs.
+- Client recovery: 7.2's `SceneGalleryEffigyChallengeV2Info` (gallery info oneof 1127) maps no
+  field, so the 7.2 client gets the oneof empty until 009 maps its five fields
+  (`scene_start_time`, `total_target_kill_cnt`, `boss_violent_level`, `t_remain_use_time`,
+  `killed_monster_cnt`).
+- Tests (`seam/effigy_v2.rs`, pure, on table rows):
+  `the_start_reads_the_difficulty_rows_t_limit_and_hosts_the_dungeon_creator`,
+  `a_normal_room_takes_its_gallerys_skill_and_a_challenge_room_the_picked_one`,
+  `the_start_reads_nothing_off_a_v2_dungeon_or_without_its_context`,
+  `scores_set_targets_count_kills_one_by_one_and_take_t_uses_from_the_host_only`,
+  `only_the_highest_difficulty_shows_its_start_time`. The ability group, global value, enter,
+  leave and settle calls are wiring; their in-game check is on the seam index.
+
 ### Errors
 
 ```rust
@@ -1298,7 +1368,10 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
 - [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
-- [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
+- [ ] Stage B `EFFIGY_CHALLENGE_V2` in the game seam, with 062's dungeon context and excels, as
+  designed under "Effigy challenge V2 kind".
+- [ ] Stage B `MIST_TRIAL` past the seam's floor level, once
+  `MistTrialSelectAvatarAndEnterDungeonReq` has a 7.2 command id.
 - [x] `multistage/` base and the char amusement kind, for 053 batch 12.
 - [x] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
   (mechanicus, chess, Irodori).

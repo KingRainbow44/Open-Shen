@@ -732,6 +732,73 @@ pub fn start_char_amusement(world: &World, player: Entity, stage_id: u32)
   command id), and the finish stage watcher event. The trial avatars are lent by the game seam
   (051, "Batch 12 review fixes"), not by this crate's activity.
 
+### Char amusement stage records and effigy V2 rooms (agent, M8 sweep)
+
+Read against official 3.4 `CharAmusementActivity` (`onPreStart`, `toClient`, `onDailyRefresh`,
+`onMultistagePlayEnd`), `CharAmusementFinishStageWatcher`,
+`EffigyChallengeV2Activity::onGallerySettleEvent` and `EffigyChallengeV2FinishRoomWatcher`. 051's
+char amusement play ends with `CharAmusementEnded`, and 051's effigy V2 kind (game seam) ends a
+room on a Lua success. Replaces the "Not built" lines of "Char amusement dungeons" and "Effigy,
+effigy challenge V2 and slab dungeons" where they differ.
+
+```rust
+// char_amusement.rs, a `KINDS` entry for `NEW_ACTIVITY_CHAR_AMUSEMENT`
+/// Official `onMultistagePlayEnd` on a win; a loss only sends the notify 7.2 cannot carry.
+pub fn finish_stage(world: &mut World, player: Entity, stage_id: u32, finish_time_s: u32);
+
+// effigy_v2.rs
+/// Official `onGallerySettleEvent`: the room's finish watchers, its difficulty and below.
+pub fn room_finished(world: &mut World, player: Entity, dungeon: DungeonId, difficulty: u32,
+    gallery_id: u32);
+```
+
+```proto
+// `ActivityRecordBin.detail` of a char amusement; official `CharAmusementScheduleBin`'s stages.
+message CharAmusementDetailBin {
+  // Stage id to its best finish time in seconds.
+  map<uint32, uint32> finish_times = 1;
+}
+```
+
+- `finish_stage`: the player's opening `CHAR_AMUSEMENT` record, then the stage open (official
+  `isOpenByStageId`): a stage row whose `dayIndex` the schedule has reached, as
+  `start_char_amusement` checks, standing in for official's server-only
+  `NEW_ACTIVITY_ACTION_OPEN_CHAR_AMUSEMENT_STAGE` execs (079#activity-schedules-and-conditions).
+  Otherwise nothing happens. A time below the record, or any time without one, is the new
+  record, so a 0 replaces a record, as official. Then a `TRIGGER_CHAR_AMUSEMENT_FINISH_STAGE_ID`
+  report (`param[0]` the stage, one step) and `ActivityInfoNotify`.
+- The detail, official `toClient`: `CharAmusementDetailInfo` with every stage row in id order,
+  each with its id, open as above, and its record or 0. A daily refresh resends the info, as
+  official.
+- The game seam's `char_amusement.rs` calls `finish_stage` for each `CharAmusementEnded` that
+  won.
+- `room_finished`: the player's opening `EFFIGY_CHALLENGE_V2` record (official registers the
+  observer only then) and `dungeon` some level's normal or challenge dungeon; then a
+  `TRIGGER_EFFIGY_CHALLENGE_V2_FINISH_ROOM` report: `param[0]` the gallery id, `param[1]` at most
+  the difficulty, one step. 7.2's watchers 1510701 to 1510728 name each room with difficulties 0
+  to 3.
+- 061's `HANDLERS` gains both triggers as leaves.
+- 017's `EffigyTables`, for 051's kind: the level row's `normalGalleryIdList` and
+  `normalSkillIdList`, the difficulty row's `skillUseTimeLimit` (7.2's scrambled `MIGOGNBFAFD`,
+  the row's only unnamed key) with key 0 kept, `v2_skills`
+  (`EffigyChallengeV2SkillExcelConfigData`'s `id` and `abilityName`) and `v2_overall`
+  (`EffigyChallengeV2OverallExcelConfigData`'s T skill key, 7.2's scrambled `BMFGCNKNDGK`, its
+  only string); `v2_level_of_dungeon`, `v2_normal_skill` and `v2_t_skill_key` (row 1's, as
+  official reads). Test `effigy.rs`
+  `the_v2_rows_read_the_scrambled_t_skill_columns_and_pair_normal_rooms_with_skills`.
+- Not built: `CharAmusementSettleNotify` (base 237, no 7.2 command id), the in-dungeon avatar
+  guid list (051's lending covers it); the V2 level data, detail info, dungeon settle and skill
+  choice, which wait on 7.2 command ids as before.
+- Tests: `char_amusement.rs` `a_won_stage_keeps_its_best_time_through_a_relog`,
+  `the_detail_lists_every_stage_open_from_its_day_with_its_record`,
+  `a_stage_not_yet_open_or_a_closed_activity_records_nothing`,
+  `a_won_stage_moves_its_finish_stage_watcher`; `effigy_v2.rs`
+  `a_finished_room_moves_its_watchers_up_to_its_difficulty`,
+  `a_room_off_a_v2_dungeon_or_without_the_activity_moves_nothing`.
+- In-game, unticked on the crate index: winning char amusement stage 1 (`actdungeon amusement
+  1`) shows its finish time on the event page and its stage watcher's progress; a won effigy V2
+  room moves its room watcher.
+
 ### Exhibitions (`exhibition.rs`)
 
 Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
@@ -2040,6 +2107,9 @@ entry, set through admin):
   map, winter camp and find hilichurl kinds"), and a seam for a kind to register its group link
   bundles with 069.
 - [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
+- [ ] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
+  amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
+  and 061's two leaves; 017's V2 rows; tests first.
 
 ## Open questions
 
