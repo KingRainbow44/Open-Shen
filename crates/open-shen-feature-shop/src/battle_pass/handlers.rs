@@ -571,26 +571,23 @@ pub fn buy_levels(world: &mut World, player: Entity, levels: u32) -> Result<(), 
     let row = tables
         .battle_pass_schedules
         .get(season.schedule_id)
-        .ok_or(Retcode::FAIL)?;
+        .ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
+    if levels == 0 {
+        return Err(Retcode::FAIL);
+    }
     let max_level = tables
         .battle_pass_levels
         .iter()
         .map(|row| row.level)
         .max()
         .unwrap_or(0);
-    let target = pass
-        .level
-        .checked_add(levels)
-        .filter(|_| levels > 0)
-        .ok_or(Retcode::FAIL)?;
+    // Official `SAFE_ADD` saturates, so a count past `u32` misses the level row like any other.
+    let target = pass.level.saturating_add(levels);
     if target > max_level {
         return Err(Retcode::BATTLE_PASS_LEVEL_OVERFLOW);
     }
 
-    let price = row
-        .buy_level_cost_coin_num
-        .checked_mul(levels)
-        .ok_or(Retcode::FAIL)?;
+    let price = row.buy_level_cost_coin_num.saturating_mul(levels);
     let line = ItemCount {
         item: Currency::Primogem.item_id(),
         count: price,
@@ -849,6 +846,24 @@ mod tests {
         assert_eq!(overflow, Err(Retcode::BATTLE_PASS_LEVEL_OVERFLOW));
         assert_eq!(none, Err(Retcode::BATTLE_PASS_NO_SCHEDULE));
         assert_eq!(harness.count(Currency::Primogem.item_id()), 10 * LEVEL_COST);
+    }
+
+    #[test]
+    fn a_level_count_past_u32_or_a_season_without_its_row_answers_as_official() {
+        let mut harness = at_level(1);
+        let player = harness.player;
+        let mut unlisted = Harness::new();
+        unlisted.open_season(SEASON, SCHEDULE + 999);
+        let unlisted_player = unlisted.player;
+
+        let overflow = buy_levels(&mut harness.world, player, u32::MAX);
+        let none = buy_levels(&mut harness.world, player, 0);
+        let no_row = buy_levels(&mut unlisted.world, unlisted_player, 1);
+
+        assert_eq!(overflow, Err(Retcode::BATTLE_PASS_LEVEL_OVERFLOW));
+        assert_eq!(none, Err(Retcode::FAIL));
+        assert_eq!(no_row, Err(Retcode::BATTLE_PASS_NO_SCHEDULE));
+        assert_eq!(harness.pass().level, 1);
     }
 
     #[test]
