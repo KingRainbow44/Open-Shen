@@ -52,10 +52,17 @@ message MissionBin {
 message RechargeCompBin {
   // Ascending config id.
   repeated CardBin cards = 1;
+  // Ascending config id.
+  repeated McoinBin mcoins = 2;
 }
 
 message CardBin {
   uint32 config_id = 1;
   uint64 expire_ms = 2;
   uint64 last_reward_ms = 3;
+}
+
+message McoinBin {
+  uint32 config_id = 1;
+  uint32 bought = 2;
 }

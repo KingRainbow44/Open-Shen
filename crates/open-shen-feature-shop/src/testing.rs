@@ -278,6 +278,8 @@ fn battle_pass_tables() -> ShopTables {
     let mcoin = ProductMcoinRow {
         config_id: MCOIN,
         price_tier: "Tier_1".to_owned(),
+        mcoin_num: 300,
+        mcoin_first: 300,
         mcoin_non_first: 30,
     };
     let product = |config_id, product_id: &str, is_internal| ProductIdRow {

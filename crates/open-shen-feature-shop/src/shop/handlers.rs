@@ -88,7 +88,7 @@ fn own_goods(world: &World, player: Entity, shop_type: u32) -> Shop {
         .filter_map(|goods| goods_proto(world, player, goods))
         .collect();
     let (mcoin_product_list, card_product_list) = match shop_type {
-        SHOP_TYPE_MCOIN => (mcoin_products(world, |_| true), Vec::new()),
+        SHOP_TYPE_MCOIN => (mcoin_products(world, player, |_| true), Vec::new()),
         SHOP_TYPE_PACKAGE => (Vec::new(), card_products(world, player, |_| true)),
         _ => (Vec::new(), Vec::new()),
     };
@@ -125,7 +125,7 @@ fn recommend_goods(world: &World, player: Entity) -> Shop {
         }
         let listed = |config_id| row.config_id_vec.contains(&config_id);
         shop.mcoin_product_list
-            .extend(mcoin_products(world, listed));
+            .extend(mcoin_products(world, player, listed));
         shop.card_product_list
             .extend(card_products(world, player, listed));
     }
