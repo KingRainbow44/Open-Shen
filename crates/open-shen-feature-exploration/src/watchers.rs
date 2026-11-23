@@ -44,6 +44,12 @@ pub(crate) fn on_blossom_progress_finished(world: &mut World, event: &BlossomPro
     report_with(world, player, kind, event, finish_blossom_type);
 }
 
+/// Official `OpenBlossomChestEvent`, by the chest row's refresh type code.
+pub(crate) fn report_open_blossom_chest(world: &mut World, player: Entity, refresh_type: u32) {
+    let kind = WatcherTriggerType::OpenBlossomChest;
+    report_with(world, player, kind, &refresh_type, open_blossom_chest);
+}
+
 pub(crate) fn on_reputation_request_finished(world: &mut World, event: &ReputationRequestFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -119,6 +125,11 @@ fn finish_blossom_progress(
         .peekable();
     let listed = ids.peek().is_none() || ids.any(|id: u32| id == event.refresh_id);
     listed.then_some(Step::Add(1))
+}
+
+/// Official `OpenBlossomChestWatcher`: refresh type codes as `"1;3"`, none for any.
+fn open_blossom_chest(config: &WatcherConfig, refresh_type: &u32) -> Option<Step> {
+    listed_or_any(config, *refresh_type).then_some(Step::Add(1))
 }
 
 /// Official `CityReputationFinishRequestWatcher`: city ids as `"1;2"`, none for any.
@@ -297,6 +308,16 @@ mod tests {
             finish_blossom_progress(&any, &blossom(3, 1)),
             Some(Step::Add(1))
         );
+    }
+
+    #[test]
+    fn an_open_blossom_chest_watcher_reads_its_refresh_types_or_takes_any() {
+        let listed = config(WatcherTriggerType::OpenBlossomChest, ["1;3", ""]);
+        let any = config(WatcherTriggerType::OpenBlossomChest, ["", ""]);
+
+        assert_eq!(open_blossom_chest(&listed, &3), Some(Step::Add(1)));
+        assert_eq!(open_blossom_chest(&listed, &2), None);
+        assert_eq!(open_blossom_chest(&any, &2), Some(Step::Add(1)));
     }
 
     #[test]

@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{GroupId, ItemCount, SceneId, Uid};
 
 use crate::CityId;
+use crate::blossom::BagReward;
 
 /// One per level reached, official `CityLevelupEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +58,17 @@ pub struct BlossomProgressFinished {
 }
 
 impl Event for BlossomProgressFinished {}
+
+/// Official `tryGrantBagReward`'s player loop: each player near the camp's group takes the roll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GrantBlossomBagReward {
+    /// The camp owner, whose world holds the group.
+    pub uid: Uid,
+    pub group_id: GroupId,
+    pub reward: BagReward,
+}
+
+impl Intent for GrantBlossomBagReward {}
 
 /// Official `CityReputationFinishRequest`, after the request's reward.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

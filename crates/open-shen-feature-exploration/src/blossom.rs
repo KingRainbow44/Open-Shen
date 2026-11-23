@@ -10,20 +10,20 @@ use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{
-    BlossomBriefInfo, BlossomBriefInfoNotify, BlossomScheduleInfo, GetBlossomBriefInfoListReq,
-    GetBlossomBriefInfoListRsp, OpenBlossomCircleCampGuideNotify, Vector,
-    WorldOwnerBlossomBriefInfoNotify,
+    ActionReasonType, BlossomBriefInfo, BlossomBriefInfoNotify, BlossomScheduleInfo,
+    GetBlossomBriefInfoListReq, GetBlossomBriefInfoListRsp, OpenBlossomCircleCampGuideNotify,
+    Vector, WorldOwnerBlossomBriefInfoNotify,
 };
 use open_shen_resources::{
     BlossomCampRow, BlossomDrop, BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow,
-    BlossomRewardType, ExplorationTables, ResourcePack,
+    BlossomRefreshType, BlossomRewardType, ExplorationTables, ResourcePack,
 };
 use open_shen_types::{DropId, GroupId, QuestId, Retcode, SceneId, Uid, Vec3};
 use tracing::debug;
 
-use crate::events::BlossomProgressFinished;
+use crate::events::{BlossomProgressFinished, GrantBlossomBagReward};
 use crate::groups::GroupRequest;
-use crate::{conds, daily, send_to};
+use crate::{conds, daily, send_to, watchers};
 
 /// Official `BlossomScheduleState` values the scripts set; the server itself only writes 0.
 pub const STATE_IN_PROGRESS: u32 = 2;
@@ -75,6 +75,8 @@ pub struct BlossomReads {
     pub can_register: fn(&World, Uid, &[GroupId]) -> bool,
     /// A base monster level shown at a world level, official `getAdjustedLevel` and its cap.
     pub show_level: fn(&World, u32, u32) -> u32,
+    /// Official `isSceneTagValid` on the player's own scene of that tag's row.
+    pub scene_tag: fn(&World, Entity, u32) -> bool,
 }
 
 impl Default for BlossomReads {
@@ -83,8 +85,16 @@ impl Default for BlossomReads {
             group_place: |_, _| None,
             can_register: |_, _, _| true,
             show_level: |_, base, _| base,
+            scene_tag: |_, _, _| false,
         }
     }
+}
+
+/// What a `TO_BAG` camp pays each player near its group at a finish.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BagReward {
+    pub drop_id: DropId,
+    pub reason: ActionReasonType,
 }
 
 /// Runtime only: the 60 s check is scheduled.
@@ -196,7 +206,7 @@ fn camp_by_group(world: &World, owner: Entity, group: GroupId) -> Option<(u32, C
     Some((camp_id, camp))
 }
 
-/// Official `checkRefreshCondIsMeet`; activity, scene tag and 7.2-only conds never hold here.
+/// Official `checkRefreshCondIsMeet`; activity and 7.2-only conds never hold here.
 fn cond_met(world: &World, player: Entity, cond: &BlossomRefreshCond) -> bool {
     let [param] = cond.param[..] else {
         return false;
@@ -206,6 +216,7 @@ fn cond_met(world: &World, player: Entity, cond: &BlossomRefreshCond) -> bool {
         BlossomRefreshCondType::PlayerLevelLessThan => player_level(world, player) < param,
         BlossomRefreshCondType::OpenState => is_open(world, player, OpenStateId(param)),
         BlossomRefreshCondType::QuestFinish => conds::quest_finished(world, player, QuestId(param)),
+        BlossomRefreshCondType::SceneTagAdded => (reads(world).scene_tag)(world, player, param),
         _ => false,
     }
 }
@@ -268,6 +279,13 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::WorldLevelChanged { new, .. } => world_level_changed(world, player, new),
         PlayerEventKind::DailyRefresh { .. } => prune_sections(world, player),
         _ => {}
+    }
+}
+
+/// Official `onSceneTagChange`: a camp waiting on a scene tag cond may place now.
+pub fn on_scene_tag_changed(world: &mut World, owner: Entity) {
+    if own_world(world, owner) {
+        try_refresh(world, owner, true);
     }
 }
 
@@ -669,22 +687,26 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
+/// Official `notifyWorldAndOwnerData`'s blossoms: the owner's camps, for whoever enters.
+pub fn world_notify(world: &World, owner: Entity) -> WorldOwnerBlossomBriefInfoNotify {
+    WorldOwnerBlossomBriefInfoNotify {
+        brief_info_list: brief_list(world, owner),
+        ..WorldOwnerBlossomBriefInfoNotify::default()
+    }
+}
+
 /// Official `broadcastBlossomBriefInfo`: the owner's notify, then every player's in the world.
 fn broadcast(world: &mut World, player: Entity) {
     notify_all(world, player);
 
-    let brief_info_list = brief_list(world, player);
+    let notify = world_notify(world, player);
     let players: Vec<Entity> = world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(_, entity)| entity)
         .collect();
     for target in players {
-        let notify = WorldOwnerBlossomBriefInfoNotify {
-            brief_info_list: brief_info_list.clone(),
-            ..WorldOwnerBlossomBriefInfoNotify::default()
-        };
-        send_to(world, target, notify);
+        send_to(world, target, notify.clone());
     }
 }
 
@@ -763,6 +785,23 @@ pub fn refresh_camp(
     }
 
     Some(CampRefresh::RefreshGroup)
+}
+
+/// Official `onGroupsReplace`: the live camp of each replaced group moves on, if it can.
+pub fn on_groups_replaced(world: &mut World, owner: Entity, replaced: &[GroupId]) {
+    let camps: BTreeSet<u32> = replaced
+        .iter()
+        .filter_map(|group| camp_by_group(world, owner, *group))
+        .map(|(camp_id, _)| camp_id)
+        .collect();
+    for camp_id in camps {
+        let Some(camp) = find_camp(&records(world, owner), camp_id).cloned() else {
+            continue;
+        };
+        if let Some(next) = next_camp(world, owner, camp_id, &camp) {
+            move_camp(world, owner, camp_id, next, false);
+        }
+    }
 }
 
 /// Official `isNeedUpdateCircleCampId`.
@@ -924,11 +963,39 @@ pub fn add_progress(
     if progress < row.finish_progress {
         return Ok(None);
     }
+
+    let uid = uid_of(world, owner);
+    if let (Some(uid), Some(reward)) = (uid, bag_reward(refresh, camp.world_level)) {
+        let bag = GrantBlossomBagReward {
+            uid,
+            group_id: group,
+            reward,
+        };
+        request(world, bag);
+    }
+
     Ok(Some(ProgressFinished {
         refresh_id: camp.refresh_id,
         camp_id,
         round: camp.round,
     }))
+}
+
+/// Official `tryGrantBagReward`'s checks; a type with no official reason pays nothing.
+fn bag_reward(row: &BlossomRefreshRow, world_level: u32) -> Option<BagReward> {
+    if row.reward_type != BlossomRewardType::ToBag {
+        return None;
+    }
+    let drop_id = drop_at(row, world_level)?.drop_id;
+    let reason = match row.refresh_type {
+        BlossomRefreshType::IslandSentryTowerA | BlossomRefreshType::IslandSentryTowerB => {
+            ActionReasonType::SUMMER_TIME_SENTRY_TOWER_REWARD
+        }
+        BlossomRefreshType::IslandBomb => ActionReasonType::SUMMER_TIME_BOMB_REWARD,
+        _ => return None,
+    };
+
+    Some(BagReward { drop_id, reason })
 }
 
 /// Official `GetBlossomScheduleStateByGroupId`.
@@ -1033,6 +1100,11 @@ pub fn chest_plan(world: &World, owner: Entity, group: GroupId) -> Result<ChestP
         blossom_chest_id: refresh.blossom_chest_id,
         drop_id: reward.drop_id,
     })
+}
+
+/// Official `OpenBlossomChestEvent`, from the claim of a chest of that refresh type code.
+pub fn on_chest_opened(world: &mut World, player: Entity, refresh_type: u32) {
+    watchers::report_open_blossom_chest(world, player, refresh_type);
 }
 
 /// Official `GetBlossomRefreshTypeByGroupId`, a `BlossomRefreshType::code`.
@@ -1299,6 +1371,84 @@ mod tests {
 
         assert_eq!((asked.retcode, asked.brief_info_list.len()), (0, 1));
         assert!(other.brief_info_list.is_empty());
+    }
+
+    #[test]
+    fn a_scene_tag_cond_holds_only_while_its_tag_is_on() {
+        let mut harness = Harness::new();
+        let mut reads = reads(&harness.world);
+        reads.scene_tag = |_, _, tag| tag == 108;
+        harness.world.insert_resource(reads);
+        let cond = |tag| BlossomRefreshCond {
+            kind: BlossomRefreshCondType::SceneTagAdded,
+            param: vec![tag],
+        };
+
+        assert!(cond_met(&harness.world, harness.player, &cond(108)));
+        assert!(!cond_met(&harness.world, harness.player, &cond(109)));
+    }
+
+    #[test]
+    fn a_replaced_camp_group_moves_its_camp_to_the_next_camp() {
+        let mut harness = Harness::new();
+
+        on_groups_replaced(&mut harness.world, harness.player, &[CAMP_GROUP]);
+        harness.settle();
+
+        let blossoms = blossoms(&harness);
+        let camps = &blossoms.refreshes[&BLOSSOM_WEALTH].camps;
+        assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_NEXT]);
+        let requests = harness.intents_of::<GroupRequest>();
+        let unregister = GroupRequest::Unregister {
+            uid: UID,
+            groups: vec![CAMP_GROUP],
+            force: true,
+        };
+        assert!(requests.contains(&unregister));
+        assert_eq!(requests.last(), Some(&register(&[NEXT_GROUP])));
+    }
+
+    #[test]
+    fn a_replaced_group_of_no_camp_moves_nothing() {
+        let mut harness = Harness::new();
+        let before = blossoms(&harness);
+
+        on_groups_replaced(&mut harness.world, harness.player, &[CAMP_DECOR]);
+        harness.settle();
+
+        assert_eq!(blossoms(&harness), before);
+    }
+
+    #[test]
+    fn only_an_island_to_bag_blossom_pays_into_the_bag_at_the_camp_world_level() {
+        let drop = |id| BlossomDrop {
+            drop_id: DropId(id),
+            ..BlossomDrop::default()
+        };
+        let row = |refresh_type, reward_type| BlossomRefreshRow {
+            refresh_type,
+            reward_type,
+            drop_vec: vec![drop(1), drop(2)],
+            ..BlossomRefreshRow::default()
+        };
+        let to_bag = |refresh_type| row(refresh_type, BlossomRewardType::ToBag);
+
+        let tower = bag_reward(&to_bag(BlossomRefreshType::IslandSentryTowerB), 1);
+        let bomb = bag_reward(&to_bag(BlossomRefreshType::IslandBomb), 5);
+
+        let sentry = ActionReasonType::SUMMER_TIME_SENTRY_TOWER_REWARD;
+        let expected = BagReward {
+            drop_id: DropId(2),
+            reason: sentry,
+        };
+        assert_eq!(tower, Some(expected));
+        assert_eq!(
+            bomb.map(|reward| reward.reason),
+            Some(ActionReasonType::SUMMER_TIME_BOMB_REWARD)
+        );
+        assert_eq!(bag_reward(&to_bag(BlossomRefreshType::Scoin), 0), None);
+        let chest = row(BlossomRefreshType::IslandBomb, BlossomRewardType::Default);
+        assert_eq!(bag_reward(&chest, 0), None);
     }
 
     #[test]
