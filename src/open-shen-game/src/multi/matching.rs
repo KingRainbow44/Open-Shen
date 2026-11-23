@@ -57,7 +57,7 @@ fn team_started(world: &mut World, event: &CandidateTeamStarted) {
     on_team_started(world, event.host);
 }
 
-/// A card game needs 074's checks and deck, which the game does not hold yet.
+/// A card game match needs 074's `check_can_match` and `on_match_formed`, not built yet.
 fn start_match(world: &mut World, intent: StartMatch) {
     let StartMatch {
         uid,
@@ -65,7 +65,7 @@ fn start_match(world: &mut World, intent: StartMatch) {
         mut players,
     } = intent;
     if let MatchTarget::Gcg { .. } = target {
-        debug!("{uid}'s card game match refused: 074 is not in the game");
+        debug!("{uid}'s card game match refused: 074 has no card game matching yet");
         return on_match_reply(world, uid, MultiReply::Failed(Retcode::FAIL));
     }
 

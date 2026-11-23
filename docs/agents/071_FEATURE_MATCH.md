@@ -804,3 +804,6 @@ None.
   `match.result` pushes run in order by one forwarding task, a `Host` or `GuestOffered` push that
   beats the add reply accepted from `Starting` (the late reply only sets the estimate), and the
   plugin behind a `feature-match` Cargo feature.
+- [11-22-2026] (19:27:38) From 057 (`feat/player-core-can-multi-enter`): `can_multi_enter` is built
+  as official `isCanMulEnter`, returning `bool`; official `onPlayerStartMatchReq` answers `FAIL`
+  when it is false, so the dependency line above reads `-> bool`.

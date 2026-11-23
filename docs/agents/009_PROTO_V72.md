@@ -1686,6 +1686,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   client's monster record beside the fish oneof. Not read further: which of the uint32s at 15
   and 16 the nameplate takes as title and which as special name; the server sent 0 for both, so
   the fault was the server's (049), not the numbering.
+- [11-22-2026] (12:06:56) `feat/player-core-destroy-material`, for 055's destroy: `DestroyMaterialRsp`
+  (20672, `item_id_list` 10, `item_count_list` 9, `retcode` 12), first given by the dump alone,
+  checked in the 7.2 client. The item module routes 20672 to a handler that builds its reward
+  entries with the 10 value where `TakeAllForgeOutputRsp`'s handler puts an `ItemHint`'s item id
+  and the 9 value where it puts the count; AstaPS agrees. Evidence in `overrides.json`, which
+  leaves the generated files unchanged; golden test
+  `v72_destroy_material_rsp_lists_the_ids_at_10_and_the_counts_at_9`.
 - [11-22-2026] (16:17:33) `fix/proto-v72-tower-all-data`, from static analysis of the 7.2 client
   after a live fault (the Abyss start showed floor open times as a skip floor reward of Stella
   Fortunas, and the blessing panel 0 days to the reset). The 7.2 `TowerAllDataRsp` handler stores

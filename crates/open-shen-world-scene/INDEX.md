@@ -42,12 +42,14 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     avatar walks out of 25003 but stays in 25002.
 - `src/aoi/mod.rs`: Sight module list and re-exports.
 - `src/aoi/sight.rs`: `SceneSight` (a grid per vision level, or rooms), `Eye`, `Slot`,
-  `Placement`, `candidates`.
+  `Placement`, `candidates`, `LOBBY_ROOM` (official `lobby_room_id`: room 0 is room 1),
+  `SceneSight::room` (official `getRoomId`), `SpawnRoom` (the room a spawning entity is placed in).
   - [ ] **In-game:** enter a room scene (a house interior reached through its door); everything
     in the room is present at once, and leaving restores the outside world.
 - `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (one
   `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `move_room`,
-  spawn and despawn placement, `AoiStats`, the `EntityMoveRoomNotify` handler.
+  `room_of`, spawn placement (taking the entity's `SpawnRoom`) and despawn, `AoiStats`, the
+  `EntityMoveRoomNotify` handler (room 0 ignored).
   - [ ] **In-game:** teleport away from a spawned investigate point and back; only one Investigate
     prompt shows and F opens it.
   - [ ] **In-game:** walk from Mondstadt city gate to Windrise and back; trees, chests and
@@ -186,8 +188,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   one viewer's notify out.
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
-- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
-  `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
+- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`,
+  `AvatarOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
   `WorldSceneListSent`, and the enter and team events (`EnteredScene`, `TransferFinished` and
   others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
@@ -198,7 +200,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
-  scene `despawning`, `may_enter`, `joining`, `joined` and `dungeon_id` hooks), `build_entity_info`, `ShownLook`
+  scene `despawning`, `may_enter`, `joining`, `joined`, `dungeon_id` and `movable` hooks),
+  `build_entity_info`, `ShownLook`
   and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
@@ -216,11 +219,17 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/lib.rs`: Module list, `PLUGIN` and `BIG_WORLD_MAIN_SCENE`.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
-- `src/movement.rs`: Entity move, sync transform and forced position handlers, `place_player`,
-  `set_last_valid` (the script `UpdatePlayerValidPos` checks),
-  bounds and speed drag-backs, the official speed check (`MoveType`, `speed_step`,
-  `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official `isPosValid` and
-  `isValidRot`).
+- `src/movement.rs`: Entity move, sync transform and forced position handlers, the
+  `EntityForceSyncReq` handler (official `onEntityForceSyncReq`: the current avatar, or a
+  non-avatar every `InfoHooks::movable` allows, controlled by the sender under
+  `strict_force_sync`; its motion, then its room in a room scene; out of the layout fails, and
+  for the avatar reports `AvatarOutOfBounds`),
+  `place_player`,
+  `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
+  avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
+  team killed in world-combat; none during a transfer), the speed drag-back, the official speed check (`MoveType`,
+  `speed_step`, `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official
+  `isPosValid` and `isValidRot`).
   - [ ] **In-game:** log in and walk, sprint, climb and glide for two minutes; no
     rubber-banding, and after a relog the avatar stands where it stopped.
   - [ ] **In-game:** in co-op, the partner walks around; their avatar moves smoothly on this
@@ -230,6 +239,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
     limits are 1, sprint; the avatar snaps back to where it stood, and walking slowly afterwards
     is accepted with no second snap.
+  - [ ] **In-game:** in quest 370 step 37005, walk into room 100402 of scene 1004; the lyre gadget
+    the client creates there (70300059) stays, and the gate log shows `EntityForceSyncRsp` with
+    retcode 0 and no `SceneEntityDisappearNotify` for it.
+  - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), jump off a platform's edge into the
+    void; once the avatar drops below y 105 the whole team dies, and after the death animation
+    it stands back at its last ground position with a tenth of its max HP less.
 - `src/peer.rs`: `Peer`, `Peers`, `assign_peer`, `release_peer`, `host_peer`, `peer_of`.
 - `src/persist.rs`: `PRESENCE` and `OWNED_WORLD` persist entries; a transient dungeon's tag ops
   are never saved.
@@ -239,7 +254,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `BIG_WORLD_MAIN_SCENE`, scene 3, which the game seam also reads.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
-  `SceneLayout(s)`, `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene` (kind from the
+  `SceneLayout(s)` (`contains`: the rectangle, edges in, and above `die_y`), `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene` (kind from the
   scene row) and `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
   `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops),
   `players_in_scene`.
@@ -278,8 +293,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
     party's first member and the party bar lists the new members (scene team update alone, no
     replace pair).
-  - [x] **In-game:** with a trial avatar leading, finish the quest step that removes it; the
+  - [ ] **In-game:** with a trial avatar leading, finish the quest step that removes it; the
     party bar loses the trial slot.
+  - [ ] **In-game:** with four in the party, start Chasing Shadows (main 20101) and enter the Fatui
+    hideout (dungeon 1009, scene 20023); Diluc joins as a fifth, trial slot and no one leaves.
   - [ ] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
     see each other's avatars and names, and switching on either side shows on the other.
   - [ ] **In-game:** in co-op, the host changes the party in the party setup screen so a different

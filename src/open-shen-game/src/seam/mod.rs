@@ -160,6 +160,10 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
         gacha::register(r);
     }
+    #[cfg(feature = "feature-gcg")]
+    if r.has(open_shen_feature_gcg::PLUGIN.name) {
+        crate::multi::gcg::register(r);
+    }
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {
         home::register(r);
@@ -297,6 +301,8 @@ mod tests {
             "script-feature-exploration",
             #[cfg(feature = "feature-gacha")]
             "feature-gacha",
+            #[cfg(feature = "feature-gcg")]
+            "feature-gcg",
             #[cfg(feature = "feature-home")]
             "feature-home",
             #[cfg(feature = "feature-mail")]
