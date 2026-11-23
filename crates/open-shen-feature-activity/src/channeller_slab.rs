@@ -12,17 +12,18 @@ use open_shen_proto::game::{
     ChannelerSlabChallenge, ChannelerSlabChallengeStage, ChannelerSlabLoopDungeonInfo,
     ChannelerSlabLoopDungeonStageInfo,
 };
-use open_shen_resources::{NewActivityType, SlabCampRow, SlabLoopPreviewRow, SlabTables};
+use open_shen_resources::{
+    NewActivityType, SlabCampRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabTables,
+};
 use open_shen_types::{GadgetId, GroupId, UnixMillis, Vec3};
 use tracing::debug;
 
-use crate::calendar::schedule_day_index;
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{ChannellerSlabDetailBin, SlabRoundBin};
 use crate::record::{Activities, read_detail, write_detail};
-use crate::vintage::{begin_secs_by_open_day, register, unregister};
+use crate::vintage::{begin_secs_by_open_day, day_index, register, unregister};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: register_open_camps,
@@ -46,16 +47,37 @@ impl ScheduleDays {
         begin_secs_by_open_day(open_day, self.begin, self.rules)
     }
 
-    /// Official opens by server-only execs (079); the row's `openDay` stands in.
+    /// Official opens by server-only execs; the row's `openDay` stands in.
     fn is_open(&self, open_day: u32) -> bool {
         open_day <= self.day
     }
 }
 
-/// Official's opening execs resend the info, so a new day that may open a stage does too.
+/// Official's opening execs resend the info, so a new day opening a stage does too.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) {
     register_open_camps(world, player, activity);
-    send_info(world, player, activity);
+    let day = day_index(world, player, activity);
+    let data = world.resource::<GameData>().0.clone();
+    if opens_on(&data.activity().slab, activity, day) {
+        send_info(world, player, activity);
+    }
+}
+
+/// Whether a stage, the loop stage or a loop dungeon the detail lists opens on `day`.
+fn opens_on(slab: &SlabTables, activity: ActivityId, day: u32) -> bool {
+    let mut chapters = stage_rounds(slab)
+        .into_keys()
+        .filter_map(|stage_id| slab.chapters.get(stage_id));
+    let stage = chapters.any(|chapter| chapter.open_day == day);
+
+    let Some(loop_preview) = slab.loop_previews.get(activity.0) else {
+        return stage;
+    };
+    let loop_dungeon = loop_dungeon_rows(slab)
+        .iter()
+        .any(|dungeon| dungeon.open_day == day);
+
+    stage || loop_preview.open_day == day || loop_dungeon
 }
 
 /// Official opens stages by server-only execs; the stage's chapter `openDay` stands in.
@@ -63,10 +85,10 @@ fn register_open_camps(world: &mut World, player: Entity, activity: ActivityId) 
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
-    let Some(schedule) = record.map(|record| record.schedule_id) else {
+    if record.is_none() {
         return;
-    };
-    let day = schedule_day_index(world, schedule).unwrap_or(0);
+    }
+    let day = day_index(world, player, activity);
     let detail =
         read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
     let data = world.resource::<GameData>().0.clone();
@@ -128,7 +150,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let record = world.get::<Activities>(player)?.get(activity)?;
     let days = ScheduleDays {
         begin: record.begin,
-        day: schedule_day_index(world, record.schedule_id).unwrap_or(0),
+        day: day_index(world, player, activity),
         rules: *world.resource::<DailyRules>(),
     };
     let saved = read_detail::<ChannellerSlabDetailBin>(world, player, activity)?;
@@ -230,16 +252,8 @@ fn loop_stage(
     loop_preview: &SlabLoopPreviewRow,
     days: &ScheduleDays,
 ) -> ChannelerSlabLoopDungeonStageInfo {
-    let indices: BTreeSet<u32> = slab
-        .loop_difficulties
-        .iter()
-        .map(|row| row.stage_id)
-        .collect();
     let mut dungeon_info_list = Vec::new();
-    for dungeon in indices
-        .into_iter()
-        .filter_map(|index| slab.loop_dungeons.get(index))
-    {
+    for dungeon in loop_dungeon_rows(slab) {
         dungeon_info_list.push(ChannelerSlabLoopDungeonInfo {
             dungeon_index: dungeon.id,
             open_time: days.open_time(dungeon.open_day),
@@ -247,13 +261,25 @@ fn loop_stage(
             ..ChannelerSlabLoopDungeonInfo::default()
         });
     }
-
     ChannelerSlabLoopDungeonStageInfo {
         dungeon_info_list,
         is_open: days.is_open(loop_preview.open_day),
         open_time: days.open_time(loop_preview.open_day),
         ..ChannelerSlabLoopDungeonStageInfo::default()
     }
+}
+
+/// The loop dungeons a difficulty row names, by index.
+fn loop_dungeon_rows(slab: &SlabTables) -> Vec<&SlabLoopDungeonRow> {
+    let indices: BTreeSet<u32> = slab
+        .loop_difficulties
+        .iter()
+        .map(|row| row.stage_id)
+        .collect();
+    indices
+        .into_iter()
+        .filter_map(|index| slab.loop_dungeons.get(index))
+        .collect()
 }
 
 /// Official `getStageActiveCampGroups` of each open stage: a round past its camps gives none.
@@ -454,6 +480,59 @@ mod tests {
         let indices: Vec<u32> = dungeons.map(|dungeon| dungeon.dungeon_index).collect();
         assert_eq!(indices, [LOOP_INDEX, LATE_LOOP_INDEX]);
         assert_eq!(loop_stage.dungeon_info_list[1].open_time, open_time(3));
+    }
+
+    fn slab_infos(harness: &mut Harness) -> Vec<ChannelerSlabActivityDetailInfo> {
+        let notifies = harness.sent_of::<ActivityInfoNotify>();
+        let infos = notifies
+            .into_iter()
+            .filter_map(|notify| notify.activity_info)
+            .filter(|info| info.activity_id == SLAB);
+        let details = infos.filter_map(|info| match info.detail {
+            Some(Detail::ChannelerSlabInfo(detail)) => Some(detail),
+            _ => None,
+        });
+        details.collect()
+    }
+
+    #[test]
+    fn a_day_opens_something_only_when_a_listed_stage_or_loop_dungeon_opens_on_it() {
+        let tables = activity_tables();
+        let opens = |activity, day| opens_on(&tables.slab, ActivityId(activity), day);
+
+        assert!(opens(SLAB, 1));
+        assert!(!opens(SLAB, 2));
+        assert!(opens(SLAB, LOOP_STAGE_OPEN_DAY));
+        assert!(!opens(SLAB, 4));
+    }
+
+    #[test]
+    fn a_daily_refresh_resends_the_slab_only_on_a_day_something_opens() {
+        let mut harness = Harness::open(SLAB);
+
+        harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS + 3_600_000));
+        let quiet_day = slab_infos(&mut harness);
+        harness.advance_to(UnixMillis(BEGIN.0 + 2 * DAY_MS + 3_600_000));
+        let opening_day = slab_infos(&mut harness);
+
+        assert!(quiet_day.is_empty());
+        assert!(!opening_day.is_empty());
+    }
+
+    #[test]
+    fn a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open() {
+        let mut harness = Harness::open(SLAB);
+        harness.advance_to(UnixMillis(BEGIN.0 + 2 * DAY_MS + 3_600_000));
+        harness.sent();
+
+        harness.apply_next(Vec::new());
+
+        let infos = slab_infos(&mut harness);
+        let detail = infos.last().expect("the removal resends the slab info");
+        let stages = detail.stage_list.iter();
+        let open: Vec<bool> = stages.map(|stage| stage.is_open).collect();
+        assert_eq!(open, [true, true]);
+        assert!(detail.loop_dungeon_stage_info.as_ref().unwrap().is_open);
     }
 
     #[test]

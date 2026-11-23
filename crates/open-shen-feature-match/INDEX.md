@@ -19,11 +19,11 @@ pushes, general match bans, drafts and the mp play and scene play records.
   lone owner's start), `RunDraftExec` and `DraftExec`.
   - [ ] **In-game:** once the protocol maps the draft guest replies, as host with a guest in the
     world start a gallery draft at its NPC; the guest gets the invite, both confirm twice, and
-    the gallery starts (or the seam's failure notice while 051 is not built).
+    the gallery starts.
   - [ ] **In-game:** as host with a guest in the world, start a draft whose exec is an activity
     minigame; the start is refused and no invite reaches the guest.
   - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; no invite shows and
-    the gallery starts at once (or the seam's failure notice while 051 is not built).
+    the gallery starts at once.
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
   prompts, the general and card game confirm and dismiss notifies, a formed team's play started
   by its first member.

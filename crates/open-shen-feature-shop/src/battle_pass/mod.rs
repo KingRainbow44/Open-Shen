@@ -92,7 +92,7 @@ pub struct BattlePass {
     pub weekly_refresh: UnixMillis,
     /// Official `cross_schedule_weekly_watcher_set_`: restarted weekly, season or not.
     pub cross_watchers: BTreeSet<u32>,
-    /// 7.2's chosen reward plan by offered `option_value`; an absent one keeps its default.
+    /// 7.2's chosen plan by tier (an option's 1-based position); absent keeps the default.
     pub reward_plans: BTreeMap<u32, u32>,
 }
 

@@ -121,23 +121,28 @@ fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
     })
 }
 
-/// The schedule's default options, each on the plan its `option_value` was chosen for.
+/// The schedule's default options, each on the plan chosen for its tier.
 fn reward_plan_options(
     pass: &BattlePass,
     schedule: &BattlePassScheduleRow,
 ) -> Vec<BattlePassRewardPlanOption> {
-    let option = |default: RewardPlanOption| BattlePassRewardPlanOption {
+    let option = |(tier, default): (u32, RewardPlanOption)| BattlePassRewardPlanOption {
         option_value: default.option_value,
         option_flag: default.option_flag,
         battle_pass_plan: pass
             .reward_plans
-            .get(&default.option_value)
+            .get(&tier)
             .copied()
             .unwrap_or(default.battle_pass_plan),
         ..BattlePassRewardPlanOption::default()
     };
 
-    default_options(schedule).into_iter().map(option).collect()
+    tiers(schedule).map(option).collect()
+}
+
+/// Default options by tier, their 1-based position, since recorded rows repeat values.
+fn tiers(schedule: &BattlePassScheduleRow) -> impl Iterator<Item = (u32, RewardPlanOption)> {
+    (1..).zip(default_options(schedule))
 }
 
 /// The plan row's options, else tiers 1 to 5 on the schedule's reward index.
@@ -465,7 +470,7 @@ pub(crate) fn on_set_reward_plan(
     save(world, player);
 }
 
-/// Each `option_value` offered takes the plan, one a reward row is indexed by (7.2: 1 to 4).
+/// Each tier offered takes the plan, one a reward row is indexed by (7.2: 1 to 4).
 fn set_reward_plan(world: &mut World, player: Entity, plan: u32) -> Result<Vec<u32>, Retcode> {
     let (mut pass, season) = current(world, player).ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
     let data = world.resource::<GameData>().0.clone();
@@ -479,8 +484,7 @@ fn set_reward_plan(world: &mut World, player: Entity, plan: u32) -> Result<Vec<u
         return Err(Retcode::FAIL);
     }
 
-    let tiers = default_options(schedule).into_iter();
-    pass.reward_plans = tiers.map(|option| (option.option_value, plan)).collect();
+    pass.reward_plans = tiers(schedule).map(|(tier, _)| (tier, plan)).collect();
     let affected = pass.reward_plans.keys().copied().collect();
     world.entity_mut(player).insert(pass);
 
@@ -893,6 +897,11 @@ mod tests {
         options.map(drawn).collect()
     }
 
+    fn planned_on(plan: u32) -> Vec<(u32, bool, u32)> {
+        let on_plan = |(value, flag): (u32, bool)| (value, flag, plan);
+        PLANNED_OPTIONS.map(on_plan).to_vec()
+    }
+
     #[test]
     fn a_plan_row_sends_its_options_and_its_plan() {
         let mut harness = planned_at_level(0);
@@ -905,11 +914,7 @@ mod tests {
         send_cur_schedule(&mut harness.world, player);
 
         let schedule = all.cur_schedule.as_ref().unwrap();
-        let [first, second] = PLANNED_OPTIONS;
-        assert_eq!(
-            drawn_plans(schedule),
-            [(first, true, PLAN_2), (second, false, PLAN_2)]
-        );
+        assert_eq!(drawn_plans(schedule), planned_on(PLAN_2));
         assert_eq!(all.battle_pass_plan, PLAN_2);
         let [update] = &harness.sent_of::<BattlePassCurScheduleUpdateNotify>()[..] else {
             panic!("one schedule notify expected");
@@ -918,7 +923,7 @@ mod tests {
     }
 
     #[test]
-    fn a_chosen_plan_lands_on_the_option_values_the_plan_row_offers() {
+    fn a_chosen_plan_lands_on_each_option_of_the_plan_row_by_position() {
         let mut harness = planned_at_level(1);
 
         let sent = choose_plan(&mut harness, 1);
@@ -931,15 +936,28 @@ mod tests {
         else {
             panic!("the reply then the schedule notify expected: {sent:?}");
         };
-        assert_eq!(rsp.affected_tier_id_list, PLANNED_OPTIONS);
+        assert_eq!(rsp.affected_tier_id_list, [1, 2, 3]);
+        let every_tier = BTreeMap::from([(1, 1), (2, 1), (3, 1)]);
+        assert_eq!(harness.pass().reward_plans, every_tier);
         let schedule = notify.cur_schedule.as_ref().unwrap();
-        let [first, second] = PLANNED_OPTIONS;
-        assert_eq!(
-            drawn_plans(schedule),
-            [(first, true, 1), (second, false, 1)]
-        );
+        assert_eq!(drawn_plans(schedule), planned_on(1));
         assert_eq!(notify.battle_pass_plan, PLAN_2);
         assert_eq!(claim.retcode, 0);
+    }
+
+    #[test]
+    fn a_choice_saved_on_tiers_one_to_five_draws_on_every_option_of_a_plan_row() {
+        let mut harness = planned_at_level(0);
+        harness.pass_mut().reward_plans = (1..=5).map(|tier| (tier, 1)).collect();
+        let player = harness.player;
+
+        send_cur_schedule(&mut harness.world, player);
+
+        let [notify] = &harness.sent_of::<BattlePassCurScheduleUpdateNotify>()[..] else {
+            panic!("one schedule notify expected");
+        };
+        let schedule = notify.cur_schedule.as_ref().unwrap();
+        assert_eq!(drawn_plans(schedule), planned_on(1));
     }
 
     #[test]
