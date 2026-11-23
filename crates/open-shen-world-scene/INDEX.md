@@ -130,10 +130,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** walk somewhere, force-close the client, relaunch it and log in within two
     minutes; the avatar stands where it was, and doing it again from a second spot lands on that
     second spot, not the first (`Resume` reads the live last valid position).
-  - [ ] **In-game:** enter the own home from the teapot, walk a few steps and relog from the
+  - [x] **In-game:** enter the own home from the teapot, walk a few steps and relog from the
     console within the reconnect hold; the login completes in the home where the avatar stood,
     with no -1-4302 error.
-  - [ ] **In-game:** enter the own home from the teapot, log out and log in after the reconnect
+  - [x] **In-game:** enter the own home from the teapot, log out and log in after the reconnect
     hold ends; the avatar stands at the Teyvat spot it entered the home from.
 - `src/enter/handlers.rs`: The four handshake handlers, `EnterSceneReadyReq` to
   `PostEnterSceneReq`; done puts the current avatar back on the destination (official
@@ -162,8 +162,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `player_leaving` hooks once the avatars disappear), `leave_world` (the
   rest get `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify` without the leaver), weapon id
   reservation.
-  - [ ] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
-  - [ ] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
+  - [x] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
+  - [x] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
     world; each time B's party list drops A's avatars at once.
 - `src/enter/mod.rs`: Enter module list and re-exports.
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`; `dungeon_id` from `InfoHooks::dungeon_id` on

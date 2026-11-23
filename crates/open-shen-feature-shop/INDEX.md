@@ -23,12 +23,12 @@ admin.
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
     season intro page, and the gate log shows no undecodable cmd 21064.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
     a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** set a `battle-pass` calendar entry on schedule 3000 through admin and reach
@@ -40,9 +40,9 @@ admin.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` gives the running season's
     schedule plan 2 on every option, open the level page without choosing a plan; the track draws
     plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
     points): on day one `give 204 1000` (Realm Currency, weekly mission 73017, 675 points) and
     `give 101001 10` (Iron Chunk, daily mission 72003, 150 points) and claim both, then repeat the
     Iron Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive
@@ -56,12 +56,12 @@ admin.
   each but the login's sending the schedule whether it changed or not; a
   closed season leaves the pass alone, cross watchers restart weekly, missions are watchers re-added on
   spawn, and the reminder mail.
-  - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
+  - [x] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
     opens without a relog and lists its missions.
-  - [ ] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
+  - [x] **In-game:** with a `battle-pass` entry set, remove it through admin while logged in; the
     pass leaves the Paimon menu without a relog. Set the same entry again; it comes back without a
     relog and the gate trace shows `BattlePassCurScheduleUpdateNotify` with `have_cur_schedule`.
-  - [ ] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
+  - [x] **In-game:** with a `battle-pass` entry set, restart the server and log in from the title
     screen, five times; the pass is in the Paimon menu every time, and when
     `BattlePassAllDataNotify` lacks `cur_schedule` a `BattlePassCurScheduleUpdateNotify` with it
     follows within seconds.

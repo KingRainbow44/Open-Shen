@@ -573,7 +573,7 @@ monster weapons and the monster death pipeline.
     the new one stays.
   - [x] **In-game:** on an account without achievement 81075, sail a Waverider for over three
     minutes, log out while seated and log back in; 81075 has completed.
-  - [ ] **In-game:** with two 7.2 clients in co-op, the guest summons a Waverider, boards it and
+  - [x] **In-game:** with two 7.2 clients in co-op, the guest summons a Waverider, boards it and
     logs out while seated; the host sees the boat emptied with no avatar left in its seat.
   - [ ] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
     host sees the boat disappear.
