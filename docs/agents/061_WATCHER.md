@@ -1243,3 +1243,8 @@ None.
   in scene 3 as marked, in its refresh and its event alike, in place of the marks official's
   refresh adds (same progress; the saved vars hold the event marks only). The specified weapon
   refreshes raise progress to 1 rather than add 1, so the re-add at each login cannot count twice.
+- [11-23-2026] (04:18:04) `OPEN_BLOSSOM_CHEST` and `CITY_REPUTATION_FINISH_REQUEST` are `Leaf`
+  entries 069 reports (the chest claim through the seam, and `ReputationRequestFinished` when a
+  request quest finishes); both take a `;` list in param 0, empty meaning any. Tests first, gated
+  with 069's change. `FINISH_BLOSSOM_GROUP_VARIABLE_GT` stays out: it appears only in post-3.4
+  activity rows and its params need client recovery.

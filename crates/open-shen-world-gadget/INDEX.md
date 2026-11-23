@@ -43,12 +43,13 @@ monster weapons and the monster death pipeline.
     wall, and the log has no "invoke target ... is not in the scene" for either.
 - `src/blossom_chest.rs`: `BlossomChest` (official `BlossomChestComp`): `create` on a group
   config (every player in the world qualified, the row's `chest_gadget_id` in place of the
-  script's gadget, the first appear carrying `blossom_chest`), the claim `plan` (804, 815, 814,
-  816 and 817 in official order; original resin times the row's `resin` for one roll, none on a
-  free chest, one condensed resin for two only where it replaces that resin, else 681) and
-  `apply` (the claim, state 102, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
-  `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with `BlossomChestInfoNotify`). The seam
-  pays and grants.
+  script's gadget, the first appear carrying `blossom_chest`), the claim `check` (804, 815, 814,
+  816 and 817 in official order, after which the seam opens resin) and `plan` (`check`, then
+  original resin times the row's `resin` for one roll, none on a free chest, one condensed resin
+  for two only where it replaces that resin, else 681) and `apply` (the claim, state 102,
+  `BlossomChestOpened`, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
+  `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with `BlossomChestInfoNotify`), and `start`,
+  the life timer of a chest back from its save. The seam pays and grants.
   - [ ] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears
     as the script's gadget 70210106. Open it with at least 20 Original Resin; the
@@ -386,7 +387,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
     stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
-  state, worktop options, platform): persistent gadgets and chests per group, saved from live
+  state, worktop options, platform, blossom chest): persistent gadgets, chests and blossom chests
+  per group, saved from live
   members and applied once, to each member's first spawn after load. A part the main suite does
   not take (an extra suite's included) spawns its gadget at load, as official `initEntity`; the
   load drops the rest (`GroupLoadHooks::created`), and all of them when it picks another suite,
@@ -400,6 +402,10 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
+  - [ ] **In-game:** in co-op, clear a ley line blossom and have only the host open its chest,
+    then the host walks away until the camp's group unloads and returns within the 10 s; the
+    chest is still there, the host's second claim is refused as taken and the guest can still
+    claim it.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start. An `Ability`
   platform (`CreateMovingPlatform`) has no route (official reads its config's `move.route`, not

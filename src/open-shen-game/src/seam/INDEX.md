@@ -152,14 +152,19 @@ and info hooks, and the moderation callout.
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
-  (`can_register_groups`) wiring;
+  (`can_register_groups`, the scene tag read over world-scene's `active_scene_tags`) wiring; the
+  blossom feeds (`SceneTagChanged` and `GroupsReplaced` to the owner's camps, world-gadget's
+  `BlossomChestOpened` to its claimer's watchers) and the `GrantBlossomBagReward` executor (one
+  roll to each player whose current avatar stands within `CONST_VALUE_BLOSSOM_BAG_REWARD_RADIUS`
+  of the group, granted with the stack limit);
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
-  the host's `WorldAllRoutineTypeNotify` and `GroupLinkAllNotify`, the owner's first
-  `SceneInitFinished` the former; `HuntingReads` and the hunting and routine feeds from
-  `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
+  the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify` and
+  `GroupLinkAllNotify`, the owner's first `SceneInitFinished` the first two; `HuntingReads` (the
+  game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
+  feeds from `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
   (`finishes_clue`). `DropBundleReward` lands a reward the bag refused as official
   `Scene::dropItems` at the current avatar in its scene, else at the hint group's place. With
   feature-activity, the `GroupBundleReads`, the `RegisterGroupBundle` executor and
@@ -308,8 +313,10 @@ and info hooks, and the moderation callout.
     the merchant's goods; the loading finishes, the seeds are taken and the goods list.
 - `hunting.rs`: With feature-exploration and world-gadget, the bounty glue: the
   `HuntingAbilityGroup` executor (world-ability's none filter), `NotifyHuntingFinal` as
-  `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, and `PlayerJoinedWorld` to
-  `hunting::on_guest_entered`.
+  `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, `PlayerJoinedWorld` to
+  `hunting::on_guest_entered`, `GroupMonstersCleared` and `GroupsReplaced` to the world owner's
+  chase, `LeftScene` to `hunting::on_left_scene` and the owner's `EnteredScene` into their own
+  main scene to `hunting::on_entered_main_scene`.
   - [ ] **In-game:** blocked until the bounty cmd ids are in the 7.2 schema and the seam feeds
     the chase. Take a Mondstadt bounty whose row has an `abilityGroup` (10001 has
     `AbilityGroup_Reputation_Hunting_BowVulnerable`); the current avatar gains that group's
@@ -345,7 +352,8 @@ and info hooks, and the moderation callout.
   statue's drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op only checks.
   A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
-  `reachable`, `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official),
+  `reachable`, `blossom_chest::check`, open state 45 set if closed (official `interactCheck`),
+  `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official),
   the drop rolled once (twice for condensed resin), `FAIL` on an empty roll, `check_loose`, then
   `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
   `GADGET_NOT_INTERACTIVE`.
