@@ -1796,10 +1796,11 @@ entry, set through admin):
 
 ## Tasks
 
-- [ ] Report to the lead: the 032 rows (route, fact writer, `StartGallery` and
+- [x] Report to the lead: the 032 rows (route, fact writer, `StartGallery` and
   `SetActivityCondState` executors, the `on_play_settled` rename), the 018 name map entry for the
   cond `param` key, the `Server/ActivitySchedule` overlay table for 018 and 036, the `Activity`
-  entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`.
+  entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`. Each is in its
+  owner's plan; building the 032 rows is 032's open `activity.rs` task.
 - [ ] Recover the 128 missing activity type codes from the 7.2 client; write them in
   Open-Shen-Protocol's `v72/client_codes.toml`, family `"activity_type"`, with how each was read
   (009).
@@ -1839,7 +1840,10 @@ entry, set through admin):
   "Exhibitions"; tests first.
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
-  - [ ] The expedition paths, assists and their requests; still stubbed.
+  - [ ] The expedition paths, assists and their requests; still stubbed. Client recovery:
+    `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and
+    `GetExpeditionAssistInfoListReq` have no 7.2 command id (the 7.2 schema has only
+    `GetExpeditionAssistInfoListRsp`'s fields, without one), so the 7.2 client cannot reach them.
 - [x] `lantern_rite.rs`, `vintage.rs` and `luminance.rs`, three `KINDS` entries, as designed
   under "Lantern Rite, vintage presents and luminance stone stages"; 017's present and stage
   rows; tests first.
@@ -2051,6 +2055,11 @@ None.
   `vintage_camps`. Tests written against `todo!()` stubs before the implementation; no compile
   slot to see them fail first. Not built: Lantern Rite's salvage bundles (no salvage stage
   design). In-game checks recorded unticked, not run.
+- [11-22-2026] (19:38:22) Tasks tidied on `docs/m8-plan-tidy`, docs only: the report to the lead
+  is ticked, since every row it names is on main in its owner's plan (032's Design and its open
+  `activity.rs` task, 018's overlay and name map rows, 036's and 035's `Activity` entry,
+  022's `activity_kind`, built). The expedition paths line now records its client recovery: none
+  of its four requests has a 7.2 command id.
 - [11-22-2026] (20:15:12) Built "Group link bundles". Red run with the five kind bodies stubbed: the
   group bundle, luminance, vintage and vintage camp tests failed; the cond arm was not stubbed.
   Gate passed: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D

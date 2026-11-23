@@ -300,8 +300,10 @@ kind)` and puts them in a team with 057's `team::push_override` under
 whose source is one of its children is popped with `team::pop_override` and the copies are
 released with `mirror::remove_kind`, so no lent avatar outlives its quest. The quest snapshot kind
 is a 7.2 value recovered with those execs (056 lists only the 3.4 activity kinds). Not built:
-059 could not recover `LOCK_MIRROR_AVATAR_TEAM` (`079#post-34-quest-talk-and-watcher-server-types`),
-so its two unlocks are entries that release nothing (059 Progress 11-22).
+059 recovers none of the mirror team execs (`079#post-34-quest-talk-and-watcher-server-types`).
+The 7.2 data does not confirm the pop at parent end: 171 of the unlock's 183 mains lend no
+mirror team, 6017 and 15037 among them, which unlock at 601709 and 1503716 after 6016 and 15036
+lent one, so an unlock may release a team an earlier main lent (059 Progress 11-22 18:19:34).
 
 Rollback (`internalRollbackParentQuest`, exec `ROLLBACK_QUEST` and login): refused while the world
 has other players and the main quest is single mode, and when the target is not `isRewind`. Live
@@ -1364,3 +1366,99 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   test now expects the parent update before `ChapterStateNotify` (official order).
   `parent_proto` fills the 7.2 `ParentQuest.accept_time` from `accept_time_secs`. In-game check
   recorded unticked on `lifecycle.rs`.
+- [11-22-2026] (19:30:10) Ascension quests on `fix/player-quest-ascension-accept`. A player
+  stuck at Adventure Rank 25: the lock row with cap 30 needs main 25001 finished, but 2500101
+  held the quest 0 placeholder, so the gate blocked 25001 with `NoAcceptData`. The resource
+  pack's `overlay/7.2.0/QuestAccept.json` gives the first step of each `unlockMainQuestId` main
+  a `Curated` row on `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER` at the adventure rank the quest
+  becomes available at in game, as the maintainer reports it: 2500101 at 25, 2500501 at 35,
+  2500901 at 45, 2501101 at 50, 2501501 at 58; the second steps keep the seed's chain (079's
+  11-22-2026 Quest accept data entry). No code change: official `onPlayerLevelup` already
+  re-runs level accepts and the login pass covers existing saves. Tests in `tests/pack.rs`,
+  written before compiling and not yet seen failing: the five rows match the lock table and are
+  startable, and a level-up from 24 to 25 accepts 2500101 alone; both pass only on a pack
+  rebuilt with the new overlay. The in-game check is on `tests/pack.rs`.
+- [11-22-2026] (20:28:03) Ascension review on `fix/player-quest-ascension-review`. The two
+  ascension tests in `tests/pack.rs` failed on the pack before the overlay rows and pass on the
+  rebuilt `7.2.0-next`. Added a login at Adventure Rank 25 accepting 2500101 and neither 2500102
+  nor 2500501 (the existing-save path, seen failing with the login hook removed), and the
+  level-up test now checks 2500102 stays unheld.
+- [11-22-2026] (20:38:33) Design on `fix/player-quest-rollback` (human report on the 7.2 client:
+  "The quest did not revert properly", main 381). Quitting Hidden Tears (dungeon 10) failed 38103
+  (`FAIL_DUNGEON`), whose fail exec rolled 381 back to 38101; the server sent, in order,
+  `PlayerEnterSceneNotify` back to scene 3, `DungeonSettleNotify` (cancel), 38103 failed,
+  `QuestDelNotify` for 38103, 38102 and 38101, 38101 accepted and started, then
+  `PlayerQuitDungeonRsp`. 38101's client plot (`FINISH_PLOT`) never played again at the ruins.
+  - Rollback itself matches official `internalRollbackParentQuest` for this case: the children
+    sorted by `order` and removed from the top down to the target with `QuestDelNotify`, then the
+    target removed and accepted again (the begin exec deviation from the 11-21 entries; 38101 has
+    no begin exec in any source either). The official extras do nothing for 381 or for 7.2 data:
+    `updateServerCondMeetStatus` only matters for a talk-held target (none of the 1,996
+    `ROLLBACK_QUEST` targets has a `COMPLETE_TALK` accept cond), `movePosAfterRollbackQuest` gets
+    `is_move_instant` false from the exec (a login move only), and the coop hooks need graphs 7.2
+    lacks. No quest code changes.
+  - Left out of that match: official `rollbackQuestVar` on the target's parent, with the vars
+    `findQuestVarScriptConfig` gives (a random parent's own data, else the share config's
+    `rewind_data[<target>].quest_var`). The share configs are client Lua the 7.2 client holds,
+    so this is client recovery under the quest scripts open question above, not 079 data;
+    381's `rewind_data` entries hold no `quest_var`, so 381 loses nothing.
+  - The order did not match: official `handlePlayerQuitDungeon` settles a lone player's running
+    run (`DungeonSettleNotify`, then `FailDungeonEvent` and the quest fail and rollback
+    synchronously) and, unless `is_quit_immediately` is set, does not move the player at all;
+    `DungeonScene::onTimer` kicks them after the row's `quitSettleCountdownTime` (3 s for
+    dungeon 10). The 7.2 client sent `is_quit_immediately` false. Ours moved the player in the
+    same request, so 38101 started while the client was already leaving the dungeon scene. Fix in
+    050's crate (`world-dungeon`, see 050 Progress): the quit request settles only, and the
+    existing quit countdown moves the player, so the rollback reaches the client inside the
+    dungeon and the scene change follows it.
+  - Not built, outside 381's path: the world quest flow group reset (official
+    `getWorldQuestFlowGroupSuiteIndexByRollbackQuest` and `refreshWorldQuestFlowGroupSuite` over
+    `flow_min_rewind_order_map`, built from the `quest_config` of flow groups whose
+    `father_quest` is the main, falling back to each group's `secure_suite_index`, and only for
+    groups in `wq_parent_quest_linked_group_map_`). Group 133001112 (the ruins' Eye of the
+    Storm) is not a flow group, so official resets nothing there either.
+  - Open: whether the 7.2 client replays 38101's plot needs the client. The first play followed
+    the region 101 spawn of the one-off monster 544 (20020101) and its forced camera look by
+    about a second; that monster stays dead after its kill, as official keeps one-off deaths. If
+    the plot hangs on that monster, the in-game check below still fails and only the client's
+    quest Lua can say what 38101 waits on.
+  - Tests (`world-dungeon`): `a_quit_request_not_made_at_once_settles_and_leaves_on_the_quit_countdown`,
+    `an_immediate_quit_request_settles_and_leaves_at_once`,
+    `a_second_quit_request_after_the_settle_leaves_at_once`,
+    `a_quit_request_leaves_a_tower_level_at_once` (official `is_temp_leave_tower`), each seen
+    failing on a `todo!()` stub first. In-game checks on `lifecycle.rs` (381 quit and replay) and
+    on world-dungeon's `handlers.rs`, both not run.
+- [11-22-2026] (21:30:20) Quest 398 stuck after 39804, on
+  `fix/player-quest-add-progress-before-accept`. hk4e-sources: the `ADD_QUEST_PROGRESS` exec is
+  `updateQuestContentProgress`, a queued `Update` op that `internalUpdateQuestContentProgress`
+  applies only to the unfinished quests live when it runs; `QuestBin` and `ParentQuestBin` keep
+  no progress map, `Quest::refreshProgress` (on start and login) has no `ADD_QUEST_PROGRESS`
+  case, and `Quest::finish` queues the finish execs' updates before `trySettleQuestAfterUpdate`
+  queues the `Finish` op whose `triggerPostQuest` queues the post quest accepts. So an increment
+  made before its counter is accepted is lost on official too, and ours already matches it:
+  `end` runs the finish execs, which push the update, before `trigger_post` pushes the accepts.
+  No code change; the seed's accept chain is the cause (fix: the 21:52:40 agent pick). Sweep of
+  the 7.2.0 pack (079's 11-22-2026 Quest accept data line): 1,228 producer and counter pairs, all
+  finish execs, in 321 counters of 195 mains; only 398 has an accept row on every step.
+  Regression tests in `exec/quest.rs` on a fixture of 398's shape:
+  `a_counter_live_before_its_producers_finish_counts_each_and_feeds_the_next` and
+  `an_increment_made_before_its_counter_is_accepted_is_lost_as_in_official`. They pin existing
+  behaviour, so there was no `todo!()` stub to see them fail against. The in-game check is on
+  `exec/quest.rs`.
+- [11-22-2026] (21:47:45) From 080_QUEST_ACCEPT_AUDIT: the accept rows' shape audited. 98% of
+  the `FanSeed` rows are the seed's order chain; of the 118 mains with a row on every step, 1014,
+  1015 and 2009 never finish (a hidden step finished by a talk that needs a step the chain
+  finished first), and 1013 and 1016 wait on them. 080 holds the rules, the `Curated` row format, the capture moments,
+  the planned `shape.rs` check with `quest-report --shape`, and the batches; 079's quest accept
+  entry has a dated line.
+- [11-22-2026] (21:52:40) Agent pick, banked for the human (orchestrator's assumption, not a
+  human answer): quest 398's counters get `Curated` rows in the resource pack's
+  `overlay/7.2.0/QuestAccept.json` (branch `fix/quest-398-counter-accept`, not merged), 39805 and
+  39806 each waiting on 39801 finished as 39802 does, so both are live before the first increment
+  and official's delivery finishes them. Not official: no source holds 398's real accept conds.
+  The alternatives set aside were AstaPS-Resource's `BinOutput/Quest/` shape (39807 on 39804
+  finished, the counters never accepted) and a server-side progress store as Grasscutter keeps
+  (not official). The other 319 counters of the 21:30:20 sweep stay as seeded; their mains are
+  `NoAcceptData`. Real-pack test `quest_398_s_counters_finish_once_its_three_talk_steps_have` in
+  `tests/pack.rs`, which passes only on a pack rebuilt with the rows; the in-game check on
+  `exec/quest.rs` is unblocked by them, not run.

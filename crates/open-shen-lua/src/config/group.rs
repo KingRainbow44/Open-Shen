@@ -34,6 +34,8 @@ pub struct MonsterScript {
     pub rot: Vec3,
     pub level: u32,
     pub area_id: Option<u32>,
+    /// Lua `room`, official `room_id`: the room of a room scene it spawns in; 0 is the lobby.
+    pub room: u32,
     pub drop_id: Option<u32>,
     pub drop_tag: Option<String>,
     pub pose_id: Option<u32>,
@@ -62,6 +64,8 @@ pub struct GadgetScript {
     pub level: u32,
     pub state: Option<i64>,
     pub area_id: Option<u32>,
+    /// As `MonsterScript::room`.
+    pub room: u32,
     pub drop_tag: Option<String>,
     pub drop_id: Option<u32>,
     pub chest_drop_id: Option<u32>,
@@ -115,6 +119,8 @@ pub struct NpcScript {
     pub pos: Vec3,
     pub rot: Vec3,
     pub area_id: Option<u32>,
+    /// As `MonsterScript::room`.
+    pub room: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -337,6 +343,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         rot: reader.vec3_or_zero("rot")?,
         level: reader.opt("level")?.unwrap_or_default(),
         area_id: reader.opt("area_id")?,
+        room: reader.opt("room")?.unwrap_or_default(),
         drop_id: reader.opt("drop_id")?,
         drop_tag: reader.opt("drop_tag")?,
         pose_id: reader.opt("pose_id")?,
@@ -385,6 +392,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         level: reader.opt("level")?.unwrap_or_default(),
         state: reader.opt("state")?,
         area_id: reader.opt("area_id")?,
+        room: reader.opt("room")?.unwrap_or_default(),
         drop_tag: reader.opt("drop_tag")?,
         drop_id: reader.opt("drop_id")?,
         chest_drop_id: reader.opt("chest_drop_id")?,
@@ -430,6 +438,7 @@ fn npc(reader: &TableReader) -> Result<NpcScript, LuaError> {
         pos: reader.vec3("pos")?,
         rot: reader.vec3_or_zero("rot")?,
         area_id: reader.opt("area_id")?,
+        room: reader.opt("room")?.unwrap_or_default(),
     })
 }
 
@@ -973,6 +982,33 @@ suites = { { } }
         assert_eq!(group.triggers[0].event, 0);
         assert_eq!(group.suites[0].rand_weight, 10);
         assert_eq!(group.init_config, InitConfig::default());
+    }
+
+    #[test]
+    fn monsters_gadgets_and_npcs_read_their_room_absent_as_zero() {
+        let group = load(
+            r#"
+monsters = {
+	{ config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, room = 100401 },
+	{ config_id = 2, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 } }
+}
+gadgets = {
+	{ config_id = 3, gadget_id = 70800272, pos = { x = 0, y = 0, z = 0 }, room = 100402 },
+	{ config_id = 4, gadget_id = 70800272, pos = { x = 0, y = 0, z = 0 } }
+}
+npcs = {
+	{ config_id = 5, npc_id = 20218, pos = { x = 0, y = 0, z = 0 }, room = 100401 },
+	{ config_id = 6, npc_id = 20218, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        let monsters: Vec<_> = group.monsters.iter().map(|monster| monster.room).collect();
+        let gadgets: Vec<_> = group.gadgets.iter().map(|gadget| gadget.room).collect();
+        let npcs: Vec<_> = group.npcs.iter().map(|npc| npc.room).collect();
+        assert_eq!(monsters, [100401, 0]);
+        assert_eq!(gadgets, [100402, 0]);
+        assert_eq!(npcs, [100401, 0]);
     }
 
     #[test]

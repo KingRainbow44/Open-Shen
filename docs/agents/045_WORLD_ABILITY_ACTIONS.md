@@ -48,7 +48,8 @@ blocked); regional play and logic state (activities, stub-only, blocked).
   `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`, `FightProps`,
   `ElementAura`, `HpGuards`, `Life`, `InCombat` (042's component, written here),
   `ShieldAbsorbed` (043's event, emitted here).
-- 039_WORLD_SCENE_CORE: `set_weather_area`, `WeatherAreaId`, `EntityKind` (for `ByEntityTypes`).
+- 039_WORLD_SCENE_CORE: `WeatherAreaId`, `EntityKind` (for `ByEntityTypes`); a climate setter on
+  a scene's weather area for `ChangeEnviroWeather` (not built in 039).
 - 007_PROTOBUF_COMPILER: the typed `ability_invoke_entry::AbilityData` enum.
 - 020_ECS_CORE: prelude, `Registrar::init_world`, `request` (intents), `emit`, `WorldRng`,
   `Timers`, `GameData`.
@@ -88,7 +89,7 @@ crates/open-shen-world-ability/src/exec/
 
 Planned, not built: `predicate.rs` and `talent.rs` in resources; `target.rs`, `lua.rs`,
 `predicates.rs`, `talent.rs`, the other S1 action files (`energy.rs`, `buff.rs`,
-`elem_ball.rs`, `tag.rs`, `weather.rs`, `cook.rs`) and mixin files (`shield.rs`, `combat.rs`,
+`elem_ball.rs`, `tag.rs`, `weather.rs`) and mixin files (`shield.rs`, `combat.rs`,
 `energy.rs`, `debt.rs`) in `exec/`.
 
 ### Config types (`open-shen-resources`)
@@ -388,10 +389,10 @@ Actions:
 | `ExecuteGadgetLua` | 527 | S2 | script (053) | the controller of the ability's own gadget (`ExecCtx::entity`, not the target) `OnClientExecuteReq(param1, param2, modifier owner id)`, registered by `script-world-gadget`, run at once as official `executeGadgetLuaHandler` (agent, inferred: the decompile hides the cast source; 900 of the 7.2 pack's 963 leave `target` unset, the rest name `Applier` 31, `Target` 11, `Caster` 10, `Owner` 9, `SelfAttackTarget` 1, `OriginOwner` 1) |
 | `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall`, resolved as the Lua intents section says (053 runs it); `lua_call_type` `Gadget` (the default when `luaCallType` is absent) and `OwnerGadget` instead run `funcName(context, p1..p_param_num)` on the controller of `src` (the target when `is_target`, else the source; its owner under `OwnerGadget`) with the evaluated float params and a context holding the invoking uid and the source and target entity ids, and read the int it returns, through 053's `call_gadget` on the controller of the captured `LuaCallSrc::gadget_id`, since 41 of the 96 `Gadget`-type sites in the 7.2 pack `KillSelf` later in the same list and `script-world-gadget`'s `gadget_call(Entity)` needs the live `Gadget` (053 lists what `call_gadget` still lacks); `call_param_list` is never passed, as official `Scene::handleAbilityLuaCall` |
 | `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event; under `Gadget` and `OwnerGadget` no controller function runs: `src` resolves as for `ServerLuaCall`, must have a controller (none: logs and drops the event), and the event goes to `src`'s group, as official `Scene::handleAbilityLuaTriggerEvent` |
-| `UseItem` | 2 | S3 | seam | intent to player-core (item use from an ability) |
-| `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }`, which 032 routes to 068's `cook::ability_cook(world, player, AbilityCook { avatar })`; if the client sends it as its own command instead, the executor never runs |
+| `UseItem` | 2 | S3 | ability, then seam | official `useItemHandler`: only when the invoke's entity is its target and an avatar with a player, intent `UseItemFromAbility { uid, item, count }` with `itemId` and `itemNum`; the seam takes the smaller of `count` and the player's material count, nothing at 0, with `ACTION_REASON_ABILITY` (official `subItem`) |
+| `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 routes to 068's `cook::ability_cook(world, player, AbilityCook { avatar })`; if the client sends it as its own command instead, the executor never runs |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
-| `ChangeEnviroWeather` | 14 | S3 | ability | 039 `set_weather_area` for the owner's player |
+| `ChangeEnviroWeather` | 14 | blocked | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's weather area `areaId`, else for an avatar its player's current area, else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration`, then `SceneAreaWeatherNotify` to the players in it; blocked on 039's climate setter, relayed |
 | `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | blocked | none | climate meters have no plan (039); relayed |
 | `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue`, `SetLogicStateValue`, `AddLogicStateValue` | 1, 11, 0, 0 | blocked | none | regional play and logic state belong to activities, stub-only; relayed |
 | `ModifyAvatarSkillCD` | 102 | S4 | ability | skill cooldown tracking |
@@ -450,8 +451,8 @@ state.
 
 - Intents pushed (executed by the plans named): `SpawnTrifles { scene, item: ItemId, count,
   pos, rot, owner_uids: Vec<Uid> }` (048), `UseItemFromAbility { uid, item: ItemId, count }`
-  (seam to 055), `AbilityLuaCall` (defined here, 053).
-- Events defined here: none.
+  (defined here, `exec/actions/item.rs`; seam to 055), `AbilityLuaCall` (defined here, 053).
+- Events defined here: `AbilityCookRequested { uid, avatar: AvatarId }` (`exec/actions/cook.rs`).
 - Events emitted: `WatcherFinished { uid, watcher_id }`, 043's `ShieldAbsorbed`,
   `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; 032 routes it to
   068's `cook::ability_cook`, mechanism 1);
@@ -1130,7 +1131,12 @@ Unit tests:
   `limit_hp_debts_by_tag_sets_and_clears_the_cap`.
 - `mixins/stamina.rs`: `cost_stamina_mixin_deducts_on_each_invoke`.
 - `actions/tag.rs`: `change_tag_adds_and_removes_entity_tags`.
-- `actions/cook.rs`: `request_escoffier_food_emits_ability_cook_requested_for_the_caster`.
+- `actions/cook.rs`: `request_escoffier_food_emits_ability_cook_requested_for_the_avatar`,
+  `request_escoffier_food_on_a_gadget_names_its_owner_avatar`,
+  `request_escoffier_food_without_an_avatar_emits_nothing`.
+- `actions/item.rs`: `use_item_requests_the_item_from_the_avatars_player`,
+  `use_item_aimed_at_another_entity_requests_nothing`,
+  `use_item_on_a_non_avatar_requests_nothing`.
 - `mixins/shield.rs`: `a_dropping_avatar_shield_emits_shield_absorbed`.
 - `predicates.rs`: one test per S1 predicate, named for its rule
   (`by_target_global_value_compares_with_the_compare_type`, `by_not_inverts_its_child`,
@@ -1255,9 +1261,13 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `ability::on_creature_died`, its sole subscriber, registered before world-gadget's death
   handlers (which despawn the actor). World-ability must not subscribe `owner_killed` itself, or
   every `on_owner_killed` hook runs twice per death and each on-kill gadget spawns twice.
-- [ ] S3 `ChangeEnviroWeather` and `RequestEscoffierFood` (`AbilityCookRequested`) here. Tell 053
-  the Lua intent (`exec::lua::AbilityLuaCall`, no result type); tell 032 and 068 the
-  `AbilityCookRequested` shape.
+- [ ] S3 `RequestEscoffierFood` emitting `AbilityCookRequested` (`actions/cook.rs`) and `UseItem`
+  requesting `UseItemFromAbility` (`actions/item.rs`). 053 has the Lua intent
+  (`exec::lua::AbilityLuaCall`, no result type); 032 and 068 already name the
+  `AbilityCookRequested` shape. The seam routes for both are 032's.
+- [ ] S3 `ChangeEnviroWeather`, blocked on a 039 climate setter on a scene's weather area (official
+  `setAbilityClimateType` and `setTransDuration`, then the notify with `trans_duration`); the
+  executor then resolves the area as its catalogue row says.
 - [x] S4 in M3 behind `recompute_damage`: `ModifyDamageMixin`, `ModifyBeHitDamageMixin`,
   `ClampDamageReceivedMixin` and the hit predicates, tests first, with 043's `recompute.rs`.
 - [ ] S4 left: `ModifyAvatarSkillCD` and skill cooldown tracking, the resistance actions, the
@@ -2117,3 +2127,16 @@ the design above, official is built:
 - [11-20-2026] (22:26:41) 048 knock-on from `feat/world-gadget-monster-gaps`: the `owner_killed`
   subscription task is done by world-gadget's `ability::on_creature_died`, the only subscriber;
   the task now says world-ability must not subscribe it too.
+- [11-22-2026] (16:51:48) S3 on `feat/world-ability-s3-actions`, design and code, not yet
+  compiled. `UseItem` follows official `useItemHandler`: the invoke's entity must be its target
+  and an avatar with a player, then the intent `UseItemFromAbility { uid, item, count }`
+  (`actions/item.rs`); taking the smaller of `count` and the bag's count, nothing at 0, with
+  `ACTION_REASON_ABILITY` is the seam executor's (032, not built). `RequestEscoffierFood` has no
+  official handler: it emits `AbilityCookRequested` for the target, or the target's top owner
+  when the target is no avatar, since 7.2 runs it from the `CookFood_Gadget_Handler` modifier
+  of the `SkillObj_Escoffier_CookFood` gadget (agent pick); whether the client sends that site
+  invoke at all stays 068's client recovery. `ChangeEnviroWeather` is not built: 039's weather
+  areas hold no ability climate or transition time, and mapping it onto `SetWeatherArea`, which
+  opens and closes areas, would not be official, so its row is blocked. Resources:
+  `ActionKind::UseItem` with `UseItemParams`, and `RequestEscoffierFood` with no params; the
+  real-pack inventory pins 4 and 1 sites, counted by a grep of the 7.2 pack. Not run in-game.

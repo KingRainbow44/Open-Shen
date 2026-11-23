@@ -155,6 +155,14 @@ level they fill emits `CityLevelChanged { uid, city_id, level }`, grants `reward
 `basic::add_stamina_limit` (points times 100), `UNLOCK_FORCE` through player-core's `set_forces`
 (official unlocks it on the player), `ACTIVATE_ITEM` as `CityActionRequested { uid, city_id,
 scene_id, old_gadget_id }` (official `replaceAmberWindWithNewGadgetId` reads `param1Vec` only).
+The seam's executor (`seam/exploration.rs`) acts in the owner's world only: in the intent's scene,
+each loaded block group whose `area` lies in the city (`city::city_of_area`, official
+`findAreaCityId`) has every gadget member of the old id removed silently, then each is spawned
+again from its config (official `Scene::delEntity`, then `createGadget`). The new id comes at that
+create in official (`getModifiedCreateGadgetId`'s `AmberWind` branch: the first `param2Vec` of an
+`ACTIVATE_ITEM` naming the script's gadget, over the city's reached levels); world-gadget has no
+such branch yet (Tasks), so the remade gadget keeps the old id. Neither half changes a 7.2 world:
+its one action (city 1 level 2, 70220012 to 70220011) names an old id no 7.2 script places.
 Oculi past the last row come back (`CITY_LEVELUP_RETURN`). `GetSceneAreaRsp.city_info_list`
 lists every city (official `getAllUnlockedArea`). The handbook's `TRIGGER_CITY_LEVEL_UP` targets
 finish on `CityLevelChanged` and, for a level already reached, when their watcher is added
@@ -961,6 +969,8 @@ Unit tests per module:
   `a_city_past_its_last_row_is_refused`, `a_level_up_runs_its_stamina_and_force_actions`,
   `a_level_up_emits_city_level_changed_and_asks_the_world_to_swap_the_statue`,
   `the_scene_area_reply_lists_every_city`, and the refusals in official order.
+- game seam `exploration.rs`: `a_city_action_makes_each_old_gadget_again_and_leaves_the_others`,
+  `a_city_action_from_a_guest_or_for_another_city_changes_nothing`.
 - `blossom.rs`: `login_places_each_due_refresh_on_an_initial_camp`,
   `the_days_first_section_is_never_one_used_yesterday`, `a_refresh_lasts_until_its_refresh_time`,
   `a_camp_moves_once_its_claims_reach_the_count`,
@@ -1046,6 +1056,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   rises, and the level reward arrives.
 - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
   level shows as met.
+- [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
+  around it disappears or flickers, and the server log's debug line for the `CityActionRequested`
+  names 0 gadgets of the old id (no 7.2 script places 70220012).
 - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom shows
   at its camp, and after the next 04:00 it may show at another. (Activating, the resin claim and
   the move after the claim count wait for the blossom world side, Tasks.)
@@ -1138,8 +1151,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `onLevelup`), for 7.2's 46902 and 80013.
 - [x] `ScriptLib` `GetHostCityLevel` and `GetOfferingLevel` (catalogue stubs today) over
   `city::level` and `offering::level` (the script binding's owner).
-- [ ] The `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`:
+- [x] The `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`:
   each loaded gadget of the old id is removed and created again from its config).
+- [ ] World-gadget (048's owner) and the seam: official `getModifiedCreateGadgetId`'s `AmberWind`
+  branch, a group gadget of excel type `AmberWind` in a group with an `area` spawning as the new
+  id its city's reached levels name, through a city level read the seam installs. No 7.2 script
+  places an old id, so it changes nothing on 7.2 data.
 - [x] `blossom.rs`: tests, then refresh, the schedule calls and the brief info; the seam's group
   requests and world reads.
 - [x] Blossom chest: `CreateBlossomChestByGroupId`, the chest gadget from `chest_plan` with
@@ -1153,17 +1170,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
   requires; until then cities 3 to 8 show no daily blossoms.
 - [x] `offering.rs`: tests, then implementation (without pari search).
-- [ ] Offering actions not built: `SET_GADGET_CHAIN_LEVEL`, `OPEN_ROUTINE` and `CLOSE_ROUTINE`
-  (with `routine.rs`), 7.2's newer action types and `OfferingOpenState.actionVec`, and the open
-  state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read closed.
 - [x] The 7.2 cmd ids of `GetBlossomBriefInfoListReq` (27168), `OpenBlossomCircleCampGuideNotify`
   (26611), `PlayerOfferingReq` (148) and `OfferingInteractReq` (8367), mapped by 009.
 - [x] Offering actions `OPEN_ROUTINE` and `CLOSE_ROUTINE`, with `routine.rs`.
 - [ ] Offering actions not built: `SET_GADGET_CHAIN_LEVEL`, 7.2's newer action types and
   `OfferingOpenState.actionVec`, and the open state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read closed.
-- [ ] The 7.2 cmd ids of `GetBlossomBriefInfoListReq`, `OpenBlossomCircleCampGuideNotify`,
-  `PlayerOfferingReq` and `OfferingInteractReq` (009's owner); their handlers are built on the
-  base messages.
 - [x] Stage 2 rows for explore, reputation and investigation; `explore.rs`, `investigation.rs`
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
@@ -1206,20 +1217,6 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
   (29063) and `GetCityReputationInfoReq` (26100), mapped by 009; `GetCityHuntingOfferReq` is 26957
   for `hunting.rs`.
-- [ ] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
-  evaluator, and `TribalRules` from `[game.exploration]` (report the section to 030's owner); its
-  packets once the messages are recovered (below). Report to 018's owner (`tribeId` for
-  `APMMIEAGIDA`) and 055's owner (tribe exp items emit `ItemsObtained` only).
-- [ ] Stage 3 rows; `routine.rs`, `region_search.rs`, `group_link.rs`, `aranara.rs`,
-  `fishing.rs`, pari search, built now on the 7.1-era group scripts; the pack validation report
-  lists the groups these stages need whose scripts are missing.
-- [ ] Add `requestNum` (`LBPGCPBMBBK`), `requestAcceptNum` (`OOHICIKJAHN`) and the aranara
-  `type` field to 018's name map (report to 018's owner); confirm the reputation pair's order
-  from the 7.2 client, since both read 3 on every row (recovery below).
-- [ ] Recover the aranara items' watcher links from the 7.2 data and client; record how, report
-  what cannot be recovered.
-- [ ] The 7.2 cmd ids of `TakeInvestigationRewardReq`, `TakeInvestigationTargetRewardReq` and
-  `GetCityReputationInfoReq` (009's owner); their handlers are built on the base messages.
 - [x] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
   evaluator and `TribalRules`.
 - [ ] Tribal: `TribalRules` read from `[game.exploration]` (030's owner and the seam); its packets
@@ -1406,11 +1403,20 @@ None.
   bindings answer official's empty-config values.
 - [11-22-2026] (11:22:12) `regional_play` review fixes: the zone ids and polygons are a client
   recovery (section and Tasks), moved out of 079.
+- [11-22-2026] (17:16:42) The `CityActionRequested` executor in `seam/exploration.rs` on
+  `feat/game-exploration-statue-swap`, as official `replaceAmberWindWithNewGadgetId`, with
+  `city::city_of_area` made public for it. The create-time new id is a new task for world-gadget.
 - [11-22-2026] (19:08:34) `group_link` follow-ups on `feat/feature-activity-kind-bundles`:
   `is_finished`, `GroupBundleFinished` after each finish, and `DropBundleReward` for a reward the
   bag refuses, landed by the seam at the owner's current avatar or the hint group; 062's kinds
   register through the seam. Tests written against `todo!()` stubs before the implementation; no
   compile slot to see them fail first. In-game checks recorded unticked, not run.
+- [11-22-2026] (19:38:22) Tasks tidied on `docs/m8-plan-tidy`, docs only: seven unticked boxes
+  that repeated a ticked one were dropped (the first offering actions line, the blossom and
+  offering cmd ids, the first `tribal.rs` line, the first stage 3 line, the 018 name map line,
+  the aranara watcher link recovery, the investigation cmd ids). Each was checked against main:
+  the 7.2 ids are mapped (27168, 26611, 148, 8367, 9056, 29063, 26100), the modules exist, and
+  what is still open stays on its later box.
 - [11-22-2026] (20:15:12) `group_link` follow-ups built. Red run with `is_finished` stubbed: the
   finished test failed; the drop test was not stubbed. The seam lands the drop as official
   `Scene::dropItems` (no bag check), not through the monster drop path. Gate passed: fmt,

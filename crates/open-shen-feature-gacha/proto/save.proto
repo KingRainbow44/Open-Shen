@@ -33,4 +33,8 @@ message GachaRecordBin {
   bool new_wish = 12;
   // No official counterpart: lost 50/50s since the last Capturing Radiance.
   uint32 radiance_streak = 13;
+  // Guarantee rule ids spent until the schedule changes: official `is_cur_schedule_triggered`.
+  repeated uint32 triggered_guarantees = 14;
+  // Official `cur_schedule_daily_gacha_times`.
+  uint32 schedule_daily_times = 15;
 }

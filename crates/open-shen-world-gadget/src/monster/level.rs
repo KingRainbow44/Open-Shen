@@ -51,7 +51,7 @@ fn group_revise_level(world: &World, group: Entity) -> u32 {
 }
 
 /// 0, so the script level, while the owner has none; official reads `PlayerWorld::getLevel`.
-fn owner_world_level(world: &World) -> u32 {
+pub(crate) fn owner_world_level(world: &World) -> u32 {
     let owner = world.resource::<WorldOwner>().uid;
     world
         .resource::<PlayerIndex>()

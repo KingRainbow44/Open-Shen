@@ -9,16 +9,16 @@ use open_shen_resources::{
     AvatarExtraLevelRow, AvatarHeroEntityRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow,
     AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow,
     AvatarTraceEffectRow, AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo,
-    DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
+    DestroyRule, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond,
     FetterCondType, FetterLevelRow, FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables,
     ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, MaterialRow, MaterialType, MultiTable,
     OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow,
-    QualityType, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow,
-    ReliquarySetRow, ResourcePack, RewardRow, SpecialFurnitureType, Table, TalentMixin, TalentType,
-    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    QualityType, QuestTables, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow,
+    ReliquaryRow, ReliquarySetRow, ResourcePack, RewardRow, SpecialFurnitureType, Table,
+    TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
+    WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -32,6 +32,7 @@ use super::resin::ResinRules;
 use crate::avatar::{CostumeId, TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
+use crate::item::Currency;
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -188,6 +189,8 @@ pub(crate) const COSTUME_ITEM: ItemId = ItemId(900_305);
 pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
+/// The 7.2 book 100178: `ITEM_USE_UNLOCK_CODEX` of books entry 50001001 on gain, stack limit 5.
+pub(crate) const BOOK: ItemId = ItemId(100_178);
 /// `OTHER_AVATAR`'s friendship entries: always finished, from friendship level 2, never finished.
 pub(crate) const OPEN_FETTER: u32 = 990_401;
 pub(crate) const LEVEL_2_FETTER: u32 = 990_402;
@@ -294,6 +297,8 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_weapon(weapon_tables());
     pack.set_scene(crate::scene_progress::tests::scene_tables());
     pack.set_gadget(crate::scene_progress::tests::gadget_tables());
+    pack.set_dungeon(crate::scene_progress::tests::dungeon_tables());
+    pack.set_quest(QuestTables::default());
     let loot = DropRow {
         id: LOOT_CHEST_DROP,
         random_type: 1,
@@ -398,7 +403,12 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
         ..ReliquaryRow::default()
     };
     vec![
-        relic(RELIC, 9000, EquipType::Bracer),
+        ReliquaryRow {
+            destroy_rule: DestroyRule::ReturnMaterial,
+            destroy_return_material: vec![Currency::Mora.item_id()],
+            destroy_return_material_count: vec![420],
+            ..relic(RELIC, 9000, EquipType::Bracer)
+        },
         relic(UNWEIGHTED_RELIC, 9001, EquipType::Bracer),
         relic(RELIC_NECKLACE, 9000, EquipType::Necklace),
     ]
@@ -622,7 +632,10 @@ fn material_rows() -> Vec<MaterialRow> {
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),
         relic_exp(UNCTION, "2500"),
-        material(PROMOTE_ORE, 2000, false),
+        MaterialRow {
+            destroy_rule: DestroyRule::ReturnMaterial,
+            ..material(PROMOTE_ORE, 2000, false)
+        },
         material(AWAKEN_MATERIAL, 9999, false),
         MaterialRow {
             item_use: vec![ItemUse {
@@ -667,6 +680,13 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec![OTHER_AVATAR.0.to_string()],
             }],
             ..material(TALENT_MATERIAL_ITEM, 1000, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockCodex,
+                use_param: vec!["50001001".to_owned()],
+            }],
+            ..material(BOOK, 5, true)
         },
     ]
 }
@@ -797,7 +817,7 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
     vec![first, second]
 }
 
-/// Made up past the test cap of 40 like 7.2's 90 to 95 and 95 to 100: one Stella, then two.
+/// Made up like 7.2's 90 to 95 and 95 to 100; the 35 row is below the cap of 40, so refused.
 fn extra_level_rows() -> Vec<AvatarExtraLevelRow> {
     let step = |from_level, count| AvatarExtraLevelRow {
         from_level,
@@ -807,7 +827,7 @@ fn extra_level_rows() -> Vec<AvatarExtraLevelRow> {
             count,
         }],
     };
-    vec![step(40, 1), step(45, 2)]
+    vec![step(35, 1), step(40, 1), step(45, 2)]
 }
 
 /// Made up: every curve is worth its level, so a level up shows in the base props.
@@ -1110,6 +1130,9 @@ fn weapon_tables() -> WeaponTables {
         weapon_promote_id: 11101,
         weapon_prop: vec![attack(23.245, "GROW_CURVE_ATTACK_101")],
         skill_affix: vec![0, 0],
+        destroy_rule: DestroyRule::ReturnMaterial,
+        destroy_return_material: vec![ORE],
+        destroy_return_material_count: vec![1],
         ..Default::default()
     };
     let aquila = WeaponRow {
@@ -1137,6 +1160,10 @@ fn weapon_tables() -> WeaponTables {
         weapon_type: WeaponType::Bow,
         rank_level: 1,
         weapon_promote_id: 11101,
+        destroy_rule: DestroyRule::ReturnMaterial,
+        // 42 is in no table, so that return is unknown.
+        destroy_return_material: vec![SINGLE, ItemId(42)],
+        destroy_return_material_count: vec![2, 1],
         ..Default::default()
     };
     let unfeedable = WeaponRow {
