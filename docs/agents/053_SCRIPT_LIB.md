@@ -919,8 +919,9 @@ fn print_context_log(cx: &mut ScriptCx, message: String) -> Result<i64, ScriptEr
 `RefreshGroup` calls 046's `refresh`, which inside a Lua call picks the suite and returns it at
 once while 046 defers the refresh itself behind `GROUP_WILL_REFRESH` (`FinishRefresh`): the
 members change after the calling trigger returns, and the will-refresh triggers run against the
-old members first. The binding needs the picked suite only to log it; Lua gets 0, or -1 when 046
-refuses, as the official `ScriptLib::RefreshGroup` returns.
+old members first. Leaving a `ban_refresh` suite returns the current suite instead and stores the
+pick as 046's `target`; the binding logs both. Lua gets 0, or -1 when 046 refuses, as the
+official `ScriptLib::RefreshGroup` returns.
 
 `PrintContextLog` (36 percent of all calls) logs at `debug!` with the frame's group and function
 (agent: scripts log on every trigger; `info!` would drown the server log).

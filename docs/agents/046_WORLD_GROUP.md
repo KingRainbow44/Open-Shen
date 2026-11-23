@@ -759,10 +759,14 @@ takes `Index(n)` as is, and `RandomOf(list)` picks among the listed suites by th
 `Random` (official `forceRandomRefresh`, which skips it): leaving a current suite with
 `ban_refresh` for a picked suite without it does not happen now. The picked suite becomes
 `target`, `last_refresh` moves to now (official stamps it on every `Group::refresh`), and
-`refresh` returns the current index with nothing else changed; the next load's suite pick or a
-later refresh to that same suite applies it, the second at once. Any other refresh clears
-`target` and runs `set_suite`. `fn defers(script, from, to, target) -> bool` is the pure check
-(tested). Quest 38202's `REFRESH_GROUP_SUITE` back to suite 1 of group 133001249 is the case:
+`refresh` returns the current index with nothing else changed. A later refresh to that same
+suite applies it at once; the next load keeps the current suite until the refresh policy
+expires, then takes the target (an entry with no `refresh_id` never expires). Any other refresh
+clears `target` and runs `set_suite`. `fn defers(script, from, to, target) -> bool` is the pure
+check (tested). Inside a Lua call the current suite is the one an earlier refresh of the same
+call queued (`PendingRefresh`), as official `setSuite` switches at once. `Random` picks among all
+suites, the current one included, as `forceRandomRefresh` passes no exclusion whatever
+`exclude_prev` says. Quest 38202's `REFRESH_GROUP_SUITE` back to suite 1 of group 133001249 is the case:
 official keeps the opened quest chest's suite 2 and the group's own `GROUP_LOAD` trigger refreshes
 to suite 1 on a later load.
 
@@ -1559,6 +1563,8 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `leaving_a_ban_refresh_suite_waits_as_the_target`,
   `a_second_refresh_to_the_waiting_target_applies_at_once`,
   `a_forced_random_refresh_leaves_a_ban_refresh_suite_at_once`,
+  `a_forced_random_refresh_can_pick_the_current_suite`,
+  `a_lua_refresh_reads_the_suite_queued_earlier_in_the_same_call`,
   `only_leaving_a_ban_refresh_suite_for_an_unbanned_one_defers`,
   `group_refresh_is_raised_after_the_new_members_exist`,
   `remove_extra_suite_keeps_members_another_suite_holds`,
@@ -1724,6 +1730,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - `suite.rs`:
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
+  - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot;
+    once the step finishes only the one opened chest stands there.
+  - [ ] **In-game:** after that, walk away until group 133001249 unloads and return; the opened
+    quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
 - `persist.rs`:
   - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
@@ -2484,3 +2494,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   Test `a_group_gadget_in_room_2_is_seen_only_by_an_avatar_in_room_2`; in-game check on
   `spawn.rs`, not run. Found on the way, not touched: `SpawnSpec::vision_type` is read by no
   builder, so 040's `GroupVisionType` is never put on a member.
+- [11-22-2026] (21:31:58) Review fixes to the deferred refresh. A refresh inside a Lua call now
+  treats a suite queued earlier in the same call as current, so leaving a `ban_refresh` suite
+  just queued defers as official, where `setSuite` has already switched. `Random` no longer
+  excludes the current suite (official `forceRandomRefresh` passes 0), and `RefreshGroup` logs
+  the stored target. Load-time wording fixed: the next load applies the target only once the
+  refresh policy expires; for group 133001249 the group's own `GROUP_LOAD` refresh to suite 1
+  applies it, recorded as a second unticked in-game check. Tests:
+  `a_lua_refresh_reads_the_suite_queued_earlier_in_the_same_call`,
+  `a_forced_random_refresh_can_pick_the_current_suite`.
