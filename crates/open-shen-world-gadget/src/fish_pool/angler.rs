@@ -28,6 +28,7 @@ use super::{
     fish_feature_tags, is_live_fish, kill_fish, live_fish, occupied_fish, plane_distance,
     player_uid, position, raise_pool_event, send_scene, set_pool_state, with_angler,
 };
+use crate::client::ClientGadget;
 use crate::gadget::{MISS, now_s};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -378,13 +379,10 @@ pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notif
         detach_ability_groups(world, player, AbilityTarget::Team, team);
     }
 
-    let scene = world.get::<InScene>(pool).map(|at| at.scene);
-    let rods: Vec<Entity> = [angler.rod, angler.bladder]
-        .into_iter()
-        .flatten()
-        .filter_map(|id| entity_by_id(world, scene?, id))
-        .collect();
-    despawn_entities(world, &rods, MISS);
+    if let Some(scene) = world.get::<InScene>(pool).map(|at| at.scene) {
+        let rods = own_rods(world, scene, uid, [angler.rod, angler.bladder]);
+        despawn_entities(world, &rods, MISS);
+    }
 
     emit(world, AnglerExited { uid, pool_id });
     let evt = ScriptEvent {
@@ -395,6 +393,19 @@ pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notif
     if notify == Notify::Send {
         send(world, Recipient::Player(uid), ExitFishingRsp::default());
     }
+}
+
+/// Official `delRodLocalGadget`: only the angler's own client gadgets; the ids are the client's.
+fn own_rods(world: &World, scene: Entity, uid: Uid, ids: [Option<EntityId>; 2]) -> Vec<Entity> {
+    ids.into_iter()
+        .flatten()
+        .filter_map(|id| entity_by_id(world, scene, id))
+        .filter(|rod| {
+            world
+                .get::<ClientGadget>(*rod)
+                .is_some_and(|client| client.creator == uid)
+        })
+        .collect()
 }
 
 /// Official `failFishing` on an angler the caller holds and writes back.
@@ -597,7 +608,48 @@ fn filter_fish(sightings: &[Sighting], cast: bool) -> Filtered {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_world_scene::ids::EntityIndex;
+
     use super::*;
+    use crate::client::ClientGadgetLife;
+
+    const ANGLER: Uid = Uid(1);
+    const OTHER: Uid = Uid(2);
+
+    /// An entity of `scene` with `raw` as its id, a client gadget when it has a creator.
+    fn placed(world: &mut World, scene: Entity, raw: u32, creator: Option<Uid>) -> EntityId {
+        let id = EntityId::from_raw(raw);
+        let entity = world.spawn(InScene { scene, id }).id();
+        if let Some(creator) = creator {
+            let client = ClientGadget {
+                creator,
+                prop_owner: None,
+                life: ClientGadgetLife::UntilDestroyed,
+                target: None,
+            };
+            world.entity_mut(entity).insert(client);
+        }
+
+        id
+    }
+
+    #[test]
+    fn exit_takes_only_the_anglers_own_client_gadgets_as_its_rods() {
+        let mut world = World::new();
+        world.init_resource::<EntityIndex>();
+        let scene = world.spawn_empty().id();
+        let rod = placed(&mut world, scene, 0x0C00_0001, Some(ANGLER));
+        let foreign_rod = placed(&mut world, scene, 0x0C00_0002, Some(OTHER));
+        let avatar = placed(&mut world, scene, 0x0100_0001, None);
+        let pool = placed(&mut world, scene, 0x0800_0001, None);
+
+        let rods = own_rods(&world, scene, ANGLER, [Some(rod), Some(foreign_rod)]);
+        let forged = own_rods(&world, scene, ANGLER, [Some(avatar), Some(pool)]);
+
+        let rod_entity = world.resource::<EntityIndex>().get(scene, rod).unwrap();
+        assert_eq!(rods, [rod_entity]);
+        assert!(forged.is_empty());
+    }
 
     fn sighting(distance: f32, feature: Option<(f32, f32)>) -> Sighting {
         Sighting {
