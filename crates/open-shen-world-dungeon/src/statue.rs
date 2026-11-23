@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{ResinCostType, Retcode};
 use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, Uid};
+use open_shen_world_gadget::reward::CONDENSED_ROLLS;
 use open_shen_world_gadget::{Gadget, GadgetState, GadgetStateComp, GadgetType, StatueClaims};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -16,9 +17,6 @@ use crate::instance::{DungeonScene, dungeon_of};
 const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
-
-/// The 7.2 dialog promises triple and its recipe takes 60 resin; official 3.4 rolled two.
-const CONDENSED_ROLLS: u32 = 3;
 
 /// The seam pays `cost`, rolls `drop` `drop_count` times and checks the bag before `apply`.
 #[derive(Clone, Debug, PartialEq, Eq)]
