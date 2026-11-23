@@ -165,7 +165,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
-  scene, dungeon, world mp mode) and `FieldAvatars`, rewritten for every player on `Spawned`,
+  scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
+  home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
+  player on `Spawned`,
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
   World-scene's `SceneUnlockFacts` (`scene_unlock_facts`: the unlocked world scenes and each
@@ -321,8 +323,8 @@ and info hooks, and the moderation callout.
     level up, so the on-scene check lets a player on the field through.
   - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
     and the response carries retcode 0 (its heal is 0 HP).
-  - [ ] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
-  - [ ] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>,
+  - [x] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
+  - [x] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>,
     killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads
     exactly 100.
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
@@ -390,10 +392,10 @@ and info hooks, and the moderation callout.
     the step finishes.
 - `quest_entity.rs`: The `QuestCreateEntityReq`, `QuestDestroyEntityReq` and `QuestDestroyNpcReq`
   handlers, official `createEntityFromClient` and `destroyEntityFromClient`: an NPC becomes the
-  player's quest NPC for its parent (`QuestNpc`); a monster, gadget (no chest drop) or item must be
-  listed under the quest in the parent's `Q<main>ShareConfig.lua` and the parent running, an item
-  landing as one owner-only `QUEST_ITEM` trifle that never expires; a room scene places the
-  entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
+  player's quest NPC for its parent (`QuestNpc`); a monster, gadget or item must be listed under
+  the quest in the parent's `Q<main>ShareConfig.lua` and the parent running, a chest gadget
+  opening into the request's `chest_drop_id`, an item landing as one owner-only `QUEST_ITEM`
+  trifle that never expires; a room scene places the entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
   disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
   parent, else answers `FAIL`.
   - [x] **In-game:** type `quest accept 1100801 --force @<uid>`, then `quest finish 1100801 @<uid>`
@@ -414,6 +416,12 @@ and info hooks, and the moderation callout.
     `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her
     when she stops.
+  - [ ] **In-game:** in quest 379, reach step 37902 in scene 1009; the Holy Lyre (70300200) the
+    client creates stays next to the avatar with no `SceneEntityDisappearNotify` for it, and the
+    lyre repair page of step 37903 advances.
+  - [ ] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732);
+    the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and
+    38003 finishes.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
   group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
   as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
@@ -463,7 +471,8 @@ and info hooks, and the moderation callout.
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
   revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id; in a dungeon,
-  world-dungeon's `on_all_dead` with the last death and the murderer's entity id), the
+  world-dungeon's `revive_by_slip` for a team with HP left, else `on_all_dead` with the last
+  death and the murderer's entity id), the
   `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
   the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
   transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through

@@ -9,6 +9,8 @@ use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::Table;
 use open_shen_lua::{SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits};
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::basic::set_prop;
 use open_shen_player_quest::intent::{
     InitSuite, NotifyGroupLua, QuestLuaEvent, RefreshGroupSuite, RegisterDynamicGroup,
 };
@@ -20,7 +22,7 @@ use open_shen_proto::game::{
     MonsterBornType, QuestCreateEntityReq, QuestCreateEntityRsp, QuestDestroyEntityReq,
     QuestDestroyEntityRsp, QuestDestroyNpcReq, QuestDestroyNpcRsp, QuestTransmitReq,
     QuestTransmitRsp, Retcode, SceneEntityDrownReq, SceneEntityDrownRsp, Vector, VisionType,
-    create_entity_info,
+    create_entity_info, create_gadget_info,
 };
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{
@@ -71,6 +73,14 @@ const STORMTERROR_FIGHT: QuestId = QuestId(35722);
 /// Lists 35722's transmit point 1 at scene 3's `Q35707Player`.
 const STORMTERROR_SHARE: &str = "Quest/Share/Q357ShareConfig.lua";
 const SCENE_3_DUMMY_POINTS: &str = "Scene/3/scene3_dummy_points.lua";
+/// 38003's quest actor asks for chest 70211021 by the statue; its drop 1010500 holds this tear.
+const STATUE_CHEST: QuestId = QuestId(38003);
+const STATUE_CHEST_SHARE: &str = "Quest/Share/Q380ShareConfig.lua";
+const STATUE_CHEST_SPOT: Vec3 = Vec3::new(2353.067, 283.9, -1732.409);
+const STATUE_CHEST_DROP: u32 = 1010500;
+const STATUE_TEAR: ItemId = ItemId(100158);
+/// Main 380's chapter; a lower player level leaves its quests unstarted.
+const CHAPTER_1002_LEVEL: i64 = 10;
 const Q35707_PLAYER: Vec3 = Vec3::new(2308.049, 249.981, -764.204);
 /// 35404's `NOTIFY_GROUP_LUA` group: the quest start sets a `born` timer that creates 3834.
 const AIRBORNE_SLIMES: GroupId = GroupId(133003439);
@@ -169,6 +179,7 @@ impl Prologue {
                 || [
                     FOREST_RENDEZVOUS_SHARE,
                     STORMTERROR_SHARE,
+                    STATUE_CHEST_SHARE,
                     SCENE_3_DUMMY_POINTS,
                 ]
                 .contains(&name.as_str())
@@ -637,6 +648,58 @@ fn the_tear_35503_asks_for_spawns_and_picking_it_finishes_35504() {
     let held = open_shen_player_core::item::count(&prologue.world, player, DVALINS_TEAR);
     assert_eq!(held, 1);
     assert_eq!(prologue.state(INVESTIGATE), QuestState::Finished);
+}
+
+#[test]
+fn opening_the_chest_38003_asks_for_gives_the_tear_that_finishes_it() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    let player = prologue.player();
+    set_prop(
+        &mut prologue.world,
+        player,
+        PlayerProp::PlayerLevel,
+        CHAPTER_1002_LEVEL,
+    );
+    prologue.accept(STATUE_CHEST);
+    prologue.stand_at(STATUE_CHEST_SPOT);
+
+    let chest = create_gadget_info::Chest {
+        chest_drop_id: STATUE_CHEST_DROP,
+        is_show_cutscene: true,
+        ..create_gadget_info::Chest::default()
+    };
+    let gadget = CreateGadgetInfo {
+        born_type: GadgetBornType::IN_AIR,
+        chest: Some(chest),
+        ..CreateGadgetInfo::default()
+    };
+    let entity = CreateEntityInfo {
+        level: 1,
+        pos: Some(to_vector(STATUE_CHEST_SPOT)),
+        scene_id: BIG_WORLD.0,
+        entity: Some(create_entity_info::Entity::GadgetId(70211021)),
+        entity_create_info: Some(create_entity_info::EntityCreateInfo::Gadget(gadget)),
+        ..CreateEntityInfo::default()
+    };
+    let created: QuestCreateEntityRsp = prologue.request(QuestCreateEntityReq {
+        entity: Some(entity),
+        parent_quest_id: 380,
+        quest_id: STATUE_CHEST.0,
+        ..QuestCreateEntityReq::default()
+    });
+    assert_eq!(created.retcode, Retcode::SUCC.0);
+
+    let opened: GadgetInteractRsp = prologue.request(GadgetInteractReq {
+        gadget_entity_id: created.entity_id,
+        ..GadgetInteractReq::default()
+    });
+    assert_eq!(opened.retcode, Retcode::SUCC.0);
+    let held = open_shen_player_core::item::count(&prologue.world, player, STATUE_TEAR);
+    assert_eq!(held, 1);
+    assert_eq!(prologue.state(STATUE_CHEST), QuestState::Finished);
 }
 
 #[test]
