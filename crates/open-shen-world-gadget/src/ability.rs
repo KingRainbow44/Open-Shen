@@ -14,7 +14,7 @@ use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, PeerId, Vec
 use open_shen_world_ability::exec::owner_killed;
 use open_shen_world_ability::{ExecCtx, ExecError, MixinSlot, init_gadget_abilities};
 use open_shen_world_combat::{CreatureDied, HpOutcome, HpReason, Life, init_gadget_props, kill};
-use open_shen_world_scene::aoi::Visibility;
+use open_shen_world_scene::aoi::{SpawnRoom, Visibility, room_of};
 use open_shen_world_scene::authority::{Authority, AuthorityRule, force_authority};
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
@@ -58,7 +58,7 @@ pub(crate) fn create_gadget(
     let Some(scene) = world.get::<InScene>(ctx.entity).map(|at| at.scene) else {
         return Ok(());
     };
-    let Some((pos, rot)) = payload_pose(ctx.payload) else {
+    let Some((pos, rot, room)) = payload_place(ctx.payload) else {
         debug!("{}: CreateGadget without its payload", ctx.entity);
         return Ok(());
     };
@@ -83,6 +83,7 @@ pub(crate) fn create_gadget(
         born: GadgetBornType::NONE,
         owner: Some(owner),
         seed: owner_peer(world, owner),
+        room,
     };
     let ability = AbilityGadget {
         camp_id: params.camp_id,
@@ -126,6 +127,7 @@ pub(crate) fn create_moving_platform(
         born: GadgetBornType::NONE,
         owner: Some(owner),
         seed: owner_peer(world, owner),
+        room: 0,
     };
     let ability = AbilityGadget {
         camp_id: params.camp_id,
@@ -197,6 +199,7 @@ pub(crate) fn create_on_kill(
         camp_target_type: camp_code(params.camp_target_type),
         target_entity_id: entity_id(world, actor),
     };
+    let room = room_of(world, actor);
     for gadget_id in ids {
         let created = Created {
             scene,
@@ -206,6 +209,7 @@ pub(crate) fn create_on_kill(
             born: GadgetBornType::NONE,
             owner: Some(actor),
             seed: None,
+            room,
         };
         if let Err(error) = create(world, created, ability) {
             debug!("{actor}: on-kill gadget failed: {error}");
@@ -248,6 +252,7 @@ pub fn spawn_at_avatar(
         born: GadgetBornType::GROUND,
         owner: None,
         seed: None,
+        room: 0,
     };
     create(world, created, ())
 }
@@ -267,6 +272,7 @@ struct Created {
     owner: Option<Entity>,
     /// Official `setAuthorityPeerId`: the first holder only, so it moves on when that peer leaves.
     seed: Option<PeerId>,
+    room: u32,
 }
 
 /// Official `EntityMgr::createGadget` then `enterScene` with `VISION_MEET`.
@@ -287,7 +293,10 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
         interact_id: None,
     };
     let begin = StateBeginTime(now_s(world));
-    let entity = world.spawn((gadget, GadgetStateComp(0), begin, extra)).id();
+    let room = SpawnRoom(created.room);
+    let entity = world
+        .spawn((gadget, GadgetStateComp(0), begin, room, extra))
+        .id();
     init_gadget_props(world, entity, row, 1);
     init_gadget_abilities(world, entity, created.gadget_id);
 
@@ -393,11 +402,13 @@ fn params(action: &ConfigAction) -> Result<&CreateGadgetParams, ExecError> {
     }
 }
 
-fn payload_pose(payload: &AbilityData) -> Option<(Vec3, Vec3)> {
+/// The position, rotation and room the client put in the action.
+fn payload_place(payload: &AbilityData) -> Option<(Vec3, Vec3, u32)> {
     let AbilityData::AbilityActionCreateGadget(created) = payload else {
         return None;
     };
-    Some((vec3(created.pos.as_ref()), vec3(created.rot.as_ref())))
+    let (pos, rot) = (vec3(created.pos.as_ref()), vec3(created.rot.as_ref()));
+    Some((pos, rot, created.room_id))
 }
 
 #[cfg(test)]
@@ -950,5 +961,34 @@ mod tests {
         let appeared = fixture.appeared();
         assert_eq!(appeared[0].appear_type, VisionType::MEET);
         assert_eq!(gadget_info(&appeared[0]).content, None);
+    }
+
+    #[test]
+    fn create_gadget_places_the_gadget_in_the_actions_room() {
+        let mut harness = Harness::new(&[]);
+        let room = harness.room();
+        let avatar = harness.enter(OWNER, room, AT);
+        let mut fixture = Fixture {
+            harness,
+            avatar,
+            monster: avatar,
+        };
+        let in_room = AbilityData::AbilityActionCreateGadget(AbilityActionCreateGadget {
+            pos: Some(vector(AHEAD)),
+            rot: Some(vector(Vec3::ZERO)),
+            room_id: 2,
+            ..AbilityActionCreateGadget::default()
+        });
+
+        let action = create(PLAIN, |_| {});
+        fixture.run(create_gadget, (avatar, avatar), &action, &in_room);
+
+        let created = fixture.created();
+        let gadget = created
+            .iter()
+            .find(|(_, gadget)| gadget.gadget_id == PLAIN)
+            .map(|(entity, _)| *entity)
+            .unwrap();
+        assert_eq!(room_of(&fixture.harness.world, gadget), 2);
     }
 }
