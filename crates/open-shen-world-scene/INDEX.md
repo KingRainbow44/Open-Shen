@@ -42,12 +42,14 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     avatar walks out of 25003 but stays in 25002.
 - `src/aoi/mod.rs`: Sight module list and re-exports.
 - `src/aoi/sight.rs`: `SceneSight` (a grid per vision level, or rooms), `Eye`, `Slot`,
-  `Placement`, `candidates`, `LOBBY_ROOM` (official `lobby_room_id`: room 0 is room 1).
+  `Placement`, `candidates`, `LOBBY_ROOM` (official `lobby_room_id`: room 0 is room 1),
+  `SceneSight::room` (official `getRoomId`), `SpawnRoom` (the room a spawning entity is placed in).
   - [ ] **In-game:** enter a room scene (a house interior reached through its door); everything
     in the room is present at once, and leaving restores the outside world.
 - `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (one
   `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `move_room`,
-  spawn and despawn placement, `AoiStats`, the `EntityMoveRoomNotify` handler (room 0 ignored).
+  `room_of`, spawn placement (taking the entity's `SpawnRoom`) and despawn, `AoiStats`, the
+  `EntityMoveRoomNotify` handler (room 0 ignored).
   - [ ] **In-game:** teleport away from a spawned investigate point and back; only one Investigate
     prompt shows and F opens it.
   - [ ] **In-game:** walk from Mondstadt city gate to Windrise and back; trees, chests and
@@ -198,7 +200,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
-  scene `despawning`, `may_enter`, `joining`, `joined` and `dungeon_id` hooks), `build_entity_info`, `ShownLook`
+  scene `despawning`, `may_enter`, `joining`, `joined`, `dungeon_id` and `movable` hooks),
+  `build_entity_info`, `ShownLook`
   and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
@@ -217,8 +220,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
 - `src/movement.rs`: Entity move, sync transform and forced position handlers, the
-  `EntityForceSyncReq` handler (official `onEntityForceSyncReq`, current avatar only: its motion,
-  then its room in a room scene), `place_player`,
+  `EntityForceSyncReq` handler (official `onEntityForceSyncReq`: the current avatar, or a
+  non-avatar every `InfoHooks::movable` allows, controlled by the sender under
+  `strict_force_sync`; its motion, then its room in a room scene; out of the layout fails, and
+  for the avatar reports `AvatarOutOfBounds`),
+  `place_player`,
   `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
   avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
   team killed in world-combat), the speed drag-back, the official speed check (`MoveType`,
