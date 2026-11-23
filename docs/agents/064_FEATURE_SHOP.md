@@ -554,8 +554,8 @@ Official 3.4 over the text above, where they differ:
 - The season mail is official `internalCheckSendNotifyMail`: once, `mailDayCount` days after the
   season begin, open state 1301, the season end as its argument; no end-of-season mail.
 - `GetBattlePassProductReq` answers the schedule id only: the product play type codes are
-  unrecovered. `BuyBattlePassLevelReq` has no command id in any version, so `buy_levels` is
-  logic only.
+  unrecovered. `BuyBattlePassLevelReq` is base command 1782 (7.2 4815); `on_buy_level` answers
+  it through `buy_levels` with official's retcode-only reply.
 - Recharge: crystals go through 055's `add_mcoin` (official `addMcoin`: debt first, the props
   notify only, no item hint), since `grant` refuses Genesis as official `addVirtualItem` does. The
   save keeps cards, mcoin purchase counts by config id and the time they last cleared.
@@ -1083,3 +1083,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `a_switched_plan_pays_its_own_paid_list_but_not_a_shared_reward_twice`, seen failing on
   `todo!()` stubs first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
   In-game checks recorded, not run.
+- [11-23-2026] (13:20:41) Client recovery batch 6 (009): `GetBattlePassProductReq` is 7.2 21283
+  (`battle_pass_product_play_type` 12) and `BuyBattlePassLevelReq`, now base command 1782, is
+  4815 (`buy_level` 13), both from the client's getters and writers and the in-game lead's logged
+  packets. `on_buy_level` registers the level purchase over `buy_levels`. The product reply still
+  has no product id or price tier, so the purchase page may still show no price; the in-game
+  checks are recorded in the v72 `INDEX.md` and this crate's index, not run.

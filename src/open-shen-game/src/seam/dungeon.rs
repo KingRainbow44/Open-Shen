@@ -209,6 +209,16 @@ pub(crate) fn enter_activity_dungeon(
     Ok(())
 }
 
+/// Official GM `DUNGEON <id>`: point 0, so no entrance check; leaving returns where they stood.
+pub(crate) fn enter_by_gm(
+    world: &mut World,
+    player: Entity,
+    dungeon_id: DungeonId,
+) -> Result<(), Retcode> {
+    let plan = plan_from(world, player, dungeon_id, PointId(0));
+    enter_checked(world, player, plan).map(|_| ())
+}
+
 fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         debug!(

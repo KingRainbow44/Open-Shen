@@ -82,7 +82,8 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
             | admin_op::Op::SendMail(_)
             | admin_op::Op::QuestReport(_)
             | admin_op::Op::AuditResult(_)
-            | admin_op::Op::ChargeBack(_),
+            | admin_op::Op::ChargeBack(_)
+            | admin_op::Op::Clock(_),
         )
         | None => Err(ExecError::WrongServer),
     }
