@@ -254,6 +254,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `handler.rs`: `EXPLORATION` and `TOWER` (the plugin names their handlers need), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
+  - [ ] **In-game:** in quest 383, reach step 38303 in scene 3 and click the Holy Lyre repair
+    page's button once; the page plays its repair, shows its complete button and sends no second
+    `AddQuestContentProgressReq`.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
