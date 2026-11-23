@@ -43,7 +43,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `startWorldLevel` and `startBossLevel` first: 3307 or 3306 open, the world challenge or the
   boss's unlocked level by `config_id`), `on_created` (answers
   the start request with its own reply), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
-  (notifies and ends only the matching duel, then reports the settle to the watchers and quests);
+  (notifies the winner's controller and ends only the matching duel, then reports the settle to
+  the watchers and quests);
   the start, init finish, ask, back and settle option
   (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
   unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;

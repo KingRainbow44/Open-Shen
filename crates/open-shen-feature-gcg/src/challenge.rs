@@ -26,6 +26,8 @@ pub struct Settle {
     pub custom_params: Vec<u32>,
     pub stats: DuelStats,
     pub character_cards: Vec<GcgCardId>,
+    /// `GCGControllerValue`; 0 when nobody won.
+    pub winner_controller: u32,
 }
 
 /// The settled player's own counters.

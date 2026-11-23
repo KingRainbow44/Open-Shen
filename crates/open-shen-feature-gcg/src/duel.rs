@@ -662,6 +662,7 @@ fn end_duel(
             i32::try_from(settle.business_type).unwrap_or_default(),
         ),
         is_win: settle.is_win,
+        win_controller_id: settle.winner_controller,
         ..GCGSettleNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
