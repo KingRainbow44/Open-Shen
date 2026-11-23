@@ -432,21 +432,32 @@ a refusal, whatever it answered before (agent).
    draft with `is_all_agree: false`. The flag is scrambled in 7.2: `MMAEHAEJPDE`, true on the
    galleries 1001, 1003 to 1005 and 2001 to 2004 only, is read as it (agent, client recovery in
    018).
-3. Both rounds agreed: push (official moves the players to the draft positions at the invite
-   all-agree, before the second round; here the exec moves them after the last round, not built)
+3. The invite all-agreed, before the second round (a lone owner: at the start, before the exec),
+   as official `transferPlayerToDraftPos`: push `MoveToDraftPositions` for a `Gallery` exec only
+   (official skips the autostart galleries and the activity execs, which place their players).
+4. Both rounds agreed: push
 
 ```rust
 #[derive(Debug)]
 pub struct RunDraftExec { pub host: Uid, pub draft_id: u32, pub exec: DraftExec, pub param: u32,
-                          pub players: Vec<Uid>, pub positions: Vec<(u32, u32)> }  // group, config
+                          pub players: Vec<Uid> }
 impl Intent for RunDraftExec {}
+#[derive(Debug)]
+pub struct MoveToDraftPositions { pub host: Uid, pub draft_id: u32, pub players: Vec<Uid>,
+                                  pub positions: Vec<DraftPosition> }  // group, config
+impl Intent for MoveToDraftPositions {}
 ```
 
 `DraftExec` is `Gallery`, `AutostartGallery` or `Activity`, read from the row's `exec` string (34
 values in 7.2; the row keeps the string) and `execSubType` (the six 7.2 autostart galleries are
-island party ones, so `Activity`). `players` leaves out a guest no longer in the world. The seam
-executes `Gallery` and `AutostartGallery` through 051 after transferring players to
-`transferConfig` positions; every other value belongs
+island party ones, so `Activity`). `players`, in both intents, is the host then the guests still
+in the world (agent: official walks its world's player map). The seam moves each player in turn
+to the next `transferConfig` position that resolves (official `findDraftPos`: a `points` entry of
+the group's script, by group id alone) in the host's current scene, with
+`ENTER_REASON_DRAFT_TRANSFER`; a position that does not resolve or a refused jump passes to the
+next player, as official's index only advances on a jump. The points are server Lua
+(`079#server-group-block-and-scene-lua`). The seam executes `Gallery` and `AutostartGallery`
+through 051; every other value belongs
 to an activity, which is stub-only (human ruling), and is refused at the start as above. The guest
 replies (`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`) carry no command id in the
 base protocol nor any 7.2 id, so `draft::guest_reply` is built and tested but not registered; until
@@ -524,6 +535,9 @@ fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)>;
 - `MatchFacts` is written beside `WorldFacts` by the seam's fact refresh, on the same triggers:
   `world_host` is the owner of a big world and `None` in a home (official `isInMyPlayerWorld`),
   `world_members` the world's players host first then by uid, `in_dungeon` the player's scene.
+- `MoveToDraftPositions`: `seam/draft.rs`, with feature-match registered, moves the players as
+  `draft.rs` step 3 above says, through world-scene's `begin_transfer` with
+  `TransferReason::DraftTransfer`.
 - Login burst: `ScenePlayInfoListNotify` at `RANK_SCENE_PLAY` (4200, official
   `PlayerScenePlayComp`'s construction index 42), from `play.rs`: official `notifyAllData` sends
   it even empty and lists the activated and open plays with `is_open` for an open one; a record
@@ -575,7 +589,7 @@ with the other save messages. `MatchState`, `MatchFacts` and `ActiveInvite` are 
 - Published intents, all defined in this crate: `StartMatch`, `CancelMatch`, `ConfirmMatch`,
   `ReportMatchMember`, `SyncMatchUnit` (game, `ServerCalls` to multi); `PreApproveGuests`,
   `JoinHostWorld`, `SetWorldMpMode` (executed by 033); `StartMatchedPlay`, `RunDraftExec` (game,
-  051 or a failure answer).
+  051 or a failure answer); `MoveToDraftPositions` (game, the seam's transfer).
 - Re-entry calls from the game: `on_match_reply`, `on_match_event`,
   `match_state::on_member_joined` and `on_member_left` (032 routes of 033's world events),
   `match_state::on_team_started` (032 route of 050's `CandidateTeamStarted`).
@@ -676,7 +690,9 @@ Unit tests:
   `the_invite_deadline_ends_the_draft_unagreed`, `a_guest_leaving_refuses_its_invite`,
   `an_island_party_autostart_gallery_is_refused_as_closed`,
   `a_draft_without_a_second_round_runs_once_the_invite_is_agreed`,
-  `a_draft_exec_leaves_out_a_player_no_longer_in_the_world`, `only_the_gallery_execs_are_run_here`.
+  `a_draft_exec_leaves_out_a_player_no_longer_in_the_world`, `only_the_gallery_execs_are_run_here`,
+  `a_lone_owner_is_moved_to_the_draft_positions`, `an_autostart_gallery_moves_no_one`,
+  `an_agreed_invite_moves_everyone_before_the_second_round`.
 - `persist.rs`: `punish_and_play_records_round_trip`.
 - `play.rs`: `a_closed_play_keeps_its_record_marked_closed`,
   `the_login_list_holds_each_scene_play_not_closed`,
@@ -757,8 +773,10 @@ In-game checks (need 037, 033 and 050):
   its checks (`REASON_TARGET_SCENE_CANNOT_ENTER` when `pre_approve` refuses), and a guest's join
   can reach the host before its `PreApproveGuests` runs. Built in 033's `matchjoin.rs`: the host
   answers over `mp.match_join` and a dungeon guest needs no `PreApproveGuests`.
-- [ ] Draft: move the players to the draft positions at the invite all-agree, before the second
-  round, as official `onGuestReplyDraftInvite`'s `transferPlayerToDraftPos`.
+- [x] Draft: move the players to the draft positions at the invite all-agree, before the second
+  round, as official `onGuestReplyDraftInvite`'s `transferPlayerToDraftPos`. Built:
+  `MoveToDraftPositions` in `draft.rs`, the game's `seam/draft.rs`; in-game, only the lone owner
+  path can run while the guest replies wait on the protocol.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 - [x] Game glue: register the plugin, the `MatchFacts` writer, the match intent executors over
   `ServerCalls`, the `match.result` subscription and the member and candidate team routes.
@@ -831,3 +849,8 @@ None.
   in the login burst at rank 4200 (official `PlayerScenePlayComp`), sent even empty, each record
   not closed listed open. Tests seen failing first; the gate passed (fmt, workspace clippy, the
   touched crates' tests). In-game check recorded, not run.
+- [11-23-2026] (08:59:30) On `feat/game-match-m6-m7-closure-gaps`: the draft moves
+  (`MoveToDraftPositions`, executed by the game's `seam/draft.rs`) at the invite all-agree and at
+  a lone owner's start, as official `transferPlayerToDraftPos`; `RunDraftExec` no longer carries
+  the positions. Tests seen failing first; the gate passed (fmt, workspace clippy, the touched
+  crates' tests). In-game checks recorded, not run; the invite path waits on the guest replies.

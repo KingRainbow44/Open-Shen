@@ -216,6 +216,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GroupSuiteNotify` (down, 22857) recorded near each such group's NPCs settles its suite.
 - [11-22-2026] The guess above runs only with `[game.groups] unlisted_npc_born = true` (046 Open
   questions 3).
+- [11-23-2026] 071: a draft's `transferConfig` names group `points` (official `findDraftPos`); a
+  group script without the point moves no one. `PlayerEnterSceneNotify` (down, 27748) with
+  `enter_reason` 63 (draft transfer), after a lone owner's `DraftOwnerStartInviteRsp` or a
+  `DraftInviteResultNotify` agreed, gives the point's `pos` for each player in turn.
 
 ### Common Lua module bodies
 
