@@ -475,8 +475,8 @@ pub enum FirstPass { Yes, No }
 pub struct SettleRewards { pub first_pass: Vec<ItemCount> }
 
 pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
-// Not built: 071's co-op matching calls it.
-pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
+/// Official `isCanMulEnter`; 071's matching and 050's candidate team answer `FAIL` on false.
+pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> bool;
 pub fn settle(world: &mut World, player: Entity, dungeon: DungeonId, outcome: DungeonOutcome,
     mode: RunMode) -> SettleRewards;
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -513,8 +513,13 @@ pub fn roster_dungeons(data: &ResourcePack, roster_id: u32, now: UnixMillis, rul
 - `check_enter`: the row exists (`FAIL`); `limitLevel` against the player level
   (`DUNGEON_ENTER_LEVEL_LIMIT`); `passCond` conds through 054's `cond::eval`; a positive
   `dayEnterCount` not reached (`DUNGEON_ENTER_EXCEED_DAY_COUNT`); `enterCostItems` payable is the
-  seam's `check_cost`. `can_multi_enter` adds the co-op gates
-  (the row's `involveType` allows co-op) for 071.
+  seam's `check_cost`.
+- `can_multi_enter` (official `PlayerDungeonComp::isCanMulEnter`, a predicate, so callers pick
+  the retcode; official match and candidate team answer `FAIL`): false for an unknown dungeon;
+  true for `involveType` `INVOLVE_ONLY_MULTIPLE` or `INVOLVE_SINGLE_MULTIPLE`; for
+  `INVOLVE_DYNAMIC_MULTIPLE` true once the player passed it; false otherwise. 7.2 rows use only
+  `INVOLVE_ONLY_SINGLE` and `INVOLVE_SINGLE_MULTIPLE`. Unit tested; no in-game check of its own,
+  071's matched entry carries one.
 - `settle` (Success only gives rewards): first pass inserts into `passed` and grants
   `firstPassRewardPreviewID` through 017's `reward::items` with `DUNGEON_FIRST_PASS`; emits
   `DungeonFinished { dungeon_id, outcome, first_pass }`. Statue drops are 050 and the seam.
@@ -779,7 +784,7 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   `DungeonSerialConfigData` rows and `DungeonRow::serial_id`.
 - [ ] `dungeon_records/`: 048 calls the weekly boss predicate and cost once its boss chest is
   built.
-- [ ] `dungeon_records/`: `can_multi_enter` for 071.
+- [x] `dungeon_records/mod.rs`: `can_multi_enter` for 071.
 - [x] `scene_progress/chains.rs`: tests, then gadget chain levels for 053's chain bindings.
 - [ ] Gadget chains: 069's `SET_GADGET_CHAIN_LEVEL` offering action and 055's
   `ADD_GADGET_CHAIN_LEVEL` item effect call `set_chain_level`.
@@ -1203,3 +1208,7 @@ None.
   `push_override`, `pop_override`, `Teams.overrides`, `OverrideBin` and the three override tests,
   and gives `TeamMode` and the mode order as built. A kind that fields mirrors must first make
   `write_active` resolve them, as it resolves trial avatars; nothing fields one yet. Docs only.
+- [11-22-2026] (19:27:38) `dungeon_records::can_multi_enter` built on
+  `feat/player-core-can-multi-enter` as official `isCanMulEnter`: a predicate, not the sketch's
+  `Result`, since official callers pick the retcode (`FAIL` in matching and the candidate team).
+  Tests on fixture rows of each involve type and a dynamic one before and after its pass.
