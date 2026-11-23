@@ -975,10 +975,10 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` as `Leaf` entries 062 reports, and
   `BOUNCE_CONJURING_FINISH_COUNT` as a `Server` entry on `WatcherEvent::GalleryTimeUp`, which 032
   feeds from 051's `GallerySettled`; tests first.
-- [ ] M8 leaf entries with no table entry on main (11-23-2026): `UNLOCK_SPECIFIC_ANIMAL_CODEX`
-  (067 already reports it, and `report_with` moves only a `Leaf` kind, so those reports are lost)
-  and `CITY_REPUTATION_LEVEL` (069) are buildable; the 13 `GCG_*` kinds come with 074's reports.
-  The rest wait on their owners: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051, scene play battle
+- [x] M8 leaf entries: `UNLOCK_SPECIFIC_ANIMAL_CODEX` (067's codex reports, which a missing entry
+  dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
+- [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner: the
+  three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051, scene play battle
   requests missing), the fishing kinds (048's fish pool), `HOME_GATHER_COUNT`,
   `HOME_FIELD_GATHER_COUNT`, `HOME_DO_PLANT` and `OBTAIN_WOOD_*` (052 and 075), the custom dungeon
   and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
@@ -1312,3 +1312,10 @@ None.
   entries; feature-gcg reports them and sets each one's refresh, as official's refreshable GCG
   watchers. No entry for coin (3.4 never raises `GCGCoinEvent`), the week challenge (074 stage 3)
   or challenge progress (transport's `GcgSettle` lacks multi's per-controller progress).
+- [11-23-2026] (06:29:42) M8 leaves on `feat/player-watcher-m8-leaves`: `Leaf` entries in code
+  order for `UNLOCK_SPECIFIC_ANIMAL_CODEX` (067's matcher, official
+  `UnlockSpecificAnimalCodexWatcher`: param 0 equals the new entry's count type code) and
+  `CITY_REPUTATION_LEVEL` (069). Tests, seen failing first:
+  `the_animal_codex_and_reputation_level_reports_are_leaves` here, and in 067
+  `a_new_animal_entry_moves_only_its_count_type_watcher`. With the ten card game entries, 35 of
+  the 47 kinds the sweep listed still have no entry.
