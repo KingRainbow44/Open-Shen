@@ -1548,3 +1548,7 @@ In-game checks:
 - [11-22-2026] (23:27:22) For 050's roster entrances: `ScenePoint.dungeon_roster_list`
   (`dungeonRosterList`, `DungeonRosterConfigData` ids; in 7.2 only scene 3 point 271, roster 1),
   with a fixture point in `binout/scene_point.rs`.
+- [11-22-2026] (23:46:20) For 066's `ShowAvatarInfo.excel_info`: `AvatarRow` gains
+  `prefab_path_hash`, `prefab_path_remote_hash`, `controller_path_hash` and
+  `controller_path_remote_hash` (`PathHash`, named in 7.2), Ayaka's pinned in
+  `the_real_pack_avatar_rows_match_the_7_2_data`, seen failing first.
