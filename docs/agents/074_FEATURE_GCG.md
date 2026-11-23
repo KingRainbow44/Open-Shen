@@ -476,7 +476,9 @@ Intents pushed here, executed by the game (`src/open-shen-game/src/multi/gcg.rs`
 `BackToDuel`. Each carries `uid`; replies come back as plain calls on this crate:
 `duel::on_created`, `duel::on_ask_reply`, `duel::on_back_reply`, `duel::on_push`,
 `duel::apply_settle`, all `fn(&mut World, Uid, ...)` that drop at `debug!` when the uid is no
-longer in the world.
+longer in the world. An ask, back or give-up reply whose `duel_id` and verify code no longer
+match the player's `GcgActiveDuel` (settled meanwhile, or a newer duel) reaches only
+`on_ask_reply`, which still answers the queued ask.
 
 Also pushed: 032's `EnterDungeon`, and this crate's own `LeaveDungeon` (a leaf-only intent lives
 in the leaf; 032 executes it).
@@ -834,3 +836,10 @@ None.
   `QUEST_COND_GCG_EXP_OVERFLOW` evaluator (official 3.4 raises it on a `GCGLevelLock` row in
   `GCGBasic::addExp`, not at the max level). Every duel still waits on the 834 handler, so the
   executors' in-game check is recorded on the game's `src/multi/` entry.
+- [11-22-2026] (20:07:40) Review fixes on `feat/game-gcg-executors`, designed before code: the
+  ask, back and give-up replies go through `ask_replied`, `back_replied` and `give_up_replied`,
+  which act only while `GcgActiveDuel` still holds the called `duel_id` and verify code (a
+  finished room answers `SUCC` to a back in its linger, after the settle ended the duel here);
+  the queued ask is answered either way. Unit tests drive those three on a bare world. The
+  `push.gcg` reader no longer awaits a world: pushes go into an unbounded queue drained in order
+  by one forwarding task, like `match.result`, since a full subscription drops messages.
