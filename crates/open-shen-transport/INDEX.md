@@ -21,7 +21,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
   `ReplyStatus`.
 - `proto/game.proto`: Game to game co-op messages: `MpApplyReq/Rsp` with `ApplyKind` and
-  `ApplyOutcome`, `MpApplyResultNotify`, `HomeEnterReq/Rsp` with `HomeEnterOutcome`.
+  `ApplyOutcome`, `MpApplyResultNotify`, `MpMatchJoinReq/Rsp`, `HomeEnterReq/Rsp` with
+  `HomeEnterOutcome`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
@@ -67,11 +68,11 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
   `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
   `game::ACTIVITY_CHANGED`, `game::HOME_ENTER`, `game::MAIL_GLOBAL`, `game::MATCH_RESULT`,
-  `game::MP_APPLY`, `game::MP_APPLY_RESULT`, `game::PLAYER_KICK`, `game::PUSH_MAIL`,
-  `game::PUSH_OFFLINE_OP`, `game::PUSH_SOCIAL` and `game::TUNNEL_OPEN`, the mail, social,
-  `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects in `multi::*`,
-  every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*` subject in `sdk::*`,
-  `server::PING`.
+  `game::MP_APPLY`, `game::MP_APPLY_RESULT`, `game::MP_MATCH_JOIN`, `game::PLAYER_KICK`,
+  `game::PUSH_MAIL`, `game::PUSH_OFFLINE_OP`, `game::PUSH_SOCIAL` and `game::TUNNEL_OPEN`, the
+  mail, social, `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects
+  in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*`
+  subject in `sdk::*`, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token

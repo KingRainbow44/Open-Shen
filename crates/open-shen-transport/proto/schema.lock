@@ -512,10 +512,11 @@ message ListDeadOfflineOpsRsp
   field 2 ops DeadOfflineOp repeated
 message ListGachaRecordsReq
   field 1 uid uint32 implicit
-  field 2 gacha_type uint32 implicit
+  reserved 2
   field 3 page uint32 implicit
   field 4 size uint32 implicit
   field 5 since_ms uint64 implicit
+  field 6 gacha_types uint32 repeated
 message ListGachaRecordsRsp
   field 1 retcode int32 implicit
   field 2 records GachaRecordData repeated
@@ -698,6 +699,13 @@ message MpListingBin
   field 11 host_uid uint32 implicit
   field 12 blacklist uint32 repeated
   field 13 head_picture_id uint32 implicit
+message MpMatchJoinReq
+  field 1 guest_uid uint32 implicit
+  field 2 host_uid uint32 implicit
+  field 3 match_type int32 implicit
+  field 4 guest_world_level uint32 implicit
+message MpMatchJoinRsp
+  field 1 reason int32 implicit
 message MultiBlob
   field 1 kind uint32 implicit
   field 2 owner uint32 implicit

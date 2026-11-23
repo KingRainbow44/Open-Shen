@@ -231,7 +231,7 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
 }
 
 /// Official `getDayIndexAfterStart`: 1 on the reset day of the begin, 0 before it.
-fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
+pub(crate) fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
@@ -280,7 +280,7 @@ fn is_stage_taken(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) ->
 }
 
 /// Official `registerGroups(groups, 0, 0)`: revise level 0, the group's saved suite kept.
-fn register(world: &mut World, player: Entity, group: GroupId) {
+pub(crate) fn register(world: &mut World, player: Entity, group: GroupId) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };

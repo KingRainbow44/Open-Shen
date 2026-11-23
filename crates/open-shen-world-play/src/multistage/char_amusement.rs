@@ -13,12 +13,12 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::find_group;
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
-use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::scene::{players_in_scene, scene_entity};
 use tracing::warn;
 
 use super::{MultistagePlay, SceneMultistagePlays};
 use crate::error::PlayError;
-use crate::events::CharAmusementTeamSwitch;
+use crate::events::{CharAmusementEnded, CharAmusementTeamSwitch};
 use crate::gallery::StopReason;
 
 /// Official `data::MultistageStageType` codes the kind reads.
@@ -323,6 +323,30 @@ pub fn add_score(world: &mut World, play: Entity, score: u32) -> bool {
     true
 }
 
+/// Official `onEnd`: each scene player's activity hears the stage, the result and the cost.
+pub(super) fn on_end(world: &mut World, play: Entity, success: bool) {
+    let (Some(scene), Some(held)) = (scene_of(world, play), world.get::<CharAmusementPlay>(play))
+    else {
+        return;
+    };
+    let stage_id = held.stage_id;
+    let cost_time_s: u32 = if success {
+        held.cost_times_s.iter().sum()
+    } else {
+        0
+    };
+
+    for uid in players_in_scene(world, scene) {
+        let ended = CharAmusementEnded {
+            uid,
+            stage_id,
+            success,
+            cost_time_s,
+        };
+        emit(world, ended);
+    }
+}
+
 /// Official `CharAmusementCommonGallery::onStop`: the scene's first char amusement play.
 pub(crate) fn on_gallery_stop(world: &mut World, scene: Entity, reason: StopReason) {
     let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
@@ -374,7 +398,6 @@ fn char_amusement_plays(world: &World, scene_id: SceneId) -> Vec<Entity> {
         .values()
         .copied()
         .filter(|play| world.get::<CharAmusementPlay>(*play).is_some())
-        .filter(|play| !super::is_stale(world, *play))
         .collect()
 }
 
@@ -387,9 +410,6 @@ fn try_all_entered(world: &mut World, play: Entity) {
         return;
     };
     if stage.stage_type != PREVIEW || held.preview_entered != held.team {
-        return;
-    }
-    if super::is_stale(world, play) {
         return;
     }
     let Some(group) = find_group(world, stage.scene, stage.group) else {
@@ -627,6 +647,47 @@ mod tests {
 
         let held = harness.world.get::<CharAmusementPlay>(play).unwrap();
         assert_eq!((held.cost_times_s.clone(), held.score), (vec![9], 3));
+    }
+
+    fn gallery_stage_of_nine_seconds(harness: &mut Harness, play: Entity) {
+        let gallery = BTreeMap::from([("gallery_stage_index".to_owned(), 1)]);
+        let world = &mut harness.world;
+        multistage::start_stage(world, play, 0, GALLERY, "PlayStage_1", &gallery).unwrap();
+        harness.advance(std::time::Duration::from_secs(9));
+    }
+
+    #[test]
+    fn a_won_play_tells_each_scene_player_the_stage_and_its_summed_cost_time() {
+        let (mut harness, play) = harness_with_context();
+        gallery_stage_of_nine_seconds(&mut harness, play);
+
+        multistage::end(&mut harness.world, play, true);
+        harness.settle();
+
+        let ended = CharAmusementEnded {
+            uid: OWNER,
+            stage_id: 1,
+            success: true,
+            cost_time_s: 9,
+        };
+        assert_eq!(harness.events::<CharAmusementEnded>(), [ended]);
+    }
+
+    #[test]
+    fn a_lost_play_reports_no_cost_time() {
+        let (mut harness, play) = harness_with_context();
+        gallery_stage_of_nine_seconds(&mut harness, play);
+
+        multistage::end(&mut harness.world, play, false);
+        harness.settle();
+
+        let ended = CharAmusementEnded {
+            uid: OWNER,
+            stage_id: 1,
+            success: false,
+            cost_time_s: 0,
+        };
+        assert_eq!(harness.events::<CharAmusementEnded>(), [ended]);
     }
 
     #[test]

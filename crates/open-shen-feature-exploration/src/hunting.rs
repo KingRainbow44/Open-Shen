@@ -15,11 +15,15 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     ExplorationTables, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty,
-    HuntingPointType, HuntingPosType, ReputationEntrance, ResourcePack,
+    HuntingFinishType, HuntingPointType, HuntingPosType, HuntingRefreshCond,
+    HuntingRefreshCondType, ReputationEntrance, ResourcePack,
 };
 use open_shen_types::{ConfigId, GroupId, MonsterId, Retcode, UnixMillis, Vec3};
 
 use crate::blossom::revise_level;
+use crate::events::{
+    AbilityChange, HuntingAbilityGroup, HuntingOutcome, HuntingSettled, NotifyHuntingFinal,
+};
 use crate::groups::GroupRequest;
 use crate::request::REPUTATION_PARAM;
 use crate::{CityId, daily, reputation, reward, send_to};
@@ -90,6 +94,10 @@ pub struct HuntingReads {
     pub avatar_pos: fn(&World, Entity) -> Option<Vec3>,
     /// A group's place from its script.
     pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
+    /// The owner's game hour, official `getGameHour`.
+    pub game_hour: fn(&World, Entity) -> Option<u32>,
+    /// The climate type where the owner stands, official `getCurrentWeatherType`.
+    pub weather: fn(&World, Entity) -> Option<u32>,
 }
 
 /// Official `refreshAll`: a new week fails any chase and redraws every city's three offers.
@@ -346,7 +354,7 @@ fn unregister(world: &mut World, player: Entity, groups: Vec<GroupId>) {
     }
 }
 
-/// Official `HuntingRecord::start`: the record waits, polling for the avatar in the region.
+/// Official `HuntingRecord::start`: the owner takes the ability group, the poll begins.
 fn begin(world: &mut World, player: Entity, pair: HuntingPair, city: CityId) {
     stop_area_check(world, player);
 
@@ -365,6 +373,8 @@ fn begin(world: &mut World, player: Entity, pair: HuntingPair, city: CityId) {
         ..OngoingHunt::default()
     };
     world.entity_mut(player).insert(hunt);
+
+    change_ability(world, player, pair.monster, AbilityChange::Attach);
 }
 
 fn stop_area_check(world: &mut World, player: Entity) {
@@ -408,7 +418,7 @@ fn on_area_check(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `onPlayerEnterArea`: the clock starts and the first clue loads.
+/// Official `onPlayerEnterArea`: with the refresh conds met, the clock starts, a clue loads.
 fn enter_area(world: &mut World, player: Entity, tables: &ExplorationTables) {
     let Some(mut hunt) = world.get::<OngoingHunt>(player).cloned() else {
         return;
@@ -423,6 +433,12 @@ fn enter_area(world: &mut World, player: Entity, tables: &ExplorationTables) {
     else {
         return;
     };
+    let reads = world.get_resource::<HuntingReads>().copied();
+    let hour = reads.and_then(|reads| (reads.game_hour)(world, player));
+    let weather = reads.and_then(|reads| (reads.weather)(world, player));
+    if !refresh_conds_met(&monster.refresh_cond, hour, weather) {
+        return;
+    }
 
     let wanted = monster.create_pos_type;
     let placed: Vec<GroupId> = region
@@ -462,11 +478,101 @@ fn enter_area(world: &mut World, player: Entity, tables: &ExplorationTables) {
 
 /// Official `onHuntingTimer`; a stale timer of an earlier chase finds another `fail_at`.
 fn on_fail_time(world: &mut World, fired: Fired) {
-    let due = world.get::<OngoingHunt>(fired.owner).is_some_and(|hunt| {
-        hunt.started && !hunt.finished && u64::from(hunt.fail_at) == fired.payload
-    });
-    if due {
-        terminate(world, fired.owner, Terminate::Fail);
+    let due = world
+        .get::<OngoingHunt>(fired.owner)
+        .filter(|hunt| hunt.started && !hunt.finished && u64::from(hunt.fail_at) == fired.payload);
+    let Some(hunt) = due.cloned() else {
+        return;
+    };
+
+    notify_final(world, &hunt, false);
+    terminate(world, fired.owner, Terminate::Fail);
+    settled(world, fired.owner, HuntingOutcome::Failed);
+}
+
+/// Official `isMeetRefreshCond`: time is `[from, to)` game hours; a malformed cond fails.
+fn refresh_conds_met(
+    conds: &[HuntingRefreshCond],
+    hour: Option<u32>,
+    weather: Option<u32>,
+) -> bool {
+    conds
+        .iter()
+        .all(|cond| match (cond.cond_type, cond.param.as_slice()) {
+            (HuntingRefreshCondType::Time, &[from, to]) => {
+                hour.is_some_and(|hour| from <= hour && hour < to)
+            }
+            (HuntingRefreshCondType::Weather, &[wanted]) => weather == Some(wanted),
+            (HuntingRefreshCondType::Time | HuntingRefreshCondType::Weather, _) => false,
+            (HuntingRefreshCondType::None | HuntingRefreshCondType::Unknown, _) => true,
+        })
+}
+
+/// Official `notifyHuntingFinalEvent`: only a loaded final group hears it.
+fn notify_final(world: &mut World, hunt: &OngoingHunt, succeeded: bool) {
+    let data = world.resource::<GameData>().0.clone();
+    let final_group = hunt
+        .loaded_group
+        .filter(|group| is_final_group(data.exploration(), *group));
+    let Some(group_id) = final_group else {
+        return;
+    };
+
+    request(
+        world,
+        NotifyHuntingFinal {
+            group_id,
+            succeeded,
+        },
+    );
+}
+
+fn is_final_group(tables: &ExplorationTables, group: GroupId) -> bool {
+    tables
+        .hunting_groups
+        .get(group)
+        .is_some_and(|row| row.point_type == HuntingPointType::Final)
+}
+
+fn settled(world: &mut World, player: Entity, outcome: HuntingOutcome) {
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        emit(world, HuntingSettled { uid, outcome });
+    }
+}
+
+/// One player's share of a bounty's `abilityGroup`; a bounty without one asks nothing.
+fn change_ability(world: &mut World, player: Entity, monster: u32, change: AbilityChange) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.exploration().hunting_monsters.get(monster) else {
+        return;
+    };
+    if row.ability_group.is_empty() {
+        return;
+    }
+
+    let ability_group = row.ability_group.clone();
+    request(
+        world,
+        HuntingAbilityGroup {
+            uid,
+            ability_group,
+            change,
+        },
+    );
+}
+
+/// Official `WorldHuntingStartEvent` and `WorldHuntingEndEvent`, heard by every guest.
+fn change_guest_abilities(world: &mut World, owner: Entity, monster: u32, change: AbilityChange) {
+    let players = world.resource::<PlayerIndex>().iter();
+    let guests: Vec<Entity> = players
+        .map(|(_, player)| player)
+        .filter(|&player| player != owner)
+        .collect();
+    for guest in guests {
+        change_ability(world, guest, monster, change);
     }
 }
 
@@ -489,23 +595,11 @@ fn advance(world: &mut World, player: Entity, first: bool) {
     } else {
         next_clue(world, player, tables, &hunt)
     };
-    let Some(next) = next else {
-        world.entity_mut(player).insert(hunt);
+    let loaded = next.filter(|next| process_group(world, player, &data, &mut hunt, *next));
+    world.entity_mut(player).insert(hunt.clone());
+    let Some(next) = loaded else {
         return;
     };
-    hunt.ref_index = if is_final {
-        hunt.pair.monster
-    } else {
-        let refs = tables
-            .hunting_groups
-            .get(next)
-            .map(|row| row.ref_index.clone());
-        pick(world, &refs.unwrap_or_default()).copied().unwrap_or(0)
-    };
-    hunt.loaded_group = Some(next);
-    hunt.chosen.insert(next);
-    world.entity_mut(player).insert(hunt.clone());
-    register(world, player, &data, next, hunt.pair);
 
     let reads = world.get_resource::<HuntingReads>().copied();
     let position = vector(reads.and_then(|reads| (reads.group_pos)(world, next)));
@@ -520,6 +614,7 @@ fn advance(world: &mut World, player: Entity, first: bool) {
             ..HuntingStartNotify::default()
         };
         send_to(world, player, notify);
+        change_guest_abilities(world, player, hunt.pair.monster, AbilityChange::Attach);
     } else if is_final {
         let notify = HuntingRevealFinalNotify {
             hunting_pair: pair,
@@ -540,7 +635,38 @@ fn advance(world: &mut World, player: Entity, first: bool) {
     }
 }
 
-/// Official `processClueGroup`: a group loads at its difficulty's revise level.
+/// Official `processClueGroup`: the group's ref index by its own point type, then its load.
+fn process_group(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    hunt: &mut OngoingHunt,
+    group: GroupId,
+) -> bool {
+    let Some(row) = data.exploration().hunting_groups.get(group) else {
+        return false;
+    };
+    let ref_index = match row.point_type {
+        HuntingPointType::Final => Some(hunt.pair.monster),
+        HuntingPointType::Interact => Some(0),
+        HuntingPointType::Monster | HuntingPointType::Gather => {
+            pick(world, &row.ref_index).copied()
+        }
+        HuntingPointType::Unknown => None,
+    };
+    let Some(ref_index) = ref_index else {
+        return false;
+    };
+
+    hunt.ref_index = ref_index;
+    hunt.loaded_group = Some(group);
+    hunt.chosen.insert(group);
+    register(world, player, data, group, hunt.pair);
+
+    true
+}
+
+/// A group loads at its difficulty's revise level.
 fn register(
     world: &mut World,
     player: Entity,
@@ -651,7 +777,8 @@ pub fn on_clue_finished(world: &mut World, owner: Entity, group: GroupId) {
     if !hunt.started || hunt.finished || hunt.loaded_group != Some(group) {
         return;
     }
-    if Some(group) == hunt.destination && hunt.ref_index == hunt.pair.monster {
+    let data = world.resource::<GameData>().0.clone();
+    if is_final_group(data.exploration(), group) {
         return;
     }
 
@@ -660,24 +787,96 @@ pub fn on_clue_finished(world: &mut World, owner: Entity, group: GroupId) {
     advance(world, owner, false);
 }
 
-/// Official `TARGET_MONSTER` finish: the bounty monster died in the final group.
+/// Official `TARGET_MONSTER`, here any type but `ALL`: the bounty died in its final group.
 pub fn on_monster_died(world: &mut World, owner: Entity, group: GroupId, config_id: u32) {
-    let Some(mut hunt) = world.get::<OngoingHunt>(owner).cloned() else {
+    let Some(hunt) = world.get::<OngoingHunt>(owner).cloned() else {
         return;
     };
-    let in_final = hunt.loaded_group == Some(group) && hunt.destination == Some(group);
-    if !hunt.started || hunt.finished || !in_final || config_id != hunt.pair.monster {
+    if config_id != hunt.pair.monster || finish_type(world, &hunt) == HuntingFinishType::All {
         return;
     }
 
+    succeed(world, owner, hunt, group);
+}
+
+/// Official `ClearGroupMonsterEvent`: an `ALL` bounty succeeds once its final group is cleared.
+pub fn on_group_monsters_cleared(world: &mut World, owner: Entity, group: GroupId) {
+    let Some(hunt) = world.get::<OngoingHunt>(owner).cloned() else {
+        return;
+    };
+    if finish_type(world, &hunt) != HuntingFinishType::All {
+        return;
+    }
+
+    succeed(world, owner, hunt, group);
+}
+
+/// Every 7.2 row reads `NONE`, which official never finishes; here it finishes on the kill.
+fn finish_type(world: &World, hunt: &OngoingHunt) -> HuntingFinishType {
+    let data = &world.resource::<GameData>().0;
+    let row = data.exploration().hunting_monsters.get(hunt.pair.monster);
+    row.map_or(HuntingFinishType::None, |row| row.hunting_finish_type)
+}
+
+/// Official `onSuccOngoingHunting`, the final group told first; the claim clears the record.
+fn succeed(world: &mut World, owner: Entity, mut hunt: OngoingHunt, group: GroupId) {
+    let data = world.resource::<GameData>().0.clone();
+    let in_final = hunt.loaded_group == Some(group) && is_final_group(data.exploration(), group);
+    if !hunt.started || hunt.finished || !in_final {
+        return;
+    }
+
+    notify_final(world, &hunt, true);
     hunt.finished = true;
-    world.entity_mut(owner).insert(hunt.clone());
-    set_offer_state(world, owner, hunt.pair, OfferState::Succeeded);
+    let pair = hunt.pair;
+    world.entity_mut(owner).insert(hunt);
+    set_offer_state(world, owner, pair, OfferState::Succeeded);
+
     let notify = HuntingSuccessNotify {
-        hunting_pair: pair_proto(hunt.pair),
+        hunting_pair: pair_proto(pair),
         ..HuntingSuccessNotify::default()
     };
     send_to(world, owner, notify);
+    settled(world, owner, HuntingOutcome::Finished);
+    change_guest_abilities(world, owner, pair.monster, AbilityChange::Detach);
+}
+
+/// Official `onGroupsReplace`: a replaced loaded group gives way to a random safe group.
+pub fn on_groups_replaced(world: &mut World, owner: Entity, replaced: &[GroupId]) {
+    let Some(mut hunt) = world.get::<OngoingHunt>(owner).cloned() else {
+        return;
+    };
+    let Some(loaded) = hunt.loaded_group.filter(|group| replaced.contains(group)) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.exploration();
+    let region = tables
+        .hunting_refreshes
+        .get(hunt.pair.refresh_id)
+        .and_then(|row| tables.hunting_regions.get(row.region_id));
+
+    hunt.chosen.remove(&loaded);
+    let safe: &[GroupId] = match region {
+        Some(region) if is_final_group(tables, loaded) => region.safe_destination_group.as_slice(),
+        Some(region) => region.safe_clue_group.as_slice(),
+        None => &[],
+    };
+    if let Some(&next) = pick(world, safe) {
+        process_group(world, owner, &data, &mut hunt, next);
+    }
+
+    world.entity_mut(owner).insert(hunt);
+}
+
+/// Official `onPlayerEnterWorld`: a guest joining a begun chase takes its ability group.
+pub fn on_guest_entered(world: &mut World, owner: Entity, guest: Entity) {
+    let begun = world
+        .get::<OngoingHunt>(owner)
+        .filter(|hunt| hunt.started && !hunt.finished);
+    if let Some(monster) = begun.map(|hunt| hunt.pair.monster) {
+        change_ability(world, guest, monster, AbilityChange::Attach);
+    }
 }
 
 /// One entity `RefreshHuntingClueGroup` creates, on the group's point `point`.
@@ -755,10 +954,7 @@ pub fn clue_spawns(
                 .collect()
         }
         HuntingPointType::Gather => clue_gathers(world, tables, hunt.ref_index, points)?,
-        HuntingPointType::Final => {
-            let bounty = bounty(world, tables, hunt.pair.monster, points, world_level)?;
-            vec![bounty]
-        }
+        HuntingPointType::Final => bounty(world, tables, hunt.pair.monster, points, world_level)?,
         HuntingPointType::Interact | HuntingPointType::Unknown => Vec::new(),
     };
 
@@ -850,21 +1046,23 @@ fn draw_clue_rows(
     Ok(points.iter().copied().zip(drawn).collect())
 }
 
-/// Official's final branch without `associatedMonsterGroupId`, which no 7.2 row sets.
+/// Official's final branch: the bounty on a random point, its associated group on others.
 fn bounty(
     world: &mut World,
     tables: &ExplorationTables,
     monster: u32,
     points: &[ConfigId],
     world_level: u32,
-) -> Result<ClueSpawn, ClueRefusal> {
+) -> Result<Vec<ClueSpawn>, ClueRefusal> {
     let row = tables
         .hunting_monsters
         .get(monster)
         .ok_or(ClueRefusal::NoBountyRow)?;
-    let point = *pick(world, points).ok_or(ClueRefusal::NoPoints)?;
+    let associated = associated_monsters(tables, row.associated_monster_group_id)?;
+    let drawn = draw_points(world, points, associated.len() + 1);
+    let (&point, others) = drawn.split_first().ok_or(ClueRefusal::NoPoints)?;
 
-    Ok(ClueSpawn {
+    let bounty = ClueSpawn {
         point,
         config_id: ConfigId(monster),
         kind: ClueSpawnKind::Monster {
@@ -873,7 +1071,55 @@ fn bounty(
             affixes: row.affix.clone(),
             pose: row.initial_pose,
         },
-    })
+    };
+    let beside = others
+        .iter()
+        .zip(associated)
+        .map(|(&point, clue)| ClueSpawn {
+            point,
+            config_id: ConfigId(clue.config_id),
+            kind: ClueSpawnKind::Monster {
+                monster_id: clue.monster_id,
+                level: clue.level + revise_level(tables, clue.revise_level_id, world_level),
+                affixes: Vec::new(),
+                pose: 0,
+            },
+        });
+
+    Ok(std::iter::once(bounty).chain(beside).collect())
+}
+
+/// The rows of `associatedMonsterGroupId`; an id without rows refuses, as official.
+fn associated_monsters(
+    tables: &ExplorationTables,
+    monster_group: u32,
+) -> Result<Vec<&HuntingClueMonsterRow>, ClueRefusal> {
+    if monster_group == 0 {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<&HuntingClueMonsterRow> = tables
+        .hunting_clue_monsters
+        .iter()
+        .filter(|row| row.monster_group_id == monster_group)
+        .collect();
+    if rows.is_empty() {
+        return Err(ClueRefusal::NoClueRows);
+    }
+
+    Ok(rows)
+}
+
+/// Official `randomSelect`: up to `count` distinct points in random order.
+fn draw_points(world: &mut World, points: &[ConfigId], count: usize) -> Vec<ConfigId> {
+    let mut rest = points.to_vec();
+    let mut drawn = Vec::new();
+    while drawn.len() < count && !rest.is_empty() {
+        let len = u32::try_from(rest.len()).unwrap_or(u32::MAX);
+        let at = world.resource_mut::<WorldRng>().below(len) as usize;
+        drawn.push(rest.swap_remove(at));
+    }
+
+    drawn
 }
 
 /// Official `GetHuntingMonsterExtraSuiteIndexVec`: the bounty's suites on its loaded final group.
@@ -921,19 +1167,27 @@ fn terminate(world: &mut World, player: Entity, how: Terminate) {
         Terminate::Leave => offer_started && hunt.started,
     };
 
+    let pair = hunt.pair;
+    clear(world, player, hunt);
+    if fails {
+        set_offer_state(world, player, pair, OfferState::Unstarted);
+        change_guest_abilities(world, player, pair.monster, AbilityChange::Detach);
+        let notify = HuntingFailNotify {
+            hunting_pair: pair_proto(pair),
+            ..HuntingFailNotify::default()
+        };
+        send_to(world, player, notify);
+    }
+}
+
+/// Official `HuntingRecord::clear`: its groups unload and the owner drops the ability group.
+fn clear(world: &mut World, player: Entity, hunt: OngoingHunt) {
     world.entity_mut(player).remove::<OngoingHunt>();
     if let Some(check) = hunt.area_check {
         cancel(world, check);
     }
     unregister(world, player, hunt.chosen.into_iter().collect());
-    if fails {
-        set_offer_state(world, player, hunt.pair, OfferState::Unstarted);
-        let notify = HuntingFailNotify {
-            hunting_pair: pair_proto(hunt.pair),
-            ..HuntingFailNotify::default()
-        };
-        send_to(world, player, notify);
-    }
+    change_ability(world, player, hunt.pair.monster, AbilityChange::Detach);
 }
 
 fn check_hunter_page(world: &World, player: Entity, city: CityId) -> Result<(), Retcode> {
@@ -1091,8 +1345,7 @@ fn take_reward(
         if hunt.pair != pair {
             return Err(Retcode::FAIL);
         }
-        world.entity_mut(player).remove::<OngoingHunt>();
-        unregister(world, player, hunt.chosen.into_iter().collect());
+        clear(world, player, hunt);
     }
 
     record.week_finished.push(pair);
@@ -1180,8 +1433,13 @@ pub(crate) fn on_give_up(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::Uid;
+
     use super::*;
     use crate::testing::*;
+
+    const GUEST: Uid = Uid(10002);
+    const LATE_GUEST: Uid = Uid(10003);
 
     fn loaded(harness: &mut Harness, group: GroupId, ref_index: u32) {
         let hunt = OngoingHunt {
@@ -1406,12 +1664,33 @@ mod tests {
 
     /// Takes the easy bounty and walks into its region, which starts the chase.
     fn chase(harness: &mut Harness) -> HuntingPair {
-        let pair = offer(harness, HuntingDifficulty::Easy).pair;
+        chase_at(harness, HuntingDifficulty::Easy)
+    }
+
+    fn chase_at(harness: &mut Harness, difficulty: HuntingDifficulty) -> HuntingPair {
+        let pair = offer(harness, difficulty).pair;
         take(harness, pair);
         harness.move_avatar(Some(HUNT_CENTER));
         let now = harness.world.resource::<WallClock>().now();
         harness.advance_to(now.0 + 1000);
         pair
+    }
+
+    /// Chases the bounty of `difficulty` past its one clue, so its final group is loaded.
+    fn reach_final(harness: &mut Harness, difficulty: HuntingDifficulty) -> HuntingPair {
+        let pair = chase_at(harness, difficulty);
+        let clue = ongoing(harness).unwrap().loaded_group.unwrap();
+        on_clue_finished(&mut harness.world, harness.player, clue);
+        harness.settle();
+        pair
+    }
+
+    fn ability(uid: Uid, change: AbilityChange) -> HuntingAbilityGroup {
+        HuntingAbilityGroup {
+            uid,
+            ability_group: HUNT_ABILITY.to_owned(),
+            change,
+        }
     }
 
     fn registered(harness: &Harness) -> Vec<GroupId> {
@@ -1675,6 +1954,225 @@ mod tests {
             offer(&harness, HuntingDifficulty::Easy).state,
             OfferState::Unstarted
         );
+        assert!(harness.intents_of::<NotifyHuntingFinal>().is_empty());
+    }
+
+    #[test]
+    fn a_refresh_cond_needs_its_game_hours_or_its_weather() {
+        let cond = |cond_type: HuntingRefreshCondType, param: &[u32]| HuntingRefreshCond {
+            cond_type,
+            param: param.to_vec(),
+        };
+        let time = [cond(HuntingRefreshCondType::Time, &[6, 18])];
+        let weather = [cond(HuntingRefreshCondType::Weather, &[2])];
+        let malformed = [cond(HuntingRefreshCondType::Time, &[6])];
+        let empty = vec![HuntingRefreshCond::default(); 2];
+
+        assert!(refresh_conds_met(&time, Some(6), None));
+        assert!(!refresh_conds_met(&time, Some(18), None));
+        assert!(!refresh_conds_met(&time, None, None));
+        assert!(refresh_conds_met(&weather, None, Some(2)));
+        assert!(!refresh_conds_met(&weather, Some(8), Some(3)));
+        assert!(!refresh_conds_met(&malformed, Some(8), None));
+        assert!(refresh_conds_met(&empty, None, None));
+    }
+
+    #[test]
+    fn the_chase_waits_in_the_region_until_its_refresh_conds_hold() {
+        let mut harness = ready();
+        harness.set_game_hour(Some(HUNT_HOURS[1]));
+
+        chase_at(&mut harness, HuntingDifficulty::Hard);
+        let too_late = ongoing(&harness).unwrap().started;
+        harness.set_game_hour(Some(HUNT_HOURS[0]));
+        let now = harness.world.resource::<WallClock>().now();
+        harness.advance_to(now.0 + 1000);
+
+        assert!(!too_late);
+        assert!(ongoing(&harness).unwrap().started);
+    }
+
+    #[test]
+    fn a_replaced_clue_group_gives_way_to_a_safe_clue_group() {
+        let mut harness = ready();
+        chase(&mut harness);
+        let clue = ongoing(&harness).unwrap().loaded_group.unwrap();
+        let player = harness.player;
+
+        on_groups_replaced(&mut harness.world, player, &[GroupId(1)]);
+        let untouched = ongoing(&harness).unwrap().loaded_group;
+        on_groups_replaced(&mut harness.world, player, &[GroupId(1), clue]);
+        harness.settle();
+
+        let hunt = ongoing(&harness).unwrap();
+        assert_eq!(untouched, Some(clue));
+        assert_eq!(hunt.loaded_group, Some(HUNT_SAFE_CLUE_GROUP));
+        assert_eq!(hunt.ref_index, HUNT_MONSTERS);
+        assert!(!hunt.chosen.contains(&clue));
+        assert_eq!(registered(&harness), [clue, HUNT_SAFE_CLUE_GROUP]);
+    }
+
+    #[test]
+    fn a_replaced_final_group_gives_way_to_a_safe_destination_that_still_succeeds() {
+        let mut harness = ready();
+        let pair = reach_final(&mut harness, HuntingDifficulty::Easy);
+        let player = harness.player;
+
+        on_groups_replaced(&mut harness.world, player, &[HUNT_FINAL_GROUP]);
+        let hunt = ongoing(&harness).unwrap();
+        on_monster_died(
+            &mut harness.world,
+            player,
+            HUNT_SAFE_FINAL_GROUP,
+            pair.monster,
+        );
+        harness.settle();
+
+        assert_eq!(hunt.loaded_group, Some(HUNT_SAFE_FINAL_GROUP));
+        assert_eq!(hunt.ref_index, pair.monster);
+        assert_eq!(
+            offer(&harness, HuntingDifficulty::Easy).state,
+            OfferState::Succeeded
+        );
+    }
+
+    #[test]
+    fn the_finish_type_picks_between_the_bounty_kill_and_the_final_group_clear() {
+        let mut target = ready();
+        reach_final(&mut target, HuntingDifficulty::Easy);
+        let mut all = ready();
+        let all_pair = reach_final(&mut all, HuntingDifficulty::Medium);
+
+        let player = target.player;
+        on_group_monsters_cleared(&mut target.world, player, HUNT_FINAL_GROUP);
+        let player = all.player;
+        on_monster_died(&mut all.world, player, HUNT_FINAL_GROUP, all_pair.monster);
+        let killed = offer(&all, HuntingDifficulty::Medium).state;
+        on_group_monsters_cleared(&mut all.world, player, HUNT_FINAL_GROUP);
+
+        assert_eq!(
+            offer(&target, HuntingDifficulty::Easy).state,
+            OfferState::Started
+        );
+        assert_eq!(killed, OfferState::Started);
+        assert_eq!(
+            offer(&all, HuntingDifficulty::Medium).state,
+            OfferState::Succeeded
+        );
+    }
+
+    #[test]
+    fn a_success_tells_the_final_group_and_settles_as_finished() {
+        let mut harness = ready();
+        let pair = reach_final(&mut harness, HuntingDifficulty::Easy);
+        let player = harness.player;
+
+        on_monster_died(&mut harness.world, player, HUNT_FINAL_GROUP, pair.monster);
+        harness.settle();
+
+        let told = NotifyHuntingFinal {
+            group_id: HUNT_FINAL_GROUP,
+            succeeded: true,
+        };
+        let finished = HuntingSettled {
+            uid: UID,
+            outcome: HuntingOutcome::Finished,
+        };
+        assert_eq!(harness.intents_of::<NotifyHuntingFinal>(), [told]);
+        assert_eq!(harness.events_of::<HuntingSettled>(), [finished]);
+    }
+
+    #[test]
+    fn a_time_out_tells_a_loaded_final_group_and_settles_as_failed() {
+        let mut harness = ready();
+        reach_final(&mut harness, HuntingDifficulty::Easy);
+        let fail_at = ongoing(&harness).unwrap().fail_at;
+
+        harness.advance_to(u64::from(fail_at) * 1000);
+
+        let told = NotifyHuntingFinal {
+            group_id: HUNT_FINAL_GROUP,
+            succeeded: false,
+        };
+        let failed = HuntingSettled {
+            uid: UID,
+            outcome: HuntingOutcome::Failed,
+        };
+        assert_eq!(harness.intents_of::<NotifyHuntingFinal>(), [told]);
+        assert_eq!(harness.events_of::<HuntingSettled>(), [failed]);
+    }
+
+    #[test]
+    fn the_bounty_ability_group_follows_the_owner_from_take_to_claim() {
+        let mut harness = ready();
+        let pair = reach_final(&mut harness, HuntingDifficulty::Easy);
+        let player = harness.player;
+        on_monster_died(&mut harness.world, player, HUNT_FINAL_GROUP, pair.monster);
+        harness.settle();
+        let before_claim = harness.intents_of::<HuntingAbilityGroup>();
+
+        claim(&mut harness, pair);
+
+        let attach = ability(UID, AbilityChange::Attach);
+        let detach = ability(UID, AbilityChange::Detach);
+        assert_eq!(before_claim, std::slice::from_ref(&attach));
+        assert_eq!(
+            harness.intents_of::<HuntingAbilityGroup>(),
+            [attach, detach]
+        );
+    }
+
+    #[test]
+    fn guests_hold_the_ability_group_while_the_chase_runs() {
+        let mut harness = ready();
+        harness.add_guest(GUEST);
+        let pair = reach_final(&mut harness, HuntingDifficulty::Easy);
+        let late = harness.add_guest(LATE_GUEST);
+        let player = harness.player;
+
+        on_guest_entered(&mut harness.world, player, late);
+        on_monster_died(&mut harness.world, player, HUNT_FINAL_GROUP, pair.monster);
+        on_guest_entered(&mut harness.world, player, late);
+        harness.settle();
+
+        let mut guests: BTreeMap<Uid, Vec<AbilityChange>> = BTreeMap::new();
+        for intent in harness.intents_of::<HuntingAbilityGroup>() {
+            assert_eq!(intent.ability_group, HUNT_ABILITY);
+            if intent.uid != UID {
+                guests.entry(intent.uid).or_default().push(intent.change);
+            }
+        }
+        let held = vec![AbilityChange::Attach, AbilityChange::Detach];
+        assert_eq!(
+            guests,
+            BTreeMap::from([(GUEST, held.clone()), (LATE_GUEST, held)])
+        );
+    }
+
+    #[test]
+    fn the_final_group_puts_the_associated_monster_group_on_the_other_points() {
+        let mut harness = Harness::new();
+        loaded(&mut harness, HUNT_FINAL_GROUP, HUNT_ALL_BOUNTY);
+        let player = harness.player;
+        let mut hunt = harness.world.get_mut::<OngoingHunt>(player).unwrap();
+        hunt.pair.monster = HUNT_ALL_BOUNTY;
+
+        let spawned = spawns(&mut harness, HUNT_FINAL_GROUP, &[1, 2, 3, 4, 5]);
+        let short = spawns(&mut harness, HUNT_FINAL_GROUP, &[1, 2]);
+
+        let points: BTreeSet<ConfigId> = spawned.iter().map(|spawn| spawn.point).collect();
+        assert_eq!((spawned.len(), points.len(), short.len()), (4, 4, 2));
+        assert_eq!(spawned[0].config_id, ConfigId(HUNT_ALL_BOUNTY));
+        let revise = BLOSSOM_REVISE_LEVEL;
+        let associated = [
+            (HUNT_CLUE_MONSTER, 1),
+            (HUNT_OTHER_MONSTERS[0], 2),
+            (HUNT_OTHER_MONSTERS[1], 2),
+        ];
+        for (spawn, (config_id, level)) in spawned[1..].iter().zip(associated) {
+            let expected = clue_monster(spawn.point.0, config_id, level + revise, Vec::new());
+            assert_eq!(*spawn, expected);
+        }
     }
 
     #[test]
@@ -1696,6 +2194,7 @@ mod tests {
         assert_eq!(unstarted, Retcode::HUNTING_NOT_TAKE_OFFER.0);
         assert_eq!(started, 0);
         assert!(ongoing(&harness).is_none());
+        assert!(harness.events_of::<HuntingSettled>().is_empty());
     }
 
     #[test]

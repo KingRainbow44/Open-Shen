@@ -34,7 +34,7 @@ use super::{CoopTimes, Target};
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
 use crate::save::{LeaveReason, leave_world};
 
-const APPLY_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const APPLY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Runtime only: an apply of this guest is in flight; official `mp_apply_timer_`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -404,7 +404,7 @@ async fn ask_host(
 }
 
 /// The game holding `uid` online; a login node granted but no game committed counts as absent.
-async fn locate(env: &RuntimeEnv, uid: Uid, context: &Context) -> Option<ServerId> {
+pub(super) async fn locate(env: &RuntimeEnv, uid: Uid, context: &Context) -> Option<ServerId> {
     let req = LocatePlayersReq {
         uids: vec![uid.0],
         ..LocatePlayersReq::default()
@@ -464,7 +464,7 @@ fn send_packet(world: &mut World, uid: Uid, packet: Packet) {
         .send_packet(Recipient::Player(uid), packet);
 }
 
-fn after(
+pub(super) fn after(
     world: &mut World,
     owner: Entity,
     delay: Duration,
@@ -484,7 +484,7 @@ fn after(
     }
 }
 
-fn times(world: &World) -> CoopTimes {
+pub(super) fn times(world: &World) -> CoopTimes {
     world
         .get_resource::<CoopTimes>()
         .copied()
@@ -558,6 +558,16 @@ mod tests {
         };
         assert_eq!((rsp.apply_uid, rsp.is_agreed), (GUEST.0, is_agreed));
         rsp.retcode
+    }
+
+    /// The host's apply outlasting the applying window, which the 7.2 prompt's 10 s does not.
+    async fn outlast_the_window(coop: &Coop) {
+        let times = CoopTimes {
+            apply_ttl: Duration::from_secs(20),
+            ..CoopTimes::default()
+        };
+        coop.on(HOST, move |world| world.insert_resource(times))
+            .await;
     }
 
     async fn asked(coop: &mut Coop) -> PlayerApplyEnterMpNotify {
@@ -694,6 +704,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_repeat_apply_does_not_notify_twice() {
         let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        outlast_the_window(&coop).await;
         applied(&mut coop).await;
         asked(&mut coop).await;
         coop.pass(10).await;
@@ -769,6 +780,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_result_after_the_applying_window_still_reaches_the_guest() {
         let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        outlast_the_window(&coop).await;
         applied(&mut coop).await;
         asked(&mut coop).await;
         coop.pass(15).await;

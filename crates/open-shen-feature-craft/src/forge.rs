@@ -23,6 +23,7 @@ use tracing::warn;
 use crate::compound::now_secs;
 use crate::life::LifeEffect;
 use crate::roll;
+use crate::watchers::{self, ForgeReport};
 
 pub const OPEN_STATE: OpenStateId = OpenStateId(37);
 const DAY_LIMIT: &str = "CONST_VALUE_FORGE_POINT_DAY_LIMIT";
@@ -414,6 +415,10 @@ pub fn manipulate(
     if done {
         notify_queues(world, player, BTreeMap::new(), vec![queue_id]);
     }
+    if takable > 0 {
+        let report = ForgeReport::new(&data, takable, &take.output);
+        watchers::forged(world, player, &report);
+    }
     sync(world, player);
 
     Ok(take)
@@ -659,6 +664,7 @@ pub(crate) fn on_take_all_forge_output(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::basic::open_state;
+    use open_shen_resources::WatcherTriggerType;
 
     use super::*;
     use crate::testing::*;
@@ -1082,5 +1088,18 @@ mod tests {
         manipulate(&mut harness.world, harness.player, 1, true).unwrap();
 
         assert_eq!(points(&harness.world, harness.player), FORGE_DAY_LIMIT);
+    }
+
+    #[test]
+    fn a_claim_counts_the_items_taken_toward_do_forge() {
+        let mut harness = Harness::new();
+        ready(&mut harness);
+        let watcher = harness.watch(1, WatcherTriggerType::DoForge, ["", ""]);
+        start(&mut harness.world, harness.player, &req(FORGE, 2)).unwrap();
+        harness.advance_secs(u64::from(2 * FORGE_SECS));
+
+        manipulate(&mut harness.world, harness.player, 1, false).unwrap();
+
+        assert_eq!(harness.watched(watcher), 2);
     }
 }

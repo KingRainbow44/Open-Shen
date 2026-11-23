@@ -20,6 +20,7 @@ const SLAB_LOOP_CONDITION_EXCEL: &str =
     "ExcelBinOutput/ChannellerSlabLoopDungeonConditionExcelConfigData.json";
 const SLAB_CAMP_EXCEL: &str = "ExcelBinOutput/ChannellerSlabLevelExcelConfigData.json";
 const SLAB_ONEOFF_EXCEL: &str = "ExcelBinOutput/ChannellerSlabDungeonExcelConfigData.json";
+const SLAB_CHAPTER_EXCEL: &str = "ExcelBinOutput/ChannellerSlabChapterExcelConfigData.json";
 
 /// 3.4 `EffigyDifficulty` and `ChannellerSlabDifficulty`, which share their codes.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -246,6 +247,11 @@ pub struct SlabCampRow {
     pub group_id: GroupId,
     #[serde(rename = "rewardID")]
     pub reward_id: RewardId,
+    #[serde(rename = "stageID")]
+    pub stage_id: u32,
+    /// Official's round of the stage.
+    #[serde(rename = "waveID")]
+    pub wave_id: u32,
 }
 
 impl Row for SlabCampRow {
@@ -271,6 +277,22 @@ impl Row for SlabOneoffDungeonRow {
 
     fn key(&self) -> DungeonId {
         self.dungeon_id
+    }
+}
+
+/// `ChannellerSlabChapterExcelConfigData`, by chapter id, which matches the camps' `stageID`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SlabChapterRow {
+    pub chapter_id: u32,
+    pub open_day: u32,
+}
+
+impl Row for SlabChapterRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.chapter_id
     }
 }
 
@@ -335,6 +357,7 @@ pub struct SlabTables {
     pub loop_conditions: Table<SlabConditionRow>,
     pub camps: Table<SlabCampRow>,
     pub oneoff_dungeons: Table<SlabOneoffDungeonRow>,
+    pub chapters: Table<SlabChapterRow>,
 }
 
 impl SlabTables {
@@ -345,16 +368,18 @@ impl SlabTables {
             loop_conditions: super::activity::table(pack, SLAB_LOOP_CONDITION_EXCEL, errors),
             camps: super::activity::table(pack, SLAB_CAMP_EXCEL, errors),
             oneoff_dungeons: super::activity::table(pack, SLAB_ONEOFF_EXCEL, errors),
+            chapters: super::activity::table(pack, SLAB_CHAPTER_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 5] {
+    pub(crate) fn row_counts(&self) -> [usize; 6] {
         [
             self.loop_dungeons.len(),
             self.loop_difficulties.len(),
             self.loop_conditions.len(),
             self.camps.len(),
             self.oneoff_dungeons.len(),
+            self.chapters.len(),
         ]
     }
 
@@ -470,7 +495,19 @@ mod tests {
         assert_eq!(dungeon(6, 1), None);
         let camp = tables.camp_of_group(GroupId(133103293)).unwrap();
         assert_eq!(camp.reward_id, RewardId(3031008));
+        assert_eq!((camp.stage_id, camp.wave_id), (2, 1));
         assert!(tables.camp_of_group(GroupId(1)).is_none());
+    }
+
+    #[test]
+    fn a_slab_chapter_is_keyed_by_its_chapter_id() {
+        let chapters: Table<SlabChapterRow> = rows(
+            r#"[{"chapterId": 2, "id": 6, "openDay": 3, "preQuest": 72670,
+                "titleTextMapHash": 708632500}]"#,
+        );
+
+        assert_eq!(chapters.get(2).map(|chapter| chapter.open_day), Some(3));
+        assert!(chapters.get(6).is_none());
     }
 
     #[test]

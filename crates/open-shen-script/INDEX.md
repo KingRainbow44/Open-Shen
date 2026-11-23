@@ -48,7 +48,7 @@ unbound name.
 - `src/fns/challenge.rs`: The 16 official challenge functions (`ActiveChallenge`,
   `StartChallenge`, `StopChallenge`, the father and child calls, progress, duration, marks and
   the started queries) over 047's `challenge` module.
-  - [ ] **In-game:** start a timed open-world challenge (kill the enemies within the time); the
+  - [x] **In-game:** start a timed open-world challenge (kill the enemies within the time); the
     challenge UI counts kills and time, success spawns the reward chest.
 - `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene),
   `ShowReminderRadius` (to players whose current avatar is inside the radius) and

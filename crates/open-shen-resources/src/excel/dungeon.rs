@@ -52,6 +52,13 @@ pub struct DungeonRow {
 
 impl DungeonRow {
     pub const BOSS: &str = "DUNGEON_BOSS";
+    const MIRROR: &str = "DUNGEON_BIGWORLD_MIRROR";
+
+    /// A story copy only a quest leads into: any plot, quest or big world mirror type.
+    pub fn is_story(&self) -> bool {
+        let kind = self.dungeon_type.as_str();
+        kind == Self::MIRROR || kind.contains("PLOT") || kind.contains("QUEST")
+    }
 }
 
 impl Row for DungeonRow {
@@ -236,6 +243,35 @@ mod tests {
         assert_eq!(row.record_type, "CHALLENGE_RECORD_TYPE_IN_TIME");
         assert!(row.is_success_when_not_settled);
         assert!(!row.is_settle_when_all_related_player_exit_sight_as_child);
+    }
+
+    #[test]
+    fn story_dungeons_are_the_plot_quest_and_mirror_types() {
+        let row = |kind: &str| DungeonRow {
+            dungeon_type: kind.to_owned(),
+            ..DungeonRow::default()
+        };
+        let story = [
+            "DUNGEON_PLOT",
+            "DUNGEON_SORUSH_PLOT",
+            "DUNGEON_PLOT_NEFER_CHESS",
+            "DUNGEON_QUEST_BOMBER",
+            "DUNGEON_VINE_MAN_RUN_QUEST",
+            "DUNGEON_BIGWORLD_MIRROR",
+        ];
+        let open = [
+            "DUNGEON_FIGHT",
+            "DUNGEON_DAILY_FIGHT",
+            "DUNGEON_BOSS",
+            "DUNGEON_DREAMLAND",
+        ];
+
+        for kind in story {
+            assert!(row(kind).is_story(), "{kind}");
+        }
+        for kind in open {
+            assert!(!row(kind).is_story(), "{kind}");
+        }
     }
 
     #[test]

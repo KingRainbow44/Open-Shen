@@ -19,11 +19,13 @@ monster weapons and the monster death pipeline.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` and `GroupMonstersCompBin`; pinned by
   `proto/schema.lock`.
 - `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
-  `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose, owned by the
-  source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
+  `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose and in its room,
+  owned by the source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
   `CreateMovingPlatform` (an `Ability` platform at the source, with `AbilityGadget` too),
   `KillServerGadget` (the target's `SubCreature` gadgets of one id) and
-  `ServerCreateGadgetOnKillMixin`'s kill hook. Every created gadget is `Viewer`; `CreateGadget`
+  `ServerCreateGadgetOnKillMixin`'s kill hook (in the killed creature's room). A created gadget
+  with no props of its own takes its owner's (042's `init_gadget_props` creator). Every created
+  gadget is `Viewer`; `CreateGadget`
   and `CreateMovingPlatform` ones are first held by their owner's authority peer
   (`force_authority`) and move on when that peer leaves. Its
   `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
@@ -35,6 +37,10 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** in co-op, the guest stands nearer a monster that casts a `byServer`
     `CreateGadget` while the host is closer to where the gadget lands; the gadget acts for the
     guest's client. When the guest leaves, it keeps acting on the host's client.
+  - [ ] **In-game:** in dungeon 2002 (scene 20018), knock Stormterror down so he lies on a
+    platform, climb him and strike the seal until he flies off; the climb collider (42901069) and
+    seal (42901087) leave with him, so the spot he lay on can be walked across with no invisible
+    wall, and the log has no "invoke target ... is not in the scene" for either.
 - `src/blossom_chest.rs`: `BlossomChest` (official `BlossomChestComp`): `create` on a group
   config (every player in the world qualified, the row's `chest_gadget_id` in place of the
   script's gadget, the first appear carrying `blossom_chest`), the claim `plan` (804, 815, 814,
@@ -58,18 +64,19 @@ monster weapons and the monster death pipeline.
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
-  `drop_tag` at spawn. The chests the 7.2.0 pack leaves without a drop, and how to add a row, are
-  in `docs/wiki/missing-resources/` at the repository root.
+  `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`. The
+  chests the 7.2.0 pack leaves without a drop, and how to add a row, are in
+  `docs/wiki/missing-resources/` at the repository root.
   - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
     `解谜低级蒙德`); it plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
     gadget 70210101); its loot falls beside it and can be picked into the bag.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
     (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
     `autoPick` in `Server/DropMaterial.json`) goes straight to the bag.
   - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
     (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
+  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
     is gone and nothing can be opened in its place.
@@ -98,7 +105,8 @@ monster weapons and the monster death pipeline.
   sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
   config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
   lacks so it reads 1, sender's world level or config). An id must carry the client mark of the
-  sender's `ProtocolVersion` (`sender_mark`), the common mark when the version is unknown.
+  sender's `ProtocolVersion` (`sender_mark`), the common mark when the version is unknown. It
+  spawns in the notify's `room_id`, which the 7.2 mapping lacks, so a 7.2 gadget lands in the lobby.
   - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
@@ -113,14 +121,15 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** fight the Zharptitsa until it raises its ice pillars
     (`Zharptitsa_01_IcePillar_Impulse`, `levelOption` `Creator`, 999 HP); hitting a pillar wears
     it down and it breaks, and the server log has no `client gadget` drop warning.
-- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
+- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes, `IMMOVABLE` as official
+  `Entity::isMovable`), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered state values).
-- `src/death.rs`: `GadgetDied` (killer, owners: the killer else the world owner, the script's
-  drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
+- `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
+  script's drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
   gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
   gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
   naming the killer.
@@ -133,7 +142,7 @@ monster weapons and the monster death pipeline.
   `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
   phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
   than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
-  own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`. Its real-pack
+  own owner-only trifles at the payload's position and room, born `IN_AIR` under `ABILITY`. Its real-pack
   tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,
   and `DropBall_Base_1` applied to a monster to two Anemo particles.
   - [x] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles
@@ -179,10 +188,11 @@ monster weapons and the monster death pipeline.
     its hand for the partner too.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `SubfieldError`, `BlossomChestError`,
-  `NoEnvAnimalRefresh` (the game refuses such a pack at load).
+  `NoEnvAnimalRefresh` (the game refuses such a pack at load), `VehicleError`.
 - `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
-  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (an owned one inherits the owner's
+  `Interactable`, `TalkState`, `StatueClaims` (050's reward statue claims), `GadgetSpawn`,
+  `spawn_gadget` (an owned one inherits the owner's
   origin owner; a script gadget whose prop row has
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
   `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
@@ -190,9 +200,10 @@ monster weapons and the monster death pipeline.
   gadget's HP to zero), `report_death`, `record_left` (dead record through world-group's
   `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
-  `SceneGadgetInfo` hook (with `gadget_talk_state`, and `ClientGadgetInfo` for a client gadget)
-  and the `KillHooks::gadget_owner` and `gadget_type` hooks, and `lua_gadget_id`, 045's
-  `LuaCallHooks::gadget_id`.
+  `SceneGadgetInfo` hook (with `gadget_talk_state`, `ClientGadgetInfo` for a client gadget, and
+  `statue_gadget` from `StatueClaims` for every reward statue)
+  and the `KillHooks::gadget_owner` and `gadget_type` hooks, `lua_gadget_id`, 045's
+  `LuaCallHooks::gadget_id`, and `movable`, 039's `InfoHooks::movable`.
   - [ ] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
     basin 54024 (`gadget-levels.md`) is not there, and the server log names the missing
     `GadgetCurveExcelConfigData` row for level 0.
@@ -211,6 +222,9 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** a plain chest, a Sweet Flower and an investigation point, which get the
     same empty `ability_info` block as the bramble chest, still show their prompt and still
     open, pick or search.
+  - [x] **In-game:** clear a domain, claim the reward statue, leave its view range and come back
+    (or relog into the domain); the statue shows as already claimed and pressing F does not
+    offer a second claim.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
   gatherer first, then dead and gone with `VISION_DIE`), the respawn timer (main suite points
@@ -222,7 +236,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a
     script watching `ANY_GADGET_DIE` reacts.
-  - [ ] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
+  - [x] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
     return; the plant is there as soon as the group loads.
   - [ ] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
     `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001
@@ -273,8 +287,8 @@ monster weapons and the monster death pipeline.
 - `src/monster/death.rs`: `kill_monster` (official `killSuiteEntity`: a monster with HP goes to
   zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
   runs the pipeline), the official
-  `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (script
-  `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
+  `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (room,
+  script `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
   killer, else the world owner), `BossKilledByHate` (engaged players and the killer, skipped on a
   `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
   `on_creature_died`, world-combat's `CreatureDied` subscriber; its `kill_self_type` is
@@ -322,7 +336,8 @@ monster weapons and the monster death pipeline.
   scene's `SceneReviseLevel` (a dungeon's level revise or a tower level's monster level), through
   world-combat's `adjust_monster_level` at the world owner's `WorldLevel`, unless the block entry
   sets `is_ignore_world_level_revise` or the group is in a dungeon scene without a
-  `DungeonWorldLevel` (a dynamic level dungeon's created world level, which it then uses). `mp_scale`, the
+  `DungeonWorldLevel` (a dynamic level dungeon's created world level, which it then uses);
+  `owner_world_level`, also a player vehicle's. `mp_scale`, the
   world's player count for co-op scaling, and `rescale_monsters`, official
   `PlayerWorld::onPlayerCountChange`: living group monsters in big world scenes take the new count
   through world-combat's `refresh_mp_props`.
@@ -351,6 +366,9 @@ monster weapons and the monster death pipeline.
   - [x] **In-game:** run `tp 1854 258 -578 3` and look at the Eye of the Storm guarding the
     Windwail Highland Statue of The Seven; its overhead name reads "Eye of the Storm" (with its
     special name), not "BOSS NAME".
+  - [ ] **In-game:** walk into the region of group 133001112 near the ruins in the woods; the
+    Eye of the Storm it raises shows its named top bar ("Eye of the Storm" with its special name),
+    not just a red HP bar with its level.
 - `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
   `Monster::setupMonsterRoute`: a point array route built as a platform's, with reach events, speed
   level and arrive range, sent to viewers in `MonsterPointArrayRouteUpdateNotify` and on appear in
@@ -426,8 +444,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform
     110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
-- `src/reward.rs`: `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward, qualified
-  and remaining uids), inserted on a spawned gadget; appear notifies carry it as
+- `src/reward.rs`: `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
+  `RewardDrop` drop form, qualified and remaining uids), inserted on a spawned gadget; appear notifies carry it as
   `general_reward`, and no `GadgetGeneralRewardInfoNotify` goes out until a take, as official.
   Taking it is not built.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
@@ -492,7 +510,8 @@ monster weapons and the monster death pipeline.
   `Harness::with_data`), Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
-  `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`),
+  `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`; the source's
+  room, official `Scene::dropItem`),
   `spawn_world_drops` (owner-only, official scatter ring), `spawn_trifle` (one trifle of the
   item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
   and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.
@@ -508,6 +527,22 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
   - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
+- `src/vehicle.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle` gadget:
+  owner, seats, stamina), `create_player_vehicle` (official `createPlayerVehicle`: needs type
+  `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
+  an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `enter`, `exit`,
+  `riding`, the `VehicleInteractReq` handler (success to the scene, a refusal to the sender),
+  the `LeftScene` cleanup (off the vehicle, a guest's vehicles die with `SUB_PLAYER_LEAVE`), the
+  die hook that unseats riders, `SceneGadgetInfo.vehicle_info` and the rider avatar's
+  `cur_vehicle_info`. No distance or cooldown check: the `CONST_VALUE_VEHICLE_CONFIG` slot order
+  is unrecovered.
+  - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
+    Waverider, board it and sail; the boat appears on the water, the avatar sits in it and steers
+    it, and a co-op guest sees the avatar seated.
+  - [ ] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
+    the new one stays.
+  - [ ] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
+    host sees the boat disappear.
 - `src/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
   `interact_id` is the gadget id), `SceneryViewed` for the codex, then the group death
   (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.

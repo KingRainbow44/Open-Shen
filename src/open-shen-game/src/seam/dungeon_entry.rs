@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_player_core::dungeon_records::{self, WeeklyBossRules};
+use open_shen_player_core::dungeon_records::{self, WeeklyBossRules, roster_dungeons};
 use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
 use open_shen_proto::game::{
@@ -126,11 +126,13 @@ fn point_info(
 ) -> Option<PointInfo> {
     let data = &world.resource::<GameData>().0;
     let now = world.resource::<WallClock>().now();
-    let week_day = dungeon_records::week_day(now, *world.resource::<DailyRules>());
+    let daily = *world.resource::<DailyRules>();
+    let week_day = dungeon_records::week_day(now, daily);
     let level = world.get::<PlayerLevel>(owner).map_or(0, |level| level.0);
     let book = world.get::<QuestBook>(owner);
     let started = |quest| live_start(book.and_then(|book| book.quest(quest)));
-    let list = entrance_list(data, scene_id, point_id, week_day, level, started)?;
+    let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
+    let list = entrance_list(data, scene_id, point_id, week_day, level, started, roster)?;
     let rules = WeeklyBossRules::from_pack(data);
 
     Some(PointInfo {
@@ -140,7 +142,7 @@ fn point_info(
 }
 
 /// The start time of an unfinished quest; an entrance lists no other quest's dungeon.
-fn live_start(quest: Option<&SubQuest>) -> Option<u32> {
+pub(super) fn live_start(quest: Option<&SubQuest>) -> Option<u32> {
     let quest = quest?;
     (quest.state == QuestState::Unfinished).then_some(quest.start_time_secs)
 }
@@ -154,12 +156,14 @@ fn daily_dungeon_entry_info(
     let scene_id = BIG_WORLD_MAIN_SCENE;
     let data = &world.resource::<GameData>().0;
     let now = world.resource::<WallClock>().now();
-    let week_day = dungeon_records::week_day(now, *world.resource::<DailyRules>());
+    let daily = *world.resource::<DailyRules>();
+    let week_day = dungeon_records::week_day(now, daily);
     let level = world
         .get::<PlayerLevel>(ctx.player)
         .map_or(0, |level| level.0);
     let unlocked = |point| is_point_unlocked(world, ctx.player, scene_id, point);
-    let entrances = match daily_entrances(data, scene_id, week_day, level, unlocked) {
+    let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
+    let entrances = match daily_entrances(data, scene_id, week_day, level, unlocked, roster) {
         Ok(entrances) => entrances,
         Err(point_id) => {
             debug!(

@@ -16,10 +16,17 @@ use open_shen_proto::game::{
     DungeonCandidateTeamSetReadyReq, DungeonCandidateTeamSetReadyRsp, Retcode,
 };
 use open_shen_resources::ScenePointKind;
-use open_shen_types::{DungeonId, Guid, LifeState, PointId, SceneId, SceneType, Uid, UnixMillis};
+use open_shen_types::{
+    DungeonId, Guid, LifeState, PointId, SceneId, SceneType, Uid, UnixMillis, Vec3,
+};
 use open_shen_world_combat::{AvatarDied, Life};
-use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::enter::{
+    ScenePresence, TransferDest, TransferReason, begin_transfer, can_transfer,
+};
+use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::team::current_avatar;
+use tracing::debug;
 
 use crate::def::{DungeonDef, DungeonKind, Involve};
 use crate::instance::dungeon_of;
@@ -27,6 +34,9 @@ use crate::instance::dungeon_of;
 const INVITE_VALID_PARAM: &str = "CONST_VALUE_DUNGEON_CANDIDATE_INVITE_VAILD_TIME_SEC";
 /// Official `resetAll` falls back to it when the const row is missing.
 const DEFAULT_INVITE_VALID_SEC: u32 = 10;
+const NEED_TRANS_DISTANCE_PARAM: &str = "CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE";
+/// Official's accept falls back to it when the const row is missing.
+const DEFAULT_NEED_TRANS_DISTANCE_M: u32 = 10;
 const SLOTS: u32 = 4;
 /// Official `match_type` of a team made at a dungeon entrance.
 pub const MATCH_TYPE_REQUEST: u32 = 1;
@@ -85,6 +95,15 @@ pub struct CandidateTeamStarted {
 }
 
 impl Event for CandidateTeamStarted {}
+
+/// The accepted member's jump to the entrance, queued so it follows the seam's info notify.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct InviteAcceptMove {
+    uid: Uid,
+    dest: TransferDest,
+}
+
+impl Event for InviteAcceptMove {}
 
 /// Official `getPlayerSlotCount`: four slots shared out, the leader takes the remainder.
 pub fn slot_count(players: u32, is_leader: bool) -> u32 {
@@ -164,6 +183,25 @@ fn has_repeat_avatar(world: &World, team: &CandidateTeam) -> bool {
         seen.push(avatar.avatar_id);
     }
     false
+}
+
+/// Official `getPlayerChooseAvatarMap`: filled slots whose avatar still exists; none, no entry.
+pub fn chosen_avatars(world: &World) -> BTreeMap<Uid, Vec<Guid>> {
+    let mut chosen = BTreeMap::new();
+    for member in &world.resource::<CandidateTeam>().members {
+        let guids: Vec<Guid> = member
+            .avatars
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|guid| avatar_entity(world, *guid).is_some())
+            .collect();
+        if !guids.is_empty() {
+            chosen.insert(member.uid, guids);
+        }
+    }
+
+    chosen
 }
 
 /// After the team entered: official `resetAll` without a notify.
@@ -401,7 +439,7 @@ fn invite(
     result
 }
 
-/// Official `onDungeonCandidateTeamReplyInviteReq`, without the move to the entrance.
+/// Official `onDungeonCandidateTeamReplyInviteReq`; an accepted member may jump to the entrance.
 pub(crate) fn on_reply_invite(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -411,11 +449,70 @@ pub(crate) fn on_reply_invite(
         .resource::<CandidateTeam>()
         .dungeon_id
         .map_or(0, |id| id.0);
-    let retcode = retcode(reply_invite(world, ctx, req.is_accept));
+    let replied = reply_invite(world, ctx, req.is_accept);
+
+    let dest = (req.is_accept && replied.is_ok())
+        .then(|| entrance_move(world, ctx.player))
+        .flatten();
+    let is_trans_point = dest.is_some();
+    if let Some(dest) = dest {
+        emit(world, InviteAcceptMove { uid: ctx.uid, dest });
+    }
+
     DungeonCandidateTeamReplyInviteRsp {
         dungeon_id,
-        retcode,
+        retcode: retcode(replied),
+        is_trans_point,
         ..DungeonCandidateTeamReplyInviteRsp::default()
+    }
+}
+
+/// Official's jump: from another scene, or from beyond the const distance of the point's spot.
+fn entrance_move(world: &World, player: Entity) -> Option<TransferDest> {
+    let (scene_id, point_id) = world.resource::<CandidateTeam>().entry_point?;
+    let data = &world.resource::<GameData>().0;
+    let point = data.scene().points.get(&scene_id)?.get(point_id)?;
+    let (pos, rot) = if point.tran_pos == Vec3::ZERO {
+        (point.pos, point.rot)
+    } else {
+        (point.tran_pos, point.tran_rot)
+    };
+
+    let here = world.get::<ScenePresence>(player)?.scene_id;
+    let avatar = current_avatar(world, player)?;
+    let distance = world.get::<Transform>(avatar)?.pos.distance(pos);
+    if here == scene_id && distance <= need_trans_distance_m(world) {
+        return None;
+    }
+
+    can_transfer(world, player).ok()?;
+
+    Some(TransferDest::Pos {
+        scene_id,
+        pos,
+        rot: Some(rot),
+    })
+}
+
+fn need_trans_distance_m(world: &World) -> f32 {
+    let consts = &world.resource::<GameData>().0.item().const_values;
+    let meters = consts
+        .u32_at(NEED_TRANS_DISTANCE_PARAM, 0)
+        .unwrap_or(DEFAULT_NEED_TRANS_DISTANCE_M);
+    meters as f32
+}
+
+pub(crate) fn on_invite_accept_move(world: &mut World, moved: &InviteAcceptMove) {
+    let Some(player) = world.resource::<PlayerIndex>().get(moved.uid) else {
+        return;
+    };
+
+    let reason = TransferReason::DungeonInviteAccept;
+    if let Err(retcode) = begin_transfer(world, player, moved.dest.clone(), reason) {
+        debug!(
+            "{} stays where they accepted the team invite: {retcode:?}",
+            moved.uid
+        );
     }
 }
 
@@ -789,13 +886,15 @@ pub(crate) fn on_avatar_died(world: &mut World, died: &AvatarDied) {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_proto::Command;
-    use open_shen_proto::game::DungeonCandidateTeamInfoNotify;
+    use open_shen_proto::game::{DungeonCandidateTeamInfoNotify, PlayerEnterSceneNotify};
+    use open_shen_proto::{Command, MessageKind};
     use open_shen_types::AvatarId;
     use open_shen_world_combat::{DieInfo, set_life_state};
 
     use super::*;
-    use crate::testing::{CHESS, COOP, ENTRANCE, GUEST, Harness, OWNER};
+    use crate::testing::{
+        BIG_WORLD, CHESS, COOP, ENTRANCE, ENTRANCE_TRAN_POS, GUEST, Harness, OWNER,
+    };
 
     const THIRD: Uid = Uid(3);
 
@@ -854,7 +953,7 @@ mod tests {
         assert_eq!(rsp.retcode, 0);
     }
 
-    /// The owner leads `dungeon` with the guest accepted, both at level 20.
+    /// The owner leads `dungeon` with the guest accepted and moved to the entrance, both level 20.
     fn joined(harness: &mut Harness, dungeon: DungeonId) {
         for uid in [OWNER, GUEST] {
             let player = harness.player(uid);
@@ -863,6 +962,23 @@ mod tests {
         assert_eq!(create(harness, OWNER, dungeon), Retcode::SUCC);
         assert_eq!(invite(harness, GUEST), Retcode::SUCC);
         assert_eq!(reply(harness, GUEST, true), Retcode::SUCC);
+        harness.arrive(GUEST);
+    }
+
+    fn accept(harness: &mut Harness) -> DungeonCandidateTeamReplyInviteRsp {
+        let req = DungeonCandidateTeamReplyInviteReq {
+            is_accept: true,
+            ..DungeonCandidateTeamReplyInviteReq::default()
+        };
+        harness.request(GUEST, req)
+    }
+
+    fn sent_kinds(harness: &mut Harness) -> Vec<MessageKind> {
+        let outbox = harness.world.resource_mut::<Outbox>().take();
+        outbox
+            .into_iter()
+            .map(|entry| entry.packet.kind())
+            .collect()
     }
 
     fn team(harness: &Harness) -> &CandidateTeam {
@@ -1170,6 +1286,63 @@ mod tests {
             .iter()
             .position(|kind| *kind == DungeonCandidateTeamPlayerLeaveNotify::KIND);
         assert!(matches!((info, leave), (Some(info), Some(leave)) if info < leave));
+    }
+
+    #[test]
+    fn accepting_away_from_the_entrance_moves_the_guest_there_after_the_team_info() {
+        let mut harness = co_op();
+        create(&mut harness, OWNER, COOP);
+        invite(&mut harness, GUEST);
+        harness.world.resource_mut::<Outbox>().take();
+
+        let rsp = accept(&mut harness);
+
+        assert_eq!((rsp.retcode, rsp.is_trans_point), (0, true));
+        let entering = harness
+            .entering(GUEST)
+            .expect("the guest moves to the entrance");
+        assert_eq!(entering.reason, TransferReason::DungeonInviteAccept);
+        let dest = (entering.dest.scene_id, entering.dest.pos);
+        assert_eq!(dest, (BIG_WORLD, ENTRANCE_TRAN_POS));
+        let kinds = sent_kinds(&mut harness);
+        let info = kinds
+            .iter()
+            .position(|kind| *kind == DungeonCandidateTeamInfoNotify::KIND);
+        let moved = kinds
+            .iter()
+            .position(|kind| *kind == PlayerEnterSceneNotify::KIND);
+        assert!(matches!((info, moved), (Some(info), Some(moved)) if info < moved));
+    }
+
+    #[test]
+    fn accepting_within_the_distance_of_the_entrance_moves_nobody() {
+        let mut harness = co_op();
+        create(&mut harness, OWNER, COOP);
+        invite(&mut harness, GUEST);
+        let guest = harness.player(GUEST);
+        let avatar = current_avatar(&harness.world, guest).unwrap();
+        let beside = Vec3::new(ENTRANCE_TRAN_POS.x, 0.0, ENTRANCE_TRAN_POS.z + 9.0);
+        harness.world.get_mut::<Transform>(avatar).unwrap().pos = beside;
+
+        let rsp = accept(&mut harness);
+
+        assert_eq!((rsp.retcode, rsp.is_trans_point), (0, false));
+        assert_eq!(harness.entering(GUEST), None);
+        assert_eq!(team(&harness).members.len(), 2);
+    }
+
+    #[test]
+    fn chosen_avatars_keep_each_members_filled_slots_that_still_exist() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+        let ice = Guid::new(OWNER, 2);
+        let mut team = harness.world.resource_mut::<CandidateTeam>();
+        team.members[0].avatars = vec![None, Some(ice)];
+        team.members[1].avatars = vec![Some(Guid::new(GUEST, 9)), None];
+
+        let chosen = chosen_avatars(&harness.world);
+
+        assert_eq!(chosen, BTreeMap::from([(OWNER, vec![ice])]));
     }
 
     #[test]

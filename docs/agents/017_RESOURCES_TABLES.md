@@ -482,7 +482,8 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
 - `WeaponRow`: `rank_level` (`rankLevel`, 1 to 5 in 7.2), the weapon's star rarity (024; 063
   reads it too). 055's fields: `weapon_base_exp`, `skill_affix` (0 slots kept, as the depot id
   lists below), `awaken_costs`, `awaken_material`, `initial_lock_state`, `destroy_return_material`
-  and `destroy_return_material_count` (the two lists pair by position); 7.2 has no `initialLevel`.
+  and `destroy_return_material_count` (the two lists pair by position), `destroy_rule`
+  (`DestroyRule`); 7.2 has no `initialLevel`.
   `gadget_id` (`gadgetId`, set on every 7.2 row, 50011101 for 11101), the field weapon's
   `SceneWeaponInfo.gadget_id` (055).
 - `RefreshPolicyRow` (`RefreshPolicyExcelConfigData`, area `Scene`, in `excel/scene.rs`, 046's
@@ -507,6 +508,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   7.2 has 10,545 `ITEM_MATERIAL` and 134 `ITEM_VIRTUAL` rows), `stack_limit` (0 on the 141 rows
   that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` (4,352 rows): `id`,
   `main_prop_depot_id`, `append_prop_depot_id`, `append_prop_num` (0 when absent) (055).
+  `MaterialRow` and `ReliquaryRow` also carry `destroy_rule` and the two `destroyReturnMaterial`
+  lists (055's destroy): `DestroyRule::ReturnMaterial` for `DESTROY_RETURN_MATERIAL`, `None` when
+  absent or any other string. 7.2 sets it on 526 material rows (none with lists), 38 weapon rows
+  and 2,525 artifact rows.
   `FurnitureRow` (`HomeWorldFurnitureExcelConfigData`, 2,541 rows): `id`, `stack_limit`,
   `special_furniture_type` (`SpecialFurnitureType::Virtual` on the 46 `VirtualFurnitrue` rows,
   `Other` for the rest) (055).
@@ -1490,8 +1495,60 @@ In-game checks:
   needing client recovery before a runtime can use them: `RogueSequenceExcelConfigData`'s cell
   type ranges, `RogueMonsterPoolExcelConfigData`'s pools and
   `RogueDiaryRoundRoomExcelConfigData`'s room pools.
+- [11-22-2026] (06:07:08) Design, on `feat/script-hide-and-seek-bindings`, for 051's hide and seek kind and
+  062's `hide_and_seek.rs`: `ActivityTables` gains `hide_and_seek` (`HideAndSeekTables`,
+  every file optional): `HideAndSeekMatchExcelConfigData` as `HideAndSeekMapRow` (`id`,
+  `galleryID`, `groupId`, `sceneId`, `durationList`, `transportPointList`),
+  `HideAndSeekSkillExcelConfigData` as `HideAndSeekSkillRow` (`id`, `skillCategory` as
+  `HideAndSeekCamp`, `skillSubCategory` as `HideAndSeekSlot`, `isDefault`, and the server-only
+  `galleryAbilityGroupIndex`, absent in 7.2, 079#hide-and-seek-skill-gallery-indexes) and
+  `ActivityHideAndSeekBasicConfigData` as `HideAndSeekBasicRow` (`id`, `activityID`,
+  `skillList`), with `basic_of_activity` and `default_skill` (official
+  `getDefaultSkillConfigId`). Tests: the row shapes; the real pack's 27, 14 and 2 rows, map
+  1001039 on group 133002118 with gallery 7055, and 5111's defaults.
+- [11-22-2026] (10:50:48) Built on `feat/script-hide-and-seek-bindings` as designed: `excel/hide_and_seek.rs` with its
+  unit tests and the real pack test, all passing.
 - [11-22-2026] (11:12:43) Task boxes synced with main: the M2 gadget and monster binout configs
   (`crates/open-shen-resources/src/binout/{gadget,ability}.rs`), `monster_base_props`
   (`crates/open-shen-resources/src/formula/prop.rs`) and the M3 `LevelEntity` read
   (`crates/open-shen-resources/src/binout/level_entity.rs`) ticked. Left open: the standing
   later-milestone rows task and the `isDefaultShowMark` client recovery (069). Docs only.
+- [11-22-2026] (12:06:56) `feat/player-core-destroy-material`, for 055's `DestroyMaterialReq`:
+  `DestroyRule` on `MaterialRow`, `WeaponRow` and `ReliquaryRow`, and the two return lists on
+  `MaterialRow` and `ReliquaryRow`. Test `the_real_pack_destroy_rules_match_the_7_2_data`, seen
+  failing first.
+- [11-22-2026] (17:00:36) For 062's treasure seelie, slab and summer time kinds
+  (`feat/feature-activity-world-group-kinds`): `TreasureSeelieRegionRow` gains `scheduleId`,
+  `SlabCampRow` its `stageID` and `waveID`, `SlabTables` gains `chapters` (`SlabChapterRow`,
+  `ChannellerSlabChapterExcelConfigData`: `chapterId` as the key, `openDay`) and
+  `ActivityTables` gains `summer_time_float_signals` (`SummerTimeFloatSignalRow`,
+  `ActivitySummerTimeFloatSignalExcelConfigData`: `Id`, `groupId`), every file optional and
+  every field named in 7.2. Tests: the new row shapes and the real pack's 4 chapters, 60 signals
+  and region 1's schedule.
+- [11-22-2026] (17:40:39) `HuntingMonsterRow` reads `refreshCond` (`HuntingRefreshCond`),
+  `abilityGroup`, and the 3.4-only `huntingFinishType` and `associatedMonsterGroupId`;
+  `HuntingRegionRow` reads `safeClueGroup` and `safeDestinationGroup` (069,
+  `feat/feature-exploration-hunting-rest`).
+- [11-22-2026] (17:47:19) `AvatarExtraLevelExcelConfigData` loaded for 056 as
+  `AvatarTables.extra_levels` (`AvatarExtraLevelRow`: `fromLevel` the key, `toLevel`,
+  `costItems`), with a fixture file and the real pack's two rows pinned in `tests/load.rs`.
+- [11-22-2026] (19:14:28) For 052's custom furniture on `feat/world-home-rest`: `HomeTables` gains
+  `custom_slots` (`CustomSlotRow`, `CusmtomGadgetSlotExcelConfigData` with the 7.2 names of its
+  two part lists swapped back, 018) and `custom_configs` (`CustomConfigRow`,
+  `CusmtomGadgetConfigIdExcelConfigData`), `HomeFurnitureRow.furniture_gadget_ids`, and
+  `GadgetConfigs::custom_slots` reads `misc.customGadgetNode.slotMap`. Tests
+  `a_custom_slot_row_reads_the_part_lists_7_2_names_the_other_way_round`,
+  `a_furniture_row_reads_its_gadget_ids_and_a_config_row_its_gadget_and_item`,
+  `a_custom_gadget_node_reads_its_slot_config_ids`.
+- [11-22-2026] (12:28:31) Batch 21 (053, 062) on `feat/script-dormant-activity-bindings`:
+  `excel/treasure_map.rs` (`TreasureMapExcelConfigData`, its region, bonus region and bonus
+  solution tables; the solution column is scrambled in 7.2 and named by AstaPS-Resource),
+  `excel/winter_camp.rs` (explore and battle stages) and `activity.rs`'s find hilichurl rows.
+  Real-pack test `the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_data`.
+- [11-22-2026] (23:27:22) For 050's roster entrances: `ScenePoint.dungeon_roster_list`
+  (`dungeonRosterList`, `DungeonRosterConfigData` ids; in 7.2 only scene 3 point 271, roster 1),
+  with a fixture point in `binout/scene_point.rs`.
+- [11-22-2026] (23:46:20) For 066's `ShowAvatarInfo.excel_info`: `AvatarRow` gains
+  `prefab_path_hash`, `prefab_path_remote_hash`, `controller_path_hash` and
+  `controller_path_remote_hash` (`PathHash`, named in 7.2), Ayaka's pinned in
+  `the_real_pack_avatar_rows_match_the_7_2_data`, seen failing first.

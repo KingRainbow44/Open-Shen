@@ -70,6 +70,10 @@ pub enum CodexInput {
     PushTipsAdded {
         push_tip_id: u32,
     },
+    /// Official `ITEM_USE_UNLOCK_CODEX`, whose param names the books entry, not the item.
+    BookRead {
+        codex_id: u32,
+    },
 }
 
 #[cfg(test)]

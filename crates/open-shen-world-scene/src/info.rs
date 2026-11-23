@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     MotionInfo, ProtEntityType, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo,
     scene_entity_info,
 };
-use open_shen_types::{LifeState, SceneId};
+use open_shen_types::{DungeonId, LifeState, SceneId};
 
 use crate::entity::{BornPos, EntityKind, Motion, Transform};
 use crate::ids::InScene;
@@ -29,6 +29,8 @@ pub struct InfoHooks {
     pub avatar_entered: Vec<fn(&mut World, Entity)>,
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,
+    /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
+    pub leaving: Vec<fn(&mut World, Entity)>,
     /// Run by `despawn_scene` while the scene and its members still exist.
     pub despawning: Vec<fn(&mut World, Entity)>,
     /// Asked by `begin_transfer` for the destination scene; one false refuses with `FAIL`.
@@ -37,6 +39,10 @@ pub struct InfoHooks {
     pub joining: Vec<fn(&mut World, Entity, SceneId)>,
     /// Run on the player at `SceneInitFinishReq` after its field avatars are placed.
     pub joined: Vec<fn(&mut World, Entity)>,
+    /// Asked for the dungeon of the destination scene of a `PlayerEnterSceneNotify`.
+    pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,
+    /// Official `Entity::isMovable`, asked by a non-avatar force sync; one false refuses it.
+    pub movable: Vec<fn(&World, Entity) -> bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +115,13 @@ pub(crate) fn run_avatar_left_hooks(world: &mut World, avatar: Entity) {
     let hooks = world.resource::<InfoHooks>().avatar_left.clone();
     for hook in hooks {
         hook(world, avatar);
+    }
+}
+
+pub(crate) fn run_leaving_hooks(world: &mut World, entity: Entity) {
+    let hooks = world.resource::<InfoHooks>().leaving.clone();
+    for hook in hooks {
+        hook(world, entity);
     }
 }
 

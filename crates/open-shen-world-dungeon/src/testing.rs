@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use open_shen_ecs::persist::{WorldRole, snapshot};
+use open_shen_ecs::persist::{WorldRole, needs_save, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
@@ -63,6 +63,10 @@ pub(crate) const TOWER: DungeonId = DungeonId(12);
 pub(crate) const TOWER_NEXT: DungeonId = DungeonId(13);
 /// A daily domain in `SECOND_SCENE` with a level revise of 46, passed by `QUEST`.
 pub(crate) const REVISED: DungeonId = DungeonId(14);
+/// A plot dungeon passed by `QUEST` whose `passJumpDungeon` is `REVISED`.
+pub(crate) const JUMP: DungeonId = DungeonId(15);
+/// As `JUMP`, a daily domain open to a team.
+pub(crate) const TEAM_JUMP: DungeonId = DungeonId(16);
 /// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
 pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
@@ -74,6 +78,7 @@ pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
 pub(crate) const WAY_POINT: PointId = PointId(1);
 pub(crate) const SLIP_POINT: PointId = PointId(2);
+pub(crate) const SLIP_TRAN_POS: Vec3 = Vec3::new(20.0, 0.0, 20.0);
 pub(crate) const LATER_WAY_POINT: PointId = PointId(3);
 pub(crate) const SETTLE_GROUP_ID: GroupId = GroupId(7);
 pub(crate) const ORIGINAL_RESIN: ItemId = ItemId(106);
@@ -85,17 +90,21 @@ pub(crate) const ICE_DEPOT: SkillDepotId = SkillDepotId(302);
 pub(crate) const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR_HP: f32 = 1000.0;
 
-/// Group 7 records `settle <param1>` on `EVENT_DUNGEON_SETTLE`, `statue <param1>` on a claim.
+/// Group 7 records `settle <param1>`, `statue <param1>` and `slip <param1> <param2> <param3>`.
 const SETTLE_GROUP: &str = r#"
 variables = { { config_id = 1, name = "x", value = 0 } }
 triggers = {
     { config_id = 1, name = "settle", event = EventType.EVENT_DUNGEON_SETTLE, source = "", action = "action_settle", trigger_count = 0 },
     { config_id = 2, name = "statue", event = EventType.EVENT_DUNGEON_REWARD_GET, source = "", action = "action_statue", trigger_count = 0 },
+    { config_id = 3, name = "slip", event = EventType.EVENT_DUNGEON_AVATAR_SLIP_DIE, source = "", action = "action_slip", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { triggers = { "settle", "statue" }, rand_weight = 100 } }
+suites = { { triggers = { "settle", "statue", "slip" }, rand_weight = 100 } }
 function action_settle(context, evt) Record(context, "settle " .. evt.param1) end
 function action_statue(context, evt) Record(context, "statue " .. evt.param1) end
+function action_slip(context, evt)
+    Record(context, "slip " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3)
+end
 "#;
 
 const MONSTER_GROUP: &str = "
@@ -249,7 +258,7 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
             ),
             (
                 SLIP_POINT,
-                point(ScenePointKind::DungeonSlipRevivePoint, Vec3::ZERO),
+                point(ScenePointKind::DungeonSlipRevivePoint, SLIP_TRAN_POS),
             ),
             (
                 LATER_WAY_POINT,
@@ -343,6 +352,14 @@ fn dungeon_tables() -> DungeonTables {
             scene_id: SECOND_SCENE,
             level_revise: 46,
             ..dungeon(REVISED, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
+        },
+        DungeonRow {
+            pass_jump_dungeon: REVISED,
+            ..dungeon(JUMP, "DUNGEON_PLOT", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            pass_jump_dungeon: REVISED,
+            ..dungeon(TEAM_JUMP, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
     ];
     DungeonTables {
@@ -569,6 +586,10 @@ impl Harness {
         snapshot(&mut self.world, registry.persist(), player)
             .unwrap()
             .envelope
+    }
+
+    pub fn needs_save(&self, uid: Uid) -> SaveNeed {
+        needs_save(&self.world, self.registry.persist(), self.player(uid))
     }
 
     /// The guest joined at scene 3's born point.

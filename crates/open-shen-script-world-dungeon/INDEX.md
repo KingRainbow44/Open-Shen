@@ -10,7 +10,7 @@ into the core's `ScriptLib` through `open-shen-script`'s binding API.
 ---
 
 - `src/dungeon.rs`: `CauseDungeonSuccess`, `CauseDungeonFail` (world-dungeon's `settle`; -1 off
-  a dungeon scene, else 0; a `Created` instance stays unsettled, an agent pick) and `GetDungeonId`;
+  a dungeon scene, else 0; a `Created` instance settles too, as official) and `GetDungeonId`;
   `ActivateDungeonCheckPoint`, `GetDungeonTransaction`, `GetDungeonTeamPlayerNum`,
   `TowerCountTimeStatus` and `TowerMirrorTeamSetUp` on world-dungeon's instance and tower run,
   `EnterPersistentDungeon` (player-core's entry check, then world-dungeon's `enter` with the

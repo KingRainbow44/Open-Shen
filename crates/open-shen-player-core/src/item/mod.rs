@@ -2,6 +2,7 @@
 
 mod awaken;
 mod cooldown;
+mod destroy;
 mod equipment;
 mod grant;
 mod limits;
@@ -24,6 +25,7 @@ use tracing::warn;
 
 pub use awaken::{AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine};
 pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
+pub use destroy::{DestroyPlan, check_destroy, destroy, on_destroy_material};
 pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon, set_lock};
 pub(crate) use equipment::{TrialGear, spawn_trial_equip, write_summaries};
 pub(crate) use grant::add_to_stack;
@@ -89,14 +91,15 @@ pub enum ItemClass {
     UsedOnGain,
 }
 
-/// The `useOnGain` ops `grant` runs; a material with any other stays unclassified.
-const ON_GAIN_OPS: [ItemUseOp; 6] = [
+/// The `useOnGain` ops; the codex runs its own on `ItemUsed`. Any other stays unclassified.
+const ON_GAIN_OPS: [ItemUseOp; 7] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
     ItemUseOp::AddWeaponSkin,
     ItemUseOp::GainCostume,
     ItemUseOp::GainAvatarTalentMaterial,
+    ItemUseOp::UnlockCodex,
 ];
 
 /// Virtual items that are applied on gain and never stored.
@@ -181,6 +184,7 @@ pub(crate) fn stack_limit(pack: &ResourcePack, id: ItemId) -> u32 {
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.init_world(init_world);
     registrar.persist(ITEMS);
+    registrar.on_request(on_destroy_material);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.login_notify(BURST_RANK, notify_all_cooldowns);
     registrar.login_notify(BURST_RANK, crate::basic::resin::send_change);

@@ -16,9 +16,9 @@ default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql", "mongodb"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
 all-logic = ["player-quest", "feature-achievement", "feature-activity", "feature-craft",
-             "feature-exploration", "feature-gacha", "feature-home", "feature-mail",
-             "feature-shop", "feature-social", "feature-tower", "feature-ugc", "feature-widget",
-             "world-home", "world-play"]
+             "feature-exploration", "feature-gacha", "feature-gcg", "feature-home",
+             "feature-mail", "feature-match", "feature-shop", "feature-social", "feature-tower",
+             "feature-ugc", "feature-widget", "world-home", "world-play"]
 all-scripts = ["script-feature-activity", "script-feature-exploration", "script-feature-ugc",
                "script-feature-widget", "script-player-quest", "script-world-ability",
                "script-world-dungeon", "script-world-gadget", "script-world-home",
@@ -50,8 +50,10 @@ feature-craft = ["game", "open-shen-game/feature-craft", "dep:open-shen-feature-
 feature-exploration = ["game", "open-shen-game/feature-exploration",
                        "dep:open-shen-feature-exploration"]
 feature-gacha = ["game", "open-shen-game/feature-gacha", "dep:open-shen-feature-gacha"]
+feature-gcg = ["game", "open-shen-game/feature-gcg", "dep:open-shen-feature-gcg"]
 feature-home = ["game", "world-home", "open-shen-game/feature-home"]
 feature-mail = ["game", "open-shen-game/feature-mail", "dep:open-shen-feature-mail"]
+feature-match = ["game", "open-shen-game/feature-match"]
 feature-shop = ["game", "open-shen-game/feature-shop", "dep:open-shen-feature-shop"]
 feature-social = ["game", "open-shen-game/feature-social", "dep:open-shen-feature-social"]
 feature-tower = ["game", "open-shen-game/feature-tower", "dep:open-shen-feature-tower"]
@@ -100,6 +102,7 @@ open-shen-feature-activity = { workspace = true, optional = true }
 open-shen-feature-craft = { workspace = true, optional = true }
 open-shen-feature-exploration = { workspace = true, optional = true }
 open-shen-feature-gacha = { workspace = true, optional = true }
+open-shen-feature-gcg = { workspace = true, optional = true }
 open-shen-feature-mail = { workspace = true, optional = true }
 open-shen-feature-shop = { workspace = true, optional = true }
 open-shen-feature-social = { workspace = true, optional = true }

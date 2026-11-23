@@ -363,7 +363,8 @@ event that crosses and is not here is a defect, and a new one is added here with
   entity; 039 then sends `PlayerWorldSceneInfoListNotify` and `SceneForceUnlockNotify`.
 - `QuestStateChanged { uid, quest_id, state }` (player-quest, 058): `facts::active_parent_quests`,
   world-group `notify_lua` with `QUEST_START` or `QUEST_FINISH` and quest-gated suite refresh,
-  player-watcher `feed` (finished only, `QuestFinished`).
+  player-watcher `feed` (finished only, `QuestFinished`), world-dungeon `pass_input` (050,
+  `seam/dungeon.rs`; finished only, `PassInput::QuestFinished` into the player's own dungeon).
 - `ParentQuestStateChanged { uid, main_id, state }` (player-quest): player-watcher `feed`
   (finished only, `ParentQuestFinished`).
 - `PlayerEvent { uid, kind: PlayerEventKind::PauseChanged { state } }` (player-core, 054):
@@ -1969,3 +1970,65 @@ None.
 - [11-22-2026] (04:16:06) On `feat/script-fungus-fighter-bindings`: `seam/fungus_fighter.rs` as
   designed, with world-play and feature-activity. Tests seen failing on `todo!()` first. The
   capture through a running gallery is an unticked in-game check, not run.
+- [11-22-2026] (06:07:08) Design, for 051's hide and seek kind and 062's `hide_and_seek.rs`
+  (`feat/script-hide-and-seek-bindings`): `seam/hide_and_seek.rs` with world-play and
+  feature-activity. `start_hide_and_seek(world, player, map_id) -> Result<u32, Retcode>` is
+  official `startHideAndSeekByGm` and `initHideAndSeekPlay`: the player's opening
+  `HIDEANDSEEK` (`ACTIVITY_CLOSE` without), the world owner (`DRAFT_NOT_IN_MY_WORLD`), every
+  world player with the lowest uid as hunter (official the most hider rounds, which only the
+  unbuilt settle counts), not in play, a world scene under the owner, the map row, 2 to 4
+  players (`FAIL` for each), 062's `next_play_index`, 051's `start` (`FAIL` when refused), then
+  `set_in_play`; it answers the play index. `HideAndSeekEnded` calls 062's `end_play` for the
+  owner. Tests: `a_start_counts_a_play_and_runs_its_first_stage`,
+  `a_start_is_refused_without_the_activity_a_guest_or_a_second_player`,
+  `the_end_of_the_play_clears_the_activity`.
+- [11-22-2026] (10:50:48) Design change, same branch: the checks move into a plain
+  `check_start` (testing.md's extracted computation), as a successful start needs scene 3's
+  scripts the seam fixture lacks; `a_start_counts_a_play_and_runs_its_first_stage` becomes
+  `a_start_takes_every_world_player_with_the_lowest_uid_as_hunter`, the play itself staying
+  051's tests and world-play's in-game check. `running_play(world, player)` (official
+  `findCurrentHideAndSeekPlay`: the activity's in-play map's group and play index) is added for
+  034's `endstage` and `end`.
+- [11-22-2026] (10:50:48) Built `seam/hide_and_seek.rs` on `feat/script-hide-and-seek-bindings` as the design
+  change says; tests written alongside the code, not seen failing first. Not run in-game.
+- [11-22-2026] (11:55:16) Design change, `feat/script-hide-and-seek`: `HideAndSeekEnded` carries
+  the play index, and the seam calls `end_play` only while the owner's activity holds that index
+  and `running_play` finds none; a stale play's drop (051) no longer clears a newer play started
+  after a login reset the index. Test: `an_end_naming_another_play_leaves_the_activity_in_play`.
+- [11-22-2026] (12:29:40) Built the `HideAndSeekEnded` play index guard as the design change
+  says; the test seen failing first. Not run in-game.
+- [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
+  that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
+  `fix/game-dungeon-quest-pass`). Docs only.
+- [11-22-2026] (16:51:48) From 045 (`feat/world-ability-s3-actions`): world-ability now defines
+  the intent `UseItemFromAbility { uid, item, count }` and the event
+  `AbilityCookRequested { uid, avatar }`, both re-exported at its root. Neither seam route is
+  built: `UseItemFromAbility` takes the smaller of `count` and the player's material count,
+  nothing at 0, with `ACTION_REASON_ABILITY` (official `useItemHandler`'s `subItem`); the
+  `AbilityCookRequested` route stays blocked as the 11-21-2026 (02:10:21) entry says.
+- [11-22-2026] (17:02:37) From 068 and 059 on `feat/feature-craft-watcher-reports`:
+  `seam/craft.rs` `register_quest`, with feature-craft and player-quest, routes craft's
+  `cook::RecipeUnlocked { uid, recipe_id }` to `QuestTrigger::RecipeUnlocked { recipe_id }` and
+  fills in 058's `WorldReads::recipe_unlocked` from `cook::is_recipe_unlocked` after
+  `seam/quest.rs` installs it, as `seam/exploration.rs` does for the city reads. Craft's watcher
+  reports stay inside feature-craft (it depends on player-watcher).
+- [11-22-2026] (17:40:39) `seam/hunting.rs` (069): the `HuntingAbilityGroup` and
+  `NotifyHuntingFinal` executors and `PlayerJoinedWorld` to `hunting::on_guest_entered`
+  (`feat/feature-exploration-hunting-rest`).
+- [11-22-2026] (21:00:38) On `feat/feature-home-watcher-reports`, `seam/home_world.rs`: after a
+  successful `HomeUpdateArrangementInfoReq` or `HomeChangeModuleReq`, a seam-local `LayoutSaved`
+  event queues behind 052's facts and calls 075's `snapshot::on_layout`; the owner's first home
+  scene reports 075's `self_home_entered`, and `entered_home_room` reports `home_room_entered` for
+  every `EnteredScene` of kind `HomeRoom`, a friend's home included (3.4
+  `triggerEnterSceneEvent`). No unit test (routing); in-game items on the seam and 075 entries.
+  Not run in-game.
+- [11-22-2026] (23:27:22) On `feat/world-dungeon-roster-entry`: `dungeon_entry.rs` and
+  `dungeon.rs` pass player-core's `dungeon_records::roster_dungeons` at the wall clock with
+  `DailyRules` to 050's `entrance_list`, `daily_entrances` and `dungeon_exists`, so the weekly
+  trial entrance (scene 3 point 271) lists, recommends and admits roster 1's open pool. Two
+  in-game checks on the seam index, not run.
+- [11-22-2026] (23:36:15) From 050 (`feat/world-dungeon-candidate-team-entry`): `seam/dungeon.rs`
+  locks each candidate team member on its way into the dungeon to world-dungeon's
+  `chosen_avatars` through player-core's quest team lock (a held quest lock is kept, as in
+  `tower.rs`), and its `DungeonLeft` route unlocks it. Wiring; in-game checks on world-dungeon's
+  `candidate.rs` entry, unticked.

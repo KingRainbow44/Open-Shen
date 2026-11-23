@@ -920,8 +920,9 @@ fn print_context_log(cx: &mut ScriptCx, message: String) -> Result<i64, ScriptEr
 `RefreshGroup` calls 046's `refresh`, which inside a Lua call picks the suite and returns it at
 once while 046 defers the refresh itself behind `GROUP_WILL_REFRESH` (`FinishRefresh`): the
 members change after the calling trigger returns, and the will-refresh triggers run against the
-old members first. The binding needs the picked suite only to log it; Lua gets 0, or -1 when 046
-refuses, as the official `ScriptLib::RefreshGroup` returns.
+old members first. Leaving a `ban_refresh` suite returns the current suite instead and stores the
+pick as 046's `target`; the binding logs both. Lua gets 0, or -1 when 046 refuses, as the
+official `ScriptLib::RefreshGroup` returns.
 
 `PrintContextLog` (36 percent of all calls) logs at `debug!` with the frame's group and function
 (agent: scripts log on every trigger; `info!` would drown the server log).
@@ -1670,7 +1671,7 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
   `cause_dungeon_success_settles_a_running_instance_once` (a second call and a later fail answer
   0 and leave `Settled(Success)`, one `DungeonSettled`),
   `cause_dungeon_fail_settles_a_running_instance_as_a_script_fail`,
-  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled`,
+  `cause_dungeon_success_settles_a_created_instance_once`,
   `get_dungeon_id_reads_the_scenes_instance_and_0_elsewhere`;
   `activate_dungeon_check_point_answers_0_off_a_dungeon_and_minus_1_for_a_bad_point`,
   `activate_dungeon_check_point_activates_a_way_point_once_and_a_slip_point`,
@@ -2178,8 +2179,13 @@ rest -1).
   `findGadgetScriptConfig`. 060's `GadgetGivingChanged` raises `EVENT_GADGET_GIVING_FINISHED` (113, `param1` the
   config, `param2` the giving, `uid`) or `EVENT_GADGET_GIVING_TAKEBACK` (115, no `uid`) on the
   group of that id in the player's current scene, at once, as official `Group::handleEvent`.
-- `CreateVehicle` stays a stub (fallback 0, official's failure): orchestrator pick, vehicles are
-  048's and get their own batch.
+- `CreateVehicle(context, uid, vehicle_id, pos, rot)` (`open-shen-script-world-gadget`,
+  `vehicle.rs`, built with 048's player vehicles): the uid's player in the frame's scene, then
+  048's `create_player_vehicle` at `pos` and `rot` (both read as official `getTableValue`), the
+  gadget id on success and 0 (`OrZero`) for any refusal, as official. A gadget that is not a
+  configured excel type `Vehicle` is refused before it spawns, where official spawns one with a
+  config and removes it with `VISION_MISS`; the script sees 0 either way. Test:
+  `create_vehicle_answers_the_gadget_id_for_a_player_in_the_scene_and_0_otherwise`.
 - Tests, through Lua on a world from the real plugins (`fns/chain.rs`, `fns/scene.rs`; the
   exploration crate's `fishing.rs`):
   `get_chain_level_reads_the_owners_and_a_guests_records_and_0_on_a_miss`,
@@ -2521,6 +2527,128 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
   way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.
 
+### M8 dormant activity hooks (`open-shen-script-feature-activity`, batch 21)
+
+Batch 21 of the activity bindings: ten names no 7.2 script calls. Each matches official 3.4
+`script_lib.cpp` over the reduced kinds 062 builds for them ("Treasure map, winter camp and find
+hilichurl kinds", "Dig search targets"). "The owner" is official `Scene::getOwnPlayer` or
+`Group::getOwnerPlayer`, the frame's `owner_uid` in the world; "opening" is 062's
+`opening_of_type` of the owner. No name waits on server-only data (079 is unchanged).
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetBonusTreasureMapSolution` | `(group_id)` | the solution of the bonus spot `group_id` (0 the frame's) drew at the activity's start; `{}` without the frame's group, the owner, an opening `TREASURE_MAP`, or a solution for the group |
+| `CreateTreasureMapSpotRewardGadget` | `(config_id)` | 0; -1 without the frame's group, the owner, an opening `TREASURE_MAP` or its `TreasureMapExcelConfigData` row, or when the gadget is not made |
+| `CreateMonstersFromMonsterPool` | `(drop_tag)` | 0, also for a group with no pool; **-5** without the frame's group, the owner, an opening `TREASURE_MAP` or its row |
+| `WinterCampGetExploreGroupBundleId` | `()` | the current explore stage's `groupLinkID`; 0 once it is finished or before the first; -1 without the owner or an opening `WINTER_CAMP` |
+| `WinterCampGetBattleGroupBundleId` | `()` | the same for the battle stage |
+| `WinterCampSnowDriftInteract` | `(config_id)` | 1 when the drift drops nothing (official's "make a monster"), 0 when it drops; -1 without the frame's group, the owner, an opening `WINTER_CAMP`, after its content closed, for a group other than the explore stage's, a drift already taken, or a stage with no drop group left |
+| `FinishFindHilichurlLevel` | `()` | 0 when the frame's group is the next unfinished level's; -1 for another group, after the last level, after the content closed, and without the frame's group, the owner or an opening `FIND_HILICHURL` |
+| `CrystalLinkDungeonTeamSetUp` | `(team_id, {init_gallery_progress = n})` | -1: official needs the owner's crystal link dungeon context, which only `CrystalLinkEnterDungeonReq` sets, not built; -1 too without the owner or an opening `CRYSTAL_LINK` |
+| `DigSetSearchingTarget` | `(config_id)` | 0 when set or unchanged; **5** when the frame's group is in no group link bundle, its script has no gadget `config_id`, or the bundle's hint group has no place; -1 without the owner or an opening `DIG` |
+| `DigRetractAllWidget` | `()` | 0 with an opening `DIG`; -1 without the owner or the activity |
+
+- `CreateTreasureMapSpotRewardGadget`: the frame group's gadget of that config id is made
+  (`spawn_by_config`) and gets 048's `GeneralReward` in its drop form for the owner: `drop_id`
+  the row's `unitTokenDropId`, `drop_num` the tokens 062 split onto the frame's group (0 when it
+  holds none, logged, as official goes on), and the region's misc drop once when 062's roll
+  hits. Official `PlayerWorld::onCreateRewardPoint` (the world's reward point record) and the
+  take are not built.
+- `CreateMonstersFromMonsterPool`: one of the group script's `monster_pools` (019) picked by
+  `rand_weight` with `WorldRng`; a group with none, or weights summing to 0, spawns nothing and
+  answers 0. Each monster of 046's `MonsterPools` pool of that id, by config id, takes the first
+  point of the group's script by config id whose `tag` matches and that no earlier monster of
+  the same pool took (official `GroupScriptConfig` binds them at load, the same rule), with the
+  point's config id, position and rotation. A monster is skipped when the group holds a live
+  monster of that config id or it is a dead one-off (official `isOneoffMonsterDead`). It spawns
+  at its pool level plus the `ReviseLevelGrowExcelConfigData` bonus of the row's
+  `spotReviseLevelId` at the owner's world level, with its affixes and pose, `drop_tag` the
+  argument, as a pool monster (`FromMonsterPool`, never saved). Still 0 when nothing spawns.
+- `WinterCampSnowDriftInteract`: the frame's group must be the explore stage's `groupID`; the
+  stage's drift count is the number of gadgets in that group's script (official
+  `getGroupGadgetNum`). 062's `snow_drift` picks the drop and records it; a drop id is rolled
+  once (`drop::roll`) and granted with `ACTION_REASON_SNOW_DRIFTS`, past stack limits discarded
+  (`grant_with_stack_limit`).
+- `FinishFindHilichurlLevel` is official `tryFinishLevel` over 062's `finish_level`; a finish
+  sends `CommonPlayerTipsNotify` with `UI_ACTIVITY_MIMITOMO_CHALLENGFINISH` to each player in
+  the frame's scene (agent pick: official sends it through the owner's current scene) and the
+  activity's conds update.
+- `CrystalLinkDungeonTeamSetUp` reads `init_gallery_progress` from its table as official, then
+  answers official's no-context -1 in or out of a dungeon. Not built: the level and team data,
+  the half-level switch, `CrystalLinkDungeonInfoNotify` and the scene team change.
+- `DigSetSearchingTarget` is official `setSearchingTarget`: the bundle is 069's
+  `bundle_of_group` of the frame's group id, the target's `pos` the gadget's script position and
+  its `center` the bundle's `hint_group` place (069's `GroupLinkReads::group_place`), stored per
+  bundle on the owner in 062's runtime `DigTargets` (an unchanged target logs and answers 0).
+  Only the dig scanner widget reads the targets, and 072 builds no `DigScanner` widget.
+- `DigRetractAllWidget` is official `clearSearchingGadget`: it destroys the owner's dig scanner
+  gadgets (none exist here) and sends `DigActivityMarkPointChangeNotify`, which the base schema
+  gives no command, so it only logs at `debug!`.
+- Catalogue: the ten names move from `stub only` to this crate. Fallbacks become official's
+  failure values: -1 for the seven status names and `CreateMonstersFromMonsterPool` (its own
+  failures answer -5 through the binding; the fallback covers a bad argument),
+  `GetBonusTreasureMapSolution` stays `{}`; `DigSetSearchingTarget` -1.
+- Tests (through Lua on the crate's harness, which gains a `TREASURE_MAP`, a `WINTER_CAMP`, a
+  `FIND_HILICHURL`, a `CRYSTAL_LINK` and a `DIG` activity, their rows on group 7, two group 7
+  monster pools and a group link bundle with a hint group):
+  `treasure_map.rs`: `the_bonus_solution_is_the_one_drawn_for_the_group`,
+  `the_bonus_solution_is_empty_without_the_activity_or_a_drawn_group`,
+  `the_spot_reward_gadget_carries_the_spot_tokens_for_the_owner`,
+  `the_spot_reward_gadget_is_minus_one_without_the_activity`,
+  `pool_monsters_spawn_on_their_tagged_points_with_the_drop_tag`,
+  `pool_monsters_already_alive_are_not_spawned_again`,
+  `monster_pool_calls_answer_minus_five_without_the_activity_or_group`;
+  `winter_camp.rs`: `the_bundle_ids_follow_the_started_stages`,
+  `the_bundle_ids_are_minus_one_without_the_activity`,
+  `a_snow_drift_records_once_and_the_last_one_finishes_the_stage`,
+  `a_snow_drift_is_refused_without_the_activity_or_the_frames_group`;
+  `find_hilichurl.rs`: `a_level_finishes_only_from_its_own_group_in_day_order`,
+  `a_level_is_minus_one_without_the_activity_or_the_frames_group`;
+  `crystal_link.rs`: `team_set_up_answers_the_no_context_failure`;
+  `dig.rs`: `a_searching_target_is_set_once_per_bundle`,
+  `a_searching_target_outside_a_bundle_or_script_answers_five`,
+  `retracting_the_dig_widgets_needs_the_activity`.
+- In-game: none of the ten has a 7.2 caller, so no check reaches them; the three kinds' start
+  checks are on their files in feature-activity's `INDEX.md`.
+
+### M8 hide and seek bindings (batch 14, `hide_and_seek.rs` in two crates)
+
+Each matches official 3.4 `script_lib.cpp`. The four play reads are in
+`open-shen-script-world-play` over 051's hide and seek kind; the two activity reads are in
+`open-shen-script-feature-activity` over 062's `hide_and_seek.rs`, as they need the activity
+(agent pick: the survey placed all six in the play crate, which has no activity dependency).
+"The frame's play" is official `findPlay<HideAndSeekMultistagePlay>(frame group, play_index)`:
+the frame's group, then the hide and seek play keyed by it and `play_index` in the frame's
+scene. Every name answers its failure value, never raising, as official logs and returns.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetHideAndSeekHunter` | `(play_index)` | the hunter's uid; 0 without the frame's group or play |
+| `GetHideAndSeekMap` | `(play_index)` | the play's map id; 0 as above |
+| `GetHideAndSeekPlayGalleryId` | `(play_index)` | the map's gallery id; 0 as above |
+| `GetHideAndSeekPreyUidList` | `(play_index)` | the entered players but the hunter; `{}` as above |
+| `GetHideAndSeekPlayIndex` | `()` | the scene owner's opening `HIDEANDSEEK` play index; 0 without the owner or the activity |
+| `GetHideAndSeekPlayerSkillList` | `(play_index, uid)` | `uid`'s camp's three gallery ability indexes; `{}` without `uid` in the scene, its opening activity, the frame's group or play, a camp, or an index (079) |
+
+- `GetHideAndSeekPlayerSkillList` reads `uid`'s own activity (official `Scene::findPlayer`), not
+  the owner's. Official answers 0 for a skill with no index; no 7.2 skill row has one, so here the
+  whole list is `{}` (agent pick, 079#hide-and-seek-skill-gallery-indexes), and the 7.2 script's
+  `AttachGalleryAbilityGroup` loop attaches nothing instead of index 0 three times.
+- Catalogue: `GetHideAndSeekHunter`, `GetHideAndSeekMap` and `GetHideAndSeekPlayGalleryId` keep
+  this crate with 0 fallbacks (were -1, official is `uint32_t`); `GetHideAndSeekPlayIndex` (0)
+  and `GetHideAndSeekPlayerSkillList` (`{}`) move to `open-shen-script-feature-activity`;
+  `GetHideAndSeekPreyUidList` stays `{}`.
+- Tests (`open-shen-script-world-play`'s `hide_and_seek.rs`, through Lua on the crate harness with
+  a map row on group 9): `the_play_reads_answer_0_and_empty_without_a_play`,
+  `the_play_reads_follow_the_started_play`, `the_prey_list_holds_entered_players_but_the_hunter`;
+  (`open-shen-script-feature-activity`'s `hide_and_seek.rs`, with a `HIDEANDSEEK` activity):
+  `the_play_index_reads_the_owners_activity_counter`,
+  `the_skill_list_is_empty_without_the_activity_play_or_camp`,
+  `the_skill_list_answers_the_camps_indexes_and_empty_without_one`.
+- In-game, on `hide_and_seek.rs` in each crate's `INDEX.md`: group 133002118 (scene 3,
+  `V3_3/HideAndSeek_Gallery_V3`, map 1001039, gallery 7055) run with 034's `hideandseek start`
+  under a scheduled `HIDEANDSEEK` 5111 with two players in one world.
+
 ### M8 tower defense bindings (batch 19, `open-shen-script-world-play`, `tower_defense.rs`)
 
 Each matches official 3.4 `script_lib.cpp` over 051's mechanicus kind ("Mechanicus kind").
@@ -2567,6 +2695,50 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
 - In-game: none. 7.2 keeps the mechanicus and chess dungeons (7000 to 7013, 57, 7400 to 7411)
   but their controller module, `Common/V2_0/TowerDefense_Challenge_V2.0`, is empty, so nothing
   inits type 1 or 5 (079#tower-defense-controller-scripts).
+### M8 death zone and regional play bindings (`open-shen-script-feature-exploration`, `regional_play.rs`)
+
+Batch 2 of the M8 bindings. Official 3.4 serves all six from `PlayerRegionalPlayComp`, whose
+death zone map, regional plays and play vars are built only from the server JSON configs
+`death_zone/ConfigDeathZone.json` and `regional_play/ConfigRegionalPlay.json`, which no source
+has (`079#death-zone-and-regional-play-configs`). Without them official's death zone map and var
+maps stay empty and no play is ever created, so each name answers what official answers in that
+state, and nothing is built behind them (069, `regional_play`). The owner is official
+`Scene::getOwnPlayer`, the frame's `owner_uid` in the world.
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetDeathZoneStatus` | `(death_zone_id)` | -1: id 0 is official `findDeathZoneIdByGroupId` on the frame's group, any other id `findDeathZoneData` on the owner, and neither finds a zone |
+| `ChangeDeathZone` | `(death_zone_id, {is_open})` | -1 for id 0 (as above), without the owner, with a boolean `is_open` (`setDeathZoneSwitch` fails on `findDeathZoneConfig`), or with a non-boolean `is_open` (official's throwing cast); **0** for any other id when the param is nil or no table, or has no `is_open`, which official skips |
+| `GetRegionalPlayVarValue` | `(uid, var_type)` | **0.0**, a Lua float: official's `float`, 0.0 for an offline uid and for a var no play set |
+| `SetRegionalPlayVarValue` | `(uid, var_type, value)` | -1: no play owns the var type (`findRegionalPlayVarJsonConfig`) |
+| `AddRegionalPlayVarValue` | `(uid, var_type, value)` | -1, as above; official adds a positive value, subtracts a negative one and refuses 0, all through the same set |
+| `SetDarkPressureLevel` | `(level)` | -1: the context uid's player has no last regional play, so no Michiae Matsuri play |
+
+- The uid arguments are not looked up: official answers the same for an offline uid.
+- `GetRegionalPlayVarValue` returns `f32`. The core's `Ret` gains `f32`, failing with 0.0 as
+  `GetRegionalPlayVarValue` and the ability float getters do; `GetGadgetHpPercent` fails with
+  -1.0, so not through it (test `a_failing_float_getter_returns_0` in `bind.rs`).
+- Nothing is sent: `DeathZoneInfoNotify` lists the owner's death zone map and
+  `PlayerDeathZoneNotify` the zone the player stands in, both empty without the config, and
+  `EVENT_DEATH_ZONE_STATUS_CHANGE` follows only a switch. 7.2 maps no
+  `MichiaeMatsuriDarkPressureLevelUpdateNotify`.
+- Catalogue: the six names move from `stub only` to `open-shen-script-feature-exploration`.
+  Fallbacks become official's failure values: `GetRegionalPlayVarValue` integer 0, the nearest
+  `Fallback` to official's 0.0 float (was -1), `GetDeathZoneStatus` stays -1, the other four -1
+  (were 0).
+- Tests (`regional_play.rs`, through Lua on the crate's harness):
+  `death_zone_status_is_minus_one_for_the_groups_zone_and_any_id`,
+  `change_death_zone_is_0_only_for_an_id_without_is_open`,
+  `change_death_zone_is_minus_one_without_the_scene_owner`,
+  `regional_play_vars_read_a_float_0_and_refuse_every_write`,
+  `set_dark_pressure_level_is_minus_one`.
+- In-game, on `regional_play.rs` in the crate's `INDEX.md`: a `V3_0/DeathFieldStandard` group
+  (133301142, scene 3) loads and logs that it has no death zone; the `V3_0/DeathFieldPlay` group
+  133301302 (scene 3) adds its chest suite 4 when the core is used, and refreshes to its end suite
+  3 only on its next load, with `ChangeDeathZone` refused both times. The Michiae
+  Matsuri var add of group 177007001 (scene 7) waits on its server-only quest register exec.
+  `GetRegionalPlayVarValue`, `SetRegionalPlayVarValue` and `SetDarkPressureLevel` have no live
+  7.2 caller.
 
 ### M8 custom dungeon and stake record bindings (batch 22, `open-shen-script-feature-ugc`, `open-shen-script-world-home`)
 
@@ -2700,8 +2872,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `EnterPersistentDungeon` | an arrival position on 050's `EnterPlan` and the seam's player-side entry checks (032) | M7 |
 | `GetOpeningDungeonListByRosterId` | a player-side dungeon roster read (official `PlayerDungeonComp::getDungeonSetByRosterID`) | M7 |
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
-| `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
-| `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`: a gadget whose config has a `vehicle.vehicle_type`, owned by the player, answering its gadget id) and their requests, 048 | M8 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
 | `CreateVariable`, `GetVariableValue`, `SetVariableValue` | semantics: the references are unimplemented stubs | M8 |
 | `GetMonsterID` | a source for its meaning: reference-only, never called, both references return 0 | M8 |
@@ -2946,7 +3116,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   "M8 world record bindings"; tests first.
 - [x] `GetGivingItemList` with `ActiveGadgetItemGiving` over 060's gadget givings, as designed
   under "M8 world record bindings".
-- [ ] `CreateVehicle`, in its own batch with 048's player vehicles (orchestrator pick).
+- [x] `CreateVehicle`, in its own batch with 048's player vehicles (orchestrator pick).
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
 - [x] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
@@ -2975,8 +3145,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `ForbidPlayerRegionVision`, `RevertPlayerRegionVision`, `AssignPlayerUidOpNotify`,
   `DelAllSubEntityByOriginOwnerConfigId`, `ActiveGadgetItemGiving` and `CreateGadgetWave`, as
   designed under "Player vision, sub-entity, giving and wave bindings"; tests first.
-- [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
-  `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
+- [x] Pack-gated catalogue test (`tests/catalogue.rs`); `crates/open-shen-script/INDEX.md` and
+  each binding crate's `INDEX.md`.
+- [ ] Full gate over the workspace, which builds the core alone and every binding crate.
 - [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
@@ -3871,6 +4042,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-22-2026] (05:25:40) Batch 17 review fixes: a test for the owner-less 0 of the curse, trap
   and gacha names, seen failing against a `NoPlayer` that propagates; 079's roguelike entry
   records the dungeon per level from `PlayerEnterSceneNotify`.
+- [11-22-2026] (10:50:48) Batch 14 built on `feat/script-hide-and-seek-bindings`: the four play reads in
+  `open-shen-script-world-play`, `GetHideAndSeekPlayIndex` and `GetHideAndSeekPlayerSkillList`
+  in `open-shen-script-feature-activity`, catalogue rows as designed. Tests written alongside the
+  code, not seen failing first (no compile slot). The skill list answers `{}` on 7.2 data
+  (079). In-game checks added unticked on both crates' indexes; not run.
 - [11-22-2026] (10:22:44) Batch 19 built on `feat/script-tower-defense-bindings`: the mechanicus
   calls and `CreateFoundation` in `tower_defense.rs`, the chess calls and `CreateFoundations` on
   official's failure, the catalogue's fallbacks. Tests seen failing first. No in-game check: no
@@ -3882,6 +4058,32 @@ unless a binding crate is named; they exercise 046 and 048 too):
   blocked (see the M2 notes); the per-provider skeleton task, which runs as each provider is needed;
   the "Unbuilt names by milestone" table is stale for its M5 and M7 rows and is not a task box, so
   it is left to this plan's owner. Docs only.
+- [11-22-2026] (10:40:55) Batch 2 designed on `feat/script-death-zones-bindings`: the six death
+  zone and regional play names bound in `open-shen-script-feature-exploration` with official's
+  values for an empty config, as both configs are server-only (079); `Ret` for `f32`.
+- [11-22-2026] (11:22:12) Batch 2 review fixes: `ChangeDeathZone` answers -1 for a non-boolean
+  `is_open` (official's throwing cast); the float `Ret` comment, the fallback wording and the
+  `DeathFieldPlay` in-game check match official.
+- [11-22-2026] (11:47:01) Batch 2 second review fixes: `ChangeDeathZone` answers 0 for a nil or
+  non-table param (a missing one is luabind's arity mismatch); the `DeathFieldPlay` check kills
+  elite 302016.
+- [11-22-2026] (11:58:40) From 050's `fix/world-dungeon-settle-created`: world-dungeon's `settle`
+  takes a `Created` instance, as official, so `CauseDungeonSuccess` and `CauseDungeonFail` settle
+  one; `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` becomes
+  `cause_dungeon_success_settles_a_created_instance_once`.
+- [11-22-2026] (17:38:22) On `feat/script-create-vehicle`: `CreateVehicle` in
+  `open-shen-script-world-gadget` with 048's player vehicles, as designed under "M8 world record
+  bindings"; its test is written but not yet seen failing, since the run had no compile slot.
+- [11-22-2026] (19:38:22) On `docs/m8-plan-tidy`, docs only: the catalogue test and index task
+  is ticked and the full gate split onto its own box. Main has
+  `every_function_the_pack_calls_is_in_the_catalogue`, gated on `OPEN_SHEN_TEST_PACK`, and a
+  read of the 7.2.0 pack's scripts against main's catalogue finds 328 functions and 246,783
+  calls, none uncatalogued (`EnterCurve` and `TrySetPlayerEyePoint` are the called
+  `Unrecovered` ones); the test itself was not run here. The core and all eight binding crates
+  have an `INDEX.md` listing their source files, and the index check passes.
+  `open-shen-script-world-home` is not on main yet (stage 6), so it has none.
+- [11-22-2026] (12:11:36) Designed batch 21, the dormant activity hooks (`treasure_map.rs`,
+  `winter_camp.rs`, `find_hilichurl.rs`, `crystal_link.rs`, `dig.rs`), over 062's reduced kinds.
 - [11-22-2026] (12:11:18) Batch 22 designed on `feat/script-ugc-home-records`: the five custom
   dungeon names in a new `open-shen-script-feature-ugc` and `UpdateStakeHomePlayRecord` in a new
   `open-shen-script-world-home` (orchestrator picks, pending human review), each answering

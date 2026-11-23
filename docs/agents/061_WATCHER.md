@@ -225,6 +225,8 @@ pub enum WatcherEvent {
     SceneEntered { scene: SceneClass },
     /// Official `UnlockTransPointEvent`, raised once per fresh unlock.
     PointUnlocked { scene_id: SceneId, point_id: PointId },
+    /// Official `GalleryTimeUpEvent`, raised for the gallery's players in its scene.
+    GalleryTimeUp { gallery_id: u32 },
 }
 pub enum SceneClass { Dungeon, Other }
 
@@ -489,12 +491,12 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `ScenePlayBattleSettleEvent` | 33 | `MP_PLAY_GROUP_STATISTIC` 18, `MP_PLAY_BATTLE_WIN` 15 | 051 `ScenePlayBattleSettled` (route) | M8+ |
 | `OfferingLevelupEvent` | 31 | `OFFERING_LEVEL` 31 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report` | M8+ |
-| `PlayerCookEvent` | 24 | `DO_COOK` 24 | 068 `report` | M8+ |
+| `PlayerCookEvent` | 24 | `DO_COOK` 24 | 068 `report_with` | M8+ |
 | `FinishBlossomProgressEvent` | 23 | `FINISH_SPECIFED_TYPE_BLOSSOM_NUM` 11, `FINISH_BLOSSOM_PROGRESS` 6, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` 4, `FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` 2 | 069 `report` | M8+ |
-| `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report` | M8+ |
+| `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `CityLevelupEvent` | 13 | `CITY_LEVEL_UP` 13 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `PlayerBuyShopEvent` | 11 | `BUY_SHOP_GOODS_COUNT` 6, `BUY_SHOP_GOODS` 3, `BUY_SHOP_GOODS_AND` 1, `BUY_SHOP_ITEM_ID` 1 | 064 `report` | M8+ |
-| `PlayerForgeEvent` | 11 | `DO_FORGE` 9, `FORGE_WEAPON` 2 | 068 `report` | M8+ |
+| `PlayerForgeEvent` | 11 | `DO_FORGE` 9, `FORGE_WEAPON` 2 | 068 `report_with` | M8+ |
 | `CustomDungeonOfficialCoinEvent` | 10 | `CUSTOM_DUNGEON_OFFICIAL_COIN` 10 | 073 `report` | M8+ |
 | `HomeCoinEvent` | 10 | `HOME_COIN` 10 | 075 `report` | M8+ |
 | `HomeFieldGatherEvent` | 9 | `HOME_FIELD_GATHER_COUNT` 9 | 075 `report` | M8+ |
@@ -504,7 +506,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `GCGLevelSettleEvent` | 7 | `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` 4, `GCG_FINISH_HARD_CHARACTER_CHALLENGE` 1, `GCG_FINISH_NORMAL_BOSS_CHALLENGE` 1, `GCG_FINISH_HARD_BOSS_CHALLENGE` 1 | 074 `report` | M8+ |
 | `HomeLevelEvent` | 7 | `HOME_LEVEL` 7 | 075 `report` | M8+ |
 | `OpenBlossomChestEvent` | 7 | `OPEN_BLOSSOM_CHEST` 7 | 069 `report` | M8+ |
-| `PlayerCombineEvent` | 7 | `COMBINE_ITEM` 6, `DO_COMBINE` 1 | 068 `report` | M8+ |
+| `PlayerCombineEvent` | 7 | `COMBINE_ITEM` 6, `DO_COMBINE` 1 | 068 `report_with` | M8+ |
 | `UnlockFurnitureEvent` | 7 | `UNLOCK_FURNITURE_COUNT` 7 | 075 `report` | M8+ |
 | `GCGAddCardEvent` | 6 | `GCG_OBTAIN_CARD` 3, `GCG_OBTAIN_CHARACTER_CARD` 3 | 074 `report` | M8+ |
 | `HomeAvatarEventRewardGetEvent` | 6 | `HOME_AVATAR_REWARD_EVENT_ALL_COUNT` 6, `HOME_AVATAR_REWARD_EVENT_COUNT` 0 | 075 `report` | M8+ |
@@ -514,7 +516,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `CityReputationFinishRequest` | 5 | `CITY_REPUTATION_FINISH_REQUEST` 5 | 069 `report` | M8+ |
 | `CityReputationLevelup` | 5 | `CITY_REPUTATION_LEVEL` 5 | 069 `report` | M8+ |
 | `HomeGatherEvent` | 5 | `HOME_GATHER_COUNT` 5 | 075 `report` | M8+ |
-| `UnlockRecipeEvent` | 5 | `UNLOCK_RECIPE` 4, `UNLOCK_SPECIFIC_RECIPE_OR` 1 | 068 `report` | M8+ |
+| `UnlockRecipeEvent` | 5 | `UNLOCK_RECIPE` 4, `UNLOCK_SPECIFIC_RECIPE_OR` 1 | 068 `report_with`, refreshes via `set_leaf_refresh` | M8+ |
 | `GalleryTimeUpEvent` | 4 | `BOUNCE_CONJURING_FINISH_COUNT` 4 | 051 `GallerySettled` (route) | M8+ |
 | `EnterVehicleEvent` | 3 | `ENTER_VEHICLE` 3 | 051 vehicle (route; assumed) | M8+ |
 | `HomeAvatarShowInEvent` | 3 | `HOME_AVATAR_IN_COUNT` 3, `HOME_AVATAR_IN` 0 | 075 `report` | M8+ |
@@ -524,14 +526,14 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `PlaceMiracleRingEvent` | 3 | `PLACE_MIRACLE_RING` 3 | 072 `report` | M8+ |
 | `PlayerEnterHomeEvent` | 3 | `ENTER_SELF_HOME` 3 | 075 `report` | M8+ |
 | `ScenePlayBattleSettleResultEvent` | 3 | `REACH_MP_PLAY_SCORE` 2, `REACH_MP_PLAY_RECORD` 1 | 051 `ScenePlayBattleSettled` (route) | M8+ |
-| `SkilledAtRecipeEvent` | 3 | `SKILLED_AT_RECIPE` 3 | 068 `report` | M8+ |
+| `SkilledAtRecipeEvent` | 3 | `SKILLED_AT_RECIPE` 3 | 068 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `ExitVehicleEvent` | 2 | `VEHICLE_DURATION` 2 | 051 vehicle (route; assumed) | M8+ |
 | `GCGAddCardProficiencyEvent` | 2 | `GCG_FULL_PROFICIENCY_CHARACTER_NUM` 2 | 074 `report` | M8+ |
 | `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report` | M8+ |
 | `GCGUnlockCardFaceEvent` | 2 | `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM` 2, `GCG_UNLOCK_GOLD_FACE_NUM` 0 | 074 `report` | M8+ |
 | `HomeAvatarFetterGetEvent` | 2 | `HOME_AVATAR_FETTER_GET` 2 | 075 `report` | M8+ |
 | `KillMonstersWithoutVehicleEvent` | 2 | `KILL_MONSTERS_WITHOUT_VEHICLE` 2 | 051 vehicle (route; assumed) | M8+ |
-| `PlayerCompoundEvent` | 2 | `DO_COMPOUND` 2 | 068 `report` | M8+ |
+| `PlayerCompoundEvent` | 2 | `DO_COMPOUND` 2 | 068 `report_with` | M8+ |
 | `CreateCustomDungeonEvent` | 1 | `CREATE_CUSTOM_DUNGEON` 1 | 073 `report` | M8+ |
 | `EnterHomeRoomEvent` | 1 | `HOME_ENTER_ROOM` 1 | 075 `report` | M8+ |
 | `FishingFailEvent` | 1 | `FISHING_FAIL_NUM` 1 | 069 `report` | M8+ |
@@ -551,7 +553,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `FishingEmptyPoolEvent` | 0 | `EMPTY_FISH_POOL` 0 | 069 `report` | M8+ |
 | `HomeDoPlantEvent` | 0 | `HOME_DO_PLANT` 0 | 075 `report` | M8+ |
 | `RandTaskFinishEvent` | 0 | `RAND_TASK` 0 | 060 random task finish (route) | M8+ |
-| `UnlockForgeEvent` | 0 | `UNLOCK_SPECIFIC_FORGE_OR` 0 | 068 `report` | M8+ |
+| `UnlockForgeEvent` | 0 | `UNLOCK_SPECIFIC_FORGE_OR` 0 | 068 `report_with`; not built, no row fixes its slot | M8+ |
 
 #### 3.4 client triggers (963 rows, M5, through the client notifies)
 
@@ -940,6 +942,10 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [ ] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
   `MonsterDied`, `EnteredScene` and `AvatarDied` routes are built.
+- [x] M8 activity entries: `EXHIBITION_ACCUMULABLE_VALUE` (refreshable) and
+  `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` as `Leaf` entries 062 reports, and
+  `BOUNCE_CONJURING_FINISH_COUNT` as a `Server` entry on `WatcherEvent::GalleryTimeUp`, which 032
+  feeds from 051's `GallerySettled`; tests first.
 - [x] Record the in-game items; full gate.
 
 ## Open questions
@@ -1119,3 +1125,35 @@ None.
   `UnlockTransPointReq`). In-game: achievement 80031 (23 Mondstadt waypoints).
 - [11-21-2026] (19:18:26) Built as designed above, tests seen failing on a `todo!()` stub first. The
   `PointUnlocked` emitters are 057's `scene_progress::unlock_point` and `unlock_all`.
+- [11-22-2026] (17:02:37) Design for 068's leaves on `feat/feature-craft-watcher-reports`, each
+  official 3.4 (`player/watcher/watcher.cpp`): `Leaf` entries for `TRIGGER_UNLOCK_RECIPE`,
+  `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR`, `TRIGGER_DO_COOK`,
+  `TRIGGER_DO_FORGE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_COMBINE`, `TRIGGER_FORGE_WEAPON` and
+  `TRIGGER_COMBINE_ITEM`, reported by 068's `watchers.rs` with the class's match (068, Watcher
+  reports), the three refreshable ones through `set_leaf_refresh`. `table::id_set` turns public
+  for the recipe list. `TRIGGER_UNLOCK_SPECIFIC_FORGE_OR` stays without an entry: no 7.2 row fixes
+  its param slot. Tests and in-game items are 068's.
+- [11-22-2026] (17:40:39) `TRIGGER_HUNTING_FINISH_NUM` (932) and `TRIGGER_HUNTING_FAIL_NUM` (933)
+  are leaves, reported by 069's `watchers.rs` from `HuntingSettled`
+  (`feat/feature-exploration-hunting-rest`).
+- [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`, transcribed from the 3.4
+  classes: `EXHIBITION_ACCUMULABLE_VALUE` and `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` are `Leaf`
+  entries reported by 062's exhibition writes (062 "Exhibitions" holds their matching and the
+  accumulable refresh). `BOUNCE_CONJURING_FINISH_COUNT` is a `Server` entry on the new
+  `WatcherEvent::GalleryTimeUp { gallery_id }` (official `GalleryTimeUpEvent`): p0 equal to the
+  gallery adds 1. Official raises it from the gallery timer only, for the gallery's players in its
+  scene, so 032's `seam/watcher.rs` feeds it from a `GallerySettled` with reason `TimeUp` to a
+  player whose `ScenePresence` is that scene. Tests:
+  `bounce_conjuring_finish_count_counts_only_its_gallery_timing_out`, and the seam's
+  `only_a_gallery_s_time_up_reaches_its_watchers`. The 7.2 pack lists rows 1503201 to 1503204 in
+  no activity, so the seam's in-game item waits on one.
+- [11-22-2026] (20:18:41) On `feat/feature-home-watcher-reports`, 075 reports the
+  `HomeArrangementFurnitureEvent` kinds (`ARRANGEMENT_FURNITURE_COUNT`, `HOME_COMFORT_LEVEL`,
+  `FURNITURE_SUITE_TYPE`, `HOME_MODULE_COMFORT_VALUE`, `ARRANGEMENT_FURNITURE`),
+  `HOME_AVATAR_IN` and `HOME_AVATAR_IN_COUNT`, `ENTER_SELF_HOME` and `HOME_ENTER_ROOM`, each a
+  new `Leaf` entry (075's Events and intents has the design). Still missing from the 075 rows:
+  `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` (no 052 harvest), `OBTAIN_WOOD_TYPE` and
+  `OBTAIN_WOOD_COUNT` (no tree hitting), `HOME_DO_PLANT` (no 7.2 row).
+- [11-22-2026] (21:00:38) Review fixes on `feat/feature-home-watcher-reports`: 075 installs a
+  `set_leaf_refresh` for each of the five `HomeArrangementFurnitureEvent` kinds, so a layout saved
+  before the add counts, and `table::id_set` is now public for 075's param ids.

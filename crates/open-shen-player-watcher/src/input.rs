@@ -63,6 +63,10 @@ pub enum WatcherEvent {
         scene_id: SceneId,
         point_id: PointId,
     },
+    /// Official `GalleryTimeUpEvent`, raised for the gallery's players in its scene.
+    GalleryTimeUp {
+        gallery_id: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +90,7 @@ pub enum EventKind {
     BossKilledByHate,
     SceneEntered,
     PointUnlocked,
+    GalleryTimeUp,
 }
 
 impl WatcherEvent {
@@ -104,6 +109,7 @@ impl WatcherEvent {
             Self::BossKilledByHate { .. } => EventKind::BossKilledByHate,
             Self::SceneEntered { .. } => EventKind::SceneEntered,
             Self::PointUnlocked { .. } => EventKind::PointUnlocked,
+            Self::GalleryTimeUp { .. } => EventKind::GalleryTimeUp,
         }
     }
 }

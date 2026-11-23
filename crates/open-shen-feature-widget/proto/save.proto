@@ -18,6 +18,7 @@ message WidgetCompBin {
   repeated uint32 backgrounds = 13;
   uint32 shield = 14;
   uint32 next_widget_id = 15;
+  repeated uint32 capture_skill = 16;
 }
 
 // Official `WidgetCoolDownInfoBin`, keyed by cooldown group.

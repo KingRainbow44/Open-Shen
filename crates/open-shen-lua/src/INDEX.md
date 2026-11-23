@@ -14,7 +14,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   logged once per path and memory failures throttled apart) and `CompiledScript`.
 - `config/group.rs`: `GroupScript` and its parts (monsters, npcs, gadgets, regions, points,
   triggers, variables, suites, `InitConfig` with its `SubFlowType`, garbage gadgets, flow
-  `suite_disk`); suite and duplicate id cleanup; `MonsterPoolScript` from a scene's `monster.pool.lua`.
+  `suite_disk`, `GroupMonsterPool` entries of `monster_pools`); suite and duplicate id cleanup;
+  `MonsterPoolScript` from a scene's `monster.pool.lua`.
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }`
     (scene 1 group 111101094, or scene 3 group 133002118's gadgets); its members spawn.
 - `config/scene.rs`: `SceneScript`, `DummyPointScript` (a `scene<N>_dummy_points.lua` entry),
@@ -42,7 +43,7 @@ reader read, and a `Vm` only loads bytecode from memory.
   cache evicted it), `group_script_in_call` and `Vm::group_script` (the same script read from a
   fresh env nobody keeps) and `run_chunk_in_call` for a binding's `&Lua`, `seal_globals`,
   `condition`, `action` and positional `call_with_args` calls (`CallArg`: integer or boolean).
-  - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters
+  - [x] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters
     die, kill the monsters; the chest changes to its unlocked state and opens.
   - [ ] **In-game:** walk into a region-triggered group (a seelie at the start of its route); the
     seelie starts moving when the avatar enters the region.

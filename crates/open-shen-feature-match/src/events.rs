@@ -56,7 +56,12 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
         debug!("match event {event:?} for {uid}, who is not in this world");
         return;
     };
-    let state = world.get::<MatchState>(player).cloned().unwrap_or_default();
+    let mut state = world.get::<MatchState>(player).cloned().unwrap_or_default();
+    if let MatchState::Starting { target } = state
+        && matches!(event, MatchEvent::Host | MatchEvent::GuestOffered { .. })
+    {
+        state = queue_early(world, player, target);
+    }
 
     match (state, event) {
         (
@@ -96,7 +101,6 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
             {
                 guests.insert(guest);
             }
-            join::pre_approve(world, host, vec![guest]);
         }
         (
             MatchState::Queued {
@@ -134,6 +138,20 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
         }
         (state, event) => debug!("match event {event:?} for {uid} in {state:?}, dropped"),
     }
+}
+
+/// A push that beat multi's add reply; the reply only fills in the estimate.
+fn queue_early(world: &mut World, player: Entity, target: MatchTarget) -> MatchState {
+    let begin = world.resource::<WallClock>().now();
+    let queued = MatchState::Queued {
+        target,
+        begin,
+        estimate: Duration::ZERO,
+    };
+    world.entity_mut(player).insert(queued.clone());
+    join::start_sync(world, player);
+
+    queued
 }
 
 fn is_team(target: MatchTarget) -> bool {
@@ -365,7 +383,8 @@ mod tests {
     use open_shen_proto::game::{MatchReason, MatchType, MpSettingType, PlayerMatchStopNotify};
 
     use super::*;
-    use crate::join::{PreApproveGuests, SetWorldMpMode};
+    use crate::join::{PreApproveGuests, SYNC_PERIOD, SetWorldMpMode};
+    use crate::request::{MultiReply, on_match_reply};
     use crate::testing::*;
 
     const DEADLINE: UnixMillis = UnixMillis(NOW.0 + 30_000);
@@ -468,6 +487,60 @@ mod tests {
     }
 
     #[test]
+    fn a_host_push_before_the_add_reply_hosts_and_takes_the_late_estimate() {
+        let mut harness = Harness::alone();
+        let target = MatchTarget::Dungeon(DUNGEON);
+        harness.set_state(MatchState::Starting { target });
+
+        on_match_event(&mut harness.world, HOST, MatchEvent::Host);
+        harness.settle();
+        assert!(matches!(harness.state(), MatchState::Hosting { begin, .. } if begin == NOW));
+        assert_eq!(harness.captured().mp_modes, [SetWorldMpMode { host: HOST }]);
+        harness.sent();
+        let estimate = Duration::from_secs(90);
+        on_match_reply(&mut harness.world, HOST, MultiReply::Started { estimate });
+        harness.settle();
+        harness.advance(SYNC_PERIOD);
+
+        let MatchState::Hosting { estimate: held, .. } = harness.state() else {
+            panic!("hosting");
+        };
+        assert_eq!(held, estimate);
+        let info = harness.sent_of::<open_shen_proto::game::PlayerMatchInfoNotify>();
+        assert_eq!(
+            (info[0].host_uid, info[0].estimate_match_cost_time),
+            (HOST.0, 90)
+        );
+        assert_eq!(harness.captured().syncs.len(), 1);
+    }
+
+    #[test]
+    fn a_guest_offer_before_the_add_reply_opens_the_prompt_and_takes_the_late_estimate() {
+        let mut harness = Harness::alone();
+        let target = MatchTarget::Dungeon(DUNGEON);
+        harness.set_state(MatchState::Starting { target });
+        let offer = MatchEvent::GuestOffered {
+            host: OTHER,
+            deadline: DEADLINE,
+        };
+
+        on_match_event(&mut harness.world, HOST, offer);
+        let estimate = Duration::from_secs(90);
+        on_match_reply(&mut harness.world, HOST, MultiReply::Started { estimate });
+        harness.settle();
+
+        let MatchState::Confirming(confirming) = harness.state() else {
+            panic!("confirming");
+        };
+        assert_eq!(
+            (confirming.host, confirming.estimate),
+            (Some(OTHER), estimate)
+        );
+        let succ = harness.sent_of::<PlayerMatchSuccNotify>();
+        assert_eq!(succ[0].host_uid, OTHER.0);
+    }
+
+    #[test]
     fn a_dungeon_host_turns_its_world_multiplayer() {
         let mut harness = Harness::alone();
         harness.set_state(queued(DUNGEON));
@@ -479,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn each_agreed_guest_is_pre_approved_for_the_slot_time() {
+    fn each_agreed_guest_is_noted_on_its_way_without_a_pre_approval() {
         let mut harness = Harness::alone();
         harness.set_state(hosting(DUNGEON));
         let agreed = |guest| MatchEvent::GuestAgreed { host: HOST, guest };
@@ -488,14 +561,7 @@ mod tests {
         on_match_event(&mut harness.world, HOST, agreed(OTHER));
         harness.settle();
 
-        let until = UnixMillis(NOW.0 + 360_000);
-        let approvals = harness.captured().approvals;
-        let expected = [GUEST, OTHER].map(|guest| PreApproveGuests {
-            host: HOST,
-            guests: vec![guest],
-            until,
-        });
-        assert_eq!(approvals, expected);
+        assert!(harness.captured().approvals.is_empty());
         let MatchState::Hosting { guests, .. } = harness.state() else {
             panic!("hosting");
         };

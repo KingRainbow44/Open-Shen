@@ -27,6 +27,7 @@ mod scene_env_animal;
 pub mod state;
 pub mod subfield;
 pub mod trifle;
+pub mod vehicle;
 pub mod view;
 pub mod wave;
 pub mod weapon;
@@ -56,9 +57,12 @@ pub use client::{ClientGadget, ClientGadgetLife};
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
 pub use equip_parts::EquipPart;
-pub use error::{BlossomChestError, GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError};
+pub use error::{
+    BlossomChestError, GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError, VehicleError,
+};
 pub use gadget::{
-    Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
+    Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, StatueClaims, TalkState,
+    spawn_gadget,
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::alert::MonsterAlert;
@@ -76,13 +80,14 @@ pub use platform::{
     platform_point_array, point_array_point, set_point_array, set_route, set_route_index_to_next,
     start as start_platform, stop as stop_platform,
 };
-pub use reward::GeneralReward;
+pub use reward::{GeneralReward, RewardDrop};
 pub use scene_env_animal::switch_scene_env_animals;
 pub use state::{
     GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
     set_talk_state, state_begin_time,
 };
 pub use subfield::{SubfieldDropCount, SubfieldDropped, drop_subfield};
+pub use vehicle::{Vehicle, VehicleSpawn, create_player_vehicle};
 pub use view::{SceneryViewed, View};
 pub use weapon::WeaponGadget;
 pub use worktop::{del_option, set_options};
@@ -109,6 +114,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(client::on_create);
     r.on_notify(client::on_destroy);
     r.on_notify(monster::alert::on_alert_change);
+    r.on_notify(vehicle::on_interact);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_event(monster::alert::on_ai_sync_alerts);
     r.on_event(monster::alert::on_left_scene);
@@ -121,6 +127,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::hp_drop::on_hp_ratio_changed);
     r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(kill_self::on_leave);
+    r.on_event(vehicle::on_left_scene);
     r.persist(persist::GADGET_PARTS);
     r.persist(persist::MONSTER_PARTS);
 }
@@ -158,8 +165,10 @@ fn init(world: &mut World, _: &WorldInit) {
         blossom_chest::blossom_chest_info,
         monster::scene_monster_info,
         npc::scene_npc_info,
+        vehicle::avatar_vehicle_info,
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
+    info_hooks.movable.push(gadget::movable);
     let mut view_hooks = world.resource_mut::<ViewHooks>();
     view_hooks.entered.push(platform::on_entered_view);
     view_hooks.exited.push(platform::on_exited_view);
@@ -182,6 +191,10 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
     world.init_resource::<death::GadgetDieHooks>();
+    world
+        .resource_mut::<death::GadgetDieHooks>()
+        .0
+        .push(vehicle::exit_all);
     gather::schedule_respawns(world);
     scene_env_animal::start(world);
     let mut executors = world.resource_mut::<Executors>();

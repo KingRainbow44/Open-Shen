@@ -41,7 +41,7 @@ for Windows.
   committed with every other thread suspended.
 - `win/http.rs`: `MakeInitialUrl` and `BrowserLoadUrl` detours: `rewrite_url` onto the origin, the
   query kept out of the log.
-  - [ ] **In-game:** start the all-in-one on `http://localhost:8080`, then the patched client; sdk's
+  - [x] **In-game:** start the all-in-one on `http://localhost:8080`, then the patched client; sdk's
     log shows `/starlight/patchConfig`, the SDK and `/query_region_list` requests arriving, the patch
     log names the fetched keys, and the login screen offers the Open Shen region.
   - [ ] **In-game:** open an in-game web page (announcements); the log shows the `BrowserLoadUrl`

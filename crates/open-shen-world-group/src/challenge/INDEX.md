@@ -34,7 +34,7 @@ finish and record notifies, the success, fail and pause events, father and child
     success banner shows after the last one.
   - [ ] **In-game:** start the same challenge and let the timer run out; the fail banner shows and
     the group's challenge gadget resets.
-  - [ ] **In-game:** start a challenge and teleport away; the challenge fails and its banner goes.
+  - [x] **In-game:** start a challenge and teleport away; the challenge fails and its banner goes.
   - [ ] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out
     of range; the guest's banner goes while the host's challenge keeps counting.
   - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group;

@@ -4,8 +4,10 @@ use std::fmt::Debug;
 use std::hash::Hash;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{AchievementTables, AnimalCodexCountType, MonsterTables};
-use open_shen_types::{ConfigId, GroupId, ItemId, MainQuestId, MonsterId, SceneId};
+use open_shen_resources::{
+    AchievementTables, AnimalCodexCountType, MonsterTables, ReliquaryCodexRow, ReliquaryRow, Table,
+};
+use open_shen_types::{ConfigId, EquipType, GroupId, ItemId, MainQuestId, MonsterId, SceneId};
 use tracing::warn;
 
 use super::types::{CodexInput, CodexType};
@@ -22,11 +24,15 @@ pub struct CodexIndex {
     by_view: HashMap<(SceneId, GroupId, ConfigId), u32>,
     by_push_tip: HashMap<u32, u32>,
     push_tip_of: HashMap<u32, u32>,
+    /// An artifact to the entry of its set and rank.
+    by_reliquary: HashMap<ItemId, u32>,
+    /// A `Reliquary` entry to every artifact row of its set and rank, with its slot.
+    reliquary_pieces: HashMap<u32, Vec<(ItemId, EquipType)>>,
     known: HashSet<(CodexType, u32)>,
 }
 
 impl CodexIndex {
-    pub fn build(tables: &AchievementTables) -> Self {
+    pub fn build(tables: &AchievementTables, reliquaries: &Table<ReliquaryRow>) -> Self {
         let mut index = Self::default();
         let known = &mut index.known;
         for row in tables.animal_codex.iter().filter(|row| !row.is_disuse) {
@@ -82,8 +88,36 @@ impl CodexIndex {
             );
             index.push_tip_of.insert(row.id, row.push_tip_id);
         }
+        for row in tables.books_codex.iter().filter(|row| !row.is_disuse) {
+            known.insert((CodexType::Books, row.id));
+        }
+        index.add_reliquaries(&tables.reliquary_codex, reliquaries);
 
         index
+    }
+
+    /// Official `rewriteReliquaryConfig` keys, then every artifact row of each set and rank.
+    fn add_reliquaries(&mut self, sets: &Table<ReliquaryCodexRow>, rows: &Table<ReliquaryRow>) {
+        let mut by_suit = HashMap::new();
+        for set in sets.iter().filter(|set| !set.is_disuse) {
+            let key = (set.suit_id, set.level);
+            insert_first(
+                &mut by_suit,
+                &mut self.known,
+                CodexType::Reliquary,
+                key,
+                set.id,
+            );
+        }
+
+        for row in rows.iter() {
+            let Some(&codex_id) = by_suit.get(&(row.set_id, row.rank_level)) else {
+                continue;
+            };
+            self.by_reliquary.insert(row.id, codex_id);
+            let pieces = self.reliquary_pieces.entry(codex_id).or_default();
+            pieces.push((row.id, row.equip_type));
+        }
     }
 
     /// The entry an input unlocks; `WeaponPromoted` unlocks nothing.
@@ -99,10 +133,7 @@ impl CodexIndex {
                 }
                 (CodexType::Animal, self.animal(monsters, monster_id)?)
             }
-            CodexInput::ItemObtained { item } => match self.by_material.get(&item) {
-                Some(&codex_id) => (CodexType::Material, codex_id),
-                None => (CodexType::Weapon, self.weapon(item)?),
-            },
+            CodexInput::ItemObtained { item } => self.obtained(item)?,
             CodexInput::WeaponPromoted { .. } => return None,
             CodexInput::MainQuestFinished { main_quest_id } => {
                 (CodexType::Quest, *self.by_main_quest.get(&main_quest_id)?)
@@ -118,9 +149,43 @@ impl CodexIndex {
             CodexInput::PushTipsAdded { push_tip_id } => {
                 (CodexType::Pushtips, *self.by_push_tip.get(&push_tip_id)?)
             }
+            CodexInput::BookRead { codex_id } => {
+                let known = self.knows(CodexType::Books, codex_id);
+                known.then_some((CodexType::Books, codex_id))?
+            }
         };
 
         Some(found)
+    }
+
+    /// Official `getCodexTypeAndIdByMaterialId` minus its books step, which an obtain ignores.
+    fn obtained(&self, item: ItemId) -> Option<(CodexType, u32)> {
+        let material = self
+            .by_material
+            .get(&item)
+            .map(|&id| (CodexType::Material, id));
+        let weapon = || self.weapon(item).map(|id| (CodexType::Weapon, id));
+        let reliquary = || {
+            self.by_reliquary
+                .get(&item)
+                .map(|&id| (CodexType::Reliquary, id))
+        };
+        material.or_else(weapon).or_else(reliquary)
+    }
+
+    /// Official `isReliquarySuitActive`: every slot the entry's set has at its rank was obtained.
+    pub fn suit_complete(&self, codex_id: u32, obtained: impl Fn(ItemId) -> bool) -> bool {
+        let Some(pieces) = self.reliquary_pieces.get(&codex_id) else {
+            return false;
+        };
+        let needed: HashSet<EquipType> = pieces.iter().map(|&(_, slot)| slot).collect();
+        let held: HashSet<EquipType> = pieces
+            .iter()
+            .filter(|&&(item, slot)| is_artifact_slot(slot) && obtained(item))
+            .map(|&(_, slot)| slot)
+            .collect();
+
+        held.len() >= needed.len()
     }
 
     /// Official `recordAnimalCodex` reads the monster row's `describeId`, not its id's digits.
@@ -189,15 +254,29 @@ fn insert_first<K: Copy + Eq + Hash + Debug>(
     }
 }
 
+/// Official `recordReliquarySuit` records no other slot, so a set needing one never completes.
+fn is_artifact_slot(slot: EquipType) -> bool {
+    matches!(
+        slot,
+        EquipType::Bracer
+            | EquipType::Necklace
+            | EquipType::Shoes
+            | EquipType::Ring
+            | EquipType::Dress
+    )
+}
+
 pub(crate) fn init(world: &mut World, init: &WorldInit) {
-    world.insert_resource(CodexIndex::build(init.data.achievement()));
+    let data = &init.data;
+    let index = CodexIndex::build(data.achievement(), &data.item().reliquaries);
+    world.insert_resource(index);
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use open_shen_resources::{
-        AnimalCodexRow, AnimalDescribeRow, MaterialCodexRow, MonsterDescribeRow, MonsterRow,
-        PushTipsCodexRow, QuestCodexRow, Table, ViewCodexRow, WeaponCodexRow,
+        AnimalCodexRow, AnimalDescribeRow, BooksCodexRow, MaterialCodexRow, MonsterDescribeRow,
+        MonsterRow, PushTipsCodexRow, QuestCodexRow, ViewCodexRow, WeaponCodexRow,
     };
 
     use super::*;
@@ -236,6 +315,25 @@ pub(crate) mod tests {
     pub(crate) const UNWATCHED_TIP_CODEX: u32 = 60_100_004;
     pub(crate) const UNREWARDED_TIP: u32 = 1006;
     pub(crate) const UNREWARDED_TIP_CODEX: u32 = 60_100_005;
+    pub(crate) const BOOK_CODEX: u32 = 50_001_001;
+    const DISUSED_BOOK_CODEX: u32 = 50_001_002;
+    /// Set 10010 at rank 1 has the five slots; two bracers, as 7.2 has five of each.
+    pub(crate) const SET_CODEX: u32 = 30_106_001;
+    const SET: u32 = 10_010;
+    pub(crate) const SET_RING: ItemId = ItemId(60_110);
+    pub(crate) const SET_NECKLACE: ItemId = ItemId(60_120);
+    pub(crate) const SET_DRESS: ItemId = ItemId(60_130);
+    pub(crate) const SET_BRACER: ItemId = ItemId(60_140);
+    pub(crate) const SET_OTHER_BRACER: ItemId = ItemId(60_141);
+    pub(crate) const SET_SHOES: ItemId = ItemId(60_150);
+    /// The same set's ring at rank 2, which has no entry.
+    pub(crate) const RANK_2_RING: ItemId = ItemId(60_210);
+    /// Set 15009 at rank 3 has circlets alone.
+    const CIRCLET_CODEX: u32 = 30_108_303;
+    const CIRCLET_SET: u32 = 15_009;
+    const CIRCLET: ItemId = ItemId(83_330);
+    /// The test pack's one main stat depot, so the artifacts can be granted.
+    pub(crate) const RELIC_DEPOT: u32 = 9_000;
 
     fn animal(id: u32, describe_id: u32, count_type: AnimalCodexCountType) -> AnimalCodexRow {
         AnimalCodexRow {
@@ -298,6 +396,15 @@ pub(crate) mod tests {
             tip(UNWATCHED_TIP_CODEX, UNWATCHED_TIP),
             tip(UNREWARDED_TIP_CODEX, UNREWARDED_TIP),
         ];
+        let book = |id, is_disuse| BooksCodexRow { id, is_disuse };
+        let books = vec![book(BOOK_CODEX, false), book(DISUSED_BOOK_CODEX, true)];
+        let set = |id, suit_id, level| ReliquaryCodexRow {
+            id,
+            suit_id,
+            level,
+            is_disuse: false,
+        };
+        let sets = vec![set(SET_CODEX, SET, 1), set(CIRCLET_CODEX, CIRCLET_SET, 3)];
         AchievementTables {
             animal_codex: Table::from_rows("animal", animals).unwrap(),
             weapon_codex: Table::from_rows("weapon", vec![weapon]).unwrap(),
@@ -305,8 +412,36 @@ pub(crate) mod tests {
             quest_codex: Table::from_rows("quest", vec![quest]).unwrap(),
             view_codex: Table::from_rows("view", vec![view]).unwrap(),
             push_tips_codex: Table::from_rows("tips", tips).unwrap(),
+            books_codex: Table::from_rows("books", books).unwrap(),
+            reliquary_codex: Table::from_rows("sets", sets).unwrap(),
             ..AchievementTables::default()
         }
+    }
+
+    pub(crate) fn reliquary_rows() -> Vec<ReliquaryRow> {
+        let relic = |id: ItemId, equip_type, set_id, rank_level| ReliquaryRow {
+            id,
+            equip_type,
+            set_id,
+            rank_level,
+            main_prop_depot_id: RELIC_DEPOT,
+            ..ReliquaryRow::default()
+        };
+        vec![
+            relic(SET_RING, EquipType::Ring, SET, 1),
+            relic(SET_NECKLACE, EquipType::Necklace, SET, 1),
+            relic(SET_DRESS, EquipType::Dress, SET, 1),
+            relic(SET_BRACER, EquipType::Bracer, SET, 1),
+            relic(SET_OTHER_BRACER, EquipType::Bracer, SET, 1),
+            relic(SET_SHOES, EquipType::Shoes, SET, 1),
+            relic(RANK_2_RING, EquipType::Ring, SET, 2),
+            relic(CIRCLET, EquipType::Dress, CIRCLET_SET, 3),
+        ]
+    }
+
+    pub(crate) fn test_index() -> CodexIndex {
+        let reliquaries = Table::from_rows("reliquaries", reliquary_rows()).unwrap();
+        CodexIndex::build(&codex_tables(), &reliquaries)
     }
 
     pub(crate) fn monster_tables() -> MonsterTables {
@@ -348,7 +483,7 @@ pub(crate) mod tests {
     }
 
     fn unlock(input: CodexInput) -> Option<(CodexType, u32)> {
-        CodexIndex::build(&codex_tables()).unlock(&monster_tables(), &input)
+        test_index().unlock(&monster_tables(), &input)
     }
 
     #[test]
@@ -358,7 +493,7 @@ pub(crate) mod tests {
 
         assert_eq!(killed, Some((CodexType::Animal, SLIME_CODEX)));
         assert_eq!(caught, Some((CodexType::Animal, BIRD_CODEX)));
-        let index = CodexIndex::build(&codex_tables());
+        let index = test_index();
         assert_eq!(index.count_type(FISH_CODEX), AnimalCodexCountType::Fish);
     }
 
@@ -401,7 +536,7 @@ pub(crate) mod tests {
 
     #[test]
     fn disused_rows_are_not_indexed() {
-        let index = CodexIndex::build(&codex_tables());
+        let index = test_index();
 
         let killed = index.unlock(
             &monster_tables(),
@@ -439,5 +574,66 @@ pub(crate) mod tests {
         assert_eq!(quest, Some((CodexType::Quest, QUEST_CODEX)));
         let tip = unlock(CodexInput::PushTipsAdded { push_tip_id: TIP });
         assert_eq!(tip, Some((CodexType::Pushtips, TIP_CODEX)));
+    }
+
+    #[test]
+    fn a_read_book_unlocks_only_a_live_books_entry() {
+        let read = |codex_id| unlock(CodexInput::BookRead { codex_id });
+
+        assert_eq!(read(BOOK_CODEX), Some((CodexType::Books, BOOK_CODEX)));
+        assert_eq!(read(DISUSED_BOOK_CODEX), None);
+        assert_eq!(read(4242), None);
+    }
+
+    #[test]
+    fn an_artifact_maps_through_its_set_and_rank_to_its_entry() {
+        let obtained = |item| unlock(CodexInput::ItemObtained { item });
+
+        assert_eq!(
+            obtained(SET_OTHER_BRACER),
+            Some((CodexType::Reliquary, SET_CODEX))
+        );
+        assert_eq!(
+            obtained(CIRCLET),
+            Some((CodexType::Reliquary, CIRCLET_CODEX))
+        );
+        assert_eq!(obtained(RANK_2_RING), None);
+        assert!(test_index().knows(CodexType::Reliquary, SET_CODEX));
+    }
+
+    #[test]
+    fn a_set_completes_once_every_slot_of_its_rank_was_obtained() {
+        let index = test_index();
+        let rank_2_ring = [
+            RANK_2_RING,
+            SET_NECKLACE,
+            SET_DRESS,
+            SET_OTHER_BRACER,
+            SET_SHOES,
+        ];
+        let five = [
+            SET_RING,
+            SET_NECKLACE,
+            SET_DRESS,
+            SET_OTHER_BRACER,
+            SET_SHOES,
+        ];
+
+        let without_ring = index.suit_complete(SET_CODEX, |item| rank_2_ring.contains(&item));
+        let with_five = index.suit_complete(SET_CODEX, |item| five.contains(&item));
+
+        assert!(!without_ring);
+        assert!(with_five);
+        assert!(!index.suit_complete(BOOK_CODEX, |_| true));
+    }
+
+    #[test]
+    fn a_set_whose_rows_have_one_slot_completes_with_one_piece() {
+        let index = test_index();
+
+        let complete = index.suit_complete(CIRCLET_CODEX, |item| item == CIRCLET);
+
+        assert!(complete);
+        assert!(!index.suit_complete(CIRCLET_CODEX, |_| false));
     }
 }

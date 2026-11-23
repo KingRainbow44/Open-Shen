@@ -79,6 +79,8 @@ pub struct WorldPreset {
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
     chat: crate::console::chat::ChatFrontend,
+    #[cfg(feature = "feature-exploration")]
+    tribal: open_shen_feature_exploration::tribal::TribalRules,
 }
 
 /// The shared script cache, every scene's groups and dummy points, built once at pack load.
@@ -172,6 +174,10 @@ impl WorldPreset {
             chat: crate::console::chat::ChatFrontend {
                 enabled: game.console.chat,
             },
+            #[cfg(feature = "feature-exploration")]
+            tribal: open_shen_feature_exploration::tribal::TribalRules {
+                open_when_unresolved: game.exploration.tribal_open_when_unresolved,
+            },
         }
     }
 
@@ -246,6 +252,8 @@ impl WorldPreset {
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.chat);
+        #[cfg(feature = "feature-exploration")]
+        world.insert_resource(self.tribal);
     }
 }
 
@@ -366,6 +374,7 @@ fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
     WorldSceneConfig {
         area_polygon_check: section.area_polygon_check,
         strict_point_scene: section.strict_point_scene,
+        strict_force_sync: section.strict_force_sync,
         speed_check: SpeedCheckConfig {
             enforce: section.speed_check.enforce,
             kick: section.speed_check.kick,
@@ -423,7 +432,7 @@ enum VisionError {
 /// 040's seed rows, fan-made; used whole when the pack's overlay is missing or bad.
 const SEED_VISION: [(VisionLevel, VisionSpec); 6] = [
     (VisionLevel::Normal, vision_spec(20, 80)),
-    (VisionLevel::LittleRemote, vision_spec(40, 16)),
+    (VisionLevel::LittleRemote, vision_spec(40, 160)),
     (VisionLevel::Remote, vision_spec(250, 1000)),
     (VisionLevel::Super, vision_spec(1000, 4000)),
     (VisionLevel::Nearby, vision_spec(20, 40)),
@@ -559,7 +568,7 @@ mod tests {
     fn seed_rows() -> Vec<VisionRow> {
         let seed = [
             ("VISION_LEVEL_NORMAL", 20, 80),
-            ("VISION_LEVEL_LITTLE_REMOTE", 40, 16),
+            ("VISION_LEVEL_LITTLE_REMOTE", 40, 160),
             ("VISION_LEVEL_REMOTE", 250, 1000),
             ("VISION_LEVEL_SUPER", 1000, 4000),
             ("VISION_LEVEL_NEARBY", 20, 40),

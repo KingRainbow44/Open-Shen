@@ -18,8 +18,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
   register last, the stock offline op handlers are `GrantItems`, `AuditResult` and
-  `ChargeBack`, and the stock commands come before the builder's own; `game-coop` registers
-  between login and the seam.
+  `ChargeBack` (with `feature-gcg`, `GcgSettle` too), and the stock commands come before the
+  builder's own; `game-coop` registers between login and the seam.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and
@@ -61,19 +61,39 @@ The game server: world tasks, login and save, offline operations.
   lands, and, on `activity.changed`, fetched once and applied in each world of a player here),
   the co-op directory publish (`mp.rs`:
   each owner's `MpListingBin` at login, on change and every 60 s while official
-  `checkMpSceneEnterable` passes as built, held unrefreshed on `NO_ENTER` whatever fails after,
-  unlisted on any other failure (1215 only when bound for another owner's world), each world's
+  `checkMpSceneEnterable` passes as built (1248 for a single player scene first), held
+  unrefreshed on `NO_ENTER` whatever fails after,
+  unlisted on any other failure (1210 while held for reconnect with no session, 1215 only when
+  bound for another owner's world), each world's
   publishes in order, removed by any leave), the mail
   executors, durable
   append and offline op relay
-  (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail`, `mail.global`,
-  `push.social` and `activity.changed` subscriptions (`push.rs`), and with `feature-social` the
+  (`mail.rs`), the mailbox executors (`mailbox.rs`), with feature-match registered the match
+  intent executors on the region partition (a card game start refused until 074's
+  `check_can_match` and `on_match_formed` exist),
+  `match.result` into `on_match_event` in push order through one forwarding task, `wants_host`
+  from the world's mode and pre-enter slots, blacklists refilled on each sync, and the member and
+  candidate team routes (`matching.rs`),
+  the `push.mail`, `mail.global`, `push.social`, `activity.changed` and `match.result`
+  subscriptions (`push.rs`), and with `feature-social` the
   `SocialCall` executor,
   the brief publish (once per react pass, each stamped past the last, carrying
   `mp_mode_available` as `mp_available`, again when the stored `IsMpModeAvailable` prop flips)
-  and the social push shapes (`social.rs`).
+  and the social push shapes (`social.rs`), and with `feature-gcg` the card game glue
+  (`gcg.rs`: feature-gcg's duel intents on `gcg.duel.*`, create on the player's partition and
+  the rest on the duel's, init and operation publishes in order, ask, back and give-up replies
+  acting only on the duel still played, the `push.gcg` subscription queued to one forwarding
+  task that runs each push in its world before the next, the `GcgSettle` offline op and the
+  `LeaveDungeon` quit).
+  - [ ] **In-game:** once a `GCGStartChallengeByCheckRewardReq` (834) handler exists and
+    `GCGGameBriefData` has its 7.2 fields, start a world NPC duel; the table loads with both
+    players and the opening hand, and confirming the hand moves on to the dice roll.
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
     overflow mail arrives carrying the weapon.
+  - [ ] **In-game:** two clients, both AR 25, at domain 5008 (`tp 1699 257 -666 3`): both press
+    Match on Dance of Steel I; the first shows the matching banner, the second the match found
+    prompt and confirms; it loads into the first's world, the host opens the domain team at the
+    entrance, both ready, and both load into scene 40508 together.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
     within a minute the overflow mail arrives once, carrying the weapon.
   - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
@@ -89,6 +109,12 @@ The game server: world tasks, login and save, offline operations.
     nothing; once A switches to "enter freely", B's next refresh shows A.
   - [ ] **In-game:** A, listed and entering freely, takes three guests; client E's co-op list no
     longer shows A, and shows it again after one guest leaves.
+  - [ ] **In-game:** A, listed and entering freely, closes its client; B's next co-op list refresh
+    no longer shows A, and a uid search for A answers not online; A logs in again within two
+    minutes and B's next refresh shows A again.
+  - [ ] **In-game:** B, alone and listed, runs `tp 3.583 0 4.232 1068` (the single player
+    bartender room); within a minute A's uid search for B shows the not-found message. B runs
+    `tp 2683 200 -1642 3`; A's next search finds B again.
   - [ ] **In-game:** logged in with no wish banner open (the wish menu gives the wish-unavailable
     result), set an operator `GachaBanner` calendar entry for a seeded banner through admin, then
     reopen the wish menu;
@@ -98,7 +124,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.dungeon]` as world-dungeon's `DungeonConfig`,
-  `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
+  `[game.mail]` as feature-mail's `MailSettings`, with `feature-exploration` `[game.exploration]`
+  as feature-exploration's `TribalRules`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
   player-core's `TeamLimits` and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
@@ -126,6 +153,11 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts
     with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise
     still shows trees, chests and monsters as they come in range.
+  - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group
+    133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974,
+    z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget
+    70950005 spawns and floats around the avatar. Seed `LittleRemote` (range 160, width 40) is
+    an agent pick, the official value unrecovered.
   - [ ] **In-game:** swim out from the coast toward the edge of the map until the client stops
     the avatar; it never ends up outside the map, and the server log shows no out-of-bounds drag
     back while it swims inside.
@@ -155,8 +187,10 @@ The game server: world tasks, login and save, offline operations.
   133003901's Paimon region finishing quest 35100 through the seam, every global constant
   table the pack scripts read being installed in the group VM, 35503's tear request spawning the
   tear that finishes 35504 when picked, its destroy, an unlisted item refused, the quest NPC
-  destroy (Paimon with none created answers `FAIL`), and `SceneEntityDrownReq` killing a
-  hilichurl but not a `MONSTER_BOSS` through the seam's `KillHooks::monster_is_boss`.
+  destroy (Paimon with none created answers `FAIL`), `SceneEntityDrownReq` killing a
+  hilichurl but not a `MONSTER_BOSS` through the seam's `KillHooks::monster_is_boss`, 35404's
+  quest start creating gadget 3834 of group 133003439 after its `born` timer (the notify
+  loading the group), and quest suite refreshes of 133003435 (unloaded) and 133003136 (loaded).
 - `tests/seam.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the seam's equip, item use
   and chest handlers on world state, with fixture drop rows: a weapon swap between two avatars,
   a refused item use, and costed chests refused (a failed roll, a full store) before paying.

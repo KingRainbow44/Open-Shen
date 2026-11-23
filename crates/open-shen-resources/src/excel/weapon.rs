@@ -2,6 +2,7 @@ use open_shen_types::{FightProp, GadgetId, ItemCount, ItemId, WeaponType};
 use serde::Deserialize;
 
 use crate::excel::avatar::{AddProp, AvatarCurveRow};
+use crate::excel::item::DestroyRule;
 use crate::excel::item_counts;
 use crate::table::Row;
 
@@ -24,6 +25,7 @@ pub struct WeaponRow {
     pub initial_lock_state: u32,
     /// Non-zero on weapons that can't be fed to another; absent means 0.
     pub enhance_rule: u32,
+    pub destroy_rule: DestroyRule,
     /// Pairs with `destroy_return_material_count` by position.
     pub destroy_return_material: Vec<ItemId>,
     pub destroy_return_material_count: Vec<u32>,

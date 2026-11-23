@@ -309,8 +309,12 @@ pub fn refresh_group(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
         chest_records: ChestRecords::Clear,
     };
     let picked = refresh(cx.world, group, request)?;
+    let target = cx
+        .world
+        .get::<SuiteState>(group)
+        .map_or(0, |state| state.target);
     debug!(
-        "RefreshGroup: group {} to suite {picked}",
+        "RefreshGroup: group {} to suite {picked}, target {target}",
         cx.frame.group_id
     );
     Ok(0)

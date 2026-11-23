@@ -174,6 +174,41 @@ impl Row for PushTipsCodexRow {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BooksCodexRow {
+    pub id: u32,
+    pub is_disuse: bool,
+}
+
+impl Row for BooksCodexRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// One artifact set at one rank; its per-slot artifact ids are not read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReliquaryCodexRow {
+    pub id: u32,
+    /// An artifact row's `setId`.
+    pub suit_id: u32,
+    /// An artifact row's `rankLevel`.
+    pub level: u32,
+    pub is_disuse: bool,
+}
+
+impl Row for ReliquaryCodexRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,6 +259,21 @@ mod tests {
         let codes: Vec<u32> = kinds.iter().map(|kind| kind.code()).collect();
         assert_eq!(codes, [1, 2, 3, 0]);
         assert_eq!(AnimalCodexCountType::default().code(), 0);
+    }
+
+    #[test]
+    fn books_and_reliquary_codex_rows_read_their_keys() {
+        let book = r#"{"id": 50030009, "isDisuse": true, "materialId": 101557,
+            "sortOrder": 4079}"#;
+        let set = r#"{"capId": 60130, "cupId": 60110, "flowerId": 60140, "id": 30106001,
+            "leatherId": 60120, "level": 1, "sandId": 60150, "sortOrder": 1, "suitId": 10010}"#;
+
+        let book: BooksCodexRow = serde_json::from_str(book).unwrap();
+        let set: ReliquaryCodexRow = serde_json::from_str(set).unwrap();
+
+        assert_eq!((book.id, book.is_disuse), (50_030_009, true));
+        assert_eq!((set.id, set.suit_id, set.level), (30_106_001, 10_010, 1));
+        assert!(!set.is_disuse);
     }
 
     #[test]

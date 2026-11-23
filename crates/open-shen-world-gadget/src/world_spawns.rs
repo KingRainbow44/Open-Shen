@@ -122,6 +122,7 @@ fn script(row: &WorldSpawnRow) -> GroupScript {
             ..InitConfig::default()
         },
         garbage_gadgets: Vec::new(),
+        monster_pools: Vec::new(),
     }
 }
 
@@ -133,6 +134,7 @@ fn monster(spawn: &WorldSpawn) -> Option<MonsterScript> {
         rot: spawn.rot,
         level: spawn.level,
         area_id: None,
+        room: 0,
         drop_id: None,
         drop_tag: None,
         pose_id: Some(spawn.pose_id),
@@ -159,6 +161,7 @@ fn gadget(spawn: &WorldSpawn) -> Option<GadgetScript> {
         level: spawn.level,
         state: None,
         area_id: None,
+        room: 0,
         drop_tag: None,
         drop_id: None,
         chest_drop_id: None,
