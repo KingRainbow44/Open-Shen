@@ -64,6 +64,7 @@ pub enum TransferReason {
     ExitHome,
     ChangeHomeModule,
     TalkExec,
+    HideAndSeek,
 }
 
 impl TransferReason {
@@ -91,6 +92,7 @@ impl TransferReason {
             Self::ExitHome => EnterReason::EXIT_HOME,
             Self::ChangeHomeModule => EnterReason::CHANGE_HOME_MODULE,
             Self::TalkExec => EnterReason::TALK_EXEC_TRANSFER,
+            Self::HideAndSeek => EnterReason::HIDE_AND_SEEK,
         };
         reason.0 as u32
     }

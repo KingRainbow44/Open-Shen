@@ -53,6 +53,15 @@ pub enum GadgetError {
     Started(Entity),
 }
 
+/// Why `create_player_vehicle` made no vehicle, official's null gadget.
+#[derive(Debug, thiserror::Error)]
+pub enum VehicleError {
+    #[error("gadget {0} is no Vehicle with a vehicle config")]
+    NotAVehicle(GadgetId),
+    #[error(transparent)]
+    Spawn(#[from] SpawnError),
+}
+
 /// Why `drop_subfield` dropped nothing, official's -1.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SubfieldError {

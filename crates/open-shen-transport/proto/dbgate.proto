@@ -148,8 +148,12 @@ message AppendGachaRecordsReq {
 }
 message AppendGachaRecordsRsp { int32 retcode = 1; }
 message ListGachaRecordsReq {
-  uint32 uid = 1; uint32 gacha_type = 2; uint32 page = 3; uint32 size = 4;
+  uint32 uid = 1;
+  // Was the single gacha_type, before a tab listed two types.
+  reserved 2;
+  uint32 page = 3; uint32 size = 4;
   uint64 since_ms = 5;             // 0: every record; the page sends now minus six months
+  repeated uint32 gacha_types = 6; // listed together, newest first; 1 to 8 of them
 }
 message ListGachaRecordsRsp {
   int32 retcode = 1; repeated GachaRecordData records = 2; bool more = 3;

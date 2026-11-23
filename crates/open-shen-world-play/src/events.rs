@@ -49,3 +49,24 @@ pub struct CharAmusementTeamSwitch {
 }
 
 impl Event for CharAmusementTeamSwitch {}
+
+/// Official `onEnd`'s `CharAmusementActivity::onMultistagePlayEnd`, one per scene player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CharAmusementEnded {
+    pub uid: Uid,
+    pub stage_id: u32,
+    pub success: bool,
+    /// The gallery stages' summed cost times; 0 on a failure, as official.
+    pub cost_time_s: u32,
+}
+
+impl Event for CharAmusementEnded {}
+
+/// Official `onEnd`'s `HideAndSeekActivity::onHideAndSeekEnd`, for the owner's activity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HideAndSeekEnded {
+    pub owner: Uid,
+    pub play_index: u32,
+}
+
+impl Event for HideAndSeekEnded {}

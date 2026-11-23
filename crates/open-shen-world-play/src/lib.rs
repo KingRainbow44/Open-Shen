@@ -15,7 +15,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
-pub use events::{CharAmusementTeamSwitch, GallerySettled, GalleryStarted, SealBattleEnded};
+pub use events::{
+    CharAmusementEnded, CharAmusementTeamSwitch, GallerySettled, GalleryStarted, HideAndSeekEnded,
+    SealBattleEnded,
+};
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
 };
@@ -42,6 +45,7 @@ fn build(r: &mut Registrar) {
     r.on_event(gallery::on_left_scene);
     r.on_event(multistage::char_amusement::on_left_scene);
     r.on_event(multistage::char_amusement::on_transfer_finished);
+    r.on_event(multistage::hide_and_seek::on_transfer_finished);
     r.on_event(seal::on_avatar_died);
     r.on_event(seal::on_left_scene);
     r.on_event(seal::on_monster_died);
@@ -53,14 +57,20 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<GalleryKinds>();
     world.init_resource::<SealBattles>();
     world.init_resource::<gallery::TransactionCounter>();
+    register_gallery_kind(world, gallery::balloon::DEF);
     for kind in gallery::char_amusement::KINDS {
         register_gallery_kind(world, gallery::char_amusement::def(kind));
     }
     register_gallery_kind(world, gallery::coin_collect::DEF);
+    register_gallery_kind(world, gallery::counts::BROKEN_FLOOR_DEF);
+    register_gallery_kind(world, gallery::counts::BULLET_DEF);
+    register_gallery_kind(world, gallery::fall::DEF);
+    register_gallery_kind(world, gallery::flower::DEF);
     register_gallery_kind(world, gallery::handball::DEF);
     register_gallery_kind(world, gallery::luminance::DEF);
 
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.despawning.push(gallery::on_scene_despawning);
     hooks.despawning.push(multistage::on_scene_despawning);
+    hooks.leaving.push(seal::on_leaving);
 }

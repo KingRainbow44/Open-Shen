@@ -21,11 +21,13 @@ and the save parts.
   - [ ] **In-game:** at group 133301278 (scene 3, near x -1067, z 3990) pick the worktop option
     and charge the device; the server log shows the group's `ChargePhase01` `LUA_NOTIFY` trigger.
 - `src/api.rs`: `find_group` (block groups, then pattern groups), `find_active_group` (official
-  `getActiveGroup`), `find_or_load_group` (overlay groups too), `member`, `spawn_by_config`,
-  `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite
-  monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`,
-  `can_register_groups` (official `canRegisterGroups` over the registered groups), the functions
-  053 and 032 call.
+  `getActiveGroup`), `find_or_load_group` (overlay groups too; `GROUP_LOAD` runs before it returns
+  outside a Lua call; a copy still unloading is finished, its pending will-unload first, and
+  loaded afresh unless its own Lua runs), `member`, `spawn_by_config`, `refresh_all_monsters`
+  (official `refreshAllMonsterInGroup`: full HP, the first dead suite monster back, the monsters
+  outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls,
+  `is_group_registered`, `can_register_groups` (official `canRegisterGroups` over the registered
+  groups), the functions 053 and 032 call.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
@@ -66,7 +68,8 @@ and the save parts.
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
   changes the saved suite or finds it gone, which also drops the saved extra suites),
-  `unload_group`, `block_group_script` (any scene's block group script by id, official
+  `unload_group` (will-unload held as `WillUnloadPending` inside a Lua call, run when the unload
+  finishes), `block_group_script` (any scene's block group script by id, official
   `LuaConfigMgr`), `group_script` (a group's script without loading it, run again from the
   chunk once the cache evicted it), `clear_group_bin` (official
   `clearGroupBin`, also what an `UnregisterCleared` group's unload does; no save stores such a
@@ -100,7 +103,7 @@ and the save parts.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
-  - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
+  - [x] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
     loading screen clears.
   - [ ] **In-game:** approach Natlan group 133705086 (scene 3, `tp 7820 191 7979 3`), whose
     gadget 73172047 is a `VISION_LEVEL_HALF_REMOTE` row; with the default `half_remote_level` it
@@ -124,6 +127,10 @@ and the save parts.
     `tp 2005 281 1606 3 @<uid>`; group 133101350 loads, its `GroupSuiteNotify` holds
     `133101350: 1` and NPC 2326 stands by its gadgets; walking away until it unloads sends a
     `GroupUnloadNotify` naming it.
+- `src/oneoff_gather.rs`: `OneoffGatherPoints` (official `calOneoffGatherPointTypeGrid`: each
+  scene's one-off gadgets with a gather `point_type`, by type, filed in the Remote mesh) with
+  `near` (official `foreachOneoffGatherPointTypeNearPos`), and `dead_oneoff_gadgets` (a group's
+  dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store).
 - `src/origin.rs`: `OriginOwner`, `origin_owner` (a member of a `force_clean_sub_entity` group is
   its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's, first clearing
   an origin already holding more than 100, official `addSubEntityIdToOriginOwnerMap`) and
@@ -183,13 +190,17 @@ and the save parts.
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
-- `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
-  load mesh, `normal_cell` for weather lookups, the scene's vision type mutex table),
+- `src/scripts.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
+  `GroupLoadMesh` (the official static group load mesh, `normal_cell` for weather lookups, the
+  scene's vision type mutex table),
   `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
-  record, as official `createMonster` and `createGadget`.
+  record, as official `createMonster` and `createGadget`, and a monster, gadget or NPC is placed
+  in its script `room` (`SpawnRoom` on the placeholder).
+  - [ ] **In-game:** in scene 1004, walk from the lobby into room 100401; NPC 20218 and the
+    gather points of that room are there, and walking back to the lobby hides them again.
   - [ ] **In-game:** at a group whose script recreates a killed suite monster with
     `CreateMonster`, kill it, let the script bring it back, then walk away until the group
     unloads and return; the monster is there again.
@@ -213,6 +224,11 @@ and the save parts.
     `register_dynamic_group`).
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
+  - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot
+    (group 133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened
+    chest stands there, no second chest appears beside it.
+  - [ ] **In-game:** after that, walk away until group 133001249 unloads and return; the opened
+    quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
 - `src/tide.rs`: `MonsterTides`, `tide_spawn_plan` (skips ids any live monster member holds),
   `start_tide` (an index is refused until it finished with no member alive; a total of 0 never

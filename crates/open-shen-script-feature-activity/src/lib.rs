@@ -8,6 +8,7 @@ mod exhibition;
 mod expedition;
 mod fungus_fighter;
 mod graven;
+mod hide_and_seek;
 mod mist_trial;
 mod roguelike;
 #[cfg(test)]
@@ -52,6 +53,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             expedition::install(lua, &lib)?;
             fungus_fighter::install(lua, &lib)?;
             graven::install(lua, &lib)?;
+            hide_and_seek::install(lua, &lib)?;
             mist_trial::install(lua, &lib)?;
             roguelike::install(lua, &lib)
         })

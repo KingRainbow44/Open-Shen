@@ -189,7 +189,7 @@ pub struct WidgetUsePlan {
     pub kind: WidgetKind,
     pub group: CdGroupId,
     pub effect: WidgetEffect,
-    cost: Option<CostToken>,
+    pub(crate) cost: Option<CostToken>,
     anchor: Option<AnchorPlacement>,
 }
 
@@ -364,12 +364,10 @@ pub fn effect_of(
         (WidgetKind::GadgetBuilder | WidgetKind::Bonfire, _) => {
             return Err(Retcode::WIDGET_QUICK_USE_REQ_PARAM_ERROR);
         }
-        (WidgetKind::Camera | WidgetKind::ScanCamera, UseParam::Camera { entity_id }) => {
+        (WidgetKind::Camera, UseParam::Camera { entity_id }) => {
             WidgetEffect::ScanEntity { entity_id }
         }
-        (WidgetKind::Camera | WidgetKind::ScanCamera, _) => {
-            return Err(Retcode::WIDGET_QUICK_USE_REQ_PARAM_ERROR);
-        }
+        (WidgetKind::Camera, _) => return Err(Retcode::WIDGET_QUICK_USE_REQ_PARAM_ERROR),
         (
             WidgetKind::OpenPage
             | WidgetKind::ToyInstrument
@@ -403,6 +401,7 @@ pub fn effect_of(
             | WidgetKind::AbilityGroupGenerator
             | WidgetKind::ClientCollector
             | WidgetKind::CaptureAnimal
+            | WidgetKind::ScanCamera
             | WidgetKind::AttachAbilityGroup
             | WidgetKind::UseAttachAbilityTrigger
             | WidgetKind::ThunderBirdFeather
@@ -472,7 +471,7 @@ fn reason_of(kind: WidgetKind) -> ActionReasonType {
     }
 }
 
-/// Pays, starts the group (not an anchor's or a retract's), keeps the state, returns the effect.
+/// Pays, starts the group (not an anchor's, a client detector's or a retract's), keeps the state.
 pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> WidgetEffect {
     let WidgetUsePlan {
         group,
@@ -485,9 +484,11 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     if let Some(cost) = cost {
         item::pay(world, cost);
     }
+    // A client detector's group waits on the script's `SetClientDetectorCoolDownResult`.
     let starts_group = !matches!(
         (kind, &effect),
-        (WidgetKind::AnchorPoint, _) | (_, WidgetEffect::RetractGadget { .. })
+        (WidgetKind::AnchorPoint | WidgetKind::ClientDetector, _)
+            | (_, WidgetEffect::RetractGadget { .. })
     );
     if starts_group {
         cooldown::start_and_notify(world, player, group, UseOutcome::Success);
@@ -506,6 +507,7 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
             *anchor = Some(placed.id);
         }
         anchor::notify(world, player);
+        anchor::arm_expiry(world, player);
     }
 
     effect
@@ -939,5 +941,35 @@ mod tests {
             panic!("not a create");
         };
         assert_eq!(gadget, ABODE_GADGET);
+    }
+
+    #[test]
+    fn a_client_detector_use_leaves_its_group_to_the_script() {
+        let mut harness = Harness::new();
+        harness.give(CLIENT_DETECTOR, 1);
+        harness.slot(CLIENT_DETECTOR);
+
+        let plan = check(&harness, &quick(None)).unwrap();
+        let effect = apply_use(&mut harness.world, harness.player, plan);
+
+        let detect = WidgetEffect::DetectNearby {
+            material: CLIENT_DETECTOR,
+            gadget: None,
+        };
+        assert_eq!(effect, detect);
+        assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
+        assert!(check(&harness, &quick(None)).is_ok());
+    }
+
+    #[test]
+    fn a_scan_camera_has_no_quick_use() {
+        let mut harness = Harness::new();
+        harness.give(SCAN_CAMERA, 1);
+        harness.slot(SCAN_CAMERA);
+        let camera = quick_use_widget_req::Param::CameraInfo(WidgetCameraInfo::default());
+
+        let checked = check(&harness, &quick(Some(camera)));
+
+        assert_eq!(checked.err(), Some(Retcode::FAIL));
     }
 }

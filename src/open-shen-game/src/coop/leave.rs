@@ -4,7 +4,6 @@ use open_shen_ecs::prelude::{
     Entity, HandlerCtx, PlayerIndex, Recipient, Registrar, Resource, WallClock, World, WorldKind,
     emit, send,
 };
-use open_shen_proto::game::player_pre_enter_mp_notify::State;
 use open_shen_proto::game::player_quit_from_mp_notify::QuitReason;
 use open_shen_proto::game::{
     BackMyWorldReq, BackMyWorldRsp, ClientReconnectNotify, ClientReconnectReason,
@@ -16,7 +15,7 @@ use open_shen_world_scene::team::grow_field;
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
 
-use super::admit::{pre_enter, take_pre_entered};
+use super::admit::left_unentered;
 use super::chat::{Hint, hint};
 use super::judge::{Back, QuitMp, can_back, can_kick, quit_mp};
 use super::{PlayerLeftWorld, Target, send_now};
@@ -149,6 +148,8 @@ pub(crate) fn to_single(world: &mut World, host: Uid) -> Result<(), Retcode> {
 fn quit_now(world: &mut World, host: Uid) {
     set_mode(world, WorldMode::Single);
     notify_mp_mode(world, Recipient::World { except: None });
+    #[cfg(feature = "world-play")]
+    open_shen_world_play::gallery::on_quit_mp_mode(world, host);
 
     let host = Recipient::Player(host);
     send(world, host.clone(), quit(QuitReason::HOST_NO_OTHER_PLAYER));
@@ -159,7 +160,7 @@ fn quit_now(world: &mut World, host: Uid) {
     send(world, host, reconnect);
 }
 
-/// After `uid` left `key`: a guest's leave line or unentered slot's timeout, fields grown back.
+/// After `uid` left `key`: a guest's leave line, or an unentered one's facts; fields grown back.
 pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
     if key.kind != WorldKind::Big {
         return;
@@ -173,29 +174,21 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
         return;
     }
 
-    // Official `playerLeave` follows only a world enter; an unentered slot just times out.
-    let everyone = Recipient::World { except: None };
-    let occupied = !world.resource::<PlayerIndex>().is_empty();
-    match take_pre_entered(world, uid) {
-        Some(nickname) => {
-            refresh_facts(world);
-            rescale_monsters(world);
-            if occupied {
-                send(world, everyone, pre_enter(uid, nickname, State::TIMEOUT));
-            }
-        }
-        None => {
-            emit(
-                world,
-                PlayerLeftWorld {
-                    host: key.owner,
-                    uid,
-                },
-            );
-            if occupied {
-                let line = hint(world, uid, Hint::LeaveWorld);
-                send(world, everyone, line);
-            }
+    // Official `playerLeave` follows only a world enter; an unentered slot waits for its timer.
+    if left_unentered(world, uid) {
+        refresh_facts(world);
+        rescale_monsters(world);
+    } else {
+        emit(
+            world,
+            PlayerLeftWorld {
+                host: key.owner,
+                uid,
+            },
+        );
+        if !world.resource::<PlayerIndex>().is_empty() {
+            let line = hint(world, uid, Hint::LeaveWorld);
+            send(world, Recipient::World { except: None }, line);
         }
     }
 
@@ -243,6 +236,7 @@ mod tests {
     use open_shen_types::{EntityCategory, EntityId, Guid, UnixMillis};
 
     use std::sync::Arc;
+    use std::time::Duration;
 
     use open_shen_ecs::prelude::Registry;
 
@@ -251,7 +245,7 @@ mod tests {
     use crate::coop::admit::{AllowedGuests, big};
     use crate::coop::chat::{Hint, hint};
     use crate::coop::judge::{Judgement, agree_slots, host_judges};
-    use crate::coop::testing::{self, Coop, GUEST, HOST};
+    use crate::coop::testing::{self, Coop, GUEST, HOST, NOW};
     use crate::runtime::testing::Sent;
 
     const KEY: WorldKey = WorldKey {
@@ -317,28 +311,81 @@ mod tests {
         world.get::<WorldFacts>(host).unwrap().players
     }
 
-    #[test]
-    fn a_guest_gone_before_its_world_enter_times_out_its_slot_and_raises_no_leave() {
-        let (registry, mut world) = host_and_guests(&[GUEST]);
+    /// `GUEST`, named "Guest", arrived in the host's world at `NOW`.
+    fn arrived_guest(world: &mut World) -> Entity {
         let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
         world.get_mut::<PlayerCard>(guest).unwrap().0.nickname = "Guest".into();
-        crate::coop::arrived(&mut world, GUEST);
-        world.entity_mut(guest).remove::<ScenePresence>();
-        assert_eq!(players_seen_by_host(&world), 2);
+        crate::coop::arrived(world, GUEST);
+        testing::sent(world);
+        guest
+    }
 
-        let sent = leave(&mut world, &registry, GUEST);
+    /// The pre-enter notifies the timers due `secs` after `NOW` queued.
+    fn at(world: &mut World, secs: u64) -> Vec<(Recipient, Packet)> {
+        world.insert_resource(WallClock::new(UnixMillis(NOW.0 + secs * 1000)));
+        open_shen_ecs::prelude::fire_due(world, &mut |_| {});
+        let mut sent = testing::sent(world);
+        sent.retain(|(_, packet)| packet.kind() == MessageKind::PlayerPreEnterMpNotify);
+        sent
+    }
 
+    fn timed_out() -> Vec<(Recipient, Packet)> {
         let timeout = PlayerPreEnterMpNotify {
             uid: GUEST.0,
             nickname: "Guest".into(),
             state: State::TIMEOUT,
             ..PlayerPreEnterMpNotify::default()
         };
-        let everyone = Recipient::World { except: None };
-        assert_eq!(sent, [(everyone, timeout.into())]);
+        let others = Recipient::World {
+            except: Some(GUEST),
+        };
+        vec![(others, timeout.into())]
+    }
+
+    #[test]
+    fn a_guest_gone_before_its_world_enter_raises_no_leave_and_times_out_after_300_s() {
+        let (registry, mut world) = host_and_guests(&[GUEST]);
+        let guest = arrived_guest(&mut world);
+        world.entity_mut(guest).remove::<ScenePresence>();
+        assert_eq!(players_seen_by_host(&world), 2);
+
+        let sent = leave(&mut world, &registry, GUEST);
+
+        assert_eq!(sent, []);
         let left_world = testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
         assert_eq!(left_world, []);
         assert_eq!(players_seen_by_host(&world), 1);
+        assert_eq!(at(&mut world, 299), []);
+        assert_eq!(at(&mut world, 300), timed_out());
+    }
+
+    #[test]
+    fn a_guest_still_unentered_after_300_s_times_out_and_leaves_without_a_leave_line() {
+        let (registry, mut world) = host_and_guests(&[GUEST]);
+        let guest = arrived_guest(&mut world);
+
+        assert_eq!(at(&mut world, 300), timed_out());
+        crate::coop::admit::entered(&mut world, guest);
+        assert_eq!(testing::sent(&mut world), []);
+
+        assert_eq!(leave(&mut world, &registry, GUEST), []);
+        let left_world = testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
+        assert_eq!(left_world, []);
+        assert_eq!(at(&mut world, 600), []);
+    }
+
+    #[test]
+    fn a_guest_arriving_again_gets_a_fresh_300_s_slot() {
+        let (registry, mut world) = host_and_guests(&[GUEST]);
+        arrived_guest(&mut world);
+        leave(&mut world, &registry, GUEST);
+        at(&mut world, 200);
+
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        arrived_guest(&mut world);
+
+        assert_eq!(at(&mut world, 300), []);
+        assert_eq!(at(&mut world, 500), timed_out());
     }
 
     /// `HOST` with a four-avatar team, only the first two on the field and the first current.
@@ -715,10 +762,14 @@ mod tests {
         let mut batch = OutboundBatch::default();
         batch.session_close(coop.harness.gate.key(7).session, CloseReason::ClientClose);
         coop.harness.gate.tx.send(batch).unwrap();
-        coop.pass(110).await;
+        // Unanswered saves back off up to a minute, and the guest's kick save would wait it out.
+        let hold = Duration::from_secs(110);
+        coop.harness.dbgate.write_saves_for(hold).await;
         assert!(coop.none(9, MessageKind::PlayerQuitFromMpNotify).await);
         assert_eq!(coop.harness.world(GUEST.0).key(), big(HOST));
-        coop.pass(10).await;
+        // Stops a second short of the kick, so `transferred` gets the guest's kick save.
+        let tail = Duration::from_secs(8);
+        coop.harness.dbgate.write_saves_for(tail).await;
         let last = MessageKind::PlayerQuitFromMpNotify;
         let packets = coop.harness.gate.packets_until(9, last).await;
         assert_eq!(quit_reason(&packets), Some(QuitReason::KICK_BY_HOST_LOGOUT));

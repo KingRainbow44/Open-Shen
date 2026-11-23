@@ -375,7 +375,7 @@ pub async fn reactivate_player(
 pub async fn gacha_records(
     store: &Store,
     uid: Uid,
-    gacha_type: u32,
+    gacha_types: &[u32],
     page: u32,
     size: u32,
     since: UnixMillis,
@@ -383,7 +383,7 @@ pub async fn gacha_records(
     let size = size.clamp(1, MAX_GACHA_PAGE);
     let offset = page.saturating_mul(size);
     let records = store
-        .gacha_records(uid, gacha_type, since, offset, size)
+        .gacha_records(uid, gacha_types, since, offset, size)
         .await?;
     let more = records.len() == size as usize;
     Ok((records, more))

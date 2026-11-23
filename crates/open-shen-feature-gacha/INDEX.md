@@ -1,7 +1,7 @@
 # Index of `open-shen-feature-gacha/`
 
-Wishes (plan 063): banner rows from the gacha overlays run by operator calendar entries, pity and
-the roll, the wish request, Epitomized Path, wish records and the history authkey.
+Wishes (plan 063): banner rows from the gacha overlays, permanent or run by operator calendar
+entries, pity and the roll, the wish request, Epitomized Path, wish records and the history authkey.
 
 ## Notes
 
@@ -14,56 +14,86 @@ the roll, the wish request, Epitomized Path, wish records and the history authke
   `proto/schema.lock`.
 - `proto/store.proto`: `BannerOverridesBin`, a `GachaBanner` calendar entry's payload.
 - `src/banner.rs`: `Banner`, `BannerSet` (rows validated once per world, draws and guarantee
-  rarities included, so a loaded banner always finishes a pull), `BannerEntry`, `BannerCond` (3.4 level and quest
-  condition codes), `BannerOverrides`, `BannerWindows`, `RawBannerEntry` and
-  `apply_banner_windows`.
-  - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
-    does): add an operator `GachaBanner` calendar entry for an overlay banner, then open the wish
-    menu; the banner shows with its title, featured items and end date.
-  - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
-    does): with the wish menu open, have an operator end a banner early through admin, then reopen
-    the menu; the banner is gone without a restart. Set a new window and it returns with the new
+  rules included, so a loaded banner always finishes a pull; the official parent prob rows derived
+  from the client's gacha constants; `rules_of` and `wish_config`; `permanentScheduleId` rows open
+  with no calendar entry), `BannerEntry`, `BannerCond` (3.4 level and quest condition codes),
+  `BannerOverrides`, `BannerWindows`, `RawBannerEntry` and `apply_banner_windows` (an entry on a
+  permanent schedule id replaces its always-open default; removing it restores the default).
+  - [ ] **In-game:** on a pack with the Curated `Server/Gacha*` rows, run `open-shen-cli activity
+    calendar set banner 1019 19 <now> <in a year>`, then open the wish menu; Beginners' Wish,
+    Wanderlust Invocation and Ballad in Goblets are shown, the last with its title, Venti and its
     end date.
+  - [ ] **In-game:** with Ballad in Goblets open and the wish menu up, run `open-shen-cli activity
+    calendar set banner 1019 19 <its begin> <now>`, then reopen the menu; it is gone without a
+    restart and the two permanent banners stay. Set a later end and it returns with that end date.
+  - [x] **In-game:** with a player in the world, run `open-shen-cli activity calendar
+    disable-banner 893 22`, then open the wish menu; Wanderlust Invocation is gone without a
+    restart. Run `open-shen-cli activity calendar remove banner 893` and reopen; it is back.
+  - [ ] **In-game:** on a fresh account, run `open-shen-cli activity calendar disable-banner 803
+    16`, then open the wish menu; Beginners' Wish is gone. Run `open-shen-cli activity calendar
+    enable-banner 803 16` and reopen; it is back in its usual place, without a restart.
+  - [ ] **In-game:** on a pack with the script-written event rows, run `open-shen-cli activity
+    calendar set banner 1032 32 <now> <in a year>`, the same for `1301 301` and `1020 20`, then open
+    the wish menu; Keqing's 1.3 banner, Odette's banner and the 1.0 weapon banner show their own
+    art, title and featured items.
+  - [ ] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
+    with no four-star up list); the banner shows with Nicole featured and no four-star list.
+- `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
+  `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
+  avatar granted.
+  - [x] **In-game:** on an event banner, make a ten-pull; every character it gives shows on its
+    result card, none as a blank card, and the history page lists the pulls.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}` and `{banner}`
-  url placeholders filled in), `GachaWishReq`, the open banner lookup, the times limit and
-  `record_for` (a wish-2 banner refreshes the shared record against the open 301 schedule and
-  rolls with its guarantee rules; a wish no longer up is cleared).
-  - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
-    does): on a weapon banner, set a wish item in the epitomized path dialog; reopening the dialog
-    shows the chosen item and its fate points.
-  - [x] **In-game:** with no operator banner entry (the 7.2 packs seed none), open the wish menu
-    from the Paimon menu; it stops loading at once with the client's wish-unavailable result
-    (retcode 1401), and the game stays responsive in the world, no relog needed.
+  url placeholders filled in; it moves the random on), `GachaWishReq` (official retcodes, item 0
+  clears), the open banner lookup, the official times limit and cost (`cost_of`) and `record_for`
+  (a wish-2 banner refreshes the shared record against the open 301 schedule; every banner rolls
+  with the rules its record counts); a banner whose times limit is spent is left out of the info
+  list.
+  - [ ] **In-game:** blocked until the 7.2 `GachaWishReq` has a cmd id and the pack carries a
+    `GachaWishConfig` row: on a weapon banner, set a wish item in the epitomized path dialog;
+    reopening the dialog shows the chosen item and its fate points.
+  - [ ] **In-game:** on a pack without the `Server/Gacha*` overlay rows, open the wish menu from
+    the Paimon menu; it stops loading at once with the client's wish-unavailable result (retcode
+    1401), and the game stays responsive in the world, no relog needed.
+  - [ ] **In-game:** on a fresh account, make two ten-pulls on Beginners' Wish, then reopen the
+    wish menu; Beginners' Wish is gone and Wanderlust Invocation stays.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
   `on_authkey_issued`.
-  - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
-    does): after a few pulls, open the history page from the wish menu; it lists the pulls with
-    time and item.
+  - [x] **In-game:** after a ten-pull on Wanderlust Invocation, open History from the wish menu;
+    the Standard Wish tab lists the ten pulls newest first with their time, each weapon as Weapon
+    and each avatar as Character, both by name (not id), four-stars marked (4-Star) in purple.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the
-  daily count reset.
+  daily counts reset.
 - `src/proto.rs`: The generated save and store messages and the schema lock test.
-- `src/roll.rs`: `roll_one` over `RollTables` and `PityState`: rarity, 50/50, Capturing Radiance,
-  item type and item, with the golden and consolidated rate tests.
+- `src/roll.rs`: `roll_one` over `RollTables` and `PityState`, ported from official 3.4: parent
+  rows from the client constants, guarantee rules, wish, dynamic up chance, Capturing Radiance,
+  item type, item and flash, with the golden and consolidated rate tests.
 - `src/save.rs`: The `feature-gacha/gacha` save part.
-- `src/state.rs`: `GachaState`, `GachaRecord` with its schedule switch, `DailyCount`.
+- `src/state.rs`: `GachaState`, `GachaRecord` with official `refreshGachaRecord` as
+  `switch_schedule`, `DailyCount`.
 - `src/testing.rs`: Test-only gacha tables over made-up items and a `Harness`.
 - `src/types.rs`: `GachaType`, `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
-- `src/wish.rs`: `DoGachaReq`: checks (no single pull on the newbie banner), pay, rolls, grants
-  with duplicate conversion and token items, the record, the append intent under the pity key's
-  type, the `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save
-  request; a refusal still carries the stored random.
-  - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
-    does): make a ten-pull with enough fates; the wish animation plays ten results and the bag
-    gains exactly what the result screen showed.
-  - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
-    does): pull an avatar already owned; the result screen shows the constellation item and
-    starglitter, and the bag holds them.
-  - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
-    does): pull a five-star avatar already at six constellations; the result screen shows the
-    Masterless Stella Fortuna and the bag holds it.
-  - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
-    does): on a character event banner, pull until a lost 50/50 turns into a win; the client plays
-    the Capturing Radiance animation for that pull.
-  - [ ] **In-game:** blocked until a pack carries the `Server/Gacha*` overlay rows (no 7.2 pack
-    does): with both character event banners open, pull once on each, then open the history from
-    either; it lists both pulls.
+- `src/wish.rs`: `DoGachaReq`: checks in official order (the random moves on first; no single
+  pull on the newbie banner), pay, rolls, grants with duplicate conversion and token items, the
+  record, the append intent under the banner's own type (a wish-2 pull as 400, as official logs
+  it), the `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save
+  request; a refusal still carries the moved-on random.
+  - [ ] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
+    and the bag holds none left.
+  - [ ] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
+    ten results.
+  - [ ] **In-game:** open the wish menu, close it, open it again, then make a single pull on
+    Wanderlust Invocation; it goes through, so the client follows the random the menu moved on.
+  - [ ] **In-game:** make a ten-pull with enough fates; the wish animation plays ten results and
+    the bag gains exactly what the result screen showed.
+  - [ ] **In-game:** pull an avatar already owned; the result screen shows the constellation item
+    and starglitter, and the bag holds them.
+  - [ ] **In-game:** pull a five-star avatar already at six constellations; the result screen
+    shows the Masterless Stella Fortuna and the bag holds it.
+  - [ ] **In-game:** on Ballad in Goblets, pull until a lost 50/50 turns into a win; the client
+    plays the Capturing Radiance animation for that pull.
+  - [ ] **In-game:** on a pack with the script-written event rows, open `1060 60` and `1062 62`
+    (Albedo and Eula, 2.3a), pull once on each, then open the history from either; it lists both
+    pulls, one as Character Event Wish and one as Character Event Wish-2.
+  - [ ] **In-game:** open `1020 20` (the 1.0 weapon banner) and make a ten-pull; it takes 10
+    Intertwined Fate and every five-star result is a weapon.

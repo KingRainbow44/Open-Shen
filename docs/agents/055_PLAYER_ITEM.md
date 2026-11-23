@@ -139,7 +139,7 @@ recovered from the 7.2 data (069). `classify` reads those ids from the pack's `T
 rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
 them as `None`, reported as unknown (step 2 of `grant`). A material with `useOnGain` whose ops are
 all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN_AVATAR` or
-`ITEM_USE_ADD_WEAPON_SKIN` is `UsedOnGain` (054, 056); one with
+`ITEM_USE_ADD_WEAPON_SKIN` or `ITEM_USE_UNLOCK_CODEX` is `UsedOnGain` (054, 056, 067); one with
 any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and `grant`
 reports it unknown, rather than storing what official applies.
 
@@ -367,7 +367,9 @@ so the seam calls it once per line. Each plan names its check at the call site; 
 2. `classify` each; `None` goes to `unknown` with a throttled `warn!`.
 3. `UsedOnGain` is not stored: as official `autoUseItem`, each op runs once per line (name card,
    profile picture, avatar card through 056's `gain_from_card` with the grant's reason, weapon
-   skins through 056's `skin::unlock_weapon_skins`), and
+   skins through 056's `skin::unlock_weapon_skins`; a book's `ITEM_USE_UNLOCK_CODEX` runs nothing
+   here, since 067 records its `BooksCodex` entry, param 0, on the `ItemUsed` below, as official
+   `internalUseItem` calls `recordBooksCodex`), and
    the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
    `ItemUsed { item, count }` and the obtained report carry the used count. Official
    `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
@@ -847,7 +849,8 @@ Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
   `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`, `ADD_GADGET_CHAIN_LEVEL`, and
   the 7.2-only `SET_OPEN_STATE`, which 3.4's `internalUseItem` lacks.
 - Leaf ops, claimed by their features once they exist: furniture formulas and suites, card game
-  cards, faces, backs and fields, cook recipes, codex, home BGM and modules, forge and combine
+  cards, faces, backs and fields, cook recipes, codex (067; every 7.2 book is a `useOnGain`
+  material, so its op runs on gain, grant step 3), home BGM and modules, forge and combine
   unlocks, photograph poses, battle pass, activity ops.
 
 `ADD_WEAPON_EXP` and `ADD_RELIQUARY_EXP` items are not "used"; they are upgrade materials.
@@ -876,10 +879,10 @@ pub struct ItemCooldowns(BTreeMap<u32, UnixMillis>);   // cd group to ready time
   `checkSubItemBatch` on the materials, then on the equipment guids; pay both with `DESTROY_MATERIAL`; then each summed return, in item id order,
   through `checkAddItem` with `DESTROY_MATERIAL` and the exceed notify off, granted whole when it
   passes, else through `addMaterialBatchWithStackLimit`. The response lists each returned id and
-  count with a non-zero count. In 7.2 no material row carries return lists, so destroying a
-  material returns nothing; weapons and artifacts do. Not built: 017's `MaterialRow` has no
-  `destroyRule`, and `WeaponRow` and `ReliquaryRow` lack `destroyRule` (and `ReliquaryRow` the
-  return lists), all named in the 7.2 dump.
+  count with a non-zero count; a return whose add fails, such as an id no table holds, is left
+  out. In 7.2 no material row carries return lists, so destroying a
+  material returns nothing; weapons and artifacts do. Built in `src/item/destroy.rs` on 017's
+  `DestroyRule` and return lists.
 - `McoinExchangeHcoinReq`: Genesis to Primogem one to one, reason `MCOIN_EXCHANGE_HCOIN`.
 - `DropItemReq` answers `ITEM_NOT_DROPABLE` (agent: dropping into the world needs a world gadget
   and nothing in 7.2 uses it).
@@ -1106,6 +1109,7 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `grant_with_stack_limit_grants_nothing_when_every_line_is_full`,
   `the_soft_and_hard_limits_default_to_the_7_2_constants`,
   `a_use_on_gain_avatar_card_creates_the_avatar_and_stores_nothing`,
+  `a_book_is_used_on_gain_up_to_its_stack_limit_and_not_stored`,
   `adventure_exp_goes_to_the_player_level`,
   `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`,
   `adventure_exp_on_a_level_the_table_lacks_is_not_reported_obtained`,
@@ -1277,6 +1281,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M2: avatar exp to each active-team avatar through 056's `avatar::add_exp`; fetter exp
     waits on 056's fetter exp.
   - [x] M2: `grant_with_stack_limit`, and the seam's chest bag lines through it.
+  - [ ] `ITEM_USE_UNLOCK_CODEX` in `ON_GAIN_OPS`: a book is used on gain and emits `ItemUsed`
+    for 067's codex; test first.
 - [ ] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
   `delete_info` in `item_proto`.
 - [x] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
@@ -1287,6 +1293,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M4: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
     `ReliquaryUpgradeReq`, with `check_equipment_cost` and `CostToken::and`.
   - [x] M4: `SetEquipLockStateReq` (`set_lock`).
+  - [x] M4: `DestroyMaterialReq`, in `crates/open-shen-player-core/src/item/destroy.rs`.
 - [x] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
   Built: `crates/open-shen-player-core/src/item/use_item.rs`.
   - [x] M4: the rules, `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the energy and stamina effects, cooldowns,
@@ -1654,3 +1661,33 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   pack (the three artifact weight overlays are); the 7.2 material delete recovery; `expire.rs`, not
   built; the handler task, since `DestroyMaterialReq` is not built; the in-game items and full gate
   task. Docs only.
+- [11-22-2026] (12:03:01) Design on `feat/player-core-destroy-material`: 017 adds `DestroyRule`
+  (`ReturnMaterial` for `DESTROY_RETURN_MATERIAL`, `None` when absent or anything else, since
+  official returns only for the former) to `MaterialRow`, `WeaponRow` and `ReliquaryRow`, and
+  the two return lists to `MaterialRow` and `ReliquaryRow`. `item/destroy.rs`:
+  `check_destroy(world, player, &[(Guid, u32)]) -> Result<DestroyPlan, Retcode>` (official
+  `validDestroyMaterial`: per entry a zero count, a guid not held or held short, an item whose row
+  lacks the rule or whose lists differ; then `check_cost` on the materials, then
+  `check_equipment_cost` on the gear), `destroy(world, DestroyPlan) -> Vec<ItemCount>` (pay with
+  `DESTROY_MATERIAL`, then each summed return in id order through `check_grant` with the exceed
+  notify off, whole when it passes, else `grant_with_stack_limit`), and `on_destroy_material`,
+  registered by player-core. The 7.2 `DestroyMaterialRsp` (20672, ids at 10, counts at 9,
+  retcode at 12) is checked in the client first (009). Unit tests through the harness: a weapon
+  returning its ores, a material returning nothing, the refusals destroying nothing, a return
+  cut at its stack limit; a real pack test for the rule counts; a v72 golden test. In-game:
+  destroying a weapon and a material from the bag.
+- [11-22-2026] (12:06:56) Built as designed on `feat/player-core-destroy-material`; the four
+  `destroy.rs` tests and the real pack test were seen failing first. Agent pick: a guid naming a
+  currency, a furniture or a use-on-gain material answers `FAIL`, as official's failed
+  `findItemInPack` for items outside the pack. In-game checks recorded unticked in
+  `src/item/INDEX.md`, not run.
+- [11-22-2026] (17:11:41) Designed on `feat/player-core-codex-unlock-use` (M8 sweep gap): a book
+  (`ITEM_USE_UNLOCK_CODEX`, all 282 7.2 rows `useOnGain` with that op alone, stack limit 1 or 5)
+  classifies as `UsedOnGain`, so `grant` uses it up to its stack limit, stores nothing and emits
+  `ItemUsed`; 067 records the `BooksCodex` entry named by param 0 on that event, with the
+  notify, as official `internalUseItem` calls `recordBooksCodex`. 017's `ItemUseOp` gains
+  `UnlockCodex`. Test `a_book_is_used_on_gain_up_to_its_stack_limit_and_not_stored`.
+- [11-22-2026] (19:34:19) Review fixes on `feat/player-core-destroy-material`: a return id no
+  table holds is left out of `DestroyMaterialRsp`, as official `returnMaterial` lists only a
+  successful add (test seen failing first); a test destroys an artifact for Mora, and an unticked
+  in-game check destroys the one-star artifact 51110 for 420 Mora.

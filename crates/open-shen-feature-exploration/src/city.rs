@@ -74,7 +74,7 @@ fn store(world: &mut World, player: Entity, city: CityId, record: CityRecord) {
 }
 
 /// Official `findAreaCityId`.
-fn city_of_area(data: &ResourcePack, area_id: u32) -> Option<CityId> {
+pub fn city_of_area(data: &ResourcePack, area_id: u32) -> Option<CityId> {
     data.scene()
         .cities
         .iter()

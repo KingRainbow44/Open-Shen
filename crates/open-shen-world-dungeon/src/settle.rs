@@ -69,13 +69,16 @@ pub struct DungeonSettled {
 
 impl Event for DungeonSettled {}
 
-/// Settles a running instance once; a second call, from a race of pass and script, is ignored.
+/// Settles an unsettled instance once, `Created` too as official; a second call is ignored.
 pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome) {
     let now_ms = scene_ms(world, scene);
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
-    if instance.phase != DungeonPhase::Running {
+    if !matches!(
+        instance.phase,
+        DungeonPhase::Created | DungeonPhase::Running
+    ) {
         debug!(
             "dungeon {} settles {outcome:?} again, ignored",
             instance.def.id
@@ -229,7 +232,14 @@ fn on_countdown(world: &mut World, fired: Fired) {
     let Some(mut instance) = world.get_mut::<DungeonScene>(fired.owner) else {
         return;
     };
-    instance.phase = DungeonPhase::Closing;
+    let DungeonPhase::Settled(outcome) = instance.phase else {
+        warn!(
+            "dungeon {} countdown fired while {:?}",
+            instance.def.id, instance.phase
+        );
+        return;
+    };
+    instance.phase = DungeonPhase::Closing(outcome);
     instance.timers.countdown = None;
     let players = instance.players.clone();
 
@@ -328,6 +338,28 @@ mod tests {
         assert_eq!(result.close_at, now.saturating_add(Duration::from_secs(20)));
         assert_eq!(result.fail_conds, [0]);
         assert_eq!(result.creator, OWNER);
+    }
+
+    #[test]
+    fn a_created_instance_settles_and_its_first_arrival_does_not_start_it() {
+        let mut harness = Harness::new();
+        let plan = crate::EnterPlan {
+            dungeon_id: FIGHT,
+            entry_point: Some((BIG_WORLD, ENTRANCE)),
+            arrival: None,
+            players: vec![harness.player(OWNER)],
+        };
+        let scene = crate::enter(&mut harness.world, plan).unwrap();
+        harness.settle();
+
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+        harness.arrive(OWNER);
+
+        let settled = DungeonPhase::Settled(DungeonOutcome::Success);
+        assert_eq!(harness.instance().phase, settled);
+        assert_eq!(harness.events::<DungeonSettled>().len(), 1);
+        assert!(harness.events::<crate::DungeonStarted>().is_empty());
     }
 
     #[test]

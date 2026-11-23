@@ -8,7 +8,7 @@ use crate::aoi::{Visibility, place_spawned, remove_despawned};
 use crate::authority::{Authority, AuthorityRule, initial_authority};
 use crate::error::SceneError;
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene, unmarked};
-use crate::info::{run_avatar_entered_hooks, run_avatar_left_hooks};
+use crate::info::{run_avatar_entered_hooks, run_avatar_left_hooks, run_leaving_hooks};
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Transform {
@@ -213,6 +213,11 @@ fn despawn(world: &mut World, entities: &[Entity], vision: VisionContext, except
         };
         leaving.push((*entity, *in_scene));
     }
+    for (entity, _) in &leaving {
+        if world.get::<Avatar>(*entity).is_none() {
+            run_leaving_hooks(world, *entity);
+        }
+    }
     remove_despawned(world, &leaving, vision, except);
     for (entity, _) in leaving {
         if world.get::<Avatar>(entity).is_some() {
@@ -232,6 +237,7 @@ mod tests {
 
     use super::*;
     use crate::aoi::{VisionLevel, viewers_of};
+    use crate::info::InfoHooks;
     use crate::testing;
 
     fn meet() -> VisionContext {
@@ -585,5 +591,32 @@ mod tests {
             .collect();
         assert_eq!(gone, [Recipient::Player(Uid(20))]);
         assert!(harness.world.get_entity(gadget).is_err());
+    }
+
+    #[derive(Resource, Default)]
+    struct ViewersAtLeaving(Vec<Vec<Uid>>);
+
+    fn record_viewers(world: &mut World, entity: Entity) {
+        let viewers = viewers_of(world, entity);
+        world.resource_mut::<ViewersAtLeaving>().0.push(viewers);
+    }
+
+    #[test]
+    fn leaving_hooks_run_on_non_avatars_while_their_viewers_still_hold_them() {
+        let mut harness = testing::harness();
+        harness.world.init_resource::<ViewersAtLeaving>();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .leaving
+            .push(record_viewers);
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let gadget = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+
+        despawn_entities(&mut harness.world, &[avatar, gadget], meet());
+
+        let seen = &harness.world.resource::<ViewersAtLeaving>().0;
+        assert_eq!(*seen, [vec![harness.owner]]);
     }
 }

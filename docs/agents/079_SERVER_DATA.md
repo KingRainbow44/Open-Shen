@@ -107,6 +107,32 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (05:24:10) The roguelike dungeon weights entry records the mapped
   `PlayerEnterSceneNotify` for the dungeon per stage level; `EnterRoguelikeDungeonNotify` waits
   on its 7.2 command id.
+- [11-22-2026] (10:40:55) The death zone and regional play configs entry (053 and 069,
+  `feat/script-death-zones-bindings`).
+- [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the capture that
+  would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
+- [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
+  unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
+- [11-22-2026] (20:13:52) A dated line under the common Lua module bodies entry: the modules
+  every Stage A gallery waits on (051, `feat/world-play-stage-a-kinds`).
+- [11-22-2026] (20:58:12) A dated line under the gacha banners entry: the Curated Grasscutter
+  rows (063, `feat/feature-gacha-permanent-banners`).
+- [11-22-2026] (21:11:33) A dated line under the vision level entry: quest 390's light seals need
+  `LittleRemote` to reach 3 cells, which the seed does not (040,
+  `fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] (21:30:20) A dated line under the quest accept data entry: the progress counters
+  the seed accepts after their producers (058 and 059,
+  `fix/player-quest-add-progress-before-accept`).
+- [11-22-2026] (21:40:00) A second dated line under the vision level entry: the `LittleRemote`
+  agent pick, range 160 and width 40 (040, `fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] (21:43:22) A dated line under the post-3.4 quest types entry: the 7.2 client does
+  not run the mirror team execs, and the recordings that tell their readings apart (059,
+  `feat/player-quest-mirror-avatar-team-execs`).
+- [11-22-2026] (21:47:45) A dated line under the quest accept data entry: the wrong-shape chain
+  audit and its recording moments (080, `docs/quest-accept-chain-audit`).
+- [11-22-2026] (22:47:23) The gacha banners entry follows the official 3.4 config model: prob
+  rules per item type, guarantee rules, wish and newbie configs, flash card chances (063,
+  `feat/feature-gacha-hk4e-parity`).
 
 ## Entries
 
@@ -181,6 +207,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   from the group's. One recording per module, more for each branch it takes.
 - **Recoverable:** guess only. The packets show what the module did, never the code.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-22-2026]` 051 (`feat/world-play-stage-a-kinds`): every Stage A gallery (balloon 1001,
+  1003 to 1005; fall 2001 to 2004; catch flower 6002, 6004; broken floor 6003; bullet 6005)
+  starts and scores only through `FleurFair_BalloonShoot`, `FleurFair_Parachute`, `WindFlora`,
+  `WindFlora_Laser`, `WindFlora_RecordFloorBreakable` or `BulletGame`. Record a run of each:
+  `GalleryStartNotify` (down, 21594), each score notify (`GalleryBalloonShootNotify`,
+  `GalleryFallCatchNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`,
+  `GalleryBrokenFloorFallNotify`, 7.2 ids unmapped), and `GalleryStopNotify` (down, 20042). Each
+  score notify is one `UpdatePlayerGalleryScore`; its added score names the balloon or ball.
 
 ### Scene environment zones
 
@@ -274,6 +308,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for `range` and the half remote level; `gridWidth` partial: the width is
   inferred from appear-distance jumps, so grid alignment stays a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-22-2026] The `LittleRemote` seed (range 16, width 40, so one cell) is too short for quest
+  390's light seals. Seal logic gadget 70950007 is `VISION_LEVEL_LITTLE_REMOTE`, and its group
+  Lua tells the client to create the light bullet with a transient `ChestTrap` (103) that only
+  viewers receive (official `notifyViewingPlayers` too). Group 133007229's seal 975 sits 2 to 3
+  cells of 40 m from its light points 970 to 972, so on the 7.2 client the seal had left sight
+  (`SceneEntityDisappearNotify` MISS) before each pickup and no bullet was made. The group's
+  design therefore needs at least 3 cells at width 40 (range 120 or more); every other non-nearby
+  seed row is 4 cells (80/20, 1000/250, 4000/1000). A disappear of a 70950007 gadget recorded
+  while walking away from it gives the official value (`fix/world-gadget-lightlock-bullets`).
+- [11-22-2026] Agent pick until that capture: `LittleRemote` seeded at range 160, width 40 (4
+  cells), in the game's seed and the pack overlay (040, `fix/world-gadget-lightlock-bullets`).
 
 ### Drop trees
 
@@ -615,6 +660,42 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   finished by its own talk). No one rule fills them: a first step's real cond is another main's step, a
   level or an open state, which the chain never names. Steps of parallel mains like 303 that the
   chain orders are suspect too.
+- [11-22-2026] the ascension mains `PlayerLevelLockExcelConfigData` names as
+  `unlockMainQuestId` (25001, 25005, 25009, 25011, 25015; official `calcWorldLevelLimit` only asks
+  `isParentQuestOnceFinished`) had the quest 0 placeholder on their first step and nothing else,
+  so a player stuck at Adventure Rank 25 never got 25001. No source holds the official conds.
+  The resource pack's `overlay/7.2.0/QuestAccept.json` gives each first step a `Curated` row on
+  `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER` at the adventure rank the quest becomes available at in
+  game, as the maintainer reports it: 25, 35, 45, 50 and 58 (25015's lock row also asks
+  `unlockPlayerLevel` 58). Their second steps keep the seed's chain. The hidden mains (the even
+  ids 25000 to 25014, each finished by `PLAYER_LEVEL_UP` `[0, 0]`) and the visible
+  `MAINQUEST_TAG_GUIDE` ascensions no lock row names (25003, 25007 and 25013, finished on
+  dungeons 2010, 2012 and 2015) are placeholders too and stay unfilled. Recoverable from one account per ascension: the
+  `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
+  `PlayerPropNotify` (down, 22660) of `PROP_PLAYER_LEVEL` just before it. The missing accept
+  list is now 5,952 steps in 4,389 mains.
+- [11-22-2026] the seed's chain also breaks `ADD_QUEST_PROGRESS` counters. Official delivers the
+  exec only to quests live when its queued update runs and keeps no progress for later ones
+  (058's Progress, 11-22 21:30:20), so its data must accept each counter before the steps that
+  feed it finish. In the 7.2.0 pack 1,228 producer and counter pairs, all finish execs, have the
+  counter accepted only after the producer finished: 321 counters in 195 mains. Main 398 (39805
+  and 39806, fed by 39802 to 39804) is the only one of those mains with an accept row on every
+  step; the other 194 are `NoAcceptData` already. Recoverable from one fresh account per main:
+  the `QuestListUpdateNotify` (down, 24303) that first carries the hidden counter step, and the
+  step finish it follows.
+- [11-22-2026] agent pick (058's Progress, 11-22 21:52:40): the resource pack's
+  `overlay/7.2.0/QuestAccept.json` gives 39805 and 39806 `Curated` rows waiting on 39801
+  finished, as 39802 does; not official. A recording of 398 replaces them.
+- [11-22-2026] plan 080 audit: the rows that exist are mostly the wrong shape too. 27,726 of the
+  28,227 `FanSeed` rows are the seed's order chain; 1,791 mains carry a finding, 910 of them one
+  that client data settles offline (080's rules R0 to R6, rows `Curated`), and 881 only hints.
+  Those, and every finding the rules leave open, need recordings: per main, `QuestListNotify`
+  (down, 7876) at a login before the entrance and at a relog after each step finish,
+  `QuestListUpdateNotify` (down, 24303) runs after each finish (equal `accept_time` marks
+  co-accepted steps), `QuestProgressUpdateNotify` (down, 4955), `QuestDelNotify` (down, 21564) on
+  each fail path, and the closing `NpcTalkReq` (up, 28616) or `AddQuestContentProgressReq` (up,
+  6284). 080's "Capture" has the moments and the derivation; its task C1 writes the per-main
+  recording list here.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -637,6 +718,32 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   to tell parameter roles apart.
 - **Recoverable:** guess only for the code; the observed effects are full.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+- [11-22-2026] `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`): its
+  `;`-split trial avatar lists and two or three trailing numbers are unexplained. Record, on 6016,
+  6036, 15036 and 16011, the step finish that runs it: `AvatarAddNotify` (down, 3231) for each
+  avatar it adds (`avatar_type`, both `mirror_avatar_info` fields, `trial_avatar_info`),
+  `AvatarTeamUpdateNotify` (down, 29481) and `SceneTeamUpdateNotify` (down, 1144) for the team,
+  `MirrorAvatarDataUpdateNotify` (down, unmapped), any request the client sends to pick a team,
+  then the same at the `UNLOCK_MIRROR_AVATAR_TEAM` that ends it (`AvatarDelNotify`, down, 7646).
+  Once with an account that owns the listed avatars and once without tells the numbers apart.
+- [11-22-2026] `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` are
+  unrecovered too (059, `fix/player-quest-mirror-team-review`). Record on through 6017's 601709
+  and 15037's 1503716, unlocks in mains that lend no team, to see whether one is still held.
+- [11-22-2026] (21:43:22) Static analysis of the 7.2 client found no code that runs any of the
+  mirror team execs (059, `feat/player-quest-mirror-avatar-team-execs`), so only these
+  recordings settle them. Add `MirrorAvatarDataUpdateNotify` (down, 922 in the
+  maintainer-supplied 7.2 version dump) to every recording above.
+  - `UNLOCK_MIRROR_AVATAR_TEAM`, cross-main: while 6016's team lent at 601623 is still held,
+    fail a step of another running main whose fail execs hold the unlock (773 of its 833 fail
+    uses sit beside `ROLLBACK_QUEST`). Team
+    packets and `AvatarDelNotify` there mean any held team is released; none, and the team
+    leaving only at 6016's own unlock, mean a main releases only what it lent.
+  - `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: enter 1345 through 7025 (unlock at 702511) or 7029
+    (702919), and 1349 through 7027 (702707); record `PlayerEnterSceneNotify` (down, 27748) and
+    the avatar and team packets above at entry, then the same at the unlock step and on leaving.
+    Packets at entry mean the dungeon lends the team (the `MIIDLGLEBDP` `SYNC` column, 059);
+    repeat on a plot dungeon, 1321 through 7005 (700513), for the non-mirror case.
 
 ### Random tasks and encounter quests
 
@@ -866,8 +973,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Gacha banners and pools
 
 - **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `024_SDK_ENDPOINTS.md`,
-  `036_MULTI_SERVICES.md`, `063_FEATURE_GACHA.md` (`Server/GachaBanner`, `Server/GachaPool`,
-  `Server/GachaProbRule`, `Server/GachaTokenDrop`).
+  `036_MULTI_SERVICES.md`, `063_FEATURE_GACHA.md` (`Server/GachaScheduleConfig`,
+  `Server/GachaPool`, `Server/GachaProbRuleConfig`, `Server/GachaRuleConfig`,
+  `Server/GachaWishConfig`, `Server/GachaTokenDrop`).
 - **Missing:** official `GachaPoolData`, `GachaRuleData`, `GachaProbData`, `GachaNewbieData`,
   `GachaTokenDropData`, `GachaWish` and the database `t_gacha_schedule_config` and
   `t_gacha_newbie_url_config`: banners, their windows, record and probability urls, pools, pity
@@ -883,7 +991,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `title_textmap`, `display_up4_item_list`, `display_up5_item_list`, `gacha_up_info_list`,
     `gacha_times_limit`, `gacha_sort_id` and the urls.
   - `DoGachaRsp` (down, 6373), wishing: `gacha_item_list` with `transfer_items` and
-    `token_item_list`, `wish_progress`, `wish_max_progress`.
+    `token_item_list`, `is_flash_card`, `wish_progress`, `wish_max_progress`, `ten_cost_item_num`.
   - `GachaWishRsp` (down, 25996), setting Epitomized Path.
 - **Derivation:** one `GachaInfo` per banner is a full `GachaBanner` row. The pool is every item
   id ever pulled on that banner together with the up lists; pity and rate rules come from the
@@ -892,10 +1000,45 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the pool and rules take thousands of pulls. Guarantee rule ids (official `gacha_rule_id`) are
   not on the wire, yet they decide which pity counters carry over: give one rule the same id on
   every banner row that shares its counter (both character event rows, every rerun of a banner
-  type), and different rules different ids.
+  type), and different rules different ids. The official 3.4 model adds what this needs per
+  table: a `GachaProbRuleConfig` row per item type, its `baseProb` from how often each item type
+  lands outside any pity (the parent's soft pity follows from the client constants), and its
+  `startGuaranteeCount` and `incGuaranteeProb` from the pull index since the last drop of that
+  item type at which a long-missing type (a five-star weapon on the standard wish) starts winning
+  more often; `GachaRuleConfig` rows from pulls that land the same item or rarity at a fixed
+  count whatever the draws (the beginner's Noelle on the 10th pull, as a `SPECIFIED_COUNT` rule);
+  `GachaWishConfig` from `wish_max_progress` in `GetGachaInfoRsp` per gacha type; the newbie
+  costs from `ten_cost_item_num` on a fresh account and after its first ten-pull; each pool
+  row's `flashCardProb` from the share of its pulls with `is_flash_card` set.
 - **Recoverable:** full for banner rows and token drops; pools and probability rules partial,
   checked against the published rates.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-22-2026] (20:58:12) Curated from Grasscutter (`Banners.tsj`, `GachaBanner.java` and
+  `GachaSystem.java` at `f373827a83d3e688fd3c6afb1e1c3759ca1d61c9`), not official: the pack
+  repository's 7.2.0 overlay seeds `GachaBanner` rows `16` (Beginners' Wish, permanent schedule
+  `803`), `22` (Wanderlust Invocation, permanent schedule `893`) and `19` (the 1.0 Venti banner, an
+  operator calendar entry), their `GachaPool` rows, two `GachaProbRule` rows from its `weights5` and
+  `weights4`, and `GachaTokenDrop` rows from its starglitter and stardust amounts (063,
+  `feat/feature-gacha-permanent-banners`). A capture of `GetGachaInfoRsp` and `DoGachaRsp` on the
+  official server still replaces them.
+- [11-22-2026] (22:29:26) Written by a script, not official: 188 event banner rows, one per
+  prefab, with their pools (Grasscutter `Banners.tsj` rows `A018` to `A108`; AstaPS
+  `data/GachaEpitomizedPrefabMap.json` and `data/GachaEpitomizedCompanions.json` at
+  `a49f51aa6f2787ffbc25cee46801b70dee860d23` for `A121` to `A303`) and weapon rule `3` from
+  Grasscutter's weapon weights (063, pack repository `feat/pack-more-banners`). Still missing: the
+  four-star up lists of most banners after 3.2, every rerun after 3.2 but the one AstaPS names, and
+  any prefab for Vesna, Vodyanitsa and Mitya; one `GetGachaInfoRsp` per official banner window
+  gives each.
+- [11-22-2026] (22:30:13) Avatars in `GachaPool` rows and `GachaBanner` up and display lists
+  are their `MATERIAL_AVATAR` card ids (`1036` for Chongyun), as official 3.4 `doGacha` adds the
+  pool item and sends it in `gacha_item`; a capture's `gacha_item.item_id` is the pool row's id as
+  it stands (063, `fix/feature-gacha-avatar-item-ids`).
+- [11-22-2026] (22:47:23) Format 2.7 reshapes the overlay to the official 3.4 config model,
+  Inferred where official held the rows in its database: `GachaProbRuleConfig` from the published
+  base rates (five-star 0.6%, four-star 5.1%, weapon wish 0.7% and 6.0%, each split evenly
+  between avatars and weapons, no item type balancing), `GachaRuleConfig` rule `1` the beginner's
+  Noelle on the 10th pull, no `GachaWishConfig` row and no `flashCardProb` (063,
+  `feat/feature-gacha-hk4e-parity`).
 
 ### Battle pass seasons
 
@@ -1187,6 +1330,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   counts settle it.
 - **Recoverable:** full, once the matched plays run (their minigames are stub-only).
 - **Recorded:** [11-21-2026] 071, `feat/feature-match`.
+- [11-22-2026] `PlayerStartMatchReq` is 20106 and `PlayerGetForceQuitBanInfoRsp` 26490 in 7.2;
+  `PlayerGetForceQuitBanInfoReq` is still unmapped, a client recovery left open in 009.
 
 ### Blossom day offset
 
@@ -1617,6 +1762,34 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   weights, pools and counts estimates).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
 
+### Hide and seek skill gallery indexes
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`hide_and_seek.rs`' `skill_gallery_indexes`),
+  `053_SCRIPT_LIB.md` (`GetHideAndSeekPlayerSkillList`), `017_RESOURCES_TABLES.md`
+  (`excel/hide_and_seek.rs`).
+- **Missing:** official `HideAndSeekSkillExcelConfig.gallery_ability_group_index`, the index into
+  the map gallery's `selectableAbilityGroups` each skill attaches (official
+  `skill_to_ability_group_map`, read by `getSkillGalleryIndex`). Without it
+  `GetHideAndSeekPlayerSkillList` answers `{}`, so `HideAndSeek_Gallery_V3.lua`'s
+  `LF_Init_Player_Skill` attaches no skill ability group to anyone.
+- **Why server-side:** the 7.2 `HideAndSeekSkillExcelConfigData` rows and AstaPS-Resource's carry
+  `id`, `skillCategory`, `skillSubCategory`, `isDefault`, `skillID` and `order`, no index; official
+  reads it from its own `txt` copy (hk4e-sources `rewriteHideAndSeekSkillExcelConfig`).
+- **Packets:**
+  - `AbilityChangeNotify` (down, mapped): each avatar's embryos after the hide stage starts
+    (`MultistagePlayInfoNotify` with `hide_and_seek_info.stage_type` 3), one per player of a
+    round.
+  - `MultistagePlayInfoNotify` (down, 23302): `hide_and_seek_info.hunter_uid` and
+    `hider_uid_list` tell each uid's camp; `map_id` names the gallery (017's map row).
+- **Derivation:** the ability names added to a hunter's avatar in that notify, matched against the
+  map gallery's `selectableAbilityGroups` (each group's `targetAbilities` in
+  `BinOutput/AbilityGroup`), give the indexes of the hunter's three default skills, likewise for
+  a prey; one round per camp covers the defaults, and one per selected skill the rest. A weaker
+  derivation without recordings: the `*_SwitchSkill_*` ability of each group names the skill's
+  `skillID` in `ConfigAbility_Activity_HideAndSeek_V3.json` (for some groups only).
+- **Recoverable:** full for the default skills from recordings; partial from the client alone.
+- **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-hide-and-seek-bindings`.
+
 ### Tower defense controller scripts
 
 - **Plans:** `051_WORLD_PLAY.md` (`multistage/mechanicus.rs`, the unbuilt chess kind),
@@ -1647,3 +1820,44 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording per map, more for each card and gear branch.
 - **Recoverable:** guess only. The packets show what the module did, never the code.
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-tower-defense-bindings`.
+### Death zone and regional play configs
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
+  `069_FEATURE_EXPLORATION.md` (`regional_play`, not built).
+- **Missing:** official `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`,
+  `level`, `groupList`, `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name
+  `playType` `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`,
+  `bindPolygonType`, `defaultConfigId`, `varList` of `varType`, `initValue` and
+  `isCanBeResetAfterRespawn`, `playStatusSGV`, `abilityGroupNameList`, `isTeam`, and per type its
+  erosion, dark pressure, crystal or energy SGV names and `offeringID`). Official seeds each
+  player's death zone map from the first, finds a group's zone through `groupList` and the zone a
+  player stands in through `polygonList`, and creates the plays and their vars from the second.
+  Without them `GetDeathZoneStatus` and `ChangeDeathZone` answer -1, `GetRegionalPlayVarValue`
+  0.0, the var writes and `SetDarkPressureLevel` -1, and no death zone notify is sent; the 328
+  scene 3 groups that read or switch a zone act as if none covered them
+  (`V3_0/DeathFieldStandard` logs that its group has no death zone and returns).
+- **Why server-side:** both are server JSON configs, in neither the 7.2 pack nor AstaPS-Resource
+  nor CustomGCResources, and no reference server loads them. The zone ids and `polygonList` are
+  client data, a recovery in 069 (`regional_play`); the client gives no `isDefaultOpen`, `level`,
+  `groupList` or play config, which this entry covers.
+- **Packets:**
+  - `DeathZoneInfoNotify` (down, 6911): `death_zone_info_list` (6) of `id` (5) and `is_open` (6),
+    the owner's whole map, on every scene entry and world join, and to the world after a switch.
+    A login on a fresh account gives every zone id and its default.
+  - `PlayerDeathZoneNotify` (down, 22687): `cur_death_zone_id` (1) each time the player crosses
+    into another polygon's zone (0 outside every zone), while walking the polygons.
+  - `ServerGlobalValueChangeNotify` (down, 21972), if group logic states reach the client this
+    way (unverified): `SGV_DeathZoneState` on a group's monsters and gadgets, the group's zone
+    state, set at its load and after each switch.
+  - `RegionalPlayInfoNotify` (down, 7103): `play_name` (13), `play_type` (9) and `var_list` (4)
+    of `type` (5) and `value` (2), when a play starts in its zone or scene (the Sumeru death zones,
+    Michiae Matsuri's scene 7).
+- **Derivation:** the login `DeathZoneInfoNotify` gives `isDefaultOpen` per zone id.
+  `PlayerDeathZoneNotify` while walking the polygons confirms 069's polygon-to-zone mapping.
+  Clearing a `V3_0/DeathFieldPlay` group shows which id closes, its `groupList` entry; the
+  standard groups of that zone are those whose `SGV_DeathZoneState` follows the switch. `level`
+  (1 to 3, `DeathRegionLevelExcelConfigData`) shows only in erosion values. The play config's names and
+  var types come from `RegionalPlayInfoNotify`; its SGV names and limits stay a guess.
+- **Recoverable:** partial (defaults and group lists from recordings; the play config's SGV
+  names and value limits guess only).
+- **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`.

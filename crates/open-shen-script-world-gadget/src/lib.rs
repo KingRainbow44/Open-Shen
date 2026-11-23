@@ -10,6 +10,7 @@ mod platform;
 mod play;
 #[cfg(test)]
 mod testing;
+mod vehicle;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
@@ -61,7 +62,8 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             hp::install(lua, &lib)?;
             monster::install(lua, &lib)?;
             platform::install(lua, &lib)?;
-            play::install(lua, &lib)
+            play::install(lua, &lib)?;
+            vehicle::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),

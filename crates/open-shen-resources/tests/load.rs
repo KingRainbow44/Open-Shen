@@ -7,16 +7,17 @@ use std::time::Instant;
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
     AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType, BuffStackType,
-    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow,
-    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HuntingDifficulty, HuntingPointType,
-    ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType,
-    MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op,
-    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
-    PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind,
-    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
-    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction,
-    WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DestroyRule, DropEntry,
+    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp,
+    HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang,
+    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams,
+    NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir,
+    PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
+    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
+    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
+    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
+    ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -609,6 +610,16 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
         (bow_skin.item_id, bow_skin.weapon_type),
         (ItemId(9915), WeaponType::Bow)
     );
+    let first_step = avatar.extra_levels.get(40).unwrap();
+    assert_eq!(first_step.to_level, 45);
+    assert_eq!(
+        first_step.cost_items,
+        [ItemCount {
+            item: ItemId(104300),
+            count: 1
+        }]
+    );
+    assert_eq!(avatar.extra_levels.get(45).unwrap().to_level, 50);
     let skill = avatar.skills.get(SkillId(90102)).unwrap();
     assert_eq!(skill.proud_skill_group_id, 9902);
     assert_eq!(skill.ability_name, "Fixture_ElementalArt");
@@ -1365,6 +1376,21 @@ fn the_real_pack_loads_without_errors() {
 }
 
 #[test]
+fn the_real_pack_marks_the_bartender_room_single_player() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let scenes = &resources.scene().scenes;
+    let room = scenes.get(SceneId(1068)).unwrap();
+    assert_eq!(room.mp_type, SceneMpType::SinglePlayerSingleMode);
+    let teyvat = scenes.get(SceneId(3)).unwrap();
+    assert_eq!(teyvat.mp_type, SceneMpType::Default);
+}
+
+#[test]
 fn the_real_pack_names_the_stormterror_scenes_avatar_ability() {
     let Some(config) = real_pack() else {
         return;
@@ -1569,6 +1595,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("MoveStateMixin", (1, 0)),
         ("ReduceHPDebts", (1, 0)),
         ("RemoveServerBuff", (40, 0)),
+        ("RequestEscoffierFood", (1, 0)),
         ("ReviveAvatar", (14, 0)),
         ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),
@@ -1593,6 +1620,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("TriggerCreateGadgetToEquipPart", (24, 0)),
         ("TriggerDropEquipParts", (6, 0)),
         ("TriggerThrowEquipPart", (18, 0)),
+        ("UseItem", (4, 0)),
     ];
     let expected: BTreeMap<String, (usize, usize)> = expected
         .into_iter()
@@ -2458,6 +2486,18 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         (skin.item_id, skin.weapon_type),
         (ItemId(341101), WeaponType::SwordOneHand)
     );
+    let steps: Vec<_> = avatar
+        .extra_levels
+        .iter()
+        .map(|row| (row.from_level, row.to_level, row.cost_items.clone()))
+        .collect();
+    let stella = |count| {
+        vec![ItemCount {
+            item: ItemId(104300),
+            count,
+        }]
+    };
+    assert_eq!(steps, [(90, 95, stella(1)), (95, 100, stella(2))]);
     let jean_trace = avatar.trace_effects.get(ItemId(215001)).unwrap();
     assert_eq!(jean_trace.avatar_id, AvatarId(10000003));
     let opens: usize = avatar
@@ -2625,6 +2665,44 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     assert_eq!((first.coin_cost, first.unlock_max_level), (10000, 40));
     assert_eq!(first.required_player_level, 15);
     assert_eq!(first.cost_items.len(), 3);
+}
+
+#[test]
+fn the_real_pack_destroy_rules_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Item, Area::Weapon]).unwrap();
+
+    let returns = |rule: DestroyRule| rule == DestroyRule::ReturnMaterial;
+    let item = resources.item();
+    let materials = item
+        .materials
+        .iter()
+        .filter(|row| returns(row.destroy_rule));
+    assert_eq!(materials.count(), 526);
+    assert!(
+        item.materials
+            .iter()
+            .all(|row| row.destroy_return_material.is_empty())
+    );
+    let weapons = resources.weapon().weapons.iter();
+    assert_eq!(weapons.filter(|row| returns(row.destroy_rule)).count(), 38);
+    assert!(returns(
+        resources
+            .weapon()
+            .weapons
+            .get(ItemId(11101))
+            .unwrap()
+            .destroy_rule
+    ));
+    let relics = item.reliquaries.iter();
+    assert_eq!(relics.filter(|row| returns(row.destroy_rule)).count(), 2525);
+    let relic = item.reliquaries.get(ItemId(51110)).unwrap();
+    assert!(returns(relic.destroy_rule));
+    assert_eq!(relic.destroy_return_material, [ItemId(202)]);
+    assert_eq!(relic.destroy_return_material_count, [420]);
 }
 
 #[test]
@@ -2913,7 +2991,7 @@ fn the_real_pack_vision_rows_match_the_seed() {
     let vision = &resources.scene().vision;
     let seed = [
         ("VISION_LEVEL_NORMAL", 20, 80),
-        ("VISION_LEVEL_LITTLE_REMOTE", 40, 16),
+        ("VISION_LEVEL_LITTLE_REMOTE", 40, 160),
         ("VISION_LEVEL_REMOTE", 250, 1000),
         ("VISION_LEVEL_SUPER", 1000, 4000),
         ("VISION_LEVEL_NEARBY", 20, 40),
@@ -3386,6 +3464,42 @@ fn the_real_pack_fungus_fighter_rows_match_the_7_2_data() {
     assert_eq!(training.valid_fungus_id_list, [1, 5, 9, 10]);
     let plot = fungus.plot_dungeons.get(DungeonId(8116)).unwrap();
     assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);
+}
+
+#[test]
+fn the_real_pack_hide_and_seek_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = &resources.activity().hide_and_seek;
+    let counts = [tables.maps.len(), tables.skills.len(), tables.basics.len()];
+    assert_eq!(counts, [27, 14, 2]);
+    let map = tables.maps.get(1001039).unwrap();
+    assert_eq!(
+        (map.gallery_id, map.group_id, map.scene_id),
+        (7055, GroupId(133002118), SceneId(3))
+    );
+    assert_eq!(map.duration_list, [10, 70, 40, 240, 20]);
+    assert_eq!(map.transport_point_list, [118077, 118078, 118079, 118080]);
+    let defaults =
+        |camp| HideAndSeekSlot::PERSONAL.map(|slot| tables.default_skill(5111, camp, slot));
+    assert_eq!(
+        defaults(HideAndSeekCamp::Hunter),
+        [Some(11), Some(3), Some(5)]
+    );
+    assert_eq!(
+        defaults(HideAndSeekCamp::Prey),
+        [Some(7), Some(9), Some(10)]
+    );
+    assert!(
+        tables
+            .skills
+            .iter()
+            .all(|skill| skill.gallery_ability_group_index.is_none())
+    );
 }
 
 #[test]

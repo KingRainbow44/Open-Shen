@@ -78,6 +78,20 @@ pub(super) fn enter_room(
     (kind == Entered::MyRoom && first_is(content, scene_id.0)).then_some(Step::Add(1))
 }
 
+/// Official `rewriteQuestContent` swaps `param` for the `param_str` scene list: `"2001,2002"`.
+pub(super) fn enter_my_home_world(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let (scene_id, kind) = entered(event)?;
+    let listed = content
+        .param_str
+        .split(',')
+        .any(|piece| piece.trim().parse() == Ok(scene_id.0));
+    (kind == Entered::MyHomeWorld && listed).then_some(Step::Add(1))
+}
+
 pub(super) fn any_manual_transport(
     _: &ContentCx,
     _: &QuestContent,
@@ -397,6 +411,21 @@ mod tests {
         assert_eq!(got(enter(2010, Entered::MyRoom)), Some(Step::Add(1)));
         assert_eq!(got(enter(2011, Entered::MyRoom)), None);
         assert_eq!(got(enter(2010, Entered::Other)), None);
+    }
+
+    #[test]
+    fn enter_my_home_world_takes_any_listed_scene_of_the_owners_home() {
+        let harness = Harness::new();
+        let realms = QuestContent {
+            param_str: "2001,2002,2003".into(),
+            ..content(QuestContentType::EnterMyHomeWorld, &[0, 0])
+        };
+
+        let got = |event| enter_my_home_world(&cx(&harness), &realms, &event);
+        assert_eq!(got(enter(2002, Entered::MyHomeWorld)), Some(Step::Add(1)));
+        assert_eq!(got(enter(2004, Entered::MyHomeWorld)), None);
+        assert_eq!(got(enter(2002, Entered::Other)), None);
+        assert_eq!(got(enter(0, Entered::MyHomeWorld)), None);
     }
 
     #[test]

@@ -21,12 +21,22 @@ defense and scene play battle `ScriptLib` functions, bound into the core's `Scri
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
-  `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore` (whole numbers and booleans by key),
+  `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore` (whole numbers and booleans by key, the
+  frame's uid and source entity),
   `GetGalleryUidList` and `GetGalleryTransaction`, each finding its gallery in the frame's scene.
   - [ ] **In-game:** start sub-quest 7221003 (quest 72210) by group 133217160 (scene 3, near
     x -4739, z -3708); the server sends `GalleryStartNotify` for gallery 9001 and logs no
     "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
     `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line.
+- `src/hide_and_seek.rs`: `GetHideAndSeekHunter`, `GetHideAndSeekMap`,
+  `GetHideAndSeekPlayGalleryId` and `GetHideAndSeekPreyUidList` on the frame group's hide and
+  seek play (0 or `{}` without one).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
+    `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; group 133002118
+    (`V3_3/HideAndSeek_Gallery_V3`) loads and both players land on its born points; 80 s later,
+    as the hide stage starts, the server log shows `LF_Assign_Character_Card is called` and no
+    "ScriptLib.GetHideAndSeek" line saying "is not bound".
 - `src/kinds.rs`: The kind calls: `SetHandballGalleryBallPosAndRot`,
   `GetCoinCollectGalleryPlayerSkillInfo` (`{}` until something fills the choices),
   `InstableSprayRandomBuffs` (always `{}`, its gacha table is server-only) and
@@ -67,11 +77,6 @@ defense and scene play battle `ScriptLib` functions, bound into the core's `Scri
     and maximum: the option starts the battle, the begin and progress notifies arrive with max
     10 and radius 18, the monsters spawn, and it ends at its 100 s limit, but the client showed
     no radius, count or timer; kills not tried, the world level had lifted the wave to 84.)
-- `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
-  the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
-  card is picked) and `CreateFoundation` (spawns into the frame's group); the chess calls and
-  `CreateFoundations` answer official's failure, as no tower defense play is built. No in-game
-  check: no 7.2 script inits a mechanicus or chess play.
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a plain
   gadget and revive point 901, seven gallery rows (general, luminance stone, another scene,
   handball, coin collect, instable spray, char amusement football), the general row's four ability
@@ -79,3 +84,8 @@ defense and scene play battle `ScriptLib` functions, bound into the core's `Scri
   stage 1 with its three levels and `put_amusement_context`, the multistage stage event probes and
   the `Record` probe; mechanicus dungeon 7001 on scene 3 (`make_dungeon`) and group 9 gadget 93
   outside its suite.
+- `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
+  the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
+  card is picked) and `CreateFoundation` (spawns into the frame's group); the chess calls and
+  `CreateFoundations` answer official's failure, as no tower defense play is built. No in-game
+  check: no 7.2 script inits a mechanicus or chess play.

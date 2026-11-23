@@ -153,6 +153,15 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     as partners.
 - `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
   changed): the Graven Innocence kind and its photo records are not built (053).
+- `src/hide_and_seek.rs`: `GetHideAndSeekPlayIndex` (the scene owner's opening `HIDEANDSEEK`
+  counter, 0 without it) and `GetHideAndSeekPlayerSkillList` (`uid`'s camp's gallery indexes off
+  its own activity; `{}` without one, which every 7.2 skill is, 079).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
+    `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; 80 s later, as
+    group 133002118's hide stage starts, the server log shows `LF_Assign_Character_Card is
+    called` and no "ScriptLib.GetHideAndSeekPlayIndex" or
+    "ScriptLib.GetHideAndSeekPlayerSkillList" line saying "is not bound".
 - `src/lib.rs`: `PLUGIN` (`script-feature-activity`), the installer pushed into 046's
   `VmInstallers` after the core's, `ExhibitionPlays` and the challenge and gallery start and end
   subscribers.
