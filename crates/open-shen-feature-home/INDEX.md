@@ -22,8 +22,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   - [ ] **In-game:** talk to a placed companion, relog; the talk stays finished.
 - `src/enter.rs`: `EnterHome`, `EnterTarget`, `TryEnterHomeReq`'s player-side checks; a refusal
   is answered here, anything else is the game's.
-  - [ ] **In-game:** before choosing a realm, use the pot; the client shows the realm not
-    unlocked.
+  - [ ] **In-game:** before choosing a realm, place the pot and press F; the realm choice page
+    opens and the client sends no `TryEnterHomeReq`.
 - `src/lib.rs`: `PLUGIN`, the open state ids, the login burst (comp info at `RANK_HOME`, the
   rest at `RANK_HOME_DATA`), the player event router.
 - `src/make.rs`: `FurnitureMaking`, `MakeSlot`, `max_slots`, `MakeSlotFallback`, start, take
@@ -56,7 +56,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/unlock.rs`: `HomeUnlock`, the first realm choice, the unlock item ops, seen realms, the
   friend option and the comp info, formula, suite and bgm notifies; `unlock_module` (official
   `unlockModule`) makes a module the first realm, creating the home, when none is chosen.
-  - [ ] **In-game:** finish the Serenitea Pot unlock, choose a realm; the realm choice closes.
+  - [ ] **In-game:** finish the Serenitea Pot unlock, place the pot and press F; the realm
+    choice page opens; pick a realm; the page closes and you load into that realm.
   - [ ] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows
     as craftable at the craft screen.
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
