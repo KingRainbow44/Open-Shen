@@ -729,6 +729,7 @@ mod tests {
         let world = &mut harness.world;
         start_stage(world, removed, 5, 3, "IdleStage_1", &BTreeMap::new()).unwrap();
         let group = harness.load_control_group();
+        harness.settle();
         harness.drain();
         harness.sequence();
 
