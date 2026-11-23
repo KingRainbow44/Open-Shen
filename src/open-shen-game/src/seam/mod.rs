@@ -116,6 +116,10 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_world_gadget::PLUGIN.name) {
             watcher::register_world(r);
         }
+        #[cfg(feature = "world-play")]
+        if r.has(open_shen_world_play::PLUGIN.name) {
+            watcher::register_play(r);
+        }
     }
     #[cfg(feature = "feature-achievement")]
     if r.has(open_shen_feature_achievement::PLUGIN.name)
