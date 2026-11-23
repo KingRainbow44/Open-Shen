@@ -32,13 +32,19 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   lacks has ended once a calendar arrived).
   - [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
     after it passes the activity shows as ended without relogging.
-- `src/channeller_slab.rs`: The `CHANNELER_SLAB` kind's camp groups (official
+- `src/channeller_slab.rs`: The `CHANNELER_SLAB` kind's camp groups and detail (official
   `ChannellerSlabActivity`, reduced): each open stage's active camp of each round registered
   through 058's `RegisterDynamicGroup`, a stage open from its chapter's `openDay` (079), again at
   each login and daily refresh, all unregistered at settle. The camp rotation on 048's
   `GeneralRewardTaken` of the activity's `levelRewardGadgetID`: the taken camp unregistered when
   out of range, the round's next camp registered, the index kept in `ChannellerSlabDetailBin`.
-  Buffs and tokens are not built.
+  The detail (official `toClient`): every stage with a chapter row, its rounds' camps (group,
+  reward, block position) and active camp index, open from its `openDay` (079); the loop dungeon
+  stage and each loop dungeon a difficulty row names, at no score; the play end time; resent on
+  each daily refresh and camp take. Buffs and tokens are not built.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the Energy
+    Amplifier Initiation tab lists its three stages, each with its camps, instead of a blank page.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp 1145 212 849 3`; group
     133104674 (stage 1's first camp, scene 3) has loaded its treasure hoarders.

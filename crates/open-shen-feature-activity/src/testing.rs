@@ -27,10 +27,10 @@ use open_shen_resources::{
     NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
     SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
     SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
-    Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables,
-    TreasureSeelieRegionRow, TriggerConfig, TypeName, VintageCampRow, VintagePresentRow,
-    WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
+    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
+    TreasureMapTables, TreasureSeelieRegionRow, TriggerConfig, TypeName, VintageCampRow,
+    VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
     WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
@@ -213,6 +213,10 @@ pub(crate) const FIRST_CAMP_GROUP: GroupId = GroupId(133_104_674);
 pub(crate) const SECOND_CAMP_GROUP: GroupId = GroupId(133_104_668);
 /// The slab activity's `levelRewardGadgetID`.
 pub(crate) const CAMP_REWARD_GADGET: GadgetId = GadgetId(70_360_163);
+/// The slab activity's `activityStayTime`, as 7.2's 2004.
+pub(crate) const SLAB_STAY_DAYS: u32 = 17;
+/// The slab activity's loop dungeon preview `openDay`.
+pub(crate) const LOOP_STAGE_OPEN_DAY: u32 = 3;
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
@@ -1038,6 +1042,11 @@ fn slab_tables() -> SlabTables {
     let preview = SlabPreviewRow {
         activity_id: SLAB,
         level_reward_gadget_id: CAMP_REWARD_GADGET,
+        activity_stay_time: SLAB_STAY_DAYS,
+    };
+    let loop_preview = SlabLoopPreviewRow {
+        activity_id: SLAB,
+        open_day: LOOP_STAGE_OPEN_DAY,
     };
 
     SlabTables {
@@ -1059,6 +1068,7 @@ fn slab_tables() -> SlabTables {
         oneoff_dungeons: Table::from_rows("one-off dungeons", vec![oneoff]).unwrap(),
         chapters: Table::from_rows("chapters", chapters).unwrap(),
         previews: Table::from_rows("previews", vec![preview]).unwrap(),
+        loop_previews: Table::from_rows("loop previews", vec![loop_preview]).unwrap(),
     }
 }
 
