@@ -91,6 +91,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     `2026-11-22T05:00:00Z`), log in and open the event page of activity 2017; in chat
     `fungus capture 1` and `fungus cultivate 1`, then reopen the page; fungus 1 shows as owned
     and cultivated, still after a relog.
+- `src/group_bundle.rs`: `RegisterGroupBundle` (069's `register`, run by the seam),
+  `GroupBundleReads` (069's held and finished answers) and the kinds' `register`, which skips a
+  bundle held or finished under the activity.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
@@ -107,9 +110,6 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
   the runtime play counter and in-play state (`next_play_index`, `set_in_play`, `end_play`,
   cleared on a new schedule) and the personal skill gallery indexes, none without 079's data.
-- `src/group_bundle.rs`: `RegisterGroupBundle` (069's `register`, run by the seam),
-  `GroupBundleReads` (069's held and finished answers) and the kinds' `register`, which skips a
-  bundle held or finished under the activity.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId`, `ActivityCondId`, `ExhibitionId` (its
   series is `id / 1000`) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
