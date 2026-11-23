@@ -1079,6 +1079,94 @@ fn a_vision_overlay_with_a_typo_fails_the_load() {
     assert_eq!(error_path(&errors[0]), "Server/VisionLevel.json");
 }
 
+const GROUP_FURNITURE: &str = r#"[
+    {"id": 376101, "specialFurnitureType": "GroupFurnitrue", "jsonName": "HomeworldGroup_0001"},
+    {"id": 376102, "specialFurnitureType": "VirtualFurnitrue"},
+    {"id": 376111, "specialFurnitureType": "GroupFurnitrue", "jsonName": "HomeworldGroup_0002"}]"#;
+
+#[test]
+fn home_group_configs_load_by_json_name_and_a_piece_without_a_file_has_none() {
+    let group = r#"{"sceneGroupMap": {"2001": 420010001},
+        "groupUnits": [{"furnitureID": 376102, "groupConfigID": 1001}]}"#;
+    let pack = TempPack::new(
+        "home-groups",
+        &[
+            (
+                "ExcelBinOutput/HomeWorldFurnitureExcelConfigData.json",
+                Some(GROUP_FURNITURE),
+            ),
+            (
+                "Server/HomeworldGroup/HomeworldGroup_0001.json",
+                Some(group),
+            ),
+        ],
+    );
+
+    let resources = pack.load_areas(&[Area::Home]).unwrap();
+
+    let groups = &resources.home().furniture_groups;
+    assert_eq!(groups.len(), 1);
+    let config = &groups[&ItemId(376101)];
+    assert_eq!(config.scene_groups[&SceneId(2001)], GroupId(420010001));
+    assert_eq!(config.units[&ItemId(376102)], 1001);
+    assert_eq!((config.radius, config.height), (None, None));
+}
+
+#[test]
+fn a_home_group_config_with_a_typo_fails_the_load_naming_its_file() {
+    let typo = r#"{"sceneGroupMap": {}, "groupUnit": []}"#;
+    let pack = TempPack::new(
+        "home-group-typo",
+        &[
+            (
+                "ExcelBinOutput/HomeWorldFurnitureExcelConfigData.json",
+                Some(GROUP_FURNITURE),
+            ),
+            ("Server/HomeworldGroup/HomeworldGroup_0002.json", Some(typo)),
+        ],
+    );
+
+    let errors = pack.load_areas(&[Area::Home]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert_eq!(
+        error_path(&errors[0]),
+        "Server/HomeworldGroup/HomeworldGroup_0002.json"
+    );
+}
+
+#[test]
+fn day_execs_and_fleur_fair_sections_load_with_the_activity_area() {
+    let activity = r#"[{"activityId": 2003, "activityType": "NEW_ACTIVITY_FLEUR_FAIR"}]"#;
+    let execs = r#"[{"activityId": 2003, "openDay": 4,
+        "type": "NEW_ACTIVITY_ACTION_FLEUR_FAIR_OPEN_DUNGEON_SECTION", "param": ["2"]}]"#;
+    let sections = r#"[{"activityId": 2003, "id": 20032, "sectionId": 2,
+        "energyGradeList": [100], "galleryWeights": [{"6003": 1}], "abilityGroups": [[13]]}]"#;
+    let pack = TempPack::new(
+        "day-execs",
+        &[
+            (
+                "ExcelBinOutput/NewActivityExcelConfigData.json",
+                Some(activity),
+            ),
+            ("Server/NewActivityExec.json", Some(execs)),
+            (
+                "ExcelBinOutput/FleurFairDungeonExcelConfigData.json",
+                Some(sections),
+            ),
+        ],
+    );
+
+    let resources = pack.load_areas(&[Area::Activity]).unwrap();
+
+    let activity = resources.activity();
+    let exec = &activity.day_execs.get(2003)[0];
+    assert_eq!(exec.open_day, 4);
+    assert_eq!(exec.param, ["2"]);
+    let section = activity.fleur_fair_dungeons.get(20032).unwrap();
+    assert_eq!((section.section_id, section.ability_groups.len()), (2, 1));
+}
+
 fn assert_fixture_achievement_rows(resources: &ResourcePack) {
     let tables = resources.achievement();
     let achievement = tables.achievements.get(901).unwrap();

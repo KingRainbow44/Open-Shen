@@ -10,6 +10,7 @@ use super::item_counts;
 use crate::error::PackError;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
+use crate::server::home_group::{HomeGroupConfig, read_home_groups};
 use crate::table::{MultiTable, Row, Table};
 
 const MODULE_EXCEL: &str = "ExcelBinOutput/HomeworldModuleExcelConfigData.json";
@@ -129,6 +130,8 @@ pub struct HomeFurnitureRow {
     /// Official `getFurnitureGadgetId` reads the first; 7.2 pads with zeros.
     #[serde(rename = "furnitureGadgetID")]
     pub furniture_gadget_ids: Vec<GadgetId>,
+    /// A `GroupFurnitrue` piece's group config file name, `HomeworldGroup_0001`.
+    pub json_name: String,
 }
 
 impl Row for HomeFurnitureRow {
@@ -562,17 +565,25 @@ pub struct HomeTables {
     pub default_saves: HashMap<SceneId, DefaultArrangement>,
     pub custom_slots: Table<CustomSlotRow>,
     pub custom_configs: Table<CustomConfigRow>,
+    /// By group furniture id; empty when the pack has no `Server/HomeworldGroup/`.
+    pub furniture_groups: HashMap<ItemId, HomeGroupConfig>,
 }
 
 impl HomeTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut errors = Vec::new();
         let least_shop = rows(pack, LEAST_SHOP_EXCEL, &mut errors);
+        let furniture = table(pack, FURNITURE_EXCEL, &mut errors);
+        let furniture_groups = read_home_groups(pack, &furniture).unwrap_or_else(|found| {
+            errors.extend(found);
+            HashMap::new()
+        });
+
         let tables = Self {
             modules: table(pack, MODULE_EXCEL, &mut errors),
             levels: table(pack, LEVEL_EXCEL, &mut errors),
             area_comforts: table(pack, AREA_COMFORT_EXCEL, &mut errors),
-            furniture: table(pack, FURNITURE_EXCEL, &mut errors),
+            furniture,
             npcs: table(pack, NPC_EXCEL, &mut errors),
             animals: table(pack, ANIMAL_EXCEL, &mut errors),
             plants: table(pack, PLANT_EXCEL, &mut errors),
@@ -587,6 +598,7 @@ impl HomeTables {
             default_saves: default_saves(pack, &mut errors),
             custom_slots: table(pack, CUSTOM_SLOT_EXCEL, &mut errors),
             custom_configs: table(pack, CUSTOM_CONFIG_EXCEL, &mut errors),
+            furniture_groups,
         };
         if errors.is_empty() {
             Ok(tables)
@@ -615,6 +627,7 @@ impl HomeTables {
             self.default_saves.len(),
             self.custom_slots.len(),
             self.custom_configs.len(),
+            self.furniture_groups.len(),
         ]
     }
 
