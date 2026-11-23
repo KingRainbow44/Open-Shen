@@ -106,6 +106,13 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
   its region's node, `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`; the `SendMail` op golden test.
+- `src/region_clock.rs`: `ClockOffset`, the region's admin offset shared by every clone (`shift`,
+  `now`), and `follow_clock`, sdk's `clock/<region>` setting into it, listed at start and every
+  60 s and taken from `G.sdk.setting.changed` between; a non-zero one logs at `warn!`. Game follows
+  it.
+  - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock
+    runs +86400s, and after logging out from the in-game menu and back in the Spiral Abyss menu's
+    reset countdown is a day shorter. `time reset`; the log says the clock is back to real time.
 - `src/router.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
   queue group round robin, reply inboxes, no-responders.
 - `src/settings.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and

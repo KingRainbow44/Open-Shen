@@ -1,6 +1,4 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
-
+use open_shen_transport::ClockOffset;
 use open_shen_types::UnixMillis;
 use tokio::time::Instant;
 
@@ -10,7 +8,7 @@ pub struct RuntimeClock {
     start_unix: UnixMillis,
     start: Instant,
     /// Shared by every clone, so one setting moves every world.
-    offset_ms: Arc<AtomicI64>,
+    offset: ClockOffset,
 }
 
 impl RuntimeClock {
@@ -22,13 +20,13 @@ impl RuntimeClock {
         Self {
             start_unix,
             start: Instant::now(),
-            offset_ms: Arc::default(),
+            offset: ClockOffset::default(),
         }
     }
 
     /// The game-rule clock: real time plus the offset, so it steps back when the offset does.
     pub fn now(&self) -> UnixMillis {
-        shifted(self.real_now(), self.offset_ms())
+        self.offset.shift(self.real_now())
     }
 
     /// Never steps back; for what is no game rule, such as a ban's end.
@@ -43,12 +41,17 @@ impl RuntimeClock {
     }
 
     pub fn offset_ms(&self) -> i64 {
-        self.offset_ms.load(Ordering::Relaxed)
+        self.offset.get()
     }
 
     /// Returns the offset it replaces.
     pub fn set_offset_ms(&self, offset_ms: i64) -> i64 {
-        self.offset_ms.swap(offset_ms, Ordering::Relaxed)
+        self.offset.swap(offset_ms)
+    }
+
+    /// The handle `follow_clock` writes the region's setting into.
+    pub fn offset(&self) -> &ClockOffset {
+        &self.offset
     }
 }
 

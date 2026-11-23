@@ -10,13 +10,8 @@ packets to it, dispatch, settle and the flush back to the gates.
 ---
 
 - `clock.rs`: `RuntimeClock`, monotonic unix millis that follow paused tokio time (`real_now`)
-  plus the region's admin offset shared by every clone (`now`, `set_offset_ms`); `instant_at`.
-- `clock_setting.rs`: `follow`, sdk's `clock/<region>` setting into the clock's offset, listed at
-  start and every 60 s and taken from `G.sdk.setting.changed` between; a non-zero one logs at
-  `warn!`.
-  - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock
-    runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset
-    countdown is a day shorter. `time reset`; the log says the clock is back to real time.
+  plus the region's admin offset, a transport `ClockOffset` shared by every clone (`now`,
+  `set_offset_ms`, `offset` for `follow_clock`); `instant_at`.
 - `config.rs`: `RuntimeConfig` (`[game.runtime]`) and its defaults; the `panic = "abort"` guard
   test on the root `Cargo.toml`.
 - `directory.rs`: `WorldKey`, `WorldTaskId`, `WorldHandle` (`try_packet`, `run`, `shutdown`,
