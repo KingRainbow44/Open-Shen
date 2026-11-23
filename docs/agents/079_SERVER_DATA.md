@@ -715,7 +715,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   at Invokation level 2, 70667 at 4, 70668 at 6, 70669 at 9) have no accept row on their first
   steps 7066604, 7066704, 7066801 and 7066901. Official accepts them through
   `QUEST_COND_GCG_EXP_OVERFLOW` (param: the lock's level), which feature-gcg now raises, but no
-  row names that cond, so the level stays held. Recoverable from one account per lock: the
+  row names that cond, so feature-gcg skips each lock (logged once at start) and its level rises
+  without it. Recoverable from one account per lock: the
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `GCGGrowthLevelNotify` (down, 6893) of the exp gain just before it.
 

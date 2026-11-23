@@ -295,8 +295,11 @@ Faces are stored and sent as `GCGCardFaceType` values, not face row ids: 7.2 num
 /// Official `GCGBasic::addExp`, levelling through GCGLevelExcelConfigData.
 pub fn add_exp(progress: &mut GcgProgress, growth: &Growth, exp: u32) -> ExpGain;
 pub struct Growth<'a> { pub levels: &'a Table<GcgLevelRow>,
-                        pub locks: &'a Table<GcgLevelLockRow>,
+                        pub locks: &'a BTreeMap<u32, MainQuestId>,
                         pub passed: &'a dyn Fn(MainQuestId) -> bool }
+/// The lock rows whose main's first step has accept data, keyed by the level each holds.
+pub fn held_locks(locks: &Table<GcgLevelLockRow>, quests: &QuestTables)
+    -> BTreeMap<u32, MainQuestId>;
 pub struct ExpGain { pub levels: Vec<u32>, pub overflow: ExpOverflow }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExpOverflow { None, AtLevelLock }
@@ -365,8 +368,11 @@ is `ExpOverflow::AtLevelLock` and emits `GcgExpOverflowed { uid }`, which the se
 `QuestTrigger::GcgExpOverflow` (official `tryAcceptQuestByCond(QUEST_COND_GCG_EXP_OVERFLOW)`).
 The cond reads `params[0]` as a level through `is_exp_overflow`: below the player's level it
 holds, above it not, at it when the bar is full. A lock main finishing
-(`ParentQuestStateChanged`) reruns the level-up and notifies only on a change. No 7.2 pack row
-accepts a lock main on this cond: `079#quest-accept-data`.
+(`ParentQuestStateChanged`) reruns the level-up and notifies only on a change. A lock is
+enforced only when its main's first step (lowest `order`) has accept data (`held_locks`, built
+into `LevelLocks` at world init); any other lock is skipped and logged once at `info!`, so its
+level rises as it did before the lock rows until that data lands. No 7.2 pack row accepts a lock
+main yet, so all four 7.2 locks are skipped today: `079#quest-accept-data`.
 
 ### A duel, end to end
 
@@ -923,3 +929,8 @@ None.
   70666, whose accept rows are missing (`079#quest-accept-data`). The settle's tail moved into
   `end_duel`; reports follow `GCGSettleNotify` as official. Not built: coin, week challenge and
   challenge progress watchers (new open task).
+- [11-23-2026] (05:58:43) Follow-up on `feat/feature-gcg-watcher-quest-reports`: a level lock
+  whose main's first step has no accept data is skipped and logged once, so the current pack's
+  four locks no longer pin Invokation level 2; test
+  `a_lock_holds_only_when_its_quests_first_step_has_accept_data`. The in-game checks are reworded
+  to match.
