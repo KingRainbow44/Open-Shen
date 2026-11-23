@@ -308,8 +308,7 @@ fn drop_unused(world: &mut World, scene: Entity) {
     despawn_scene(world, scene);
 }
 
-/// Official `handlePlayerQuitDungeon`: a lone player's running run only settles unless told to
-/// go at once; a tower level is always left at once.
+/// Official `handlePlayerQuitDungeon`: a lone run only settles unless immediate or a tower level.
 pub(crate) fn quit_request(
     world: &mut World,
     player: Entity,
