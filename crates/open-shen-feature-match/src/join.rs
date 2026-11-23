@@ -70,7 +70,7 @@ pub fn agreed_result(world: &mut World, join: JoinHostWorld, reason: Reason) {
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct SyncTimer(TimerId);
 
-/// Official `onMatchIdentityNotify`: a dungeon world turns multiplayer once it has company.
+/// Official `onMatchIdentityNotify`: a dungeon or mp play host waits for its minimum players.
 pub(crate) fn on_host(world: &mut World, host: Uid, target: MatchTarget) {
     match target {
         MatchTarget::Dungeon(_) => {
@@ -78,17 +78,33 @@ pub(crate) fn on_host(world: &mut World, host: Uid, target: MatchTarget) {
                 request(world, SetWorldMpMode { host });
             }
         }
-        MatchTarget::MpPlay(_) => {
+        MatchTarget::MpPlay(play_id) => {
             let members = world_members(world, host);
-            let play = StartMatchedPlay {
-                host,
-                target,
-                members,
-            };
-            request(world, play);
+            if members.len() >= mp_play_min_players(world, play_id) {
+                start_play(world, host, target, members);
+            }
         }
         MatchTarget::General { .. } | MatchTarget::Gcg { .. } => {}
     }
+}
+
+/// Official `getMatchMinPlayers` of an mp play: its row's `minPlayers`, one without a row.
+fn mp_play_min_players(world: &World, play_id: u32) -> usize {
+    let data = &world.resource::<GameData>().0;
+    data.dungeon()
+        .mp_play_matches
+        .get(play_id)
+        .map_or(1, |row| row.min_players as usize)
+}
+
+/// Official `onHostUnitMatchSucc` of an mp play; it repeats per guest, as official's does.
+fn start_play(world: &mut World, host: Uid, target: MatchTarget, members: Vec<Uid>) {
+    let play = StartMatchedPlay {
+        host,
+        target,
+        members,
+    };
+    request(world, play);
 }
 
 fn world_members(world: &World, uid: Uid) -> Vec<Uid> {
@@ -120,13 +136,23 @@ pub(crate) fn report_member(world: &mut World, host: Uid, uid: Uid, joined: bool
     if matches!(*state, MatchState::Idle | MatchState::Starting { .. }) {
         return;
     }
-    if let MatchState::Hosting { guests, .. } = &mut *state
+    let mut play = None;
+    if let MatchState::Hosting { guests, target, .. } = &mut *state
         && joined
     {
         guests.remove(&uid);
+        play = matches!(target, MatchTarget::MpPlay(_)).then_some(*target);
     }
 
     request(world, ReportMatchMember { host, uid, joined });
+    // Official `onPlayerApplyEnterMpAfterMatchAgreedNotify` succeeds the host again per guest.
+    if let Some(target) = play {
+        let mut members = world_members(world, host);
+        if !members.contains(&uid) {
+            members.push(uid);
+        }
+        start_play(world, host, target, members);
+    }
 }
 
 /// Official `onMatchSyncTimer`, every `SYNC_PERIOD` while queued, hosting or confirming.
@@ -196,6 +222,58 @@ mod tests {
             joined,
         };
         assert_eq!(reports, [report(OTHER, true), report(GUEST, false)]);
+    }
+
+    #[test]
+    fn a_lone_mp_play_host_waits_for_its_minimum_players() {
+        let mut harness = Harness::alone();
+
+        on_host(&mut harness.world, HOST, MatchTarget::MpPlay(MP_PLAY));
+        harness.settle();
+
+        assert!(harness.captured().plays.is_empty());
+    }
+
+    #[test]
+    fn an_mp_play_host_with_company_starts_the_play() {
+        let mut harness = Harness::host_with_guest();
+
+        on_host(&mut harness.world, HOST, MatchTarget::MpPlay(MP_PLAY));
+        harness.settle();
+
+        let play = StartMatchedPlay {
+            host: HOST,
+            target: MatchTarget::MpPlay(MP_PLAY),
+            members: vec![HOST, GUEST],
+        };
+        assert_eq!(harness.captured().plays, [play]);
+    }
+
+    #[test]
+    fn a_guest_joining_a_hosted_mp_play_starts_it_with_them() {
+        let mut harness = Harness::alone();
+        harness.set_state(hosting_for(MatchTarget::MpPlay(MP_PLAY)));
+
+        on_member_joined(&mut harness.world, HOST, GUEST);
+        harness.settle();
+
+        let play = StartMatchedPlay {
+            host: HOST,
+            target: MatchTarget::MpPlay(MP_PLAY),
+            members: vec![HOST, GUEST],
+        };
+        assert_eq!(harness.captured().plays, [play]);
+    }
+
+    #[test]
+    fn a_guest_joining_a_hosted_dungeon_starts_no_play() {
+        let mut harness = Harness::alone();
+        harness.set_state(hosting(DUNGEON));
+
+        on_member_joined(&mut harness.world, HOST, GUEST);
+        harness.settle();
+
+        assert!(harness.captured().plays.is_empty());
     }
 
     #[test]

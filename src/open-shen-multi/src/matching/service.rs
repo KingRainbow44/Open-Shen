@@ -473,6 +473,7 @@ mod tests {
         };
         let mp_play = MpPlayMatchRow {
             id: 1,
+            min_players: 2,
             max_players: 3,
         };
         let tables = DungeonTables {
