@@ -606,7 +606,9 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   .expeditionLimitAdd` over every level up to the player's (7.2: one each at 26, 31 and 36, so 5
   from rank 36). A pure `expedition_slots(init, adds, level) -> u32` holds it.
 - A wall timer at `started + hours` sets `FinishWaitReward` and sends
-  `AvatarExpeditionDataNotify`; `Spawned` catches up and reschedules.
+  `AvatarExpeditionDataNotify`; `Spawned` catches up and reschedules. A `started` later than now
+  can only come from 034's admin clock set back since; on `Spawned` or the timer it starts again
+  now, rescheduled for its full hours (agent: official cannot set its clock back while running).
 - `AvatarExpeditionCallBackReq` (official `callBack`): a `Doing` expedition ends with no reward;
   a finished one becomes `CallbackWaitReward` and keeps its reward.
 - `AvatarExpeditionGetRewardReq`: `drop::roll(pack, rewardDropId, 1, player_level, below)`
@@ -1111,6 +1113,7 @@ Unit tests, in the file they cover:
   `the_level_ten_reward_is_granted_once`, `trial_avatars_gain_no_fetter_exp`,
   `a_mirror_in_the_active_team_gains_no_fetter_exp`.
 - `expedition.rs`: `an_expedition_finishes_after_its_hours_even_across_a_relog`,
+  `an_expedition_started_before_the_clock_went_back_restarts_on_load`,
   `calling_back_gives_no_reward`, `the_traveler_cannot_go_on_an_expedition`,
   `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`,
   `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`,
@@ -1950,3 +1953,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `AvatarExtraLevelUpgradeReq` as 3595 with `avatar_guid` at 12 (and the row's from-level at 7,
   which base lacks), not 25701 as the static read above said; 25701 belongs to the star-up page
   and is unmapped. The handler is unchanged: it reads the avatar's own level, not the sent one.
+- [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: an expedition started at a later
+  admin clock starts again now on load or on its timer. Test written before the code; failed first
+  and passed the gate.

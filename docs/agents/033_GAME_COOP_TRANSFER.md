@@ -277,8 +277,9 @@ Host side, on B, serving `R.game.{id}.mp.apply`: directory lookup of the host, t
 2. By the host's `MpSettingType`: `NO_ENTER` refuses with `REASON_PLAYER_CANNOT_ENTER_MP`;
    `ENTER_FREELY` accepts (`AllowedGuests` entry, reply `ACCEPTED`); `ENTER_AFTER_APPLY` records
    the apply in `ApplyBook` and sends the payload's `PlayerApplyEnterMpNotify` to the host (reply
-   `QUEUED`). A repeat apply from the same guest while one is pending replies `QUEUED` and sends
-   nothing.
+   `QUEUED`). A repeat apply from the same guest while one is pending, which the guest's own
+   applying window allows only after 10 s, replaces the pending one and sends the host the notify
+   again, as official, which keeps no pending apply and so asks the host on every apply.
 
 ```rust
 #[derive(Resource, Default)]
@@ -1108,7 +1109,7 @@ Unit tests:
   `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`,
   `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`.
 - `apply.rs` (two worlds, in-process broker, paused time):
-  `an_apply_reaches_the_host_as_an_apply_notify`, `a_repeat_apply_does_not_notify_twice`,
+  `an_apply_reaches_the_host_as_an_apply_notify`, `a_repeat_apply_after_the_window_asks_the_host_again`,
   `an_unanswered_apply_expires_with_system_judge`, `an_agreed_result_starts_the_guests_transfer`,
   `a_result_after_the_applying_window_still_reaches_the_guest`,
   `the_applying_window_blocks_a_second_apply_for_ten_seconds`,
@@ -2027,3 +2028,9 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   but no handler is registered here, so asking an online owner under `NEED_CONFIRM` stays unbuilt.
   `PlayerApplyEnterHomeNotify` (24164) and `PlayerApplyEnterHomeResultNotify` (24268) were already
   mapped; the notify's 7.2 bool at 5 has no base field and no recovered meaning.
+- [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: a repeat apply
+  (after the guest's 10 s window, while the first is still pending for its 15 s) now replaces the
+  pending apply and asks the host again, as official asks on every apply, instead of answering
+  `QUEUED` silently and expiring with `SYSTEM_JUDGE` for an apply the host never saw. Test
+  `a_repeat_apply_after_the_window_asks_the_host_again` replaces `a_repeat_apply_does_not_notify_twice`;
+  failed first and passed the gate. In-game check recorded in `coop/INDEX.md`, not run.

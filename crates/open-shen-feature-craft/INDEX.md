@@ -56,7 +56,9 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   - [ ] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
     (`SKILLED_AT_RECIPE`, 10 recipes) rises by one.
 - `src/forge.rs`: `ForgeQueues`, forge points, `ForgeStartReq`, `ForgeQueueManipulateReq`,
-  `ForgeGetQueueDataReq`, `TakeAllForgeOutputReq`, the finish timer and `ForgeDataNotify`.
+  `ForgeGetQueueDataReq`, `TakeAllForgeOutputReq`, the finish timer and `ForgeDataNotify`; a
+  queue whose next item is over one item time away, left by a clock since set back, keeps its
+  finished items and has the next one due one item time from now.
   - [ ] **In-game:** forge a weapon at the Mondstadt blacksmith, wait past the shown time and
     collect it; the weapon arrives and the queue empties.
   - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the

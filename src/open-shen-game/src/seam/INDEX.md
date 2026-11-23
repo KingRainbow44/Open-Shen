@@ -296,7 +296,7 @@ and info hooks, and the moderation callout.
   `FishingHandler`) over world-gadget's fish pool, each step in official order:
   `EnterFishingReq` (the traveler swapped in to lead, official `changeDefaultAvatar`, the old team
   kept in `AnglerTeams` under the pool it was saved for and restored on that pool's
-  `AnglerExited`), `StartFishingReq`, `FishCastRodReq` (the bag's bait, `set_last_rod`,
+  `AnglerExited`, or at once by the `Leaving` hook, before the save), `StartFishingReq`, `FishCastRodReq` (the bag's bait, `set_last_rod`,
   `report_shock`), `FishBiteReq` (the bait paid), `FishBattleBeginReq`, `FishBattleEndReq`
   (official `onFishingSucc` and `tryGrantFishReward`: pure `catch_pay` reads the reward row and
   the fish's then the pool's drops, the bag checks follow, the talent bonus falls back to the
@@ -307,6 +307,8 @@ and info hooks, and the moderation callout.
     50 m away ends fishing and gives the old lead back.
   - [ ] **In-game:** as above, enter fishing at pool 1002, then enter a domain; the old lead and
     team are back in the domain.
+  - [ ] **In-game:** as above, enter fishing at pool 1002 with another lead than the traveler,
+    log out from the in-game menu while fishing and log in; the old lead and team are back.
   - [ ] **In-game:** enter fishing at pool 1002 with another lead than the traveler, switch the
     lead, enter fishing at another pond, then walk more than 50 m from it; the team screen edits
     the preset team again, not a fishing team.

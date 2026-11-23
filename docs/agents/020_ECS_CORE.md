@@ -328,13 +328,18 @@ impl PausableClock {
 }
 /// Brings every running clock up to `WallClock::now`.
 pub fn advance_clocks(world: &mut World);
+/// Moves the wall clock back to `now`, wall timers and clock anchors with it; returns how far.
+pub fn rewind_wall_clock(world: &mut World, now: UnixMillis) -> Duration;
 ```
 
 A running clock adds `now - last_wall`; a paused one only moves `last_wall`, so a pause never
 counts. This is the official `PausableTimerMgr::update` (hk4e-sources
 `gameserver/src/misc/game_timer.cpp`). Players and scenes own a `PausableClock`; who pauses it and
 how it is saved belongs to 054_PLAYER_BASIC and 039_WORLD_SCENE_CORE. The runtime sets `WallClock`
-from a monotonic source so it never goes backwards (030).
+from a monotonic source plus the region's admin offset (030). `set` ignores an earlier value; only
+a lowered offset takes the clock back, through `rewind_wall_clock`, which moves every wall timer
+deadline and every `PausableClock`'s `last_wall` back by the same amount, so wall timers keep
+their remaining delay and game clocks keep counting.
 
 ### Timers (`timer.rs`)
 
@@ -886,3 +891,6 @@ None.
   `PlayerBasicComp` and fills it in `onFirstLogin`, so world-combat never takes the fill over.
 - [11-21-2026] (13:50:00) From 048's per-sender client mark: `ProtocolVersion` joins the seam
   components, written by the game's login (031), read by world-gadget.
+- [11-23-2026] (16:12:55) on `fix/game-integration-r-review`: `rewind_wall_clock` takes a world's clock back for a
+  lowered admin offset (030), moving wall timers and `PausableClock` anchors with it; `WallClock::set`
+  still ignores an earlier value. Tests written before the code; failed first and passed the gate.

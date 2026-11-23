@@ -12,7 +12,7 @@ use std::time::Duration;
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{ClaimMailsReq, GetMailsReq, SendMailReq, UpdateMailsReq};
-use open_shen_transport::{BrokerError, Delivery};
+use open_shen_transport::{BrokerError, ClockOffset, Delivery};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -32,6 +32,7 @@ pub(crate) async fn start(
     broker: &open_shen_transport::Broker,
     config: &MultiConfig,
     caps: MailCaps,
+    clock: &ClockOffset,
     partitions: &[Partition],
     tasks: &mut Tasks,
 ) -> Result<(), BrokerError> {
@@ -39,7 +40,12 @@ pub(crate) async fn start(
         return Ok(());
     };
 
-    let service = Arc::new(MailService::new(broker.clone(), config, caps));
+    let service = Arc::new(MailService::new(
+        broker.clone(),
+        config,
+        caps,
+        clock.clone(),
+    ));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     for &partition in partitions {
         serve_partition(&service, partition, &limit, tasks).await?;

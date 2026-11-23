@@ -22,7 +22,7 @@ use open_shen_lua::ScriptCache;
 use open_shen_resources::{LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
-use open_shen_transport::{Broker, BrokerError, Delivery};
+use open_shen_transport::{Broker, BrokerError, Delivery, follow_clock};
 use open_shen_types::SceneId;
 use open_shen_world_gadget::NoEnvAnimalRefresh;
 use open_shen_world_gadget::env_animal::EnvAnimalRules;
@@ -176,9 +176,9 @@ impl GameServer {
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
         let setting_changes = broker.topic(&sdk::SETTING_CHANGED);
         let setting_changes = broker.subscribe(&setting_changes, Delivery::Fanout).await?;
-        let clock = runtime::clock_setting::follow(
+        let clock = follow_clock(
             broker.clone(),
-            env.clock.clone(),
+            env.clock.offset().clone(),
             setting_changes,
             stop.clone(),
         );

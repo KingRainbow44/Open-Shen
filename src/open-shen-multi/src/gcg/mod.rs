@@ -21,7 +21,7 @@ use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GcgAskDuelReq, GcgAskDuelRsp, GcgBackToDuelReq,
     GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgInitFinishNotify, GcgOperateNotify,
 };
-use open_shen_transport::{Broker, FailStatus, Sender, ServerId};
+use open_shen_transport::{Broker, ClockOffset, FailStatus, Sender, ServerId};
 use open_shen_types::Uid;
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::JoinSet;
@@ -104,6 +104,7 @@ impl Partitioned {
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
+    clock: &ClockOffset,
     partitions: &[Partition],
     tasks: &mut Tasks,
 ) -> Result<mpsc::Sender<Vec<Offline>>, MultiError> {
@@ -124,6 +125,7 @@ pub(crate) async fn start(
         config: config.gcg.clone(),
         partitions: PartitionMap::new(count),
         seated: Mutex::new(HashMap::new()),
+        clock: clock.clone(),
     });
 
     let (offline, mut offline_inbox) = mpsc::channel::<Vec<Offline>>(QUEUE);

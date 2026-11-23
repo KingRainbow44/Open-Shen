@@ -6,6 +6,7 @@ use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_types::{AccountId, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
+use tracing::warn;
 
 use super::clock::{clock_lines, next_offset};
 use super::{
@@ -1249,7 +1250,8 @@ impl AdminRouter {
         Ok(clock_lines(region, before, after, now))
     }
 
-    async fn clock_offset(&self, key: &str) -> Result<i64, AdminError> {
+    /// `None` for a stored value that does not read, which only a shift needs.
+    async fn clock_offset(&self, key: &str) -> Result<Option<i64>, AdminError> {
         let request = ListSettingsReq {
             prefix: key.to_owned(),
             ..ListSettingsReq::default()
@@ -1259,12 +1261,16 @@ impl AdminRouter {
         check(rsp.retcode)?;
 
         let Some(stored) = rsp.settings.iter().find(|setting| setting.key == key) else {
-            return Ok(0);
+            return Ok(Some(0));
         };
 
-        ClockSetting::offset_of(&stored.value_json).map_err(|error| {
-            AdminError::Internal(format!("sdk's {key} does not read as a clock: {error}"))
-        })
+        match ClockSetting::offset_of(&stored.value_json) {
+            Ok(offset_ms) => Ok(Some(offset_ms)),
+            Err(error) => {
+                warn!("sdk's {key} does not read as a clock: {error}");
+                Ok(None)
+            }
+        }
     }
 
     async fn put_clock(

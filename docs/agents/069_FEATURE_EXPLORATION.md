@@ -1024,7 +1024,10 @@ The seam (`seam/fishing.rs`), every handler on the requester's own pool, officia
   avatar and team on the player under the pool it was saved for (`AnglerTeams` in the seam,
   official `Angler::cur_avatar_guid` and `ori_avatar_guid_vec`, one per angler of a pool); that
   pool's `AnglerExited` restores it (official `recoverAvatar`), reviving the old current avatar
-  if dead. As official, entering a second pool swaps for it first, then the first pool's exit
+  if dead. A player leaving the world while fishing (disconnect, logout, transfer) has every saved
+  team restored at once by the seam's `PlayerPhase::Leaving` hook, as official `onDisconnect`
+  exits fishing synchronously: the queued `AnglerExited` would only settle after the leave's
+  snapshot, saving the fishing team. As official, entering a second pool swaps for it first, then the first pool's exit
   restores the first pool's saved team, and the second pool's exit later restores its own. A
   player who held no scene team before the swap gets it dropped (`set_scene_team(&[])`) rather
   than set to the old team, so the presets come back (agent: official has no separate scene
@@ -1993,3 +1996,8 @@ None.
   `catch_pay` with five tests seen failing on a stub first. Leaving the pool's range, changing
   scene and `ExitFishingReq` (27833 since batch 6) all restore the team.
   Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: the
+  seam restores a fishing player's saved team in its `Leaving` hook, before the leave's save, so a
+  disconnect while fishing no longer saves the traveler-led fishing team. Wiring only, no unit
+  test; in-game check recorded in `seam/INDEX.md`, not run. The pool-switch order stays as
+  official (enter B's swap, then A's exit restores).

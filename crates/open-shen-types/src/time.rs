@@ -24,6 +24,10 @@ impl UnixMillis {
         Self(self.0.saturating_add(saturating_millis(duration)))
     }
 
+    pub const fn saturating_sub(self, duration: Duration) -> Self {
+        Self(self.0.saturating_sub(saturating_millis(duration)))
+    }
+
     pub const fn saturating_since(self, earlier: Self) -> Duration {
         Duration::from_millis(self.0.saturating_sub(earlier.0))
     }
@@ -150,6 +154,10 @@ mod tests {
             UnixMillis(u64::MAX)
         );
         assert_eq!(late.saturating_add(Duration::MAX), UnixMillis(u64::MAX));
+        assert_eq!(
+            UnixMillis(5).saturating_sub(Duration::from_millis(10)),
+            UnixMillis(0)
+        );
         assert_eq!(
             UnixMillis(5).saturating_since(UnixMillis(10)),
             Duration::ZERO

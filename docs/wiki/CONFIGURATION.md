@@ -101,7 +101,11 @@ timezone = "America/New_York"   # optional: any IANA name, used instead of the h
 - A container sees UTC unless it is given one. Pass `TZ` (for example `TZ: America/New_York` in
   the Compose `environment:` block), mount the host's `/etc/localtime`, or set `timezone`.
 - Every game server of a region should end up on the same zone, so all its players roll over
-  together.
+  together. When a region's game servers run on more than one host, set `timezone` rather than
+  trusting each host's zone.
+- Older installs reset at 04:00 UTC whatever the host. Upgrading on a host whose zone is not UTC
+  moves the reset to the host's 04:00, and players can get a second reset that day. Set
+  `timezone = "UTC"` to keep the old time.
 - An unknown name is refused at startup.
 
 ## Skipping the born screen (`[game.debug]`)

@@ -51,8 +51,9 @@ and the world chat channel.
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
   `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` ack, `Applying`,
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
-  host's game) and `deliver` (`mp.apply_result` on the guest's game, which starts the guest's
-  transfer).
+  host's game; a repeat apply, possible once the guest's window ends, replaces the pending one and
+  asks the host again) and `deliver` (`mp.apply_result` on the guest's game, which starts the
+  guest's transfer).
   - [x] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
     request popup, B accepts, and A loads into B's world next to B.
   - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
@@ -63,6 +64,8 @@ and the world chat channel.
     and A's client shows the refusal. (7.2: the prompt auto-rejects after 10 s.)
   - [x] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
     in its own world.
+  - [ ] **In-game:** A applies to join B, B lets the prompt run out, and A applies again 12 s
+    after the first; B sees a second join request popup, accepts, and A loads into B's world.
   - [x] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
   login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent

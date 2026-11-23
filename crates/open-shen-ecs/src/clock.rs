@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use open_shen_types::UnixMillis;
 
 use crate::prelude::*;
@@ -78,6 +80,10 @@ impl PausableClock {
         self.game_ms = self.projected_ms(now);
         self.last_wall = self.last_wall.max(now);
     }
+
+    fn rewind(&mut self, back: Duration) {
+        self.last_wall = self.last_wall.saturating_sub(back);
+    }
 }
 
 /// Brings every running clock up to `WallClock::now`.
@@ -87,6 +93,25 @@ pub fn advance_clocks(world: &mut World) {
     for mut clock in clocks.iter_mut(world) {
         clock.advance(now);
     }
+}
+
+/// Moves the wall clock back to `now`, wall timers and clock anchors with it; returns how far.
+pub fn rewind_wall_clock(world: &mut World, now: UnixMillis) -> Duration {
+    let back = world.resource::<WallClock>().now().saturating_since(now);
+    if back.is_zero() {
+        return back;
+    }
+
+    world.insert_resource(WallClock::new(now));
+    if let Some(mut timers) = world.get_resource_mut::<Timers>() {
+        timers.rewind(back);
+    }
+    let mut clocks = world.query::<&mut PausableClock>();
+    for mut clock in clocks.iter_mut(world) {
+        clock.rewind(back);
+    }
+
+    back
 }
 
 #[cfg(test)]
@@ -130,6 +155,25 @@ mod tests {
         assert_eq!(clock.now_ms(), 0);
         clock.pause(UnixMillis(200));
         assert_eq!(clock.projected_ms(UnixMillis(900)), 100);
+    }
+
+    #[test]
+    fn a_rewound_wall_clock_keeps_running_clocks_counting() {
+        let mut world = World::new();
+        world.insert_resource(WallClock::new(UnixMillis(10_000)));
+        let entity = world.spawn(PausableClock::new(50, UnixMillis(10_000))).id();
+
+        let back = rewind_wall_clock(&mut world, UnixMillis(4_000));
+        world.resource_mut::<WallClock>().set(UnixMillis(4_100));
+        advance_clocks(&mut world);
+
+        assert_eq!(back, Duration::from_secs(6));
+        assert_eq!(world.resource::<WallClock>().now(), UnixMillis(4_100));
+        assert_eq!(world.get::<PausableClock>(entity).unwrap().now_ms(), 150);
+        assert_eq!(
+            rewind_wall_clock(&mut world, UnixMillis(9_000)),
+            Duration::ZERO
+        );
     }
 
     #[test]

@@ -9,8 +9,8 @@ use std::task::Poll;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Mut, Outbox, PlayerIndex, SettleReport, SignalQueue, WallClock, WorldInit, WorldParts,
-    advance_clocks, fire_due, next_deadline, settle,
+    Mut, Outbox, PlayerIndex, SettleReport, SignalQueue, WallClock, World, WorldInit, WorldParts,
+    advance_clocks, fire_due, next_deadline, rewind_wall_clock, settle,
 };
 use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::Uid;
@@ -28,7 +28,9 @@ use super::{
     WorldTaskId,
 };
 use crate::console::Commands;
+use crate::login::ping::LastPing;
 use crate::multi::ServerCalls;
+use crate::save::cadence::LastSave;
 use crate::save::{self, LeaveReason};
 
 const SUMMARY_EVERY: Duration = Duration::from_secs(60);
@@ -213,10 +215,17 @@ impl WorldTask {
         Some(self.env.clock.instant_at(at))
     }
 
+    /// A lowered admin offset takes the world back too, so its timers and checks keep running.
     fn begin_wake(&mut self) {
         let now = self.env.clock.now();
-        self.parts.world.resource_mut::<WallClock>().set(now);
-        advance_clocks(&mut self.parts.world);
+        let world = &mut self.parts.world;
+        let back = rewind_wall_clock(world, now);
+        if !back.is_zero() {
+            rewind_stamps(world, back);
+        }
+
+        world.resource_mut::<WallClock>().set(now);
+        advance_clocks(world);
     }
 
     fn on_packet(&mut self, packet: InboundPacket) {
@@ -473,6 +482,18 @@ pub(super) async fn supervise(
     stats::world_stopped(key.kind);
 }
 
+/// The save and ping checks' stamps, which compare against `WallClock` like a timer does.
+fn rewind_stamps(world: &mut World, back: Duration) {
+    let mut saves = world.query::<&mut LastSave>();
+    for mut last in saves.iter_mut(world) {
+        last.0 = last.0.saturating_sub(back);
+    }
+    let mut pings = world.query::<&mut LastPing>();
+    for mut last in pings.iter_mut(world) {
+        last.0 = last.0.saturating_sub(back);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
@@ -630,6 +651,56 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(160)).await;
         assert_eq!(fires(&world).await, [due]);
         assert_eq!(ticks(&world).await, 1);
+    }
+
+    const HOUR_MS: i64 = 3_600_000;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_running_world_follows_a_lowered_offset_and_keeps_firing_timers() {
+        let env = env(registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+        env.clock.set_offset_ms(HOUR_MS);
+        let due = add_timer(&world, Duration::from_secs(5)).await;
+
+        env.clock.set_offset_ms(0);
+        tokio::time::sleep(Duration::from_millis(5_150)).await;
+
+        let fired = fires(&world).await;
+        assert_eq!(fired.len(), 1);
+        assert!(fired[0] <= env.clock.now() && fired[0] < due);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_save_and_ping_stamps_follow_a_lowered_offset() {
+        let env = env(registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+        env.clock.set_offset_ms(HOUR_MS);
+        world
+            .run(|cx| {
+                let now = cx.world.resource::<WallClock>().now();
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(1)).unwrap();
+                cx.world
+                    .entity_mut(player)
+                    .insert((LastSave(now), LastPing(now)));
+            })
+            .await
+            .unwrap();
+
+        env.clock.set_offset_ms(0);
+        let (now, saved, pinged) = world
+            .run(|cx| {
+                let now = cx.world.resource::<WallClock>().now();
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(1)).unwrap();
+                let saved = cx.world.get::<LastSave>(player).unwrap().0;
+                let pinged = cx.world.get::<LastPing>(player).unwrap().0;
+                (now, saved, pinged)
+            })
+            .await
+            .unwrap();
+
+        assert!(saved <= now && pinged <= now);
     }
 
     #[tokio::test(start_paused = true)]

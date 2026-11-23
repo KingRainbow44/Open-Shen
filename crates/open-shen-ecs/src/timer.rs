@@ -170,6 +170,15 @@ impl Timers {
         self.index.insert(id, due);
     }
 
+    /// Wall deadlines only: game clocks count on from their own anchors.
+    pub(crate) fn rewind(&mut self, back: Duration) {
+        for ((at, id), spec) in std::mem::take(&mut self.wall) {
+            let at = at.saturating_sub(back);
+            self.wall.insert((at, id), spec);
+            self.index.insert(id, Due::Wall(at));
+        }
+    }
+
     fn remove(&mut self, id: TimerId) -> Option<(Due, TimerSpec)> {
         let due = self.index.remove(&id)?;
         let spec = match due {
@@ -293,6 +302,24 @@ mod tests {
             .iter()
             .map(|(payload, _)| *payload)
             .collect()
+    }
+
+    #[test]
+    fn a_rewound_wall_clock_keeps_each_wall_timer_s_delay() {
+        let (mut world, owner) = world(10_000);
+        schedule(&mut world, wall(owner, 300, 1)).unwrap();
+        schedule(&mut world, wall(owner, 500, 2)).unwrap();
+
+        rewind_wall_clock(&mut world, UnixMillis(4_000));
+        let next = next_deadline(&world);
+        set_now(&mut world, 4_300);
+        let first = fire(&mut world);
+        set_now(&mut world, 4_500);
+        let second = fire(&mut world);
+
+        assert_eq!(next, Some(UnixMillis(4_300)));
+        assert_eq!((first, second), (1, 1));
+        assert_eq!(payloads(&world), [1, 2]);
     }
 
     #[test]

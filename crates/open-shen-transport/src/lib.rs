@@ -19,6 +19,7 @@ mod nats;
 mod payload;
 mod presence;
 pub mod proto;
+mod region_clock;
 mod router;
 mod settings;
 mod subject;
@@ -38,6 +39,7 @@ pub use in_process::InProcessBus;
 pub use incoming::{FailStatus, Incoming, Request, Responder, Service, Subscription};
 pub use payload::GamePayloadError;
 pub use presence::{Load, LoadReport, Presence, PresenceEvent, ServerState};
+pub use region_clock::{ClockOffset, follow_clock};
 pub use settings::{
     ClockSetting, MAINTENANCE_PREFIX, StopServerWindow, clock_key, maintenance_key,
 };

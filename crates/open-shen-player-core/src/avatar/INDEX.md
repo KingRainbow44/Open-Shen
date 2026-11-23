@@ -21,7 +21,8 @@ the avatar save part and the avatar login notifies.
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
-  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`), `requested_starts`
+  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`; a start later than
+  now, left by a clock since set back, starts again now), `requested_starts`
   (the 7.2 `basic_info_list`, else the single fields) and `start_all` (each entry checked and
   started in turn, a refused one skipped; the answer lists the started ones), `call_back` (a running
   one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`),

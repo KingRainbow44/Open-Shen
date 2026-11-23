@@ -73,6 +73,19 @@ impl ForgeQueue {
         self.start_secs.saturating_add(total)
     }
 
+    /// A next item over one item time away was stamped before the admin clock went back.
+    fn restart_if_ahead(&mut self, now: u32) -> bool {
+        let latest = now.saturating_add(self.single_secs);
+        if self.single_secs == 0 || self.unfinished() == 0 || self.next_finish() <= latest {
+            return false;
+        }
+
+        let done = self.finished.saturating_mul(self.single_secs);
+        self.start_secs = now.saturating_sub(done);
+
+        true
+    }
+
     /// Items done by `now`; a zero item time never finishes, as official skips it.
     pub fn finished_at(&self, now: u32) -> u32 {
         if self.single_secs == 0 {
@@ -476,6 +489,9 @@ pub fn sync(world: &mut World, player: Entity) {
     let mut changed = BTreeMap::new();
     let mut next: Option<u32> = None;
     for (&id, queue) in &mut queues.queues {
+        if queue.restart_if_ahead(now) {
+            changed.insert(id, queue_data(id, queue));
+        }
         let finished = queue.finished_at(now);
         if finished > queue.finished {
             queue.finished = finished;
@@ -732,6 +748,23 @@ mod tests {
         assert_eq!(queue.finished_at(1000), 3);
         assert_eq!(queue.total_finish(), 130);
         assert_eq!(queue.next_finish(), 110);
+    }
+
+    #[test]
+    fn a_queue_stamped_before_the_clock_went_back_keeps_its_finished_items() {
+        let mut queue = ForgeQueue {
+            forge_id: FORGE,
+            avatar_id: COOK,
+            count: 3,
+            finished: 1,
+            taken: 0,
+            start_secs: 1_000 + 604_800,
+            single_secs: 100,
+        };
+
+        assert!(queue.restart_if_ahead(1_000));
+        assert_eq!((queue.next_finish(), queue.finished_at(1_000)), (1_100, 1));
+        assert!(!queue.restart_if_ahead(1_000));
     }
 
     #[test]
