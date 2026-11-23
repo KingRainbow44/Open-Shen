@@ -846,7 +846,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData`), with parse tests.
 - [x] `proto/save.proto` and the golden tests; `persist.rs` entries.
 - [x] `deck.rs`, then the `GCGDS*` handlers (the stage 1 tests were written with the code).
-- [ ] `deck.rs`, `items.rs`, `duel.rs`: rerun the stage 1 tests written with their code against
+- [x] `deck.rs`, `items.rs`, `duel.rs`: rerun the stage 1 tests written with their code against
   `todo!()` stubs and watch each fail.
 - [x] `items.rs` with the on-gain op table.
 - [x] `progress.rs` and `challenge.rs` tests first, implement.
@@ -1068,3 +1068,7 @@ None.
   one notify where official may send two. The pure tests were written against `todo!()` stubs;
   the row parse tests with the rows. Not built: the week duel and settle, the tavern scene builder,
   the GM start day. `openQuestId` holds no quest on 7.2, so 27 guests never come yet.
+- [11-23-2026] (06:53:26) Test-first rerun on `chore/gcg-test-first-reruns`: with every fn above
+  each file's tests stubbed to `todo!()`, all 12 `deck.rs` and 3 `items.rs` tests failed, and 17
+  of 19 `duel.rs` tests. The two that passed test `GcgDuelLink::take_op`, so they moved to
+  `model.rs`'s tests and were seen failing against a stubbed `take_op`.
