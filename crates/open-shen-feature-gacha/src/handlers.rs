@@ -12,7 +12,7 @@ use crate::banner::{Banner, BannerCond, BannerSet, BannerWindows};
 use crate::card::client_item;
 use crate::roll::{GuaranteeRule, Wish};
 use crate::state::{GachaRecord, GachaState};
-use crate::types::{GachaType, PityKey};
+use crate::types::{GachaType, PityKey, Rarity};
 
 /// Banners open at `now` whose conditions hold for `player`, by sort id.
 pub(crate) fn open_for<'a>(
@@ -126,12 +126,19 @@ pub(crate) fn cost_of(banner: &Banner, record: &GachaRecord, times: u32) -> Item
     ItemCount { item, count }
 }
 
-/// `{schedule}`, `{type}` and `{banner}` filled in.
+/// `{schedule}`, `{type}`, `{banner}`, and `{up5}` and `{up4}` as `,`-joined ids after overrides.
 fn url(template: &str, banner: &Banner) -> String {
     template
         .replace("{schedule}", &banner.schedule_id.to_string())
         .replace("{type}", &banner.gacha_type().code().to_string())
         .replace("{banner}", &banner.row.id.to_string())
+        .replace("{up5}", &joined(banner.up_items(Rarity::S5)))
+        .replace("{up4}", &joined(banner.up_items(Rarity::S4)))
+}
+
+fn joined(items: &[ItemId]) -> String {
+    let ids: Vec<String> = items.iter().map(|item| item.0.to_string()).collect();
+    ids.join(",")
 }
 
 fn secs(at: UnixMillis) -> u32 {
@@ -297,9 +304,11 @@ fn set_wish(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{DoGachaReq, DoGachaRsp};
+    use open_shen_protobuf::Message;
 
     use super::*;
-    use crate::banner::apply_banner_windows;
+    use crate::banner::{RawBannerEntry, apply_banner_windows};
+    use crate::proto::BannerOverridesBin;
     use crate::testing::*;
     use crate::wish::on_do_gacha;
 
@@ -338,7 +347,7 @@ mod tests {
         );
         assert_eq!(
             info.gacha_prob_url,
-            "http://localhost:8080/gacha/details?banner=1001"
+            "http://localhost:8080/gacha/details?banner=1001&up5=10000089&up4=10000050"
         );
         assert_eq!(info.display_up5_item_list, [card(PROMO).0]);
         assert_eq!(info.gacha_up_info_list[0].item_parent_type, 1);
@@ -346,6 +355,29 @@ mod tests {
         assert_eq!(info.gacha_times_limit, u32::MAX);
         assert_eq!((info.cost_item_num, info.ten_cost_item_num), (1, 10));
         assert_eq!(info.wish_max_progress, 0);
+    }
+
+    #[test]
+    fn the_details_url_carries_the_up_lists_an_entry_overrides() {
+        let mut harness = Harness::new(CHARACTER);
+        let mut payload = Vec::new();
+        let overrides = BannerOverridesBin {
+            up5_items: vec![STANDARD_FIVE.0],
+            ..BannerOverridesBin::default()
+        };
+        overrides.encode(&mut payload);
+        let rerun = RawBannerEntry {
+            payload,
+            ..entry(SCHEDULE, CHARACTER)
+        };
+        apply_banner_windows(&mut harness.world, 2, [rerun]);
+
+        let rsp = info(&mut harness);
+
+        assert_eq!(
+            rsp.gacha_info_list[0].gacha_prob_url,
+            "http://localhost:8080/gacha/details?banner=1001&up5=10000003&up4=10000050"
+        );
     }
 
     #[test]

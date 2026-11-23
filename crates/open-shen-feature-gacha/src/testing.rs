@@ -254,7 +254,8 @@ fn banner(id: u32, gacha_type: GachaType, pool_id: u32, prob_rule_id: u32) -> Ga
         preview_prefab_path: format!("UI_Tab_GachaShowPanel_A{id}"),
         title_textmap: format!("UI_GACHA_SHOW_PANEL_A{id}_TITLE"),
         record_url: "http://localhost:8080/gacha/record?s={schedule}&t={type}".to_owned(),
-        prob_url: "http://localhost:8080/gacha/details?banner={banner}".to_owned(),
+        prob_url: "http://localhost:8080/gacha/details?banner={banner}&up5={up5}&up4={up4}"
+            .to_owned(),
         newbie: None,
         permanent_schedule_id: None,
     }
