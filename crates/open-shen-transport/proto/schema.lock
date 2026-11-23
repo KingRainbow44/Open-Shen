@@ -69,6 +69,7 @@ message AdminOp
   field 15 quest_report QuestReportOp implicit oneof op
   field 16 audit_result AuditResult implicit oneof op
   field 17 charge_back ChargeBack implicit oneof op
+  field 18 clock ClockOp implicit oneof op
 message AnnounceOp
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -158,6 +159,10 @@ message ClaimMailsRsp
   field 2 claimed open_shen.common.MailBin repeated
   field 3 seq uint64 implicit
   field 4 op OfflineOp implicit
+message ClockOp
+  field 1 set_unix_ms uint64 implicit oneof change
+  field 2 shift_ms int64 implicit oneof change
+  field 3 reset bool implicit oneof change
 message CommandInfo
   field 1 name string implicit
   field 2 aliases string repeated

@@ -45,7 +45,8 @@ const GAME: &[ServiceKind] = &[ServiceKind::Game];
 const ADMIN: &[ServiceKind] = &[ServiceKind::Admin];
 const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
 const GAME_OR_SDK: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Sdk];
-const DISPATCH_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Dispatch, ServiceKind::Admin];
+const DISPATCH_GAME_OR_ADMIN: &[ServiceKind] =
+    &[ServiceKind::Dispatch, ServiceKind::Game, ServiceKind::Admin];
 
 /// What the `G.sdk.*` handlers serve from.
 #[derive(Clone)]
@@ -172,13 +173,13 @@ pub async fn serve(
     listeners
         .add(
             "setting.list",
-            DISPATCH_OR_ADMIN,
+            DISPATCH_GAME_OR_ADMIN,
             &sdk::SETTING_LIST,
             list_settings,
         )
         .await?;
     listeners
-        .add("setting.put", ADMIN, &sdk::SETTING_PUT, put_setting)
+        .add("setting.put", GAME_OR_ADMIN, &sdk::SETTING_PUT, put_setting)
         .await?;
     listeners
         .add(

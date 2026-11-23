@@ -1,11 +1,16 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use open_shen_types::UnixMillis;
 use tokio::time::Instant;
 
-/// Unix millis that never step back and follow paused tokio time in tests.
-#[derive(Clone, Copy, Debug)]
+/// Unix millis that follow paused tokio time in tests, plus the region's admin offset.
+#[derive(Clone, Debug)]
 pub struct RuntimeClock {
     start_unix: UnixMillis,
     start: Instant,
+    /// Shared by every clone, so one setting moves every world.
+    offset_ms: Arc<AtomicI64>,
 }
 
 impl RuntimeClock {
@@ -17,16 +22,33 @@ impl RuntimeClock {
         Self {
             start_unix,
             start: Instant::now(),
+            offset_ms: Arc::default(),
         }
     }
 
+    /// The game-rule clock: real time plus the offset, so it steps back when the offset does.
     pub fn now(&self) -> UnixMillis {
+        shifted(self.real_now(), self.offset_ms())
+    }
+
+    /// Never steps back; for what is no game rule, such as a ban's end.
+    pub fn real_now(&self) -> UnixMillis {
         self.start_unix.saturating_add(self.start.elapsed())
     }
 
-    /// When `now` reaches `at`; a time before the clock started is its start.
+    /// When `now` reaches `at` at the current offset; before the clock started is its start.
     pub fn instant_at(&self, at: UnixMillis) -> Instant {
-        self.start + at.saturating_since(self.start_unix)
+        let real_at = shifted(at, self.offset_ms().saturating_neg());
+        self.start + real_at.saturating_since(self.start_unix)
+    }
+
+    pub fn offset_ms(&self) -> i64 {
+        self.offset_ms.load(Ordering::Relaxed)
+    }
+
+    /// Returns the offset it replaces.
+    pub fn set_offset_ms(&self, offset_ms: i64) -> i64 {
+        self.offset_ms.swap(offset_ms, Ordering::Relaxed)
     }
 }
 
@@ -34,6 +56,11 @@ impl Default for RuntimeClock {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Saturates at 1970, which `UnixMillis` cannot go below.
+fn shifted(at: UnixMillis, offset_ms: i64) -> UnixMillis {
+    UnixMillis(at.0.saturating_add_signed(offset_ms))
 }
 
 #[cfg(test)]
@@ -60,5 +87,32 @@ mod tests {
             clock.instant_at(UnixMillis(10)),
             clock.instant_at(UnixMillis(1_000))
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_offset_moves_now_and_instant_at_for_every_clone() {
+        let clock = RuntimeClock::starting_at(UnixMillis(1_000));
+        let world = clock.clone();
+
+        assert_eq!(clock.set_offset_ms(500), 0);
+        let at = world.instant_at(UnixMillis(2_000));
+        tokio::time::sleep_until(at).await;
+
+        assert_eq!(world.now(), UnixMillis(2_000));
+        assert_eq!(world.real_now(), UnixMillis(1_500));
+        assert_eq!(world.offset_ms(), 500);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_negative_offset_never_reads_before_1970() {
+        let clock = RuntimeClock::starting_at(UnixMillis(1_000));
+
+        clock.set_offset_ms(-400);
+        let back = clock.now();
+        clock.set_offset_ms(i64::MIN);
+
+        assert_eq!(back, UnixMillis(600));
+        assert_eq!(clock.now(), UnixMillis(0));
+        assert_eq!(clock.real_now(), UnixMillis(1_000));
     }
 }

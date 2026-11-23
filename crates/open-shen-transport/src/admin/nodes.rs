@@ -128,6 +128,7 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
         admin_op::Op::QuestReport(_) => "command.questreport",
         admin_op::Op::AuditResult(_) => "admin.player.audit",
         admin_op::Op::ChargeBack(_) => "admin.player.chargeback",
+        admin_op::Op::Clock(_) => "command.time",
         // The game checks the registered spec's node when it parses the line.
         admin_op::Op::Custom(_) => return None,
     };
@@ -154,7 +155,10 @@ pub fn required_nodes(
     let own = matches!(caller, Caller::Player(uid) if Some(*uid) == target);
     let untargeted = matches!(
         op,
-        admin_op::Op::OnlineCount(_) | admin_op::Op::Announce(_) | admin_op::Op::QuestReport(_)
+        admin_op::Op::OnlineCount(_)
+            | admin_op::Op::Announce(_)
+            | admin_op::Op::QuestReport(_)
+            | admin_op::Op::Clock(_)
     );
     let command = node.starts_with("command.");
     let node = PermissionNode::parse(node).expect("op nodes are valid nodes");
@@ -197,7 +201,7 @@ fn single(node: &PermissionNode) -> PermissionSet {
 mod tests {
     use super::*;
     use crate::admin::{
-        AnnounceOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp,
+        AnnounceOp, ClockOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp,
         OnlineCountOp, QuestAction, QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp,
         TeleportOp, UnlockMapOp,
     };
@@ -278,6 +282,7 @@ mod tests {
                 admin_op::Op::QuestReport(QuestReportOp::default()),
                 "command.questreport",
             ),
+            (admin_op::Op::Clock(ClockOp::default()), "command.time"),
         ]
     }
 
