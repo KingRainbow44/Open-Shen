@@ -1018,7 +1018,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `mod tests` on the in-process bus, the fake dbgate and node in `gcg/testing.rs`.
 - [x] Add the co-op list and dungeon match in-game items to `src/open-shen-multi/INDEX.md`.
 - [x] Add the card game in-game items to `src/open-shen-multi/INDEX.md`.
-- [ ] Full gate from `rust.md`.
+- [x] Full gate from `rust.md`.
 - [x] `mp.rs` and `status.rs`: the per-uid status version and removal tombstones (open question
   1), tests against `todo!()` stubs seen failing first; 033 stamps the game's side.
 

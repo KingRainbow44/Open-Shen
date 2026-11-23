@@ -107,8 +107,8 @@ The game server: world tasks, login and save, offline operations.
   - [x] **In-game:** waits on 035's mail command. With the mailbox closed, send a mail to the
     online player; a `MailChangeNotify` carrying it arrives before the refetch's `GetAllMailRsp`,
     the badge shows without a relog and the mailbox lists it.
-  - [ ] **In-game:** waits on 035's global mail command. With two players online, on two game
-    servers if the region has them, send a global mail; both mailboxes list it without a relog.
+  - [ ] **In-game:** with two players online, on two game servers if the region has them, send
+    a global mail through admin; both mailboxes list it without a relog.
   - [ ] **In-game:** A and B enter freely; B joins A's world; client C's co-op list shows A with
     two players and never B, and a uid search for B answers that the player is not online.
   - [ ] **In-game:** A logs in with "no entry" set; B's co-op list and a uid search for A find

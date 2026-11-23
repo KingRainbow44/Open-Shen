@@ -758,7 +758,7 @@ In-game checks (need 037, 033 and 050):
   handlers and re-entry calls; report the needed `MatchFacts` writer and the intent executors to
   the lead for 032 and 036.
 - [x] `join.rs`: tests, then the host and guest roles, membership reports and the sync timer.
-- [ ] Report to the lead: the `on_team_started` route of 050's `CandidateTeamStarted` for 032;
+- [x] Report to the lead: the `on_team_started` route of 050's `CandidateTeamStarted` for 032;
   `SetWorldMpMode` for 033; for 074, that 071 sends the card game match notifies and the duel
   arrives through 037.
 - [x] `invite.rs`, `draft.rs`, `play.rs`: tests, then the draft start handler, the draft guest
