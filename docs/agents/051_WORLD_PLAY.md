@@ -964,8 +964,9 @@ pub struct CharAmusementEnded { pub uid: Uid, pub stage_id: u32, pub success: bo
   `entity.rs` `leaving_hooks_run_on_non_avatars_while_their_viewers_still_hold_them`; `seal.rs`
   `a_seal_leaving_the_scene_ends_its_battle_for_its_viewers_before_the_disappear`;
   `multistage/mod.rs` `a_removed_group_takes_its_plays_at_once_with_nothing_sent` (replacing
-  the stale timer test); `hide_and_seek.rs` `a_removed_group_s_play_is_dropped_at_once_leaving_the_group`
-  and `a_new_play_on_a_removed_group_s_map_is_left_alone` (the stale tests, renamed);
+  the stale timer test); `hide_and_seek.rs`
+  `a_removed_group_s_play_is_dropped_at_once_leaving_the_group` and
+  `a_new_play_on_a_removed_group_s_map_is_left_alone` (the stale tests, renamed);
   `char_amusement.rs` `a_won_play_tells_each_scene_player_the_stage_and_its_summed_cost_time`,
   `a_lost_play_reports_no_cost_time`. The quit's call in 033 is wiring, no test.
 - In-game: the quit stop gets an unticked item on `gallery/mod.rs` (it needs a reachable world
@@ -1021,7 +1022,8 @@ Published (mechanism 1): `GalleryStarted { scene, gallery, gallery_id, owner, pl
 one run's held exhibition writes from the next; a settle's entity is despawned by then),
 `SealBattleEnded { uid, scene_id, group_id, config_id, win }` (one, to the starter, as official
 `SealBattleEndEvent`), `CharAmusementEnded { uid, stage_id, success, cost_time_s }` (one per
-scene player at a char amusement play's end, for 062's `onMultistagePlayEnd`). `MultistageEnded` comes with the multistage task. 032 routes them to 062.
+scene player at a char amusement play's end, for 062's `onMultistagePlayEnd`).
+`MultistageEnded` comes with the multistage task. 032 routes them to 062.
 
 Consumed, same side: `EnteredScene` (the kinds' `on_player_enter`), `LeftScene`, `MonsterDied`
 (kill-monster seals), `AvatarDied` (the kinds' `on_avatar_died`, a lone starter's seal loss).

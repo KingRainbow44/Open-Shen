@@ -13,7 +13,9 @@ mechanicus kinds.
 - `src/error.rs`: `PlayError` and its retcodes.
 - `src/events.rs`: `GalleryStarted`, `GallerySettled` (one per gallery player still in the world),
   `SealBattleEnded`, `CharAmusementTeamSwitch` (the game seam lends the trial avatars),
-  `HideAndSeekEnded` (the game seam clears the owner's activity for that play index).
+  `CharAmusementEnded` (one per scene player at the play's end, for 062's activity; nothing
+  receives it yet), `HideAndSeekEnded` (the game seam clears the owner's activity for that play
+  index).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
@@ -50,9 +52,10 @@ mechanicus kinds.
   the single prepare, the duration timer on the scene clock, `stop` (the caller's interrupt flag,
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
   `set_progress_score`, `set_revive_point`, `update_player_score`, `scene_info`, the coalesced
-  `SceneGalleryInfoNotify`, the leave-scene stop, the kinds' avatar death and player enter calls
-  and the despawning hook; the row's ability groups go on at the start, before the kind's
-  `on_start`, and come off at the stop and on leaving.
+  `SceneGalleryInfoNotify`, the leave-scene stop, `on_quit_mp_mode` (033's quit to single stops
+  every gallery of the host's scene, interrupted, reason `None`), the kinds' avatar death and
+  player enter calls and the despawning hook; the row's ability groups go on at the start,
+  before the kind's `on_start`, and come off at the stop and on leaving.
   - [ ] **In-game:** start a world-quest timed minigame; the countdown and score UI appear,
     scoring updates the counter, and when time runs out the result shows and the quest step
     completes.
@@ -60,6 +63,10 @@ mechanicus kinds.
     the quest step does not complete.
   - [ ] **In-game:** in a gallery with a revive point, let the whole party fall in combat; the
     party revives at the gallery's revive point, not at a teleport waypoint.
+  - [ ] **In-game:** waits on a reachable world gallery (the Stage A task): with a second player
+    in the owner's world, the owner starts a world-quest timed minigame and the guest goes back
+    to their own world; the owner then picks "Return to Single-Player"; after the client's
+    reconnect the minigame UI does not come back and the quest step does not complete.
 - `src/gallery/progress.rs`: Official `GalleryProgress`: thresholds from 0, the stage rule, clamp
   to full, `NoDegrade`, `ScoreType`, `ProgressStep`.
 - `src/gallery/revive.rs`: The scene's `AfterLastValid` `ReviveOverride` from the first running
@@ -69,15 +76,17 @@ mechanicus kinds.
   - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
     the result screen shows the interrupt result.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-play`, after world-dungeon): the
-  luminance kind, the info notify react system, the subscribers and the despawning hooks.
+  luminance kind, the info notify react system, the subscribers, the despawning hooks and the
+  seal's `leaving` hook.
 - `src/multistage/char_amusement.rs`: Official `CharAmusementMultistagePlay` and
   `CharAmusementDungeonContext`: `CharAmusementContext` on the dungeon scene (`insert_context`
   from `DungeonScene.team`, none when the first level lends nothing, `next_level`,
   `assign_trial_avatars`), `CharAmusementPlay` (levels,
   galleries, trial avatar ids, preview and gallery counts, cost times, score, the last gallery
   stop reason), the counted stages, the info oneof, `gallery_ids`, `add_score`, `switch_team`
-  (official checks, then `CharAmusementTeamSwitch` for the play's team), the all-player-enter
-  event on `TransferFinished` and the `LeftScene` drop.
+  (official checks, then `CharAmusementTeamSwitch` for the play's team), the end's
+  `CharAmusementEnded` per scene player (summed cost times on a success, 0 on a failure), the
+  all-player-enter event on `TransferFinished` and the `LeftScene` drop.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; dungeon
     5311 (scene 51008) loads, the wait screen names the first minigame (level 9, football
@@ -88,8 +97,8 @@ mechanicus kinds.
   `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
   `find`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
-  the info oneof, `entered` from `TransferFinished` before hide, and `HideAndSeekEnded` (also on
-  a stale drop, which leaves the group registered and loaded).
+  the info oneof, `entered` from `TransferFinished` before hide, and `HideAndSeekEnded` (also
+  when its group's removal drops it, which leaves the group registered).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
     `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; both players
@@ -110,10 +119,10 @@ mechanicus kinds.
   (official refusals), `find`, `start_stage` (the kind's init first, the stage timer on the
   scene clock), `end_stage`, `end`, the play and uid values, `MultistagePlayInfoNotify`, the
   stage end and end notifies, the stage start and end group events (a kind's own stage as
-  `param2`, the end's raised after the kind moved on) and the despawning hook; a
-  play whose group was loaded again is stale (dropped by the next `init` or its timer, never
-  found, raising nothing), standing in for official `onGroupRemove`; custom: a dropped hide and
-  seek one sends `HideAndSeekEnded`, where official only clears it.
+  `param2`, the end's raised after the kind moved on) and the despawning hook; official
+  `onGroupRemove` (`PlayGroup` on the group entity: its despawn drops the group's plays at once,
+  raising and sending nothing); custom: a dropped hide and seek one sends `HideAndSeekEnded`,
+  where official only clears it.
   - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, win the first minigame
     (reach its target); the wait screen returns naming level 11 (brick wall gallery 28011) with
     the stage counter at 2.
@@ -123,7 +132,9 @@ mechanicus kinds.
   `SealParams` (keep alive, kill monster; energy charge refused), the one second tick,
   `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,
   `EVENT_SEAL_BATTLE_END`, and the losses on leaving, a lone team's death, a missing avatar on
-  the scene-owned tick, or the gadget despawning (at once, `SealWatch`).
+  the scene-owned tick, or the gadget leaving the scene (`on_leaving` on world-scene's `leaving`
+  hook, so the end notify reaches its viewers before the disappear; a despawn past
+  `despawn_entities` still loses at once, `SealWatch`).
   - [x] **In-game:** `prop player_world_level 0` (the wave of group 133001275 then spawns at
     its own levels 12 to 18), `tp 1564 254 -1641 3`, and pick "Into the Fray" on worktop 1817 of
     group 133001106 (x 1564, z -1641); the progress ring appears around the seal at its 18 m

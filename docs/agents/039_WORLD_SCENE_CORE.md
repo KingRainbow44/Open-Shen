@@ -449,7 +449,9 @@ pub fn despawn_entities_except(world: &mut World, entities: &[Entity], vision: V
   `Recipient::Players`), because a spawn often precedes other packets about the same entity in the
   same handler; deferring them to a system would invert that order (020 outbox rule).
 - `despawn_entities` reads ids before removal, so the disappear list is right even for entities
-  despawned in the same call; an entity listed twice is despawned and listed once.
+  despawned in the same call; an entity listed twice is despawned and listed once. Each entity
+  that is not an avatar runs `InfoHooks::leaving` first, while its viewers still hold it (051's
+  seal battle ends there, before the disappear).
 
 ### Appear info (`info.rs`)
 
@@ -473,6 +475,8 @@ pub struct InfoHooks {
     pub avatar_entered: Vec<fn(&mut World, Entity)>,                         // 044
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,                            // 044, 048
+    /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
+    pub leaving: Vec<fn(&mut World, Entity)>,                                // 051
     /// Run by `despawn_scene` while the scene and its members still exist.
     pub despawning: Vec<fn(&mut World, Entity)>,                             // 046
     /// Asked by `begin_transfer` for the destination scene; one false refuses with `FAIL`.
@@ -2030,3 +2034,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-22-2026] (16:17:54) The `InfoHooks` block synced with `info.rs` on main: `mp_level_enter`,
   `avatar_entered`, `avatar_left`, `may_enter`, `joining`, `joined` and `dungeon_id` added
   with their users. Docs only.
+- [11-22-2026] (17:29:47) `InfoHooks::leaving` (051's M8 sweep fixes): run on each non-avatar
+  `despawn_entities` takes before its disappear, for the seal battle end. Test
+  `leaving_hooks_run_on_non_avatars_while_their_viewers_still_hold_them`.
