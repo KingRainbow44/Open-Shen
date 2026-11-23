@@ -381,6 +381,14 @@ monster weapons and the monster death pipeline.
     region 512004 and up to the fungus 512001 until it is startled; `Activity_CatchMushroomMonster`
     calls `SetPlatformPointArray` on it (point array 330100006) and it runs to the chosen point.
     Waits on the gallery and time axis script calls the module needs.
+- `src/monster/watcher.rs`: `ServerFinishWatcherMixin`'s kill hook, official
+  `AbilityServerFinishWatcherMixin::onKill`: a monster's non-`Disappear` death, its predicates on
+  the killer with the kill's attack tag, then `WatcherProgressAdded` (one step) for the engaged
+  players and the killer in the scene.
+  - [ ] **In-game:** with achievement 82229 unfinished, defeat monster 23021101 (its ability holds
+    the watcher's mixin with no predicates); the Achievements menu shows 82229 complete.
+  - [ ] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands
+    the kill; achievement 82229 completes for both players.
 - `src/npc/mod.rs`: `Npc` (its parent quest, 0 for a group NPC), `spawn_npc`, the group builder
   and the `SceneNpcInfo` hook, which reads the room from the room sight.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC

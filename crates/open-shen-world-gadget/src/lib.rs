@@ -71,6 +71,7 @@ pub use monster::hate::engaged_players;
 pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
 pub use monster::level::{DungeonWorldLevel, SceneReviseLevel, rescale_monsters};
 pub use monster::route::{MonsterRoute, set_monster_route};
+pub use monster::watcher::WatcherProgressAdded;
 pub use monster::{
     Monster, MonsterKind, MonsterSpawn, MonsterWeapon, Summoned, force_alert, spawn_monster,
 };
@@ -246,6 +247,13 @@ fn init(world: &mut World, _: &WorldInit) {
     };
     executors
         .mixin(MixinKind::ServerCreateGadgetOnKill, on_kill)
+        .expect("one executor per ability mixin kind");
+    let finish_watcher = MixinHooks {
+        on_owner_killed: Some(monster::watcher::finish_watcher_on_kill),
+        ..MixinHooks::default()
+    };
+    executors
+        .mixin(MixinKind::ServerFinishWatcher, finish_watcher)
         .expect("one executor per ability mixin kind");
 }
 

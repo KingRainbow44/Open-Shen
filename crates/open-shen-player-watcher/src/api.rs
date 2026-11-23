@@ -246,22 +246,35 @@ pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
     apply(world, player, id, Step::Max(total));
 }
 
-/// For the ability mixin, which names a bare row id: every live watcher with that id.
+/// For a bare row id: every live watcher with that id, of any kind, finishes.
 pub fn finish_raw(world: &mut World, player: Entity, id: u32) {
-    let ids: Vec<WatcherId> = world
-        .get::<Watchers>(player)
-        .map(|watchers| {
-            watchers
-                .active
-                .keys()
-                .filter(|key| key.id == id)
-                .copied()
-                .collect()
-        })
-        .unwrap_or_default();
-    for id in ids {
+    for id in live_with_raw_id(world, player, id) {
         finish(world, player, id);
     }
+}
+
+/// Official `tryAddWatcherProgress` for a bare row id: every live watcher with that id steps.
+pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32) {
+    let ids = live_with_raw_id(world, player, id);
+    if ids.is_empty() {
+        debug!("progress for watcher {id}, which is not live, ignored");
+    }
+    for id in ids {
+        apply(world, player, id, Step::Add(delta));
+    }
+}
+
+/// Every kind's live watcher whose row id is `id`.
+fn live_with_raw_id(world: &World, player: Entity, id: u32) -> Vec<WatcherId> {
+    let Some(watchers) = world.get::<Watchers>(player) else {
+        return Vec::new();
+    };
+    watchers
+        .active
+        .keys()
+        .filter(|key| key.id == id)
+        .copied()
+        .collect()
 }
 
 /// Emits `WatcherProgressed` on a change; a finished global watcher then retires.
@@ -378,6 +391,20 @@ mod tests {
 
         assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 10);
         assert_eq!(harness.progress(activity).unwrap().cur, 5);
+    }
+
+    #[test]
+    fn add_raw_steps_every_kind_with_that_id_and_ignores_an_unknown_id() {
+        let mut harness = Harness::new();
+        let activity = WatcherId::new(WatcherKind::Activity, ACHIEVEMENT.id);
+        harness.add(ACHIEVEMENT, &obtain(10));
+        harness.add(activity, &obtain(5));
+
+        harness.run(|world, player| add_raw(world, player, ACHIEVEMENT.id, 1));
+        harness.run(|world, player| add_raw(world, player, ACHIEVEMENT.id + 1, 1));
+
+        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 1);
+        assert_eq!(harness.progress(activity).unwrap().cur, 1);
     }
 
     #[test]

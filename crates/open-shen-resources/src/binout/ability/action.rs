@@ -863,6 +863,7 @@ pub enum MixinKind {
     ReviveElemEnergy,
     ScenePropSync,
     ServerCreateGadgetOnKill,
+    ServerFinishWatcher,
     ShieldBar,
     SwitchHealToHpDebts,
     WindSeedSpawner,
@@ -872,7 +873,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 22] = [
+    pub const SERVER: [Self; 23] = [
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
         Self::ClampDamageReceived,
@@ -892,6 +893,7 @@ impl MixinKind {
         Self::ReviveElemEnergy,
         Self::ScenePropSync,
         Self::ServerCreateGadgetOnKill,
+        Self::ServerFinishWatcher,
         Self::ShieldBar,
         Self::SwitchHealToHpDebts,
         Self::WindSeedSpawner,
@@ -925,6 +927,7 @@ impl MixinKind {
             Self::ReviveElemEnergy => "ReviveElemEnergyMixin",
             Self::ScenePropSync => "ScenePropSyncMixin",
             Self::ServerCreateGadgetOnKill => "ServerCreateGadgetOnKillMixin",
+            Self::ServerFinishWatcher => "ServerFinishWatcherMixin",
             Self::ShieldBar => "ShieldBarMixin",
             Self::SwitchHealToHpDebts => "SwitchHealToHPDebtsMixin",
             Self::WindSeedSpawner => "WindSeedSpawnerMixin",
@@ -957,6 +960,7 @@ pub enum MixinParams {
     ModifyDamage(Box<ModifyDamageParams>),
     ClampDamage(ClampDamageParams),
     CreateGadgetOnKill(CreateGadgetOnKillParams),
+    FinishWatcher(FinishWatcherParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1027,6 +1031,13 @@ pub struct CreateGadgetOnKillParams {
     pub random_create: bool,
 }
 
+/// `ServerFinishWatcherMixin`; 7.2's `predicatesForeach` is not read, 3.4 has no such field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FinishWatcherParams {
+    pub watcher_id: u32,
+}
+
 impl MixinParams {
     pub fn parse(kind: MixinKind, object: &Value) -> Self {
         let parsed = match kind {
@@ -1043,6 +1054,7 @@ impl MixinParams {
             }
             MixinKind::ClampDamageReceived => typed(object).map(Self::ClampDamage),
             MixinKind::ServerCreateGadgetOnKill => typed(object).map(Self::CreateGadgetOnKill),
+            MixinKind::ServerFinishWatcher => typed(object).map(Self::FinishWatcher),
             MixinKind::AvatarCombat
             | MixinKind::Debug
             | MixinKind::ElementShield
@@ -1764,6 +1776,18 @@ mod tests {
             (
                 MixinKind::ServerCreateGadgetOnKill,
                 MixinParams::CreateGadgetOnKill(expected)
+            )
+        );
+        let finish = parse(
+            r#"{ "$type": "ServerFinishWatcherMixin", "watcherId": 82274,
+                 "predicatesForeach": [{ "$type": "MAIFOIJIGLM", "DLGKMPJGJDN": 82273 }] }"#,
+        );
+        let expected = FinishWatcherParams { watcher_id: 82274 };
+        assert_eq!(
+            finish,
+            (
+                MixinKind::ServerFinishWatcher,
+                MixinParams::FinishWatcher(expected)
             )
         );
         for (name, kind) in [
