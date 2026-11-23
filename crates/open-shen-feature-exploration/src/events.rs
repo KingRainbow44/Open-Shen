@@ -58,6 +58,16 @@ pub struct BlossomProgressFinished {
 
 impl Event for BlossomProgressFinished {}
 
+/// Official `CityReputationFinishRequest`, after the request's reward.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReputationRequestFinished {
+    pub uid: Uid,
+    pub city_id: CityId,
+    pub request_id: u32,
+}
+
+impl Event for ReputationRequestFinished {}
+
 /// Official `AranaraCollectionStateChangeEvent`; player-quest's state cond re-checks on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AranaraStateChanged {

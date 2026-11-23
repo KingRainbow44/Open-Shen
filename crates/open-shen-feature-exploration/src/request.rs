@@ -16,6 +16,7 @@ use open_shen_resources::{ConstValues, LocalTime, ReputationEntrance, ResourcePa
 use open_shen_types::{QuestId, Retcode, TimeZone, UnixMillis};
 use tracing::warn;
 
+use crate::events::ReputationRequestFinished;
 use crate::reputation::{self, CityReputation, Reputation};
 use crate::{CityId, conds, daily, reward};
 
@@ -400,6 +401,13 @@ pub(crate) fn on_parent_quest_state_changed(world: &mut World, event: &ParentQue
         };
         let reason = ActionReasonType::CITY_REPUTATION_REQUEST;
         reward::grant(world, player, row.reward_id, reason);
+
+        let finished = ReputationRequestFinished {
+            uid: event.uid,
+            city_id: city,
+            request_id,
+        };
+        emit(world, finished);
     }
 }
 
@@ -655,6 +663,23 @@ mod tests {
 
         assert!(record(&harness).requests[&request].reward_taken);
         assert_eq!(record(&harness).exp, REQUEST_EXP);
+    }
+
+    #[test]
+    fn finishing_a_request_quest_reports_the_request_once() {
+        let mut harness = ready();
+        let request = drawn(&harness)[0];
+        accept(&mut harness, request);
+
+        finish(&mut harness, request);
+        finish(&mut harness, request);
+
+        let finished = ReputationRequestFinished {
+            uid: UID,
+            city_id: city(),
+            request_id: request,
+        };
+        assert_eq!(harness.events_of::<ReputationRequestFinished>(), [finished]);
     }
 
     #[test]

@@ -1,13 +1,13 @@
 //! This crate's events reported to player-watcher; a kind without a leaf there is dropped.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_watcher::table::Cx;
+use open_shen_player_watcher::table::{Cx, id_set};
 use open_shen_player_watcher::{Step, WatcherConfig, report_with, set_leaf_refresh};
 use open_shen_resources::WatcherTriggerType;
 
 use crate::events::{
     BlossomProgressFinished, CityLevelChanged, HuntingOutcome, HuntingSettled,
-    OfferingLevelChanged, RoutineFinished,
+    OfferingLevelChanged, ReputationRequestFinished, RoutineFinished,
 };
 use crate::{CityId, city, offering};
 
@@ -42,6 +42,14 @@ pub(crate) fn on_blossom_progress_finished(world: &mut World, event: &BlossomPro
 
     let kind = WatcherTriggerType::FinishSpecifedTypeBlossomNum;
     report_with(world, player, kind, event, finish_blossom_type);
+}
+
+pub(crate) fn on_reputation_request_finished(world: &mut World, event: &ReputationRequestFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let kind = WatcherTriggerType::CityReputationFinishRequest;
+    report_with(world, player, kind, event, finish_request);
 }
 
 pub(crate) fn on_routine_finished(world: &mut World, event: &RoutineFinished) {
@@ -111,6 +119,17 @@ fn finish_blossom_progress(
         .peekable();
     let listed = ids.peek().is_none() || ids.any(|id: u32| id == event.refresh_id);
     listed.then_some(Step::Add(1))
+}
+
+/// Official `CityReputationFinishRequestWatcher`: city ids as `"1;2"`, none for any.
+fn finish_request(config: &WatcherConfig, event: &ReputationRequestFinished) -> Option<Step> {
+    listed_or_any(config, event.city_id.0).then_some(Step::Add(1))
+}
+
+/// Official's id sets in param 0: an empty set takes every id.
+fn listed_or_any(config: &WatcherConfig, id: u32) -> bool {
+    let listed = id_set(config, 0);
+    listed.is_empty() || listed.contains(&id)
 }
 
 /// Official `FinishSpecifiedTypeBlossomWatcher`: a refresh type code.
@@ -278,6 +297,21 @@ mod tests {
             finish_blossom_progress(&any, &blossom(3, 1)),
             Some(Step::Add(1))
         );
+    }
+
+    #[test]
+    fn a_request_watcher_reads_its_cities_or_takes_any() {
+        let request = |city| ReputationRequestFinished {
+            uid: UID,
+            city_id: CityId(city),
+            request_id: 1001,
+        };
+        let listed = config(WatcherTriggerType::CityReputationFinishRequest, ["2;3", ""]);
+        let any = config(WatcherTriggerType::CityReputationFinishRequest, ["", ""]);
+
+        assert_eq!(finish_request(&listed, &request(3)), Some(Step::Add(1)));
+        assert_eq!(finish_request(&listed, &request(1)), None);
+        assert_eq!(finish_request(&any, &request(1)), Some(Step::Add(1)));
     }
 
     #[test]
