@@ -1642,7 +1642,9 @@ pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
   chapter row (official logs and skips the rest), in stage order: `stage_id`, `open_time` from the
   chapter's `openDay`, `is_open` from the same day stand-in as the camps (official's
   `active_stage_set_` is filled by `OPEN_CHANNELLER_SLAB_STAGE` execs,
-  `079#activity-group-loading-execs`); one challenge per round in round order, its camps in id
+  `079#activity-group-loading-execs`), the day counted from the record's begin, not the calendar
+  entry, so an opened stage stays open once the calendar drops the entry, as official's saved set
+  does; one challenge per round in round order, its camps in id
   order (`group_id`, `reward_id`, `pos` from the group's scene block entry, left out when no block
   lists it) and the saved active camp index. `buff_num` is not sent: the 7.2 rows carry no
   `buffNum`. `dungeon_info` stays unset, as official's `toClient` leaves it.
@@ -1658,14 +1660,18 @@ pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
   Nothing changes the loop data (no 7.2 command enters, settles or rewards a loop dungeon), so it
   is built, not saved.
 - Sending: official's opening execs send `notifyClientData`, so the daily refresh registers the
-  open camps and resends the info; a camp take resends it too, since official's
+  open camps and resends the info only on a day a listed stage, the loop stage or a loop dungeon
+  opens (`opens_on`); a camp take resends it too, since official's
   `ChannelerSlabStageActiveChallengeIndexNotify` has no 7.2 command id (agent pick, as
   `vintage_camp.rs`).
 - Tests (`channeller_slab.rs`): `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`,
   `stages_and_loop_dungeons_open_from_their_open_day`,
   `open_times_and_the_play_end_fall_on_the_begin_of_their_days`,
   `an_activity_without_a_slab_preview_row_has_no_detail`,
-  `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`; 017's
+  `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`,
+  `a_day_opens_something_only_when_a_listed_stage_or_loop_dungeon_opens_on_it`,
+  `a_daily_refresh_resends_the_slab_only_on_a_day_something_opens`,
+  `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`; 017's
   `slab_previews_read_the_stay_time_and_the_loop_dungeon_open_day`; the protocol's golden
   `v72_activity_info_reads_the_channeler_slab_detail_at_89`. That the tab lists its stages is an
   in-game check.
@@ -2747,3 +2753,16 @@ None.
   --all-targets -- -D warnings` pass; tests of the proto crates, resources (with the 7.2 pack),
   player-quest, feature-activity and game (all features) pass. Protocol pushed after rebasing on
   client recovery batch 4. Box ticked; in-game check recorded, not run.
+- [11-23-2026] (10:07:25) Integration O review fixes on `fix/game-integration-o-review`: the slab
+  detail counts its day from the record's begin, so a removed calendar entry no longer shows every
+  opened stage closed, and the daily refresh resends the slab info only on a day something opens, as
+  official's opening execs; the plan anchor left the `ScheduleDays::is_open` comment. New tests: the
+  three above. Each seen failing against the old behaviour first; gate: fmt, workspace clippy with
+  `-D warnings` and workspace tests pass. In-game checks recorded, not run.
+- [11-23-2026] (11:13:30) Client recovery batch 5 on `fix/proto-v72-client-recovered-ids-5` (009):
+  `ActivityTakeWatcherRewardReq` is 7.2 1504 (`watcher_id` 6, `activity_id` 8),
+  `ActivityTakeWatcherRewardBatchReq` 24101 (`watcher_id_list` 4, `activity_id` 5) and
+  `ActivityTakeWatcherRewardBatchRsp` 8777 (`item_list` 4, `watcher_id_list` 7, `retcode` 11,
+  `activity_id` 2), so watcher reward claims reach the handlers on 7.2. A second same-shaped pair
+  (31123 and 39318, replies 37882 and 33224) belongs to another client module and stays unmapped.
+  The in-game check is recorded in the v72 `INDEX.md`, not run.

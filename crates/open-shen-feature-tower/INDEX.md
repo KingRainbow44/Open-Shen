@@ -27,12 +27,12 @@ record handbook.
 - `src/mirror.rs`: Official mirror avatars as state on the real avatars: `AvatarState` (HP and
   energy as fractions, alive at 0.01 HP), `OverworldAvatars` (the real values kept while a level
   holds the avatars), `level_start` (each team avatar full unless carried).
-  - [ ] **In-game:** hurt the team in the overworld, pick it for a floor and enter chamber 1;
+  - [x] **In-game:** hurt the team in the overworld, pick it for a floor and enter chamber 1;
     every avatar starts at full HP and full energy.
   - [ ] **In-game:** take damage in chamber 1 and pass it, then continue to chamber 2; the HP and
     energy left at the end of chamber 1 carry over. Fail chamber 2 and retry; it starts again
     from those values.
-  - [ ] **In-game:** leave the Abyss after a chamber; the overworld team shows the HP and energy
+  - [x] **In-game:** leave the Abyss after a chamber; the overworld team shows the HP and energy
     it had before entering.
 - `src/persist.rs`: The `feature-tower/tower` save part, the daily offers and `OverworldAvatars`
   included; a run saved inside a level loads with its teams chosen.
@@ -47,7 +47,7 @@ record handbook.
     team and the blessing choice shows the offered blessings.
   - [ ] **In-game:** pick a blessing in a chamber; it applies to the team, and picking again is
     refused.
-  - [ ] **In-game:** pick a blessing in a chamber, fail it and retry; the retry offers the
+  - [x] **In-game:** pick a blessing in a chamber, fail it and retry; the retry offers the
     blessing choice again and the old pick is not on the team.
   - [x] **In-game:** surrender inside a chamber; the run ends and the Abyss menu shows no run in
     progress.
@@ -105,7 +105,7 @@ record handbook.
   floor and level index, `DONE_TOWER_UNHURT` on a pass 050 did not mark hurt,
   `DONE_TOWER_GADGET_UNHURT` by floor, level and a gadget not hurt in the level) and to
   player-quest (`QuestTrigger::FinishTowerLevel`).
-  - [ ] **In-game:** on an account with no Abyss stars, `tp 1639 197 -2660 3`, pick a team for
+  - [x] **In-game:** on an account with no Abyss stars, `tp 1639 197 -2660 3`, pick a team for
     floor 1 and clear chamber 1 with three stars (`killall all` per wave); the achievements menu
     shows achievement 82051 (72 corridor stars) at 3 of 72, and still after `relog`.
   - [ ] **In-game:** clear floors 1 to 3, then chamber 3 of floor 4; achievement 82044 shows as

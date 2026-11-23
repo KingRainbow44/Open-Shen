@@ -18,8 +18,9 @@ admin.
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit; the schedule notify even when
   nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
   schedule's options are drawn with, a switched plan's untaken rewards included),
-  `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every option value
-  the schedule offers; the reply listing them, then the schedule notify),
+  `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every tier the
+  schedule offers, an option's 1-based position; the reply listing them, then the schedule
+  notify),
   `GetBattlePassProductReq` (no product id: play type codes are unrecovered), `buy_levels` (no
   client command) and `unlock_paid` for the admin grant;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
@@ -46,8 +47,9 @@ admin.
     schedule plan 2 on every option, open the level page without choosing a plan; the track draws
     plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
   - [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
-    season's schedule has option values other than 1 to 5, choose plan 1 on the level page; the
-    track redraws with plan 1's rewards, and a reached level's plan 1 free reward can be claimed.
+    season's schedule repeats an option value (10, 10, 0), choose plan 1 on the level page; the
+    track redraws with plan 1's rewards on every option and keeps them after a relog, and a
+    reached level's plan 1 free reward can be claimed.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000

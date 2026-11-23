@@ -255,8 +255,8 @@ pub struct BattlePass {
     pub last_refresh: UnixMillis,       // daily and cycle missions
     pub weekly_refresh: UnixMillis,     // the cross watchers
     pub cross_watchers: BTreeSet<u32>,  // official cross_schedule_weekly_watcher_set_
-    pub reward_plans: BTreeMap<u32, u32>, // 7.2 only: option_value -> chosen plan; absent
-                                          // is the option's default plan
+    pub reward_plans: BTreeMap<u32, u32>, // 7.2 only: tier (an option's 1-based position) ->
+                                          // chosen plan; absent is the option's default plan
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Track { #[default] Free, Paid }
@@ -367,8 +367,10 @@ fn default_options(schedule: &BattlePassScheduleRow) -> Vec<RewardPlanOption>; /
 fn reward_plan_options(pass: &BattlePass, schedule: &BattlePassScheduleRow)
     -> Vec<BattlePassRewardPlanOption>;           // every schedule_proto, and the claims' plans
 fn notify_plan(world: &World, player: Entity) -> u32;            // the notifies' battle_pass_plan
+fn tiers(schedule: &BattlePassScheduleRow)
+    -> impl Iterator<Item = (u32, RewardPlanOption)>;  // each default option by 1-based position
 fn set_reward_plan(world: &mut World, player: Entity, plan: u32)
-    -> Result<Vec<u32>, Retcode>;                                  // the option values it set
+    -> Result<Vec<u32>, Retcode>;                                  // the tiers it set
 pub(crate) fn on_set_reward_plan(world: &mut World, ctx: &HandlerCtx,
     req: BattlePassSetRewardPlanReq);   // on_notify: the reply goes out before the notify
 ```
@@ -386,8 +388,9 @@ The recorded default has a home: 017 reads the optional `Server/BattlePassReward
 "options": [{"optionValue": 1, "optionFlag": false, "battlePassPlan": 1}, ...]}`. The option
 fields carry the base proto's `BattlePassRewardPlanOption` names (`option_value`, `option_flag`,
 `battle_pass_plan`), not the 7.2 wire numbers. A schedule with a row sends the row's options in
-its order instead of the five plan 1 options, a chosen plan still winning its tier (keyed by
-`option_value`, as above), and both notifies' `battle_pass_plan` carries the row's `plan`, also
+its order instead of the five plan 1 options, a chosen plan still winning its tier (keyed by the
+option's 1-based position, since a recorded row repeats `option_value` and uses 0, e.g. 10, 10,
+0), and both notifies' `battle_pass_plan` carries the row's `plan`, also
 after a choice: what official sends there once a plan is chosen is unrecorded
 (`079#battle-pass-reward-plans`), so it is kept. Claims on any schedule pay from the plans its
 options are drawn with (`reward_plan_options`, the one source for the track and the claims), the
@@ -397,10 +400,10 @@ for a schedule the excel lacks, a schedule listed twice, or a row with no option
 
 `BattlePassSetRewardPlanReq { battle_pass_plan, is_no_remind }` (7.2 25062, plan at 7, the bool at
 10, read from the client; the reply 3808 with AstaPS's numbers): official 3.4 has no plans, so it
-is AstaPS's handling (agent pick). The request names no tier, so the plan goes to every
-`option_value` the running schedule offers (tiers 1 to 5 without a plan row, the row's option
-values with one, so a choice always lands on the options drawn), and the reply lists those values
-as affected; `is_no_remind` is not kept (its meaning was not recovered). No season running answers `BATTLE_PASS_NO_SCHEDULE`; a plan no reward row is indexed
+is AstaPS's handling (agent pick). The request names no tier, so the plan goes to every tier the
+running schedule offers (1 to 5 without a plan row, one per row option by position with one, so
+a choice always lands on the options drawn and a save keyed 1 to 5 before plan rows still
+matches), and the reply lists those tiers as affected; `is_no_remind` is not kept (its meaning was not recovered). No season running answers `BATTLE_PASS_NO_SCHEDULE`; a plan no reward row is indexed
 by (7.2: 1 to 4) answers `FAIL` and changes nothing. Success sends the reply with the plan, then
 `BattlePassCurScheduleUpdateNotify` with the new options, and saves (AstaPS's order, the only
 source; the handler places its own reply).
@@ -416,8 +419,10 @@ reward for good, as it is missing from `reward_taken_list`.
 `SetBattlePassViewedReq` is 21064 with `schedule_id` at 6, read from the 7.2 client's packet.
 Test: a unit test that the login notify's schedule carries the five options; the drawn track is
 an in-game check. With a plan row: `a_plan_row_sends_its_options_and_its_plan`,
-`a_chosen_plan_lands_on_the_option_values_the_plan_row_offers`,
-`a_reward_follows_the_plan_rows_plan_until_one_is_chosen`.
+`a_chosen_plan_lands_on_each_option_of_the_plan_row_by_position`,
+`a_choice_saved_on_tiers_one_to_five_draws_on_every_option_of_a_plan_row`,
+`a_reward_follows_the_plan_rows_plan_until_one_is_chosen`, the test row shaped as a recorded one
+(values 10, 10 and 0).
 
 ### Recharge (stub)
 
@@ -828,6 +833,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   nothing still sends the schedule notify; tests first.
 - [x] Tester 4 fixes: a switched plan's untaken rewards of a claimed level pay (AstaPS), and
   `RechargeReq` answers official's closed recharge system, `FEATURE_CLOSED`; tests first.
+- [x] Integration O review fixes: a reward plan choice is keyed by tier, the option's 1-based
+  position, so a recorded row repeating `option_value` or using 0 keeps every choice and the
+  claims on it.
 - [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
   `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
   bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
@@ -1020,3 +1028,20 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   sends. The three rewritten tests were seen failing against the old rules first. Gate: fmt,
   workspace clippy with `-D warnings` and workspace tests pass. The three new or changed in-game
   checks and the unticked plan 2 claim check are not run.
+- [11-23-2026] (10:07:25) Integration O review fixes on `fix/game-integration-o-review`: a chosen
+  reward plan is keyed by tier, the offered option's 1-based position, not `option_value`, which a
+  recorded row repeats (10, 10, 0); the reply lists tiers 1 to n. Saves keyed 1 to 5 still match,
+  and no pack ships a plan row, so no save holds `option_value` keys to migrate. The notifies'
+  `battle_pass_plan` stays the row's `plan` after a choice: AstaPS never writes that field, so
+  nothing says it follows the choice. Tests:
+  `a_chosen_plan_lands_on_each_option_of_the_plan_row_by_position` (replacing
+  `a_chosen_plan_lands_on_the_option_values_the_plan_row_offers`),
+  `a_choice_saved_on_tiers_one_to_five_draws_on_every_option_of_a_plan_row`. Each seen failing
+  against the old behaviour first; gate: fmt, workspace clippy with `-D warnings` and workspace
+  tests pass. In-game checks recorded, not run.
+- [11-23-2026] (11:13:30) Client recovery batch 5 on `fix/proto-v72-client-recovered-ids-5` (009,
+  report only): the 7.2 `RechargeRsp` handler closes the waiting overlay on any non-zero retcode,
+  then either shows a fixed dialog (when the page set one of two flags) or hands the retcode to the
+  client's generic retcode display, the same call other replies use; 142 gets no special case. Only
+  661 is singled out (it skips the purchase state reset). What the generic display shows for 142
+  depends on the client's retcode text table and was not read.

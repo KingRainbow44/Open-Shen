@@ -586,15 +586,21 @@ pub struct AvatarExpedition { pub state: ExpeditionState, pub id: u32, pub hours
 pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward = 3 }
 ```
 
-- `AvatarExpeditionStartReq { avatar_guid, exp_id, hour_time }` (official
-  `onAvatarExpeditionStartReq` order): open state 39 (`OPEN_STATE_NOT_OPEN`); count below the
-  slot limit (`AVATAR_EXPEDITION_COUNT_LIMIT`); the expedition not already running (`FAIL`); a
-  formal avatar (a trial or unknown one is `FAIL`, as official, not `TRIAL_FORBID`); not the
-  traveler (`AVATAR_EXPEDITION_MAIN_FORBID`); the avatar idle, the row in
-  `ExpeditionDataExcelConfigData`, its `openConditionVec` held (player level, quest and
-  `EXP_OPEN_COND_POINT` through 057's `is_point_unlocked`) and `hour_time` in `timeRewardVec`,
-  each `FAIL`. Official does not check the active team, so a team member may go. The dead avatar
-  check (152) is not built.
+- `AvatarExpeditionStartReq` carries the 7.2 `basic_info_list` (009: field 14, each entry's
+  `avatar_guid` at 13), or from older clients the single `avatar_guid`, `exp_id` and `hour_time`;
+  `requested_starts` reads the list first. Each entry gets the official `onAvatarExpeditionStartReq`
+  checks in turn, against what the earlier entries started, so the slot limit and a repeated
+  expedition count across one request. `start_all` starts each entry that passes and skips a refused
+  one; the answer is `SUCC` with the busy map and, in the 7.2 `basic_info_list` (field 10), the
+  entries started, else the first refusal's retcode alone (agent picks: official 3.4 takes one
+  entry, and AstaPS's 7.x echo of the list says the dispatch page refreshes from it). The checks, in
+  official order: open state 39 (`OPEN_STATE_NOT_OPEN`); count below the slot limit
+  (`AVATAR_EXPEDITION_COUNT_LIMIT`); the expedition not already running (`FAIL`); a formal avatar (a
+  trial or unknown one is `FAIL`, as official, not `TRIAL_FORBID`); not the traveler
+  (`AVATAR_EXPEDITION_MAIN_FORBID`); the avatar idle, the row in `ExpeditionDataExcelConfigData`,
+  its `openConditionVec` held (player level, quest and `EXP_OPEN_COND_POINT` through 057's
+  `is_point_unlocked`) and `hour_time` in `timeRewardVec`, each `FAIL`. Official does not check the
+  active team, so a team member may go. The dead avatar check (152) is not built.
 - The slot limit is the official `getAvatarExpeditionCountLimit`:
   `CONST_VALUE_EXPEDITION_INIT_LIMIT` (2) plus the sum of `PlayerLevelExcelConfigData
   .expeditionLimitAdd` over every level up to the player's (7.2: one each at 26, 31 and 36, so 5
@@ -1110,7 +1116,10 @@ Unit tests, in the file they cover:
   `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`,
   `claim_all_picks_every_waiting_avatar_in_guid_order`,
   `claim_all_takes_every_finished_expedition_in_one_answer`,
-  `claim_all_takes_the_rest_past_a_refused_expedition`.
+  `claim_all_takes_the_rest_past_a_refused_expedition`,
+  `a_start_request_reads_the_7_2_list_before_the_single_fields`,
+  `one_request_sends_two_avatars_and_answers_with_both`,
+  `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`.
 - `fashion.rs`: `the_default_unlock_costumes_are_owned_from_login_and_notified_once`,
   `a_login_with_every_default_costume_owned_leaves_the_wardrobe_unchanged`.
 - `equip/mod.rs`: `slots_carry_the_client_equip_type_numbers`,
@@ -1173,6 +1182,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   and a co-op partner sees the new glider.
 - [ ] **In-game:** send an avatar on a four hour expedition, wait it out (or advance server time),
   claim it; the reward is added and the avatar is free again.
+- [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and both
+  can be collected after their time.
 - [ ] **In-game:** reach friendship level 10 with an avatar by command and claim the reward; the
   name card is unlocked.
 - [ ] **In-game:** accept a quest that grants a trial avatar; it joins the party with its trial
@@ -1253,6 +1264,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [ ] `depot.rs`, `fashion.rs`, `fetter.rs`, `expedition.rs`: tests, then code and handlers.
   - [x] The depot list, costumes, friendship exp, levels, entries and rewards, expeditions
     (start, timer, call back, reward).
+  - [x] The 7.2 start list: `requested_starts` and `start_all`, several expeditions per request.
   - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
     owned list, blocked on 018's name map); the expedition shorten ratio, extra output proud
     skills and the dead avatar (152) check; the friendship refresh on quest, point and promote
@@ -1319,6 +1331,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   use op in 055 and the 7.2 notify the client expects, none recovered or decided; until then the
   cond is false and those poses stay locked. Recommended: a `Wardrobe` pose set saved in
   `AvatarCompBin`, filled by the use op, with the notify recovered from the 7.2 client first.
+- The 7.2 `AvatarExpeditionStartRsp` holds a repeated int32 at 12 that base does not name (base's
+  `unknown_01`; maybe per-entry retcodes, like the reward answer's 5). Not recovered, so a refused
+  entry is only logged.
 - The 7.2 expedition reward answer carries one `AvatarExpeditionItemData` per avatar taken,
   shaped from the 7.2 field names; whether the client needs more in each (the 3.4 `start_time`,
   which v72 does not map) is the in-game check's job.
@@ -1923,3 +1938,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   move the quest first as official. Tests seen failing on `todo!()` stubs first; fmt, workspace
   clippy and the resources, feature-shop, player-core, player-quest, feature-activity and game (all
   features) tests pass.
+- [11-23-2026] (11:36:37) `fix/player-core-expedition-start-list`: the 7.2 client sends
+  `AvatarExpeditionStartReq` as a list (009 Progress 11-23-2026, client recovery batch 5), so a
+  start never reached the old single fields. Base gains `AvatarExpeditionStartReq.basic_info_list`
+  (4) and `AvatarExpeditionBasicInfo.avatar_guid` (5), mapped for 7.2 to 14 and 13, and the
+  reply's `basic_info_list` maps to 10. `expedition.rs` reads the list (`requested_starts`) and
+  starts each entry with the official checks (`start_all`), as designed under Expeditions. The
+  three new tests failed on `todo!()` stubs first, then pass; the golden test failed before the
+  regeneration. The in-game check stays unticked.

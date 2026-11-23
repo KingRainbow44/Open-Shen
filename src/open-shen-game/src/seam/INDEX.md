@@ -84,12 +84,18 @@ and info hooks, and the moderation callout.
     team again and the trial avatars are gone from the character list.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
-  request alone grants Escoffier's dish.
+  request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
 - `draft.rs`: With feature-match, the `MoveToDraftPositions` executor (official
-  `transferPlayerToDraftPos`): each player in turn jumped to the next draft position that
-  resolves, a `points` entry of the group's script by group id alone, in the host's scene.
+  `transferPlayerToDraftPos`): each player in turn located at, then jumped to, the next draft
+  position that resolves, a `points` entry of the group's script by group id alone, in the host's
+  scene. With world-play, the `RunDraftExec` executor (official `onDraftProgressFinish`): a
+  `Gallery` exec starts its gallery for every player of the host's scene; other execs only log.
   - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; a loading screen
     shows and the avatar stands at the draft's first transfer point in the same scene.
+  - [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; after the jump to
+    the draft point the gallery's countdown or score UI shows.
+  - [ ] **In-game:** alone in the own world, start a gallery draft and quit the client during the
+    loading screen; on relogging the avatar stands at the draft point.
   - [ ] **In-game:** once the protocol maps the draft guest replies, as host with a guest in the
     world start a gallery draft; when the guest agrees the invite, both load onto their own draft
     transfer points before the second confirm shows.
@@ -112,7 +118,7 @@ and info hooks, and the moderation callout.
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part; no settle shows). Its in-game checks are on
   world-dungeon's and player-core's dungeon records indexes. With player-quest, a finished sub
   quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
-  - [ ] **In-game:** with an account below a domain's level, open its entrance and press enter;
+  - [x] **In-game:** with an account below a domain's level, open its entrance and press enter;
     the client shows the level limit and nothing loads.
   - [ ] **In-game:** at adventure rank 25 or above, `tp 1710 258 -663 3`, press F at Valley of
     Remembrance (scene 3 point 42) and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at
@@ -123,7 +129,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind
     core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3,
     finishing 30604.
-  - [ ] **In-game:** with two 7.2 clients, B in A's world fielding a co-op party it set itself,
+  - [x] **In-game:** with two 7.2 clients, B in A's world fielding a co-op party it set itself,
     take the matched entry into Domain 5008 at Valley of Remembrance (point 42) with B swapping
     one avatar on the domain panel, then both leave from the pause menu; back in A's world B
     fields the party it had before the domain, not its selected team's first avatars, and A
@@ -725,7 +731,7 @@ and info hooks, and the moderation callout.
   world-dungeon's and feature-tower's indexes.
   - [ ] **In-game:** pick two teams for floor 9 and enter chamber 1; the first team is on the
     field, and quitting the Abyss gives back the normal party.
-  - [ ] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once,
+  - [x] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once,
     and finishing it still records its stars and opens the next chamber.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.

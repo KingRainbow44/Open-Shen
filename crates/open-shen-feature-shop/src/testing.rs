@@ -63,10 +63,10 @@ pub(crate) const SCHEDULE: u32 = 7200;
 pub(crate) const OLD_SCHEDULE: u32 = 7100;
 /// Its `levelRewardIndexId` is plan 2, as 7.2's schedules 2000 to 2800.
 pub(crate) const PLAN_2_SCHEDULE: u32 = 2000;
-/// Carries a `Server/BattlePassRewardPlan.json` row: plan 2 on both of its options.
+/// Carries a `Server/BattlePassRewardPlan.json` row: plan 2 on each of its options.
 pub(crate) const PLANNED_SCHEDULE: u32 = 7300;
-/// The planned row's `optionValue`s, past the five tiers a row-less schedule offers.
-pub(crate) const PLANNED_OPTIONS: [u32; 2] = [10, 20];
+/// Value and flag of each planned option, as recorded rows run: values repeat, one is 0.
+pub(crate) const PLANNED_OPTIONS: [(u32, bool); 3] = [(10, true), (10, true), (0, false)];
 pub(crate) const MAIL_CONFIG: u32 = 14;
 /// Levels 0 to 3, 1000 points each.
 pub(crate) const MAX_LEVEL: u32 = 3;
@@ -256,11 +256,12 @@ fn battle_pass_tables() -> ShopTables {
         option_flag,
         battle_pass_plan: PLAN_2,
     };
-    let [first, second] = PLANNED_OPTIONS;
     let planned = BattlePassScheduleRow {
         reward_plan: Some(RewardPlan {
             plan: PLAN_2,
-            options: vec![tier(first, true), tier(second, false)],
+            options: PLANNED_OPTIONS
+                .map(|(value, flag)| tier(value, flag))
+                .to_vec(),
         }),
         ..schedule(PLANNED_SCHEDULE, 1)
     };

@@ -1480,3 +1480,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `GetParentQuestVideoKeyReq`, and `parent_proto` fills `video_key` while the parent runs, from
   017's `Server/QuestVideoKey.json` overlay (`079#parent-quest-video-keys`); the Packets section
   lists both.
+- [11-23-2026] (11:13:30) Client recovery batch 5 on `fix/proto-v72-client-recovered-ids-5` (009):
+  `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id, so time vars stay on `ParentQuest`.
+  `QuestProgressUpdateNotify` in 7.2 holds two uint32 lists, 10 (mapped as `finish_progress_list`)
+  and 6 (the dump's `lacked_npc_list`); the 4955 handler stores both on the quest and raises a
+  progress event when 6's first entry changes. AstaPS numbers finish 6 and fail 10, the reverse, so
+  `fail_progress_list` stays unmapped and the finish mapping is itself unconfirmed.

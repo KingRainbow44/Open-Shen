@@ -26,7 +26,7 @@ settle and its countdown.
   accept, `InviteAcceptMove` to the entry point (`TransferReason::DungeonInviteAccept`) from
   another scene or beyond `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE`. No activity or
   gallery checks.
-  - [ ] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
+  - [x] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
     leaves the world, then the host enters another domain; the entry is not refused.
   - [x] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team
     invite; the guest's invite prompt shows, accepting puts the guest on the team panel with
@@ -35,7 +35,7 @@ settle and its countdown.
     the guest stands well away from the door (over 10 m) and accepts the host's team invite; a
     loading screen puts the guest at the domain entrance and the team panel shows both players.
     Accepted again within a few metres of the door, the guest is not moved.
-  - [ ] **In-game:** in co-op, both players pick avatars on the team panel other than their
+  - [x] **In-game:** in co-op, both players pick avatars on the team panel other than their
     field party (two slots each), press ready and enter; inside, each player fields exactly
     their picks. Leaving the domain, each player's own co-op party is back.
   - [ ] **In-game:** let a candidate invite sit for more than ten seconds before accepting; the
@@ -62,7 +62,7 @@ settle and its countdown.
   - [x] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the
     loading screen clears inside the domain, the objective shows, and the party is the field
     party.
-  - [ ] **In-game:** quit a domain from the pause menu; the player returns to the entrance.
+  - [x] **In-game:** quit a domain from the pause menu; the player returns to the entrance.
     Enter again, log out inside the domain and log in; the player starts at the entrance.
   - [ ] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
     again on the result screen; a fresh run starts with the objective reset.
@@ -95,7 +95,7 @@ settle and its countdown.
     slip revive point and jump off the edge of the platform; the fall stops with the team's
     death, then the team comes back at that slip revive point with no revive prompt, a tenth of
     max HP down.
-  - [ ] **In-game:** quit a running domain alone from the pause menu; the player stays inside for
+  - [x] **In-game:** quit a running domain alone from the pause menu; the player stays inside for
     the row's quit countdown (3 s for dungeon 10, 30 s for daily and boss domains, 999 s for some
     activity dungeons), then the loading screen returns them to the entrance, with no hang on
     the way.
@@ -156,7 +156,7 @@ settle and its countdown.
 - `src/settle.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
   `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`, then the countdown that quits everyone),
   `SettleResult`, `PlayerSettle`, `PlayerStats`, `DungeonOutcome`, `FailReason`.
-  - [ ] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3
+  - [x] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3
     point 42, `tp 1710 258 -663 3`); the challenge-complete banner and the result screen show,
     and when the row's 999 s settle countdown ends the player stands at the domain entrance.
   - [ ] **In-game:** let a timed domain's clock run out; the fail screen shows and after the
@@ -167,7 +167,7 @@ settle and its countdown.
   `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
   - [x] **In-game:** clear a domain and claim the reward tree with original resin; the reward
     list shows, resin drops by the cost, and claiming again is refused.
-  - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
+  - [x] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows double.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level and a revised daily domain), players entering through
@@ -189,14 +189,14 @@ settle and its countdown.
   check restarted, `TowerTeamSetUp` for the seam), then the seam's `field_team` (the born point,
   the immediate pick again once the later team is on the field) or `keep_team` (no move, the
   pick again at once).
-  - [ ] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three
+  - [x] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three
     stars lit, the monsters show the chamber's level, and the blessing is on the team.
-  - [ ] **In-game:** let a chamber's timer run under the first star's time; that star greys out
+  - [x] **In-game:** let a chamber's timer run under the first star's time; that star greys out
     within about a second.
-  - [ ] **In-game:** clear a chamber and continue to the next; the next chamber loads, and
+  - [x] **In-game:** clear a chamber and continue to the next; the next chamber loads, and
     leaving it returns to the spire, not to the cleared chamber.
-  - [ ] **In-game:** surrender in a chamber; the run ends and the player returns to the spire.
-  - [ ] **In-game:** pick a blessing in a chamber, then leave the Abyss; the blessing is gone
+  - [x] **In-game:** surrender in a chamber; the run ends and the player returns to the spire.
+  - [x] **In-game:** pick a blessing in a chamber, then leave the Abyss; the blessing is gone
     from the party.
   - [ ] **In-game:** from the Abyss entrance (scene 3 point 45, `tp 1639 197 -2660 3`) run
     floor 1 to chamber 3, whose offers always include heal blessing 19 (lasting type immediate);

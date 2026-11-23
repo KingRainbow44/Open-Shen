@@ -53,7 +53,11 @@ mod tests {
     #[test]
     fn the_scene_play_burst_rank_matches_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
-        assert!(burst.contains("pub const RANK_SCENE_PLAY: LoginRank = LoginRank(4200);"));
-        assert_eq!(RANK_SCENE_PLAY, LoginRank(4200));
+
+        let line = format!(
+            "pub const RANK_SCENE_PLAY: LoginRank = LoginRank({});",
+            RANK_SCENE_PLAY.0
+        );
+        assert!(burst.contains(&line), "{line}");
     }
 }
