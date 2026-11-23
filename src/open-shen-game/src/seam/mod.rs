@@ -146,6 +146,7 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
+        char_amusement::register_activity(r);
         effigy_v2::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);
