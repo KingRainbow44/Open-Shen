@@ -344,11 +344,13 @@ pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: Po
 pub fn set_force(world: &mut World, player: Entity, scene: SceneId, force: u32,
     state: ForceState);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct UnlockCount { pub points: u32, pub areas: u32 }
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Unlocked { pub scene: SceneId, pub points: Vec<PointId>, pub areas: Vec<u32> }
+impl Unlocked { pub fn events(&self) -> Vec<PlayerEventKind>; }
 /// Unlocks `scene`, every point of its point config but the doors a quest owns, and every area
-/// those points open; one notify of each kind. For 034's `unlockmap`.
-pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCount;
+/// those points open; one notify of each kind, the events left to the caller. For 034's
+/// `unlockmap`.
+pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked;
 /// Drops the unlock records of `points` (repeats count once), back to the config's lock, with
 /// one notify of the list; Ok counts the records dropped, Err names a point with no config or
 /// one the config opens. For 034's `lockpoint`.
@@ -375,8 +377,11 @@ pub fn relock_points(world: &mut World, player: Entity, scene: SceneId, points: 
   `unhide_point_list` mirrors `unlocked_point_list` (agent, Starlight (kitkat-multiverse)).
 - `unlock_all` is the bulk unlock, after Starlight (kitkat-multiverse) `MapModule.cs`: one
   `ScenePointUnlockNotify` with the scene's whole point list, then one `SceneAreaUnlockNotify`,
-  and `SceneUnlocked`, `PointUnlocked` and `AreaUnlocked` for what changed, so a few thousand
-  points cost two notifies. It also takes the points marked `forbidSimpleUnlock` (238 in scene 3
+  so a few thousand points cost two notifies. It emits no event itself: `Unlocked::events` lists
+  `PointUnlocked` for each point, then `AreaUnlocked` for each area, and 034 emits each in its
+  own deferred call, as a whole map at once (thousands of events and their watcher fan-out)
+  trips the world's settle guard of 800 signals, which drops the rest (official
+  `unlockAllPointByGm` raises none; the events are kept so achievements and quests move live). It also takes the points marked `forbidSimpleUnlock` (238 in scene 3
   on 7.2), which Starlight's default unlock skips, because the human asked for every waypoint.
   It leaves out the doors a quest owns: a `DungeonEntry` with `dungeonIds` and no
   `dungeonRandomList` that some step's begin, finish or fail exec `QUEST_EXEC_LOCK_POINT`s, or
@@ -1274,3 +1279,8 @@ None.
   team, without `unlock`'s preset sync into the co-op team or its preset lead. The quest unlock is
   unchanged. Test in `active.rs`:
   `unlocking_without_sync_in_co_op_fields_the_co_op_team_held_before_the_lock`.
+- [11-23-2026] (15:58:10) `unlockmap` on a fresh account left achievement 80031 at 0/23 until a
+  relog: `unlock_all` emitted 1,803 `PointUnlocked` in one call and the settle guard dropped
+  3,245 signals. `unlock_all` now returns `Unlocked` and leaves the events to 034, which defers
+  each one (`fix/game-ingame-r01-r03-fails`). Test:
+  `unlock_all_leaves_its_events_to_the_caller_points_first`.

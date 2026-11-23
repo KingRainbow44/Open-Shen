@@ -3170,3 +3170,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `checkAndExitFishing`), and `AnglerExited` names the pool. Test
   `exit_takes_only_the_anglers_own_client_gadgets_as_its_rods` seen failing on a stub first.
   Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (16:10:12) Lead in-game R01.1 to R01.3 failed on the 7.2 client: Prepare to Fish
+  opens, `EnterFishingReq`/`Rsp` and `StartFishingReq`/`Rsp` (pool id only, no rod entity, as the
+  7.2 sender never fills it) all succeed, but the fishing camera faces land and any cast sends
+  `ExitFishingReq` with no `FishCastRodReq`. What the server sends matches official 3.4
+  `playerEnterFishing` and `playerStartFishing`: the traveler swap (`SceneTeamUpdateNotify`),
+  `Avatar_Fishing` and `Avatar_Fishing_OnTeam` attached (the cast, anchor and quit abilities
+  reach the client in `AbilityChangeNotify` and the team update), the pool's `fish_pool_info`
+  (pool 1002, area 300014) and its fish. Why the 7.2 angling controller quits on the cast is a
+  client recovery question (the controller's five exit callers); nothing built
+  (`fix/game-ingame-r01-r03-fails`).

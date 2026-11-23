@@ -406,7 +406,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before), the
   `PERSONAL_LINE_UNLOCK` cond and the three request handlers.
   - [ ] **In-game:** open the story quest page with a story key; locked stories show their level
-    or quest, and unlocking one spends the key and accepts its first quest.
+    or quest, and unlocking one spends the key and accepts its first quest. Needs the resource
+    pack's `PERSONAL_LINE_UNLOCK` accept row for the line's `startQuestId` (Albedo's 1104001 for
+    line 9): without one the main is blocked `NoAcceptData` and the key is spent for nothing.
   - [ ] **In-game:** blocked until the 7.2 client maps `RedeemLegendaryKeyReq`; then eight
     rewarded commissions redeem a story key.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.

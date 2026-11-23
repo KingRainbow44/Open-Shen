@@ -1901,3 +1901,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   still overrides. A container sees UTC unless given `TZ` or the host's `/etc/localtime`
   (`docs/wiki/CONFIGURATION.md`). Test: the config default is `TimeZone::host`. In-game check
   recorded on the game crate's `config.rs` entry, not run.
+- [11-23-2026] (16:10:12) Lead in-game R02.19: a fresh account's Change Namecard page marks
+  "Travel Notes: Catch the Wind" (210002, the first battle pass card) as current, and the
+  profile preview shows it, although every packet names 210001 (`GetPlayerSocialDetailRsp`,
+  `WorldPlayerInfoNotify`, `ScenePlayerInfoNotify`) and `GetAllUnlockNameCardRsp` lists 210001,
+  whose tile shows unlocked. `SocialDetail` field 14 matches the dump's types and the 3.4
+  numbering. Where the 7.2 client reads its own current card is a client recovery question;
+  nothing built (`fix/game-ingame-r01-r03-fails`).

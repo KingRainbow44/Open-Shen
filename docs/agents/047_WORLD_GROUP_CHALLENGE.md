@@ -836,3 +836,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   (`crates/open-shen-world-group/src/challenge/mod.rs`, with `Survive`, `FrozenLess`, `GuardHp`,
   `DieLess` and `MonsterDamageCount` built). Left open: "Full gate green", since no gate was run for
   this sync. Docs only.
+- [11-23-2026] (16:10:12) Lead in-game R01.48: Valley of Remembrance I's (5008) timed challenge
+  ran out with `DungeonChallengeFinishNotify` `{challenge_index 1, finish_type FAIL, time_cost
+  300}`, field for field official 3.4 `finishChallenge` (no record type or value on a fail), and
+  the group's Lua reset the device, but the 7.2 client showed no "Challenge Failed" banner. The
+  7.2 numbering matches the dump and AstaPS (which also sends `challenge_record_type` 2 and
+  `current_value` on a fail, not official). What the 7.2 client needs to show the banner is a
+  client recovery question; nothing built (`fix/game-ingame-r01-r03-fails`).
