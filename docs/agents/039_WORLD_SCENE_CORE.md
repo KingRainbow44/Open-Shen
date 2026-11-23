@@ -474,6 +474,8 @@ pub struct InfoHooks {
     pub avatar_entered: Vec<fn(&mut World, Entity)>,                         // 044
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,                            // 044, 048
+    /// Run on a leaving player after its avatars disappear, while they still hold the field.
+    pub player_leaving: Vec<fn(&mut World, Entity)>,                         // 048
     /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
     pub leaving: Vec<fn(&mut World, Entity)>,                                // 051
     /// Run by `despawn_scene` while the scene and its members still exist.

@@ -1295,17 +1295,21 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   `onBeforeLeaveScene`: 039's `InfoHooks::leaving` runs `exit_all` inside `despawn_entities` (a
   death, `destroy`, a script or group removal), and `on_scene_despawning` (039's
   `InfoHooks::despawning`) does it for each vehicle of a despawning scene, whose members go
-  without `despawn_entities`. `destroy` also gets them off before its kill. 039's `LeftScene`:
-  the player gets off its vehicle (official `PlayerVehicleComp::onLeaveScene`), and a player
-  other than the world owner loses its vehicles in that scene with `SUB_PLAYER_LEAVE` (official
-  `clearPlayerVehicle`). `LeftScene` lands after a leaving player's save, so `on_leaving`
-  (`PlayerPhase::Leaving`: logout, kick, a lapsed reconnect grace, co-op leave) gets it off
-  first; it runs after 039's `leave_world`, which has taken the avatars off, so that `OUT`
-  member's avatar guid is 0, and a room the rider was last in has already despawned and run
-  `on_scene_despawning`. `destroy` is a kill; one its HP rules refuse still leaves dead.
+  without `despawn_entities`. `destroy` also gets them off before its kill. A player leaving its
+  scene (a transfer, or 041's `leave_world`: logout, kick, a lapsed reconnect grace, co-op leave)
+  gets off its vehicle in `on_leaving`, 039's `InfoHooks::player_leaving`, which `leave_scene`
+  runs once the avatars have disappeared but still hold the field. Official `Scene::playerLeave`
+  deletes the avatar entities, then `PlayerVehicleComp::onLeaveScene` exits with the player's
+  current avatar guid; so the `OUT` member keeps that guid, and the exit lands before the save
+  and before a room the rider was last in despawns. 039's `LeftScene`: a player still seated gets
+  off, and a player other than the world owner loses its vehicles in that scene with
+  `SUB_PLAYER_LEAVE` (official `clearPlayerVehicle`). `destroy` is a kill; one its HP rules refuse
+  still leaves dead.
 - Tests (`vehicle.rs`): `a_rider_leaving_the_world_gets_off_before_its_save`,
-  `a_rider_last_out_of_a_room_gets_off_as_the_room_despawns`,
-  `a_vehicle_removed_from_its_scene_drops_its_riders`. In-game: log out while seated.
+  `a_guest_logging_out_seated_tells_the_scene_its_avatar_guid`,
+  `a_rider_last_out_of_a_room_gets_off_once_before_the_room_despawns`,
+  `a_vehicle_removed_from_its_scene_drops_its_riders`. In-game: log out while seated; in co-op,
+  the guest logs out seated and the host sees the vehicle emptied.
 - Appear: `SceneGadgetInfo.vehicle_info { owner_uid, cur_stamina, member_list }`, each member its
   slot and avatar guid without a uid, as official `toClient`. 039's `InfoHooks::entity` gives an
   in-scene avatar of a rider `SceneAvatarInfo.cur_vehicle_info { entity_id, pos }` (official
@@ -2060,6 +2064,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Vehicle exits that reach 061 before a leaving player's save: `VehicleExitHooks` in place
   of the queued `VehicleExited`, `on_leaving`, and the riders of a vehicle leaving through
   `despawn_entities` or a scene despawn, as designed under "Player vehicles"; tests first.
+- [x] Vehicle exit on a scene leave through 039's `InfoHooks::player_leaving`, in official
+  `Scene::playerLeave` order, so the `OUT` member keeps the leaver's avatar guid, as designed
+  under "Player vehicles"; tests first.
 - [x] General reward take (`reward.rs` and 032's `interact.rs`), as designed under "General
   rewards"; tests first.
 - [ ] Vehicle remainder: the `serverBuffId` team buff on enter and exit (player-core, through the
@@ -3005,3 +3012,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-23-2026] (06:58:00) On `feat/proto-base-escoffier-and-reward-plan`: 017's `VehicleType` reads `Sorush` 3, `Natsaurus`
   4 and `ParamMove` 5, so their enter and exit events reach the watchers; test seen failing first.
   The Sorush achievement check is recorded unticked on the game seam index.
+- [11-23-2026] (07:18:54) On `fix/world-scene-vehicle-exit-before-leave`: a leaving rider gets
+  off in 039's new `InfoHooks::player_leaving`, run by `leave_scene` after the avatars disappear
+  and before they leave the field (official `Scene::playerLeave`, then
+  `PlayerVehicleComp::onLeaveScene` with `getCurAvatar`), in place of the `PlayerPhase::Leaving`
+  hook that ran after `leave_world` and sent avatar guid 0; transfers get the same order. Test
+  seen failing first (guid 0). The co-op logout check is recorded unticked on the gadget index.
