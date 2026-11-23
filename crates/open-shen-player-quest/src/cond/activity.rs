@@ -127,7 +127,10 @@ mod tests {
             ..WorldReads::default()
         });
         let open_and = |schedule, cond_id| {
-            cond(QuestCondType::ActivityScheduleOpenAndCond, &[schedule, cond_id])
+            cond(
+                QuestCondType::ActivityScheduleOpenAndCond,
+                &[schedule, cond_id],
+            )
         };
         let eval = activity_schedule_open_and_cond;
 
@@ -147,7 +150,10 @@ mod tests {
         assert!(!holds(&harness, activity_cond, &expired));
         let end = cond(QuestCondType::ActivityEnd, &[2013001]);
         assert!(!holds(&harness, activity_end, &end));
-        let open_and = cond(QuestCondType::ActivityScheduleOpenAndCond, &[2005001, 2005005]);
+        let open_and = cond(
+            QuestCondType::ActivityScheduleOpenAndCond,
+            &[2005001, 2005005],
+        );
         assert!(!holds(&harness, activity_schedule_open_and_cond, &open_and));
     }
 }

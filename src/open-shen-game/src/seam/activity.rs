@@ -118,7 +118,10 @@ fn set_activity_cond_state(world: &mut World, intent: SetActivityCondState) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
-    let (activity, cond) = (ActivityId(intent.activity_id), ActivityCondId(intent.cond_id));
+    let (activity, cond) = (
+        ActivityId(intent.activity_id),
+        ActivityCondId(intent.cond_id),
+    );
     let listed = world.resource::<ActivityIndex>().cond(cond);
     let record = world
         .get::<Activities>(player)
@@ -165,7 +168,12 @@ mod tests {
         assert!(cond_in(&expired, NOW, COND, CondState::Expired));
         assert!(!cond_in(&met, NOW, ActivityCondId(2005006), CondState::Met));
         assert!(!cond_in(&met, END, COND, CondState::Met));
-        assert!(!cond_in(&met, UnixMillis(BEGIN.0 - 1), COND, CondState::Met));
+        assert!(!cond_in(
+            &met,
+            UnixMillis(BEGIN.0 - 1),
+            COND,
+            CondState::Met
+        ));
     }
 
     #[test]
@@ -175,7 +183,12 @@ mod tests {
 
         assert!(takes_cond_state(Some(&record), &listed, ACTIVITY, NOW));
         assert!(!takes_cond_state(Some(&record), &[], ACTIVITY, NOW));
-        assert!(!takes_cond_state(Some(&record), &[ActivityId(2006)], ACTIVITY, NOW));
+        assert!(!takes_cond_state(
+            Some(&record),
+            &[ActivityId(2006)],
+            ACTIVITY,
+            NOW
+        ));
         assert!(!takes_cond_state(None, &listed, ACTIVITY, NOW));
         assert!(!takes_cond_state(Some(&record), &listed, ACTIVITY, END));
     }
