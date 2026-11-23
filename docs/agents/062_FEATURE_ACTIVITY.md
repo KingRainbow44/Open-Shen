@@ -2645,3 +2645,15 @@ None.
   another name). The two absent tabs are then 5107 and 5099, not looked into here. The live
   `set` sent nothing because 5357 was already in the calendar since the previous login. The tab
   check is recorded unticked on `handlers.rs`.
+- [11-23-2026] (08:45:27) Tester finding on `fix/game-tester3-findings`: the Events Overview tab
+  "Energy Amplifier Initiation" (activity 2004, `NEW_ACTIVITY_CHANNELER_SLAB`) renders blank.
+  Official 3.4 `ChannellerSlabActivity::toClient` fills `ChannelerSlabActivityDetailInfo`: the
+  stage list (open time and flag, each round's camps with group, reward, buff count and position,
+  the active camp index, the one-off dungeon), buff info, loop dungeon stage info and play end
+  time. The maintainer-supplied 7.2 version dump carries it as `ActivityInfo` field 89 (stage
+  list 1, play end time 2, buff info 3, loop dungeon stage info 4; AstaPS agrees on 89), but
+  `v72/proto` has no slab field in `ActivityInfo` and only fields 1 and 2 in the detail: official
+  and the dump name the field `challneler_slab_info`, base renamed it `channeler_slab_info`, and
+  the 7.2 buff and loop dungeon messages came out as separate `ChannellerSlab*` types, so the
+  generator paired none of them. Nothing built or sent: the mapping is a protocol repository
+  change, and the slab kind's detail is still not built (above).
