@@ -4,6 +4,7 @@ mod archive;
 mod area;
 mod binout;
 mod climate_area;
+mod common_polygon;
 mod config;
 mod environment_zone;
 mod error;
@@ -73,7 +74,8 @@ pub use binout::widget::{
     CdGroupRow, HealMaterials, WidgetGadgetRow, WidgetOccupyTag, WidgetRow, WidgetTables,
 };
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
-pub use climate_area::ClimateAreaTypes;
+pub use climate_area::{ClimateAreaShape, ClimateAreaTypes, json_climate_type_code};
+pub use common_polygon::{CommonPolygon, CommonPolygons, PolygonKind};
 pub use config::ResourcesConfig;
 pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL};
 pub use error::{LoadError, PackError};
