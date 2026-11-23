@@ -83,6 +83,7 @@ fn world_reads() -> WorldReads {
         gadget_state: group_gadget_state,
         game_minutes: |world| Some(game_minutes(world)),
         group_scene,
+        group_pos,
         cur_avatar_on_scene: super::equip::cur_avatar_on_scene,
         reaches_group: super::quest_exec::reaches_group,
         cur_dungeon,
@@ -117,6 +118,13 @@ pub(super) fn group_scene(world: &World, group_id: GroupId) -> Option<SceneId> {
     let mut scenes = scripts.0.iter();
     let (&scene_id, _) = scenes.find(|(_, groups)| groups.entries.contains_key(&group_id))?;
     Some(scene_id)
+}
+
+fn group_pos(world: &World, group_id: GroupId) -> Option<Vec3> {
+    let scripts = world.get_resource::<SceneScripts>()?;
+    let mut scenes = scripts.0.values();
+    let (_, entry) = scenes.find_map(|groups| groups.entries.get(&group_id))?;
+    Some(entry.pos)
 }
 
 /// For seam code outside this file; a world without the quest plugin has no `WorldReads`.

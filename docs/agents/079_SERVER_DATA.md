@@ -2051,6 +2051,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (open days full; the summer time group list only as far as the walk
   covers).
 - **Recorded:** `[11-22-2026]` plan 062, `feat/feature-activity-world-group-kinds`.
+- [11-23-2026] Plan 062's slab detail (`feat/feature-activity-channeller-slab-detail`) adds
+  activities 2004's and 5053's `NEW_ACTIVITY_ACTION_OPEN_CHANNELLER_SLAB_LOOP_DUNGEON_STAGE` (and
+  `..._CLOSE_...`) and `NEW_ACTIVITY_ACTION_OPEN_CHANNELLER_SLAB_LOOP_DUNGEON` (with a loop dungeon
+  index) to the missing execs. Without them the loop dungeon stage opens from its
+  `ChannellerSlabLoopDungeonPreviewExcelConfigData` `openDay` and each loop dungeon from its
+  `ChannellerSlabLoopDungeonExcelConfigData` `openDay` (agent picks). Packets: the same
+  `ActivityInfoNotify` and `GetActivityInfoRsp` per day, `ChannelerSlabActivityDetailInfo`
+  `loop_dungeon_stage_info` `is_open` and each `dungeon_info_list` entry's `is_open`, by
+  `dungeon_index`. Derivation as above: the first day each turns true is its exec's day.
 
 ### Hunting bounty finish type and associated group
 

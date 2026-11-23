@@ -1619,3 +1619,9 @@ In-game checks:
 - [11-23-2026] (07:34:19) Built both overlays as designed; the load tests were seen failing on
   `todo!()` stubs, then passing (the serde refusal tests pass on the derive alone). Gate: fmt and
   workspace clippy pass; resources tests pass with the 7.2 pack set.
+- [11-23-2026] (09:00:39) For 062's slab detail (`feat/feature-activity-channeller-slab-detail`):
+  `SlabPreviewRow` gains `activity_stay_time` (`activityStayTime`) and `SlabTables` gains
+  `loop_previews` (`SlabLoopPreviewRow` from the optional
+  `ChannellerSlabLoopDungeonPreviewExcelConfigData`: `activityId` as the key, `openDay`), all
+  named in 7.2. Test: `slab_previews_read_the_stay_time_and_the_loop_dungeon_open_day`; the real
+  pack holds 2 rows of each. Compiled; resources tests pass with the 7.2 pack.

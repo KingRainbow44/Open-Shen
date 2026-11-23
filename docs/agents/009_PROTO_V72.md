@@ -1929,3 +1929,16 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Not recovered: `CharAmusementSettleNotify`'s cmd id (062). The maintainer-supplied 7.2 version
     dump has the class with no cmd id, like about fifty other messages, most from retired
     activities, and its 7.2 handler is reached only through a delegate.
+- [11-23-2026] (09:00:39) For 062's slab detail (`feat/feature-activity-channeller-slab-detail`),
+  from the dump (evidence in `overrides.json`, golden test in `v72/tests/golden.rs`):
+  `ActivityInfo.channeler_slab_info` maps to 89, which official and the dump spell
+  `challneler_slab_info`; base's `ChannelerSlabBuffInfo`, `ChannelerSlabBuffSchemeInfo`,
+  `ChannelerSlabAssistInfo`, `ChannelerSlabLoopDungeonStageInfo`, `ChannelerSlabLoopDungeonInfo`
+  and `ChannelerSlabSaveAssistInfoReq`/`Rsp` pair with the dump's `ChannellerSlab*` messages, so
+  the detail's buff info (3) and loop dungeon stage info (4) map. Base's `ChannellerSlab*` copies
+  of those seven drop out of v72; none has a 7.2 cmd id.
+  - Not mapped: the buff info's two schemes (the dump's obfuscated 2 and 3, AstaPS parks both) and
+    the scheme's two energies (obfuscated 2 and 3); which is which waits on the 7.2 client.
+  - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1313 of 1779 base commands have a 7.2 cmd id;
+    1107 base fields absent.

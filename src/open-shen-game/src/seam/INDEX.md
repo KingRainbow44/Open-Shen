@@ -501,7 +501,8 @@ and info hooks, and the moderation callout.
     `query_id`, one with option 2 (`FIRST_CAN_GO`) included if the client sends any.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
-  scripts hold a group (`group_scene`, shared with the exploration seam), the current avatar on scene, a group in reach, the current dungeon, a
+  scripts hold a group (`group_scene`, shared with the exploration seam), the position its
+  scene block lists for a group, the current avatar on scene, a group in reach, the current dungeon, a
   scene dummy point's position, the gadget id of the vehicle ridden), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
   owner's own home world scene as `Entered::MyHomeWorld`),
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
