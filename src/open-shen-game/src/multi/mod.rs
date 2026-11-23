@@ -1,4 +1,4 @@
-//! The game's side of multi: `ServerCalls`, multi's pushes, the mail, social and calendar glue.
+//! The game's side of multi: `ServerCalls`, multi's pushes, the mail, social, calendar, duel glue.
 
 #[cfg(any(
     feature = "feature-activity",
@@ -6,6 +6,8 @@
     feature = "feature-shop"
 ))]
 pub(crate) mod calendar;
+#[cfg(feature = "feature-gcg")]
+pub(crate) mod gcg;
 pub(crate) mod mail;
 pub(crate) mod mailbox;
 pub(crate) mod matching;
@@ -96,8 +98,19 @@ impl ServerCalls {
         rpc: &PartitionRpc<Q, R>,
         request: &Q,
     ) -> Result<R, String> {
+        self.request_keyed(caller, owner.0, rpc, request).await
+    }
+
+    /// `request` to the partition that owns `key`, a uid's number or a duel id.
+    pub(crate) async fn request_keyed<Q: Message, R: Message>(
+        &self,
+        caller: Uid,
+        key: u32,
+        rpc: &PartitionRpc<Q, R>,
+        request: &Q,
+    ) -> Result<R, String> {
         let context = Context::for_player(caller);
-        let partition = partition_of(&self.broker, owner, &context).await?;
+        let partition = partition_of(&self.broker, key, &context).await?;
         let route = self.broker.route_part(rpc, partition.0);
         let reply = self.broker.request(&route, request, &context).await;
         reply.map_err(|error| error.to_string())
@@ -138,11 +151,29 @@ impl ServerCalls {
         topic: &open_shen_transport::PartitionTopic<M>,
         message: &M,
     ) -> Result<(), String> {
+        self.publish_keyed(caller, owner.0, topic, message).await
+    }
+
+    /// `message` on `topic` of the partition that owns `key`, a uid's number or a duel id.
+    #[cfg(any(feature = "feature-gcg", feature = "feature-social"))]
+    pub(crate) async fn publish_keyed<M: Message>(
+        &self,
+        caller: Uid,
+        key: u32,
+        topic: &open_shen_transport::PartitionTopic<M>,
+        message: &M,
+    ) -> Result<(), String> {
         let context = Context::for_player(caller);
-        let partition = partition_of(&self.broker, owner, &context).await?;
+        let partition = partition_of(&self.broker, key, &context).await?;
         let route = self.broker.topic_part(topic, partition.0);
         let sent = self.broker.publish(&route, message, &context).await;
         sent.map_err(|error| error.to_string())
+    }
+
+    /// This game's own id, which multi binds a returning duel seat to.
+    #[cfg(feature = "feature-gcg")]
+    pub(crate) fn server_id(&self) -> open_shen_transport::ServerId {
+        self.broker.identity().id
     }
 }
 
@@ -151,8 +182,8 @@ pub(crate) fn calls(world: &World) -> ServerCalls {
     world.resource::<ServerCalls>().clone()
 }
 
-/// `uid`'s partition, from the count the region's multis register with node.
-async fn partition_of(broker: &Broker, uid: Uid, context: &Context) -> Result<Partition, String> {
+/// `key`'s partition, from the count the region's multis register with node.
+async fn partition_of(broker: &Broker, key: u32, context: &Context) -> Result<Partition, String> {
     let request = ListServersReq {
         kind: u32::from(ServiceKind::Multi as u8),
         ..ListServersReq::default()
@@ -165,6 +196,6 @@ async fn partition_of(broker: &Broker, uid: Uid, context: &Context) -> Result<Pa
     }
 
     let map = PartitionMap::from_servers(&rsp.servers);
-    map.map(|map| map.of_uid(uid))
+    map.map(|map| map.of_key(key))
         .ok_or_else(|| "no multi registered a partition count".to_owned())
 }

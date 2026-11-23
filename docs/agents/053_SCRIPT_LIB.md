@@ -3007,8 +3007,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `ForbidPlayerRegionVision`, `RevertPlayerRegionVision`, `AssignPlayerUidOpNotify`,
   `DelAllSubEntityByOriginOwnerConfigId`, `ActiveGadgetItemGiving` and `CreateGadgetWave`, as
   designed under "Player vision, sub-entity, giving and wave bindings"; tests first.
-- [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
-  `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
+- [x] Pack-gated catalogue test (`tests/catalogue.rs`); `crates/open-shen-script/INDEX.md` and
+  each binding crate's `INDEX.md`.
+- [ ] Full gate over the workspace, which builds the core alone and every binding crate.
 - [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
@@ -3929,3 +3930,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   takes a `Created` instance, as official, so `CauseDungeonSuccess` and `CauseDungeonFail` settle
   one; `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` becomes
   `cause_dungeon_success_settles_a_created_instance_once`.
+- [11-22-2026] (19:38:22) On `docs/m8-plan-tidy`, docs only: the catalogue test and index task
+  is ticked and the full gate split onto its own box. Main has
+  `every_function_the_pack_calls_is_in_the_catalogue`, gated on `OPEN_SHEN_TEST_PACK`, and a
+  read of the 7.2.0 pack's scripts against main's catalogue finds 328 functions and 246,783
+  calls, none uncatalogued (`EnterCurve` and `TrySetPlayerEyePoint` are the called
+  `Unrecovered` ones); the test itself was not run here. The core and all eight binding crates
+  have an `INDEX.md` listing their source files, and the index check passes.
+  `open-shen-script-world-home` is not on main yet (stage 6), so it has none.

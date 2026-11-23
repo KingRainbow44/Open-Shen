@@ -1,4 +1,4 @@
-//! Contents on dungeons: entering one, and the last settle of each.
+//! Contents on dungeons: entering one, the last settle of each, and a tower level passed.
 
 use open_shen_resources::QuestContent;
 use open_shen_types::DungeonId;
@@ -48,6 +48,26 @@ pub(super) fn fail_dungeon(
 
 pub(super) fn fail_dungeon_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     settled_now(cx, content, DungeonSettle::Failed)
+}
+
+/// Official `isQuestContentParamMatch`: `params[0]` the floor index, `params[1]` the level index.
+pub(super) fn finish_tower_level(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::FinishTowerLevel {
+        floor_index,
+        level_index,
+    }) = *event
+    else {
+        return None;
+    };
+    let [floor, level, ..] = content.params[..] else {
+        return None;
+    };
+    let passed = (floor, level) == (i64::from(floor_index), i64::from(level_index));
+    passed.then_some(Step::Add(1))
 }
 
 /// Official `isLastDungeonFinished` and `isLastDungeonFailed`; never for a quest just started.
@@ -199,6 +219,28 @@ mod tests {
         assert_eq!(finish_dungeon(&cx, &finish, &failed), None);
         assert_eq!(fail_dungeon(&cx, &fail, &failed), Some(Step::Add(1)));
         assert_eq!(fail_dungeon(&cx, &fail, &finished), None);
+    }
+
+    #[test]
+    fn finish_tower_level_matches_its_floor_and_level() {
+        let harness = Harness::new();
+        let floor_4_level_3 = content(QuestContentType::FinishTowerLevel, &[4, 3]);
+        let floor_only = content(QuestContentType::FinishTowerLevel, &[4]);
+        let passed = |floor_index, level_index| {
+            world(QuestTrigger::FinishTowerLevel {
+                floor_index,
+                level_index,
+            })
+        };
+
+        let cx = cx(&harness);
+        let step = |content, event| finish_tower_level(&cx, content, &event);
+        assert_eq!(step(&floor_4_level_3, passed(4, 3)), Some(Step::Add(1)));
+        assert_eq!(step(&floor_4_level_3, passed(4, 2)), None);
+        assert_eq!(step(&floor_4_level_3, passed(3, 3)), None);
+        assert_eq!(step(&floor_only, passed(4, 3)), None);
+        let entered = world(QuestTrigger::EnterDungeon { dungeon_id: TEMPLE });
+        assert_eq!(step(&floor_4_level_3, entered), None);
     }
 
     #[test]

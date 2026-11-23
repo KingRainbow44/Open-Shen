@@ -161,6 +161,7 @@ fn init(world: &mut World, _: &WorldInit) {
         npc::scene_npc_info,
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
+    info_hooks.movable.push(gadget::movable);
     let mut view_hooks = world.resource_mut::<ViewHooks>();
     view_hooks.entered.push(platform::on_entered_view);
     view_hooks.exited.push(platform::on_exited_view);

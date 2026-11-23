@@ -41,6 +41,8 @@ pub struct InfoHooks {
     pub joined: Vec<fn(&mut World, Entity)>,
     /// Asked for the dungeon of the destination scene of a `PlayerEnterSceneNotify`.
     pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,
+    /// Official `Entity::isMovable`, asked by a non-avatar force sync; one false refuses it.
+    pub movable: Vec<fn(&World, Entity) -> bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
