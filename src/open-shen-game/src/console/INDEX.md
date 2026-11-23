@@ -197,6 +197,6 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [ ] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply
     names the new time and, without a relog, the resin count rises by two.
   - [ ] **In-game:** type `time set` with one minute past the coming Monday's reset (`[game.daily]`
-    `reset_hour` in its `timezone`, as RFC 3339), log out for 30 s and log in; the weekly boss
-    reward count is full again. Then `time reset`; the reply warns that running worlds keep the
-    later time, and after another 30 s logout the clock reads real time again.
+    `reset_hour` in its `timezone`, as RFC 3339), log out from the in-game menu and log in; the
+    weekly boss reward count is full again. Then `time reset`; the reply warns that times saved
+    at the later clock can wait longer, and after a relog the clock reads real time again.

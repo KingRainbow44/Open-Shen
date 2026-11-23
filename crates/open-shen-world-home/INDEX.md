@@ -14,11 +14,14 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `HomeCustomFurnitureCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions, `arrange_counts`,
-  and `apply` (store, room change on a new main house, plant, frame and custom furniture sync,
+  `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
   - [ ] **In-game:** swap the main house for another house piece and save; walking through its
     door loads the new house's interior with its default furniture.
+  - [ ] **In-game:** in a realm whose exterior has more than one block, place a furnishing in
+    edit mode and save; the save is accepted (no 9733), the furnishing stays after leaving edit
+    mode and a relog, and the other blocks' furnishings are unchanged.
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
   - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
@@ -97,14 +100,20 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     for the owner and for a visiting friend.
 - `src/testing.rs`: Home tables, arrangements and a bare home world for unit tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
-  the main house's room), `furniture_needed`, `block_load_cost`; every placed piece's pose finite
-  first (`POS_ROT_INVALID`); each block's group pieces with their root index in range, checked
-  against their `HomeGroupConfig` (the scene's group, its exact units, each unit inside the
-  config's cylinder unless `radius` or `height` is absent), a piece without one passing.
+  the main house's room), `furniture_needed`, `block_load_cost`; block by block as official
+  `checkArrangementData`: each persistent then deployed piece's pose (`POS_ROT_INVALID`) and
+  scene-wide guid, the load, animals and companions, suite indexes, fields, groups, custom suite
+  indexes; then ids, counts, companions and unlocked suites. A group's root index in range, its
+  piece not a second root of the block and of type `GroupFurnitrue`, then checked against its
+  `HomeGroupConfig` (the scene's group, its exact units, each unit inside the config's cylinder
+  unless `radius` or `height` is absent); a piece without a config has only its unit poses
+  checked.
   - [ ] **In-game:** on a pack carrying `Server/HomeworldGroup/HomeworldGroup_0001.json`, place
     furniture 376101 with its units in the realm and save; the save is accepted.
   - [ ] **In-game:** with the same pack, drag one of 376101's units far from the others and save;
     the server refuses the save with `HOME_INVALID_ARRANGE_GROUP_PARAM`.
+  - [ ] **In-game:** on a pack without the group json, place furniture 376101 with its units and
+    save; the save is accepted, and the realm reloads with the group where it was placed.
   - [ ] **In-game:** try to place more of one piece than owned; the client shows the shortage and
     the server refuses the save without changing the realm.
   - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server

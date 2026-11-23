@@ -226,6 +226,11 @@ fn pending_expired(world: &mut World, fired: Fired) {
 
 /// On the host's game: the host's world judges, or the host is asked.
 pub(crate) async fn serve_apply(env: &RuntimeEnv, req: MpApplyReq) -> MpApplyRsp {
+    #[cfg(all(feature = "world-home", feature = "feature-home"))]
+    if req.kind == ApplyKind::HOME {
+        return super::home_apply::serve(env, req).await;
+    }
+
     let host = Uid(req.target_uid);
     let reply_game = ServerId::new(req.reply_game_id);
     let world = env.login.locator.world_of(host);
@@ -254,13 +259,6 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
         target_nickname: name.clone(),
         ..MpApplyRsp::default()
     };
-    let repeated = world
-        .get_resource::<ApplyBook>()
-        .is_some_and(|book| book.0.contains_key(&applicant));
-    if repeated {
-        return answered(ApplyOutcome::QUEUED);
-    }
-
     let times = times(world);
     match host_judges(world, host, now) {
         Judgement::Refuse(reason) => refused(reason, name),
@@ -301,8 +299,12 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
 /// On the guest's game: a result from the host's game, or one this game decided for it.
 pub(crate) async fn deliver(env: &RuntimeEnv, result: MpApplyResultNotify) {
     let guest = Uid(result.applicant_uid);
+    #[cfg(all(feature = "world-home", feature = "feature-home"))]
+    if result.kind == ApplyKind::HOME {
+        return super::home_apply::deliver(env, result).await;
+    }
     if result.kind != ApplyKind::WORLD {
-        debug!("home apply result for {guest} dropped: home visits are not built");
+        debug!("home apply result for {guest} dropped: this game hosts no homes");
         return;
     }
     let Some(world) = env.login.locator.world_of(guest) else {
@@ -435,7 +437,7 @@ fn refused(reason: Reason, target_nickname: String) -> MpApplyRsp {
 }
 
 /// Published after the flush, so the host's own response goes out first.
-fn publish_later(world: &mut World, game: ServerId, result: MpApplyResultNotify) {
+pub(super) fn publish_later(world: &mut World, game: ServerId, result: MpApplyResultNotify) {
     defer(world, move |cx| {
         let broker = cx.env().broker.clone();
         cx.env().login.spawn(async move {
@@ -491,7 +493,7 @@ pub(super) fn times(world: &World) -> CoopTimes {
         .unwrap_or_default()
 }
 
-fn nickname(world: &World, player: Entity) -> String {
+pub(super) fn nickname(world: &World, player: Entity) -> String {
     world
         .get::<PlayerCard>(player)
         .map(|card| card.0.nickname.clone())
@@ -702,14 +704,16 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_repeat_apply_does_not_notify_twice() {
+    async fn a_repeat_apply_after_the_window_asks_the_host_again() {
         let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
-        outlast_the_window(&coop).await;
         applied(&mut coop).await;
         asked(&mut coop).await;
-        coop.pass(10).await;
+        coop.pass(12).await;
         assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
-        assert!(coop.none(7, MessageKind::PlayerApplyEnterMpNotify).await);
+        asked(&mut coop).await;
+        coop.pass(5).await;
+        assert_eq!(answer(&mut coop, true).await, Retcode::SUCC.0);
+        assert!(result(&mut coop).await.is_agreed);
         coop.shutdown().await;
     }
 

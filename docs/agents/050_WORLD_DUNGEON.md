@@ -1700,3 +1700,9 @@ None.
   empty map a tower failure shows nothing, while a domain failure falls back to a generic dialog.
   Details in 070's progress. Showing it needs `StrengthenPointData`'s two 7.2 fields (1 and 4)
   told apart and the server-only base scores official fills it from; not built.
+- [11-23-2026] (16:45:00) `fix/world-home-batch7-follow-ups`, the Abyss failure screen: not
+  built. Official `getDungeonStrengthenPointData` fills `strengthen_point_data_map` from the
+  dungeon's base scores and the team's strengthen points, and the 7.2 pack has neither (its
+  `StrengthenBasePointExcelConfigData` rows carry no scores, the point table is absent):
+  `079#dungeon-strengthen-points`. 7.2's `StrengthenPointData` fields 1 and 4 are also still not
+  told apart (client recovery, 009). The map stays empty.

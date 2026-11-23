@@ -260,6 +260,13 @@ impl SceneArrangement {
         arrangement
     }
 
+    /// The 7.2 client saves only the blocks it sends; the rest keep `current`'s arrangement.
+    pub fn keep_unsent_blocks(&mut self, current: &SceneArrangement) {
+        for (id, block) in &current.blocks {
+            self.blocks.entry(*id).or_insert_with(|| block.clone());
+        }
+    }
+
     /// Default saves carry no guids; every piece gets the next one from `first`.
     fn assign_guids(&mut self, first: u32) {
         let mut next = first;

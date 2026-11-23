@@ -107,7 +107,6 @@ src/open-shen-game/src/
   runtime/mod.rs      re-exports
   runtime/config.rs   RuntimeConfig
   runtime/clock.rs    RuntimeClock: monotonic unix millis plus the region's admin offset
-  runtime/clock_setting.rs  follows sdk's clock/<region> setting into that offset
   runtime/directory.rs  WorldKey, WorldHandle, WorldDirectory, WorldError
   runtime/sessions.rs SessionTable, Route, SessionRef, the tunnel reader
   runtime/task.rs     WorldTask, TaskState, the select loop
@@ -649,18 +648,24 @@ state follows `players()`.
 
 Every wake starts the same way: set `WallClock` from `RuntimeClock::now()` (start unix millis plus
 `tokio::time::Instant` elapsed, so it is monotonic and follows paused test time, plus the region's
-admin offset), then `advance_clocks`. Then:
+admin offset), then `advance_clocks`. When `now` reads earlier than the world's `WallClock` (the
+offset went down), the wake first runs 020's `rewind_wall_clock`, which moves the clock, every
+wall timer and every running clock's anchor back by the difference, and moves the per-player
+`LastSave` and `LastPing` stamps back by as much, so autosave, the ping timeout and every wall
+timer keep their remaining delays. Then:
 
 `RuntimeClock::now` is the game-rule clock and the one function every world reads time through:
-`real_now` plus the offset 034's `time` sets, an `Arc<AtomicI64>` every clone shares, 0 unless an
+`real_now` plus the offset 034's `time` sets, 011's `ClockOffset` every clone shares, 0 unless an
 operator set one. `instant_at` maps a game time back through the current offset, so a timer
 wakes when `now` reaches it. `real_now` is for what is not a game rule: the account ban check at
-login. `clock_setting::follow` lists sdk's `clock/<region>` (035) at start and every 60 s and
+login. 011's `follow_clock` lists sdk's `clock/<region>` (035) at start and every 60 s and
 applies `G.sdk.setting.changed` between; a change to a non-zero offset logs at `warn!`, back to 0
-at `info!`, an unreadable value at `warn!` and keeps the offset. The offset only moves `now`: a
-world's `WallClock` never steps back (020), so after a lower offset a running world holds its time
-until the region clock passes it or the world unloads (agent). Official 3.4 reads one offset from
-`../time_offset.txt` at start into `TimeUtils`; Lua's `os.time` stays real time here as there.
+at `info!`, an unreadable value at `warn!` and keeps the offset. Running worlds follow a lower
+offset as above; other absolute times a world holds (a saved deadline, a cooldown stamp) stay at
+the later clock, and the ones a player notices tolerate that on their own: the daily reset (054),
+resin regen (054), expeditions (056) and forge queues (068). Official 3.4 reads one offset from
+`../time_offset.txt` at start into `TimeUtils`, so its clock never moves back at runtime; Lua's
+`os.time` stays real time here as there.
 
 | Wake | Body (inside the panic guard) | Settles | Flushes |
 |---|---|---|---|
@@ -928,6 +933,8 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `the_sections_of_unbuilt_owners_load_only_while_empty`.
 - `runtime/clock.rs`: `now_follows_paused_tokio_time`, `instant_at_is_when_now_reaches_that_time`,
   `the_offset_moves_now_and_instant_at_for_every_clone`, `a_negative_offset_never_reads_before_1970`.
+- `runtime/task.rs` (clock): `a_running_world_follows_a_lowered_offset_and_keeps_firing_timers`,
+  `the_save_and_ping_stamps_follow_a_lowered_offset`.
 - `preset.rs` (with the preset): `two_worlds_share_one_quest_exec_failures_table`,
   `a_new_world_holds_script_inputs_with_the_lua_section_limits`,
   `every_new_world_holds_the_builder_activity_kinds`,
@@ -1203,3 +1210,8 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-23-2026] (13:09:19) Built on `feat/game-admin-clock-and-gm-commands`: the offset on
   `RuntimeClock`, `clock_setting::follow` and the `real_now` ban check; gate green. The stubs were
   written before a compile slot was free, so the red run was never seen.
+- [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: a running world follows a
+  lowered admin offset (`begin_wake` rewinds its `WallClock`, wall timers, clock anchors and the
+  `LastSave` and `LastPing` stamps) instead of freezing until real time caught up; the follower
+  moved to transport (011). Tests written before the code; failed first and passed the gate. In-game
+  check recorded in `runtime/INDEX.md`, not run.

@@ -12,7 +12,7 @@ use open_shen_feature_match::match_state::MatchState;
 use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
 use open_shen_transport::catalogue::game;
 use open_shen_transport::proto::{
-    HomeEnterOutcome, HomeEnterReq, HomeEnterRsp, HomeEnterTarget, HomeOwnerFacts,
+    GamePayload, HomeEnterOutcome, HomeEnterReq, HomeEnterRsp, HomeEnterTarget, HomeOwnerFacts,
 };
 use open_shen_transport::{Context, ServerId};
 use open_shen_types::{PointId, Retcode, Uid, UnixMillis};
@@ -33,6 +33,7 @@ use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use super::admit::{AllowedGuests, CoopReason, coop_reason};
+use super::home_apply::{self, ApplyingHome, HomeAsk, apply_notify};
 use super::home_save::{self, HomeError};
 use super::judge::{MpRefusal, blocking_quests};
 use super::{CoopTimes, Target};
@@ -48,6 +49,7 @@ const TRY_ENTER_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(enter_home);
     r.on_event(visitor_kicked);
+    home_apply::register(r);
 }
 
 pub(crate) fn home_key(owner: Uid) -> WorldKey {
@@ -59,7 +61,17 @@ pub(crate) fn home_key(owner: Uid) -> WorldKey {
 
 /// Where each allowed visitor arrives, taken with its allowance by `home_admits`.
 #[derive(Resource, Debug, Default)]
-struct HomeArrivals(BTreeMap<Uid, EnterTarget>);
+pub(super) struct HomeArrivals(pub(super) BTreeMap<Uid, EnterTarget>);
+
+/// A home's answer short of a refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Entry {
+    Allowed,
+    /// `judge_entry` only: the option says to ask the owner, who is online.
+    AskOwner,
+    /// The owner was asked and answers later.
+    Asked,
+}
 
 /// A `TryEnterHomeReq` waiting for its verdict; official `try_enter_home_uid_` and its time.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,10 +97,11 @@ fn enter_home(world: &mut World, intent: EnterHome) {
     world.entity_mut(player).insert(TryingHome { owner, until });
 
     let facts = (owner == uid).then(|| owner_facts(world, player));
+    let notify = (owner != uid).then(|| apply_notify(world, player));
     defer(world, move |cx| {
         let env = cx.env().clone();
         cx.env().login.spawn(async move {
-            let verdict = verdict(&env, uid, owner, target, facts).await;
+            let verdict = verdict(&env, uid, owner, target, facts, notify).await;
             let Some(world) = env.login.locator.world_of(uid) else {
                 return debug!("home verdict for {uid}, who is gone, dropped");
             };
@@ -156,12 +169,12 @@ fn gallery_started(world: &World, player: Entity) -> bool {
 }
 
 #[cfg(feature = "feature-social")]
-fn is_friend(world: &World, player: Entity, other: Uid) -> bool {
+pub(super) fn is_friend(world: &World, player: Entity, other: Uid) -> bool {
     open_shen_feature_social::cache::is_friend(world, player, other)
 }
 
 #[cfg(not(feature = "feature-social"))]
-fn is_friend(_: &World, _: Entity, _: Uid) -> bool {
+pub(super) fn is_friend(_: &World, _: Entity, _: Uid) -> bool {
     false
 }
 
@@ -172,16 +185,18 @@ async fn verdict(
     owner: Uid,
     target: EnterTarget,
     facts: Option<OwnerFacts>,
-) -> Result<(), Retcode> {
+    notify: Option<GamePayload>,
+) -> Result<Entry, Retcode> {
     let facts = match facts {
         Some(facts) => Some(facts),
         None => online_facts(env, owner).await,
     };
+    let here = env.broker.identity().id;
     let home = match start_home(env, owner, facts.clone()).await {
         Ok(home) => home,
         Err(HomeError::HostedElsewhere { game, .. }) => {
-            let here = env.broker.identity().id.get();
-            let request = enter_request(uid, owner, here, target, facts.as_ref());
+            let mut request = enter_request(uid, owner, here.get(), target, facts.as_ref());
+            request.apply_notify = notify;
             return enter_elsewhere(env, game, request).await;
         }
         Err(error) => {
@@ -189,9 +204,31 @@ async fn verdict(
             return Err(error.retcode());
         }
     };
+
     let online = env.login.locator.world_of(owner).is_some();
     let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
-    judged.await.unwrap_or(Err(Retcode::FAIL))
+    let judged = judged.await.unwrap_or(Err(Retcode::FAIL));
+    let ask = HomeAsk {
+        uid,
+        owner,
+        target,
+        visitor_game: Some(here),
+        notify,
+    };
+    ask_if_needed(env, &home, judged, ask).await
+}
+
+/// The owner asked when `judge_entry` says so, else the judgement as it stands.
+async fn ask_if_needed(
+    env: &RuntimeEnv,
+    home: &WorldHandle,
+    judged: Result<Entry, Retcode>,
+    ask: HomeAsk,
+) -> Result<Entry, Retcode> {
+    match judged {
+        Ok(Entry::AskOwner) => home_apply::ask_owner(env, home, ask).await,
+        judged => judged,
+    }
 }
 
 /// `R.game.{host}.home.enter`: the hosting game judges.
@@ -199,7 +236,7 @@ async fn enter_elsewhere(
     env: &RuntimeEnv,
     host: ServerId,
     request: HomeEnterReq,
-) -> Result<(), Retcode> {
+) -> Result<Entry, Retcode> {
     let (uid, owner) = (Uid(request.visitor_uid), Uid(request.owner_uid));
     let route = env.broker.route_to(&game::HOME_ENTER, host);
 
@@ -287,12 +324,13 @@ fn facts_from_wire(wire: HomeOwnerFacts) -> OwnerFacts {
 }
 
 /// `HomeEnterRsp` as the visitor's verdict.
-fn elsewhere_verdict(rsp: &HomeEnterRsp) -> Result<(), Retcode> {
+fn elsewhere_verdict(rsp: &HomeEnterRsp) -> Result<Entry, Retcode> {
     if rsp.retcode != Retcode::SUCC.0 {
         return Err(Retcode::FAIL);
     }
     match rsp.outcome {
-        HomeEnterOutcome::ALLOWED => Ok(()),
+        HomeEnterOutcome::ALLOWED => Ok(Entry::Allowed),
+        HomeEnterOutcome::QUEUED => Ok(Entry::Asked),
         HomeEnterOutcome::REFUSED => Err(Retcode(rsp.enter_retcode)),
         _ => Err(Retcode::FAIL),
     }
@@ -313,7 +351,15 @@ pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnte
         Ok(home) => {
             let online = online_there || env.login.locator.world_of(owner).is_some();
             let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
-            judged.await.unwrap_or(Err(Retcode::FAIL))
+            let judged = judged.await.unwrap_or(Err(Retcode::FAIL));
+            let ask = HomeAsk {
+                uid,
+                owner,
+                target,
+                visitor_game: ServerId::new(req.visitor_game_id),
+                notify: req.apply_notify,
+            };
+            ask_if_needed(env, &home, judged, ask).await
         }
         Err(error) => {
             debug!("home of {owner} did not start for {uid} of another game: {error}");
@@ -322,7 +368,8 @@ pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnte
     };
 
     let (outcome, enter_retcode) = match judged {
-        Ok(()) => (HomeEnterOutcome::ALLOWED, Retcode::SUCC),
+        Ok(Entry::Asked) => (HomeEnterOutcome::QUEUED, Retcode::SUCC),
+        Ok(_) => (HomeEnterOutcome::ALLOWED, Retcode::SUCC),
         Err(retcode) => (HomeEnterOutcome::REFUSED, retcode),
     };
     HomeEnterRsp {
@@ -379,12 +426,12 @@ pub(crate) async fn start_home(
 }
 
 /// On the home: official `onServerGetFriendEnterHomeOptionRsp`, then `HomeWorld::canTryEnter`.
-pub(crate) fn judge_entry(
+pub(super) fn judge_entry(
     world: &mut World,
     uid: Uid,
     target: EnterTarget,
     owner_online: bool,
-) -> Result<(), Retcode> {
+) -> Result<Entry, Retcode> {
     let owner = world.resource::<WorldOwner>().uid;
     if uid != owner {
         let option = home_root(world)
@@ -393,8 +440,7 @@ pub(crate) fn judge_entry(
         match FriendEnterHomeOption(option as i32) {
             FriendEnterHomeOption::DIRECT => {}
             FriendEnterHomeOption::REFUSE => return Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER),
-            // The 7.2 apply result request has no cmd id, so an online owner cannot be asked.
-            _ if owner_online => return Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER),
+            _ if owner_online => return Ok(Entry::AskOwner),
             _ => return Err(Retcode::HOME_OWNER_OFFLINE),
         }
     }
@@ -415,20 +461,21 @@ pub(crate) fn judge_entry(
         .get_resource_or_init::<HomeArrivals>()
         .0
         .insert(uid, target);
-    Ok(())
+    Ok(Entry::Allowed)
 }
 
 /// Back on the visitor's world: the answer, then the move an allowed verdict starts.
-fn conclude(cx: &mut WorldCx<'_>, uid: Uid, owner: Uid, verdict: Result<(), Retcode>) {
+fn conclude(cx: &mut WorldCx<'_>, uid: Uid, owner: Uid, verdict: Result<Entry, Retcode>) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+    let asked = verdict == Ok(Entry::Asked);
     let Some(outcome) = settle(cx.world, player, owner, verdict) else {
         return debug!("home verdict for {uid} without its pending try, dropped");
     };
     let allowed = outcome.is_ok();
     answer(cx.world, uid, owner, outcome);
-    if allowed {
+    if allowed && !asked {
         let home = LeaveReason::Transfer(Target::Home(owner));
         defer(cx.world, move |cx| leave_world(cx, uid, home));
     }
@@ -439,7 +486,7 @@ fn settle(
     world: &mut World,
     player: Entity,
     owner: Uid,
-    verdict: Result<(), Retcode>,
+    verdict: Result<Entry, Retcode>,
 ) -> Option<Result<(), MpRefusal>> {
     let pending = world.get::<TryingHome>(player);
     if pending.is_none_or(|pending| pending.owner != owner) {
@@ -447,8 +494,15 @@ fn settle(
     }
     world.entity_mut(player).remove::<TryingHome>();
 
+    if verdict == Ok(Entry::Asked) {
+        let now = world.resource::<WallClock>().now();
+        world
+            .entity_mut(player)
+            .insert(ApplyingHome::new(owner, now));
+        return Some(Ok(()));
+    }
     let outcome = match verdict {
-        Ok(()) => visitor_refusal(world, player, owner),
+        Ok(_) => visitor_refusal(world, player, owner),
         Err(retcode) => Err(MpRefusal {
             retcode,
             params: Vec::new(),
@@ -462,7 +516,7 @@ fn settle(
 }
 
 /// Official `setMyCurSceneId` before the move, so leaving the home or relogging lands here.
-fn remember_return(world: &mut World, player: Entity) {
+pub(super) fn remember_return(world: &mut World, player: Entity) {
     if !in_own_main_world(world, player) {
         return;
     }
@@ -477,7 +531,7 @@ fn remember_return(world: &mut World, player: Entity) {
     set_return_location(world, player, scene_id, pos, rot);
 }
 
-fn answer(world: &mut World, uid: Uid, owner: Uid, outcome: Result<(), MpRefusal>) {
+pub(super) fn answer(world: &mut World, uid: Uid, owner: Uid, outcome: Result<(), MpRefusal>) {
     let (retcode, param_list) = match outcome {
         Ok(()) => (Retcode::SUCC, Vec::new()),
         Err(refusal) => (refusal.retcode, refusal.params),
@@ -719,9 +773,9 @@ mod tests {
         let mut world = testing::world(&registry, HOST);
         let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
 
-        let untried = settle(&mut world, player, HOST, Ok(()));
+        let untried = settle(&mut world, player, HOST, Ok(Entry::Allowed));
         trying(&mut world, player, GUEST);
-        let other_home = settle(&mut world, player, HOST, Ok(()));
+        let other_home = settle(&mut world, player, HOST, Ok(Entry::Allowed));
 
         assert_eq!(untried, None);
         assert_eq!(other_home, None);
@@ -736,7 +790,7 @@ mod tests {
         trying(&mut world, player, HOST);
         into_dungeon(&mut world, player, DungeonKind::Fight);
 
-        let settled = settle(&mut world, player, HOST, Ok(()));
+        let settled = settle(&mut world, player, HOST, Ok(Entry::Allowed));
 
         assert_eq!(settled.map(retcode), Some(Err(Retcode::HOME_IN_DUNGEON)));
         assert!(world.get::<TryingHome>(player).is_none());
@@ -755,7 +809,7 @@ mod tests {
         world.entity_mut(player).insert(location);
         trying(&mut world, player, HOST);
 
-        let settled = settle(&mut world, player, HOST, Ok(()));
+        let settled = settle(&mut world, player, HOST, Ok(Entry::Allowed));
 
         let saved = world.get::<SavedPresence>(player).copied().unwrap();
         assert_eq!(settled, Some(Ok(())));
@@ -768,7 +822,22 @@ mod tests {
     }
 
     #[test]
-    fn a_friend_is_turned_away_by_the_homes_option() {
+    fn a_verdict_that_asked_the_owner_answers_and_waits_for_the_owner() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        trying(&mut world, player, GUEST);
+
+        let settled = settle(&mut world, player, GUEST, Ok(Entry::Asked));
+
+        let applying = world.get::<ApplyingHome>(player).copied();
+        assert_eq!(settled.map(retcode), Some(Ok(())));
+        assert_eq!(applying.map(|applying| applying.owner), Some(GUEST));
+        assert!(world.get::<TryingHome>(player).is_none());
+    }
+
+    #[test]
+    fn a_friend_is_turned_away_or_the_owner_asked_by_the_homes_option() {
         let mut world = home(fixture_pack(), &[]);
         let judge =
             |world: &mut World, online| judge_entry(world, GUEST, EnterTarget::Default, online);
@@ -781,7 +850,7 @@ mod tests {
 
         assert_eq!(refused, Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER));
         assert_eq!(offline, Err(Retcode::HOME_OWNER_OFFLINE));
-        assert_eq!(online, Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER));
+        assert_eq!(online, Ok(Entry::AskOwner));
     }
 
     #[test]
@@ -912,7 +981,7 @@ mod tests {
         );
         let failed = enter_rsp(Retcode::FAIL, HomeEnterOutcome::NONE, Retcode::SUCC);
 
-        assert_eq!(elsewhere_verdict(&allowed), Ok(()));
+        assert_eq!(elsewhere_verdict(&allowed), Ok(Entry::Allowed));
         assert_eq!(
             elsewhere_verdict(&refused),
             Err(Retcode::HOME_HOME_REFUSE_GUEST_ENTER)
@@ -1033,7 +1102,8 @@ mod tests {
         let refuse = Retcode::HOME_HOME_REFUSE_GUEST_ENTER;
         let refusal = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, refuse);
         assert_eq!(refused, refusal);
-        assert_eq!(asking, refusal);
+        let cardless = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, Retcode::FAIL);
+        assert_eq!(asking, cardless);
         let owner_offline = Retcode::HOME_OWNER_OFFLINE;
         let expected = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, owner_offline);
         assert_eq!(offline, expected);

@@ -155,6 +155,7 @@ mod tests {
                 fixture.service.broker().clone(),
                 &crate::config::MultiConfig::default(),
                 super::super::mailbox::MailCaps::OFFICIAL,
+                open_shen_transport::ClockOffset::default(),
             )),
             ..fixture
         };

@@ -227,8 +227,13 @@ pub(crate) fn update_arrangement(
     world: &mut World,
     player: Entity,
     uid: Uid,
-    proposed: SceneArrangement,
+    mut proposed: SceneArrangement,
 ) -> Result<(), Rejected> {
+    let module = current_module(world);
+    if let Some(current) = module.and_then(|module| module.scenes.get(&proposed.scene_id)) {
+        proposed.keep_unsent_blocks(current);
+    }
+
     let check = |world: &mut World| {
         let facts = layout_facts(world, player, &proposed);
         check_update(world, uid, &proposed, &facts).map_err(home_refusal)?;

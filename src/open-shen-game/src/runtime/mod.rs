@@ -1,7 +1,6 @@
 //! World tasks, session routing, and the flush from outbox to gate.
 
 mod clock;
-pub(crate) mod clock_setting;
 mod config;
 mod directory;
 mod dispatch;

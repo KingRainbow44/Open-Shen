@@ -149,6 +149,13 @@ src/open-shen-multi/
 Pure modules hold the rules and take `now: UnixMillis`; `service.rs` modules only translate
 messages, take locks and await I/O. Unit tests target the pure modules.
 
+Every wall time multi reads, mail stamps and expiry, social ask and chat times, the blueprint
+publish time, the match confirm deadlines (037) and the duel room epoch (074), comes from one
+011 `ClockOffset` that `run` follows from sdk's `clock/<region>` setting (`follow_clock`, the
+same follower the game uses, 030), so what multi stamps reads on the client's server clock as the
+game's own times do. Official 3.4 reads the same offset file in every server process
+(`AppBase::init`).
+
 ### Services and startup
 
 ```rust
@@ -1988,3 +1995,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   re-blessed), so an absent list is told from an empty one: a publish without it keeps the stored
   list, a row without it answers `FAIL`. The pre-change `BriefBin` encoding `0a 02 08 07` still
   decodes; tests seen failing first.
+- [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: multi follows the region's admin clock
+  (`clock/<region>`) through transport's `follow_clock`, and mail, social, blueprint, match and gcg
+  read wall time through its `ClockOffset`; sdk lets multi list settings. Test for the pure part in
+  transport's `region_clock.rs`; failed first and passed the gate. In-game check recorded in
+  `INDEX.md`, not run.

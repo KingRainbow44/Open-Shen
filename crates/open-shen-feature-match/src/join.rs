@@ -139,13 +139,13 @@ pub(crate) fn report_member(world: &mut World, host: Uid, uid: Uid, joined: bool
     let mut play = None;
     if let MatchState::Hosting { guests, target, .. } = &mut *state
         && joined
+        && guests.remove(&uid)
     {
-        guests.remove(&uid);
         play = matches!(target, MatchTarget::MpPlay(_)).then_some(*target);
     }
 
     request(world, ReportMatchMember { host, uid, joined });
-    // Official `onPlayerApplyEnterMpAfterMatchAgreedNotify` succeeds the host again per guest.
+    // Official `onPlayerApplyEnterMpAfterMatchAgreedNotify`, which only matched guests send.
     if let Some(target) = play {
         let mut members = world_members(world, host);
         if !members.contains(&uid) {
@@ -252,7 +252,11 @@ mod tests {
     #[test]
     fn a_guest_joining_a_hosted_mp_play_starts_it_with_them() {
         let mut harness = Harness::alone();
-        harness.set_state(hosting_for(MatchTarget::MpPlay(MP_PLAY)));
+        let mut state = hosting_for(MatchTarget::MpPlay(MP_PLAY));
+        if let MatchState::Hosting { guests, .. } = &mut state {
+            guests.insert(GUEST);
+        }
+        harness.set_state(state);
 
         on_member_joined(&mut harness.world, HOST, GUEST);
         harness.settle();
@@ -263,6 +267,19 @@ mod tests {
             members: vec![HOST, GUEST],
         };
         assert_eq!(harness.captured().plays, [play]);
+    }
+
+    #[test]
+    fn a_friend_joining_a_hosted_mp_play_without_a_match_starts_no_play() {
+        let mut harness = Harness::alone();
+        harness.set_state(hosting_for(MatchTarget::MpPlay(MP_PLAY)));
+
+        on_member_joined(&mut harness.world, HOST, GUEST);
+        harness.settle();
+
+        let captured = harness.captured();
+        assert!(captured.plays.is_empty());
+        assert_eq!(captured.reports.len(), 1);
     }
 
     #[test]

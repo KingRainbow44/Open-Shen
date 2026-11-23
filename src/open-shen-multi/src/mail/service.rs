@@ -13,7 +13,7 @@ use open_shen_transport::proto::{
     RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp, SendMailReq,
     SendMailRsp, UidReq, UpdateMailsReq, UpdateMailsRsp, offline_op,
 };
-use open_shen_transport::{Broker, Context, FailStatus, Sender, ServiceKind};
+use open_shen_transport::{Broker, ClockOffset, Context, FailStatus, Sender, ServiceKind};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tokio::sync::{Mutex as AsyncMutex, MutexGuard as AsyncMutexGuard};
 use tracing::{debug, error, warn};
@@ -49,6 +49,7 @@ pub(crate) struct MailService {
     caps: MailCaps,
     default_expire_days: u32,
     partitions: PartitionMap,
+    clock: ClockOffset,
 }
 
 /// What appending a batch of claims did to a mailbox.
@@ -61,7 +62,12 @@ pub(super) struct Settled {
 }
 
 impl MailService {
-    pub(crate) fn new(broker: Broker, config: &MultiConfig, caps: MailCaps) -> Self {
+    pub(crate) fn new(
+        broker: Broker,
+        config: &MultiConfig,
+        caps: MailCaps,
+        clock: ClockOffset,
+    ) -> Self {
         Self {
             store: BlobStore::new(broker.clone()),
             pusher: Pusher::new(broker.clone(), MultiService::Mail),
@@ -77,6 +83,7 @@ impl MailService {
             partitions: PartitionMap::new(
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
             ),
+            clock,
         }
     }
 
@@ -106,7 +113,7 @@ impl MailService {
         let uid = Uid(request.uid);
         let mut guard = self.lock(uid).await?;
         let mut mailbox = loaded(&guard).clone();
-        let now = UnixMillis::now();
+        let now = self.clock.now();
         self.refresh(&mut mailbox, UnixMillis(request.created_ms), now)
             .await?;
         self.save_if_changed(uid, &mut guard, mailbox).await?;
@@ -132,7 +139,7 @@ impl MailService {
 
         let mut guard = self.lock(uid).await?;
         let mut mailbox = loaded(&guard).clone();
-        let now = UnixMillis::now();
+        let now = self.clock.now();
         let delivered = self
             .refresh(&mut mailbox, UnixMillis(request.created_ms), now)
             .await?;
@@ -162,7 +169,7 @@ impl MailService {
 
         let mut guard = self.lock(uid).await?;
         let mut mailbox = loaded(&guard).clone();
-        let now = UnixMillis::now();
+        let now = self.clock.now();
         let delivered = self
             .refresh(&mut mailbox, UnixMillis(request.created_ms), now)
             .await?;
@@ -231,7 +238,7 @@ impl MailService {
         }
 
         let mut mailbox = loaded(&guard).clone();
-        let now = UnixMillis::now();
+        let now = self.clock.now();
         mailbox.expire(now);
         let inserted = match request.from_offline_op_seq {
             0 => mailbox.insert(mail, now, self.caps).map(Some),
@@ -272,7 +279,7 @@ impl MailService {
             return Err(Fail::bad_request("the window ends before it begins"));
         }
 
-        let now = UnixMillis::now();
+        let now = self.clock.now();
         let mut cached = self.globals.lock().await;
         let globals = self.load_globals(&mut cached).await?;
         let highest = globals.iter().map(|global| global.id.0.get()).max();
@@ -1063,6 +1070,7 @@ mod tests {
             fixture.service.broker().clone(),
             &MultiConfig::default(),
             MailCaps::OFFICIAL,
+            ClockOffset::default(),
         );
         let second = restarted.send_global(send).await.unwrap();
         assert!(second.id > first.id);
@@ -1099,6 +1107,7 @@ mod tests {
             fixture.service.broker().clone(),
             &config,
             MailCaps::OFFICIAL,
+            ClockOffset::default(),
         );
         assert!(service.check_owner(Partition(1), 7).is_ok());
         let refused = service.check_owner(Partition(0), 7);

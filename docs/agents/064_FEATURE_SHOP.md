@@ -342,11 +342,19 @@ Requests:
   track unlocked (`Paid` needs `Paid` or `PaidExtra`), not taken; items are
   `reward::items(reward_id)`, and for a choice reward only the `option_idx` entry (agent, verify
   against `takeBattlePassReward`). All-or-nothing; taken answers `REWARD_HAS_TAKEN`.
-- `BuyBattlePassLevelReq { buy_level }`: cost `buyLevelCostCoinNum` primogems per level, levels
-  past the last are `BATTLE_PASS_LEVEL_OVERFLOW`, no schedule is `BATTLE_PASS_NO_SCHEDULE`.
+- `BuyBattlePassLevelReq { buy_level }` (official `tryBuyBattlePassLevel`): no current schedule
+  or no row for it is `BATTLE_PASS_NO_SCHEDULE`, zero levels `FAIL`, a target level past the last
+  `BATTLE_PASS_LEVEL_OVERFLOW` (official `SAFE_ADD` saturates, so a count past `u32` is the same),
+  then `buyLevelCostCoinNum` primogems per level (multiplied saturating, as `SAFE_MULTIPLY`).
+  Official checks `isBattlePassClosed` (`FEATURE_CLOSED`) first; Open Shen has no feature switch
+  (as 033 and 056), so the battle pass is never closed.
 - `SetBattlePassViewedReq { schedule_id }`: sets `viewed`.
-- `GetBattlePassProductReq`: answers the product ids from `ProductPlayDetailConfigData` with
-  `RETCODE_SUCC`; buying them goes through `RechargeReq`, which is refused (below).
+- `GetBattlePassProductReq`: answers the product id and price tier of the requested play type
+  from `ProductPlayDetailConfigData` (official `getFirstProductIdByPlayType`, the first
+  non-internal product id; official 3.4's play type codes 1 normal, 2 extra, 3 upgrade, so 7.2's
+  two discount types get none) with `RETCODE_SUCC`, without official's `checkCanBuyBattlePass`;
+  buying them goes through `RechargeReq`, which is refused (below). The schedule's `product_info`
+  names the normal, extra and upgrade products the same way (v72 maps only normal and upgrade).
 
 The cycle point cap sits under two scrambled keys in 7.2, both 10000 in every row, as are 3.4's
 `cyclePointUpperLimit` and `extraPaidAddPoint`; 017 reads it through `KJCEFNKLGBO` (Data).
@@ -403,8 +411,9 @@ after a choice: what official sends there once a plan is chosen is unrecorded
 (`079#battle-pass-reward-plans`), so it is kept. Claims on any schedule pay from the plans its
 options are drawn with (`reward_plan_options`, the one source for the track and the claims), the
 row's until the player chooses. A schedule without a row keeps everything above unchanged. A row
-for a schedule the excel lacks, a schedule listed twice, or a row with no options fails the load
-(the last would draw the empty track again).
+for a schedule the excel lacks, a schedule listed twice, a row with no options, or an option whose
+`optionValue` is not a band of `BattlePassLevelExcelConfigData`'s band column (017) fails the load
+(the last two would draw an empty track again).
 
 `BattlePassSetRewardPlanReq { battle_pass_plan, is_no_remind }` (7.2 25062, plan at 7, the bool at
 10, read from the client; the reply 3808 with AstaPS's numbers): official 3.4 has no plans, so it
@@ -480,13 +489,13 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   `[sdk] pack_path` is set (024), and none otherwise, which empties both tabs.
 - Login burst, rank 2800 (official `PlayerRechargeComp`, construction index 28):
   `PlayerRechargeDataNotify`, official `notifyAllData`. `product_price_tier_list` is official
-  `findDisplayProductTierMap` over the mcoin and card products: each config id's product id (as
-  `GetShopRsp`) with the row's price tier, ordered by product id, the mcoin row first on a shared
-  id. `card_product_remain_days` is the Welkin (`CARD_PRODUCT_TYPE_HCOIN`) card's `remain_days`,
+  `findDisplayProductTierMap` over the mcoin and card products, plus the battle pass products of
+  the three 3.4 play types, which the 7.2 client prices from this list (a deviation from 3.4): each
+  config id's product id (as `GetShopRsp`) with the row's price tier, ordered by product id, the
+  mcoin row first on a shared id; sdk's `listPriceTier` names those tiers too. `card_product_remain_days` is the Welkin (`CARD_PRODUCT_TYPE_HCOIN`) card's `remain_days`,
   0 without one. Without this notify the 7.2 client never asks sdk for prices and both tabs stay
   empty. The resin card notify official sends first is skipped: 7.2 has no resin card product.
-  The products of the tables 017 does not load (battle pass, gacha ticket, concert) are not
-  listed.
+  The products of the tables 017 does not load (gacha ticket, concert) are not listed.
 - `RechargeReq` always answers `RechargeRsp { retcode: 661 }` with no `product_id` and grants
   nothing, as no payment provider is wired. Official `onRecharge` with its recharge system
   switched off (`isRechargeSystemClosed`) sends `FEATURE_CLOSED` (142); 661 instead is a
@@ -565,8 +574,8 @@ Official 3.4 over the text above, where they differ:
   the empty copy would have ended every running season.
 - The season mail is official `internalCheckSendNotifyMail`: once, `mailDayCount` days after the
   season begin, open state 1301, the season end as its argument; no end-of-season mail.
-- `GetBattlePassProductReq` answers the schedule id only: the product play type codes are
-  unrecovered. `BuyBattlePassLevelReq` is base command 1782 (7.2 4815); `on_buy_level` answers
+- `GetBattlePassProductReq` answers with official 3.4's play type codes (1 to 3), not recovered
+  from the 7.2 client; a 7.2 discount type's code answers no product. `BuyBattlePassLevelReq` is base command 1782 (7.2 4815); `on_buy_level` answers
   it through `buy_levels` with official's retcode-only reply.
 - Recharge: crystals go through 055's `add_mcoin` (official `addMcoin`: debt first, the props
   notify only, no item hint), since `grant` refuses Genesis as official `addVirtualItem` does. The
@@ -880,6 +889,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
   official server held it).
 
+- [x] Reward plan rows: a row whose `optionValue` is not a level band fails the load (017's band
+  column); tests first.
+- [x] Battle pass prices: the product ids and price tiers in the schedule's `product_info`,
+  `PlayerRechargeDataNotify`, `GetBattlePassProductRsp` and sdk's `listPriceTier`; tests first.
+
 ## Open questions
 
 - Which reward plan does a player hold before choosing one, per tier: the schedule row's
@@ -1130,3 +1144,27 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
     `product_id` and `price_tier` in the product reply. The pack holds the rows
     (`ProductIdConfigData`'s battle pass ids, `ProductPlayDetailConfigData` 201 to 203 with tiers
     10, 20 and 12). Not built here; the purchase itself stays `FEATURE_CLOSED`.
+- [11-23-2026] (16:12:55) Integration R review fixes on `fix/game-integration-r-review`: `buy_levels`
+  answers a season without its schedule row `BATTLE_PASS_NO_SCHEDULE` and a level count past `u32`
+  `BATTLE_PASS_LEVEL_OVERFLOW`, as official. The feature switch check (142) is not built: no
+  feature switch exists. Tests written before the code; failed first and passed the gate.
+- [11-23-2026] (16:45:00) `fix/world-home-batch7-follow-ups`, batch 7's battle pass follow-ups:
+  - Plan rows: 017 reads `BattlePassLevelExcelConfigData`'s band column (`DFNKAOGBKEB`) as
+    `BattlePassLevelRow::band`, and `attach_reward_plans` fails a row whose `optionValue` is no
+    band (0 included). Test `an_option_value_that_is_no_level_band_fails_the_load`. The R01 plan
+    row check on this crate's index is reworded to a banded row; a pack still carrying the R01 row
+    (10, 10, 0) now fails to load until that row lists bands.
+  - Price: 017 loads `ProductPlayDetailConfigData` (`ProductPlayRow`, `ProductPlayType`,
+    `play_product`, `battle_pass_products`). The schedule's `product_info` names the normal,
+    extra and upgrade products (7.2's other three strings are unmapped, so only normal and
+    upgrade reach the client), `PlayerRechargeDataNotify` lists the three products' tiers,
+    `GetBattlePassProductRsp` answers the play type's product id and tier, and sdk's
+    `listPriceTier` names `Tier_10`, `Tier_12` and `Tier_20`. The request's play type codes are
+    official 3.4's, not read from the 7.2 client; the discount types' `Tier_bp_*` tiers have no
+    USD price and are left out. `checkCanBuyBattlePass` is not built. Tests
+    `the_product_request_answers_the_play_types_product_and_tier`,
+    `the_schedule_names_the_normal_and_upgrade_products` and two 017 tests, seen failing on
+    `todo!()` stubs first; the recharge data test's new rows had no stub behind them, so it was
+    not seen failing. In-game check for the pass price recorded, not run.
+  - Not built: the claim rule's per-band plan (a level's plan is the plan of the option whose band
+    holds it); the claims still pay from any plan the options are drawn with.

@@ -10,7 +10,7 @@ const LATEST_MS: i64 = 4_294_967_295_000;
 
 /// The offset after `change` from real time `now`; a clock outside 1970..=2106 is refused.
 pub(super) fn next_offset(
-    current: i64,
+    current: Option<i64>,
     change: &clock_op::Change,
     now: UnixMillis,
 ) -> Result<i64, AdminError> {
@@ -19,7 +19,7 @@ pub(super) fn next_offset(
         clock_op::Change::SetUnixMs(at) => {
             i64::try_from(*at).unwrap_or(i64::MAX).saturating_sub(now)
         }
-        clock_op::Change::ShiftMs(by) => current.saturating_add(*by),
+        clock_op::Change::ShiftMs(by) => current.ok_or_else(unreadable)?.saturating_add(*by),
         clock_op::Change::Reset(_) => 0,
     };
 
@@ -32,10 +32,15 @@ pub(super) fn next_offset(
     Ok(offset)
 }
 
-/// What the operator reads back; a lower offset warns that running worlds keep their later time.
+fn unreadable() -> AdminError {
+    let refused = "the stored clock does not read; set or reset it instead";
+    AdminError::Internal(refused.to_owned())
+}
+
+/// What the operator reads back; a lower offset warns that times saved at the later clock wait.
 pub(super) fn clock_lines(
     region: &Region,
-    before: i64,
+    before: Option<i64>,
     after: i64,
     now: UnixMillis,
 ) -> Vec<String> {
@@ -49,9 +54,8 @@ pub(super) fn clock_lines(
         "region {region} clock reads {at}, offset {:+}s",
         after / 1000
     )];
-    if after < before {
-        let held = "worlds already running keep their later time until they unload; \
-                    log every player out";
+    if before.is_some_and(|before| after < before) {
+        let held = "times saved at the later clock, such as cooldowns, wait out the difference";
         lines.push(held.to_owned());
     }
 
@@ -74,9 +78,9 @@ mod tests {
         let shift = clock_op::Change::ShiftMs(-7);
         let reset = clock_op::Change::Reset(true);
 
-        assert_eq!(next_offset(5, &set, NOW), Ok(1_011_200_000));
-        assert_eq!(next_offset(5, &shift, NOW), Ok(-2));
-        assert_eq!(next_offset(5, &reset, NOW), Ok(0));
+        assert_eq!(next_offset(Some(5), &set, NOW), Ok(1_011_200_000));
+        assert_eq!(next_offset(Some(5), &shift, NOW), Ok(-2));
+        assert_eq!(next_offset(Some(5), &reset, NOW), Ok(0));
     }
 
     #[test]
@@ -87,19 +91,37 @@ mod tests {
         let after = clock_op::Change::SetUnixMs(4_294_967_296_000);
         let overflow = clock_op::Change::ShiftMs(i64::MAX);
 
-        assert_eq!(next_offset(0, &epoch, NOW), Ok(-1_795_000_000_000));
-        assert!(refused(next_offset(0, &before, NOW)));
-        assert_eq!(next_offset(0, &latest, NOW), Ok(2_499_967_295_000));
-        assert!(refused(next_offset(0, &after, NOW)));
-        assert!(refused(next_offset(i64::MAX, &overflow, NOW)));
+        assert_eq!(next_offset(Some(0), &epoch, NOW), Ok(-1_795_000_000_000));
+        assert!(refused(next_offset(Some(0), &before, NOW)));
+        assert_eq!(next_offset(Some(0), &latest, NOW), Ok(2_499_967_295_000));
+        assert!(refused(next_offset(Some(0), &after, NOW)));
+        assert!(refused(next_offset(Some(i64::MAX), &overflow, NOW)));
+    }
+
+    #[test]
+    fn an_unreadable_stored_clock_still_takes_a_set_or_reset_but_no_shift() {
+        let set = clock_op::Change::SetUnixMs(1_796_011_200_000);
+        let shift = clock_op::Change::ShiftMs(1);
+        let reset = clock_op::Change::Reset(true);
+
+        assert_eq!(next_offset(None, &set, NOW), Ok(1_011_200_000));
+        assert_eq!(next_offset(None, &reset, NOW), Ok(0));
+        assert!(matches!(
+            next_offset(None, &shift, NOW),
+            Err(AdminError::Internal(_))
+        ));
+        assert_eq!(
+            clock_lines(&Region::new("dev").unwrap(), None, 0, NOW).len(),
+            1
+        );
     }
 
     #[test]
     fn the_reply_names_the_time_and_warns_when_the_offset_went_down() {
         let dev = Region::new("dev").unwrap();
 
-        let forward = clock_lines(&dev, 0, 86_400_000, NOW);
-        let back = clock_lines(&dev, 86_400_000, -1_000, NOW);
+        let forward = clock_lines(&dev, Some(0), 86_400_000, NOW);
+        let back = clock_lines(&dev, Some(86_400_000), -1_000, NOW);
 
         assert_eq!(
             forward,
@@ -111,7 +133,7 @@ mod tests {
         );
         assert_eq!(
             back[1],
-            "worlds already running keep their later time until they unload; log every player out"
+            "times saved at the later clock, such as cooldowns, wait out the difference"
         );
     }
 }

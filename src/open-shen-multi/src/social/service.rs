@@ -17,7 +17,7 @@ use open_shen_transport::proto::{
     SendPrivateChatRsp, SetFriendRemarkReq, SetFriendRemarkRsp, SocialPushNotify,
     UpdatePlayerBriefNotify, send_private_chat_req, social_push_notify,
 };
-use open_shen_transport::{Broker, BrokerError, Context, FailStatus};
+use open_shen_transport::{Broker, BrokerError, ClockOffset, Context, FailStatus};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::{debug, error, warn};
 
@@ -115,10 +115,16 @@ pub(crate) struct SocialService {
     limits: SocialLimits,
     chat_history: usize,
     partitions: PartitionMap,
+    clock: ClockOffset,
 }
 
 impl SocialService {
-    pub(crate) fn new(broker: Broker, config: &MultiConfig, limits: SocialLimits) -> Self {
+    pub(crate) fn new(
+        broker: Broker,
+        config: &MultiConfig,
+        limits: SocialLimits,
+        clock: ClockOffset,
+    ) -> Self {
         let idle = Duration::from_millis(config.cache_idle_ms);
         Self {
             store: BlobStore::new(broker.clone()),
@@ -132,6 +138,7 @@ impl SocialService {
             partitions: PartitionMap::new(
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
             ),
+            clock,
         }
     }
 
@@ -207,7 +214,7 @@ impl SocialService {
         partition: Partition,
         request: AskFriendReq,
     ) -> Result<AskFriendRsp, Fail> {
-        let (from, to, at) = (Uid(request.from), Uid(request.to), UnixMillis::now());
+        let (from, to, at) = (Uid(request.from), Uid(request.to), self.clock.now());
         let asked = self
             .pair(
                 partition,
@@ -239,7 +246,7 @@ impl SocialService {
         partition: Partition,
         request: DealFriendReq,
     ) -> Result<DealFriendRsp, Fail> {
-        let (uid, asker, at) = (Uid(request.uid), Uid(request.asker), UnixMillis::now());
+        let (uid, asker, at) = (Uid(request.uid), Uid(request.asker), self.clock.now());
         let halves = if request.accept {
             (Half::Accept { at }, Some(Half::Accepted { at }))
         } else {
@@ -783,7 +790,7 @@ impl SocialService {
     ) -> Result<ChatMessageBin, Fail> {
         let mut guard = self.chat(key).await?;
         let mut conversation = loaded(&guard).clone();
-        let appended = conversation.append(from, body, UnixMillis::now(), self.chat_history);
+        let appended = conversation.append(from, body, self.clock.now(), self.chat_history);
         let message = appended.to_bin();
         self.save(key.low().0, key.high().0, &mut guard, conversation)
             .await?;
@@ -1063,7 +1070,12 @@ mod tests {
             let mut services = Vec::new();
             for &partition in served {
                 let multi = broker(&bus, ServiceKind::Multi, u32::from(partition) + 1);
-                let service = Arc::new(SocialService::new(multi, &config, LIMITS));
+                let service = Arc::new(SocialService::new(
+                    multi,
+                    &config,
+                    LIMITS,
+                    ClockOffset::default(),
+                ));
                 serve_partition(&service, Partition(partition), &limit, &mut served_tasks)
                     .await
                     .unwrap();
@@ -1527,6 +1539,7 @@ mod tests {
             broker(&fixture.bus, ServiceKind::Multi, 20),
             &config,
             LIMITS,
+            ClockOffset::default(),
         );
         let multi = broker(&fixture.bus, ServiceKind::Multi, 21);
         let route = multi.route_part(&multi::SOCIAL_PEER_APPLY, partition);

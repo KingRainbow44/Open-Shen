@@ -790,6 +790,10 @@ state. Rules:
   notify.
 - On `Spawned`, `regen` catches up for the time the player was offline, then the timer is
   scheduled again (timers do not persist, 020).
+- A deadline more than one `regen_every` past `now` can only come from 034's admin clock set back
+  since it was stamped; `regen` and the timer follow-up wait one `regen_every` from `now` instead,
+  the way the daily reset handles a clock that went back (agent: official cannot set its clock
+  back while running).
 - Every resin change from 055 (`pay`, `grant`) calls `resin::on_changed` so the deadline starts
   or stops.
 - `on_changed` (`pub fn on_changed(world: &mut World, player: Entity)`, official
@@ -1325,6 +1329,7 @@ Unit tests, in the file they cover:
   `strict_client_open_needs_the_conds_and_a_value_of_zero_or_one`.
 - `resin.rs`: `regen_adds_one_per_interval_and_stops_at_the_cap`,
   `regen_after_eight_hours_offline_adds_sixty`, `resin_over_the_cap_never_regens`,
+  `a_deadline_set_before_the_clock_went_back_waits_one_regen_from_now`,
   `spending_below_the_cap_starts_a_deadline`, `buying_charges_the_next_price_in_the_list`,
   `the_buy_request_answers_the_resin_held_on_success_only`,
   `buying_past_the_daily_limit_is_refused`, `the_regen_timer_adds_a_point_and_sends_the_change`,
@@ -1912,6 +1917,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   whose tile shows unlocked. `SocialDetail` field 14 matches the dump's types and the 3.4
   numbering. Where the 7.2 client reads its own current card is a client recovery question;
   nothing built (`fix/game-ingame-r01-r03-fails`).
+- [11-23-2026] (16:12:55) Integration R review fix on `fix/game-integration-r-review`: a resin deadline over one regen
+  ahead, left by an admin clock set back since, waits one regen from now. Test written before the
+  code; failed first and passed the gate.
 - [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: the four climate props are
   written by 032's climate seam (`CUR_CLIMATE_METER` as 100 times the meter) and restore 039's meter
   at spawn.

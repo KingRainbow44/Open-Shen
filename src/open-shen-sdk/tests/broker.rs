@@ -534,6 +534,46 @@ async fn a_setting_put_is_listed_by_prefix_and_published_as_changed() {
 }
 
 #[tokio::test]
+async fn a_game_puts_only_its_own_region_s_clock_and_multi_lists_it() {
+    let sdk = harness().await;
+
+    let own = sdk
+        .ask(
+            GAME,
+            &sdk::SETTING_PUT,
+            &put("clock/dev", r#"{"offset_ms":1000}"#),
+        )
+        .await;
+    let other = sdk
+        .try_ask(
+            GAME,
+            &sdk::SETTING_PUT,
+            &put("clock/eu", r#"{"offset_ms":1000}"#),
+        )
+        .await;
+    let window = sdk
+        .try_ask(GAME, &sdk::SETTING_PUT, &put("maintenance/dev", "{}"))
+        .await;
+    let clock = ListSettingsReq {
+        prefix: "clock/".into(),
+        ..ListSettingsReq::default()
+    };
+    let listed = sdk
+        .ask(ServiceKind::Multi, &sdk::SETTING_LIST, &clock)
+        .await;
+
+    assert_eq!(own.retcode, Retcode::SUCC.0);
+    assert_eq!(remote_status(other), FailStatus::BadRequest);
+    assert_eq!(remote_status(window), FailStatus::BadRequest);
+    let keys: Vec<&str> = listed
+        .settings
+        .iter()
+        .map(|setting| setting.key.as_str())
+        .collect();
+    assert_eq!(keys, ["clock/dev"]);
+}
+
+#[tokio::test]
 async fn an_empty_setting_value_deletes_it() {
     let sdk = harness().await;
     sdk.ask(ADMIN, &sdk::SETTING_PUT, &put("maintenance/dev", "{}"))

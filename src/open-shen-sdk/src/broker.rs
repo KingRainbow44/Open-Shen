@@ -15,8 +15,8 @@ use open_shen_transport::proto::{
     VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
 };
 use open_shen_transport::{
-    Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Service,
-    ServiceKind, TopicRoute,
+    Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Scope,
+    Sender, Service, ServiceKind, TopicRoute, clock_key,
 };
 use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::{Mutex, Semaphore, mpsc};
@@ -45,8 +45,12 @@ const GAME: &[ServiceKind] = &[ServiceKind::Game];
 const ADMIN: &[ServiceKind] = &[ServiceKind::Admin];
 const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
 const GAME_OR_SDK: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Sdk];
-const DISPATCH_GAME_OR_ADMIN: &[ServiceKind] =
-    &[ServiceKind::Dispatch, ServiceKind::Game, ServiceKind::Admin];
+const DISPATCH_GAME_MULTI_OR_ADMIN: &[ServiceKind] = &[
+    ServiceKind::Dispatch,
+    ServiceKind::Game,
+    ServiceKind::Multi,
+    ServiceKind::Admin,
+];
 
 /// What the `G.sdk.*` handlers serve from.
 #[derive(Clone)]
@@ -72,6 +76,9 @@ enum Failure {
 type Reply<R> = Result<R, Failure>;
 
 type Subject = (&'static str, &'static [ServiceKind]);
+
+/// A per-request check on top of the caller column, refused the same way.
+type Allowed<Q> = fn(&Sender, &Q) -> bool;
 
 #[derive(Debug, thiserror::Error)]
 #[error("an sdk broker listener stopped before shutdown")]
@@ -173,13 +180,19 @@ pub async fn serve(
     listeners
         .add(
             "setting.list",
-            DISPATCH_GAME_OR_ADMIN,
+            DISPATCH_GAME_MULTI_OR_ADMIN,
             &sdk::SETTING_LIST,
             list_settings,
         )
         .await?;
     listeners
-        .add("setting.put", GAME_OR_ADMIN, &sdk::SETTING_PUT, put_setting)
+        .add_checked(
+            "setting.put",
+            GAME_OR_ADMIN,
+            &sdk::SETTING_PUT,
+            may_put,
+            put_setting,
+        )
         .await?;
     listeners
         .add(
@@ -217,15 +230,46 @@ impl Listeners {
         F: Fn(Arc<Shared>, Q) -> Fut + Copy + Send + 'static,
         Fut: Future<Output = Reply<R>> + Send + 'static,
     {
+        self.add_checked(operation, callers, rpc, any_request, handle)
+            .await
+    }
+
+    async fn add_checked<Q, R, F, Fut>(
+        &mut self,
+        operation: &'static str,
+        callers: &'static [ServiceKind],
+        rpc: &Rpc<Q, R>,
+        allowed: Allowed<Q>,
+        handle: F,
+    ) -> Result<(), BrokerError>
+    where
+        Q: Message + Send + 'static,
+        R: Message + Send + Sync + 'static,
+        F: Fn(Arc<Shared>, Q) -> Fut + Copy + Send + 'static,
+        Fut: Future<Output = Reply<R>> + Send + 'static,
+    {
         let broker = &self.shared.broker;
         let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
         let service = broker.serve(&broker.route(rpc), delivery).await?;
         let (shared, shutdown) = (self.shared.clone(), self.shutdown.clone());
         let permits = self.permits.clone();
         let subject = (operation, callers);
-        self.tasks
-            .spawn(listen(service, shared, permits, shutdown, subject, handle));
+        let listened = listen(service, shared, permits, shutdown, subject, allowed, handle);
+        self.tasks.spawn(listened);
         Ok(())
+    }
+}
+
+fn any_request<Q>(_: &Sender, _: &Q) -> bool {
+    true
+}
+
+/// A game writes only its own region's clock, for the console's `time`; admin writes any key.
+fn may_put(sender: &Sender, request: &PutSettingReq) -> bool {
+    match (sender.kind, &sender.scope) {
+        (ServiceKind::Game, Scope::Region(region)) => request.key == clock_key(region),
+        (ServiceKind::Game, _) => false,
+        _ => true,
     }
 }
 
@@ -236,6 +280,7 @@ async fn listen<Q, R, F, Fut>(
     permits: Arc<Semaphore>,
     shutdown: CancellationToken,
     subject: Subject,
+    allowed: Allowed<Q>,
     handle: F,
 ) where
     Q: Message + Send + 'static,
@@ -258,7 +303,7 @@ async fn listen<Q, R, F, Fut>(
         let permit = permit.expect("the in-flight semaphore is never closed");
         let (shared, span) = (shared.clone(), request.context.span());
         let answered = async move {
-            answer(shared, subject, request, handle).await;
+            answer(shared, subject, request, allowed, handle).await;
             drop(permit);
         };
         in_flight.spawn(answered.instrument(span));
@@ -279,6 +324,7 @@ async fn answer<Q, R, F, Fut>(
     shared: Arc<Shared>,
     (operation, callers): Subject,
     request: Request<Q, R>,
+    allowed: Allowed<Q>,
     handle: F,
 ) where
     R: Message + Sync,
@@ -286,7 +332,7 @@ async fn answer<Q, R, F, Fut>(
     Fut: Future<Output = Reply<R>>,
 {
     let (message, sender, _, responder) = request.into_parts();
-    if !callers.contains(&sender.kind) {
+    if !callers.contains(&sender.kind) || !allowed(&sender, &message) {
         let refusal = format!("{} may not call {operation}", sender.kind.label());
         warn!("{operation} refused: {refusal}");
         if let Err(error) = responder.fail(FailStatus::BadRequest, &refusal).await {

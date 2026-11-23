@@ -21,7 +21,8 @@ the avatar save part and the avatar login notifies.
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
-  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`), `requested_starts`
+  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`; a start later than
+  now, left by a clock since set back, starts again now), `requested_starts`
   (the 7.2 `basic_info_list`, else the single fields) and `start_all` (each entry checked and
   started in turn, a refused one skipped; the answer lists the started ones), `call_back` (a running
   one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`),
@@ -102,7 +103,7 @@ the avatar save part and the avatar login notifies.
     ATK and DEF.
   - [ ] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its
     ascension page; the Primogems are added, the chest shows as claimed and stays so after a relog.
-  - [ ] **In-game:** type `tp 2031 230 -686 3 @<uid>` on stdin (scene 3), then send the server
+  - [x] **In-game:** type `tp 2031 230 -686 3 @<uid>` on stdin (scene 3), then send the server
     contact `prop player_level 50`, `give 104003 420`, `give 202 1000000` three times, then the traveler's ascension materials
     `give 104101 1`, `give 104102 9`, `give 104103 9`, `give 104104 6`, `give 100024 168`,
     `give 112005 18`, `give 112006 30` and `give 112007 36`; level and ascend the traveler to 90

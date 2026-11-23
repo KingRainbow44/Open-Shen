@@ -52,7 +52,8 @@ and the registration page.
   to 1000) and the `audit_keep_days` retention sweep.
 - `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit; token
   verifies and the rest each at most 32 at once; a caller kind outside the rpc's list is refused
-  with `BadRequest`), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
+  with `BadRequest`, as is a game's `setting.put` of any key but its own region's
+  `clock/<region>`; multi lists settings for that clock too), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
   for up to 5 s at shutdown), `ListenerEnded`, `retcode` and `AccountInfo`.
   - [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the
     world, so gate's token verify and game's account lookup pass the caller check.
@@ -130,8 +131,8 @@ and the registration page.
     set other than the committed one; the patch log shows the keys fetched from
     `/starlight/patchConfig` and login succeeds.
 - `src/http/price_tier.rs`: `tier_cents` (`Tier_N` in USD cents), `tier_list` (listPriceTier's
-  `tiers`, each `t_price` a one-element array), `pack_tiers` (the mcoin and card products' tiers
-  from the `sdk.pack_path` pack).
+  `tiers`, each `t_price` a one-element array), `pack_tiers` (the mcoin, card and battle pass
+  products' tiers from the `sdk.pack_path` pack).
   - [x] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the mall's crystal top-up tab;
     each crystal pack shows its USD price (the 60 crystal pack $0.99) instead of being hidden.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address

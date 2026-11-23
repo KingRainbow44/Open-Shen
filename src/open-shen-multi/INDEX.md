@@ -87,7 +87,10 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   and dungeon areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match
   pools on partition 0, the duel rooms of each gcg partition, node presence with the `services` and `partitions` endpoints) and
-  `MultiError`.
+  `MultiError`; the region's admin clock (`follow_clock`), which mail, social, the blueprint
+  index, the match confirm deadlines and the duel rooms read wall time through.
+  - [ ] **In-game:** with two 7.2 clients, type `time shift +1d` on stdin, then have both match
+    Domain 5008; the confirm prompt counts down from its full time instead of closing at once.
   - [ ] **In-game:** start the region and a multi with `services = ["mail"]`, log in; node's
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
     with the same `[multi]` and another server id; it exits with "another multi already serves

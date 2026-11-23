@@ -308,7 +308,7 @@ and info hooks, and the moderation callout.
   `FishingHandler`) over world-gadget's fish pool, each step in official order:
   `EnterFishingReq` (the traveler swapped in to lead, official `changeDefaultAvatar`, the old team
   kept in `AnglerTeams` under the pool it was saved for and restored on that pool's
-  `AnglerExited`), `StartFishingReq`, `FishCastRodReq` (the bag's bait, `set_last_rod`,
+  `AnglerExited`, or at once by the `Leaving` hook, before the save), `StartFishingReq`, `FishCastRodReq` (the bag's bait, `set_last_rod`,
   `report_shock`), `FishBiteReq` (the bait paid), `FishBattleBeginReq`, `FishBattleEndReq`
   (official `onFishingSucc` and `tryGrantFishReward`: pure `catch_pay` reads the reward row and
   the fish's then the pool's drops, the bag checks follow, the talent bonus falls back to the
@@ -319,6 +319,8 @@ and info hooks, and the moderation callout.
     50 m away ends fishing and gives the old lead back.
   - [ ] **In-game:** as above, enter fishing at pool 1002, then enter a domain; the old lead and
     team are back in the domain.
+  - [ ] **In-game:** as above, enter fishing at pool 1002 with another lead than the traveler,
+    log out from the in-game menu while fishing and log in; the old lead and team are back.
   - [ ] **In-game:** enter fishing at pool 1002 with another lead than the traveler, switch the
     lead, enter fishing at another pond, then walk more than 50 m from it; the team screen edits
     the preset team again, not a fishing team.
@@ -375,8 +377,8 @@ and info hooks, and the moderation callout.
     craft while the owner is offline; after the owner logs in the craft is sped up once, and the
     craft screen lists the friend's help at the time it was given.
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
-  `HomeUpdateArrangementInfoReq` (052's `check_update` with the owner's furniture, avatars,
-  suites and open state, then `apply`), `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
+  `HomeUpdateArrangementInfoReq` (the blocks the 7.2 client leaves out kept as they are, then
+  052's `check_update` with the owner's furniture, avatars, suites and open state, then `apply`), `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
   a cost), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
   counts), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher

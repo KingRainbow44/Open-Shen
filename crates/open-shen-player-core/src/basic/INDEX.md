@@ -28,7 +28,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   silent `Login` walk; `LevelRewardsTaken`, the levels whose reward was taken,
   `take_level_reward` and `TakePlayerLevelRewardReq`; `adjust_world_level`, `AdjustOutcome`, `WorldLevelAdjustRules` and `AdjustWorldLevelReq`, whose
   7.2 command id is unrecovered.
-  - [ ] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner
+  - [x] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner
     shows rank 21 and the paimon menu shows world level 1 without a relog.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
     world level from the paimon menu at adventure rank 45; it shows world level 3, a second
@@ -96,7 +96,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
     levels; the stamina message shows the attributes page value (for example 100 to 107), not 10000.
   - [ ] **In-game:** pick "Join After Approval" in the co-op screen's world permissions; reopen it
     after a relog and it stays selected, and another player's request to join reaches you.
-- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` and `send_change`
+- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen` (a deadline over one regen ahead,
+  left by a clock since set back, waits one regen from now), `on_changed` and `send_change`
   with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
   `Spawned` catch-up, `OPEN_STATE_RESIN` (no regen while it is closed, the regen cap granted when
   it opens, written silently for a player on the born screen), `buy` and its `BuyResinReq`

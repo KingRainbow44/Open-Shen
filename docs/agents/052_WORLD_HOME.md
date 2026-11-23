@@ -305,7 +305,11 @@ Checks, in this order, the first failure wins (retcodes are the base names):
 
 1. `scene_id` is the module's exterior or its current room: `HOME_CLIENT_PARAM_INVALID`.
 2. The block set equals the current block set; a block the current arrangement has locked holds
-   no deployed furniture, npcs, animals or fields: `HOME_BLOCK_FURNITURE_LIMIT`.
+   no deployed furniture, npcs, animals or fields: `HOME_BLOCK_FURNITURE_LIMIT`. The 7.2 client
+   saves only the blocks it lists (one edited block of scene 2001's four), so before the check the
+   seam fills the blocks a save leaves out from the current arrangement, unchanged
+   (`SceneArrangement::keep_unsent_blocks`; orchestrator decision of 11-23). Every sent block
+   still goes through every check, and a block id the scene lacks still fails this one.
 3. Persistent furniture per block: same count and, per index, same surface type as the current
    piece (official `checkValid` messages): `HOME_PERSISTENT_CHECK_FAIL`. Then, in every scene
    (official `HomeSceneArrangementData::checkValid`), the door count equals the scene's default
@@ -314,25 +318,40 @@ Checks, in this order, the first failure wins (retcodes are the base names):
 4. Exterior: a main house is present (`HOME_SAVE_NO_MAIN_HOUSE`), and its furniture row's
    `roomSceneID` is a `SCENE_HOME_ROOM` scene (`FAIL`, official -1). Room: no main house (`FAIL`,
    official -1).
-5. Every persistent and deployed piece of every block has a finite position and rotation
-   (official `HomeFurnitureData::isValid`, which `checkArrangementDataNoPlayer` runs first in its
-   block loop, before load cost, suites, fields and groups): `POS_ROT_INVALID`. Then every
-   furniture id is a `HomeWorldFurnitureExcelConfigData` row: `HOME_CLIENT_PARAM_INVALID`.
-   Official checks no parent index, and the 7.2 default saves would fail a range check.
-6. Block by block, as official `checkArrangementData`: the guids of persistent and deployed
-   pieces are unique in the scene, and each field's guid names a persistent or deployed piece of
-   its block or an earlier one with the field's furniture id, whose
-   `HomeWorldFarmFieldExcelConfigData` row exists and whose `fieldSlotNum` equals the field's
-   sub field count: `HOME_CLIENT_PARAM_INVALID`. Official has no rule for guid 0. Then each
-   group of the block, as official `checkFurnitureGroupValid`: its root index in range of the
-   deployed pieces (`HOME_INVALID_ARRANGE_GROUP_PARAM`, before any config lookup); then, for a
-   root piece whose `HomeGroupConfig` exists (017, `079#home-furniture-group-configs`; none
-   without the overlay; agent: official also refuses a root with no config, which without the
-   overlay would refuse every group piece, so such a group passes unchecked): not placed twice in
-   the block, the scene in its `sceneGroupMap`, its virtual pieces numbering its `groupUnits`,
-   each a unit of the config with a finite pose (`POS_ROT_INVALID`) inside the cylinder of
-   `radius` about the root on the plane and `height` above and below it, each skipped when
-   absent: `HOME_INVALID_ARRANGE_GROUP_PARAM`. The cylinder is checked on the client's positions.
+5. Block by block, in official `checkArrangementData` order (the update's check; official
+   `checkArrangementDataNoPlayer` serves only blueprints), so a fault in an earlier block wins
+   over any in a later one:
+   1. Each persistent, then each deployed piece: a finite position and rotation (official
+      `HomeFurnitureData::isValid`): `POS_ROT_INVALID`; then its guid unique in the scene:
+      `HOME_CLIENT_PARAM_INVALID`. Official has no rule for guid 0.
+   2. Load cost (official `HomeBlockData::checkLoadCost`): for each furniture id in the block with
+      count `n`, `cost + discountCost * (n - 1)` from `HomeWorldFurnitureExcelConfigData`, summed,
+      is at most the block's `highLoadLimit` in `HomeWorldAreaComfortExcelConfigData` (by scene and
+      area id): `HOME_FURNITURE_COST_LIMIT`.
+   3. The animals of each furniture id have a `HomeworldAnimalExcelConfigData` row and number its
+      persistent and deployed pieces (`HOME_INVALID_ARRANGE_ANIMAL_PARAM`), then each companion's
+      `HomeWorldNPCExcelConfigData` `furnitureID` has as many persistent and deployed pieces in
+      the block as that companion is placed there (`HOME_INVALID_ARRANGE_NPC_PARAM`).
+   4. Each suite's furniture indices name deployed pieces: `HOME_INVALID_ARRANGE_SUITE_PARAM`.
+   5. Each field's guid names a persistent or deployed piece of its block or an earlier one with
+      the field's furniture id, whose `HomeWorldFarmFieldExcelConfigData` row exists and whose
+      `fieldSlotNum` equals the field's sub field count: `HOME_CLIENT_PARAM_INVALID`.
+   6. Each group, as official `checkFurnitureGroupValid`: its root index in range of the deployed
+      pieces, then the root's furniture id not the root of an earlier group of the block and its
+      row's `specialFurnitureType` `GroupFurnitrue` (`HOME_INVALID_ARRANGE_GROUP_PARAM`, all before
+      any config lookup, as official). Then, for a root whose `HomeGroupConfig` exists (017,
+      `079#home-furniture-group-configs`; none without the overlay): the scene in its
+      `sceneGroupMap`, its virtual pieces numbering its `groupUnits`, each with a finite pose
+      (`POS_ROT_INVALID`), a unit of the config and inside the cylinder of `radius` about the root
+      on the plane and `height` above and below it, each skipped when absent:
+      `HOME_INVALID_ARRANGE_GROUP_PARAM`. The cylinder is checked on the client's positions. A root
+      with no config (agent: official refuses it, which without the overlay would refuse every
+      group piece) has only its virtual pieces' poses checked (`POS_ROT_INVALID`). Official counts
+      no virtual piece as owned furniture, and neither does step 7.
+   7. Each custom suite's furniture indices name deployed pieces: `HOME_INVALID_ARRANGE_SUITE_PARAM`.
+6. Every furniture id, virtual pieces included, is a `HomeWorldFurnitureExcelConfigData` row:
+   `HOME_CLIENT_PARAM_INVALID`. Official checks no parent index, and the 7.2 default saves would
+   fail a range check.
 7. Counts: the main house id appears exactly once among the scene's persistent and deployed
    pieces (`HOME_INVALID_ARRANGE_MAIN_HOUSE_PARAM`); then each furniture id among the persistent
    and deployed pieces of the unlocked blocks of `proposed` and of the module's other live scene,
@@ -341,25 +360,15 @@ Checks, in this order, the first failure wins (retcodes are the base names):
    `HOME_FURNITURE_ARRANGE_LIMIT`), then is at most `owned_furniture`, except the special types
    `NPC`, `FurnitureSuite` and `Paimon`, which official `checkFurnitureItemCount` never counts:
    `HOME_FURNITURE_COUNT_NOT_ENOUGH`. Doors and stairs are not owned items.
-8. Suites name unlocked suite ids and valid furniture indices:
-   `HOME_FURNITURE_SUITE_NOT_UNLOCKED`, `HOME_INVALID_ARRANGE_SUITE_PARAM`.
-9. Npcs: each avatar owned and present in `HomeWorldNPCExcelConfigData`, no avatar twice in the
+8. Npcs: each avatar owned and present in `HomeWorldNPCExcelConfigData`, no avatar twice in the
    module: `HOME_INVALID_ARRANGE_NPC_PARAM`. Companions deployed across the module's scenes, with
    `proposed` replacing `current`, need `home_avatar_open` (`HOME_AVATAR_STATE_NOT_OPEN`) and
    number at most the home level row's `deployNpcCount` (`FAIL`), as the official
    `PlayerHomeHandler::checkArrangementData`, which counts `proposed` and the other live scene.
    In 7.2 that field is the obfuscated `MOJLHFEFMBB`
    (1 to 8), named through its 3.4 name `deploy_npc_count` in 018's map.
-10. Block by block, as official: the animals of each furniture id have a
-    `HomeworldAnimalExcelConfigData` row and number its persistent and deployed pieces
-    (`HOME_INVALID_ARRANGE_ANIMAL_PARAM`), then each companion's `HomeWorldNPCExcelConfigData`
-    `furnitureID` has as many persistent and deployed pieces in the block as that companion is
-    placed there (`HOME_INVALID_ARRANGE_NPC_PARAM`).
-11. Load cost per block (official `HomeBlockData::checkLoadCost`): for each furniture id in the
-    block with count `n`, `cost + discountCost * (n - 1)` from `HomeWorldFurnitureExcelConfigData`,
-    summed, is at most the block's `highLoadLimit` in `HomeWorldAreaComfortExcelConfigData` (by
-    scene and area id): `HOME_FURNITURE_COST_LIMIT`.
-12. Positions (official `HomeBlockData::checkValid` against `ConfigHomeBlock`): every piece lies
+9. Suites name unlocked suite ids: `HOME_FURNITURE_SUITE_NOT_UNLOCKED`.
+10. Positions (official `HomeBlockData::checkValid` against `ConfigHomeBlock`): every piece lies
     inside its block's bounds. `ConfigHomeBlock` is not in the 7.2 dump's named files; it is
     recovered from the 7.2 client (its config loader and the block data it reads), and until it
     is, positions are accepted as the client sends them, relying on the client's own limits.
@@ -887,7 +896,10 @@ Unit tests:
   `a_unit_off_the_number_line_is_a_pos_rot_error`,
   `a_group_whose_root_index_is_past_the_deployed_pieces_is_refused`,
   `a_placed_piece_off_the_number_line_is_refused_before_any_count`,
-  `a_group_whose_piece_has_no_config_is_not_checked`.
+  `a_group_on_a_piece_that_is_not_group_furniture_is_refused`,
+  `a_group_piece_without_a_config_still_has_its_units_posed_and_its_piece_unique`,
+  `an_earlier_block_s_duplicate_guid_is_found_before_a_later_block_s_bad_pose`,
+  `an_overloaded_block_is_refused_before_the_furniture_counts`.
 - `root.rs`: `home_exp_levels_up_through_the_level_table`, `home_exp_stops_at_the_last_level`,
   `exp_for_an_unloaded_home_is_dropped_with_a_warning`,
   `exp_that_changes_nothing_emits_no_level_event`,
@@ -1063,6 +1075,8 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] Validation step 6's group checks against `HomeGroupConfig`.
 - [x] Integration Q review fixes: a group root index out of range refused before any config
   lookup, and step 5's pose check on every placed piece; tests first.
+- [x] Integration R review fixes: step 5 block by block in official order, the group checks the
+  loaded excel allows without a config (duplicate root, `GroupFurnitrue` type, unit poses).
 - [x] `visitors.rs`: `admission` for 033's call (`allowed` from `AllowedGuests`).
 - [x] 033's admission call.
 - [x] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
@@ -1070,7 +1084,7 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
   instead of `HomeArrangementSaved`, that trust rank level and exp live here (`AddHomeExp`,
   `HomeLevelChanged`), and that the limited shop publishes `HomeShopRefreshed`.
-- [ ] Recover `ConfigHomeBlock` (block bounds) from the 7.2 client, then turn on validation step 12.
+- [ ] Recover `ConfigHomeBlock` (block bounds) from the 7.2 client, then turn on validation step 10.
 - [x] `plant.rs`: sub field status, sow check and apply, weed, fields following the arrangement.
 - [ ] Plant sprout and gather gadgets, the growth timer and harvest on `Gathered`.
 - [x] The sow transaction in 032.
@@ -1088,6 +1102,7 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
   point furniture.
 - [x] A save when the owner leaves the home: `HomeOwnerLeft`, saved by 033's home save.
 - [x] `INDEX.md` with in-game items; full gate.
+- [x] A 7.2 save listing only some blocks: the rest kept as they are (step 2); tests first.
 
 ## Open questions
 
@@ -1264,3 +1279,20 @@ None.
   `HOME_BLOCK_FURNITURE_LIMIT`. Why the 7.2 client sends one block was not settled (its
   converters copy every block both ways); not changed here. In-game check recorded in the v72
   `INDEX.md`, not run.
+- [11-23-2026] (16:12:55) Integration R review fixes on `fix/game-integration-r-review`:
+  `validate` runs official `checkArrangementData`'s block loop (each piece's pose then guid, load,
+  animals and companions, suite indexes, fields, groups, custom suite indexes), then ids, counts,
+  companions and unlocked suites; a group root must be a `GroupFurnitrue` piece and not a second
+  root of its block before any config lookup, and a root with no json config still has its
+  virtual pieces' poses checked, replacing the agent pick that let such a group pass unchecked.
+  Tests written before the code; failed first and passed the gate. In-game check recorded in
+  `INDEX.md`, not run.
+- [11-23-2026] (16:41:48) `fix/world-home-batch7-follow-ups`, the R01 home save refusal (9733):
+  `SceneArrangement::keep_unsent_blocks` fills the blocks a 7.2 save leaves out from the current
+  arrangement, and the seam's `update_arrangement` calls it before the facts and the check, so a
+  save of block 1 alone keeps blocks 2 to 4 and passes. Step 2's design line records the
+  orchestrator's decision. Tests `a_save_of_only_the_edited_block_keeps_the_others_and_passes`,
+  `a_sent_block_is_still_checked_when_the_others_are_kept` and
+  `a_save_naming_an_unknown_block_is_refused_when_the_others_are_kept`, seen failing on a
+  `todo!()` stub first. The scene's stair and door lists (7.2 fields 8 and 10) are still unmapped, so a
+  room save keeps failing the door count. In-game check on `arrangement.rs`, not run.

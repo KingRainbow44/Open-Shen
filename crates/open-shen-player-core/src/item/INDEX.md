@@ -14,7 +14,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `refine` (one official step per copy or material, each paying `awakenCosts` at the rank it
   starts at), `check_awaken`, `awaken` and the `WeaponAwakenReq` handler with the affix maps and
   the wearer, the `WeaponRefined` event; a worn weapon's avatar props are rebuilt.
-  - [ ] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2,
+  - [x] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2,
     the duplicate leaves the bag, the Mora shown is spent, and the weapon's passive text shows
     its rank 2 values.
   - [x] **In-game:** refine a weapon with two duplicates at once; it reaches rank 3 and both
@@ -89,7 +89,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     command; each of the four gains 1000 exp in its details, an avatar off the team gains none.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
     bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
-  - [ ] **In-game:** grant 1000 Mora and a Dull Blade in one command grant; the Mora counter
+  - [x] **In-game:** grant 1000 Mora and a Dull Blade in one command grant; the Mora counter
     rises by 1000, the blade appears in the weapon tab, and the pickup popup lists both.
   - [ ] **In-game:** with the weapon bag at its soft limit, open a chest whose drop is only Mora
     and a weapon; nothing from the chest is picked up. With weapon room, the same chest's Mora and

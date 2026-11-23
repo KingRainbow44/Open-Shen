@@ -12,8 +12,8 @@ use open_shen_transport::proto::{
     CreateGcgDuelRsp, GcgPlayerData, MatchMemberNotify, MatchResultNotify, RemoveMatchUnitReq,
     RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp, match_result_notify,
 };
-use open_shen_transport::{Broker, Context, ServerId};
-use open_shen_types::{Retcode, Uid, UnixMillis};
+use open_shen_transport::{Broker, ClockOffset, Context, ServerId};
+use open_shen_types::{Retcode, Uid};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use tracing::{debug, warn};
@@ -39,6 +39,7 @@ pub(super) struct MatchService {
     /// A queued card game unit's deck by its player, read again once its team forms.
     gcg_decks: HashMap<Uid, GcgUnit>,
     rng: StdRng,
+    clock: ClockOffset,
 }
 
 impl MatchService {
@@ -47,6 +48,7 @@ impl MatchService {
         config: MatchConfig,
         match_sizes: MatchSizes,
         partitions: NonZeroU16,
+        clock: ClockOffset,
     ) -> Self {
         Self {
             broker,
@@ -57,6 +59,7 @@ impl MatchService {
             games: HashMap::new(),
             gcg_decks: HashMap::new(),
             rng: StdRng::seed_from_u64(rand::random()),
+            clock,
         }
     }
 
@@ -255,7 +258,7 @@ impl MatchService {
     async fn push(&mut self, effects: Vec<(MatchKind, MatchEffect)>, now: Instant) {
         let clock = Clock {
             now,
-            unix: UnixMillis::now(),
+            unix: self.clock.now(),
         };
         for (kind, effect) in effects {
             let mut addressed = notifies(&effect, kind, clock);
@@ -419,7 +422,13 @@ mod tests {
 
     fn service() -> MatchService {
         let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
-        MatchService::new(multi, MatchConfig::default(), MatchSizes::default(), ONE)
+        MatchService::new(
+            multi,
+            MatchConfig::default(),
+            MatchSizes::default(),
+            ONE,
+            ClockOffset::default(),
+        )
     }
 
     fn dungeon(uids: &[u32], target_id: u32) -> AddMatchUnitReq {
@@ -451,7 +460,8 @@ mod tests {
             ..DungeonTables::default()
         };
         let players = MatchSizes::read(&tables);
-        let service = MatchService::new(multi, MatchConfig::default(), players, ONE);
+        let config = MatchConfig::default();
+        let service = MatchService::new(multi, config, players, ONE, ClockOffset::default());
 
         let max = |id| {
             service
@@ -483,7 +493,8 @@ mod tests {
         };
         let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
         let sizes = MatchSizes::read(&tables);
-        let service = MatchService::new(multi, MatchConfig::default(), sizes, ONE);
+        let config = MatchConfig::default();
+        let service = MatchService::new(multi, config, sizes, ONE, ClockOffset::default());
 
         let team = service.rules(MatchKind::General(103801)).unwrap();
         assert_eq!((team.min_players, team.max_players), (2, 4));

@@ -1237,3 +1237,6 @@ the `TRACE_ID` header flag on `SessionOpen`); a kick's leave keeps its per-playe
   only.
 - [11-23-2026] (12:37:42) From `feat/game-admin-clock-and-gm-commands`: games list, put and follow
   sdk settings for the region's admin clock (`clock/<region>`, 023, 030, 034, 035).
+- [11-23-2026] (16:12:55) on `fix/game-integration-r-review`: the region clock follower moves from the game into
+  `region_clock.rs` (`ClockOffset`, `follow_clock`) so multi follows the same setting (036); the
+  admin `Clock` op still sets or resets over a stored value that does not read (035).

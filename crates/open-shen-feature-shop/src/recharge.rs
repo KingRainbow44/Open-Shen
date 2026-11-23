@@ -312,7 +312,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `notifyAllData` over the mcoin and card products only; 7.2 has no resin card.
+/// Official `notifyAllData` plus the battle pass products, whose price the 7.2 client reads here.
 fn recharge_data(world: &World, player: Entity) -> PlayerRechargeDataNotify {
     let data = &world.resource::<GameData>().0;
     let tables = data.shop();
@@ -320,7 +320,10 @@ fn recharge_data(world: &World, player: Entity) -> PlayerRechargeDataNotify {
     let mcoin = mcoin.map(|row| (row.config_id, row.price_tier.as_str()));
     let card = tables.card_products.iter();
     let card = card.map(|row| (row.config_id, row.price_tier.as_str()));
-    let tiers = product_tiers(mcoin.chain(card), |config_id| tables.product_id(config_id));
+    let play = tables.battle_pass_products();
+    let play = play.map(|row| (row.config_id, row.price_tier.as_str()));
+    let rows = mcoin.chain(card).chain(play);
+    let tiers = product_tiers(rows, |config_id| tables.product_id(config_id));
 
     PlayerRechargeDataNotify {
         product_price_tier_list: tiers
@@ -685,10 +688,13 @@ mod tests {
             .iter()
             .map(|tier| (tier.product_id.as_str(), tier.price_tier.as_str()))
             .collect();
-        assert_eq!(
-            tiers,
-            [(CARD_PRODUCT, "Tier_5"), ("mcoin_product", "Tier_1")]
-        );
+        let expected = [
+            (BP_NORMAL_PRODUCT, "Tier_10"),
+            (BP_UPGRADE_PRODUCT, "Tier_12"),
+            (CARD_PRODUCT, "Tier_5"),
+            ("mcoin_product", "Tier_1"),
+        ];
+        assert_eq!(tiers, expected);
         assert_eq!(notify.card_product_remain_days, 0);
     }
 
