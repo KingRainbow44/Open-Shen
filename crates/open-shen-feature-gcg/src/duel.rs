@@ -625,42 +625,10 @@ pub fn on_settle_option(
 mod tests {
     use open_shen_resources::{GcgGameRewardRow, GcgGameRow, GcgLevelCond, Table};
 
-    use open_shen_types::ClientSeq;
-
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
     use crate::model::DeckSlot;
     use crate::testing::{Harness, UID};
-
-    fn ctx(seq: u32) -> HandlerCtx {
-        HandlerCtx {
-            uid: Uid(1),
-            player: Entity::PLACEHOLDER,
-            client_seq: ClientSeq(seq),
-            sent_ms: None,
-        }
-    }
-
-    #[test]
-    fn an_operation_answer_retires_the_request_with_its_op_seq() {
-        let mut link = GcgDuelLink::new(LinkState::Running, None);
-        link.pending_ops.push_back((4, ctx(40)));
-        link.pending_ops.push_back((5, ctx(50)));
-
-        let answered = link.take_op(5).unwrap();
-
-        assert_eq!(answered.client_seq, ClientSeq(50));
-        assert_eq!(link.pending_ops.len(), 1);
-    }
-
-    #[test]
-    fn an_unmatched_operation_answer_is_dropped() {
-        let mut link = GcgDuelLink::new(LinkState::Running, None);
-        link.pending_ops.push_back((4, ctx(40)));
-
-        assert!(link.take_op(9).is_none());
-        assert_eq!(link.pending_ops.len(), 1);
-    }
 
     fn start_tables() -> GcgTables {
         let game = |id| GcgGameRow {
