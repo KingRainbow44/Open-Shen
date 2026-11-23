@@ -2000,3 +2000,11 @@ None.
 - [11-22-2026] (16:17:49) The `QuestStateChanged` entry names the world-dungeon `pass_input` route
   that `seam/dungeon.rs` registers with world-dungeon and player-quest (merge of
   `fix/game-dungeon-quest-pass`). Docs only.
+- [11-22-2026] (19:08:34) For 062's and 069's group link bundles on
+  `feat/feature-activity-kind-bundles`, `seam/exploration.rs`: 069's `DropBundleReward` lands
+  as official `Scene::dropItems` (each line by 048's `landing`, direct-add lines through
+  `grant_with_stack_limit`, the rest as trifles, no bag check) at the owner's current avatar,
+  else at the bundle's hint group's place; with feature-activity, 062's
+  `RegisterGroupBundle` runs 069's `register`, 069's `GroupBundleFinished` reaches 062's
+  `on_group_bundle_finished`, and 062's `GroupBundleReads` read 069's `is_registered` and
+  `is_finished`. Wiring, no new tests; in-game checks recorded on the crates' indexes, not run.

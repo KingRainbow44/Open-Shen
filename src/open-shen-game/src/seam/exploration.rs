@@ -7,26 +7,30 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::BlossomReads;
 use open_shen_feature_exploration::events::{
-    AranaraStateChanged, CityLevelChanged, NotifyOfferingGroup,
+    AranaraStateChanged, CityLevelChanged, DropBundleReward, NotifyOfferingGroup,
 };
 use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::investigation::{self, MonsterListing};
 use open_shen_feature_exploration::{CityId, aranara, city, explore, request};
 use open_shen_lua::{GroupScript, ScriptEvent};
+use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant_with_stack_limit};
 use open_shen_player_core::scene_progress::is_area_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::intent::SetAranaraCollection;
 use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 use open_shen_proto::game::{
-    GetInvestigationMonsterReq, GetInvestigationMonsterRsp, InvestigationMonster,
-    InvestigationMonsterBasicInfo, InvestigationMonsterInfo, Vector,
+    ActionReasonType, GadgetBornType, GetInvestigationMonsterReq, GetInvestigationMonsterRsp,
+    InvestigationMonster, InvestigationMonsterBasicInfo, InvestigationMonsterInfo, Vector,
 };
 use open_shen_resources::InvestigationMonsterRow;
-use open_shen_types::{ConfigId, GroupId, MonsterId, SceneId, Uid, Vec3};
+use open_shen_types::{ConfigId, EntityId, GroupId, MonsterId, SceneId, Uid, Vec3};
 use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
+use open_shen_world_gadget::trifle::{
+    DropOrigin, Landed, bag_items, drop_origin, landing, spawn_world_drops,
+};
 use open_shen_world_group::api::{can_register_groups, find_group, is_group_dead, notify_lua};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
@@ -38,7 +42,8 @@ use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::scene_entity;
-use tracing::debug;
+use open_shen_world_scene::team::current_avatar;
+use tracing::{debug, warn};
 
 use crate::coop::PlayerJoinedWorld;
 
@@ -48,6 +53,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_get_investigation_monster);
     r.on_intent(notify_offering_group);
     r.on_intent(group_request);
+    r.on_intent(bundle_reward_drop);
     r.on_event(player_joined_world);
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
     r.init_world(|world, _| world.insert_resource(group_link_reads()));
@@ -55,8 +61,11 @@ pub(super) fn register(r: &mut Registrar) {
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         r.init_world(|world, _| {
             world.resource_mut::<GroupLinkReads>().open_schedule = activity_schedule;
+            world.insert_resource(group_bundle_reads());
         });
         r.on_event(activity_settled);
+        r.on_intent(register_group_bundle);
+        r.on_event(group_bundle_finished);
     }
 }
 
@@ -162,6 +171,88 @@ fn activity_settled(world: &mut World, event: &open_shen_feature_activity::Activ
     };
     let (activity_id, schedule_id) = (event.activity_id.0, event.schedule_id.0);
     group_link::on_activity_settled(world, player, activity_id, schedule_id);
+}
+
+#[cfg(feature = "feature-activity")]
+fn group_bundle_reads() -> open_shen_feature_activity::group_bundle::GroupBundleReads {
+    open_shen_feature_activity::group_bundle::GroupBundleReads {
+        is_registered: group_link::is_registered,
+        is_finished: group_link::is_finished,
+    }
+}
+
+/// Official kinds log a refused `registerGroupBundle` and carry on.
+#[cfg(feature = "feature-activity")]
+fn register_group_bundle(
+    world: &mut World,
+    intent: open_shen_feature_activity::group_bundle::RegisterGroupBundle,
+) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    if !group_link::register(world, player, intent.bundle_id, intent.activity_id) {
+        debug!("{intent:?} refused");
+    }
+}
+
+#[cfg(feature = "feature-activity")]
+fn group_bundle_finished(
+    world: &mut World,
+    event: &open_shen_feature_exploration::events::GroupBundleFinished,
+) {
+    open_shen_feature_activity::lifecycle::on_group_bundle_finished(
+        world,
+        event.uid,
+        event.bundle_id,
+    );
+}
+
+/// Official `Scene::dropItems`: a direct-add line goes in up to its stack room, the rest drop.
+fn bundle_reward_drop(world: &mut World, intent: DropBundleReward) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let Some(origin) = bundle_reward_origin(world, player, &intent) else {
+        warn!("{intent:?} lost: no current avatar and no loaded scene for the hint group");
+        return;
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let landed: Vec<Landed> = intent
+        .items
+        .iter()
+        .map(|&item| Landed {
+            item,
+            landing: landing(&data, item.item),
+        })
+        .collect();
+    let reason = ActionReason::new(ActionReasonType::GROUP_LINK_BUNDLE_FINISH);
+    grant_with_stack_limit(world, player, &bag_items(&landed), reason);
+    flush_item_notifies(world, player);
+    spawn_world_drops(world, &origin, &landed);
+}
+
+/// Official `onGroupBundleReward`: at the current avatar, else at the hint group's place.
+fn bundle_reward_origin(
+    world: &World,
+    player: Entity,
+    intent: &DropBundleReward,
+) -> Option<DropOrigin> {
+    let reason = ActionReasonType::GROUP_LINK_BUNDLE_FINISH;
+    if let Some(avatar) = current_avatar(world, player) {
+        return drop_origin(world, avatar, intent.uid, reason);
+    }
+
+    let (scene_id, pos) = group_place(world, intent.hint_group)?;
+    Some(DropOrigin {
+        scene: scene_entity(world, scene_id)?,
+        pos,
+        rot: Vec3::ZERO,
+        source: EntityId::from_raw(0),
+        born: GadgetBornType::NONE,
+        owner: intent.uid,
+        reason,
+    })
 }
 
 /// Official `findGroupInfoConfig`'s `pos`, from the scene's block list.

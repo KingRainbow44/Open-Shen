@@ -140,7 +140,13 @@ and info hooks, and the moderation callout.
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
-  the host's `GroupLinkAllNotify`.
+  the host's `GroupLinkAllNotify`. `DropBundleReward` lands a reward the bag refused as official
+  `Scene::dropItems` at the current avatar, else at the hint group's place. With
+  feature-activity, the `GroupBundleReads`, the `RegisterGroupBundle` executor and
+  `GroupBundleFinished` to the activity kinds and conds.
+  - [ ] **In-game:** with schedule 5049 open, run `give 101582 1`, register bundle 50490101
+    under activity 5049 (see `console/INDEX.md`'s `grouplink`), then `grouplink finish 50490101`;
+    a second 101582 lies on the ground at the avatar and the bag still holds one.
   - [ ] **In-game:** with bundle 20160112 registered on the host (see `console/INDEX.md`'s
     `grouplink`), have a second account join the host's world in co-op; the guest's map shows
     the camp mark near `tp 2031 230 -686 3` (scene 3) before the bundle changes.
