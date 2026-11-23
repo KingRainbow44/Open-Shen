@@ -1217,22 +1217,28 @@ with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapp
 
 Official 3.4 `GadgetVehicleComp`, `Scene::createPlayerVehicle` and `GadgetHandler`'s two vehicle
 requests. Game data: the `BinOutput/Gadget` config's `vehicle` block (017's `GadgetConfigs::vehicle`:
-`defaultLevel`, `stamina.staminaUpperLimit`, left out when `vehicleType` is `None`); the 7.2.0 pack
-has 51 excel rows of type `Vehicle` (Skiff, Sorush, Natsaurus and ParamMove blocks).
+`vehicleType` as `VehicleType`, `defaultLevel`, `stamina.staminaUpperLimit`, left out when
+`vehicleType` is `None`); the 7.2.0 pack has 51 excel rows of type `Vehicle` (Skiff, Sorush,
+Natsaurus and ParamMove blocks).
 
 ```rust
 /// Official `GadgetVehicleComp`, attached by `insert_kind` to every excel type `Vehicle` gadget.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Vehicle {
     pub owner: Option<Uid>,          // official owner_player_wtr; none for a group's vehicle
-    pub seats: BTreeMap<u32, Uid>,   // official slot_player_map
+    pub seats: BTreeMap<u32, Rider>, // official slot_player_map
     pub cur_stamina: f32,
 }
+/// Official `VehicleMember`.
+pub struct Rider { pub uid: Uid, pub entered_s: u32 }   // wall clock, official getNow
 impl Vehicle {
     pub fn check_seat(&self, slot: u32) -> Result<(), Retcode>;   // slot 0 only, then free
     pub fn slot_of(&self, uid: Uid) -> Option<u32>;
-    pub fn leave(&mut self, uid: Uid) -> Option<u32>;
+    pub fn leave(&mut self, uid: Uid) -> Option<(u32, Rider)>;
 }
+/// Official `EnterVehicleEvent` and `ExitVehicleEvent`, raised for the rider.
+pub struct VehicleEntered { pub uid: Uid, pub gadget_id: GadgetId, pub vehicle_type: VehicleType }
+pub struct VehicleExited { pub uid: Uid, pub vehicle_type: VehicleType, pub seated_s: u32 }
 pub struct VehicleSpawn { pub scene: Entity, pub owner: Uid, pub gadget_id: GadgetId,
                           pub pos: Vec3, pub rot: Vec3 }
 pub fn create_player_vehicle(world: &mut World, spawn: VehicleSpawn)
@@ -1262,11 +1268,18 @@ pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)>;   // official g
   `CONST_VALUE_VEHICLE_CONFIG` slot nobody has recovered, Tasks), the team buff of the block's
   `serverBuffId` (player-core's team buffs, through the seam), stamina recovery over time
   (`procVehicleStamina`, driven by 045's stamina mixins, which skip vehicles), the
-  `EnterVehicleEvent`, `ExitVehicleEvent` and `VehicleKilledEvent` routes (059, 061; their
-  vehicle type codes for post-3.4 types are unrecovered) and the last valid position kept on
-  enter.
+  `VehicleKilledEvent` (no route reads it yet), official `triggerVehicleFriends` and the last
+  valid position kept on enter. The seat records the wall clock second of the entry, and after
+  the response `VehicleEntered { uid, gadget_id, vehicle_type }` goes to the rider's routes:
+  059's `ENTER_VEHICLE` content (the gadget id) and 061's `ENTER_VEHICLE` watcher (the type).
 - `exit`: frees the rider's seat (`NOT_IN_VEHICLE` when none), then the `OUT` response, with the
-  same member, to the vehicle's scene.
+  same member, to the vehicle's scene, then `VehicleExited { uid, vehicle_type, seated_s }` (the
+  seconds since the entry, 0 when the clock went back) for 061's `VEHICLE_DURATION`. Every exit
+  raises it, a death's and a scene leave's too, as all run official `exitVehicle`.
+- `VehicleType` is official 3.4 `data::VehicleType`: `Ship` 1, `Skiff` 2; the post-3.4 names
+  (`Sorush`, `Natsaurus`, `ParamMove`) read as `Unrecovered` with no code, so their events move
+  no watcher. Client recovery: the 7.2 client's enum holds their codes (the 7.2 achievements
+  81335 and 81336 name type 3 with a Sorush gadget list in a later param 3.4 never reads).
 - `VehicleInteractReq` (`on_notify`, official `onVehicleInteractReq`): the entity in the
   sender's scene that carries `Vehicle`, else nothing is sent (official only logs `ENTITY_NOT_EXIST`,
   `GADGET_NOT_EXIST` and `GADGET_NOT_VEHICLE`); `IN` enters at `pos`, any other type exits. Success
@@ -1663,8 +1676,10 @@ Unit tests:
   `a_refused_interact_answers_only_its_sender`,
   `a_taken_seat_is_refused_and_a_rider_switching_vehicles_leaves_the_first`,
   `a_guest_leaving_loses_its_seat_and_vehicles_but_the_owner_keeps_theirs`,
-  `a_riders_avatar_names_its_vehicle_and_seat`. 017 adds
-  `a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none`.
+  `a_riders_avatar_names_its_vehicle_and_seat`,
+  `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`. 017 adds
+  `a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none` and
+  `vehicle_types_carry_the_3_4_codes_and_later_ones_none`.
 - `weapon.rs`: `changing_equipment_replaces_the_weapon_entity`,
   `a_weapon_entity_appears_with_the_id_041_allocated`,
   `leaving_the_field_despawns_the_weapon`, `a_relic_change_keeps_the_weapon_entity`,
@@ -1942,9 +1957,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   getters (inlined in the 3.4 binary data; or the 7.2 client, if it reads the row), then add the
   create distance and cooldown checks to `CreateVehicleReq`, the enter distance check and the
   exit on a far teleport.
+- [x] `VehicleEntered` and `VehicleExited` for 059 and 061, with 017's `VehicleType` and its 3.4
+  codes; tests first.
 - [ ] Vehicle remainder: the `serverBuffId` team buff on enter and exit (player-core, through the
-  seam), stamina use and recovery once 045's stamina mixins run on vehicles, the enter, exit and
-  killed events for 059 and 061 (the 7.2 vehicle type codes are unrecovered), and
+  seam), stamina use and recovery once 045's stamina mixins run on vehicles, the killed event,
+  the 7.2 codes of the post-3.4 vehicle types (client recovery), and
   `ScenePlayerLocationNotify.vehicle_loc_list`.
 
 ## Open questions
@@ -2844,3 +2861,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `GeneralReward` gains `drop: Option<RewardDrop>` and `GeneralReward::for_drop` (reward id 0),
   official `GeneralRewardComp`'s drop form for `CreateTreasureMapSpotRewardGadget`. Taking it is
   still open with the rest of the take path.
+- [11-23-2026] (03:58:08) On `feat/world-gadget-vehicle-feeds`: `VehicleEntered` and `VehicleExited` as
+  official `enterVehicle` and `exitVehicle` raise their events, after the scene response, with
+  the seat's `Rider` holding its wall clock entry second for the seconds seated; 017's
+  `VehicleConfig` gains `vehicle_type` (`VehicleType`, official 3.4 `Ship` 1 and `Skiff` 2, a
+  later name `Unrecovered`). Tests seen failing against `todo!()` first. Not built: the killed
+  event and `triggerVehicleFriends`.

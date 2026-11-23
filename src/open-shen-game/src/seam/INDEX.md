@@ -431,14 +431,15 @@ and info hooks, and the moderation callout.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group (`group_scene`, shared with the exploration seam), the current avatar on scene, a group in reach, the current dungeon, a
-  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
+  scene dummy point's position, the gadget id of the vehicle ridden), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
   owner's own home world scene as `Entered::MyHomeWorld`),
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
-  `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `GadgetStateChanged`, `GroupMonstersCleared`,
+  `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `VehicleEntered`
+  (`EnterVehicle` to the rider), `GadgetStateChanged`, `GroupMonstersCleared`,
   `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), and with world-play
   `SealBattleEnded` (`SealBattle` to the battle's starter) as `QuestTrigger`s,
   `MonsterDied`, `GadgetDied`, `ChestOpened` and a successful `ChallengeFinished` as daily task
@@ -657,7 +658,8 @@ and info hooks, and the moderation callout.
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
-  and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, and with
+  and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner,
+  `VehicleEntered` and `VehicleExited` to the rider when their vehicle type has a 3.4 code, and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene.
   - [ ] **In-game:** in co-op, the guest runs `tp -3815 336 -3096 3` in the host's world and
