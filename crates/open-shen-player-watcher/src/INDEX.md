@@ -17,11 +17,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
     note its count in the achievements menu, then relog; it shows the same count.
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
-  `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every live watcher, and
-  the `COMBAT_CONFIG_COMMON` ability grant (official `processAbilityGroupOnAddWatcher`): each live
-  watcher's `params[1]` ability group, limited to avatars holding the `params[2]` feature tag when
-  set, written to every formal and trial avatar's `GrantedAbilities` under `Watcher` when such a
-  watcher is added or removed and on `AvatarObtained`.
+  `WatcherEventTypeNotify` (client watchers of the 3.4 type code whose filled params, as numbers,
+  equal the list), `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every
+  live watcher, and the `COMBAT_CONFIG_COMMON` ability grant (official
+  `processAbilityGroupOnAddWatcher`): each live watcher's `params[1]` ability group, limited to
+  avatars holding the `params[2]` feature tag when set, written to every formal and trial
+  avatar's `GrantedAbilities` under `Watcher` when such a watcher is added or removed and on
+  `AvatarObtained`.
   - [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001,
     a `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips
     list.
@@ -32,6 +34,11 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     added mid-session).
   - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row
     2009, a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
+  - [ ] **In-game:** on an account whose burst still lists 8001 (`WIND_CRYSTAL`), walk up to an
+    uncollected Anemoculus near Stormterror's Lair (scene 3 group 133007007 config 20, gadget
+    70590004); the camera stays free and the Anemoculus is collected, the Anemoculus count rises,
+    the gate trace shows one `WatcherEventTypeNotify` of type 11 answered by
+    `WatcherChangeNotify` removing 8001, and tip 1037 enters the tips list.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
 - `global.rs`: Global watchers: the login pass (official `onLogin`), `on_quest_finished` (official
   `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips); only

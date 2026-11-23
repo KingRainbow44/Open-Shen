@@ -295,14 +295,22 @@ use client-mode triggers, and the server has no way to recompute them.
 - `WatcherEventNotify { watcher_id, add_progress }`: every active watcher whose `id.id` is
   `watcher_id` and whose handler is `Client` steps by `Step::Add(add_progress)`; none found is
   dropped at `debug!` (official "watcher not exist or is server trigger").
-- Not built: `WatcherEventTypeNotify` (the 7.2 client has no such message, and the
-  `param_vec` it is compared with comes from the undecompiled parser), `WatcherEventStageNotify`
-  (`COMBAT_MULTICOND_CONFIG_COMMON`'s stage set and logic come from the same parser).
-- The design for the two unbuilt parts, kept for when they are built:
-  - `WatcherEventTypeNotify { watcher_trigger_type, param_list, add_progress }`: every active
-    `Client` watcher of that type whose params equal `param_list` steps by `add_progress`.
-  - `WatcherEventStageNotify { watcher_id, stage, add_progress }`: same check, staged watchers
-    (agent, verify `onWatcherEventStageNotify`).
+- `WatcherEventTypeNotify { watcher_trigger_type, param_list, add_progress }` (official
+  `onWatcherEventTypeNotify`, no response): the type is read by its 3.4 code
+  (`WatcherTriggerType::from_code`); every active `Client` watcher of that type whose filled
+  params, parsed as numbers in slot order, equal `param_list` steps by `Step::Add(add_progress)`;
+  none found is dropped at `debug!`. A param that is not a number never matches. The 3.4 parser
+  that builds `param_vec` has no body; the rule is recovered from the 7.2 client, which reports
+  global 3010 (`CHANGE_INPUT_DEVICE_TYPE`, params `["2", "", "", "", ""]`) as type 9 with
+  `[2]`, and 1026 (`ENTER_AIRFLOW`) and 8001 (`WIND_CRYSTAL`), both all empty, as types 5 and 11
+  with no list. Unhandled, 8001 never finished: the client held the camera on every uncollected
+  Anemoculus (the gadget's `openWatcher`) and re-sent type 11 each second. Tests: an empty list
+  finishes an all-empty watcher with its change notify, a list steps only the watcher whose filled
+  params equal it, and other types and server watchers stay put.
+- Not built: `WatcherEventStageNotify` (`COMBAT_MULTICOND_CONFIG_COMMON`'s stage set and logic
+  come from the undecompiled parser). Its design, kept for when it is built:
+  `WatcherEventStageNotify { watcher_id, stage, add_progress }`: same check, staged watchers
+  (agent, verify `onWatcherEventStageNotify`).
 - The `COMBAT_CONFIG_COMMON` ability grant (official `processAbilityGroupOnAddWatcher` and
   `processAbilityGroupOnDelWatcher`): `params[0]` names the level ability the client watches;
   `params[1]` an ability group and `params[2]` an avatar feature tag (the split recovered from the
@@ -777,9 +785,9 @@ and the index are runtime only. The messages are entered in the crate's own `pro
 
 Sent: `WatcherAllDataNotify`, `WatcherChangeNotify`, `PushTipsAllDataNotify`,
 `PushTipsChangeNotify`. Handled: `WatcherEventNotify` (`on_notify`), `GetPushTipsRewardReq` with
-its response. Burst rank 2400: `WatcherAllDataNotify`, then `PushTipsAllDataNotify`. Not built:
-`WatcherEventTypeNotify` and `WatcherEventStageNotify` (client section), `PushTipsReadFinishReq`
-with its response (global watchers and push tips).
+its response, `WatcherEventTypeNotify` (`on_notify`). Burst rank 2400: `WatcherAllDataNotify`,
+then `PushTipsAllDataNotify`. Not built: `WatcherEventStageNotify` (client section),
+`PushTipsReadFinishReq` with its response (global watchers and push tips).
 
 ## Data
 
@@ -877,6 +885,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
 - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row 2009,
   a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
+- [ ] **In-game:** on an account whose burst still lists 8001 (`WIND_CRYSTAL`), walk up to an
+  uncollected Anemoculus near Stormterror's Lair (scene 3 group 133007007 config 20, gadget
+  70590004); the camera stays free and the Anemoculus is collected, the Anemoculus count rises,
+  the gate trace shows one `WatcherEventTypeNotify` of type 11 answered by `WatcherChangeNotify`
+  removing 8001, and tip 1037 enters the tips list.
 - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013; unlock
   waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
 - [ ] **In-game** (the game's `seam/INDEX.md`): finish quest 7104409 (global row 1138, a
@@ -928,8 +941,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   and dungeon wait on their events.
 - [x] `client.rs`: tests, then `WatcherEventNotify`, the change and all-data notifies and the
   `COMBAT_CONFIG_COMMON` ability grant under `AbilitySource::Watcher`.
-- [ ] `WatcherEventTypeNotify` and `WatcherEventStageNotify` (no 7.2 message for the first, and
-  both read the undecompiled parser).
+- [x] `WatcherEventTypeNotify`: tests, then the handler.
+- [ ] `WatcherEventStageNotify` (reads the undecompiled parser).
 - [x] `global.rs`, `push_tips.rs`: tests, then code, the burst hook and `GetPushTipsRewardReq`.
 - [ ] `PushTipsReadFinishReq` (no command id in the base schema or the 7.2 client).
 - [ ] `stats.rs`: window tests, then collectors and records.
@@ -1119,3 +1132,7 @@ None.
   `UnlockTransPointReq`). In-game: achievement 80031 (23 Mondstadt waypoints).
 - [11-21-2026] (19:18:26) Built as designed above, tests seen failing on a `todo!()` stub first. The
   `PointUnlocked` emitters are 057's `scene_progress::unlock_point` and `unlock_all`.
+- [11-23-2026] (02:27:20) `WatcherEventTypeNotify` built and gated on
+  `fix/world-gadget-oculus-collect` as designed in the client section: the 3.4 type code, then
+  every `Client` watcher of that type whose filled params equal `param_list`. Fixes the Anemoculus
+  camera lock (global 8001, `WIND_CRYSTAL`). `WatcherEventStageNotify` stays unbuilt.
