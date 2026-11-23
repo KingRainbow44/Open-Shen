@@ -647,11 +647,12 @@ and info hooks, and the moderation callout.
   none from a level, and the chosen teams; the first chosen team through player-core's quest team
   lock unless a quest lock is held), 050's `TowerTeamSetUp` locking the next team the same way
   then 050's `field_team`, or `keep_team` when the team was not locked or is already fielded,
-  the `SelectTowerBuff` (lasting unless the buff row is immediate) and
+  and the skill ban after it (world-ability's `set_allow_use_skill`), the `SelectTowerBuff` (lasting unless the buff row is immediate) and
   `SurrenderTowerLevel` executors, `TowerEnterFailed` to
   070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
   `DungeonLeft`, and `settle_detail`: 070's `TowerSettle` from
-  `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, its
+  `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, the hurt
+  marks and `level_fight` (the dungeon statistic with damage taken truncated per avatar), its
   `TowerLevelEndNotify` in `DungeonSettleNotify.tower_level_end_notify`. Mirror avatars as
   state: an entry keeps the real HP and energy in 070's `OverworldAvatars` and puts the run's
   level start values on (revive or death at 0.01 HP); `DungeonLeft`, `PlayerPhase::Leaving` and

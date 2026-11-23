@@ -1,13 +1,17 @@
-//! A level pass reported to player-watcher and player-quest; unhurt kinds wait on 050.
+//! A level pass reported to player-watcher and player-quest.
+
+use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::{QuestTrigger, trigger};
 use open_shen_player_watcher::table::Cx;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with, set_leaf_refresh};
 use open_shen_resources::WatcherTriggerType;
+use open_shen_types::GadgetId;
 
 use crate::record::TowerRecords;
 use crate::schedule;
+use crate::settle::TowerSettle;
 
 /// `DONE_TOWER_STARS` counts the entrance stars earned before the watcher was added.
 pub(crate) fn install_refreshes(world: &mut World) {
@@ -26,6 +30,31 @@ pub(crate) fn report_stars(world: &mut World, player: Entity, new_stars: u32) {
     let stars = entrance_stars(world, player);
     let kind = WatcherTriggerType::DoneTowerStars;
     report_with(world, player, kind, &stars, done_tower_stars);
+}
+
+/// Official `triggerDoneTowerUnhurt` for an unhurt pass, then `triggerDoneTowerGadgetUnhurt`.
+pub(crate) fn report_unhurt(
+    world: &mut World,
+    player: Entity,
+    floor_index: u32,
+    level_index: u32,
+    settle: &TowerSettle,
+) {
+    let level = LevelPassed {
+        floor_index,
+        level_index,
+    };
+    if !settle.hurt {
+        let kind = WatcherTriggerType::DoneTowerUnhurt;
+        report_with(world, player, kind, &level, finish_tower_level);
+    }
+
+    let unhurt = GadgetsUnhurt {
+        level,
+        hurt: &settle.hurt_gadgets,
+    };
+    let kind = WatcherTriggerType::DoneTowerGadgetUnhurt;
+    report_with(world, player, kind, &unhurt, done_tower_gadget_unhurt);
 }
 
 /// Official `FinishTowerLevelEvent`, heard by the watchers and the quests.
@@ -64,12 +93,27 @@ struct LevelPassed {
     level_index: u32,
 }
 
-/// Official `FinishTowerLevelWatcher`: a floor index of 0 or none counts every pass.
+/// Official `DoneTowerGadgetUnhurtEvent`.
+struct GadgetsUnhurt<'a> {
+    level: LevelPassed,
+    hurt: &'a BTreeSet<GadgetId>,
+}
+
+/// Official `FinishTowerLevelWatcher` and `DoneTowerUnhurtWatcher`: floor 0 or none counts all.
 fn finish_tower_level(config: &WatcherConfig, passed: &LevelPassed) -> Option<Step> {
     let any_floor = config.param(0).unwrap_or(0) == 0;
     let matched =
         config.param(0) == Some(passed.floor_index) && config.param(1) == Some(passed.level_index);
     (any_floor || matched).then_some(Step::Add(1))
+}
+
+/// Official `DoneTowerGadgetUnhurtWatcher`: params floor, level and gadget, every one to match.
+fn done_tower_gadget_unhurt(config: &WatcherConfig, passed: &GadgetsUnhurt) -> Option<Step> {
+    let gadget = GadgetId(config.param(2).unwrap_or(0));
+    let level = &passed.level;
+    let matched =
+        config.param(0) == Some(level.floor_index) && config.param(1) == Some(level.level_index);
+    (matched && !passed.hurt.contains(&gadget)).then_some(Step::Add(1))
 }
 
 fn entrance_stars(world: &World, player: Entity) -> u32 {
@@ -131,6 +175,30 @@ mod tests {
         assert_eq!(step(&floor_4_level_3, 12, 3), None);
         assert_eq!(step(&any, 1, 1), Some(Step::Add(1)));
         assert_eq!(step(&zero, 2, 1), Some(Step::Add(1)));
+    }
+
+    #[test]
+    fn a_gadget_unhurt_watcher_needs_its_level_and_its_gadget_unhurt() {
+        let watcher = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::DoneTowerGadgetUnhurt),
+            params: ["2", "2", "70350035", "", ""].map(Box::from),
+            progress: 1,
+        };
+        let no_gadget = config(WatcherTriggerType::DoneTowerGadgetUnhurt, ["2", "2"]);
+        let monolith = BTreeSet::from([GadgetId(70350035)]);
+        let other = BTreeSet::from([GadgetId(70350036)]);
+
+        let step = |config, floor_index, level_index, hurt| {
+            let level = LevelPassed {
+                floor_index,
+                level_index,
+            };
+            done_tower_gadget_unhurt(config, &GadgetsUnhurt { level, hurt })
+        };
+        assert_eq!(step(&watcher, 2, 2, &other), Some(Step::Add(1)));
+        assert_eq!(step(&watcher, 2, 2, &monolith), None);
+        assert_eq!(step(&watcher, 2, 3, &other), None);
+        assert_eq!(step(&no_gadget, 2, 2, &monolith), Some(Step::Add(1)));
     }
 
     #[test]
