@@ -110,7 +110,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   context, and the detail's fungus and stage lists. Each open camp's `groupLinkId` bundle groups
   register per scene at start, login and each daily refresh (vintage's `unregister` and
   `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
-  Cultivation, the training runtime and round settle are not built.
+  Each login counts every finished camp's `taskId` once (official
+  `updateFinishedCampQuestProgress`). Cultivation, the training runtime and round settle are not
+  built.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
     <end>` with `<begin>` today's 04:00 reset and `<end>` a month later (both like
     `2026-11-22T04:00:00Z`), log in, then `tp -858 235 3897 3`; group 133301512 (camp 5, open
