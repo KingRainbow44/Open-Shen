@@ -2,15 +2,20 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
-use open_shen_player_core::basic::set_born_data;
+use open_shen_player_core::basic::level::add_exp;
+use open_shen_player_core::basic::props::{PlayerProp, level};
+use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::{
     Gate, PLUGIN, QUEST_BOOK, Startability, force_accept, force_finish, startability,
 };
+use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
-use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
+use open_shen_resources::{
+    Area, OverlaySource, QuestCondType, ResourcePack, ResourcesConfig, TypeName,
+};
 use open_shen_types::{AvatarId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
 
 const UID: Uid = Uid(10001);
@@ -260,6 +265,99 @@ fn a_statue_talk_finishes_its_own_step_while_the_others_wait() {
     let state = |quest| book.quest(quest).map(|quest| quest.state);
     assert_eq!(state(galesong), Some(QuestState::Finished));
     assert_eq!(state(windwail), Some(QuestState::Unfinished));
+}
+
+/// The mains the level lock rows name, at the adventure rank each appears in game.
+const ASCENSIONS: [(u32, i64); 5] = [
+    (25001, 25),
+    (25005, 35),
+    (25009, 45),
+    (25011, 50),
+    (25015, 58),
+];
+
+#[test]
+fn every_ascension_waits_only_on_its_adventure_rank() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let locks = &data.avatar().level_locks;
+    let named: Vec<u32> = locks
+        .iter()
+        .map(|row| row.unlock_main_quest_id.0)
+        .filter(|&main| main != 0)
+        .collect();
+    assert_eq!(named, ASCENSIONS.map(|(main, _)| main));
+    for (main, level) in ASCENSIONS {
+        let main = MainQuestId(main);
+        assert_eq!(
+            startability(data.quest(), main, &[]),
+            Startability::Startable
+        );
+        let entrance = data.quest().subs_of(main)[0];
+        let sub = data.quest().subs.get(entrance).unwrap();
+        let accept = sub.accept.as_ref().unwrap();
+        assert_eq!(accept.source, OverlaySource::Curated, "step {entrance}");
+        let [cond] = &accept.conds[..] else {
+            panic!("step {entrance}: {:?}", accept.conds);
+        };
+        assert_eq!(
+            cond.kind,
+            TypeName::Known(QuestCondType::PlayerLevelEqualGreater)
+        );
+        assert_eq!(cond.params, [level], "step {entrance}");
+    }
+}
+
+#[test]
+fn reaching_adventure_rank_25_accepts_the_first_ascension() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let to_next = data.avatar().player_levels.get(24).unwrap().exp;
+    let (first, second) = (QuestId(2500101), QuestId(2500501));
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(&mut world, player, PlayerProp::PlayerLevel, 24);
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+    let held = |world: &World, quest: QuestId| {
+        let book = world.get::<QuestBook>(player).unwrap();
+        book.quest(quest).map(|quest| quest.state)
+    };
+    assert_eq!(held(&world, first), None);
+
+    add_exp(&mut world, player, to_next, ActionReasonType::NONE);
+    settled(&mut world, &registry, &mut react);
+
+    assert_eq!(level(&world, player), 25);
+    assert_eq!(held(&world, first), Some(QuestState::Unfinished));
+    assert_eq!(held(&world, QuestId(2500102)), None);
+    assert_eq!(held(&world, second), None);
+}
+
+#[test]
+fn a_save_at_adventure_rank_25_accepts_the_first_ascension_at_login() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(&mut world, player, PlayerProp::PlayerLevel, 25);
+
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let state = |quest| book.quest(quest).map(|quest| quest.state);
+    assert_eq!(state(QuestId(2500101)), Some(QuestState::Unfinished));
+    assert_eq!(state(QuestId(2500102)), None);
+    assert_eq!(state(QuestId(2500501)), None);
 }
 
 fn server(data: Arc<ResourcePack>) -> (Arc<Registry>, World, Schedule) {

@@ -1366,3 +1366,65 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   test now expects the parent update before `ChapterStateNotify` (official order).
   `parent_proto` fills the 7.2 `ParentQuest.accept_time` from `accept_time_secs`. In-game check
   recorded unticked on `lifecycle.rs`.
+- [11-22-2026] (19:30:10) Ascension quests on `fix/player-quest-ascension-accept`. A player
+  stuck at Adventure Rank 25: the lock row with cap 30 needs main 25001 finished, but 2500101
+  held the quest 0 placeholder, so the gate blocked 25001 with `NoAcceptData`. The resource
+  pack's `overlay/7.2.0/QuestAccept.json` gives the first step of each `unlockMainQuestId` main
+  a `Curated` row on `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER` at the adventure rank the quest
+  becomes available at in game, as the maintainer reports it: 2500101 at 25, 2500501 at 35,
+  2500901 at 45, 2501101 at 50, 2501501 at 58; the second steps keep the seed's chain (079's
+  11-22-2026 Quest accept data entry). No code change: official `onPlayerLevelup` already
+  re-runs level accepts and the login pass covers existing saves. Tests in `tests/pack.rs`,
+  written before compiling and not yet seen failing: the five rows match the lock table and are
+  startable, and a level-up from 24 to 25 accepts 2500101 alone; both pass only on a pack
+  rebuilt with the new overlay. The in-game check is on `tests/pack.rs`.
+- [11-22-2026] (20:28:03) Ascension review on `fix/player-quest-ascension-review`. The two
+  ascension tests in `tests/pack.rs` failed on the pack before the overlay rows and pass on the
+  rebuilt `7.2.0-next`. Added a login at Adventure Rank 25 accepting 2500101 and neither 2500102
+  nor 2500501 (the existing-save path, seen failing with the login hook removed), and the
+  level-up test now checks 2500102 stays unheld.
+- [11-22-2026] (20:38:33) Design on `fix/player-quest-rollback` (human report on the 7.2 client:
+  "The quest did not revert properly", main 381). Quitting Hidden Tears (dungeon 10) failed 38103
+  (`FAIL_DUNGEON`), whose fail exec rolled 381 back to 38101; the server sent, in order,
+  `PlayerEnterSceneNotify` back to scene 3, `DungeonSettleNotify` (cancel), 38103 failed,
+  `QuestDelNotify` for 38103, 38102 and 38101, 38101 accepted and started, then
+  `PlayerQuitDungeonRsp`. 38101's client plot (`FINISH_PLOT`) never played again at the ruins.
+  - Rollback itself matches official `internalRollbackParentQuest` for this case: the children
+    sorted by `order` and removed from the top down to the target with `QuestDelNotify`, then the
+    target removed and accepted again (the begin exec deviation from the 11-21 entries; 38101 has
+    no begin exec in any source either). The official extras do nothing for 381 or for 7.2 data:
+    `updateServerCondMeetStatus` only matters for a talk-held target (none of the 1,996
+    `ROLLBACK_QUEST` targets has a `COMPLETE_TALK` accept cond), `movePosAfterRollbackQuest` gets
+    `is_move_instant` false from the exec (a login move only), and the coop hooks need graphs 7.2
+    lacks. No quest code changes.
+  - Left out of that match: official `rollbackQuestVar` on the target's parent, with the vars
+    `findQuestVarScriptConfig` gives (a random parent's own data, else the share config's
+    `rewind_data[<target>].quest_var`). The share configs are client Lua the 7.2 client holds,
+    so this is client recovery under the quest scripts open question above, not 079 data;
+    381's `rewind_data` entries hold no `quest_var`, so 381 loses nothing.
+  - The order did not match: official `handlePlayerQuitDungeon` settles a lone player's running
+    run (`DungeonSettleNotify`, then `FailDungeonEvent` and the quest fail and rollback
+    synchronously) and, unless `is_quit_immediately` is set, does not move the player at all;
+    `DungeonScene::onTimer` kicks them after the row's `quitSettleCountdownTime` (3 s for
+    dungeon 10). The 7.2 client sent `is_quit_immediately` false. Ours moved the player in the
+    same request, so 38101 started while the client was already leaving the dungeon scene. Fix in
+    050's crate (`world-dungeon`, see 050 Progress): the quit request settles only, and the
+    existing quit countdown moves the player, so the rollback reaches the client inside the
+    dungeon and the scene change follows it.
+  - Not built, outside 381's path: the world quest flow group reset (official
+    `getWorldQuestFlowGroupSuiteIndexByRollbackQuest` and `refreshWorldQuestFlowGroupSuite` over
+    `flow_min_rewind_order_map`, built from the `quest_config` of flow groups whose
+    `father_quest` is the main, falling back to each group's `secure_suite_index`, and only for
+    groups in `wq_parent_quest_linked_group_map_`). Group 133001112 (the ruins' Eye of the
+    Storm) is not a flow group, so official resets nothing there either.
+  - Open: whether the 7.2 client replays 38101's plot needs the client. The first play followed
+    the region 101 spawn of the one-off monster 544 (20020101) and its forced camera look by
+    about a second; that monster stays dead after its kill, as official keeps one-off deaths. If
+    the plot hangs on that monster, the in-game check below still fails and only the client's
+    quest Lua can say what 38101 waits on.
+  - Tests (`world-dungeon`): `a_quit_request_not_made_at_once_settles_and_leaves_on_the_quit_countdown`,
+    `an_immediate_quit_request_settles_and_leaves_at_once`,
+    `a_second_quit_request_after_the_settle_leaves_at_once`,
+    `a_quit_request_leaves_a_tower_level_at_once` (official `is_temp_leave_tower`), each seen
+    failing on a `todo!()` stub first. In-game checks on `lifecycle.rs` (381 quit and replay) and
+    on world-dungeon's `handlers.rs`, both not run.
