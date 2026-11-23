@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 
-use open_shen_types::RewardId;
+use open_shen_types::{MainQuestId, RewardId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use tracing::warn;
@@ -32,6 +32,7 @@ const CHARACTER_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGCharacterLevelExcelConfig
 const QUEST_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGQuestLevelExcelConfigData.json";
 const OTHER_LEVEL_EXCEL: &str = "ExcelBinOutput/GcgOtherLevelExcelConfigData.json";
 const LEVEL_EXCEL: &str = "ExcelBinOutput/GCGLevelExcelConfigData.json";
+const LEVEL_LOCK_EXCEL: &str = "ExcelBinOutput/GCGLevelLockExcelConfigData.json";
 const PROFICIENCY_REWARD_EXCEL: &str = "ExcelBinOutput/GCGProficiencyRewardExcelConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/GCGMatchExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
@@ -624,6 +625,22 @@ impl Row for GcgLevelRow {
     }
 }
 
+/// Keyed by the level it holds: no level past it until its main quest is finished.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgLevelLockRow {
+    pub unlock_level: u32,
+    pub unlock_main_quest_id: MainQuestId,
+}
+
+impl Row for GcgLevelLockRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.unlock_level
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgProficiencyReward {
@@ -719,6 +736,7 @@ pub struct GcgTables {
     pub quest_levels: Table<GcgQuestLevelRow>,
     pub other_levels: Table<GcgOtherLevelRow>,
     pub levels: Table<GcgLevelRow>,
+    pub level_locks: Table<GcgLevelLockRow>,
     /// Keyed by character card id.
     pub proficiency_rewards: Table<GcgProficiencyRewardRow>,
     pub matches: Table<GcgMatchRow>,
@@ -756,6 +774,7 @@ impl GcgTables {
             quest_levels: load.table(QUEST_LEVEL_EXCEL),
             other_levels: load.table(OTHER_LEVEL_EXCEL),
             levels: load.table(LEVEL_EXCEL),
+            level_locks: load.table(LEVEL_LOCK_EXCEL),
             proficiency_rewards: load.table(PROFICIENCY_REWARD_EXCEL),
             matches: load.table(MATCH_EXCEL),
             limits: limits(pack, &mut load.errors),
@@ -792,6 +811,7 @@ impl GcgTables {
             self.quest_levels.len(),
             self.other_levels.len(),
             self.levels.len(),
+            self.level_locks.len(),
             self.proficiency_rewards.len(),
             self.matches.len(),
             self.scripts.len(),
@@ -1059,6 +1079,11 @@ mod tests {
         .unwrap();
         let level: GcgLevelRow =
             serde_json::from_str(r#"{"exp": 1300, "level": 4, "rewardId": 4201004}"#).unwrap();
+        let lock: GcgLevelLockRow = serde_json::from_str(
+            r#"{"levelId": 20001, "questDescTextMapHash": 2354423586, "unlockLevel": 2,
+                "unlockMainQuestId": 70666}"#,
+        )
+        .unwrap();
 
         assert_eq!(reward.cond_list.len(), 1);
         assert_eq!(reward.cond_list[0].param_list, [3, 0]);
@@ -1074,6 +1099,8 @@ mod tests {
         assert!(character.is_need_unlock);
         assert_eq!(proficiency.proficiency_reward_list.len(), 1);
         assert_eq!((level.exp, level.reward_id), (1300, RewardId(4201004)));
+        assert_eq!(lock.key(), 2);
+        assert_eq!(lock.unlock_main_quest_id, MainQuestId(70666));
     }
 
     #[test]
