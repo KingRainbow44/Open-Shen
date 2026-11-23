@@ -12,9 +12,10 @@ use open_shen_proto::game::{
     QuestDestroyNpcRsp, Retcode, VisionType, create_entity_info,
 };
 use open_shen_types::{
-    BlockId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, MonsterId, NpcId, QuestId,
+    BlockId, DropId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, MonsterId, NpcId, QuestId,
     SceneId, SceneType, Uid, Vec3,
 };
+use open_shen_world_gadget::chest::set_chest_drop;
 use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_gadget::npc::{NpcSpawn, spawn_npc};
@@ -194,8 +195,7 @@ fn create(
             };
             spawn_monster(world, spawn).map_err(|_| "monster spawn failed")?
         }
-        Wanted::Gadget(_, chest_drop) if chest_drop != 0 => return Err("quest chests not built"),
-        Wanted::Gadget(gadget_id, _) => {
+        Wanted::Gadget(gadget_id, chest_drop) => {
             let spawn = GadgetSpawn {
                 entity: None,
                 scene,
@@ -209,7 +209,11 @@ fn create(
                 script: None,
                 level: info.level,
             };
-            spawn_gadget(world, spawn).map_err(|_| "gadget spawn failed")?
+            let gadget = spawn_gadget(world, spawn).map_err(|_| "gadget spawn failed")?;
+            if chest_drop != 0 {
+                set_chest_drop(world, gadget, DropId(chest_drop));
+            }
+            gadget
         }
         Wanted::Item(item) => {
             let data = world.resource::<GameData>().0.clone();
