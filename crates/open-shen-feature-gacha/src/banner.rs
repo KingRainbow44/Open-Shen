@@ -5,12 +5,17 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::{DecodeError, Message};
-use open_shen_resources::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, ResourcePack};
+use open_shen_resources::{
+    GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GuaranteeKind, ResourcePack,
+};
 use open_shen_types::{AvatarId, ItemId, QuestId, UnixMillis};
 use tracing::{debug, warn};
 
 use crate::proto::BannerOverridesBin;
-use crate::roll::{PROB_TOTAL, RollTables, UpConfig};
+use crate::roll::{
+    GachaConsts, GuaranteeRule, PROB_TOTAL, ParentRow, RollTables, UpConfig, WishConfig,
+    parent_rows,
+};
 use crate::types::{GachaItemType, GachaType, Rarity};
 
 /// 3.4 `NEW_ACTIVITY_COND_QUEST_FINISH`, the code activity entries use too.
@@ -27,11 +32,18 @@ pub struct Banner<'a> {
     pub entry: &'a BannerEntry,
     pub row: &'a GachaBannerRow,
     pub rule: &'a GachaProbRuleRow,
+    pub parents: &'a [ParentRow],
+    /// The row's guarantee rules, by priority.
+    pub rules: Vec<GuaranteeRule>,
     pub pool: &'a [GachaPoolRow],
     pub up: Vec<UpConfig>,
+    /// The Epitomized Path of the banner's gacha type, if it has one.
+    pub wish: Option<&'a WishConfig>,
     pub display_up4: &'a [ItemId],
-    pub display_up5: &'a [ItemId],
+    /// Official sends the five-star up items here; an override replaces them.
+    pub display_up5: Vec<ItemId>,
     pub sort_id: u32,
+    dynamic_up_base: f32,
 }
 
 impl Banner<'_> {
@@ -39,14 +51,16 @@ impl Banner<'_> {
         self.row.gacha_type
     }
 
-    pub fn tables(&self) -> RollTables<'_> {
+    /// `rules` are the ones the record counts, as official walks those and not the row's.
+    pub fn tables<'b>(&'b self, rules: &'b [GuaranteeRule]) -> RollTables<'b> {
         RollTables {
-            rarities: &self.rule.rarities,
+            parents: self.parents,
             item_types: &self.rule.item_types,
             pool: self.pool,
             up: &self.up,
-            guarantees: &self.row.guarantees,
-            wish_max: self.row.wish_max_progress,
+            rules,
+            wish: self.wish,
+            dynamic_up_base: self.dynamic_up_base,
             radiance: self.rule.radiance.as_ref(),
         }
     }
@@ -67,6 +81,9 @@ pub struct BannerSet {
     valid: BTreeSet<u32>,
     /// By schedule id; open whatever the calendar holds.
     permanent: BTreeMap<u32, BannerEntry>,
+    /// By prob rule id; empty when the pack lacks the gacha constants.
+    parents: BTreeMap<u32, Vec<ParentRow>>,
+    dynamic_up_base: f32,
 }
 
 impl BannerSet {
@@ -86,11 +103,31 @@ impl BannerSet {
             .map(|row| row.id)
             .collect();
         let permanent = permanent_entries(&data, &valid);
+        let consts = GachaConsts::from_consts(&data.item().const_values);
+        let parents = consts.map_or_else(BTreeMap::new, |consts| parents_by_rule(&data, &consts));
+
         Self {
             data,
             valid,
             permanent,
+            parents,
+            dynamic_up_base: consts.map_or(0.0, |consts| consts.dynamic_up_base),
         }
+    }
+
+    /// The rules of `ids` that still exist, by priority; official drops the others with a log.
+    pub fn rules_of(&self, ids: impl IntoIterator<Item = u32>) -> Vec<GuaranteeRule> {
+        let table = &self.data.gacha().rules;
+        let mut rules: Vec<GuaranteeRule> = ids
+            .into_iter()
+            .filter_map(|id| table.get(id).cloned())
+            .collect();
+        rules.sort_by_key(|rule| rule.priority);
+        rules
+    }
+
+    pub fn wish_config(&self, gacha_type: u32) -> Option<&WishConfig> {
+        self.data.gacha().wishes.get(gacha_type)
     }
 
     /// Permanent banners and entries open at `now` whose conditions hold, by sort id.
@@ -128,24 +165,39 @@ impl BannerSet {
         let tables = self.data.gacha();
         let row = tables.banners.get(entry.banner)?;
         let rule = tables.prob_rules.get(row.prob_rule_id)?;
+        let parents = self.parents.get(&rule.id)?;
         let overrides = &entry.overrides;
         let up = with_overrides(&row.up, overrides).ok()?;
-        let or_row = |set: &'a [ItemId], row: &'a [ItemId]| if set.is_empty() { row } else { set };
+        let display_up5 = if overrides.display_up5.is_empty() {
+            let up5 = up.iter().find(|config| config.rarity == Rarity::S5);
+            up5.map_or_else(Vec::new, |config| config.items.clone())
+        } else {
+            overrides.display_up5.clone()
+        };
+        let display_up4 = if overrides.display_up4.is_empty() {
+            &row.display_up4
+        } else {
+            &overrides.display_up4
+        };
 
         Some(Banner {
             schedule_id,
             entry,
             row,
             rule,
+            parents,
+            rules: self.rules_of(row.rules.iter().copied()),
             pool: tables.pools.get(row.pool_id),
             up,
-            display_up4: or_row(&overrides.display_up4, &row.display_up4),
-            display_up5: or_row(&overrides.display_up5, &row.display_up5),
+            wish: tables.wishes.get(row.gacha_type.code()),
+            display_up4,
+            display_up5,
             sort_id: if overrides.sort_id == 0 {
                 row.sort_id
             } else {
                 overrides.sort_id
             },
+            dynamic_up_base: self.dynamic_up_base,
         })
     }
 }
@@ -227,28 +279,32 @@ pub struct RawBannerEntry {
 pub enum BannerError {
     #[error("its gacha type has no 3.4 code")]
     UnknownType,
+    #[error("the beginner's wish row needs the newbie costs and no other row may set them")]
+    NewbieCost,
+    #[error("the pack lacks a `CONST_VALUE_GACHA_*` constant")]
+    NoConsts,
     #[error("prob rule {0} does not exist")]
     MissingRule(u32),
-    #[error("prob rule {0} has no rarity row")]
+    #[error("prob rule {0} has no item type row")]
     NoRarity(u32),
-    #[error("prob rule {rule}'s rarity rows sum to {sum}, past 10000")]
-    RaritiesPastTotal { rule: u32, sum: u64 },
     #[error("pool item {0} is not in the item tables")]
     UnknownPoolItem(ItemId),
     #[error("up item {0} is not a pool item of the up rarity")]
     UpOutsidePool(ItemId),
     #[error("the {0:?} up list is empty")]
     EmptyUp(Rarity),
-    #[error("no pool item of {0:?} is outside the up list")]
-    NothingBesideUp(Rarity),
-    #[error("every pool item of {0:?} outside the up list weighs 0")]
+    #[error("no pool item of {0:?} is outside the up lists")]
+    NothingBesideUp(GachaItemType),
+    #[error("every pool item of {0:?} outside the up lists weighs 0")]
     ZeroWeight(GachaItemType),
     #[error("the pool weights of {0:?} sum past u32")]
     WeightsPastLimit(GachaItemType),
     #[error("guarantee rule id {0} is listed twice")]
     DuplicateGuarantee(u32),
-    #[error("guarantee rule id {0} names a rarity its prob rule does not draw")]
-    UndrawnGuarantee(u32),
+    #[error("guarantee rule {0} does not exist")]
+    MissingGuarantee(u32),
+    #[error("guarantee rule {0} lacks a param its kind reads, or its prob rule never draws it")]
+    BadGuarantee(u32),
     #[error("the row has no {0:?} up list to override")]
     NoUpToOverride(Rarity),
     #[error("banner row {0} does not exist or was dropped")]
@@ -371,37 +427,29 @@ fn with_overrides(
     Ok(up)
 }
 
-/// Every rarity of `rule` can finish a pull, so a loaded banner never fails a wish at random.
+/// Every item type of `rule` can finish a pull, so a loaded banner never fails a wish at random.
 fn check_draws(
     rule: &GachaProbRuleRow,
     pool: &[GachaPoolRow],
     up: &[UpConfig],
 ) -> Result<(), BannerError> {
     check_up(pool, up)?;
-    for rarity in rule.rarities.iter().map(|row| row.key) {
-        let up_items = up.iter().find(|config| config.rarity == rarity);
-        let up_items = up_items.map_or(&[][..], |config| &config.items);
-        let mut drawable = false;
-        for item_type in rule.item_types.iter().map(|row| row.key) {
-            if item_type.rarity() != rarity {
-                continue;
-            }
-            let rest = pool
-                .iter()
-                .filter(|row| row.item_type == item_type && !up_items.contains(&row.item_id));
-            let (count, weight) = rest.fold((0, 0), |(count, weight), row| {
-                (count + 1, weight + u64::from(row.weight))
-            });
-            if weight > u64::from(u32::MAX) {
-                return Err(BannerError::WeightsPastLimit(item_type));
-            }
-            if count > 0 && weight == 0 {
-                return Err(BannerError::ZeroWeight(item_type));
-            }
-            drawable |= count > 0;
+    let is_up = |item: &ItemId| up.iter().any(|config| config.items.contains(item));
+    for item_type in rule.item_types.iter().map(|row| row.item_type) {
+        let rest = pool
+            .iter()
+            .filter(|row| row.item_type == item_type && !is_up(&row.item_id));
+        let (count, weight) = rest.fold((0, 0), |(count, weight), row| {
+            (count + 1, weight + u64::from(row.weight))
+        });
+        if count == 0 {
+            return Err(BannerError::NothingBesideUp(item_type));
         }
-        if !drawable {
-            return Err(BannerError::NothingBesideUp(rarity));
+        if weight == 0 {
+            return Err(BannerError::ZeroWeight(item_type));
+        }
+        if weight > u64::from(u32::MAX) {
+            return Err(BannerError::WeightsPastLimit(item_type));
         }
     }
 
@@ -429,35 +477,94 @@ fn check_row(data: &ResourcePack, row: &GachaBannerRow) -> Result<(), BannerErro
     if row.gacha_type == GachaType::Unknown {
         return Err(BannerError::UnknownType);
     }
+    if (row.gacha_type == GachaType::Newbie) != row.newbie.is_some() {
+        return Err(BannerError::NewbieCost);
+    }
+    if GachaConsts::from_consts(&data.item().const_values).is_none() {
+        return Err(BannerError::NoConsts);
+    }
+
     let tables = data.gacha();
     let rule = tables.prob_rules.get(row.prob_rule_id);
     let rule = rule.ok_or(BannerError::MissingRule(row.prob_rule_id))?;
-    let Some((_, before_last)) = rule.rarities.split_last() else {
+    if rule.item_types.is_empty() {
         return Err(BannerError::NoRarity(rule.id));
-    };
-    let sum: u64 = before_last.iter().map(|row| u64::from(row.base)).sum();
-    if sum > u64::from(PROB_TOTAL) {
-        return Err(BannerError::RaritiesPastTotal { rule: rule.id, sum });
     }
-
-    let mut ids = BTreeSet::new();
-    if let Some(twice) = row.guarantees.iter().find(|rule| !ids.insert(rule.id)) {
-        return Err(BannerError::DuplicateGuarantee(twice.id));
-    }
-    let drawn = |rarity| rule.rarities.iter().any(|at| at.key == rarity);
-    if let Some(undrawn) = row
-        .guarantees
-        .iter()
-        .find(|guarantee| !drawn(guarantee.rarity))
-    {
-        return Err(BannerError::UndrawnGuarantee(undrawn.id));
-    }
-
     let pool = tables.pools.get(row.pool_id);
     if let Some(unknown) = pool.iter().find(|pooled| !item_exists(data, pooled)) {
         return Err(BannerError::UnknownPoolItem(unknown.item_id));
     }
+
+    let mut ids = BTreeSet::new();
+    for &id in &row.rules {
+        if !ids.insert(id) {
+            return Err(BannerError::DuplicateGuarantee(id));
+        }
+        let guarantee = tables.rules.get(id);
+        let guarantee = guarantee.ok_or(BannerError::MissingGuarantee(id))?;
+        if !rule_drawable(guarantee, rule, pool) {
+            return Err(BannerError::BadGuarantee(id));
+        }
+    }
     check_draws(rule, pool, &row.up)
+}
+
+/// The params `guarantee`'s kind reads are set, and its pull lands on a drawn item type.
+fn rule_drawable(
+    guarantee: &GuaranteeRule,
+    rule: &GachaProbRuleRow,
+    pool: &[GachaPoolRow],
+) -> bool {
+    let types = || rule.item_types.iter().map(|row| row.item_type);
+    let drawn = |rarity: Rarity, children: &[GachaItemType]| {
+        if children.is_empty() {
+            return types().any(|item_type| item_type.rarity() == rarity);
+        }
+        let drawn_child = |child: &GachaItemType| types().any(|item_type| item_type == *child);
+        children
+            .iter()
+            .all(|child| child.rarity() == rarity && drawn_child(child))
+    };
+
+    match guarantee.kind {
+        GuaranteeKind::SpecifiedCount => guarantee
+            .item
+            .is_some_and(|item| pool.iter().any(|row| row.item_id == item)),
+        GuaranteeKind::NCount => guarantee.rarity.is_some_and(|rarity| drawn(rarity, &[])),
+        GuaranteeKind::NCountWithChilds => {
+            let children = &guarantee.item_types;
+            !children.is_empty()
+                && guarantee
+                    .rarity
+                    .is_some_and(|rarity| drawn(rarity, children))
+        }
+        GuaranteeKind::LoopCount | GuaranteeKind::LoopCountWithChilds => {
+            let with_childs = guarantee.kind == GuaranteeKind::LoopCountWithChilds;
+            let weights = &guarantee.parent_type_weights;
+            let shaped = weights.iter().all(|entry| {
+                with_childs != entry.item_types.is_empty() && drawn(entry.rarity, &entry.item_types)
+            });
+            shaped && weights.iter().any(|entry| entry.weight > 0)
+        }
+    }
+}
+
+/// Official `rewriteGachaProbRuleConfig` at load; a rule off 10000 is logged, as official does.
+fn parents_by_rule(data: &ResourcePack, consts: &GachaConsts) -> BTreeMap<u32, Vec<ParentRow>> {
+    let mut by_rule = BTreeMap::new();
+    for rule in data.gacha().prob_rules.iter() {
+        let parents = parent_rows(&rule.item_types, consts);
+        let sum: u32 = parents.iter().map(|parent| parent.base).sum();
+        if sum != PROB_TOTAL {
+            warn!(
+                "gacha prob rule {} sums to {sum}, not {PROB_TOTAL}",
+                rule.id
+            );
+        }
+        by_rule.insert(rule.id, parents);
+    }
+
+    by_rule
 }
 
 fn item_exists(data: &ResourcePack, row: &GachaPoolRow) -> bool {
@@ -473,10 +580,9 @@ fn item_exists(data: &ResourcePack, row: &GachaPoolRow) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GachaProbRow, GuaranteeKind, GuaranteeReset};
+    use open_shen_resources::{GachaProbRow, GachaRuleWeight, GuaranteeReset, ItemTables};
 
     use super::*;
-    use crate::roll::GuaranteeRule;
     use crate::testing::*;
 
     fn world() -> World {
@@ -704,25 +810,22 @@ mod tests {
             .unwrap();
         assert_eq!(banner.up_items(Rarity::S5), [STANDARD_FIVE]);
         assert_eq!(banner.up_items(Rarity::S4), [FOUR_UP]);
-        assert_eq!(banner.display_up5, [PROMO]);
+        assert_eq!(banner.display_up5, [STANDARD_FIVE]);
         assert_eq!(banner.sort_id, 5);
-    }
-
-    fn always<T>(key: T) -> GachaProbRow<T> {
-        GachaProbRow {
-            key,
-            base: 10_000,
-            start: 0,
-            inc: 0,
-        }
     }
 
     /// Every pull a five-star avatar.
     fn five_star_rule() -> GachaProbRuleRow {
         GachaProbRuleRow {
             id: 1,
-            rarities: vec![always(Rarity::S5)],
-            item_types: vec![always(GachaItemType::AvatarS5)],
+            item_types: vec![GachaProbRow {
+                item_type: GachaItemType::AvatarS5,
+                priority: 1,
+                base: PROB_TOTAL,
+                guaranteed: false,
+                start: 0,
+                inc: 0,
+            }],
             radiance: None,
         }
     }
@@ -733,15 +836,38 @@ mod tests {
             item_id: item,
             item_type: GachaItemType::AvatarS5,
             weight,
+            flash_card_prob: 0,
         }
     }
 
     fn up5(items: &[ItemId]) -> Vec<UpConfig> {
         vec![UpConfig {
             rarity: Rarity::S5,
-            prob: 5000,
+            prob: 500,
             items: items.to_vec(),
         }]
+    }
+
+    fn guarantee(kind: GuaranteeKind) -> GuaranteeRule {
+        GuaranteeRule {
+            id: 3,
+            priority: 3,
+            kind,
+            times: 10,
+            item: None,
+            rarity: None,
+            item_types: Vec::new(),
+            parent_type_weights: Vec::new(),
+            reset: GuaranteeReset::Never,
+        }
+    }
+
+    fn weight(rarity: Rarity, item_types: &[GachaItemType]) -> GachaRuleWeight {
+        GachaRuleWeight {
+            rarity,
+            weight: 1,
+            item_types: item_types.to_vec(),
+        }
     }
 
     #[test]
@@ -755,7 +881,7 @@ mod tests {
     }
 
     #[test]
-    fn draws_need_a_weighted_item_outside_the_up_list_for_each_rarity() {
+    fn draws_need_a_weighted_item_outside_the_up_lists_for_each_item_type() {
         let rule = five_star_rule();
         let all_up = [pooled(PROMO, 1)];
         let unweighted = [pooled(PROMO, 1), pooled(STANDARD_FIVE, 0)];
@@ -763,12 +889,11 @@ mod tests {
         let none = check_draws(&rule, &all_up, &up5(&[PROMO]));
         let zero = check_draws(&rule, &unweighted, &up5(&[PROMO]));
 
-        assert!(matches!(
-            none,
-            Err(BannerError::NothingBesideUp(Rarity::S5))
-        ));
-        let zero_type = GachaItemType::AvatarS5;
-        assert!(matches!(zero, Err(BannerError::ZeroWeight(item_type)) if item_type == zero_type));
+        let avatar = GachaItemType::AvatarS5;
+        assert!(
+            matches!(none, Err(BannerError::NothingBesideUp(item_type)) if item_type == avatar)
+        );
+        assert!(matches!(zero, Err(BannerError::ZeroWeight(item_type)) if item_type == avatar));
     }
 
     #[test]
@@ -785,35 +910,106 @@ mod tests {
     fn a_banner_listing_one_guarantee_rule_id_twice_is_refused() {
         let data = test_pack();
         let mut row = data.gacha().banners.get(CHARACTER).unwrap().clone();
-        let rule = GuaranteeRule {
-            id: 3,
-            kind: GuaranteeKind::NCount,
-            count: 10,
-            rarity: Rarity::S4,
-            reset: GuaranteeReset::Never,
-        };
-        row.guarantees = vec![rule, rule];
+        row.rules = vec![FIVE_STAR_RULE, FIVE_STAR_RULE];
 
         let checked = check_row(&data, &row);
 
-        assert!(matches!(checked, Err(BannerError::DuplicateGuarantee(3))));
+        assert!(matches!(
+            checked,
+            Err(BannerError::DuplicateGuarantee(FIVE_STAR_RULE))
+        ));
     }
 
     #[test]
-    fn a_guarantee_on_a_rarity_its_prob_rule_never_draws_is_refused() {
+    fn a_banner_naming_a_missing_guarantee_rule_is_refused() {
         let data = test_pack();
-        let mut row = data.gacha().banners.get(SURE_PROMO).unwrap().clone();
-        row.guarantees = vec![GuaranteeRule {
-            id: 3,
-            kind: GuaranteeKind::NCount,
-            count: 10,
-            rarity: Rarity::S4,
-            reset: GuaranteeReset::Never,
-        }];
+        let mut row = data.gacha().banners.get(CHARACTER).unwrap().clone();
+        row.rules = vec![99];
 
         let checked = check_row(&data, &row);
 
-        assert!(matches!(checked, Err(BannerError::UndrawnGuarantee(3))));
+        assert!(matches!(checked, Err(BannerError::MissingGuarantee(99))));
+    }
+
+    #[test]
+    fn only_the_beginner_row_carries_the_newbie_costs() {
+        let data = test_pack();
+        let mut newbie = data.gacha().banners.get(NEWBIE).unwrap().clone();
+        let mut character = data.gacha().banners.get(CHARACTER).unwrap().clone();
+        character.newbie = newbie.newbie;
+        newbie.newbie = None;
+
+        let without = check_row(&data, &newbie);
+        let with = check_row(&data, &character);
+
+        assert!(matches!(without, Err(BannerError::NewbieCost)));
+        assert!(matches!(with, Err(BannerError::NewbieCost)));
+    }
+
+    #[test]
+    fn no_banner_loads_without_the_gacha_constants() {
+        let mut data = test_pack();
+        data.set_item(ItemTables::default());
+
+        let world = world_over(data);
+
+        assert!(world.resource::<BannerSet>().valid.is_empty());
+    }
+
+    #[test]
+    fn a_guarantee_rule_needs_the_param_its_kind_reads() {
+        let rule = five_star_rule();
+        let pool = [pooled(PROMO, 1)];
+        let mut specified = guarantee(GuaranteeKind::SpecifiedCount);
+        let n_count = guarantee(GuaranteeKind::NCount);
+        let n_childs = GuaranteeRule {
+            rarity: Some(Rarity::S5),
+            ..guarantee(GuaranteeKind::NCountWithChilds)
+        };
+        let looped = guarantee(GuaranteeKind::LoopCount);
+
+        let unset = [&specified, &n_count, &n_childs, &looped];
+        assert!(unset.iter().all(|bare| !rule_drawable(bare, &rule, &pool)));
+        specified.item = Some(PROMO);
+        assert!(rule_drawable(&specified, &rule, &pool));
+    }
+
+    #[test]
+    fn a_guarantee_rule_must_land_on_an_item_type_its_prob_rule_draws() {
+        let rule = five_star_rule();
+        let pool = [pooled(PROMO, 1)];
+        let four = GuaranteeRule {
+            rarity: Some(Rarity::S4),
+            ..guarantee(GuaranteeKind::NCount)
+        };
+        let weapon = GuaranteeRule {
+            parent_type_weights: vec![weight(Rarity::S5, &[GachaItemType::WeaponS5])],
+            ..guarantee(GuaranteeKind::LoopCountWithChilds)
+        };
+        let avatar = GuaranteeRule {
+            parent_type_weights: vec![weight(Rarity::S5, &[GachaItemType::AvatarS5])],
+            ..guarantee(GuaranteeKind::LoopCountWithChilds)
+        };
+        let childless = GuaranteeRule {
+            parent_type_weights: vec![weight(Rarity::S5, &[])],
+            ..guarantee(GuaranteeKind::LoopCountWithChilds)
+        };
+
+        assert!(!rule_drawable(&four, &rule, &pool));
+        assert!(!rule_drawable(&weapon, &rule, &pool));
+        assert!(!rule_drawable(&childless, &rule, &pool));
+        assert!(rule_drawable(&avatar, &rule, &pool));
+    }
+
+    #[test]
+    fn a_banner_rolls_with_the_rules_the_record_counts_by_priority() {
+        let world = world_over(test_pack());
+        let set = world.resource::<BannerSet>();
+
+        let rules = set.rules_of([SPECIAL_RULE, 99, FIVE_STAR_RULE]);
+
+        let ids: Vec<u32> = rules.iter().map(|rule| rule.id).collect();
+        assert_eq!(ids, [FIVE_STAR_RULE, SPECIAL_RULE]);
     }
 
     #[test]

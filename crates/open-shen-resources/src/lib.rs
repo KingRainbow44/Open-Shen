@@ -140,9 +140,10 @@ pub use excel::fungus_fighter::{
     FungusTrainingDungeonRow,
 };
 pub use excel::gacha::{
-    GachaBannerRow, GachaGuaranteeRow, GachaItemParentType, GachaItemType, GachaPoolRow,
-    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaTokenDropRow, GachaType, GachaUpRow,
-    GuaranteeKind, GuaranteeReset, TokenOutcome,
+    GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
+    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRuleRow, GachaRuleWeight,
+    GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind, GuaranteeReset,
+    TokenOutcome,
 };
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
