@@ -1543,8 +1543,8 @@ fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
   `on_start`, `on_login` and `on_daily_refresh` register the open stages' first camps;
   `on_settle` unregisters every stage's active camp. The camp rotation is under "Slab camp
   rotation" below. Not built: `ChannelerSlabStageActiveChallengeIndexNotify` (no 7.2 command
-  id), the `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` watcher, the camp done log, buffs,
-  tokens and the detail.
+  id), the `TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` watcher, the camp done log, buffs
+  and tokens; the detail is under "Slab detail".
 - `SUMMER_TIME` (`summer_time.rs`, official `SummerTimeActivity`): `on_start` and `on_login`
   register each `ActivitySummerTimeFloatSignalExcelConfigData` row's `groupId` once (60 signals,
   60 scene 4 groups in 7.2); `on_settle` unregisters them. These are the only groups the
@@ -1611,6 +1611,63 @@ fn take_camp(slab: &SlabTables, detail: &mut ChannellerSlabDetailBin, camp: &Sla
   `another_gadget_or_a_group_that_is_no_camp_moves_nothing`; 017's
   `a_slab_preview_is_keyed_by_its_activity_and_reads_its_reward_gadget`. That the next camp's
   group loads in the world is an in-game check.
+
+### Slab detail (`channeller_slab.rs`)
+
+Official `ChannellerSlabActivity::toClient`, for the blank Energy Amplifier Initiation tab
+(activity 2004). The 7.2 client reads it at `ActivityInfo` field 89 (official and the
+maintainer-supplied 7.2 version dump spell it `challneler_slab_info`) with buff info at 3 and loop
+dungeon stage info at 4, both of the dump's `ChannellerSlab*` types; the protocol repository's v72
+overrides pair base's `ChannelerSlab*` family with them (base's unused `ChannellerSlab*` copy drops
+out of v72).
+
+```rust
+pub(crate) const KIND: ActivityKind = ActivityKind { detail, on_daily_refresh: open_due_stages, .. };
+struct ScheduleDays { begin: UnixMillis, day: u32, rules: DailyRules }
+impl ScheduleDays { fn open_time(&self, open_day: u32) -> u32; fn is_open(&self, open_day: u32) -> bool; }
+fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>;
+fn detail_info(slab: &SlabTables, saved: &ChannellerSlabDetailBin, activity: ActivityId,
+    days: &ScheduleDays, group_pos: impl Fn(GroupId) -> Option<Vec3>)
+    -> Option<ChannelerSlabActivityDetailInfo>;
+// 058's WorldReads, installed by the game seam from the scene block's group list:
+pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
+```
+
+- No `ChannellerSlabPreviewExcelConfigData` row for the activity: no detail, as official fails
+  `toClient`.
+- `play_end_time`: official `getBeginTimeByOpenDay` (`begin_secs_by_open_day` of the record's
+  begin) of the preview's `activityStayTime` plus 1.
+- `stage_list`: official `stage_rounds_level_config_map`, each stage of the camp rows with a
+  chapter row (official logs and skips the rest), in stage order: `stage_id`, `open_time` from the
+  chapter's `openDay`, `is_open` from the same day stand-in as the camps (official's
+  `active_stage_set_` is filled by `OPEN_CHANNELLER_SLAB_STAGE` execs,
+  `079#activity-group-loading-execs`); one challenge per round in round order, its camps in id
+  order (`group_id`, `reward_id`, `pos` from the group's scene block entry, left out when no block
+  lists it) and the saved active camp index. `buff_num` is not sent: the 7.2 rows carry no
+  `buffNum`. `dungeon_info` stays unset, as official's `toClient` leaves it.
+- `buff_info`: present and empty, as official with no buff tokens; buffs, schemes and assists are
+  not built, and 7.2 maps no scheme or energy field (obfuscated in the dump, parked by AstaPS).
+- `loop_dungeon_stage_info`, only with a `ChannellerSlabLoopDungeonPreviewExcelConfigData` row
+  for the activity (017 loads it as `SlabLoopPreviewRow`, `openDay`): `open_time` from its
+  `openDay`; one dungeon per loop dungeon index a difficulty row names that has a loop dungeon
+  row (official `onPreStart` and `loop_dungeon_map`; 5 to 7 in 7.2), at score 0, no conditions,
+  first pass not taken, `open_time` from its own `openDay`. Official opens the stage and each
+  dungeon by server-only execs (`OPEN_CHANNELLER_SLAB_LOOP_DUNGEON_STAGE` and `..._LOOP_DUNGEON`,
+  `079#activity-group-loading-execs`); their `openDay` stands in (agent pick, as the stages).
+  Nothing changes the loop data (no 7.2 command enters, settles or rewards a loop dungeon), so it
+  is built, not saved.
+- Sending: official's opening execs send `notifyClientData`, so the daily refresh registers the
+  open camps and resends the info; a camp take resends it too, since official's
+  `ChannelerSlabStageActiveChallengeIndexNotify` has no 7.2 command id (agent pick, as
+  `vintage_camp.rs`).
+- Tests (`channeller_slab.rs`): `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`,
+  `stages_and_loop_dungeons_open_from_their_open_day`,
+  `open_times_and_the_play_end_fall_on_the_begin_of_their_days`,
+  `an_activity_without_a_slab_preview_row_has_no_detail`,
+  `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`; 017's
+  `slab_previews_read_the_stay_time_and_the_loop_dungeon_open_day`; the protocol's golden
+  `v72_activity_info_reads_the_channeler_slab_detail_at_89`. That the tab lists its stages is an
+  in-game check.
 
 ### Roguelike dungeon and rogue diary (not built)
 
@@ -2296,6 +2353,9 @@ entry, set through admin):
   camp, chapter and float signal fields; tests first.
   - [x] The slab camp rotation once the camp reward gadget can be taken
     (`TakeGeneralRewardEvent`), as designed under "Slab camp rotation".
+  - [x] The slab detail, as designed under "Slab detail"; the protocol pairing of `ActivityInfo`
+    field 89 and the `ChannellerSlab*` messages; 017's preview stay time and loop dungeon preview;
+    tests first.
 - [x] Group link bundles (069's `group_link`): each kind registering its own bundles from its
   excel (official `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE` and per-kind classes), and the
   `GROUP_BUNDLE_FINISHED` cond reading 069's finished sets through the game seam, as designed
@@ -2645,3 +2705,19 @@ None.
   another name). The two absent tabs are then 5107 and 5099, not looked into here. The live
   `set` sent nothing because 5357 was already in the calendar since the previous login. The tab
   check is recorded unticked on `handlers.rs`.
+- [11-23-2026] (09:00:39) "Slab detail" designed and written on
+  `feat/feature-activity-channeller-slab-detail`, not yet compiled (no compile slot): the protocol
+  repository's v72 overrides map `ActivityInfo.channeler_slab_info` to 89 and pair base's
+  `ChannelerSlab{BuffInfo, BuffSchemeInfo, AssistInfo, LoopDungeonStageInfo, LoopDungeonInfo,
+  SaveAssistInfoReq, SaveAssistInfoRsp}` with the dump's `ChannellerSlab*` messages, with a golden
+  test; `channeller_slab.rs`'s `detail` hook, the daily and camp-take resends; 017's stay time and
+  `SlabLoopPreviewRow`; 058's `WorldReads::group_pos`. Agent picks: loop dungeon stage and loop
+  dungeons open from their `openDay`; the info resent on a camp take. Not built: buffs, schemes,
+  assists, `buff_num` (absent from 7.2's rows). Box unticked until the gate passes; in-game check
+  recorded, not run.
+- [11-23-2026] (09:22:15) Slab detail compiled. Red runs: the golden test failed against the old
+  v72 numbering (89 read as an unknown field), and the five new `channeller_slab` tests failed
+  with `detail_info` stubbed. Gate: `cargo fmt --all --check` and `cargo clippy --workspace
+  --all-targets -- -D warnings` pass; tests of the proto crates, resources (with the 7.2 pack),
+  player-quest, feature-activity and game (all features) pass. Protocol pushed after rebasing on
+  client recovery batch 4. Box ticked; in-game check recorded, not run.
