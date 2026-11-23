@@ -28,7 +28,7 @@ settle and its countdown.
   gallery checks.
   - [ ] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
     leaves the world, then the host enters another domain; the entry is not refused.
-  - [ ] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team
+  - [x] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team
     invite; the guest's invite prompt shows, accepting puts the guest on the team panel with
     their avatars, both press ready and the host's challenge button takes both players in.
   - [ ] **In-game:** in co-op at Valley of Remembrance (`tp 1710 258 -663 3`, scene 3 point 42),
@@ -58,7 +58,7 @@ settle and its countdown.
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
   `RestartReason`.
-  - [ ] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the
+  - [x] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the
     loading screen clears inside the domain, the objective shows, and the party is the field
     party.
   - [ ] **In-game:** quit a domain from the pause menu; the player returns to the entrance.
@@ -107,7 +107,7 @@ settle and its countdown.
   the scene's `apply_input`),
   039's despawning hook cancelling a run nobody finished, and `scene_dungeon_id`, 041's
   `InfoHooks::dungeon_id` (official `getDungeonId`).
-  - [ ] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
+  - [x] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
   - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light
     the Pyro monument, let the whole team die and pick the replay option; the wind currents are
     gone after the restart, and lighting the monument again brings them back and moves the quest
@@ -159,7 +159,7 @@ settle and its countdown.
   statue active state 401, one claim per player, the row's statue cost for one roll or one
   condensed resin for two where it replaces exactly 20 original resin), `apply` (world-gadget's
   `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with the uid, `DungeonStatueClaimed`), `StatuePlan`.
-  - [ ] **In-game:** clear a domain and claim the reward tree with original resin; the reward
+  - [x] **In-game:** clear a domain and claim the reward tree with original resin; the reward
     list shows, resin drops by the cost, and claiming again is refused.
   - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows double.

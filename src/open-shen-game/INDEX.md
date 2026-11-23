@@ -94,7 +94,7 @@ The game server: world tasks, login and save, offline operations.
     players and the opening hand, and confirming the hand moves on to the dice roll.
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
     overflow mail arrives carrying the weapon.
-  - [ ] **In-game:** two clients, both AR 25, at domain 5008 (`tp 1699 257 -666 3`): both press
+  - [x] **In-game:** two clients, both AR 25, at domain 5008 (`tp 1699 257 -666 3`): both press
     Match on Dance of Steel I; the first shows the matching banner, the second the match found
     prompt and confirms; it loads into the first's world, the host opens the domain team at the
     entrance, both ready, and both load into scene 40508 together.
