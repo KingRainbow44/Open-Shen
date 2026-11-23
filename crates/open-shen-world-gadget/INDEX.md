@@ -458,7 +458,7 @@ monster weapons and the monster death pipeline.
   `GadgetGeneralRewardComp`): `plan` (`interactCheck`: 821, 820, 822, a material cost `FAIL`, the
   resin cost, the script's `autopick`) and `apply` (state 102, `GeneralRewardTaken`,
   `EVENT_GENERAL_REWARD_TAKEN`; destroyed with `EVENT_GENERAL_REWARD_DIE` at the last taker or
-  outside co-op, else a `destroy_cd` life timer and `GadgetGeneralRewardInfoNotify` to viewers).
+  outside co-op, else a `destroy_cd_s` life timer and `GadgetGeneralRewardInfoNotify` to viewers).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, `tp 1145 212 849 3` and defeat the
     treasure hoarders of group 133104674 until the camp's reward gadget (70210114) appears;

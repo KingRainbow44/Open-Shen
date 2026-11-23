@@ -36,9 +36,9 @@ pub struct GeneralReward {
     pub remaining: BTreeSet<Uid>,
     /// Original resin each take costs; 0 is free.
     pub resin: u32,
-    /// Unix seconds, 0 until a co-op take leaves it `destroy_cd` seconds.
-    pub dead_time: u32,
-    pub destroy_cd: u32,
+    /// Unix time, 0 until a co-op take sets it `destroy_cd_s` ahead.
+    pub dead_time_s: u32,
+    pub destroy_cd_s: u32,
 }
 
 /// `drop_num` rolls of `drop_id`, then each `drop_map` drop id rolled its count of times.
@@ -58,8 +58,8 @@ impl GeneralReward {
             remaining: players.clone(),
             qualified: players,
             resin: 0,
-            dead_time: 0,
-            destroy_cd: SCRIPT_DESTROY_CD,
+            dead_time_s: 0,
+            destroy_cd_s: SCRIPT_DESTROY_CD,
         }
     }
 
@@ -107,7 +107,7 @@ pub fn plan(
 ) -> Result<GeneralRewardPlan, Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let reward = world.get::<GeneralReward>(gadget).ok_or(Retcode::FAIL)?;
-    if reward.dead_time != 0 && now_s(world) >= reward.dead_time {
+    if reward.dead_time_s != 0 && now_s(world) >= reward.dead_time_s {
         return Err(Retcode::GENERAL_REWARD_LIFE_TIME_OVER);
     }
     if !reward.qualified.contains(&uid) {
@@ -156,7 +156,7 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan) {
     };
     reward.remaining.remove(&plan.uid);
     let everyone_took = reward.remaining.is_empty();
-    let (dead_time, destroy_cd) = (reward.dead_time, reward.destroy_cd);
+    let (dead_time, destroy_cd) = (reward.dead_time_s, reward.destroy_cd_s);
     if let Err(error) = set_state(world, plan.gadget, GadgetState::CHEST_OPENED) {
         warn!("general reward {} not set opened: {error}", plan.gadget);
     }
@@ -172,7 +172,7 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan) {
     if dead_time == 0 && destroy_cd != 0 {
         let dead_time = now_s(world).saturating_add(destroy_cd);
         if let Some(mut reward) = world.get_mut::<GeneralReward>(plan.gadget) {
-            reward.dead_time = dead_time;
+            reward.dead_time_s = dead_time;
         }
         start_life_timer(world, plan.gadget, dead_time);
     }
@@ -230,7 +230,7 @@ fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
 fn on_life_over(world: &mut World, fired: Fired) {
     let due = world
         .get::<GeneralReward>(fired.owner)
-        .is_some_and(|reward| u64::from(reward.dead_time) == fired.payload);
+        .is_some_and(|reward| u64::from(reward.dead_time_s) == fired.payload);
     if due {
         destroy(world, fired.owner);
     }
@@ -289,7 +289,7 @@ pub(crate) fn info(reward: &GeneralReward) -> GadgetGeneralRewardInfo {
     let uids = |set: &BTreeSet<Uid>| set.iter().map(|uid| uid.0).collect();
     GadgetGeneralRewardInfo {
         resin: reward.resin,
-        dead_time: reward.dead_time,
+        dead_time: reward.dead_time_s,
         qualify_uid_list: uids(&reward.qualified),
         remain_uid_list: uids(&reward.remaining),
         ..GadgetGeneralRewardInfo::default()
@@ -410,9 +410,9 @@ mod tests {
         let refused = |harness: &Harness| try_plan(harness, OWNER, gadget).unwrap_err();
 
         let past = now_s(&harness) - 1;
-        edit(&mut harness, gadget, |reward| reward.dead_time = past);
+        edit(&mut harness, gadget, |reward| reward.dead_time_s = past);
         assert_eq!(refused(&harness), Retcode::GENERAL_REWARD_LIFE_TIME_OVER);
-        edit(&mut harness, gadget, |reward| reward.dead_time = 0);
+        edit(&mut harness, gadget, |reward| reward.dead_time_s = 0);
         assert_eq!(refused(&harness), Retcode::GENERAL_REWARD_NO_QUALIFICATION);
 
         edit(&mut harness, gadget, |reward| {
@@ -479,7 +479,7 @@ mod tests {
 
         let held = harness.world.get::<GeneralReward>(gadget).unwrap().clone();
         assert_eq!(held.remaining, BTreeSet::from([GUEST]));
-        assert_eq!(held.dead_time, now_s(&harness) + 10);
+        assert_eq!(held.dead_time_s, now_s(&harness) + 10);
         assert_eq!(
             harness.world.get::<GadgetStateComp>(gadget),
             Some(&GadgetStateComp(GadgetState::CHEST_OPENED))
@@ -489,7 +489,7 @@ mod tests {
         assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
         let info = sent[0].1.general_reward_info.clone().unwrap();
         assert_eq!(info.remain_uid_list, [GUEST.0]);
-        assert_eq!(info.dead_time, held.dead_time);
+        assert_eq!(info.dead_time, held.dead_time_s);
         let taken = try_plan(&harness, OWNER, gadget);
         assert_eq!(taken, Err(Retcode::GENERAL_REWARD_HAS_TAKEN));
         assert_eq!(harness.log(), [format!("7 taken 1 {}", PLAIN.0)]);

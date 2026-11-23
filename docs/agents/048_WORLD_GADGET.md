@@ -1338,8 +1338,8 @@ pub struct GeneralReward {
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
     pub resin: u32,       // original resin per take, 0 for none
-    pub dead_time: u32,   // unix seconds, 0 until a co-op take starts `destroy_cd`
-    pub destroy_cd: u32,  // seconds; the script creators all pass 10
+    pub dead_time_s: u32,   // unix, 0 until a co-op take starts `destroy_cd_s`
+    pub destroy_cd_s: u32,  // the script creators all pass 10
 }
 
 pub struct GeneralRewardPlan { pub gadget: Entity, pub uid: Uid, pub cost: Option<ItemCount>,
@@ -1354,7 +1354,7 @@ pub fn plan(world: &World, player: Entity, gadget: Entity, cost_type: ResinCostT
 pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
 ```
 
-- `plan` is official `interactCheck`, read-only, first failure wins: past a nonzero `dead_time`
+- `plan` is official `interactCheck`, read-only, first failure wins: past a nonzero `dead_time_s`
   `GENERAL_REWARD_LIFE_TIME_OVER` (821); the uid not qualified `GENERAL_REWARD_NO_QUALIFICATION`
   (820); not remaining `GENERAL_REWARD_HAS_TAKEN` (822); `RESIN_COST_TYPE_MATERIAL` `FAIL`, since
   no creator gives a material cost (official's -1 for an empty `item_param`); any other cost type
@@ -1371,12 +1371,12 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
 - `apply` removes the uid from `remaining`, sets state `ChestOpened` (102), emits
   `GeneralRewardTaken`, and raises `EVENT_GENERAL_REWARD_TAKEN` on the group (source the gadget,
   `param1` its config id, `param2` its gadget id). The last taker, or any take outside co-op,
-  destroys it; in co-op a first take with `dead_time` 0 and a nonzero `destroy_cd` sets
-  `dead_time` to now plus `destroy_cd` and starts a wall timer, and every co-op take sends
+  destroys it; in co-op a first take with `dead_time_s` 0 and a nonzero `destroy_cd_s` sets
+  `dead_time_s` to now plus `destroy_cd_s` and starts a wall timer, and every co-op take sends
   `GadgetGeneralRewardInfoNotify` (7.2 id 23495) to the gadget's viewers.
 - Destroy is official `destroySelf`: interaction off, dead (`ANY_GADGET_DIE` as the blossom
   chest), `VISION_DIE`, then `EVENT_GENERAL_REWARD_DIE` (`param1` the config id). The life timer
-  destroys it once its `dead_time` passes.
+  destroys it once its `dead_time_s` passes.
 - The appear's `GadgetGeneralRewardInfo` carries `resin`, `dead_time` and both uid lists
   (official `fillGeneralRewardInfo`).
 - Not built: `item_limit_type` (player-core has no output limits), `is_general_reward_hiden` (no
