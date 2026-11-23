@@ -1899,3 +1899,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   where 38003's request spawns the chest and opening it puts the tear straight in the bag (the
   existing drop path; its other two items land as trifles), finishing 38003 at player level 10.
   The room scene `MISS` of quest gadgets (379's lyre) is fixed in 040's room sight, same branch.
+- [11-22-2026] (21:43:58) Human answer for `ACTIVITY_END`: a schedule missing from the operator
+  calendar counts as ended (not official; official's excel never lacked a row). It overrides the
+  agent pick on `feat/player-quest-activity-conds` that read a missing schedule as not ended, so the
+  7.2 accepts 101907, 102901 and 103001 (2013001), 200001 (2005001) and 800001 (2003001) need no
+  operator entry. The read is 062's `ActivityCalendar::schedule_ended`, written test-first and not
+  yet compiled; that branch's cond and its seam's `WorldReads::activity_schedule_ended` call it.
