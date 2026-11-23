@@ -1243,4 +1243,5 @@ None.
   `isPointCanBeUnlocked` holds back only a `not_explored_set` entry, which takes only the
   `DungeonEntryExcelConfigData` types 1 to 6, and 113 is `NORMAL` while 262 and 1862 have no row.
   Which title reads "Continue infiltrating" is in the 7.2 client's text table, not recovered.
-  Tests written, not compiled yet; in-game check added unticked on the scene progress index.
+  Tests seen failing on `todo!()` stubs, then passing; full gate green; in-game check added
+  unticked on the scene progress index, not run.

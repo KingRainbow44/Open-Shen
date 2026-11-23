@@ -1326,5 +1326,7 @@ None.
 - [11-22-2026] (19:58:06) New stock `lockpoint <scene_id> <point_id...>` (node
   `command.lockpoint`, Online, custom) on `fix/world-dungeon-plot-entry-visibility`, over 057's
   `relock_points`, to repair an account whose `unlockmap` opened plot doors; `unlockmap` itself
-  now leaves those doors out (057). Test `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line`
-  written, not compiled yet. In-game check added unticked on the console index; not run.
+  now leaves those doors out (057). Test
+  `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line` seen failing on a `todo!()` stub
+  first, then passing; full gate green. In-game check added unticked on the console index; not
+  run.
