@@ -745,6 +745,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   without it. Recoverable from one account per lock: the
   `QuestListUpdateNotify` (down, 24303) that first carries the step, and the
   `GCGGrowthLevelNotify` (down, 6893) of the exp gain just before it.
+- [11-23-2026] plan 060: no personal line's start quest (`PersonalLineExcelConfigData`
+  `startQuestId`, 27 of them in the 7.2.0 quest table) has an accept row, so unlocking a line
+  spends the key and accepts nothing (official accepts it through
+  `QUEST_COND_PERSONAL_LINE_UNLOCK`, param the line id). The cond and its line follow from the
+  client's `startQuestId` link, so the rows are offline `Inferred` overlay rows, not a capture;
+  a recording turns them `Curated`: the `UnlockPersonalLineRsp` (down, 27915) and the
+  `QuestListUpdateNotify` (down, 24303) carrying the start step right after it.
 
 ### Post-3.4 quest, talk and watcher server types
 

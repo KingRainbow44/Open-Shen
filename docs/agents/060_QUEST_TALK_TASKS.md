@@ -904,3 +904,15 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   unmapped: `RedeemLegendaryKeyReq` (three empty requests leave the quest module; none is tied to
   the 25939 reply), `MeetNpcReq`, `GetAllActivatedBargainDataReq` and the coop requests. The in-game
   checks are recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (16:02:41) Lead in-game R01.28 failed: unlocking line 9 spent the key and listed
+  the line ongoing, but quest 1104001 was never accepted. The handler is right (official
+  `onUnlockPersonalLine` only runs `tryAcceptQuestByCond(QUEST_COND_PERSONAL_LINE_UNLOCK)`); the
+  data is not: no line's start quest has a `Server/QuestAccept.json` row (the seed's quest 0
+  placeholder), so main 11040 is blocked `NoAcceptData` and nothing names the cond. The fix is 27
+  `Inferred` overlay rows in the resource pack repository, each start quest waiting on
+  `QUEST_COND_PERSONAL_LINE_UNLOCK` with its line id (the `PersonalLineExcelConfigData`
+  `startQuestId` link); lines 18 (1204002) and 36 (1103301) keep the seed's wrong-shape chain
+  for 080. The design text above that accepts `startQuestId` directly as
+  `AcceptSource::PersonalLine` is superseded by official's cond-only accept. No code change
+  (`fix/game-ingame-r01-r03-fails`); the in-game check in `src/INDEX.md` names the row.
+
