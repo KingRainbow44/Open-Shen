@@ -90,6 +90,11 @@ message DailyTaskCompBin {
   uint32 finished_num = 8;
   uint32 filter_city = 9;
   uint32 random_city = 10;
+  uint32 attendance_points = 11;
+  uint32 attendance_taken = 12;
+  uint32 attendance_long_term = 13;
+  uint64 attendance_day_ms = 14;
+  uint32 attendance_resin_carry = 15;
 }
 
 message DailyTaskBin {

@@ -163,7 +163,22 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   groups, the finish type's match), progress, the host and guest reward with the daily cap, the
   1800 s delayed unregister flushed at `Leaving`, the score reward, vars with their conds and
   quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and `DailyTaskFilterCityReq`, and the
-  burst.
+  burst. Encounter points: `earn_attendance` (own world, open state 4104 or 4105, its own day,
+  the amounts of `DailyTaskTables::attendance`, a chest by its gadget's level),
+  `on_parent_quest_changed` (a finished non-commission parent), `on_items_lost` (spent resin
+  releases the long-term store), `take_attendance_reward` (1334, 1335, a row 2 commission drop
+  per stage, action reason 116), claimed stages counted in the commission reward cap and the
+  score reward, `DailyAttendanceDataNotify` in the burst, at the reset and after each change,
+  and the `DailyAttendanceTakeRewardReq` and `TakeDailyTaskScoreRewardReq` handlers.
+  - [ ] **In-game:** open the handbook's commission page past adventure rank 24; the encounter
+    point bar shows, empty, with four stages.
+  - [ ] **In-game:** open chests and finish a world quest, then reopen the page; the bar fills
+    by the points earned.
+  - [ ] **In-game:** with a full stage, claim it on the page; one commission reward lands in the
+    bag and the stage shows as claimed.
+  - [ ] **In-game:** with points in the long-term store, spend 30 resin on a ley line; the
+    page's bar gains one stage and the store shrinks by as much.
+  - [ ] **In-game:** after the daily reset, reopen the page; the bar is empty again.
   - [ ] **In-game:** on an account that finished Mondstadt's commission quest, log in after the
     daily reset; the first refresh's four commissions show in the handbook and on the map.
   - [ ] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the
@@ -175,6 +190,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     empty and the menu does not hang.
   - [x] **In-game:** with two cities' commissions open, pick a city in the commission screen's
     filter, close the screen and reopen it; the filter still shows that city.
+- `daily/attendance.rs`: Encounter points, pure, after the 7.2 client's commission page:
+  `Attendance` (today's points and claims, the long-term store past the daily max, the resin
+  carry), `PointSource`, `chest_points` (by the `_Lv` suffix), `Rules`, the reached and
+  claimable stages (shared with finished commissions), `take`, `spend_resin` and `new_day`.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
   refresh count, then the common pool by weight with the city's backup list), `open_cities`; the
   common pool is not run live as 7.2 rows have no weights.
@@ -395,9 +414,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     back instead of staying stuck.
 - `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`),
   `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped), `DAILY_TASKS`
-  (`player-quest/daily-tasks`, a task the pack lacks dropped), `RAND_TASKS`
-  (`player-quest/rand-tasks`), `PERSONAL_LINES` (`player-quest/personal-lines`, also seeding the
-  locked set) and `COOP` (`player-quest/coop`).
+  (`player-quest/daily-tasks` with the encounter points, a task the pack lacks dropped),
+  `RAND_TASKS` (`player-quest/rand-tasks`), `PERSONAL_LINES` (`player-quest/personal-lines`,
+  also seeding the locked set) and `COOP` (`player-quest/coop`).
 - `personal_line.rs`: Personal lines after official `PlayerPersonalLineComp`: `PersonalLines`,
   `check_unlockable` (start time 8006, chapter level 8005, then, for a line with a start quest,
   pre quests 8007 with the lowest-level chapter under the level limit), `unlock` (open state 57,
