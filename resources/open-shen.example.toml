@@ -153,7 +153,7 @@ tribal_open_when_unresolved = true
 
 [game.coop]
 applying_window_ms = 10000
-apply_ttl_ms = 10000
+apply_ttl_ms = 15000
 enter_ttl_ms = 60000
 
 [game.console]

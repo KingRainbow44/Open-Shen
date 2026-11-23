@@ -233,7 +233,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.home]` | `limited_shop_pools` (the `level`, `pool_id`, `count` rows of `HomeWorldLeastShopExcelConfigData`; default: AstaPS-Resource's rows), read only when the rows are not recovered from the 7.2 client; `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field. `HomeSection` below carries both | 052, 075 |
 | `[game.exploration]` | `tribal_open_when_unresolved = true` (069's `TribalRules`) | 069 |
 | `[game.player.teams]` | `default_teams = 4`, `max_teams = 20` (the 7.x limit; official 3.4 holds 10), as player-core's `TeamLimits`; `default_teams` other than 4 (official `isFormalTeam`) or `max_teams` below it refuses the start | 057 |
-| `[game.coop]` | `applying_window_ms = 10000`, `apply_ttl_ms = 10000` (the 7.2 client's prompt timeout), `enter_ttl_ms = 60000` | 033 |
+| `[game.coop]` | `applying_window_ms = 10000`, `apply_ttl_ms = 15000` (5 s past the 7.2 client's 10 s prompt), `enter_ttl_ms = 60000` | 033 |
 | `[game.mail]` | 065's `MailSettings` | 065 |
 | `[game.debug]` | `auto_born = false` (developer switch: a login with no avatar is born as Aether, no born screen; 031's `AutoBorn`) | 031 |
 
