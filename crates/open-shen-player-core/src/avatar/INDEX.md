@@ -21,7 +21,9 @@ the avatar save part and the avatar login notifies.
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
-  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`), `call_back` (a running
+  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`), `requested_starts`
+  (the 7.2 `basic_info_list`, else the single fields) and `start_all` (each entry checked and
+  started in turn, a refused one skipped; the answer lists the started ones), `call_back` (a running
   one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`),
   `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all` every one waiting for its
   reward, in guid order), the four expedition handlers (the reward answer fills the 3.4
@@ -35,6 +37,8 @@ the avatar save part and the avatar login notifies.
     second one early; it returns with no reward. Both states hold after a relog.
   - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items
     granted.
+  - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and
+    after their time both rewards can be collected.
   - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
     both avatars come back free and the reward screen lists both rewards.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
