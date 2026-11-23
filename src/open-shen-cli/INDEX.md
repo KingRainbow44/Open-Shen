@@ -99,5 +99,8 @@ and shells on the host.
     map shows every waypoint unlocked and every area open, after 034's executor.
   - [ ] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world;
     the CLI prints `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
+  - [ ] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid>
+    battle-pass` with the player in the world; the CLI prints `granted the paid battle pass to
+    <uid>` and the Battle Pass shows the paid track unlocked without a relog.
 - `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs, a full
   dead-op page ending with the next cursor), the exit code of each gRPC status.
