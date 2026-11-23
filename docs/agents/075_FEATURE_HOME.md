@@ -740,11 +740,10 @@ cannot reach their handlers until the ids are recovered from the client and veri
 (human ruling, 11-21-2026: an id is mapped only after client verification, never from the
 single-file export):
 
-- `TryEnterHomeReq` (`enter.rs`), `GetPlayerHomeCompInfoReq` (`unlock.rs`),
-  `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq` (`resource.rs`),
-  `FurnitureMakeReq`, `FurnitureMakeStartReq`, `TakeFurnitureMakeReq` (`make.rs`),
-  `HomeExchangeWoodReq` (`wood.rs`), `GetHomeLevelUpRewardReq` (`trust.rs`, unregistered: the
-  base has no id either).
+- `GetPlayerHomeCompInfoReq` (`unlock.rs`), `HomeResourceTakeHomeCoinReq`,
+  `HomeResourceTakeFetterExpReq` (`resource.rs`), `FurnitureMakeReq`, `FurnitureMakeStartReq`,
+  `TakeFurnitureMakeReq` (`make.rs`), `HomeExchangeWoodReq` (`wood.rs`),
+  `GetHomeLevelUpRewardReq` (`trust.rs`, unregistered: the base has no id either).
 - The game seam's `HomeSceneInitFinishReq`, `HomePlantSeedReq`, `HomeLimitedShopGoodsListReq`
   and `HomeLimitedShopInfoReq` (the last has no base id either, so it is not registered).
 
@@ -856,3 +855,6 @@ None.
 - [11-22-2026] (04:43:07) `unlock_module` sets the first realm and emits `HomeCreated` after its
   notifies; `choose_module` calls it after its checks. The new test failed on the old code first.
   Not run in-game.
+- [11-22-2026] (19:38:22) On `docs/m8-plan-tidy`, docs only: `TryEnterHomeReq` leaves the client
+  recovery list, since it is mapped in 7.2 on 1084 (entry above, 00:05:12). Every other request
+  on the list still has no 7.2 command id.

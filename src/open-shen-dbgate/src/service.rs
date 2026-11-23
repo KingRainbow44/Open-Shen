@@ -918,11 +918,12 @@ fn gacha_list(
     req: ListGachaRecordsReq,
 ) -> Result<Planned<ListGachaRecordsRsp>, InvalidRequest> {
     let uid = convert::uid(req.uid)?;
+    let (page, size, since) = (req.page, req.size, UnixMillis(req.since_ms));
+    let gacha_types = convert::gacha_types(req.gacha_types)?;
     let store = Arc::clone(&shared.store);
     Ok(Planned::new(LaneKey::Player(uid), async move {
-        let since = UnixMillis(req.since_ms);
         let (records, more) =
-            ops::gacha_records(&store, uid, req.gacha_type, req.page, req.size, since).await?;
+            ops::gacha_records(&store, uid, &gacha_types, page, size, since).await?;
         Ok(ListGachaRecordsRsp {
             retcode: SUCC,
             records: records.into_iter().map(convert::gacha_record).collect(),

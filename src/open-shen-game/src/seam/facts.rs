@@ -1,6 +1,7 @@
-//! Fact writers: player-core's `WorldFacts` and `FieldAvatars`, world-scene's `SceneUnlockFacts`.
+//! Fact writers: `WorldFacts`, `FieldAvatars`, `SceneUnlockFacts` and 071's `MatchFacts`.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_match::facts::MatchFacts;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::scene_progress::{ScenePoints, SceneProgress};
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
@@ -95,7 +96,7 @@ fn scene_unlock_facts<'a>(
     facts
 }
 
-/// Every player's `WorldFacts` and the world's `FieldAvatars`, each written only when it changed.
+/// Every player's `WorldFacts` and `MatchFacts`, the world's `FieldAvatars`, each only if changed.
 pub(crate) fn refresh(world: &mut World) {
     let players: Vec<Entity> = world
         .resource::<PlayerIndex>()
@@ -106,6 +107,10 @@ pub(crate) fn refresh(world: &mut World) {
         let Some(facts) = world_facts(world, player) else {
             continue;
         };
+        let matching = match_facts(world, facts.in_dungeon);
+        if world.get::<MatchFacts>(player) != Some(&matching) {
+            world.entity_mut(player).insert(matching);
+        }
         if world.get::<WorldFacts>(player) != Some(&facts) {
             world.entity_mut(player).insert(facts);
         }
@@ -142,6 +147,26 @@ fn world_facts(world: &World, player: Entity) -> Option<WorldFacts> {
         in_dungeon,
         world_mp,
     })
+}
+
+/// A home is no player world to match from, as official `isInMyPlayerWorld`.
+fn match_facts(world: &World, in_dungeon: bool) -> MatchFacts {
+    let host = world.get_resource::<WorldState>().map(|state| state.owner);
+    let home = world
+        .get_resource::<WorldOwner>()
+        .is_some_and(|world_owner| world_owner.kind == WorldKind::Home);
+    let mut world_members: Vec<Uid> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    world_members.sort_by_key(|&uid| (Some(uid) != host, uid));
+
+    MatchFacts {
+        world_host: host.filter(|_| !home),
+        world_members,
+        in_dungeon,
+    }
 }
 
 /// Every player's field avatars in slot order, players by uid.
@@ -316,6 +341,39 @@ mod tests {
 
         assert!(facts(&world, host).world_mp);
         assert!(facts(&world, host).in_mp());
+    }
+
+    #[test]
+    fn match_facts_list_the_host_first_then_by_uid() {
+        let mut world = bare_world();
+        let early = Uid(HOST.0 - 1);
+        let host = player_in(&mut world, HOST, SceneId(3), SceneKind::BigWorld);
+        player_in(&mut world, GUEST, SceneId(3), SceneKind::BigWorld);
+        let guest = player_in(&mut world, early, DUNGEON, SceneKind::Dungeon);
+        refresh(&mut world);
+
+        let expected = MatchFacts {
+            world_host: Some(HOST),
+            world_members: vec![HOST, early, GUEST],
+            in_dungeon: false,
+        };
+        assert_eq!(world.get::<MatchFacts>(host), Some(&expected));
+        let in_dungeon = world.get::<MatchFacts>(guest).map(|facts| facts.in_dungeon);
+        assert_eq!(in_dungeon, Some(true));
+    }
+
+    #[test]
+    fn a_home_has_no_match_host() {
+        let mut world = bare_world_of(WorldKind::Home, WorldMode::Single);
+        let host = player_in(&mut world, HOST, SceneId(2001), SceneKind::HomeWorld);
+        refresh(&mut world);
+
+        let expected = MatchFacts {
+            world_host: None,
+            world_members: vec![HOST],
+            in_dungeon: false,
+        };
+        assert_eq!(world.get::<MatchFacts>(host), Some(&expected));
     }
 
     #[test]

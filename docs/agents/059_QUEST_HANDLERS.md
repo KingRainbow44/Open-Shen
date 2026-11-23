@@ -1019,6 +1019,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] Recover the post-3.4 types in the work list order: for each, record the evidence in its
   catalog row, write its test, add the `Recovered` entry and its in-game item; list in this plan
   every type found ambiguous, with why.
+  - [ ] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
+    `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: ambiguous, none recovered (Progress 11-22 11:57:52 and
+    18:19:34).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
 - [ ] Record the in-game items; full gate.
 
@@ -1802,6 +1805,40 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   unit tested on `entered_scene`. The quest log teleport check is dropped: 1001 is
   `QUEST_HIDDEN`, and no client action besides the Stormterror win is known to send
   `QuestTransmitReq`.
+- [11-22-2026] (11:57:52) Mirror team execs design on `feat/player-quest-mirror-avatar-team`.
+  None of the four is in the 3.4 code; the 7.2 data (`BinOutput/Quest`, the accept overlay) is
+  the only evidence, and it does not say how a mirror team is lent:
+  - `LOCK_MIRROR_AVATAR_TEAM` (14 uses, all finish execs, 12 mains): `params[0]` is `0` (5
+    uses), one `,` list of `TrialAvatarExcelConfigData` ids (5), or two `;`-split lists (4) that
+    differ only in the traveler's trial id (10031, 10527 or 10060 in the first, avatar 10000005;
+    10032, 10528 or 10061 in the second, avatar 10000007). Then numbers whose roles no data fixes:
+    `1,3` (3 uses), `0,1,1` (3), `0,1,3` (2), `0,0,3` (2), `1,1,3`, `0,0,1` and `2,3` (1 each),
+    and one use (7602807) with only `['0']`. Whether it lends trial avatars, snapshots of the
+    player's own formal avatars (7.2 `MirrorAvatarInfo.copy_from_avatar_type`), or lets the
+    player pick, and which `SnapshotKind` a quest mirror carries, are server behaviour. Not
+    recovered: no entry, its mains stay blocked;
+    `079#post-34-quest-talk-and-watcher-server-types` records the capture that would settle it.
+  - `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`: no use in the 7.2 data. Not built.
+  - `UNLOCK_MIRROR_AVATAR_TEAM` (1,106 uses in 183 mains: 833 fail execs, 773 of them in a
+    fail list that also holds `ROLLBACK_QUEST`, and 273 finish execs; never a param): only 12 of
+    its mains hold a `LOCK_MIRROR_AVATAR_TEAM`, no accept row's begin exec locks one, and no main
+    uses it beside `LOCK_AVATAR_TEAM`, `UNLOCK_AVATAR_TEAM` or a `_AND_LOCK_TEAM` grant. Read
+    then as releasing the mirror team its own lock lent (3.4 sibling `UNLOCK_AVATAR_TEAM`); the
+    review at 18:19:34 found the data against that.
+  - `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (27 uses in 14 mains, 15 finish and 12 fail execs):
+    `params[0]` a `DungeonExcelConfigData` id, releasing that dungeon's mirror team: 1345 (8
+    uses), 1322, 1347 and 1349 are `DUNGEON_BIGWORLD_MIRROR`, 1321, 1333 to 1335 and 2222
+    `DUNGEON_PLOT`, 1338 `DUNGEON_SUMMON_BATTLE_QUEST`, and one use names boss dungeon 133.
+  - Agent pick, reversed at review (18:19:34), as `UNLOCK_AVATAR_TEAM` before the team lock
+    existed (11-20 08:15:12): both unlocks get a `Recovered` entry in `exec/trial.rs` that
+    releases nothing, because nothing on this server lends a mirror team while both locks are
+    unrecovered; the dungeon one still reads `params[0]`, a missing or non-numeric one failing
+    the exec, the id unchecked against `DungeonExcelConfigData`. The ordinary quest team lock is
+    left alone. Whoever recovers a lock extends its unlock over 056's `mirror::remove_kind`.
+  - Tests (`exec/trial.rs`): `unlock_mirror_avatar_team_leaves_the_quest_team_lock_alone` and
+    `unlock_dungeon_mirror_avatar_team_reads_the_dungeon_and_changes_nothing`; `cond.rs`'s
+    `RECOVERED_EXECS` gains both. In-game: a step whose fail or finish exec runs the unlock,
+    picked from `quest-report` once built.
 - [11-22-2026] (12:43:00) Design for the quest group execs loading a missing group (35404 of
   main 354 never spawned its target; 36001's `REFRESH_GROUP_SUITE` was dropped for a group out of
   range). Official `execNotifyGroupLua`, `execRefreshGroupSuite`, `execRefreshGroupSuiteRandom` and
@@ -1826,3 +1863,39 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `refresh_group_suite`, `register_dynamic` and `refresh_world_quest_flow` refresh after a
   `GROUP_LOAD` trigger that sets its own suite, as official `Group::enterScene` handles the event
   inside `Scene::findGroup`. A group a dynamic registration reloads itself still queues it.
+- [11-22-2026] (17:22:21) Mirror team unlocks built as designed (11:57:52), both tests seen
+  failing on a `todo!()` stub first. `quest-report` on the 7.2 pack (main at bd8ed0d9, then this
+  branch): mains blocked by an unsupported type 754 -> 650, startable mains 104 -> 104, since
+  every main they unblock still lacks accept data. In-game: 10011's step 1001115, accepted past
+  the gate, whose only finish exec is the unlock.
+- [11-22-2026] (18:19:34) Mirror team review fixes on `fix/player-quest-mirror-team-review`, by
+  the rule above (two readings fit, so not recovered) and the `UNLOCK_AVATAR_TEAM_V2` precedent
+  (11-20 08:15:12):
+  - Not recovered, each with two readings left: `UNLOCK_MIRROR_AVATAR_TEAM` (releases the team
+    its own main lent, or any the player still holds, whoever lent it: 171 of its 183 mains hold
+    no `LOCK_MIRROR_AVATAR_TEAM`, 6017 and 15037 among them, which finish with an unlock at
+    601709 and 1503716 after 6016 and 15036 lent one, though both also unlock their own at
+    601615 and 1503604; 6016 unlocks in fail execs from 601607 on, before its first lock at
+    601623), `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (its lock, `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`, has
+    no 7.2 use, so what it holds and for how long is unread). Their `Recovered` entries,
+    functions and tests in `exec/trial.rs`, their `RECOVERED_EXECS` rows in `cond.rs` and the
+    10011 in-game item are removed; their mains are blocked again.
+  - Client evidence cannot settle them: an exec runs only on the server (official
+    `Quest::execAction`), so the 7.2 client holds the type names and its handling of the
+    resulting notifies, not the effect. Its code was not examined on either branch; the 079
+    capture settles all three.
+  - 058's "Lent avatars" now notes the cross-main release against its pop at parent end.
+- [11-22-2026] (20:25:09) Quest chests, designed then built on `fix/world-scene-quest-entity-miss`
+  (the human's live finding: 38003 asked for chest 70211021 with `chest_drop_id` 1010500 by the
+  statue and got `FAIL`, so Dvalin's tear 100158 could never be obtained). After official 3.4
+  `createEntityFromClient` and `ChestComp`: a share-listed chest gadget spawns as any quest
+  gadget, then world-gadget's `set_chest_drop` gives its `Chest` the request's `chest_drop_id`
+  (a gadget that is no chest ignores it, as official adds `ChestComp` only to a chest). Opening
+  goes through the existing `GadgetInteractReq` chest path: the drop rolled once, `ChestOpened`
+  with group and config 0, then the chest dies. Not built: `is_show_cutscene` (official
+  `ChestComp::toClient` sets it for a group-less chest while the scene owner is not in
+  multiplayer; the flag needs the owner's multiplayer state, which world-gadget cannot read).
+  Tests: a group-less chest given a drop plans it and opens (world-gadget), and a real-pack test
+  where 38003's request spawns the chest and opening it puts the tear straight in the bag (the
+  existing drop path; its other two items land as trifles), finishing 38003 at player level 10.
+  The room scene `MISS` of quest gadgets (379's lyre) is fixed in 040's room sight, same branch.

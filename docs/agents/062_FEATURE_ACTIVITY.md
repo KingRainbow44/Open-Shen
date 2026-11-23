@@ -75,9 +75,8 @@ to add).
 - 056_PLAYER_AVATAR: `SnapshotKind`, `mirror::snapshot(&mut World, Entity, source: Guid,
   SnapshotKind) -> Result<Guid, Retcode>`, `mirror::remove_kind(&mut World, Entity, SnapshotKind)
   -> u32`, for activities that lend avatars.
-- 057_PLAYER_TEAM_PROGRESS: `team::push_override(&mut World, Entity, Override)`,
-  `team::pop_override(&mut World, Entity, OverrideSource) -> bool`, `Override { source, avatars,
-  current }`, `OverrideSource::Activity(u32)`.
+- 057_PLAYER_TEAM_PROGRESS: `team::specified::set_scene_team(&mut World, Entity, &[Guid])`, the
+  scene team a kind fields its lent avatars in.
 - 058_QUEST_CORE: `is_quest_finished(&World, Entity, QuestId) -> bool`,
   `quest_global_var(&World, Entity, u32) -> i32`, event `QuestStateChanged { uid, quest_id,
   state }`.
@@ -476,11 +475,13 @@ plugin; the stubs below are fallbacks, so a request some plugin handles never re
 
 An activity that lends avatars (the official rogue, mist trial and team chain activities) does it
 in its kind's hooks: it takes a frozen copy of each formal avatar with 056's
-`mirror::snapshot(world, player, source, kind.lends)` and puts the mirrors in a team with 057's
-`team::push_override(Override { source: OverrideSource::Activity(activity_id), .. })`, so the
-player's own teams are untouched. When the record settles or is dropped, the base pops that
-override with `team::pop_override(OverrideSource::Activity(activity_id))` and, when `lends` is
-set, calls `mirror::remove_kind(world, player, kind)`, so no lent avatar outlives its activity. A
+`mirror::snapshot(world, player, source, kind.lends)` and fields the mirrors as the scene's team
+with 057's `team::specified::set_scene_team`, as official mist trial and team chain hand them to
+the dungeon's enter list and the rogue calls `setSceneTeamAndAddToScene`, so the player's own
+teams are untouched and the next scene entry replaces that team. When the record settles or is
+dropped and `lends` is set, the base calls `mirror::remove_kind(world, player, kind)`, which
+takes the mirrors off the team, so no lent avatar outlives its activity; there is no team
+override to pop, as official 3.4 keeps none. A
 kind whose mirrors must outlive settle (official `isMirrorAvatarOrSnapshotNeedToKeep`, team chain
 mirrors while their dungeon runs) leaves `lends` empty and releases them itself. `base` has no
 lent avatars.
@@ -1683,8 +1684,7 @@ Unit tests:
 - `score.rs`: `take_all_grants_every_reached_row_in_id_order`,
   `a_score_reward_above_the_score_is_not_claimable`.
 - `lifecycle.rs` for lent avatars: `settling_a_lending_kind_removes_its_mirrors`,
-  `a_kind_without_lends_keeps_its_mirrors_at_settle`, and, once 057 has `team::pop_override`,
-  `settling_pops_the_activity_override_and_removes_its_mirrors`.
+  `a_kind_without_lends_keeps_its_mirrors_at_settle`.
 - `play.rs`: `a_dungeon_settle_reaches_the_activity_that_lists_the_dungeon`,
   `a_settle_no_open_activity_owns_is_dropped`.
 - `save.rs`: `activities_round_trip_through_the_save_part`,
@@ -1758,10 +1758,11 @@ entry, set through admin):
 
 ## Tasks
 
-- [ ] Report to the lead: the 032 rows (route, fact writer, `StartGallery` and
+- [x] Report to the lead: the 032 rows (route, fact writer, `StartGallery` and
   `SetActivityCondState` executors, the `on_play_settled` rename), the 018 name map entry for the
   cond `param` key, the `Server/ActivitySchedule` overlay table for 018 and 036, the `Activity`
-  entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`.
+  entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`. Each is in its
+  owner's plan; building the 032 rows is 032's open `activity.rs` task.
 - [ ] Recover the 128 missing activity type codes from the 7.2 client; write them in
   Open-Shen-Protocol's `v72/client_codes.toml`, family `"activity_type"`, with how each was read
   (009).
@@ -1775,9 +1776,9 @@ entry, set through admin):
 - [x] `cond.rs`: tests, then `eval_item`, `eval_group`, `update_conds`.
 - [x] `lifecycle.rs`: tests, then `refresh`, `open_activity`, `settle_activity`, hooks, and the
   mirror release of a lending kind at settle and drop.
-  - [ ] Pop the `OverrideSource::Activity` team override at settle and drop, with
-    `settling_pops_the_activity_override_and_removes_its_mirrors`; waits on 057's
-    `team::pop_override`.
+  - [x] Pop the `OverrideSource::Activity` team override at settle and drop: superseded, not
+    built. Official 3.4 has no override stack; lent mirrors are a scene team and leave it through
+    `mirror::remove_kind`, already called at settle and drop (11-22 17:42).
 - [x] `watcher.rs` and `score.rs`: tests, then claims.
 - [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
@@ -1801,7 +1802,10 @@ entry, set through admin):
   "Exhibitions"; tests first.
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
-  - [ ] The expedition paths, assists and their requests; still stubbed.
+  - [ ] The expedition paths, assists and their requests; still stubbed. Client recovery:
+    `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and
+    `GetExpeditionAssistInfoListReq` have no 7.2 command id (the 7.2 schema has only
+    `GetExpeditionAssistInfoListRsp`'s fields, without one), so the 7.2 client cannot reach them.
 - [x] `lantern_rite.rs`, `vintage.rs` and `luminance.rs`, three `KINDS` entries, as designed
   under "Lantern Rite, vintage presents and luminance stone stages"; 017's present and stage
   rows; tests first.
@@ -2009,3 +2013,14 @@ None.
   opens on its chapter's `openDay`, the summer time kind loads only the float signal groups, and
   the slab camp rotation waits on the reward gadget take. Tests written with the code, not yet
   compiled or seen failing; in-game checks recorded, none run.
+- [11-22-2026] (17:42:19) On `feat/player-core-team-override-stack`: the settle pop of
+  `OverrideSource::Activity` is superseded. Official 3.4 lends mirrors as the scene's team (mist
+  trial and team chain through `Player::initEnterSceneAvatar`'s dungeon list, the rogue through
+  `setSceneTeamAndAddToScene`) and its settle only deletes them, so 057 drops its override stack
+  and "Lent avatars" uses `specified::set_scene_team`. The built `remove_kind` at settle and drop
+  already takes the mirrors off the team; nothing else changes in this crate. Docs only.
+- [11-22-2026] (19:38:22) Tasks tidied on `docs/m8-plan-tidy`, docs only: the report to the lead
+  is ticked, since every row it names is on main in its owner's plan (032's Design and its open
+  `activity.rs` task, 018's overlay and name map rows, 036's and 035's `Activity` entry,
+  022's `activity_kind`, built). The expedition paths line now records its client recovery: none
+  of its four requests has a 7.2 command id.

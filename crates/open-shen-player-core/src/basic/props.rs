@@ -469,6 +469,8 @@ pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool {
     }
 }
 
+const STAMINA_HUNDREDTHS: i64 = 100;
+
 /// Raises the stamina limit for a statue offering, never past the extra limit.
 pub fn add_stamina_limit(world: &mut World, player: Entity, add: StaminaValue) {
     let max = i64::from(world.resource::<StaminaRules>().max.0);
@@ -483,6 +485,8 @@ pub fn add_stamina_limit(world: &mut World, player: Entity, add: StaminaValue) {
         return;
     }
     let reason = PropChangeReason::CITY_LEVELUP;
+    // The prop is in hundredths but official reports the change in shown stamina.
+    let (old, new) = (old / STAMINA_HUNDREDTHS, new / STAMINA_HUNDREDTHS);
     queue_reason(world, player, PlayerProp::MaxStamina, old, new, reason);
 }
 
@@ -926,8 +930,8 @@ mod tests {
         assert_eq!(
             reasons(sent),
             [
-                (10_000.0, 20_000.0, PropChangeReason::CITY_LEVELUP),
-                (20_000.0, 24_000.0, PropChangeReason::CITY_LEVELUP),
+                (100.0, 200.0, PropChangeReason::CITY_LEVELUP),
+                (200.0, 240.0, PropChangeReason::CITY_LEVELUP),
             ]
         );
     }
@@ -943,7 +947,7 @@ mod tests {
         assert_eq!(prop(&harness.world, player, PlayerProp::MaxStamina), 24_000);
         assert_eq!(
             reasons(harness.sent()),
-            [(10_000.0, 24_000.0, PropChangeReason::CITY_LEVELUP)]
+            [(100.0, 240.0, PropChangeReason::CITY_LEVELUP)]
         );
     }
 

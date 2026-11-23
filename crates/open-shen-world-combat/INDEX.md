@@ -22,6 +22,18 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   notifies, `record_modifier_added` and `buff_modifier_id`.
   - [ ] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows
     once, with the second dish's duration; log out and in, the buff is still there.
+- `src/chair.rs`: Official `onEvtAvatarLockChairReq`, `onEvtAvatarSitDownNotify` and
+  `onEvtAvatarStandUpNotify`: `SitOnChair` on the current avatar (a lock's three-second unlock
+  timer kept as a deadline), held and checked only in co-op (`Scene::isInMpMode`: the world's
+  mode, or a home), `FAIL` for a chair another current avatar in the scene holds or without a
+  current avatar; the sit-down and stand-up then go to the whole scene, sender included. Leaving
+  the scene frees the chair (`InfoHooks::avatar_left`).
+  - [ ] **In-game:** on quest 398's "Take a seat by Amber" step, walk to the bench near
+    (2242, 216, -895) in scene 3 and sit; the avatar sits down and the quest step completes.
+  - [ ] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host
+    sit down and stand up, and the host's own avatar does both as before.
+  - [ ] **In-game:** in co-op, the host sits on a bench and the guest tries the same seat; the
+    guest's avatar does not sit. Once the host stands up, the guest can sit there.
 - `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
 - `src/debt.rs`: HP debts on avatars (Starlight rules): `HpDebtLimit`, `split_heal`,
   `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`.
@@ -69,8 +81,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   focus, rush move, animator, forced air move, renderers, attack target (cached on its monster
   first), die end, `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite
   vector, else sent to the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` hands its
-  alert list to world-gadget as `AiSyncAlerts` and goes to the rest of the sender's scene; `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to the
-  whole scene, sender included, as is `MassiveEntityElementOpBatchNotify` unless its durability
+  alert list to world-gadget as `AiSyncAlerts` and goes to the rest of the sender's scene;
+  `MassiveEntityElementOpBatchNotify` to the whole scene, sender included, unless its durability
   or shape is not finite (no `op_idx`: 7.2 maps no field for it).
   - [x] **In-game:** in co-op, A sets a grass bush on fire with Amber near B; B sees the bush
     burn too.
@@ -83,8 +95,6 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     `has_path_to_target`. Expected to fail with a 6.5 to 7.0 guest, whose flags are unmapped.
   - [ ] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a
     stealth or dive skill); the guest sees the model hide and return with the host's.
-  - [ ] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host
-    sit down and stand up, and the host's own avatar does both as before.
 - `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
   lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
   - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
@@ -121,8 +131,10 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [ ] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's
     screen each hilichurl still turns to and attacks its target (argument 4 still forwarded).
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
-  `AvatarDied`, `drown_team` (official `allAvatarDie(PLAYER_DIE_DRAWN)`: living field avatars
-  dead with HP kept, `LastDeath` `DRAWN`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
+  `AvatarDied`, `all_avatar_die` (official `allAvatarDie`: living field avatars dead with HP
+  kept under the reason's die type, `DRAWN` or `ABYSS`, then `LastDeath`; `FAIL` without a
+  current avatar in a scene), the `AvatarOutOfBounds` answer (official `Avatar::checkPosition`:
+  the team down with `ABYSS`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
   the player, official `findOriginalPlayer`), `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
@@ -167,8 +179,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
   `charge_efficiency`, `hp_ratio`, `normalise_hp`.
 - `src/props/gadget.rs`: `GadgetCombat` and `gadget_combat` (official `Gadget::assignProp`: the
-  prop row's curve-scaled bases, else the config's flat props, never the creator's) and
-  `init_gadget_props` (full HP, alive from 0.01 HP, the config's lock HP and invincible piles).
+  prop row's curve-scaled bases, else the config's flat props, else `from_creator`) and
+  `init_gadget_props` (a `from_creator` gadget copies its creator's base layer and level; full
+  HP, alive from 0.01 HP, the config's lock HP and invincible piles).
 - `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` and `SavedHpDebts` restore (the debt
   floored at 0), `saved_view` (that restore ahead of the first recalc), `CreatureLevel`,
   `MpScale`, `init_monster_props` (with the config's `isInvincible` and `isLockHP` in the base
@@ -239,7 +252,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler. `change_avatar_stamina` (official `Avatar::changeStamina`,
   for the motion change, swim dash tick and step costs here, and world-ability's ability costs and
-  the console's GM stamina set outside) drowns the team (`drown_team`) when a
+  the console's GM stamina set outside) drowns the team (`all_avatar_die`) when a
   swimming avatar's stamina reaches zero, or any avatar's with `force_zero_die`.
   - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
