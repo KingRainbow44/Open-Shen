@@ -510,6 +510,34 @@ and limit, the record and details URLs (from the overlay, with `{schedule}`, `{t
 banner open it answers only `GACHA_INAVAILABLE` (1401), no list and no random, as official
 `onGetGachaInfoReq`.
 
+The wish open state. Before any other check, `GetGachaInfoReq`, `DoGachaReq`, `GachaWishReq` and
+`GachaOpenWishNotify` ask player-core's `basic::is_open` for `OPEN_STATE_GACHA` (31; the 7.2
+pack's `OpenStateConfigData` opens it with quest 2010001). While it is locked the three requests
+answer a bare `OPEN_STATE_NOT_OPEN` (141), no random and no echoed field, and the notify changes
+nothing, as official `onGetGachaInfoReq`, `onDoGachaReq`, `onGachaWishReq` and
+`onGachaOpenWishNotify` (`isStateOpen(0x1F)` first). On by default: it is official behaviour, not
+a stricter rule.
+
+At login, `GachaSimpleInfoNotify { is_new }` (7.2 cmd id 1463), as official
+`PlayerGachaComp::notifyAllData`: sent only while a schedule is open (every open window, its
+conditions not asked, as official `findActivieGachaSchedules`), `is_new` when the record any of
+them reads, refreshed as `record_for` does, carries `new_wish`. Sent whatever the open state, as
+official. Its burst rank is 1900: `PlayerGachaComp` is official's 19th player component.
+
+```rust
+/// Official `OPEN_STATE_GACHA`.
+pub(crate) const OPEN_STATE_GACHA: OpenStateId = OpenStateId(31);
+pub(crate) fn is_locked(world: &World, player: Entity) -> bool;
+/// The login burst hook, `RANK_GACHA` in the game's table.
+pub(crate) fn notify_simple_info(world: &mut World, player: Entity);
+```
+
+Tests: the three requests answer a bare 141 while locked, a locked wish pays nothing and a locked
+`GachaOpenWishNotify` leaves the path new (`handlers.rs`, `wish.rs`); the simple info is new on a
+fresh path's schedule, not new once opened or without a path, unsent with nothing open
+(`handlers.rs`); the burst rank matches the game's table (`lib.rs`). The client's locked wish
+entry and the login badge are in-game checks.
+
 ### History
 
 ```rust
@@ -795,7 +823,13 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `the_beginner_banner_takes_its_first_ten_cost_once_and_leaves_the_list_after_20_wishes`,
   `a_wish_on_a_five_star_up_item_sets_it_with_no_progress`, `a_wish_of_item_0_clears_the_path`,
   `a_wish_on_a_gacha_type_without_a_path_fails`,
-  `a_wish_outside_the_up_items_or_on_the_same_item_is_refused`.
+  `a_wish_outside_the_up_items_or_on_the_same_item_is_refused`,
+  `gacha_info_answers_a_bare_141_while_the_wish_state_is_locked`,
+  `a_wish_item_answers_a_bare_141_while_the_wish_state_is_locked`,
+  `opening_a_path_while_the_wish_state_is_locked_leaves_it_new`,
+  `the_simple_info_is_new_until_the_open_path_is_opened`,
+  `the_simple_info_is_not_new_without_a_path`,
+  `no_simple_info_is_sent_with_no_schedule_open`.
 - `types.rs`: `special_activity_avatar_shares_pity_with_activity_avatar`; resources
   `excel/gacha.rs`: `a_banner_row_reads_the_schedule_config_shape`,
   `a_permanent_newbie_row_reads_its_costs_and_schedule_id`,
@@ -817,8 +851,10 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_four_star_duplicate_at_six_constellations_gives_only_token_items`,
   `a_radiance_pull_sets_make_win_50_50`,
   `a_wish_pushes_one_append_intent_with_items_in_pull_order`,
-  `a_wish_moves_every_gacha_num_watcher_by_its_pulls_whatever_its_param`.
-- `lib.rs`: `a_spawned_player_has_a_random_to_echo`, `the_daily_refresh_clears_the_daily_counts`.
+  `a_wish_moves_every_gacha_num_watcher_by_its_pulls_whatever_its_param`,
+  `a_wish_while_the_wish_state_is_locked_pays_nothing_and_answers_a_bare_141`.
+- `lib.rs`: `a_spawned_player_has_a_random_to_echo`, `the_daily_refresh_clears_the_daily_counts`,
+  `the_burst_rank_matches_the_game_table`.
 - `card.rs`: `a_card_resolves_to_the_avatar_it_gains`,
   `a_bare_avatar_id_resolves_to_its_levelless_card`, `a_weapon_id_is_sent_as_it_is`,
   `an_avatar_id_pool_is_drawn_and_recorded_as_its_card`,
@@ -868,13 +904,18 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [ ] **In-game:** with both character event banners open, pull once on each, then open the
   history from either; it lists both pulls, one as Character Event Wish and one as Character
   Event Wish-2.
+- [ ] **In-game:** on a fresh account before quest 2010001, the Paimon menu's wish entry is
+  locked; run `openstate 31 1` and it opens the wish menu.
+- [ ] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
+  the account never wished on, then relog; the Paimon menu's wish entry shows the new mark.
 
 ## References
 
 - hk4e-sources: `gameserver/src/player/gacha/player_gacha_comp.cpp` (`onDoGachaReq`, `doGacha`,
   `calcGachaDrop`, `refreshGachaRecord`, `findAvatarGachaRecordBySpecial`, `gachaWishItem`,
-  `onGetGachaInfoReq`), `gameserver/src/player/gacha/player_gacha_comp.h` (`GachaRecord`,
-  `GachaGuaranteeData`, `GachaUpData`), `hk4e_data/src/db_data_manual/db_gacha_config_mgr.cpp`
+  `onGetGachaInfoReq`, `onGachaWishReq`, `onGachaOpenWishNotify`, `notifyAllData`),
+  `gameserver/src/player/gacha/player_gacha_comp.h` (`GachaRecord`, `GachaGuaranteeData`,
+  `GachaUpData`), `hk4e_data/src/db_data_manual/db_gacha_config_mgr.cpp`
   (schedules and urls from the database), `hk4e_data/src/txt_data_manual/GachaExcelConfig.cpp`
   (prob rules, `round_table_priority`, guarantee rules), `hk4e_data/src/txt_data_auto/
   GachaExcelConfig.gen.cpp` (enum codes), `GachaRecordBin` in `hk4e_proto/src/server_only/
@@ -935,6 +976,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   the one from Grasscutter."): 017's rows in the official config model, `roll.rs`, `state.rs`,
   `banner.rs`, `handlers.rs`, `wish.rs` and the save fields ported, tests red on `todo!()` stubs
   first; full gate.
+- [x] The `OPEN_STATE_GACHA` (31) check first in `GetGachaInfoReq`, `DoGachaReq`, `GachaWishReq`
+  and `GachaOpenWishNotify` (a bare 141), and the login `GachaSimpleInfoNotify` at burst rank
+  1900, with their tests.
 - [ ] Pack repository: `tool/scripts/gacha_hk4e.py` reshapes the 7.2.0 overlay, format 2.7 with
   the new overlay keys, merged only after the server change above.
 
@@ -1081,3 +1125,10 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   (`refreshGachaRecord`), which is what step 7's "until the schedule changes" means; a
   `_WITH_CHILDS` rule's wish and up paths are not narrowed to its item types (`calcGachaDrop`).
   In-game checks whose code changed are unticked on the crate's and sdk's `INDEX.md`.
+- [11-23-2026] (04:21:02) The wish open state and the login notify, as official 3.4 (see "The wish
+  open state" under the wish transaction): `OPEN_STATE_GACHA` (31) is checked before anything else
+  in the three gacha requests (a bare 141, no random) and in `GachaOpenWishNotify` (nothing
+  changes); `GachaSimpleInfoNotify` (7.2 cmd id 1463) is sent in the login burst at the game's new
+  `RANK_GACHA` (1900) while any schedule is open, `is_new` from the records' `new_wish`. The test
+  pack carries a closed row 31 that the harness opens. In-game checks are unticked on the crate's
+  `INDEX.md`. Still not built: restrictions and the 400 record's own totals.

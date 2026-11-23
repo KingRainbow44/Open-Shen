@@ -54,7 +54,8 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   (the path no longer new), `SINGLE_PULL` and `TEN_PULL`, the open banner lookup, the official times limit and cost (`cost_of`) and `record_for`
   (a wish-2 banner refreshes the shared record against the open 301 schedule; every banner rolls
   with the rules its record counts); a banner whose times limit is spent is left out of the info
-  list.
+  list. `OPEN_STATE_GACHA` (31) is checked first: while locked the three requests answer a bare
+  141 and the notify does nothing. `notify_simple_info`: the login `GachaSimpleInfoNotify`.
   - [ ] **In-game:** blocked until the 7.2 `GachaWishReq` has a cmd id and the pack carries a
     `GachaWishConfig` row: on a weapon banner, set a wish item in the epitomized path dialog;
     reopening the dialog shows the chosen item and its fate points.
@@ -66,13 +67,17 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     1401), and the game stays responsive in the world, no relog needed.
   - [ ] **In-game:** on a fresh account, make two ten-pulls on Beginners' Wish, then reopen the
     wish menu; Beginners' Wish is gone and Wanderlust Invocation stays.
+  - [ ] **In-game:** on a fresh account before quest 2010001, the Paimon menu's wish entry is
+    locked; run `openstate 31 1` and it opens the wish menu.
+  - [ ] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
+    the account never wished on, then relog; the Paimon menu's wish entry shows the new mark.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
   `on_authkey_issued`.
   - [ ] **In-game:** after a ten-pull on Wanderlust Invocation, open History from the wish menu;
     the Standard Wish tab lists the ten pulls newest first with their time, each weapon as Weapon
     and each avatar as Character, both by name (not id), four-stars marked (4-Star) in purple.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the
-  daily counts reset.
+  daily counts reset, the login burst's `GachaSimpleInfoNotify` at the game's `RANK_GACHA`.
 - `src/proto.rs`: The generated save and store messages and the schema lock test.
 - `src/roll.rs`: `roll_one` over `RollTables` and `PityState`, ported from official 3.4: parent
   rows from the client constants, guarantee rules, wish, dynamic up chance, Capturing Radiance,
@@ -81,7 +86,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
 - `src/state.rs`: `GachaState`, `GachaRecord` with official `refreshGachaRecord` as
   `switch_schedule` (a new schedule of a type with a path marks it new), `DailyCount`.
 - `src/testing.rs`: Test-only gacha tables over made-up items and a `Harness` that captures the
-  append, authkey and save intents.
+  append, authkey and save intents, with `OPEN_STATE_GACHA` open (`lock_wishes` closes it).
 - `src/types.rs`: `GachaType`, `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
 - `src/wish.rs`: `DoGachaReq`: checks in official order (the random moves on first; no single
   pull on the newbie banner), rolls, every pull's grant planned and its bag room checked
@@ -89,7 +94,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   constellations, those held in the bag and those earlier pulls gave count toward six) and token
   items, the record, the append intent under the banner's own type (a wish-2 pull as 400, as
   official logs it), the `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and
-  the save request; a refusal still carries the moved-on random.
+  the save request; a refusal still carries the moved-on random, a locked wish state a bare 141.
   - [ ] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
     and the bag holds none left.
   - [ ] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
