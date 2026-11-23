@@ -135,7 +135,10 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
-  and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
+  the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
+  world, each gadget of the old id in a loaded group of the city removed and made again from its
+  config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
+  (`can_register_groups`) wiring;
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
@@ -151,6 +154,9 @@ and info hooks, and the moderation callout.
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
+  - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
+    around it disappears or flickers, and the server log's debug line for the
+    `CityActionRequested` names 0 gadgets of the old id (no 7.2 script places 70220012).
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode) and `FieldAvatars`, rewritten for every player on `Spawned`,
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
