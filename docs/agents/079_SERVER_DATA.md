@@ -146,6 +146,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/feature-shop-battle-pass-blank`).
 - [11-23-2026] (05:00:48) The parent quest video keys entry, and a dated line under the group link
   bundle server fields entry for its overlay (059, 017 and 069, `feat/player-quest-video-keys`).
+- [11-23-2026] (06:59:56) A dated line under the parent quest video keys entry for the 7.2 key
+  text, and the Escoffier cook drops entry (059 and 068,
+  `feat/feature-craft-escoffier-and-video-key-text`).
 
 ## Entries
 
@@ -2116,3 +2119,31 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   cutscene plays. A key of 0 means the main has none.
 - **Recoverable:** full, once the 7.2 cmd id of the response is known.
 - **Recorded:** `[11-23-2026]` plans 059 and 017, `feat/player-quest-video-keys`.
+- [11-23-2026] 7.2 carries the key as decimal text: `GetParentQuestVideoKeyRsp` is 9768 (request
+  2974) with the key text at 4 (base `video_key_text`) and `ParentQuest` holds it at 395; the
+  second strings, 3 and 773, are unmapped. A recording reads the key from that text.
+
+### Escoffier cook drops
+
+- **Plans:** `068_FEATURE_CRAFT.md` (`open-shen-feature-craft` `cook.rs`, `ability_cook`).
+- **Missing:** the drop trees 21600016, 21600017 and 21600018 that the 7.2
+  `ConstValueExcelConfigData` row `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM` names beside
+  60, 30 and 10, presumably the chance of each. Neither the pack's `Server/DropTable.json` nor any
+  allowed source has the three ids. Without them `ability_cook` grants nothing and answers `FAIL`.
+- **Why server-side:** drop trees live in the server's drop excel (`079#drop-trees`); the client
+  holds only the ids in the const row.
+- **Packets:**
+  - `AvatarEscoffierSkillCookReq` (up, 2787, no field): sent when Escoffier's held skill fills
+    its cook progress.
+  - `AvatarEscoffierSkillCookRsp` (down, 2713): `item_list` (10) holds the dish and its count,
+    `retcode` (14) a refusal; two unmapped uint32s at 11 and 8 go to the skill's state.
+  - `AvatarEscoffierSkillCookDataNotify` (down, 9613): uint32s at 5 and 8 fill the same two
+    values, unmapped (AstaPS: the last refresh time and the finished weekly cook count).
+- **Derivation:** each reply with retcode 0 is one draw. The dish ids seen (the 7.2 ability
+  config waits on 108558, 108606, 108822, 108823, 108824 and 108825) and their counts give the
+  leaves; splitting them into three trees needs the 60, 30 and 10 shares to show in the
+  frequencies, so a few hundred draws. Replies with a nonzero retcode and the notify's two values
+  give the weekly limit and its reset.
+- **Recoverable:** partial: dish lists and counts; which dish belongs to which tree and the
+  weights inside a tree are estimates.
+- **Recorded:** `[11-23-2026]` plan 068, `feat/feature-craft-escoffier-and-video-key-text`.

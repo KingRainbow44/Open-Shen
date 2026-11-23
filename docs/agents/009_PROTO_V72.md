@@ -1867,3 +1867,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [11-23-2026] (06:48:35) Base `AvatarEscoffierSkillCookReq` added as command 1781 and mapped to 7.2 2787 (068),
   rebased onto the cook reply, data notify and reward plan mappings. Mailbox ids and the red dot
   flag from batch 2 are mapped as recorded above.
+- [11-23-2026] (06:59:56) Base gap for 059 (`feat/feature-craft-escoffier-and-video-key-text`):
+  base `string video_key_text` on `GetParentQuestVideoKeyRsp` (4) and `ParentQuest` (13), named in
+  `names.toml`, lock blessed, mapped in `overrides.json` to the 7.2 strings 4 and 395 that batch 2
+  found the client parsing as the decimal key (orchestrator decision, banked for the human). The
+  second strings, 3 and 773, stay unmapped. Golden tests
+  `v72_get_parent_quest_video_key_rsp_carries_the_key_text_at_4` and
+  `v72_parent_quest_carries_the_key_text_at_395`. Regenerating also reorders fields of
+  `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number change; left out of the commits.

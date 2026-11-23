@@ -263,9 +263,18 @@ items 108558, 108606, 108822, 108823, 108824 and 108825 (7.2
 `ConfigAbility_Avatar_Escoffier.json`). No official source covers it (post-3.4), so the message
 the client sends, how the dish is chosen and whether ingredients are paid are to be recovered from
 the 7.2 client and marked as recovered. As built it answers `FAIL`, logged once, never a guessed
-dish, and nothing calls it yet. Once a rule is recovered it grants through `item::grant` with
-`ActionReason::COOK`, as a menu cook does, reached either as its own command or, if it arrives
-inside an ability invoke, as a seam event from 045.
+dish. Once a rule is recovered it grants through `item::grant` with `ActionReason::COOK`, as a
+menu cook does.
+
+The client asks with `AvatarEscoffierSkillCookReq` (base 1781, 7.2 2787, no field), recovered from
+the 7.2 client. `on_escoffier_cook` answers it with `AvatarEscoffierSkillCookRsp` (base 1777, 7.2
+2713): the dish in `item_list`, or only `retcode` when nothing is granted. Taken from AstaPS's 7.x
+handling (`HandlerAvatarEscoffierSkillCookReq`): the request alone triggers the cook, the request
+stands for Escoffier (avatar 10000112), and the reply shape. Not taken from AstaPS: its dish
+weights (Open question 3), its weekly limit of 1000 and its `AvatarEscoffierSkillCookDataNotify`
+(Open question 3), its grant cooldown and pot session tracking, and its error retcode 1 (this
+answers `ability_cook`'s `FAIL`). The seam event from 045 still reaches `ability_cook` too (Open
+question 4).
 
 ### Compound queues (`compound.rs`)
 
@@ -611,7 +620,8 @@ refill time (the official `last_refresh_time`).
   refills forge points when the forge opens, emitted by 054) and `PlayerEventKind::DailyRefresh`
   (forge point refill, 054), subscribed directly (same side).
 - The ability cook request, when it reaches the server inside an ability invoke, arrives as a seam
-  event from 045 (mechanism 1, routed by 032) and calls `cook::ability_cook`.
+  event from 045 (mechanism 1, routed by 032) and calls `cook::ability_cook`; the client's own
+  `AvatarEscoffierSkillCookReq` calls it too (Packets, Open question 4).
 - Published: `cook::RecipeUnlocked { uid, recipe_id }`, once per recipe learned, routed by the
   seam (032) to `player_quest::trigger(QuestTrigger::RecipeUnlocked { recipe_id })`. Leaves
   cannot subscribe to another leaf, so achievements (067) and activities (062) see crafting only
@@ -640,7 +650,7 @@ response.
 | `ForgeQueueManipulateReq` | `ForgeQueueManipulateRsp` | `removed_forge_queue_list` in a notify |
 | `CombineReq` | `CombineRsp` | |
 | `TakeAllForgeOutputReq` | `TakeAllForgeOutputRsp` | not in 3.4; `ForgeQueueDataNotify` before the Rsp |
-| ability cook request (recovered) | recovered | Escoffier's dish; message recovered from the 7.2 client |
+| `AvatarEscoffierSkillCookReq` | `AvatarEscoffierSkillCookRsp` | Escoffier's dish, `ability_cook`; 7.2 2787 and 2713 |
 
 Sent on login (031 data burst): `CookDataNotify`, then `CompoundDataNotify` at rank 1300,
 `ForgeDataNotify` at rank 2100, `CombineDataNotify` at rank 4300, each registered with
@@ -822,6 +832,10 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   daily reset.
 - [ ] **In-game:** hold Escoffier's elemental skill until its cook progress fills; the dish the
   recovered rule picks arrives and the matching light effect plays.
+- [ ] **In-game:** with Escoffier in the team, hold her elemental skill until its cook progress
+  fills; the gate log shows `AvatarEscoffierSkillCookReq` (2787) answered by
+  `AvatarEscoffierSkillCookRsp` (2713), no dish arrives, and the server log shows the ability cook
+  refusal for avatar 10000112.
 - [ ] **In-game:** combine a material and convert one at the crafting bench; both results arrive
   and the costs are taken.
 - [ ] **In-game:** with `openstate 9 1`, `give 109303 1` and use Recipe: Mondstadt Hash Brown
@@ -888,6 +902,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [ ] Recover from the 7.2 client what `RequestEscoffierFood` sends, how the dish is chosen and
   what it costs; record how it was obtained, then implement `ability_cook` and its handler. Report
   what cannot be recovered.
+- [x] Handle `AvatarEscoffierSkillCookReq` with `on_escoffier_cook`, answering
+  `AvatarEscoffierSkillCookRsp` from `ability_cook` (AstaPS's reply shape).
 - [x] Read the target rule of `LifeEffectCookAddBonusProb` in `modifyBonusPercentProudSkill` and
   pin it with a golden row test (a hand-built row: no 7.2 row has the type).
 - [x] `combine.rs`: combine and convert, with tests written alongside them.
@@ -919,6 +935,20 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 2. Should a claim all also send `CompoundDataNotify`? Official take never does; AstaPS sends one
    after its claim all. Agent recommendation: not sent; add it only if the claim-all in-game check
    shows the pot's queues stale afterwards.
+3. How is Escoffier's dish chosen, and is there a weekly limit? The 7.2
+   `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM` row reads `60, 30, 10, 21600016,
+   21600017, 21600018`, three drop ids beside what look like their chances, and
+   `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_PARAM` reads `10, 200000, 9, 10000112, 3, 1.6`, whose
+   meanings are unknown past Escoffier's avatar id. AstaPS instead rolls fixed weights over the six
+   dishes (65 for 108824, 10 each for 108822 and 108825, 5 each for 108823, 108606 and 108558),
+   doubles the dish 65% of the time and caps 1000 cooks a week, with a data notify at the cap. The
+   two disagree and the drop trees are server-side (`079#escoffier-cook-drops`), so nothing is
+   picked. Agent recommendation: the const reading, a weighted pick of one drop id rolled through
+   `drop::roll`, once recordings fill the three trees; the limit waits on the data notify's fields.
+4. The client sends `AvatarEscoffierSkillCookReq` and 045's ability runtime raises
+   `AbilityCookRequested` from `RequestEscoffierFood`; both call `ability_cook`, so a recovered
+   rule would grant twice if both fire for one cook. Which one stays? Agent recommendation: the
+   request, as AstaPS grants only on it, and the seam row drops `AbilityCookRequested`.
 
 ## Progress
 
@@ -1040,3 +1070,12 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [11-23-2026] (06:48:35) Protocol: base now has `AvatarEscoffierSkillCookReq` (command 1781, no field), mapped
   to 7.2 2787 with a golden test, next to the cook reply 1777 (7.2 2713) and data notify 1778
   (7.2 9613). Not wired: `ability_cook` does not handle the request yet and still answers `FAIL`.
+- [11-23-2026] (06:59:56) On `feat/feature-craft-escoffier-and-video-key-text`:
+  `AvatarEscoffierSkillCookReq` is handled by `cook::on_escoffier_cook`, which answers
+  `AvatarEscoffierSkillCookRsp` from `ability_cook` (Ability cooking says which parts follow
+  AstaPS). No unit test: the handler only maps `ability_cook`'s result, which
+  `an_ability_cook_with_no_recovered_rule_answers_fail` covers. Not built: the dish rule and the
+  weekly limit with its data notify (Open question 3; the drop trees are
+  `079#escoffier-cook-drops`). Open question 4 asks which of the request and the seam event keeps
+  calling `ability_cook`. One in-game check on `cook.rs`, unticked. Gate: fmt, workspace clippy
+  and the tests of feature-craft and the game (all features) pass.
