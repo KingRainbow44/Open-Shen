@@ -348,7 +348,26 @@ with no recovered entry uses 2162, and the in-game check per kind confirms it.
 Unlock rules read the tables' conditions: `GCGGameRewardExcelConfigData.condList` (`GCG_LEVEL` and
 friends), `GCGBossLevelExcelConfigData.unlockCond`, `GCGCharacterLevelExcelConfigData`
 `normalLevelList[].gcgLevel`, `GCGQuestLevelExcelConfigData.questId`. A condition type with no
-implemented check keeps the level locked and logs once at `warn!` (agent). Challenge judgement uses
+implemented check keeps the level locked and logs once at `warn!` (agent). `challenge::is_unlocked`
+is official `isLevelCanStart`: `GCG_LEVEL [level]` and `FINISH_LEVEL_CHALLENGE [level, count]`
+(that many of the level's challenges finished); a cond short of its params fails, as official.
+World challenges and bosses unlock as official `GCGLevelChallenge` (`unlock.rs`):
+`tryUnlockWorldChallenge` adds every `GCGWorldLevelExcelConfigData` row whose `unlockCond` holds
+(none, `GCG_LEVEL_UNLOCK_LEVEL` at or below the level, `GCG_LEVEL_UNLOCK_QUEST` once finished)
+while 3307 is open; `tryUnlockBossChallenge` does the same for boss rows while 3306 is open, each
+new boss taking its normal and hard levels that pass `isLevelCanStart`; `tryUnlockBossLevel`
+reruns that level check for bosses already held. They run where official runs them: at login
+(before the burst, which carries the result, so no notify), on a level-up, when 3307 or 3306
+opens, when a parent quest a row unlocks on finishes, and after a win of a level that a world or
+boss level's `FINISH_LEVEL_CHALLENGE` names (`GCGLevelSettleEvent`, before the watcher recount,
+agent). A boss gained or grown mid-session sends `GCGBossChallengeUpdateNotify`; world unlocks
+send nothing, since `GCGWorldChallengeUnlockNotify` has no command id. Tavern characters and
+their levels (`GcgTavern.characters`, official `GCGTavernChallenge::tryUnlockCharacter` and
+`tryUnlockLevel`) are stage 2 and not built, so `GCG_FINISH_HARD_CHARACTER_CHALLENGE` stays 0.
+Proficiency follows official `PlayerGCGComp::settle`: only on a win and never with a fixed deck
+(the game row's `cardGroupId`, read from the table since `GcgSettle` carries no card group,
+agent); match, PvP and tavern wins always, the level kinds (business types 5 to 11) only on the
+level's first win (`GcgChallenges.won`, official `recordLevelwin`), anything else never. Challenge judgement uses
 `GCGChallengeExcelConfigData` (`type`, `progress`, `isAchieveFail`) against the settle's `stats`
 (the `GcgDuelStats` message below); types with no mapping to a stat are left unfinished (agent).
 
@@ -361,8 +380,8 @@ rewards (`GCGGrowthLevelTakeRewardReq`, reward of `GCGLevelExcelConfigData.rewar
 level gained calls `open_state::recheck(world, player, CondKind::GcgLevel)`; in `init_world` this
 crate registers the `CondKind::GcgLevel` evaluator (param: level), a read of `GcgProgress.level`,
 because `OpenStateConfigData` gates states 3301 and up on `OPEN_STATE_COND_GCG_LEVEL`. As
-official `addExp`, no exp is added at the max level and the bar is capped at what reaching it
-takes. A `GCGLevelLockExcelConfigData` row holds its `unlockLevel` until its
+official `addExp`, no exp is added before the level's open state (3300) or at the max level,
+neither sends `GCGGrowthLevelNotify`, and the bar is capped at what reaching it takes. A `GCGLevelLockExcelConfigData` row holds its `unlockLevel` until its
 `unlockMainQuestId` is once finished (`tryLevelUp`); reaching a held level, or filling its bar,
 is `ExpOverflow::AtLevelLock` and emits `GcgExpOverflowed { uid }`, which the seam turns into
 `QuestTrigger::GcgExpOverflow` (official `tryAcceptQuestByCond(QUEST_COND_GCG_EXP_OVERFLOW)`).
@@ -774,6 +793,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `level_id` 9, `config_id` 13) and the reply's two exceeded lists from the 7.2 client (009
   Inputs 1: only the single-file export holds them), then map them in v72; record how each was
   obtained.
+- [x] World challenge and boss unlocks in `unlock.rs` with `FINISH_LEVEL_CHALLENGE` in
+  `is_unlocked`, proficiency on a level's first win only, and the 3300 and max level guards of
+  `gain_exp`, as official; tests first.
 - [ ] Stage 2: `invite.rs`, tavern characters, random matching (`check_can_match`,
   `on_match_refused`, `on_match_formed`), boss and quest levels, level rewards; report the
   `MATCH_TYPE_GCG` routing to 071's owner and the GCG match pool to 037's.
@@ -955,3 +977,12 @@ None.
   and 12, not told apart: only the UI reads them), `game_id` (15 by elimination only) and the settle
   detail oneof (four 7.2 message fields, two of one shape). With the 834 handler now on main, a 7.2
   client's NPC duel request reaches it.
+- [11-23-2026] (06:51:10) Review fixes of integration K, on `fix/game-integration-k-review`:
+  nothing filled `GcgChallenges.world_unlocked` or `boss_unlocked`, so the world star and boss
+  watchers never moved; `unlock.rs` now unlocks them as official `GCGLevelChallenge` (see
+  "Progress and challenges"), and `is_unlocked` checks `FINISH_LEVEL_CHALLENGE`, which also opens
+  the hard boss levels to a start. Tavern characters stay stage 2, so the hard character watcher
+  stays at 0. Proficiency comes only on a level's first win and never with a fixed deck;
+  `gain_exp` drops exp before 3300 opens and sends no notify at the max level. Not fixed here:
+  7.2 `GCGSettleNotify` drops the challenge lists and `game_id` (the protocol repository's
+  mapping); the duel.rs in-game check now waits on them.
