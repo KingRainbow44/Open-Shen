@@ -70,7 +70,7 @@ pub(crate) fn on_bundle_finished(
 
     let stage = camp.open_stage_id;
     let open = detail.open_camp_stages.contains(&stage) && detail.open_camps.contains(&camp.id);
-    if !open || camp.open_order != highest_finished(&data, &detail, stage) + 1 {
+    if !open || camp.open_order > highest_finished(&data, &detail, stage) + 1 {
         debug!(
             "vintage {activity:?}: camp {} finished out of turn, ignored",
             camp.id
@@ -216,6 +216,20 @@ mod tests {
         assert!(state(&harness).finished_camps.is_empty());
         assert_eq!(harness.registered_bundles(), [first]);
         assert!(!info_sent(&mut harness));
+    }
+
+    #[test]
+    fn a_finished_camp_finishing_again_is_taken() {
+        let mut harness = Harness::open(VINTAGE);
+        let [first, second, _] = VINTAGE_CAMP_BUNDLES;
+        harness.finish_bundle(VINTAGE, first);
+        harness.sent();
+
+        harness.finish_bundle(VINTAGE, first);
+
+        assert_eq!(state(&harness).finished_camps, [1]);
+        assert_eq!(harness.registered_bundles(), [first, second]);
+        assert!(info_sent(&mut harness));
     }
 
     #[test]
