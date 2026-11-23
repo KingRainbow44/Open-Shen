@@ -1,3 +1,4 @@
+pub(crate) mod activity_exec;
 pub(crate) mod chest_drop;
 pub(crate) mod chest_drop_fix;
 pub(crate) mod death_zone;
@@ -5,6 +6,7 @@ pub(crate) mod drop;
 pub(crate) mod drop_material;
 pub(crate) mod gadget_controller;
 pub(crate) mod group_link_default;
+pub(crate) mod home_group;
 pub(crate) mod quest_accept;
 pub(crate) mod reliquary_weight;
 pub(crate) mod reward_plan;

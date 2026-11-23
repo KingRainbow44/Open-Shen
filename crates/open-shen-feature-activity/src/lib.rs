@@ -11,6 +11,7 @@ pub mod event;
 pub mod exhibition;
 pub mod expedition;
 pub mod find_hilichurl;
+pub mod fleur_fair;
 pub mod fungus_fighter;
 pub mod group_bundle;
 mod handlers;

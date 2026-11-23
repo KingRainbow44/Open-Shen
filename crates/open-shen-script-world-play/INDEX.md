@@ -19,7 +19,7 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
     7007 to the avatars, with no "ScriptLib.AttachGalleryAbilityGroup is not bound" line. Waits
     on 062's `MistTrialSelectAvatarAndEnterDungeonReq`, a stub.
 - `src/fleur_fair.rs`: The fleur fair play calls answer official's no-play failure, as no fleur
-  fair play is built; `GetFleurFairDungeonSectionId` is always 0, as no section opens. No in-game
+  fair play is built; `GetFleurFairDungeonSectionId` is script-feature-activity's. No in-game
   check: no 7.2 script calls them.
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),

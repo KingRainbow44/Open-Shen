@@ -4,6 +4,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
+use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
@@ -14,7 +15,8 @@ use crate::excel::watcher::TriggerConfig;
 use crate::excel::winter_camp::WinterCampTables;
 use crate::json::{Presence, read_rows};
 use crate::pack::PackDir;
-use crate::table::{Row, Table};
+use crate::server::activity_exec::{ActivityDayExec, check_day_execs};
+use crate::table::{MultiTable, Row, Table};
 
 const NEW_ACTIVITY_EXCEL: &str = "ExcelBinOutput/NewActivityExcelConfigData.json";
 const COND_EXCEL: &str = "ExcelBinOutput/NewActivityCondExcelConfigData.json";
@@ -37,6 +39,8 @@ const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
 const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.json";
 const FIND_HILICHURL_LEVEL_EXCEL: &str = "ExcelBinOutput/FindHilichurlHiliWeiExcelConfigData.json";
 const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
+const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConfigData.json";
+const DAY_EXEC_OVERLAY: &str = "Server/NewActivityExec.json";
 
 macro_rules! new_activity_enum {
     (
@@ -617,6 +621,9 @@ pub struct ActivityTables {
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
     pub aster_mid_difficulties: Table<AsterMidDifficultyRow>,
+    /// Empty when the pack has no `Server/NewActivityExec.json`.
+    pub day_execs: MultiTable<ActivityDayExec>,
+    pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
@@ -630,8 +637,22 @@ pub struct ActivityTables {
 impl ActivityTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut errors = Vec::new();
+        let activities = table(pack, NEW_ACTIVITY_EXCEL, &mut errors);
+        let day_execs = read_rows(pack, DAY_EXEC_OVERLAY, Presence::Optional)
+            .and_then(|rows| check_day_execs(DAY_EXEC_OVERLAY, &activities, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                MultiTable::default()
+            });
+        let fleur_fair_dungeons = read_rows(pack, FLEUR_FAIR_DUNGEON_EXCEL, Presence::Optional)
+            .and_then(|rows| check_fleur_fair_dungeons(FLEUR_FAIR_DUNGEON_EXCEL, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                Table::default()
+            });
+
         let tables = Self {
-            activities: table(pack, NEW_ACTIVITY_EXCEL, &mut errors),
+            activities,
             conds: table(pack, COND_EXCEL, &mut errors),
             watchers: table(pack, WATCHER_EXCEL, &mut errors),
             score_rewards: table(pack, SCORE_REWARD_EXCEL, &mut errors),
@@ -648,6 +669,8 @@ impl ActivityTables {
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
             aster_mid_difficulties: table(pack, ASTER_MID_DIFFICULTY_EXCEL, &mut errors),
+            day_execs,
+            fleur_fair_dungeons,
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
@@ -683,6 +706,8 @@ impl ActivityTables {
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
             self.aster_mid_difficulties.len(),
+            self.day_execs.len(),
+            self.fleur_fair_dungeons.len(),
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());

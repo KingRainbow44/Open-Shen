@@ -320,7 +320,13 @@ Checks, in this order, the first failure wins (retcodes are the base names):
    pieces are unique in the scene, and each field's guid names a persistent or deployed piece of
    its block or an earlier one with the field's furniture id, whose
    `HomeWorldFarmFieldExcelConfigData` row exists and whose `fieldSlotNum` equals the field's
-   sub field count: `HOME_CLIENT_PARAM_INVALID`. Official has no rule for guid 0.
+   sub field count: `HOME_CLIENT_PARAM_INVALID`. Official has no rule for guid 0. Then each
+   group piece of the block whose `HomeGroupConfig` exists (017, `079#home-furniture-group-configs`;
+   none without the overlay): its root index in range, not placed twice in the block, the scene in
+   its `sceneGroupMap`, its virtual pieces numbering its `groupUnits`, each a unit of the config
+   with a finite pose (`POS_ROT_INVALID`) inside the cylinder of `radius` about the root on the
+   plane and `height` above and below it, each skipped when absent:
+   `HOME_INVALID_ARRANGE_GROUP_PARAM`. The cylinder is checked on the client's positions.
 7. Counts: the main house id appears exactly once among the scene's persistent and deployed
    pieces (`HOME_INVALID_ARRANGE_MAIN_HOUSE_PARAM`); then each furniture id among the persistent
    and deployed pieces of the unlocked blocks of `proposed` and of the module's other live scene,
@@ -867,6 +873,13 @@ Unit tests:
   `the_comfort_notify_lists_each_module_with_its_blocks_and_room`.
 - `validate.rs` (load cost): `a_repeated_piece_costs_its_discount_cost`,
   `a_block_over_its_high_load_limit_is_refused`, `positions_are_accepted_without_block_config`.
+- `validate.rs` (groups): `a_unit_on_the_rim_of_the_configs_cylinder_passes`,
+  `a_unit_past_the_radius_or_the_height_is_refused`,
+  `a_config_without_radius_and_height_skips_the_size_check`,
+  `a_group_its_config_has_no_group_for_in_this_scene_is_refused`,
+  `units_other_than_the_configs_are_refused`, `the_same_group_piece_twice_in_a_block_is_refused`,
+  `a_unit_off_the_number_line_is_a_pos_rot_error`,
+  `a_group_whose_piece_has_no_config_is_not_checked`.
 - `root.rs`: `home_exp_levels_up_through_the_level_table`, `home_exp_stops_at_the_last_level`,
   `exp_for_an_unloaded_home_is_dropped_with_a_warning`,
   `exp_that_changes_nothing_emits_no_level_event`,
@@ -1037,7 +1050,9 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] `edit.rs`: edit mode, cooldowns and the world half of the arrangement update check.
 - [x] The seam transaction for arrangement updates with 075.
 - [x] `spawn.rs`.
-- [ ] `groups.rs`: blocked on the furniture group configs, `079#home-furniture-group-configs`.
+- [ ] `groups.rs`: the configs load (017's `furniture_groups`); needs world-group to load a home
+  scene's groups from the home group set with official's `overrideGroupParam` poses.
+- [x] Validation step 6's group checks against `HomeGroupConfig`.
 - [x] `visitors.rs`: `admission` for 033's call (`allowed` from `AllowedGuests`).
 - [x] 033's admission call.
 - [x] `shop.rs`: tests, then `HomeShopPools`, `pool_rows`, refresh, spot and the three crossings;
@@ -1194,3 +1209,9 @@ None.
   `HomeSceneInitFinishReq` (several empty requests leave the home module; none is tied to the empty
   2648 reply handler); `HomePlantSeedRsp` and `HomeLimitedShopGoodsListReq` were not reached in this
   batch. The in-game checks are recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (11:40:27) The group configs load from the optional
+  `Server/HomeworldGroup/<jsonName>.json` and step 6 checks each block's group pieces against
+  them on `feat/resources-home-group-and-fleur-fair-overlays`; `groups.rs` stays unbuilt, as
+  loading the home group set with override poses is world-group's. Tests seen failing on a
+  `todo!()` stub first; fmt, workspace clippy and workspace tests pass. Both in-game checks
+  recorded, not run.

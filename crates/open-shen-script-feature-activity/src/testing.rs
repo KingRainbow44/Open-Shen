@@ -14,20 +14,20 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimit
 use open_shen_proto::Packet;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables,
+    AbilityTables, ActivityDayExec, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables,
     AsterMidDifficultyRow, AvatarTables, BonusTreasureSolutionRow, ChallengeDifficulty, DropTables,
     DungeonChallengeRow, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
     EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
     EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow,
-    FindHilichurlRow, FungusRow, FungusTables, GadgetRow, GadgetTables, GalleryRow,
-    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
+    FindHilichurlRow, FleurFairDungeonRow, FungusRow, FungusTables, GadgetRow, GadgetTables,
+    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
     HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, LuminanceStageRow,
-    MaterialRow, MonsterRow, MonsterTables, NewActivityRow, NewActivityType, NpcTables,
-    QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
-    SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
-    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
-    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    MaterialRow, MonsterRow, MonsterTables, MultiTable, NewActivityActionType, NewActivityRow,
+    NewActivityType, NpcTables, QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables,
+    SlabCampRow, SlabConditionRow, SlabConditionType, SlabOneoffDungeonRow, SlabTables,
+    Table as ResourceTable, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
+    TreasureMapTables, TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
@@ -159,6 +159,7 @@ pub(crate) const DIG_HINT_POS: Vec3 = Vec3::new(10.0, 0.0, 20.0);
 const DIG_HINT_GROUP: GroupId = GroupId(11);
 /// 7.2's hide and seek activity; only its hunter skills carry a gallery index, unlike 7.2.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
+pub(crate) const FLEUR_FAIR: u32 = 2003;
 /// Map 1001039's row, moved onto group 7 with no transport points.
 pub(crate) const HIDE_MAP: u32 = 1_001_039;
 
@@ -305,6 +306,7 @@ fn activities() -> ActivityTables {
         kind(CRYSTAL_LINK, NewActivityType::CrystalLink),
         kind(DIG, NewActivityType::Dig),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
+        kind(FLEUR_FAIR, NewActivityType::FleurFair),
     ];
     let challenge = ExpeditionChallengeRow {
         id: 1,
@@ -360,8 +362,33 @@ fn activities() -> ActivityTables {
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
+        day_execs: MultiTable::from_rows("day execs", fleur_fair_execs()),
+        fleur_fair_dungeons: fleur_fair_sections(),
         ..ActivityTables::default()
     }
+}
+
+/// Section 1 opens on day 1, section 2 on day 4.
+fn fleur_fair_execs() -> Vec<ActivityDayExec> {
+    let open = |open_day, section: &str| ActivityDayExec {
+        activity_id: FLEUR_FAIR,
+        open_day,
+        exec_type: TypeName::Known(NewActivityActionType::FleurFairOpenDungeonSection),
+        param: vec![section.to_owned()],
+    };
+
+    vec![open(1, "1"), open(4, "2")]
+}
+
+fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
+    let section = |id, section_id| FleurFairDungeonRow {
+        id,
+        activity_id: FLEUR_FAIR,
+        section_id,
+        ..FleurFairDungeonRow::default()
+    };
+
+    ResourceTable::from_rows("sections", vec![section(20031, 1), section(20032, 2)]).unwrap()
 }
 
 fn treasure_map_tables() -> TreasureMapTables {

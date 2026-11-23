@@ -282,7 +282,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetEntityType" Entity CORE Official M2 MinusOne;
     "GetExhibitionAccumulableData" Activity ACTIVITY Official M8 Zero;
     "GetExhibitionReplaceableData" Activity ACTIVITY Official M8 Zero;
-    "GetFleurFairDungeonSectionId" Activity PLAY Official M8 Zero;
+    "GetFleurFairDungeonSectionId" Activity ACTIVITY Official M8 Zero;
     "GetFleurFairMultistagePlayBuffEnergy" Play PLAY Official M8 Zero;
     "GetFleurFairMultistagePlayGalleryIdVec" Play PLAY Official M8 EmptyTable;
     "GetFleurFairMultistagePlayGalleryTempValue" Play PLAY Official M8 Zero;

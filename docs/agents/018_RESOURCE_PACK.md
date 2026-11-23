@@ -525,6 +525,9 @@ Initial tables:
 | `TowerScheduleOverride` | `id` | operator-written, optional | optional | 070 |
 | `BattlePassRewardPlan` | `scheduleId` | none: hand-authored (`079#battle-pass-reward-plans`) | optional | 017, 064 |
 | `ConfigDeathZone` | `id` | none: hand-authored in official `death_zone/ConfigDeathZone.json` shape (`079#death-zone-and-regional-play-configs`); keeps the official name | optional | 017, 053, 069 |
+| `HomeworldGroup/` (rule 6 shape, one level) | file name, the furniture row's `jsonName` | none: official `ConfigHomeworldGroup` per group furniture (`079#home-furniture-group-configs`); config, not script-like content, an exception to rule 6 | optional; a piece without a file has no group config | 017, 052 |
+| `NewActivityExec` | `activityId`, `openDay`, `type`, `param` (a whole repeated row is refused) | none: official `NewActivityExec` with its activity day (`079#fleur-fair-dungeon-params-and-section-execs`); keeps the official name | optional | 017, 062 |
+| `FleurFairDungeonExcelConfigData` server columns | `id` | none: `galleryWeights` and `abilityGroups` on the client table's rows (`079#fleur-fair-dungeon-params-and-section-execs`), not a `Server/` table | optional; rows without them load with them empty | 017, 051 |
 | `Gcg/Skill/` (rule 6) | file name | authored from `gcg-text` output | blocked: authored | 076 |
 
 `DropTable` row shape, matching the seed so it imports without renaming, plus the official
@@ -1127,3 +1130,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-23-2026] (07:04:18) Two optional overlay tables listed for 017's readers,
   `BattlePassRewardPlan` and `ConfigDeathZone` (`feat/resources-reward-plan-and-death-zone-overlays`);
   the pack carries neither yet.
+- [11-23-2026] (11:40:27) Three optional server-only sources listed for 017's readers: the
+  `HomeworldGroup/` directory (a config directory, an exception to rule 6), `NewActivityExec` and
+  the two server columns of `FleurFairDungeonExcelConfigData`
+  (`feat/resources-home-group-and-fleur-fair-overlays`); the pack carries none yet.

@@ -924,7 +924,9 @@ and 6, so no play of either exists and the bindings answer official's failure.
   (079#fleur-fair-dungeon-params-and-section-execs). The player energy (`addPlayerEnergy`,
   `subPlayerEnergy` floored at 0, `setPlayerEnergy` capped at the row's `energyLimit`), the GM
   gallery temp values and the preview, gallery and boss stages hang off that init. Its
-  controller, `WindFlora_Main`, is empty in the pack (same entry).
+  controller, `WindFlora_Main`, is empty in the pack (same entry). 017 now loads the two columns
+  as `FleurFairDungeonRow::gallery_weights` and `ability_groups` when a pack carries them; the
+  kind stays unbuilt on the controller.
 - Irodori chess (type 6): official `initByParamTable` adds `IrodoriTowerDefensePlay`, whose
   `init` needs a dungeon scene, the `IrodoriChessMapExcelConfigData` row of its dungeon, a
   one-player team and the scene's `IrodoriChessDungeonContext` (the selected cards).
@@ -933,8 +935,7 @@ and 6, so no play of either exists and the bindings answer official's failure.
   (079#tower-defense-controller-scripts). The building points, selected cards, tower kills,
   forced foundation towers and tower server global values need that play and 048's unbuilt
   `FoundationComp`.
-- The client excels both kinds read (`FleurFairDungeonExcelConfigData`'s client columns,
-  `IrodoriChessMapExcelConfigData`, `IrodoriChessGearExcelConfigData` for official
+- The client excels both kinds read (`IrodoriChessMapExcelConfigData`, `IrodoriChessGearExcelConfigData` for official
   `isIrodoriTowerGadget`, the card tables) stay unloaded until a kind reads them (017).
 ### M8 sweep fixes (agent)
 
@@ -1381,8 +1382,8 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] The mechanicus kind's init, building points and monster pool, for 053 batch 19.
 - [ ] The mechanicus stages, value setters and foundations, and the chess kind with 062's
   `CHESS` activity, once a script inits type 1 or 5 (079#tower-defense-controller-scripts).
-- [ ] The fleur fair kind (type 2), once its dungeon params and controller are recovered
-  (079#fleur-fair-dungeon-params-and-section-execs), and the Irodori chess kind (type 6) with
+- [ ] The fleur fair kind (type 2), once its controller is recovered (its dungeon params load
+  from 017's `fleur_fair_dungeons`; 079#fleur-fair-dungeon-params-and-section-execs), and the Irodori chess kind (type 6) with
   062's `IRODORI` chess state, once `EnterIrodoriChessDungeonReq` has a 7.2 command id.
 - [x] Char amusement's lent trial avatars (`switch_team`), its activity end call
   (`CharAmusementEnded`) and official `onGroupRemove`, as designed under "M8 sweep fixes"; 062
@@ -1524,3 +1525,6 @@ None.
   the 7.2 and 7.1 clients, and the team chain page does the same; no client code does arithmetic on
   either. The text template for that key is in none of the text maps at hand, so which is
   `killed_monster_cnt` and which is `total_target_kill_cnt` is still open, and neither is mapped.
+- [11-23-2026] (11:40:27) The fleur fair dungeon rows load with their two server columns on
+  `feat/resources-home-group-and-fleur-fair-overlays` (017's `fleur_fair_dungeons`); type 2 stays
+  unbuilt, as `Common/WindFlora_Main` is still empty.
