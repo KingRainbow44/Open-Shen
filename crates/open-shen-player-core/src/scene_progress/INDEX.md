@@ -23,6 +23,7 @@ map pins and gadget chain levels a player owns.
   `unlock_area` with `SceneAreaUnlockNotify`, `unlock_all` (leaves a door listing only plot
   dungeons to its quest), `set_point_hidden`, `set_points_hidden` (one notify for the list),
   `lock_point`, `lock_points` (one notify for the list, none when a point fails),
+  `relock_points` (drops unlock records back to the config's lock, for the console),
   `unfreeze_group_limit` with `UnfreezeGroupLimitNotify`, the `GetScenePointRsp` (with its
   `belong_uid`) and `GetSceneAreaRsp` fills, `MapAreas`, `change_map_area` with
   `MapAreaChangeNotify`, `map_areas` (a changed area's state, else the `MapAreaConfigData` row, open when `MistOpen`), `open_all` (one notify), `unlock_scene` and

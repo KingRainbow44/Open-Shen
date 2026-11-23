@@ -230,6 +230,37 @@ pub fn lock_points(world: &mut World, player: Entity, scene: SceneId, points: &[
     true
 }
 
+/// Drops the unlock records, back to the config's lock; Err names a point no config keeps locked.
+pub fn relock_points(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    points: &[PointId],
+) -> Result<(), PointId> {
+    let refused = points
+        .iter()
+        .copied()
+        .find(|&point| config_point(world, scene, point).is_none_or(|config| config.unlocked));
+    if let Some(point) = refused {
+        return Err(point);
+    }
+
+    update_points(world, player, scene, |recorded| {
+        for point in points {
+            recorded.points.remove(point);
+        }
+    });
+
+    let notify = ScenePointUnlockNotify {
+        scene_id: scene.0,
+        locked_point_list: points.iter().map(|point| point.0).collect(),
+        ..ScenePointUnlockNotify::default()
+    };
+    send_to_world(world, player, notify);
+
+    Ok(())
+}
+
 /// Official `Scene::unfreezeGroupLimit`; false for a point the scene's config lacks.
 pub fn unfreeze_group_limit(
     world: &mut World,
@@ -1111,6 +1142,53 @@ pub(crate) mod tests {
         };
         let world = Recipient::World { except: None };
         assert_eq!(point_notifies(&mut harness), [(world, locked)]);
+    }
+
+    #[test]
+    fn relock_points_drops_the_unlocks_and_announces_the_list_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        unlock_point(&mut harness.world, player, TEYVAT, PLOT_DOOR);
+        harness.world.resource_mut::<Outbox>().take();
+
+        let list = [WAYPOINT, PLOT_DOOR];
+        let relocked = relock_points(&mut harness.world, player, TEYVAT, &list);
+
+        assert_eq!(relocked, Ok(()));
+        assert!(!is_point_unlocked(
+            &harness.world,
+            player,
+            TEYVAT,
+            PLOT_DOOR
+        ));
+        let progress = harness.world.get::<SceneProgress>(player).unwrap();
+        assert!(progress.0[&TEYVAT].points.is_empty());
+        assert!(progress.0[&TEYVAT].locked_points.is_empty());
+        let locked = ScenePointUnlockNotify {
+            scene_id: TEYVAT.0,
+            locked_point_list: vec![WAYPOINT.0, PLOT_DOOR.0],
+            ..ScenePointUnlockNotify::default()
+        };
+        let world = Recipient::World { except: None };
+        assert_eq!(point_notifies(&mut harness), [(world, locked)]);
+    }
+
+    #[test]
+    fn relock_points_changes_nothing_for_an_unknown_point_or_one_open_from_the_start() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        harness.world.resource_mut::<Outbox>().take();
+
+        let unknown = [WAYPOINT, PointId(404)];
+        let unknown = relock_points(&mut harness.world, player, TEYVAT, &unknown);
+        let open = relock_points(&mut harness.world, player, TEYVAT, &[OPEN_FROM_START]);
+
+        assert_eq!(unknown, Err(PointId(404)));
+        assert_eq!(open, Err(OPEN_FROM_START));
+        assert!(is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+        assert!(point_notifies(&mut harness).is_empty());
     }
 
     #[test]
