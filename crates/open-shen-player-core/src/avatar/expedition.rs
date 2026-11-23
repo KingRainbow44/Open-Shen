@@ -13,7 +13,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, drop};
 use open_shen_types::{Guid, ItemCount, PointId, SceneId, UnixMillis};
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
 use super::{avatars, by_guid, choose_avatar, is_formal};
 use crate::basic::cond::{self, CondKey, CondKind};
@@ -65,6 +65,25 @@ impl AvatarExpedition {
             exp_id: self.id,
             hour_time: self.hours,
             start_time: self.started.as_secs() as u32,
+            ..Default::default()
+        }
+    }
+}
+
+/// One avatar and the expedition and hours asked for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct StartEntry {
+    guid: Guid,
+    id: u32,
+    hours: u32,
+}
+
+impl StartEntry {
+    fn basic_info(&self) -> AvatarExpeditionBasicInfo {
+        AvatarExpeditionBasicInfo {
+            avatar_guid: self.guid.0,
+            exp_id: self.id,
+            hour_time: self.hours,
             ..Default::default()
         }
     }
@@ -185,6 +204,56 @@ pub fn start(world: &mut World, plan: StartPlan) {
     };
     world.entity_mut(plan.avatar).insert(expedition);
     schedule_finish(world, plan.avatar, expedition.ends());
+}
+
+/// The 7.2 client's `basic_info_list`, or the single entry older clients send.
+fn requested_starts(req: &AvatarExpeditionStartReq) -> Vec<StartEntry> {
+    if req.basic_info_list.is_empty() {
+        return vec![StartEntry {
+            guid: Guid(req.avatar_guid),
+            id: req.exp_id,
+            hours: req.hour_time,
+        }];
+    }
+    req.basic_info_list
+        .iter()
+        .map(|info| StartEntry {
+            guid: Guid(info.avatar_guid),
+            id: info.exp_id,
+            hours: info.hour_time,
+        })
+        .collect()
+}
+
+/// Starts each entry in turn, skipping a refused one; the first refusal if none start.
+fn start_all(
+    world: &mut World,
+    player: Entity,
+    entries: &[StartEntry],
+) -> Result<Vec<StartEntry>, Retcode> {
+    let mut started = Vec::new();
+    let mut first_refusal = None;
+    for entry in entries {
+        match check_start(world, player, entry.guid, entry.id, entry.hours) {
+            Ok(plan) => {
+                start(world, plan);
+                started.push(*entry);
+            }
+            Err(retcode) => {
+                debug!(
+                    "expedition {} of avatar {} refused with {}",
+                    entry.id, entry.guid, retcode.0
+                );
+                first_refusal.get_or_insert(retcode);
+            }
+        }
+    }
+
+    if started.is_empty() {
+        return Err(first_refusal.unwrap_or(Retcode::FAIL));
+    }
+
+    Ok(started)
 }
 
 fn schedule_finish(world: &mut World, avatar: Entity, ends: UnixMillis) {
@@ -393,18 +462,19 @@ pub(crate) fn on_start(
     ctx: &HandlerCtx,
     req: AvatarExpeditionStartReq,
 ) -> AvatarExpeditionStartRsp {
-    let guid = Guid(req.avatar_guid);
-    match check_start(world, ctx.player, guid, req.exp_id, req.hour_time) {
-        Ok(plan) => start(world, plan),
+    let entries = requested_starts(&req);
+    let started = match start_all(world, ctx.player, &entries) {
+        Ok(started) => started,
         Err(retcode) => {
             return AvatarExpeditionStartRsp {
                 retcode: retcode.0,
                 ..Default::default()
             };
         }
-    }
+    };
     AvatarExpeditionStartRsp {
         expedition_info_map: busy_map(world, ctx.player),
+        basic_info_list: started.iter().map(StartEntry::basic_info).collect(),
         ..Default::default()
     }
 }
@@ -540,6 +610,17 @@ mod tests {
         };
         harness.sent();
         (by_id(&harness.world, player, avatar_id).unwrap(), guid)
+    }
+
+    fn entry(guid: Guid, id: u32) -> StartEntry {
+        StartEntry { guid, id, hours: 4 }
+    }
+
+    fn start_req(entries: &[StartEntry]) -> AvatarExpeditionStartReq {
+        AvatarExpeditionStartReq {
+            basic_info_list: entries.iter().map(StartEntry::basic_info).collect(),
+            ..Default::default()
+        }
     }
 
     fn sent_out(harness: &mut Harness, guid: Guid, id: u32) -> Result<(), Retcode> {
@@ -838,6 +919,93 @@ mod tests {
             rsp.expedition_info_map.keys().copied().collect::<Vec<_>>(),
             [broken.0]
         );
+    }
+
+    #[test]
+    fn a_start_request_reads_the_7_2_list_before_the_single_fields() {
+        let single = AvatarExpeditionStartReq {
+            avatar_guid: 3,
+            exp_id: EXPEDITION,
+            hour_time: 4,
+            ..Default::default()
+        };
+        assert_eq!(requested_starts(&single), [entry(Guid(3), EXPEDITION)]);
+
+        let listed = [
+            entry(Guid(5), WAYPOINT_EXPEDITION),
+            entry(Guid(7), EXPEDITION),
+        ];
+        let both = AvatarExpeditionStartReq {
+            basic_info_list: start_req(&listed).basic_info_list,
+            ..single
+        };
+        assert_eq!(requested_starts(&both), listed);
+    }
+
+    #[test]
+    fn one_request_sends_two_avatars_and_answers_with_both() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        crate::scene_progress::unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        let (first_avatar, first) = obtained(&mut harness, OTHER_AVATAR);
+        let (second_avatar, second) = obtained(&mut harness, LUMINE);
+        let listed = [entry(first, EXPEDITION), entry(second, WAYPOINT_EXPEDITION)];
+        let ctx = harness.ctx();
+
+        let rsp = on_start(&mut harness.world, &ctx, start_req(&listed));
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.basic_info_list, start_req(&listed).basic_info_list);
+        assert_eq!(rsp.expedition_info_map.len(), 2);
+        for (guid, id) in [(first, EXPEDITION), (second, WAYPOINT_EXPEDITION)] {
+            let info = &rsp.expedition_info_map[&guid.0];
+            assert_eq!(
+                (info.state, info.exp_id),
+                (AvatarExpeditionState::DOING, id)
+            );
+        }
+        for avatar in [first_avatar, second_avatar] {
+            let away = harness.world.get::<AvatarExpedition>(avatar).copied();
+            assert_eq!(away.map(|away| away.state), Some(ExpeditionState::Doing));
+        }
+    }
+
+    #[test]
+    fn a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let traveler = born(&mut harness);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        let (other_avatar, other) = obtained(&mut harness, LUMINE);
+        let listed = [
+            entry(traveler, EXPEDITION),
+            entry(guid, EXPEDITION),
+            entry(other, EXPEDITION),
+        ];
+        let ctx = harness.ctx();
+
+        let rsp = on_start(&mut harness.world, &ctx, start_req(&listed));
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(
+            rsp.basic_info_list,
+            start_req(&listed[1..2]).basic_info_list
+        );
+        let busy: Vec<_> = rsp.expedition_info_map.keys().copied().collect();
+        assert_eq!(busy, [guid.0]);
+        assert!(
+            harness
+                .world
+                .get::<AvatarExpedition>(other_avatar)
+                .is_none()
+        );
+
+        let refused = start_req(&[entry(traveler, WAYPOINT_EXPEDITION)]);
+        let rsp = on_start(&mut harness.world, &ctx, refused);
+        assert_eq!(rsp.retcode, Retcode::AVATAR_EXPEDITION_MAIN_FORBID.0);
+        assert!(rsp.expedition_info_map.is_empty());
+        assert!(rsp.basic_info_list.is_empty());
     }
 
     #[test]
