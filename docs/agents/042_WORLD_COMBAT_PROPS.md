@@ -1025,3 +1025,13 @@ None.
   their owner, group spawns pass `GadgetSpawn::owner`, client gadgets pass none. Gate: fmt and
   clippy clean; tests green except `the_real_pack_vision_rows_match_the_seed` and world-dungeon's
   `a_report_during_a_transfer_is_refused_and_kills_nobody`, both failing on the base too.
+- [11-23-2026] (18:05:15) on `feat/world-ability-special-energy` (045's special energy design):
+  `CUR` gains `CUR_SPECIAL_ENERGY`; `FightProps::special_energy` reads the gauge
+  (`MAX_SPECIAL_ENERGY` above 0) and `burst_pool` picks the element's energy, else the gauge, for
+  the recalc clamp, `apply_saved` and the saved `cur_energy`; `energy.rs` gains
+  `add_special_energy` (a delta clamped into the gauge) and `clear_special_energy`
+  (`SKILL_START`), while particles, items and `ReviveElemEnergy` stay on the element's pool.
+  Tests added beside the code (`a_special_gauge_*`, `element_energy_never_reaches_a_special_gauge`,
+  `refresh_clamps_a_special_gauge_to_its_new_size`,
+  `a_saved_energy_refills_a_special_gauge_up_to_its_size`,
+  `a_special_gauge_is_saved_as_the_avatar_energy`), not yet compiled.

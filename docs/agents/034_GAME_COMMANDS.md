@@ -329,8 +329,11 @@ kill and its drops are the player's. Named `killall` as requested, with the offi
 alias.
 
 `energy` fills every avatar of the target's scene team to its max energy through 042's
-`add_energy` under `PropChangeReason::GM`. Official GM `ENERGY INFINITE ON` loops
-`foreachMyAvatarInSceneTeam` but its lambda fills `context->avatar`, the current avatar only;
+`add_energy` under `PropChangeReason::GM`, and a special energy gauge (Mavuika's Fighting
+Spirit, Skirk's Serpent's Subtlety, 045) to its size through `add_special_energy`; an avatar has
+one pool or the other, so each call fills only the pool the avatar holds. Official GM
+`ENERGY INFINITE ON` loops `foreachMyAvatarInSceneTeam` but its lambda fills `context->avatar`,
+the current avatar only;
 filling every field avatar is an agent pick from the request. Not built: the infinite flag that
 keeps it full, and official `ENERGY <elem_type> <delta>` on the current avatar. Official `ADD_ENERGY` belongs to the Muqadas
 Potion activity, not to avatar energy.
@@ -895,7 +898,7 @@ Unit tests:
   `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`,
   `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`,
   `killall_outside_a_scene_is_refused`, `energy_fills_every_field_avatar_and_leaves_the_bench`,
-  `energy_takes_no_arguments`.
+  `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`.
 - `time.rs`: `time_set_takes_an_rfc_3339_instant_after_1970`,
   `time_shift_sums_day_hour_minute_and_second_groups`,
   `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`,
@@ -957,6 +960,9 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type
   `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full,
   the current avatar's burst castable at once.
+- [ ] **In-game:** with Skirk and Mavuika on the field team and both gauges empty, type
+  `energy @<uid>`; Skirk's Serpent's Subtlety shows 100 and Mavuika's Fighting Spirit 200, and
+  the current one's burst is castable at once.
 
 - [ ] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply
   names the new time and, without a relog, the resin count rises by two.
@@ -1035,6 +1041,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   all-in-one entry.
 - [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
 - [x] `combat.rs`: the stock `killall` and `energy` custom commands, with their tests.
+- [x] `combat.rs`: `energy` also fills a special energy gauge (045), with its test.
 - [x] `commands.rs`: the stock `lockpoint` custom command over 057's `relock_points`.
 - [x] `time.rs`: parser tests with `todo!()` bodies, watch them fail, then the `time` command
   over 035's `AdminOp::Clock`.
@@ -1431,3 +1438,7 @@ None.
 - [11-23-2026] (16:12:55) on `fix/game-integration-r-review`: `time reset` and a lower `time set` take running worlds
   back with them (030); the reply's warning now names saved times instead of asking for a logout,
   and the in-game checks no longer rely on a 30 s logout unloading the world.
+- [11-23-2026] (18:05:15) on `feat/world-ability-special-energy`: `energy` fills special energy
+  gauges too (Mavuika, Skirk) through 042's new `add_special_energy`; test
+  `energy_fills_a_special_gauge_to_its_size` added, not yet compiled. The
+  in-game checks are in `console/INDEX.md`, not run.
