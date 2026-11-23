@@ -7,15 +7,15 @@ use std::time::Instant;
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
     AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType, BuffStackType,
-    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow,
-    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot,
-    HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
-    LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch,
-    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
-    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
-    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
-    RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site,
-    SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DestroyRule, DropEntry,
+    DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp,
+    HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang,
+    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams,
+    NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir,
+    PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
+    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
+    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
+    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
     WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
     ZONE_ANIMAL, key_hash, monster_base_props,
 };
@@ -610,6 +610,16 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
         (bow_skin.item_id, bow_skin.weapon_type),
         (ItemId(9915), WeaponType::Bow)
     );
+    let first_step = avatar.extra_levels.get(40).unwrap();
+    assert_eq!(first_step.to_level, 45);
+    assert_eq!(
+        first_step.cost_items,
+        [ItemCount {
+            item: ItemId(104300),
+            count: 1
+        }]
+    );
+    assert_eq!(avatar.extra_levels.get(45).unwrap().to_level, 50);
     let skill = avatar.skills.get(SkillId(90102)).unwrap();
     assert_eq!(skill.proud_skill_group_id, 9902);
     assert_eq!(skill.ability_name, "Fixture_ElementalArt");
@@ -2476,6 +2486,18 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         (skin.item_id, skin.weapon_type),
         (ItemId(341101), WeaponType::SwordOneHand)
     );
+    let steps: Vec<_> = avatar
+        .extra_levels
+        .iter()
+        .map(|row| (row.from_level, row.to_level, row.cost_items.clone()))
+        .collect();
+    let stella = |count| {
+        vec![ItemCount {
+            item: ItemId(104300),
+            count,
+        }]
+    };
+    assert_eq!(steps, [(90, 95, stella(1)), (95, 100, stella(2))]);
     let jean_trace = avatar.trace_effects.get(ItemId(215001)).unwrap();
     assert_eq!(jean_trace.avatar_id, AvatarId(10000003));
     let opens: usize = avatar
@@ -2643,6 +2665,44 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     assert_eq!((first.coin_cost, first.unlock_max_level), (10000, 40));
     assert_eq!(first.required_player_level, 15);
     assert_eq!(first.cost_items.len(), 3);
+}
+
+#[test]
+fn the_real_pack_destroy_rules_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Item, Area::Weapon]).unwrap();
+
+    let returns = |rule: DestroyRule| rule == DestroyRule::ReturnMaterial;
+    let item = resources.item();
+    let materials = item
+        .materials
+        .iter()
+        .filter(|row| returns(row.destroy_rule));
+    assert_eq!(materials.count(), 526);
+    assert!(
+        item.materials
+            .iter()
+            .all(|row| row.destroy_return_material.is_empty())
+    );
+    let weapons = resources.weapon().weapons.iter();
+    assert_eq!(weapons.filter(|row| returns(row.destroy_rule)).count(), 38);
+    assert!(returns(
+        resources
+            .weapon()
+            .weapons
+            .get(ItemId(11101))
+            .unwrap()
+            .destroy_rule
+    ));
+    let relics = item.reliquaries.iter();
+    assert_eq!(relics.filter(|row| returns(row.destroy_rule)).count(), 2525);
+    let relic = item.reliquaries.get(ItemId(51110)).unwrap();
+    assert!(returns(relic.destroy_rule));
+    assert_eq!(relic.destroy_return_material, [ItemId(202)]);
+    assert_eq!(relic.destroy_return_material_count, [420]);
 }
 
 #[test]
@@ -2931,7 +2991,7 @@ fn the_real_pack_vision_rows_match_the_seed() {
     let vision = &resources.scene().vision;
     let seed = [
         ("VISION_LEVEL_NORMAL", 20, 80),
-        ("VISION_LEVEL_LITTLE_REMOTE", 40, 16),
+        ("VISION_LEVEL_LITTLE_REMOTE", 40, 160),
         ("VISION_LEVEL_REMOTE", 250, 1000),
         ("VISION_LEVEL_SUPER", 1000, 4000),
         ("VISION_LEVEL_NEARBY", 20, 40),

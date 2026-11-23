@@ -24,6 +24,13 @@ impl PointList {
             Self::SlipRevive => ScenePointKind::DungeonSlipRevivePoint,
         }
     }
+
+    fn stamp(self, instance: &mut DungeonScene, now_s: u64) {
+        match self {
+            Self::Way => instance.way_stamp = now_s,
+            Self::SlipRevive => instance.slip_stamp = now_s,
+        }
+    }
 }
 
 const RESET_BANNED: &str = "way points wait for an arrival after a reset";
@@ -43,6 +50,7 @@ fn activate(
         return Err(DungeonError::BadPoint(point_id, scene_id));
     }
 
+    let now_s = world.resource::<WallClock>().now().as_secs();
     let mut instance = world
         .get_mut::<DungeonScene>(scene)
         .ok_or(DungeonError::NotInDungeon)?;
@@ -56,6 +64,7 @@ fn activate(
     let added = !points.contains(&point_id);
     if added {
         points.push(point_id);
+        list.stamp(&mut instance, now_s);
     }
     Ok((scene, added))
 }
@@ -119,6 +128,7 @@ pub fn activate_check_point(
         return Err(DungeonError::Rejected(RESET_BANNED));
     }
 
+    let now_s = world.resource::<WallClock>().now().as_secs();
     let mut instance = world
         .get_mut::<DungeonScene>(scene)
         .ok_or(DungeonError::NotInDungeon)?;
@@ -130,6 +140,7 @@ pub fn activate_check_point(
     // Official stamps a known point again, which makes it the newest.
     points.retain(|point| *point != point_id);
     points.push(point_id);
+    list.stamp(&mut instance, now_s);
     if list == PointList::Way && !known {
         broadcast_new_point(world, scene, point_id);
     }
