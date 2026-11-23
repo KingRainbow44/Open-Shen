@@ -19,7 +19,7 @@ use open_shen_resources::{
     MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PlatformPoint, PointArray,
     PropGrowCurve, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays,
     SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable, VehicleConfig,
-    WeaponRow, WeaponTables, WorldLevelRow,
+    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -282,6 +282,7 @@ pub(crate) fn table() -> VisionTable {
 }
 
 const SKIFF_CONFIG: VehicleConfig = VehicleConfig {
+    vehicle_type: VehicleType::Skiff,
     default_level: 30,
     stamina_upper_limit: 240.0,
 };

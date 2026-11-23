@@ -35,10 +35,39 @@ pub enum LevelOption {
 }
 
 /// A config's `vehicle` block, what official `GadgetVehicleComp` reads of it.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VehicleConfig {
+    pub vehicle_type: VehicleType,
     pub default_level: u32,
     pub stamina_upper_limit: f32,
+}
+
+/// Official 3.4 `data::VehicleType`, by its `vehicleType` name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VehicleType {
+    Ship,
+    Skiff,
+    /// A type 3.4 lacks (`Sorush`, `Natsaurus`, `ParamMove`); the 7.2 client holds its code.
+    Unrecovered,
+}
+
+impl VehicleType {
+    fn from_name(name: &str) -> Self {
+        match name {
+            "Ship" => Self::Ship,
+            "Skiff" => Self::Skiff,
+            _ => Self::Unrecovered,
+        }
+    }
+
+    /// The enum value 3.4's vehicle events carry and watcher params name.
+    pub const fn code(self) -> Option<u32> {
+        match self {
+            Self::Ship => Some(1),
+            Self::Skiff => Some(2),
+            Self::Unrecovered => None,
+        }
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -65,6 +94,7 @@ impl ConfigVehicle {
             return None;
         }
         Some(VehicleConfig {
+            vehicle_type: VehicleType::from_name(&self.vehicle_type),
             default_level: self.default_level,
             stamina_upper_limit: self.stamina.stamina_upper_limit,
         })
@@ -318,6 +348,7 @@ mod tests {
         }"#]);
 
         let skiff = VehicleConfig {
+            vehicle_type: VehicleType::Skiff,
             default_level: 30,
             stamina_upper_limit: 240.0,
         };
@@ -325,6 +356,18 @@ mod tests {
         assert_eq!(configs.vehicle("Untyped"), None);
         assert_eq!(configs.vehicle("Plain"), None);
         assert!(configs.is_empty());
+    }
+
+    #[test]
+    fn vehicle_types_carry_the_3_4_codes_and_later_ones_none() {
+        let typed = |name| VehicleType::from_name(name);
+
+        assert_eq!(typed("Ship").code(), Some(1));
+        assert_eq!(typed("Skiff").code(), Some(2));
+        for later in ["Sorush", "Natsaurus", "ParamMove"] {
+            assert_eq!(typed(later), VehicleType::Unrecovered, "{later}");
+            assert_eq!(typed(later).code(), None, "{later}");
+        }
     }
 
     #[test]
