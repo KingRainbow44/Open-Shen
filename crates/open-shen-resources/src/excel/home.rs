@@ -700,7 +700,10 @@ mod tests {
         assert_eq!(rows[0].default_parts, [373701]);
         assert!(rows[0].is_necessary && rows[0].pass_parts.is_empty());
         assert_eq!(
-            (rows[1].optional_parts.as_slice(), rows[1].pass_parts.as_slice()),
+            (
+                rows[1].optional_parts.as_slice(),
+                rows[1].pass_parts.as_slice()
+            ),
             ([10092, 10093].as_slice(), [10092].as_slice())
         );
         assert!(!rows[1].is_necessary);
@@ -723,7 +726,11 @@ mod tests {
             [GadgetId(77215027), GadgetId(0), GadgetId(0)]
         );
         assert_eq!(
-            (configs[0].config_id, configs[0].gadget_id, configs[0].item_id),
+            (
+                configs[0].config_id,
+                configs[0].gadget_id,
+                configs[0].item_id
+            ),
             (373801, GadgetId(77215030), ItemId(373801))
         );
     }

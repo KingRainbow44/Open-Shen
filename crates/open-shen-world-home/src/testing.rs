@@ -426,7 +426,10 @@ pub(crate) fn const_values() -> ConstValues {
         "consts",
         vec![
             row("CONST_VALUE_HOME_CD_LIMIT", &["10", "10", "", "", "", ""]),
-            row("CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM", &["20", "", "", "", "", ""]),
+            row(
+                "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM",
+                &["20", "", "", "", "", ""],
+            ),
             row(
                 "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM",
                 &["77015005", "360000", "14400", "446400", "", ""],

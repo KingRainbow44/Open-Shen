@@ -151,7 +151,10 @@ pub(crate) fn sync_custom(
         ..CustomChange::default()
     };
 
-    let pieces = arrangement.blocks.values().flat_map(|block| &block.deployed);
+    let pieces = arrangement
+        .blocks
+        .values()
+        .flat_map(|block| &block.deployed);
     for piece in pieces.filter(|piece| is_custom_base(tables, piece.furniture_id)) {
         change.deleted.remove(&piece.guid);
         let entry = custom.0.entry((module_id, piece.guid)).or_default();
@@ -241,14 +244,20 @@ pub fn check_custom_edit(
     if role(world, uid) != HomeRole::Owner {
         return Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
     }
-    let module = world.get::<HomeModules>(root).and_then(|modules| modules.current);
+    let module = world
+        .get::<HomeModules>(root)
+        .and_then(|modules| modules.current);
     let piece = world
         .get::<HomeCustomFurniture>(root)
         .zip(module)
         .and_then(|(custom, module)| custom.0.get(&(module, info.guid)))
         .ok_or(Retcode::HOME_FURNITURE_GUID_ERROR)?;
 
-    let nodes: Vec<TreeNode> = info.sub_furniture_list.iter().map(node_from_client).collect();
+    let nodes: Vec<TreeNode> = info
+        .sub_furniture_list
+        .iter()
+        .map(node_from_client)
+        .collect();
     let data = &world.resource::<GameData>().0;
     let parts = check_piece(data, piece.furniture_id, &nodes)
         .ok_or(Retcode::HOME_CUSTOM_FURNITURE_INVALID)?;
@@ -284,7 +293,10 @@ pub fn apply_custom_edit(world: &mut World, edit: CustomEdit, owned: &BTreeMap<I
     let Some(root) = home_root(world) else {
         return;
     };
-    let Some(module) = world.get::<HomeModules>(root).and_then(|modules| modules.current) else {
+    let Some(module) = world
+        .get::<HomeModules>(root)
+        .and_then(|modules| modules.current)
+    else {
         return;
     };
     let Some(mut custom) = world.get_mut::<HomeCustomFurniture>(root) else {
@@ -451,8 +463,8 @@ mod tests {
     use super::*;
     use crate::module::choose_first_module;
     use crate::testing::{
-        BASE_PLAIN, BASE_SHELF, EXTERIOR, FLOWER, FRAME, GUEST, KEY_PART, OWNER, POT, piece, tables,
-        world,
+        BASE_PLAIN, BASE_SHELF, EXTERIOR, FLOWER, FRAME, GUEST, KEY_PART, OWNER, POT, piece,
+        tables, world,
     };
 
     fn framed(guids: &[u32]) -> SceneArrangement {
@@ -538,9 +550,17 @@ mod tests {
         choose_first_module(&mut world, 1).unwrap();
         let root = home_root(&world).unwrap();
         let mut modules = world.get_mut::<HomeModules>(root).unwrap();
-        let exterior = modules.modules.get_mut(&1).unwrap().scenes.get_mut(&EXTERIOR).unwrap();
+        let exterior = modules
+            .modules
+            .get_mut(&1)
+            .unwrap()
+            .scenes
+            .get_mut(&EXTERIOR)
+            .unwrap();
         let block = exterior.blocks.values_mut().next().unwrap();
-        block.deployed.extend(guids.iter().map(|guid| piece(POT, *guid)));
+        block
+            .deployed
+            .extend(guids.iter().map(|guid| piece(POT, *guid)));
         let exterior = exterior.clone();
 
         let mut custom = HomeCustomFurniture::default();
@@ -607,7 +627,10 @@ mod tests {
         let notify = HomeCustomFurnitureInfoNotify::try_from(sent[0].packet.clone()).unwrap();
         assert_eq!(notify.custom_furniture_info_list, [edit_info(20, &nodes)]);
         assert_eq!(
-            notify.used_sub_furniture_count_map.into_iter().collect::<Vec<_>>(),
+            notify
+                .used_sub_furniture_count_map
+                .into_iter()
+                .collect::<Vec<_>>(),
             [(FLOWER.0, 1)]
         );
     }
