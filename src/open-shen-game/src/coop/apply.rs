@@ -226,6 +226,11 @@ fn pending_expired(world: &mut World, fired: Fired) {
 
 /// On the host's game: the host's world judges, or the host is asked.
 pub(crate) async fn serve_apply(env: &RuntimeEnv, req: MpApplyReq) -> MpApplyRsp {
+    #[cfg(all(feature = "world-home", feature = "feature-home"))]
+    if req.kind == ApplyKind::HOME {
+        return super::home_apply::serve(env, req).await;
+    }
+
     let host = Uid(req.target_uid);
     let reply_game = ServerId::new(req.reply_game_id);
     let world = env.login.locator.world_of(host);
@@ -301,8 +306,12 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
 /// On the guest's game: a result from the host's game, or one this game decided for it.
 pub(crate) async fn deliver(env: &RuntimeEnv, result: MpApplyResultNotify) {
     let guest = Uid(result.applicant_uid);
+    #[cfg(all(feature = "world-home", feature = "feature-home"))]
+    if result.kind == ApplyKind::HOME {
+        return super::home_apply::deliver(env, result).await;
+    }
     if result.kind != ApplyKind::WORLD {
-        debug!("home apply result for {guest} dropped: home visits are not built");
+        debug!("home apply result for {guest} dropped: this game hosts no homes");
         return;
     }
     let Some(world) = env.login.locator.world_of(guest) else {
@@ -435,7 +444,7 @@ fn refused(reason: Reason, target_nickname: String) -> MpApplyRsp {
 }
 
 /// Published after the flush, so the host's own response goes out first.
-fn publish_later(world: &mut World, game: ServerId, result: MpApplyResultNotify) {
+pub(super) fn publish_later(world: &mut World, game: ServerId, result: MpApplyResultNotify) {
     defer(world, move |cx| {
         let broker = cx.env().broker.clone();
         cx.env().login.spawn(async move {
@@ -491,7 +500,7 @@ pub(super) fn times(world: &World) -> CoopTimes {
         .unwrap_or_default()
 }
 
-fn nickname(world: &World, player: Entity) -> String {
+pub(super) fn nickname(world: &World, player: Entity) -> String {
     world
         .get::<PlayerCard>(player)
         .map(|card| card.0.nickname.clone())
