@@ -35,7 +35,10 @@ message SocialBin {
   repeated uint32 chat_peers = 4;  // uids this player has a conversation with
 }
 
-message BriefBin { open_shen.common.PlayerBrief brief = 1; }
+message BriefBin {
+  open_shen.common.PlayerBrief brief = 1;
+  open_shen.common.ShowAvatarBlobs show_avatars = 2; // absent on a row from before the details
+}
 
 // Owned by the pair's lower uid; `messages` holds the newest `social.chat_history`, oldest first.
 message ChatBin {

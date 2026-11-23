@@ -29,8 +29,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get
   requests and `ActivityChangedNotify`, blueprint publish, lookup and delete, the social calls
-  (friends, asks, deals, blacklist, `PeerEditReq`, briefs and their peek, private chat and its
-  peek) and `SocialPushNotify`, the co-op directory (`MpListingBin`, its update, remove, list and
+  (friends, asks, deals, blacklist, `PeerEditReq`, briefs and their peek, the show avatar details
+  `GetShowAvatarsReq`, private chat and its peek) and `SocialPushNotify`, the co-op directory (`MpListingBin`, its update, remove, list and
   get) and matching (`MatchKindBin`, `MatchRemoveReason`, `MatchPlayerInfo`, the unit add,
   remove, confirm, member and sync calls, `MatchResultNotify`); the mail, calendar entry,
   blueprint, brief, friend and chat shapes are common's.

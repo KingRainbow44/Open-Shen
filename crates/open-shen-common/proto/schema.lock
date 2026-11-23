@@ -93,6 +93,8 @@ message ShowAvatar
   field 1 avatar_id uint32 implicit
   field 2 level uint32 implicit
   field 3 costume_id uint32 implicit
+message ShowAvatarBlobs
+  field 1 avatars bytes repeated
 message VecBin
   field 1 x float implicit
   field 2 y float implicit

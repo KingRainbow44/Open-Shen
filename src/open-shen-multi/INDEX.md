@@ -11,7 +11,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 
 - `build.rs`: `InternalBuild` over `proto/`.
 - `proto/store.proto`: The stored payloads built so far: `MailboxBin`, `GlobalMailBin`,
-  `CalendarBin`, `SocialBin`, `BriefBin`, `ChatBin` and the duel snapshot `RoomBin` (`SeatBin`,
+  `CalendarBin`, `SocialBin`, `BriefBin` (with the published show avatar blobs), `ChatBin` and the
+  duel snapshot `RoomBin` (`SeatBin`,
   `OpBin`, `SettleBin`), over common's `MailBin`, `MailBody`,
   `CalendarEntryBin`, `PlayerBrief`, `FriendBin`, `FriendAskBin` and `ChatMessageBin`; blueprint
   records store common's `BlueprintBin`.
@@ -206,8 +207,10 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   load on miss, `lock_pair` in key order, the idle sweep.
 - `src/social/bin.rs`: `SocialRecord` and `Conversation` to and from `SocialBin` and `ChatBin`,
   `ChatMessage` to and from `ChatMessageBin`, `Half` to and from `PeerEditKind`.
-- `src/social/brief.rs`: `MAX_BRIEF_UIDS`, a brief's entry with the viewer's relation, uids
-  grouped by owning partition.
+- `src/social/brief.rs`: `MAX_BRIEF_UIDS`, `StoredBrief` (the brief and its show avatar blobs),
+  `show_avatars` (official `PLAYER_NOT_EXIST`, then 7034 for hidden details, then `FAIL` for a row
+  stored before the list), a brief's entry with
+  the viewer's relation, uids grouped by owning partition.
 - `src/social/chat.rs`: `ChatKey` (the pair, stored under the lower uid), `ChatSeq`,
   `ChatMessage`, `ChatBody`, `Conversation` (history trim, pages, read marks, unread counts) and
   common's `check_chat_text` again with its retcodes.
@@ -218,9 +221,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   half, `Applied`, `SocialError` and its 066 retcodes.
 - `src/social/service.rs`: `SocialService`: the partition owner check, pair operations (the
   higher half locally or through `peer.apply` resent on a timeout, the lower record saved last),
-  remark, unblock, briefs with `brief.peek`, chat send, pull and read (friends only)
-  and recent with `chat.peek`, a brief older than the stored one dropped, write-through saves and
-  `SocialPushNotify` pushes.
+  remark, unblock, briefs with `brief.peek`, the show avatar details (`brief.avatars`), chat
+  send, pull and read (friends only) and recent with `chat.peek`, a brief older than the stored
+  one dropped, write-through saves and `SocialPushNotify` pushes.
   - [ ] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
     request at once, accepts, and both friend lists show each other online.
   - [ ] **In-game:** with A and B friends on different game servers, A sends B a private

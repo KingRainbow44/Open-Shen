@@ -1,6 +1,7 @@
 //! Profiles: this player's brief for multi, other players' briefs as the client shows them.
 
 use open_shen_common::proto::{BriefStat, PlayerBrief, ShowAvatar};
+use open_shen_common::{SHOW_AVATAR_DETAILS, shows_avatar_details};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
@@ -18,8 +19,6 @@ use crate::call::{self, BriefEntry, BriefPurpose, SocialRequest};
 use crate::contact::{self, ContactProfile, SERVER_CONTACT_UID};
 use crate::showcase::{Showcase, Visibility};
 
-/// `BriefStat` kind of the showcase's avatar details: 1 shown, 0 hidden.
-pub const SHOW_AVATAR_DETAILS: u32 = 1;
 const MAX_DAYS_OFFLINE: u32 = 31;
 const CONTACT_LEVEL: u32 = 60;
 const CONTACT_WORLD_LEVEL: u32 = 8;
@@ -272,14 +271,6 @@ fn contact_detail(profile: &ContactProfile, picture_id: u32) -> SocialDetail {
         profile_picture: Some(picture),
         ..SocialDetail::default()
     }
-}
-
-fn shows_avatar_details(brief: &PlayerBrief) -> bool {
-    let stat = brief
-        .stats
-        .iter()
-        .find(|stat| stat.kind == SHOW_AVATAR_DETAILS);
-    stat.is_some_and(|stat| stat.value != 0)
 }
 
 fn show_avatar_infos(brief: &PlayerBrief) -> Vec<SocialShowAvatarInfo> {
