@@ -78,10 +78,33 @@ pub enum ClientUnlock {
     Ignore,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct UnlockCount {
-    pub points: u32,
-    pub areas: u32,
+/// What `unlock_all` recorded; the caller emits its events, as a whole map trips the settle guard.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Unlocked {
+    pub scene: SceneId,
+    pub points: Vec<PointId>,
+    pub areas: Vec<u32>,
+}
+
+impl Unlocked {
+    /// `PointUnlocked` for each point, then `AreaUnlocked` for each area.
+    pub fn events(&self) -> Vec<PlayerEventKind> {
+        let points = self
+            .points
+            .iter()
+            .map(|&point_id| PlayerEventKind::PointUnlocked {
+                scene_id: self.scene,
+                point_id,
+            });
+        let areas = self
+            .areas
+            .iter()
+            .map(|&area_id| PlayerEventKind::AreaUnlocked {
+                scene_id: self.scene,
+                area_id,
+            });
+        points.chain(areas).collect()
+    }
 }
 
 /// Official `Scene::isPointUnlocked`: a locked point never, a recorded one, then the config flag.
@@ -313,63 +336,46 @@ pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32)
 }
 
 /// Official `unlockAllPointByGm` and `unlockAllAreaByGm` minus quest doors; one notify of each kind.
-pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCount {
+pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked {
     let data = world.resource::<GameData>().0.clone();
+    let mut unlocked = Unlocked {
+        scene,
+        ..Unlocked::default()
+    };
     let Some(file) = data.scene().points.get(&scene) else {
-        return UnlockCount::default();
+        return unlocked;
     };
 
-    let mut points = Vec::new();
     for (id, config) in &file.points {
         let unlockable = can_be_unlocked(config) && !is_quest_door(&data, scene, *id, config);
         if unlockable && record(world, player, scene, *id) {
-            points.push(*id);
+            unlocked.points.push(*id);
         }
     }
-    let mut areas = Vec::new();
     for area in level1_areas(world, scene) {
         if record_area(world, player, scene, area) {
-            areas.push(area);
+            unlocked.areas.push(area);
         }
     }
 
-    if !points.is_empty() {
+    if !unlocked.points.is_empty() {
         let notify = ScenePointUnlockNotify {
             scene_id: scene.0,
-            point_list: points.iter().map(|id| id.0).collect(),
+            point_list: unlocked.points.iter().map(|id| id.0).collect(),
             ..ScenePointUnlockNotify::default()
         };
         send_to_world(world, player, notify);
     }
-    if !areas.is_empty() {
+    if !unlocked.areas.is_empty() {
         let notify = SceneAreaUnlockNotify {
             scene_id: scene.0,
-            area_list: areas.clone(),
+            area_list: unlocked.areas.clone(),
             ..SceneAreaUnlockNotify::default()
         };
         send_to_world(world, player, notify);
     }
 
-    let count = UnlockCount {
-        points: points.len() as u32,
-        areas: areas.len() as u32,
-    };
-    for point_id in points {
-        let kind = PlayerEventKind::PointUnlocked {
-            scene_id: scene,
-            point_id,
-        };
-        emit_player(world, player, kind);
-    }
-    for area_id in areas {
-        let kind = PlayerEventKind::AreaUnlocked {
-            scene_id: scene,
-            area_id,
-        };
-        emit_player(world, player, kind);
-    }
-
-    count
+    unlocked
 }
 
 /// Official `unlockPlayerWorldScene`; false for a scene that is no world scene.
@@ -1012,14 +1018,9 @@ pub(crate) mod tests {
     fn unlock_all_sends_every_point_then_every_area() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let count = unlock_all(&mut harness.world, player, TEYVAT);
-        assert_eq!(
-            count,
-            UnlockCount {
-                points: 6,
-                areas: 1
-            }
-        );
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
+        assert_eq!(unlocked.points.len(), 6);
+        assert_eq!(unlocked.areas, [1]);
         let sent = harness.sent();
         assert_eq!(sent.len(), 2);
         let points = ScenePointUnlockNotify::try_from(sent[0].clone()).unwrap();
@@ -1031,7 +1032,40 @@ pub(crate) mod tests {
         assert!(is_point_unlocked(&harness.world, player, TEYVAT, STATUE));
 
         let again = unlock_all(&mut harness.world, player, TEYVAT);
-        assert_eq!(again, UnlockCount::default());
+        assert!(again.points.is_empty() && again.areas.is_empty());
+    }
+
+    #[test]
+    fn unlock_all_leaves_its_events_to_the_caller_points_first() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
+        harness.settle();
+
+        let emitted = harness.events().into_iter().filter(|kind| {
+            matches!(
+                kind,
+                PlayerEventKind::PointUnlocked { .. } | PlayerEventKind::AreaUnlocked { .. }
+            )
+        });
+        assert_eq!(emitted.count(), 0);
+        let events = unlocked.events();
+        assert_eq!(events.len(), 7);
+        assert_eq!(
+            events[0],
+            PlayerEventKind::PointUnlocked {
+                scene_id: TEYVAT,
+                point_id: unlocked.points[0],
+            }
+        );
+        assert_eq!(
+            events[6],
+            PlayerEventKind::AreaUnlocked {
+                scene_id: TEYVAT,
+                area_id: 1,
+            }
+        );
     }
 
     #[test]
@@ -1039,9 +1073,9 @@ pub(crate) mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
 
-        let count = unlock_all(&mut harness.world, player, TEYVAT);
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
 
-        assert_eq!(count.points, 6);
+        assert_eq!(unlocked.points.len(), 6);
         assert!(!is_point_unlocked(
             &harness.world,
             player,

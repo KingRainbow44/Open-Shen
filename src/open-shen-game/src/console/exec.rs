@@ -1,11 +1,12 @@
 //! `exec`: one admin op on a player entity, handed to the crate that owns it.
 
-use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, StaminaValue, World};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, PlayerUid, StaminaValue, World};
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
+use open_shen_player_core::event::emit_player;
 use open_shen_player_core::item::{
     ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
 };
-use open_shen_player_core::scene_progress::{UnlockCount, open_all, unlock_all};
+use open_shen_player_core::scene_progress::{Unlocked, open_all, unlock_all};
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, QuestError, clear_parent, force_accept, force_finish, state};
 use open_shen_proto::game::{
@@ -32,6 +33,7 @@ use open_shen_world_scene::team::{current_avatar, on_field};
 
 use super::Commands;
 use super::commands::{MONSTER_LEVEL, SPAWN_COUNT};
+use crate::runtime::defer;
 
 #[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ExecError {
@@ -397,19 +399,33 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError
 /// Official GM `unlockAllPointByGm` less quest doors, `unlockAllAreaByGm` per scene; map areas.
 fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
     let data = world.resource::<GameData>().0.clone();
-    let mut unlocked = UnlockCount::default();
+    let (mut points, mut areas) = (0, 0);
     for scene in data.scene().scenes.iter() {
-        let count = unlock_all(world, player, scene.id);
-        unlocked.points += count.points;
-        unlocked.areas += count.areas;
+        let unlocked = unlock_all(world, player, scene.id);
+        points += unlocked.points.len();
+        areas += unlocked.areas.len();
+        announce(world, player, &unlocked);
     }
 
     let map_areas = open_all(world, player);
 
-    let UnlockCount { points, areas } = unlocked;
     Ok(vec![format!(
         "unlocked {points} points, {areas} areas, {map_areas} map areas"
     )])
+}
+
+/// One deferred call per event: a whole map in one settle trips its guard and drops the rest.
+fn announce(world: &mut World, player: Entity, unlocked: &Unlocked) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    for kind in unlocked.events() {
+        defer(world, move |cx| {
+            if let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) {
+                emit_player(cx.world, player, kind);
+            }
+        });
+    }
 }
 
 #[cfg(feature = "feature-shop")]
