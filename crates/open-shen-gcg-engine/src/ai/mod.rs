@@ -5,6 +5,9 @@ mod plans;
 mod tree;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use tracing::warn;
 
 pub use nodes::{
     AiAction, CandidateParams, CardPlanParams, ChangeParams, ChangeSort, HandCardParams,
@@ -20,28 +23,41 @@ use crate::state::{Duel, Field};
 use nodes::Candidate;
 use plans::{DiceCounts, Plan};
 
+static REFUSED: AtomicU32 = AtomicU32::new(0);
+
 /// Picks `who`'s operation while the duel waits for it; never one `apply` would refuse then.
 pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller) -> Operation {
     let fallback = duel.default_operation(who);
-    let Some(phase) = PhaseKind::of(duel.awaiting()) else {
+    let Some(op) = tree_choice(duel, catalog, tree, who) else {
         return fallback;
     };
 
-    let mut tick = Tick::new(duel, catalog, who, phase);
-    tick.run(&tree.root);
-
     // Official `doDefaultOp` stands in whenever the tree or its plan fails.
-    match tick.board.chosen {
-        Some(op) if accepted(duel, catalog, who, &op) => op,
-        _ => fallback,
+    match duel.clone().apply(catalog, who, op.clone(), duel.now) {
+        Ok(_) => op,
+        Err(error) => {
+            let count = REFUSED.fetch_add(1, Ordering::Relaxed) + 1;
+            if count == 1 || count.is_power_of_two() {
+                warn!("AI choice {op:?} for {who:?} refused ({count} so far): {error}");
+            }
+
+            fallback
+        }
     }
 }
 
-/// Whether `apply` takes `op` now, tried on a copy so the duel is untouched.
-fn accepted(duel: &Duel, catalog: &CardCatalog, who: Controller, op: &Operation) -> bool {
-    duel.clone()
-        .apply(catalog, who, op.clone(), duel.now)
-        .is_ok()
+/// The tree's own choice, before `decide` tries it on a copy of the duel.
+fn tree_choice(
+    duel: &Duel,
+    catalog: &CardCatalog,
+    tree: &AiTree,
+    who: Controller,
+) -> Option<Operation> {
+    let phase = PhaseKind::of(duel.awaiting())?;
+    let mut tick = Tick::new(duel, catalog, who, phase);
+    tick.run(&tree.root);
+
+    tick.board.chosen
 }
 
 /// One decision: the duel as `who` acts in it, and a blackboard as official `tickRoot` clears it.
@@ -110,32 +126,70 @@ fn take_one<K: Ord>(counts: &mut BTreeMap<K, u32>, key: &K) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::GcgCardType;
+
     use super::*;
-    use crate::testing::{T0, in_main, setup, started};
+    use crate::script::{Place, Side};
+    use crate::testing::{T0, create, in_main, setup, started, to_main, with_card};
 
     const SEEDS: u64 = 24;
     const MAX_OPERATIONS: usize = 600;
+    const FREE_SWITCH: u32 = 900_001;
+
+    /// Plays the duel out with the tree on both sides; each choice it makes must be accepted.
+    fn play_out(catalog: &CardCatalog, mut duel: Duel, seed: u64) {
+        for _ in 0..MAX_OPERATIONS {
+            if duel.outcome().is_some() {
+                break;
+            }
+            let who = Controller::ALL
+                .into_iter()
+                .find(|controller| duel.awaiting().waits_for(*controller))
+                .expect("an unfinished duel waits for someone");
+
+            let chosen = tree_choice(&duel, catalog, AiTree::reconstructed(), who);
+            if let Some(op) = chosen {
+                let tried = duel.clone().apply(catalog, who, op.clone(), T0);
+                assert!(
+                    tried.is_ok(),
+                    "seed {seed}: tree chose {op:?}, refused: {tried:?}"
+                );
+            }
+            let op = decide(&duel, catalog, AiTree::reconstructed(), who);
+            let applied = duel.apply(catalog, who, op.clone(), T0);
+
+            assert!(applied.is_ok(), "seed {seed}: {op:?} refused: {applied:?}");
+        }
+    }
 
     #[test]
-    fn ai_never_returns_an_operation_apply_rejects() {
+    fn the_tree_never_chooses_an_operation_apply_rejects() {
         let catalog = CardCatalog::for_tests().build();
 
         for seed in 0..SEEDS {
+            play_out(&catalog, started(&catalog, setup(), seed), seed);
+        }
+    }
+
+    #[test]
+    fn the_tree_never_chooses_an_operation_apply_rejects_with_free_switches() {
+        let modifier = r#""modifiers": [{"type": "ChangeCharacterReviseCost", "delta": -1}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            FREE_SWITCH,
+            GcgCardType::OnStage,
+            modifier,
+        )
+        .build();
+        let combat = Place::CombatStatus { side: Side::Own };
+
+        for seed in 0..SEEDS {
             let mut duel = started(&catalog, setup(), seed);
-            for _ in 0..MAX_OPERATIONS {
-                if duel.outcome().is_some() {
-                    break;
-                }
-                let who = Controller::ALL
-                    .into_iter()
-                    .find(|controller| duel.awaiting().waits_for(*controller))
-                    .expect("an unfinished duel waits for someone");
-
-                let op = decide(&duel, &catalog, AiTree::reconstructed(), who);
-                let applied = duel.apply(&catalog, who, op.clone(), T0);
-
-                assert!(applied.is_ok(), "seed {seed}: {op:?} refused: {applied:?}");
+            to_main(&catalog, &mut duel, [0, 0]);
+            for controller in Controller::ALL {
+                create(&mut duel, &catalog, controller, FREE_SWITCH, combat);
             }
+            play_out(&catalog, duel, seed);
         }
     }
 
