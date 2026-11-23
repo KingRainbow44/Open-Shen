@@ -113,12 +113,18 @@ pub fn create_player_vehicle(
     };
     let begin = StateBeginTime(now_s(world));
     let entity = world
-        .spawn((gadget, GadgetStateComp(0), begin, Interactable::Enabled, vehicle))
+        .spawn((
+            gadget,
+            GadgetStateComp(0),
+            begin,
+            Interactable::Enabled,
+            vehicle,
+        ))
         .id();
 
     // Official `refreshProp`: the config's default level at the owner's world level.
     let level = adjust_monster_level(&data, owner_world_level(world), config.default_level);
-    init_gadget_props(world, entity, row, level);
+    init_gadget_props(world, entity, row, level, None);
     init_gadget_abilities(world, entity, spawn.gadget_id);
 
     let spec = SpawnSpec {
@@ -160,9 +166,7 @@ fn owned_vehicles(world: &World, scene: Entity, owner: Uid) -> Vec<(Entity, Gadg
     };
     vehicles
         .iter(world)
-        .filter(|(_, vehicle, _, in_scene)| {
-            vehicle.owner == Some(owner) && in_scene.scene == scene
-        })
+        .filter(|(_, vehicle, _, in_scene)| vehicle.owner == Some(owner) && in_scene.scene == scene)
         .map(|(entity, _, gadget, _)| (entity, gadget.gadget_id))
         .collect()
 }
@@ -177,14 +181,12 @@ fn destroy(world: &mut World, vehicle: Entity, reason: HpReason) {
 }
 
 /// Official `enterVehicle`, less the distance check: no slot of the vehicle const is recovered.
-pub fn enter(
-    world: &mut World,
-    vehicle: Entity,
-    player: Entity,
-    slot: u32,
-) -> Result<(), Retcode> {
+pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
-    let in_scene = world.get::<InScene>(vehicle).copied().ok_or(Retcode::FAIL)?;
+    let in_scene = world
+        .get::<InScene>(vehicle)
+        .copied()
+        .ok_or(Retcode::FAIL)?;
     current_avatar(world, player)
         .filter(|avatar| is_alive(world, *avatar))
         .ok_or(Retcode::AVATAR_NOT_ALIVE)?;
@@ -239,7 +241,10 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
         .ok_or(Retcode::GADGET_NOT_VEHICLE)?
         .leave(uid)
         .ok_or(Retcode::NOT_IN_VEHICLE)?;
-    let in_scene = world.get::<InScene>(vehicle).copied().ok_or(Retcode::FAIL)?;
+    let in_scene = world
+        .get::<InScene>(vehicle)
+        .copied()
+        .ok_or(Retcode::FAIL)?;
 
     let rsp = interact_rsp(world, in_scene.id, VehicleInteractType::OUT, uid, slot);
     let to = Recipient::Scene {
@@ -362,7 +367,10 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     if let Some((vehicle, _)) = riding(world, left.uid)
         && let Err(retcode) = exit(world, vehicle, left.uid)
     {
-        debug!("{} left its scene still seated in {vehicle}: {retcode:?}", left.uid);
+        debug!(
+            "{} left its scene still seated in {vehicle}: {retcode:?}",
+            left.uid
+        );
     }
     if left.uid == world.resource::<WorldOwner>().uid {
         return;
@@ -679,9 +687,7 @@ mod tests {
         let avatar = harness.enter(OWNER, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
         let avatar_info = || SceneEntityInfo {
-            entity: Some(scene_entity_info::Entity::Avatar(
-                SceneAvatarInfo::default(),
-            )),
+            entity: Some(scene_entity_info::Entity::Avatar(SceneAvatarInfo::default())),
             ..SceneEntityInfo::default()
         };
         let mut walking = avatar_info();
