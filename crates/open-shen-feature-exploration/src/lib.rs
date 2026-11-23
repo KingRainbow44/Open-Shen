@@ -92,6 +92,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(reputation::on_player_event);
     r.on_event::<PlayerEvent>(hunting::on_player_event);
     r.on_event::<PlayerEvent>(routine::on_player_event);
+    r.on_event::<PlayerEvent>(explore::on_player_event);
     r.on_event::<ParentQuestStateChanged>(request::on_parent_quest_state_changed);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);

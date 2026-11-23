@@ -1,22 +1,38 @@
 //! Area exploration points, official `SceneAreaComp` and `Area` of the owner's big world.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{GetAreaExplorePointReq, GetAreaExplorePointRsp};
-use open_shen_resources::ExplorationTables;
+use open_shen_resources::{ExplorationTables, ScenePoint, ScenePointKind, TransPointType};
+use open_shen_types::{ConfigId, GroupId, ItemId, PointId, SceneId};
 
 use crate::CityId;
+
+/// Official `explore_unlock_point_`, matched by name: 7.2 has no other explore const.
+const UNLOCK_POINT_CONST: &str = "CONST_VALUE_EXPLORE";
 
 /// Level 1 area id to its points; an area has a record once it earned any, as official `getArea`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AreaExplore(pub BTreeMap<u32, AreaPoints>);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AreaPoints {
     pub points: u32,
     /// Official `explore_num`: how many events added points.
     pub events: u32,
+    /// Official `unlock_point_set_`: waypoints already paid.
+    pub unlocked_points: BTreeSet<PointId>,
+    /// Official `interact_temple_set_`: temple gadgets already paid.
+    pub temples: BTreeSet<(GroupId, ConfigId)>,
+}
+
+/// What an area pays for only once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaidOnce {
+    Waypoint(PointId),
+    Temple(GroupId, ConfigId),
 }
 
 /// Official `Area::addExplorePoint`; zero points add nothing, not even the event count.
@@ -30,6 +46,77 @@ pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32) {
     let area = explore.0.entry(area_id).or_default();
     area.points = area.points.saturating_add(points);
     area.events = area.events.saturating_add(1);
+}
+
+/// Official `onTransferPointUnlocked` and the temple interact; false if already paid or worth 0.
+pub fn add_points_once(
+    world: &mut World,
+    owner: Entity,
+    area_id: u32,
+    points: u32,
+    once: PaidOnce,
+) -> bool {
+    let paid = world
+        .get::<AreaExplore>(owner)
+        .and_then(|explore| explore.0.get(&area_id))
+        .is_some_and(|area| match once {
+            PaidOnce::Waypoint(point) => area.unlocked_points.contains(&point),
+            PaidOnce::Temple(group, config) => area.temples.contains(&(group, config)),
+        });
+    if paid || points == 0 {
+        return false;
+    }
+
+    add_points(world, owner, area_id, points);
+    let mut explore = world.get_mut::<AreaExplore>(owner).expect("add_points made the record");
+    let area = explore.0.entry(area_id).or_default();
+    match once {
+        PaidOnce::Waypoint(point) => area.unlocked_points.insert(point),
+        PaidOnce::Temple(group, config) => area.temples.insert((group, config)),
+    };
+
+    true
+}
+
+/// Official `getExploreAddPoint` of `EXPLORE_EVENT_UNLOCK_POINT`; other kinds of point pay nothing.
+pub fn waypoint_points(point: &ScenePoint, unlock_point: u32) -> u32 {
+    let normal = point.trans_type == TransPointType::Normal;
+    if point.kind != ScenePointKind::SceneTransPoint || !normal {
+        return 0;
+    }
+
+    unlock_point.saturating_mul(point.explore_ratio)
+}
+
+/// Official `Scene::onTransferPointUnlocked`, the owner's own unlocks only.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::PointUnlocked { scene_id, point_id } = &event.kind else {
+        return;
+    };
+    if event.uid != world.resource::<WorldOwner>().uid {
+        return;
+    }
+
+    on_waypoint_unlocked(world, event.player, *scene_id, *point_id);
+}
+
+fn on_waypoint_unlocked(world: &mut World, owner: Entity, scene: SceneId, point: PointId) {
+    let data = world.resource::<GameData>().0.clone();
+    let scene_points = data.scene().points.get(&scene);
+    let Some(config) = scene_points.and_then(|points| points.get(point)) else {
+        return;
+    };
+
+    let unlock_point = data.item().const_values.u32(UNLOCK_POINT_CONST);
+    let points = waypoint_points(config, unlock_point.unwrap_or(0));
+    add_points_once(world, owner, config.area_id, points, PaidOnce::Waypoint(point));
+}
+
+/// Official `Area::onItemAdd`: the item's `ExploreExcelConfigData` exp.
+pub fn add_item_points(world: &mut World, owner: Entity, area_id: u32, item: ItemId) {
+    let data = world.resource::<GameData>().0.clone();
+    let exp = data.exploration().explore_materials.get(item).map(|row| row.exp);
+    add_points(world, owner, area_id, exp.unwrap_or(0));
 }
 
 pub fn area_points(world: &World, owner: Entity, area_id: u32) -> Option<u32> {
@@ -158,10 +245,24 @@ mod tests {
 
     fn explore(points: &[(u32, u32)]) -> AreaExplore {
         let areas = points.iter().map(|&(area, points)| {
-            let record = AreaPoints { points, events: 1 };
+            let record = AreaPoints {
+                points,
+                events: 1,
+                ..AreaPoints::default()
+            };
             (area, record)
         });
         AreaExplore(areas.collect())
+    }
+
+    fn trans_point(kind: ScenePointKind, trans_type: TransPointType, ratio: u32) -> ScenePoint {
+        ScenePoint {
+            kind,
+            trans_type,
+            explore_ratio: ratio,
+            area_id: AREA_1,
+            ..ScenePoint::default()
+        }
     }
 
     #[test]
@@ -174,14 +275,54 @@ mod tests {
         add_points(&mut harness.world, player, 2, 0);
 
         let explore = harness.world.get::<AreaExplore>(player).unwrap();
-        assert_eq!(
-            explore.0[&1],
-            AreaPoints {
-                points: 15,
-                events: 2
-            }
-        );
+        assert_eq!((explore.0[&1].points, explore.0[&1].events), (15, 2));
         assert!(!explore.0.contains_key(&2));
+    }
+
+    #[test]
+    fn a_waypoint_or_temple_pays_its_area_once() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let waypoint = PaidOnce::Waypoint(PointId(7));
+        let temple = PaidOnce::Temple(GroupId(133003001), ConfigId(328001));
+
+        let first = add_points_once(&mut harness.world, player, AREA_1, 40, waypoint);
+        let again = add_points_once(&mut harness.world, player, AREA_1, 40, waypoint);
+        add_points_once(&mut harness.world, player, AREA_1, 14, temple);
+        add_points_once(&mut harness.world, player, AREA_1, 14, temple);
+
+        assert!(first && !again);
+        let area = &harness.world.get::<AreaExplore>(player).unwrap().0[&AREA_1];
+        assert_eq!((area.points, area.events), (54, 2));
+        assert!(area.unlocked_points.contains(&PointId(7)));
+        assert!(area.temples.contains(&(GroupId(133003001), ConfigId(328001))));
+    }
+
+    #[test]
+    fn an_unpaid_waypoint_is_not_remembered() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let waypoint = PaidOnce::Waypoint(PointId(8));
+
+        let unpaid = add_points_once(&mut harness.world, player, AREA_1, 0, waypoint);
+        let paid = add_points_once(&mut harness.world, player, AREA_1, 40, waypoint);
+
+        assert!(!unpaid && paid);
+        assert_eq!(area_points(&harness.world, player, AREA_1), Some(40));
+    }
+
+    #[test]
+    fn only_a_normal_scene_trans_point_pays_its_ratio_times_the_const() {
+        let normal = ScenePointKind::SceneTransPoint;
+        let waypoint = trans_point(normal, TransPointType::Normal, 10);
+        let statue = trans_point(normal, TransPointType::Tower, 10);
+        let entry = trans_point(ScenePointKind::DungeonEntry, TransPointType::Normal, 10);
+        let unrated = trans_point(normal, TransPointType::Normal, 0);
+
+        assert_eq!(waypoint_points(&waypoint, 4), 40);
+        assert_eq!(waypoint_points(&statue, 4), 0);
+        assert_eq!(waypoint_points(&entry, 4), 0);
+        assert_eq!(waypoint_points(&unrated, 4), 0);
     }
 
     #[test]
