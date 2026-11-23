@@ -305,7 +305,11 @@ Checks, in this order, the first failure wins (retcodes are the base names):
 
 1. `scene_id` is the module's exterior or its current room: `HOME_CLIENT_PARAM_INVALID`.
 2. The block set equals the current block set; a block the current arrangement has locked holds
-   no deployed furniture, npcs, animals or fields: `HOME_BLOCK_FURNITURE_LIMIT`.
+   no deployed furniture, npcs, animals or fields: `HOME_BLOCK_FURNITURE_LIMIT`. The 7.2 client
+   saves only the blocks it lists (one edited block of scene 2001's four), so before the check the
+   seam fills the blocks a save leaves out from the current arrangement, unchanged
+   (`SceneArrangement::keep_unsent_blocks`; orchestrator decision of 11-23). Every sent block
+   still goes through every check, and a block id the scene lacks still fails this one.
 3. Persistent furniture per block: same count and, per index, same surface type as the current
    piece (official `checkValid` messages): `HOME_PERSISTENT_CHECK_FAIL`. Then, in every scene
    (official `HomeSceneArrangementData::checkValid`), the door count equals the scene's default
@@ -1088,6 +1092,7 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
   point furniture.
 - [x] A save when the owner leaves the home: `HomeOwnerLeft`, saved by 033's home save.
 - [x] `INDEX.md` with in-game items; full gate.
+- [x] A 7.2 save listing only some blocks: the rest kept as they are (step 2); tests first.
 
 ## Open questions
 
@@ -1264,3 +1269,12 @@ None.
   `HOME_BLOCK_FURNITURE_LIMIT`. Why the 7.2 client sends one block was not settled (its
   converters copy every block both ways); not changed here. In-game check recorded in the v72
   `INDEX.md`, not run.
+- [11-23-2026] (16:41:48) `fix/world-home-batch7-follow-ups`, the R01 home save refusal (9733):
+  `SceneArrangement::keep_unsent_blocks` fills the blocks a 7.2 save leaves out from the current
+  arrangement, and the seam's `update_arrangement` calls it before the facts and the check, so a
+  save of block 1 alone keeps blocks 2 to 4 and passes. Step 2's design line records the
+  orchestrator's decision. Tests `a_save_of_only_the_edited_block_keeps_the_others_and_passes`,
+  `a_sent_block_is_still_checked_when_the_others_are_kept` and
+  `a_save_naming_an_unknown_block_is_refused_when_the_others_are_kept`, seen failing on a
+  `todo!()` stub first. The scene's stair and door lists (7.2 fields 8 and 10) are still unmapped, so a
+  room save keeps failing the door count. In-game check on `arrangement.rs`, not run.

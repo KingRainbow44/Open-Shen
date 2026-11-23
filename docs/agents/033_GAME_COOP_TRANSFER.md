@@ -681,6 +681,30 @@ runs on the visitor's game (A):
    The verdict reaches A as `HomeEnterRsp`: A sends `TryEnterHomeRsp { retcode, target_uid:
    owner }`, retcode 0 when allowed or sent to the owner, else the refusal's retcode
    (`sendTryEnterHomeRsp`); an owner's later answer arrives as `PlayerApplyEnterHomeResultNotify`.
+   Asking the owner (`home_apply.rs`), as official `applyEnterOtherHome`,
+   `onPlayerApplyEnterHomeNotify`, `onPlayerApplyEnterHomeResultReq` and
+   `onPlayerApplyEnterHomeResultNotify`:
+   - A puts the visitor's `PlayerApplyEnterHomeNotify` (its `PlayerCard`) in `HomeEnterReq`'s
+     `apply_notify`; C keeps a `PendingVisits` entry (the requested spot and A's game id, for
+     `apply_ttl`) and sends `mp.apply` (`APPLY_KIND_HOME`) to the owner's game O.
+   - O judges on the owner's world, official order without the PS and audit checks: home open
+     state 1500 closed `OPEN_STATE_NOT_OPEN`; not a friend, or option `REFUSE`,
+     `PLAYER_ENTER_OPTION_REFUSE`; `DIRECT` agrees (`PLAYER_ENTER_OPTION_DIRECT`); under
+     `NEED_CONFIRM` a match not idle `HOST_IN_MATCH`, the owner in its own home in edit mode
+     `HOST_IN_EDIT_MODE`, else the notify goes to the owner and `HomeApplies` keeps the
+     applicant for 10 s (official `getApplyPlayerAppId`).
+   - O's immediate answer comes back in `MpApplyRsp`: queued, A answers `TryEnterHomeRsp` 0 and
+     marks the visitor `ApplyingHome` for 10 s (official `home_apply_timer_`, which only ends the
+     wait); agreed, C allows the visitor as for `DIRECT`; refused, A answers `TryEnterHomeRsp`
+     9737 (9742 for `PRIOR_CHECK`). Official sends that refusal as a result notify after a
+     `TryEnterHomeRsp` 0; here the notify is left out, as `HomeEnterRsp` carries no reason.
+   - The owner's `PlayerApplyEnterHomeResultReq` answers `FAIL` past the 10 s or for an unknown
+     applicant, else 0, and its result goes to C on `mp.apply_result`. C takes the pending visit
+     and, when agreed, reruns `admission` and allows the visitor (a visitor that no longer fits
+     becomes a refusal), then hands the result to A. A, only while `ApplyingHome` waits for that
+     owner, sends `PlayerApplyEnterHomeResultNotify`; agreed, `visitor_refusal` again, then
+     `TryEnterHomeRsp` 0 and the transfer; refused, `TryEnterHomeRsp` 9737 (9742 for
+     `PRIOR_CHECK`). Nothing is sent when either 10 s window runs out, as official.
 5. On A, an allowed result: `PlayerApplyEnterHomeResultNotify` (after an owner's confirmation
    only), then `leave_world(visitor, Transfer(home_owner_uid = owner))`. The requested point and
    flags are stored on the home world's allowance and used by 052 at entry.
@@ -1148,6 +1172,14 @@ Unit tests:
   `a_home_lost_in_the_reannounce_reply_is_unloaded` (both blocked by open questions 1 and 2;
   their save and occupant asserts follow the answers),
   `need_confirm_with_a_pending_owner_answers_home_owner_offline`.
+- `home_apply.rs`: `the_owners_answer_counts_for_ten_seconds_and_only_once`,
+  `an_answer_past_ten_seconds_finds_no_apply_and_drops_it`,
+  `a_repeat_apply_replaces_the_earlier_one`,
+  `a_pending_visit_is_taken_once_and_not_after_it_runs_out`,
+  `the_visitor_awaits_only_its_owners_answer_inside_ten_seconds`,
+  `an_owner_who_must_confirm_is_asked`, `the_owners_checks_refuse_in_official_order`,
+  `a_direct_owner_agrees_even_in_a_match`,
+  `only_a_prior_check_refusal_answers_waiting_prior_check`; the cross-game flow is in-game only.
 - `matchjoin.rs`: `pre_approved_guests_are_admitted_without_an_apply`,
   `pre_approval_past_the_free_slots_is_refused`, `a_pre_approval_lasts_until_its_until`,
   `set_world_mp_mode_switches_a_single_world_and_jumps_the_host_in_place`,
@@ -1345,9 +1377,10 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   (052 and 075 first).
 - [x] `home.rs`: the requested `EnterTarget` and the owner's facts over `home.enter`, carried in
   `HomeEnterReq` (lead decision). Built: `src/open-shen-game/src/coop/home_entry.rs`.
-- [ ] `home.rs`: asking an online owner under `NEED_CONFIRM` (no 7.2 id for
-  `PlayerApplyEnterHomeResultReq`), and the facts of an owner online on a third game, neither the
-  visitor's nor the home's, reaching the home.
+- [x] `home_apply.rs`: asking an online owner under `NEED_CONFIRM` (7.2 7623), state tests
+  first.
+- [ ] `home.rs`: the facts of an owner online on a third game, neither the visitor's nor the
+  home's, reaching the home.
 - [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
@@ -2027,3 +2060,13 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   but no handler is registered here, so asking an online owner under `NEED_CONFIRM` stays unbuilt.
   `PlayerApplyEnterHomeNotify` (24164) and `PlayerApplyEnterHomeResultNotify` (24268) were already
   mapped; the notify's 7.2 bool at 5 has no base field and no recovered meaning.
+- [11-23-2026] (16:41:48) `fix/world-home-batch7-follow-ups`: asking an online owner under
+  `NEED_CONFIRM`, designed in step 4 above. New `coop/home_apply.rs` registers
+  `PlayerApplyEnterHomeResultReq` (7.2 7623); `apply.rs` sends home applies and results there;
+  `judge_entry` answers `Entry::AskOwner` instead of refusing, and `HomeEnterOutcome::QUEUED`
+  carries an asked owner across games. Retcodes `HOME_APPLY_ENTER_OTHER_HOME_FAIL` (9737) and
+  `HOME_WAITING_PRIOR_CHECK` (9742) join the types crate. Deviations: the owner's game skips
+  official's PS and audit checks, an immediate refusal reaches the visitor as `TryEnterHomeRsp`
+  9737 without the result notify, and an agreed visitor that no longer fits the home is refused
+  with `SYSTEM_JUDGE` instead of the admission's own retcode. The state tests were seen failing
+  on `todo!()` stubs first. Four unticked in-game checks on `coop/INDEX.md`, not run.
