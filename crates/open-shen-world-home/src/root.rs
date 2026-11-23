@@ -12,7 +12,7 @@ use tracing::{debug, warn};
 use crate::comfort::module_comfort;
 use crate::edit::{EditMode, EditState};
 use crate::events::{HomeComfortChanged, HomeLevelChanged, ModuleComfort};
-use crate::frames::HomePictureFrames;
+use crate::frames::{HomeCustomFurniture, HomePictureFrames};
 use crate::module::{HomeModules, current_module};
 use crate::plant::HomeFields;
 use crate::scenes::respawn_live;
@@ -92,6 +92,7 @@ pub fn spawn_root(world: &mut World, owner: Uid) -> Entity {
             HomeLimitedShop::default(),
             HomeFields::default(),
             HomePictureFrames::default(),
+            HomeCustomFurniture::default(),
             EditState::default(),
         ))
         .id();
@@ -241,6 +242,7 @@ pub fn restore_home(
 ) -> Result<Entity, PersistError> {
     let root = home_root(world).expect("init_world spawns the root of a home world");
     restore_into(world, registry, root, PersistScope::Home, envelope)?;
+    crate::frames::init_custom(world);
     if let Err(error) = crate::scenes::spawn_live(world) {
         debug!(
             "home of {} restored without live scenes: {error}",

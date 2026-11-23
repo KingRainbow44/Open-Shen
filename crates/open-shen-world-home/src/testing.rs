@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    AbilityTables, AvatarTables, ConstValueRow, ConstValues, DefaultArrangement, DefaultBlock,
-    DefaultDjinn, DefaultFurniture, DropTables, DungeonTables, GadgetTables, HomeAnimalRow,
-    HomeAreaComfortRow, HomeFarmFieldRow, HomeFurnitureRow, HomeGather, HomeLeastShopRow,
-    HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables,
-    ItemTables, LimitShopCond, MonsterTables, MultiTable, NpcTables, ResourcePack, SceneRow,
-    SceneTables, Table, WeaponTables,
+    AbilityTables, AvatarTables, ConstValueRow, ConstValues, CustomConfigRow, CustomSlotRow,
+    DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, DropTables, DungeonTables,
+    GadgetConfigs, GadgetRow, GadgetTables, HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow,
+    HomeFurnitureRow, HomeGather, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow,
+    HomeNpcRow, HomePlantRow, HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable,
+    NpcTables, ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, GadgetId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis,
@@ -46,6 +46,17 @@ pub(crate) const CUSTOM_NODE: ItemId = ItemId(371201);
 pub(crate) const CAT: ItemId = ItemId(369101);
 pub(crate) const FIELD: ItemId = ItemId(372501);
 pub(crate) const FRAME: ItemId = ItemId(373001);
+/// Custom base furniture on `POT_GADGET`: slot `Base` takes a base, `Flower1` a flower.
+pub(crate) const POT: ItemId = ItemId(373701);
+pub(crate) const POT_GADGET: GadgetId = GadgetId(77215027);
+/// The `Base` slot's default part, which uses no item.
+pub(crate) const BASE_PLAIN: ItemId = ItemId(373702);
+/// A custom gadget part whose own `Top` slot takes a flower.
+pub(crate) const BASE_SHELF: ItemId = ItemId(373703);
+pub(crate) const FLOWER: ItemId = ItemId(373801);
+/// A pass part of the `Flower1` slot: owning one is enough.
+pub(crate) const KEY_PART: ItemId = ItemId(10092);
+pub(crate) const CUSTOM_PARTS_MAX: usize = 20;
 pub(crate) const SEED: ItemId = ItemId(130001);
 pub(crate) const SPROUT_SECS: u32 = 86_400;
 pub(crate) const GROW_SECS: u32 = 252_000;
@@ -261,6 +272,11 @@ pub(crate) fn tables() -> HomeTables {
                     special_furniture_type: "CoopPictureFrame".to_owned(),
                     ..furniture_row(FRAME, 0, 0, 0, "")
                 },
+                HomeFurnitureRow {
+                    special_furniture_type: "CustomBaseFurnitrue".to_owned(),
+                    furniture_gadget_ids: vec![POT_GADGET, GadgetId(0)],
+                    ..furniture_row(POT, 30, 0, 0, "")
+                },
             ],
         )
         .unwrap(),
@@ -333,7 +349,71 @@ pub(crate) fn tables() -> HomeTables {
             (ROOM, room_save()),
             (OTHER_ROOM, room_save()),
         ]),
+        custom_slots: custom_slots(),
+        custom_configs: custom_configs(),
         ..HomeTables::default()
+    }
+}
+
+fn custom_slots() -> Table<CustomSlotRow> {
+    let slot = |slot_id, optional: &[ItemId]| CustomSlotRow {
+        slot_id,
+        optional_parts: optional.iter().map(|part| part.0).collect(),
+        ..CustomSlotRow::default()
+    };
+    let rows = vec![
+        CustomSlotRow {
+            default_parts: vec![BASE_PLAIN.0],
+            is_necessary: true,
+            ..slot(1000, &[BASE_PLAIN, BASE_SHELF])
+        },
+        CustomSlotRow {
+            pass_parts: vec![KEY_PART.0],
+            ..slot(1, &[FLOWER, KEY_PART])
+        },
+        slot(2, &[FLOWER]),
+    ];
+    Table::from_rows("custom slots", rows).unwrap()
+}
+
+fn custom_configs() -> Table<CustomConfigRow> {
+    let config = |item: ItemId, gadget| CustomConfigRow {
+        config_id: item.0,
+        gadget_id: GadgetId(gadget),
+        item_id: item,
+    };
+    let rows = vec![
+        config(BASE_PLAIN, 77215028),
+        config(BASE_SHELF, 70290175),
+        config(FLOWER, 77215030),
+        config(KEY_PART, 77215031),
+    ];
+    Table::from_rows("custom configs", rows).unwrap()
+}
+
+/// The pot and shelf custom gadgets with their slots, and plain gadgets for the other parts.
+pub(crate) fn custom_gadgets() -> GadgetTables {
+    let gadget = |id, kind: &str, json_name: &str| GadgetRow {
+        id: GadgetId(id),
+        gadget_type: kind.to_owned(),
+        json_name: json_name.to_owned(),
+        ..GadgetRow::default()
+    };
+    let rows = vec![
+        gadget(POT_GADGET.0, "CustomGadget", "Pot"),
+        gadget(70290175, "CustomGadget", "Shelf"),
+        gadget(77215028, "Gadget", "Base"),
+        gadget(77215030, "Gadget", "Flower"),
+        gadget(77215031, "Gadget", "Key"),
+    ];
+    let configs = GadgetConfigs::default()
+        .with_custom_slots("Pot", &[("Base", 1000), ("Flower1", 1)])
+        .with_custom_slots("Shelf", &[("Top", 2)]);
+
+    GadgetTables {
+        gadgets: Table::from_rows("gadgets", rows).unwrap(),
+        configs,
+        ..GadgetTables::default()
     }
 }
 
@@ -346,6 +426,7 @@ pub(crate) fn const_values() -> ConstValues {
         "consts",
         vec![
             row("CONST_VALUE_HOME_CD_LIMIT", &["10", "10", "", "", "", ""]),
+            row("CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM", &["20", "", "", "", "", ""]),
             row(
                 "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM",
                 &["77015005", "360000", "14400", "446400", "", ""],
@@ -381,6 +462,7 @@ pub(crate) fn pack() -> ResourcePack {
         const_values: const_values(),
         ..ItemTables::default()
     });
+    pack.set_gadget(custom_gadgets());
     pack
 }
 
