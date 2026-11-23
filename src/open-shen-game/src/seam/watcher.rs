@@ -94,10 +94,13 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
 }
 
 fn watcher_progress_added(world: &mut World, event: &WatcherProgressAdded) {
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+    let WatcherProgressAdded { uid, watcher_id } = *event;
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        trace!("watcher {watcher_id} step for {uid}, who is not in this world, skipped");
         return;
     };
-    add_raw(world, player, event.watcher_id, 1);
+
+    add_raw(world, player, watcher_id, 1);
 }
 
 fn entered_scene(world: &mut World, event: &EnteredScene) {
