@@ -34,7 +34,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
 - `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
   `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
   avatar granted.
-  - [ ] **In-game:** on Beginners' Wish, make a ten-pull; every character it gives shows on its
+  - [x] **In-game:** on an event banner, make a ten-pull; every character it gives shows on its
     result card, none as a blank card, and the history page lists the pulls.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}` and `{banner}`
   url placeholders filled in), `GachaWishReq`, the open banner lookup, the times limit and
@@ -51,7 +51,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     wish menu; Beginners' Wish is gone and Wanderlust Invocation stays.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
   `on_authkey_issued`.
-  - [ ] **In-game:** after a ten-pull on Wanderlust Invocation, open History from the wish menu;
+  - [x] **In-game:** after a ten-pull on Wanderlust Invocation, open History from the wish menu;
     the Standard Wish tab lists the ten pulls newest first with their time, each weapon as Weapon
     and each avatar as Character, both by name (not id), four-stars marked (4-Star) in purple.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the

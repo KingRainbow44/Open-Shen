@@ -78,7 +78,7 @@ and the registration page.
   `tab_of`, `listed_types`: Character Event Wish lists 301 and 400, a wish-2 or `init_type`
   query opens its tab), the rows (item type, name and rarity, `wish_type_name`, UTC time),
   `history_since`, `page_override` (`<static_dir>/<file>` over a compiled-in page).
-  - [ ] **In-game:** with more than 20 pulls on one banner, open the history from the wish menu;
+  - [x] **In-game:** with more than 20 pulls on one banner, open the history from the wish menu;
     it lists the newest 20 with their UTC times, and Next shows the older ones.
   - [ ] **In-game:** after pulls on Wanderlust Invocation and Ballad in Goblets, open the history
     from the Ballad in Goblets banner; Character Event Wish is the open tab and lists Venti and
