@@ -9,7 +9,7 @@ use open_shen_resources::{
     GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GuaranteeKind, ResourcePack,
 };
 use open_shen_types::{ItemId, QuestId, UnixMillis};
-use tracing::{debug, warn};
+use tracing::{debug, error, warn};
 
 use crate::card::avatar_card;
 use crate::proto::BannerOverridesBin;
@@ -146,7 +146,7 @@ impl BannerSet {
         let defaults = self
             .permanent
             .iter()
-            .filter(|(schedule_id, _)| !windows.by_schedule.contains_key(*schedule_id));
+            .filter(|(schedule_id, _)| !windows.holds(**schedule_id));
         let mut open: Vec<Banner> = defaults
             .chain(windowed)
             .filter_map(|(&schedule_id, entry)| self.banner(schedule_id, entry))
@@ -156,8 +156,11 @@ impl BannerSet {
     }
 
     pub fn get<'a>(&'a self, windows: &'a BannerWindows, schedule_id: u32) -> Option<Banner<'a>> {
-        let entry = windows.by_schedule.get(&schedule_id);
-        let entry = entry.or_else(|| self.permanent.get(&schedule_id))?;
+        let entry = match windows.by_schedule.get(&schedule_id) {
+            Some(entry) => entry,
+            None if windows.closed.contains(&schedule_id) => return None,
+            None => self.permanent.get(&schedule_id)?,
+        };
         self.banner(schedule_id, entry)
     }
 
@@ -263,6 +266,14 @@ impl BannerOverrides {
 pub struct BannerWindows {
     revision: u64,
     by_schedule: BTreeMap<u32, BannerEntry>,
+    /// Ended or unreadable entries: closed, so a permanent default never reopens under them.
+    closed: BTreeSet<u32>,
+}
+
+impl BannerWindows {
+    fn holds(&self, schedule_id: u32) -> bool {
+        self.by_schedule.contains_key(&schedule_id) || self.closed.contains(&schedule_id)
+    }
 }
 
 /// Multi's calendar entry fields, as the glue hands them over.
@@ -318,7 +329,7 @@ pub enum BannerError {
     Payload(#[from] DecodeError),
 }
 
-/// Replaces the copy unless `revision` is older; each unusable entry is skipped with `warn!`.
+/// Replaces the copy unless `revision` is older; an ended or unusable entry closes its schedule.
 pub fn apply_banner_windows(
     world: &mut World,
     revision: u64,
@@ -329,22 +340,30 @@ pub fn apply_banner_windows(
         return debug!("banner windows revision {revision} dropped, {current} is newer");
     }
 
+    let now = world.resource::<WallClock>().now();
     let set = world.resource::<BannerSet>();
-    let mut by_schedule = BTreeMap::new();
+    let mut windows = BannerWindows {
+        revision,
+        ..BannerWindows::default()
+    };
     for raw in entries {
         let id = raw.id;
+        if raw.end <= now {
+            windows.closed.insert(id);
+            continue;
+        }
         match read_entry(set, raw) {
             Ok(entry) => {
-                by_schedule.insert(id, entry);
+                windows.by_schedule.insert(id, entry);
             }
-            Err(error) => warn!("gacha banner entry {id} skipped: {error}"),
+            Err(error) => {
+                error!("gacha banner entry {id} closed: {error}");
+                windows.closed.insert(id);
+            }
         }
     }
 
-    *world.resource_mut::<BannerWindows>() = BannerWindows {
-        revision,
-        by_schedule,
-    };
+    *world.resource_mut::<BannerWindows>() = windows;
 }
 
 fn read_entry(set: &BannerSet, raw: RawBannerEntry) -> Result<BannerEntry, BannerError> {
@@ -590,6 +609,7 @@ mod tests {
         let mut world = World::new();
         world.insert_resource(BannerSet::build(Arc::new(data)));
         world.insert_resource(BannerWindows::default());
+        world.insert_resource(WallClock::new(NOW));
         world
     }
 
@@ -716,6 +736,34 @@ mod tests {
         apply_banner_windows(&mut world, 2, []);
         let both = [(NEWBIE_SCHEDULE, NEWBIE), (STANDARD_SCHEDULE, STANDARD)];
         assert_eq!(open(&world, NOW, 60), both);
+    }
+
+    #[test]
+    fn an_entry_that_fails_its_checks_keeps_its_permanent_schedule_closed() {
+        let mut world = world_over(permanent_pack());
+
+        apply_banner_windows(&mut world, 1, [entry(STANDARD_SCHEDULE, BROKEN)]);
+
+        assert_eq!(open(&world, NOW, 60), [(NEWBIE_SCHEDULE, NEWBIE)]);
+        let set = world.resource::<BannerSet>();
+        assert!(
+            set.get(world.resource::<BannerWindows>(), STANDARD_SCHEDULE)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn an_ended_entry_closes_its_permanent_schedule_without_the_row_checks() {
+        let mut world = world_over(permanent_pack());
+        let ended = RawBannerEntry {
+            begin: UnixMillis(0),
+            end: BEGIN,
+            ..entry(NEWBIE_SCHEDULE, BROKEN)
+        };
+
+        apply_banner_windows(&mut world, 1, [ended]);
+
+        assert_eq!(open(&world, NOW, 60), [(STANDARD_SCHEDULE, STANDARD)]);
     }
 
     #[test]
