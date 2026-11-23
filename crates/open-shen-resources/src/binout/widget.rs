@@ -5,11 +5,14 @@ use open_shen_types::{GadgetId, ItemId, SceneId};
 use serde::Deserialize;
 
 use crate::error::PackError;
+use crate::excel::fireworks::{FireworksLaunchParam, FireworksLaunchRow, FireworksRow};
 use crate::json::read_json;
 use crate::pack::PackDir;
 
 pub(crate) const WIDGET_NEW: &str = "BinOutput/WidgetNew/ConfigWidgetNew.json";
 pub(crate) const WIDGET_LEGACY: &str = "BinOutput/Widget/ConfigWidget.json";
+const FIREWORKS_EXCEL: &str = "ExcelBinOutput/FireworksExcelConfigData.json";
+const FIREWORKS_LAUNCH_EXCEL: &str = "ExcelBinOutput/FireworksLaunchExcelConfigData.json";
 
 /// Official `WidgetOccupyTag`: `ActionPanel` is the quick-use slot, `FlyAttach` the avatar one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
@@ -52,12 +55,21 @@ pub struct WidgetRow {
     pub max_count_by_player: u32,
     pub invalid_scene_ids: Vec<SceneId>,
     pub ability_group_name: String,
+    /// What an attach ability group widget's quick use toggles.
+    pub ability_group_name_second: String,
+    #[serde(rename = "isUpdateCDAfterAbilityTrigger")]
+    pub is_update_cd_after_ability_trigger: bool,
+    pub is_skip_take_off_ability_group_when_change_avatar: bool,
+    pub shared_cd_group: u32,
     pub is_team: bool,
     pub buff_id: u32,
     pub hint_radius: u32,
     pub max_points: u32,
     pub recharge_points: u32,
     pub shield_max: u32,
+    pub gadget_chain_id: u32,
+    #[serde(rename = "levelSGVKey")]
+    pub level_sgv_key: String,
     pub revive_materials: Vec<ItemId>,
     pub capture_tag_array: Vec<u32>,
     pub heal_materials: HealMaterials,
@@ -113,16 +125,31 @@ pub struct WidgetTables {
     pub widgets: BTreeMap<ItemId, WidgetRow>,
     pub cd_groups: BTreeMap<u32, CdGroupRow>,
     pub gadgets: BTreeMap<GadgetId, WidgetGadgetRow>,
+    pub fireworks: BTreeMap<ItemId, FireworksRow>,
+    pub fireworks_launch: Vec<FireworksLaunchRow>,
 }
 
 impl WidgetTables {
-    /// Either file may be absent; a pack with neither loads empty.
+    /// Any of the four files may be absent and loads empty.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let new = optional::<WidgetNewFile>(pack, WIDGET_NEW);
         let legacy = optional::<LegacyFile>(pack, WIDGET_LEGACY);
-        match (new, legacy) {
-            (Ok(new), Ok(legacy)) => Ok(Self::from_files(new, legacy)),
-            (new, legacy) => Err([new.err(), legacy.err()].into_iter().flatten().collect()),
+        let fireworks = optional::<Vec<FireworksRow>>(pack, FIREWORKS_EXCEL);
+        let launch = optional::<Vec<FireworksLaunchRow>>(pack, FIREWORKS_LAUNCH_EXCEL);
+
+        match (new, legacy, fireworks, launch) {
+            (Ok(new), Ok(legacy), Ok(fireworks), Ok(launch)) => {
+                let by_material = fireworks.into_iter().map(|row| (row.material, row));
+                let mut tables = Self::from_files(new, legacy);
+                tables.fireworks = by_material.collect();
+                tables.fireworks_launch = launch;
+
+                Ok(tables)
+            }
+            (new, legacy, fireworks, launch) => {
+                let errors = [new.err(), legacy.err(), fireworks.err(), launch.err()];
+                Err(errors.into_iter().flatten().collect())
+            }
         }
     }
 
@@ -145,6 +172,7 @@ impl WidgetTables {
                 .into_iter()
                 .map(|(gadget, row)| (GadgetId(gadget), row))
                 .collect(),
+            ..Self::default()
         }
     }
 
@@ -158,6 +186,15 @@ impl WidgetTables {
 
     pub fn gadget(&self, gadget: GadgetId) -> Option<&WidgetGadgetRow> {
         self.gadgets.get(&gadget)
+    }
+
+    pub fn fireworks(&self, material: ItemId) -> Option<&FireworksRow> {
+        self.fireworks.get(&material)
+    }
+
+    pub fn fireworks_launch(&self, kind: FireworksLaunchParam) -> Option<&FireworksLaunchRow> {
+        let rows = self.fireworks_launch.iter();
+        rows.find(|row| row.launch_param_type == kind)
     }
 
     /// Official `lunch_box_revive_material_set`, from every row that lists revive materials.
@@ -187,8 +224,7 @@ impl FromIterator<WidgetRow> for WidgetTables {
         let widgets = rows.into_iter().map(|row| (row.material, row)).collect();
         Self {
             widgets,
-            cd_groups: BTreeMap::new(),
-            gadgets: BTreeMap::new(),
+            ..Self::default()
         }
     }
 }
@@ -302,14 +338,43 @@ mod tests {
     }
 
     #[test]
-    fn a_weather_wizard_row_reads_its_shield_max() {
+    fn a_weather_wizard_row_reads_its_shield_max_and_chain_value() {
         let tables = tables(
             r#"{ "widgetConfigMap": { "220072": { "$type": "GDHOBMCFAHB", "cdGroup": 19,
+                "gadgetChainId": 100005, "levelSGVKey": "SGV_Weather_Wizard_Chain_Level",
                 "shieldMax": 3, "tags": ["FlyAttach"] } } }"#,
             "{}",
         );
 
-        assert_eq!(tables.widget(ItemId(220072)).unwrap().shield_max, 3);
+        let wizard = tables.widget(ItemId(220072)).unwrap();
+
+        assert_eq!(wizard.shield_max, 3);
+        assert_eq!(wizard.gadget_chain_id, 100005);
+        assert_eq!(wizard.level_sgv_key, "SGV_Weather_Wizard_Chain_Level");
+    }
+
+    #[test]
+    fn an_attach_ability_group_row_reads_its_second_group_and_shared_group() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": {
+                "220029": { "$type": "LAGGOAJNAML", "abilityGroupName": "",
+                    "abilityGroupNameSecond": "ActivityAbility_LudiHarpastum_BombTypeA",
+                    "cdGroup": 18, "isUpdateCDAfterAbilityTrigger": true },
+                "220043": { "$type": "BJDIOFNCDCA", "cdGroup": 22, "sharedCdGroup": 23,
+                    "isSkipTakeOffAbilityGroupWhenChangeAvatar": true } } }"#,
+            "{}",
+        );
+
+        let bomb = tables.widget(ItemId(220029)).unwrap();
+        let net = tables.widget(ItemId(220043)).unwrap();
+
+        assert_eq!(
+            bomb.ability_group_name_second,
+            "ActivityAbility_LudiHarpastum_BombTypeA"
+        );
+        assert!(bomb.is_update_cd_after_ability_trigger);
+        assert_eq!((bomb.shared_cd_group, net.shared_cd_group), (0, 23));
+        assert!(net.is_skip_take_off_ability_group_when_change_avatar);
     }
 
     #[test]
