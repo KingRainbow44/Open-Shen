@@ -710,6 +710,10 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   proto repository's 7.2 numbering and `SetBattlePassViewedReq`'s 7.2 cmd id.
 - [ ] `BattlePassSetRewardPlanReq`/`Rsp` and a saved plan per tier, once their 7.2 cmd ids are
   read from the client and the default plan is settled (open question below).
+- [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
+  `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
+  bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
+  official server held it).
 
 ## Open questions
 
@@ -797,3 +801,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   failing on `todo!()` stubs first; fmt, clippy and the player-core, resources, feature-shop and
   game tests pass. The two in-game checks are unticked, not run. Not built: official's purchase
   count reset at `McoinProductRefreshTime`.
+- [11-23-2026] (06:10:36) M8 plan tick sweep against main: every buildable task is ticked; the
+  reward plan request stays blocked on its 7.2 cmd ids and the open question. Added a task for
+  official's crystal product purchase count reset (`refreshProductLimit`), which the crystal
+  products change left out.
