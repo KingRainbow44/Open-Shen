@@ -52,7 +52,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
 - `src/gcg/room.rs`: `Room` around an engine `Duel`: `DuelId`, `VerifyCode`, `Seat`, `Link`,
   init, operate (packs, then the operator's answer), ask, back, `rejoin` (a seat away since a
-  restore), give up, disconnects, the AI seat stand-in (the timeout default after the think time),
+  restore), give up, disconnects, the AI seat (the engine's `default` AI tree after the think time),
   heartbeats, settles and the operation log.
   - [ ] **In-game:** once a duel can start from the 7.2 client (834 mapped) and authored
     scripts exist, challenge a tavern NPC to a card duel; the table loads, the opening hand and
