@@ -139,6 +139,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (22:47:23) The gacha banners entry follows the official 3.4 config model: prob
   rules per item type, guarantee rules, wish and newbie configs, flash card chances (063,
   `feat/feature-gacha-hk4e-parity`).
+- [11-22-2026] (12:11:18) The custom dungeon tables and stages entry, and a dated line under the
+  home furniture group configs entry for the stake record (053, 052 and 073,
+  `feat/script-ugc-home-records`).
 
 ## Entries
 
@@ -1384,6 +1387,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown. Settled by finding whether the 7.2 client carries the
   `HomeworldGroup_*` json in its assets; if it does, it is client recovery for 052 instead.
 - **Recorded:** `[11-21-2026]` plan 052, `feat/world-home`.
+- [11-22-2026] The stake record needs it too: official `getRecordTypeByGroupId` maps a group to
+  the furniture that placed it through these configs, then reads that piece's `groupRecordType`
+  (in the 7.2 table). Without the link no home group record is created, so `ScriptLib`
+  `UpdateStakeHomePlayRecord` answers -1 (053 batch 22, `feat/script-ugc-home-records`).
 
 ### Home reward event conditions
 
@@ -1984,3 +1991,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   killed after the bounty, gives `ALL`. One recording per bounty config id.
 - **Recoverable:** full (both columns, one chase per bounty).
 - **Recorded:** `[11-22-2026]` plan 069, `feat/feature-exploration-hunting-rest`.
+
+### Custom dungeon tables and stages
+
+- **Plans:** `073_FEATURE_UGC.md` ("Custom dungeon script reads", not built), `053_SCRIPT_LIB.md`
+  (`open-shen-script-feature-ugc` `custom_dungeon.rs`).
+- **Missing:** official's custom dungeon config (`CustomDungeonExcelConfigMgr`: the brick and
+  room tables, which bricks are coins, the official stages and the groups holding them) and the
+  stages themselves (each `CustomDungeon`: `dungeon_id`, `dungeon_guid`, rooms of bricks and the
+  `CustomDungeonSetting` of open rooms, start room, lives, coin limit, forbidden skills,
+  arrive-finish and time limit). Official enters a player into one with `EnterCustomDungeonReq`
+  or `TryCustomDungeonReq` and five `ScriptLib` names read it. Without them nobody enters a
+  custom dungeon: `GetCurrentCustomDungeonParamVec` and `GetCustomDungeonOpenRoomVec` answer
+  `{}`, `GetCurrentCustomDungeonForbidSkill` false, `GetCustomDungeonCoinNum` 0, and
+  `EnterCustomDungeonOfficialEdit` 11057 in a dungeon scene.
+- **Why server-side:** the stages are player-made content official kept in its UGC service and
+  never shipped; no custom dungeon table is in the 7.2 pack, AstaPS-Resource or
+  CustomGCResources, and no reference server loads one.
+- **Packets:** none recordable on 7.2 today. Its numbering maps only `RemoveCustomDungeonRsp`
+  and `CustomDungeonAbstract` of the custom dungeon commands. Were the menu reachable (073's
+  in-game check), `EnterCustomDungeonRsp` and `CustomDungeonUpdateNotify` (down, unmapped) would
+  carry a stage's `CustomDungeon` (`room_list` of bricks, `setting`) as the player enters it.
+- **Derivation:** one recording per stage gives its rooms, bricks and setting; the brick and
+  room tables stay unknown beyond the ids seen.
+- **Recoverable:** unknown. Settled by 073's in-game check of whether the 7.2 client still
+  offers the custom dungeon menu; if it does not, nothing is recoverable.
+- **Recorded:** `[11-22-2026]` plans 053 and 073, `feat/script-ugc-home-records`.

@@ -81,6 +81,7 @@ const QUEST: &str = "open-shen-script-player-quest";
 const EXPLORATION: &str = "open-shen-script-feature-exploration";
 const ACTIVITY: &str = "open-shen-script-feature-activity";
 const WIDGET: &str = "open-shen-script-feature-widget";
+const UGC: &str = "open-shen-script-feature-ugc";
 /// Limited-time activity functions nobody binds.
 const STUB: &str = "stub only";
 
@@ -218,7 +219,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "EndSceneMultiStagePlayStage" Play PLAY Official M8 MinusOne;
     "EndTimeAxis" Group CORE Official M2 Zero;
     "EnterCurve" Player CORE Unrecovered M2 Zero;
-    "EnterCustomDungeonOfficialEdit" Activity STUB Official M8 Zero;
+    "EnterCustomDungeonOfficialEdit" Activity UGC Official M8 MinusOne;
     "EnterPersistentDungeon" Dungeon DUNGEON Official M7 Zero;
     "EnterRogueCell" Activity ACTIVITY Official M8 MinusOne;
     "EnterRogueDungeonNextLevel" Activity ACTIVITY Official M8 MinusOne;
@@ -264,12 +265,12 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetCurFungusFighterTrainingParams" Activity ACTIVITY Official M8 EmptyTable;
     "GetCurFungusFighterTrainingValidBackupFungusIdList" Activity ACTIVITY Official M8 EmptyTable;
     "GetCurTriggerCount" Group CORE Official M2 MinusOne;
-    "GetCurrentCustomDungeonForbidSkill" Activity STUB Official M8 False;
-    "GetCurrentCustomDungeonParamVec" Activity STUB Official M8 EmptyTable;
+    "GetCurrentCustomDungeonForbidSkill" Activity UGC Official M8 False;
+    "GetCurrentCustomDungeonParamVec" Activity UGC Official M8 EmptyTable;
     "GetCurrentGroupWeather" Scene CORE Official M5 MinusOne;
     "GetCurrentLevelTagVec" Scene CORE Official M5 EmptyTable;
-    "GetCustomDungeonCoinNum" Activity STUB Official M8 MinusOne;
-    "GetCustomDungeonOpenRoomVec" Activity STUB Official M8 EmptyTable;
+    "GetCustomDungeonCoinNum" Activity UGC Official M8 Zero;
+    "GetCustomDungeonOpenRoomVec" Activity UGC Official M8 EmptyTable;
     "GetDeathZoneStatus" Activity EXPLORATION Official M8 MinusOne;
     "GetDungeonId" Dungeon DUNGEON Reference M7 MinusOne;
     "GetDungeonTeamPlayerNum" Dungeon DUNGEON Official M7 MinusOne;
@@ -557,7 +558,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "UnlockScenePoint" Scene CORE Official M5 Zero;
     "UpdatePlayerGalleryScore" Play PLAY Official M8 Zero;
     "UpdatePlayerValidPos" Player CORE Official M2 Zero;
-    "UpdateStakeHomePlayRecord" Home HOME Official M8 Zero;
+    "UpdateStakeHomePlayRecord" Home HOME Official M8 MinusOne;
     "VintageFinishGroupByPresentId" Activity ACTIVITY Official M8 MinusOne;
     "WinterCampGetBattleGroupBundleId" Activity ACTIVITY Official M8 MinusOne;
     "WinterCampGetExploreGroupBundleId" Activity ACTIVITY Official M8 MinusOne;
