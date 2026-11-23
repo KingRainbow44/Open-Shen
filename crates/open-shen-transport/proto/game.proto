@@ -61,12 +61,34 @@ enum HomeEnterOutcome {
   HOME_ENTER_OUTCOME_REFUSED = 3;
 }
 
+enum HomeEnterTarget {
+  HOME_ENTER_TARGET_DEFAULT = 0;
+  HOME_ENTER_TARGET_MAIN_HOUSE = 1;
+  HOME_ENTER_TARGET_SAFE_POINT = 2;
+  HOME_ENTER_TARGET_POINT = 3;
+}
+
+// What the owner's player side tells its home, read on the game the owner is online on.
+message HomeOwnerFacts {
+  uint32 module_id = 1;                  // 0 before the owner has chosen a realm
+  uint32 level = 2;                      // trust rank, 0 before the owner's snapshot has seen one
+  uint64 exp = 3;
+  repeated uint32 modules = 4;
+  repeated uint32 suites = 5;
+  repeated uint32 bgms = 6;
+  string nickname = 7;
+  uint32 enter_option = 8;               // the client's FriendEnterHomeOption value
+}
+
 // Visitor's game to the home's game; the client's `TryEnterHomeReq` is a different message.
 message HomeEnterReq {
   uint32 visitor_uid = 1;
   uint32 owner_uid = 2;
   uint32 visitor_game_id = 3;
   GamePayload apply_notify = 4;          // PlayerApplyEnterHomeNotify, used when confirm is needed
+  HomeEnterTarget target = 5;
+  uint32 target_point = 6;               // with HOME_ENTER_TARGET_POINT
+  HomeOwnerFacts owner_facts = 7;        // unset unless the owner is online on the visitor's game
 }
 
 message HomeEnterRsp {
