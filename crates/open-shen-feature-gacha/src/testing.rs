@@ -58,6 +58,9 @@ pub(crate) const CHARACTER: u32 = 1001;
 /// Character event wish-2, sharing `CHARACTER`'s pity, its own rule under `SPECIAL_RULE`.
 pub(crate) const SPECIAL: u32 = 1002;
 pub(crate) const NEWBIE: u32 = 1004;
+/// `NEWBIE`'s and `STANDARD`'s schedule ids in `permanent_pack`.
+pub(crate) const NEWBIE_SCHEDULE: u32 = 803;
+pub(crate) const STANDARD_SCHEDULE: u32 = 893;
 /// The five-star guarantee rule of `CHARACTER`, reset on a schedule change.
 pub(crate) const FIVE_STAR_RULE: u32 = 1;
 /// `SPECIAL`'s copy of the five-star rule under another id; with a 301 open it never counts.
@@ -359,6 +362,33 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack
 }
 
+/// `test_pack` with `edit` run on every banner row.
+pub(crate) fn pack_with(edit: impl Fn(&mut GachaBannerRow)) -> ResourcePack {
+    let mut tables = gacha_tables();
+    let rows = tables.banners.iter().cloned().map(|mut row| {
+        edit(&mut row);
+        row
+    });
+    tables.banners = Table::from_rows("banners", rows.collect()).unwrap();
+
+    let mut pack = test_pack();
+    pack.set_gacha(tables);
+    pack
+}
+
+/// `NEWBIE` and `STANDARD` always open, under their own schedule ids.
+pub(crate) fn make_permanent(row: &mut GachaBannerRow) {
+    row.permanent_schedule_id = match row.id {
+        NEWBIE => Some(NEWBIE_SCHEDULE),
+        STANDARD => Some(STANDARD_SCHEDULE),
+        _ => None,
+    };
+}
+
+pub(crate) fn permanent_pack() -> ResourcePack {
+    pack_with(make_permanent)
+}
+
 /// The entry `schedule` running `banner` from `BEGIN` to `END` for everyone.
 pub(crate) fn entry(schedule: u32, banner: u32) -> RawBannerEntry {
     RawBannerEntry {
@@ -401,6 +431,11 @@ pub(crate) struct Harness {
 impl Harness {
     /// A spawned level 30 player with no avatars, `banner` open as `SCHEDULE`, packets dropped.
     pub(crate) fn new(banner: u32) -> Self {
+        Self::over(test_pack(), &[entry(SCHEDULE, banner)])
+    }
+
+    /// As `new`, over `data` with only `entries` in the calendar.
+    pub(crate) fn over(data: ResourcePack, entries: &[RawBannerEntry]) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(CAPTURE);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -408,7 +443,7 @@ impl Harness {
             owner: UID,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(test_pack()),
+            data: Arc::new(data),
             now: NOW,
         };
         let parts = registry.new_world(&init, &|_| {});
@@ -433,7 +468,7 @@ impl Harness {
             PlayerProp::PlayerLevel,
             30,
         );
-        apply_banner_windows(&mut harness.world, 1, [entry(SCHEDULE, banner)]);
+        apply_banner_windows(&mut harness.world, 1, entries.iter().cloned());
         harness.settle();
         harness.sent();
         harness
