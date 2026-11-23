@@ -25,6 +25,11 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [ ] **In-game:** with Ballad in Goblets open and the wish menu up, run `open-shen-cli activity
     calendar set banner 1019 19 <its begin> <now>`, then reopen the menu; it is gone without a
     restart and the two permanent banners stay. Set a later end and it returns with that end date.
+- `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
+  `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
+  avatar granted.
+  - [ ] **In-game:** on Beginners' Wish, make a ten-pull; every character it gives shows on its
+    result card, none as a blank card, and the history page lists the pulls.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}` and `{banner}`
   url placeholders filled in), `GachaWishReq`, the open banner lookup, the times limit and
   `record_for` (a wish-2 banner refreshes the shared record against the open 301 schedule and

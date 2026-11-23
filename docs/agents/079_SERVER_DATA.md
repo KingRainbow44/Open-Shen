@@ -938,6 +938,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `weights4`, and `GachaTokenDrop` rows from its starglitter and stardust amounts (063,
   `feat/feature-gacha-permanent-banners`). A capture of `GetGachaInfoRsp` and `DoGachaRsp` on the
   official server still replaces them.
+- [11-22-2026] (22:30:13) Avatars in `GachaPool` rows and `GachaBanner` up and display lists
+  are their `MATERIAL_AVATAR` card ids (`1036` for Chongyun), as official 3.4 `doGacha` adds the
+  pool item and sends it in `gacha_item`; a capture's `gacha_item.item_id` is the pool row's id as
+  it stands (063, `fix/feature-gacha-avatar-item-ids`).
 
 ### Battle pass seasons
 
