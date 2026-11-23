@@ -17,6 +17,8 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   `CombineDataNotify`.
   - [ ] **In-game:** combine a material and convert one at the crafting bench; both results
     arrive and the costs are taken.
+  - [ ] **In-game:** combine row 30002 once at the crafting bench; achievement 81065
+    (`COMBINE_ITEM` type 8) shows 1 of 50.
 - `src/compound.rs`: `CompoundQueues`, `PlayerCompoundMaterialReq`, `TakeCompoundOutputReq`
   (with the 7.2 claim all, `take_all`), `PlayerCompoundMaterialBoostReq`, `GetCompoundDataReq`
   and `CompoundDataNotify`.
@@ -29,6 +31,8 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
     raw meat up to its stack limit and press claim all; the flour enters the bag, the raw meat
     stays ready in the pot and the client shows the bag-full notice (the `retcode_list` entry may
     show a second message, 068 Open question 1).
+  - [ ] **In-game:** on an account whose Adventurer Handbook lists target 60017, start processing
+    at the cooking pot three times; the target completes.
 - `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
   extra dishes, proficiency), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`, which
   answers `FAIL`.
@@ -41,6 +45,10 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
     minigame. On a recipe below full, the auto option is refused.
   - [ ] **In-game:** cook a character's specialty recipe with that character selected; at least
     one specialty dish appears over a few perfect cooks.
+  - [ ] **In-game:** cook any recipe manually and miss both the good and the perfect zone; a
+    suspicious dish arrives and hidden achievement 81017 (`DO_COOK` below quality 2) completes.
+  - [ ] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
+    (`SKILLED_AT_RECIPE`, 10 recipes) rises by one.
 - `src/forge.rs`: `ForgeQueues`, forge points, `ForgeStartReq`, `ForgeQueueManipulateReq`,
   `ForgeGetQueueDataReq`, `TakeAllForgeOutputReq`, the finish timer and `ForgeDataNotify`.
   - [ ] **In-game:** forge a weapon at the Mondstadt blacksmith, wait past the shown time and
@@ -57,6 +65,8 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   - [ ] **In-game:** with a fresh account past the forge open state, forge on a row with a
     `forgePoint` cost; the forge point balance drops by the cost and is full again after the
     next daily reset.
+  - [ ] **In-game:** forge and collect a 4-star weapon (forge row 13001, weapon 11406);
+    achievement 80007 (`FORGE_WEAPON` rank 4) completes.
 - `src/lib.rs`: `PLUGIN` (`feature-craft`), the burst ranks and the forge point refill events.
 - `src/life.rs`: `LifeEffect`, parsed from proud skill `lifeEffectParams`, and `effects_of`.
 - `src/persist.rs`: The `feature-craft/cook`, `/forge` and `/combine` save parts.
@@ -65,7 +75,8 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
 - `src/testing.rs`: Test-only `Harness` over a hand-built craft pack.
 - `src/unlock.rs`: The recipe, forge and combine unlock item ops, claimed at world init and run on
   `ItemUsed`, with `CookRecipeDataNotify`, `ForgeFormulaDataNotify`, `CombineFormulaDataNotify`
-  and `MarkNewNotify`.
+  and `MarkNewNotify`; a learned recipe is reported to the watchers and emitted as
+  `RecipeUnlocked` for the quests.
   - [ ] **In-game:** with `openstate 9 1`, `give 109303 1` and use Recipe: Mondstadt Hash Brown
     from the bag, then open a cooking pot without relogging; Mondstadt Hash Brown is listed as
     learned.
@@ -73,5 +84,11 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
     with the new mark and can be forged.
   - [ ] **In-game:** use a combine formula item (for example 221001), then open the crafting
     bench; the new combine shows with the new mark and can be crafted.
+  - [ ] **In-game:** run `give 109440 1` and use it; recipe 2009 is learned, achievement 81044
+    (`UNLOCK_SPECIFIC_RECIPE_OR` 2009) completes and the count of achievement 80008
+    (`UNLOCK_RECIPE`) rises by one.
+- `src/watchers.rs`: The official 3.4 craft watcher reports (`DO_COOK`, `SKILLED_AT_RECIPE`,
+  `DO_COMPOUND`, `DO_FORGE`, `FORGE_WEAPON`, `DO_COMBINE`, `COMBINE_ITEM`, `UNLOCK_RECIPE`,
+  `UNLOCK_SPECIFIC_RECIPE_OR`) and the refreshes of the recipe kinds.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the cook, combine and
   forge open state ids against the 7.2 `OpenStateConfigData` rows.

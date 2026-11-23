@@ -154,7 +154,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `frontend.rs`: `run_line` (line grammar, `@uid` for targeted commands only, remembered target,
   local then remote lookup, permission check with `.others`, parse, then a flag's own node; a
   `Local` spec's args checked, then it or an `Account` call comes back for the frontend to run),
-  `required`, `render`, `LineInput`, `LineResult`.
+  `required`, `render`, `LineInput`, `LineResult`; `help` ends with the other plans' nodes the
+  caller holds (`testing.widget.ignore_cd` with feature-widget).
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
   rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past

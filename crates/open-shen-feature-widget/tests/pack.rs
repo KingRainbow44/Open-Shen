@@ -4,7 +4,7 @@ use open_shen_feature_widget::capture;
 use open_shen_feature_widget::config::{CdGroupId, ConsumeMode, SlotTag, WidgetConfig};
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
 use open_shen_feature_widget::kind::{self, WidgetKind};
-use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
+use open_shen_resources::{Area, FireworksLaunchParam, ResourcePack, ResourcesConfig};
 use open_shen_types::{GadgetId, ItemId, MonsterId};
 
 fn real_pack() -> Option<ResourcePack> {
@@ -54,6 +54,33 @@ fn the_legacy_names_and_the_teapot_resolve_26_of_the_7_2_widgets() {
     assert_eq!(kind_of(220014), Some(WidgetKind::AbilityGroupGenerator));
     assert_eq!(kind_of(220021), Some(WidgetKind::Activity));
     assert_eq!(kind_of(220029), Some(WidgetKind::AttachAbilityGroup));
+}
+
+#[test]
+fn the_7_2_fireworks_tables_hold_18_fireworks_and_every_launch_param() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let tables = data.widget();
+
+    assert_eq!(tables.fireworks.len(), 18);
+    let first = tables.fireworks(ItemId(223001)).unwrap();
+    assert_eq!(first.params().count(), 5);
+    for kind in [
+        FireworksLaunchParam::Repeat,
+        FireworksLaunchParam::Interval,
+        FireworksLaunchParam::Delay,
+        FireworksLaunchParam::RoundInterval,
+    ] {
+        let range = tables
+            .fireworks_launch(kind)
+            .map(|row| row.adjust_range.len());
+        assert_eq!(range, Some(2), "{kind:?}");
+    }
+    let bomb = WidgetConfig::find(&data, ItemId(220029)).unwrap();
+    assert!(bomb.cd_after_trigger);
+    let second = bomb.ability_group_second.as_deref();
+    assert_eq!(second, Some("ActivityAbility_LudiHarpastum_BombTypeA"));
 }
 
 #[test]

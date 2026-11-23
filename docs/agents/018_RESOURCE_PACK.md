@@ -261,6 +261,7 @@ entry exists its consumer runs on its configured fallback.
 | `GCGWeekRefreshExcelConfigData`, the card game scene distribution tables | obfuscated | the 3.4 names in `gcg_week_challenge.cpp`, `gcg_tavern_scene_builder.cpp` | to locate through the 3.4 names | 074 |
 | `BattlePassScheduleExcelConfigData` | `KJCEFNKLGBO`, `KMGNKDNHNOM` | `cyclePointUpperLimit`, `extraPaidAddPoint` | candidates by value, order unknown: both keys are 10000 on every 7.2 row, as both 3.4 fields are on every AstaPS-Resource row, so the cap reads the same either way; 017 reads `KJCEFNKLGBO` through an alias meanwhile | 064 |
 | `ShopmallRecommendConfigData` | `condVec[].LEEOGLHOKII` | `param1Str` | located by value: the one row's level cond reads `"1"`, as AstaPS-Resource's `param1Str` on the same row; 017 reads it through an alias meanwhile | 064 |
+| `CusmtomGadgetSlotExcelConfigData` | `passPartIdList`, `optionalPartsIdList` | `optionalPartsIdList`, `passPartIdList` (official `optional_parts_id_list`, `pass_part_id_list`) | located by value: the 7.2 dump names the two lists the other way round; AstaPS-Resource's `optionalPartsIdList` equals 7.2's `passPartIdList` on all 90 rows, and official refuses a part outside the optional list, which only the 90-row list allows; 017's `CustomSlotRow` reads the 7.2 keys swapped | 052 |
 
 ### Path index
 

@@ -424,6 +424,8 @@ fn hold(cx: &mut WorldCx<'_>, uid: Uid, player: Entity) {
 /// Left again once the grace runs out; with no grace, present until a relogin or the world stops.
 fn detach_and_hold(cx: &mut WorldCx<'_>, uid: Uid) {
     cx.detach(uid);
+    mp::on_detach(cx.world, uid);
+
     let login = cx.env().login.clone();
     login.locator.set_session(uid, None);
     if login.config.reconnect_grace().is_zero() {

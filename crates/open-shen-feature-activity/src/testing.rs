@@ -14,18 +14,21 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialLevelRow, ActivityPushTipsRow,
-    ActivityTables, ActivityWatcherRow, AvatarTables, ChallengeDifficulty, CharAmusementLevelRow,
-    CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ConstValueRow,
-    ConstValues, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
-    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
-    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FungusBaseRow, FungusCampRow,
-    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
-    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
-    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
-    ScoreRewardRow, SlabCampRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabOneoffDungeonRow, SlabTables, Table, TriggerConfig, TypeName,
-    VintagePresentRow, WatcherTriggerType, WeaponTables,
+    ActivityTables, ActivityWatcherRow, AvatarTables, BonusTreasureSolutionRow,
+    ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
+    CharAmusementTables, ConstValueRow, ConstValues, DropTables, DungeonRow, DungeonTables,
+    EffigyChallengeRow, EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables,
+    FindHilichurlLevelRow, FindHilichurlRow, FungusBaseRow, FungusCampRow, FungusPlotDungeonRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    ItemTables, LogicType, LuminanceStageRow, MaterialRow, NewActivityCondType, NewActivityRow,
+    NewActivityType, QuestTables, ResourcePack, RewardRow, ScoreRewardRow, SlabCampRow,
+    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabOneoffDungeonRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow, TriggerConfig, TypeName,
+    VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
+    WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode, RewardId,
@@ -64,6 +67,15 @@ pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
 pub(crate) const MIXED_WATCHER: u32 = 15_072_004;
 pub(crate) const OTHER_WATCHER: u32 = 15_073_001;
 pub(crate) const AUTO_PARAM: u32 = 7;
+/// `SUMMER`'s accumulable exhibition watcher on `SUMMER_VALUE`, to 3.
+pub(crate) const SUMMER_ACCUMULATE: u32 = 12_014_002;
+/// `SUMMER`'s replaceable exhibition watcher: `SUMMER_RUN` reaching 10, twice.
+pub(crate) const SUMMER_SETTLE: u32 = 12_014_003;
+/// `SUMMER`'s accumulable exhibition watcher on the permanent `NURSERY_LEVEL`, to 5.
+pub(crate) const SUMMER_NURSERY: u32 = 12_014_004;
+pub(crate) const SUMMER_VALUE: u32 = 11_401_101;
+pub(crate) const SUMMER_RUN: u32 = 11_401_102;
+pub(crate) const NURSERY_LEVEL: u32 = 11_601_101;
 /// Day 1 onward.
 pub(crate) const COND_DAY_ONE: u32 = 5_072_001;
 /// `WATCHER` finished.
@@ -164,12 +176,35 @@ pub(crate) const STRAY_AMUSEMENT_STAGE: u32 = 6;
 /// Its first level lends no trial avatar.
 pub(crate) const NO_TRIAL_AMUSEMENT_STAGE: u32 = 7;
 pub(crate) const AMUSEMENT_DUNGEON: DungeonId = DungeonId(5311);
+/// Stage 2's first camp, open on day 3.
 pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
 pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
+/// Stage 1's first camp, open on day 1.
+pub(crate) const FIRST_CAMP_GROUP: GroupId = GroupId(133_104_674);
+/// Stage 1's next camp in the same round.
+pub(crate) const SECOND_CAMP_GROUP: GroupId = GroupId(133_104_668);
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
 pub(crate) const FUNGUS: u32 = 2017;
+/// A `TREASURE_MAP`: one region of one spot group, one bonus spot with one solution.
+pub(crate) const TREASURE_MAP: u32 = 5011;
+pub(crate) const TREASURE_SPOT_GROUP: GroupId = GroupId(133_220_219);
+pub(crate) const TREASURE_SPOT_TOKENS: u32 = 20;
+pub(crate) const TREASURE_BONUS_GROUP: GroupId = GroupId(133_220_387);
+pub(crate) const TREASURE_SOLUTION: [u32; 3] = [1, 0, 1];
+/// A `WINTER_CAMP`: explores 1 and 2 on the drift group from day 1, battle 1 from day 1.
+pub(crate) const WINTER_CAMP: u32 = 2009;
+pub(crate) const WINTER_DRIFT_GROUP: GroupId = GroupId(133_001_061);
+pub(crate) const WINTER_EXPLORE_BUNDLES: [u32; 2] = [20_090_102, 20_090_103];
+pub(crate) const WINTER_BATTLE_BUNDLE: u32 = 20_090_201;
+/// Drop ids with no drop row, so a drift that picks one grants nothing.
+pub(crate) const WINTER_DROPS: [u32; 2] = [21_801_001, 21_801_011];
+/// A `FIND_HILICHURL` with one level on each of days 1 and 2.
+pub(crate) const HILICHURL: u32 = 5024;
+pub(crate) const HILICHURL_GROUPS: [GroupId; 2] = [GroupId(133_001_603), GroupId(133_107_170)];
+/// The find hilichurl's: exactly two levels finished.
+pub(crate) const COND_HILICHURL_TWO: u32 = 5_024_001;
 /// Fungus 1, camp 1, open on day 1; locked in both plot dungeons.
 pub(crate) const FUNGUS_ONE_MONSTER: MonsterId = MonsterId(26_090_191);
 /// Fungus 2, camp 3, open on day 2.
@@ -190,6 +225,13 @@ pub(crate) const CAMP_ONE_GROUP: GroupId = GroupId(133_302_690);
 pub(crate) const CAMP_ONE_REVISE: u32 = 20;
 /// Camp 3's bundle group, open on day 2.
 pub(crate) const LATE_CAMP_GROUP: GroupId = GroupId(133_315_305);
+/// A `TREASURE_SEELIE` whose regions open on days 1 and 2 of schedule `SEELIE_SCHEDULE` only.
+pub(crate) const SEELIE: u32 = 5091;
+pub(crate) const SEELIE_SCHEDULE: u32 = 5_091_001;
+pub(crate) const SEELIE_GROUPS: [GroupId; 2] = [GroupId(133_315_072), GroupId(133_301_019)];
+/// A `SUMMER_TIME` with three float signals on `SIGNAL_GROUPS`, the first group twice.
+pub(crate) const SUMMER_TIME: u32 = 2005;
+pub(crate) const SIGNAL_GROUPS: [GroupId; 2] = [GroupId(144_004_071), GroupId(144_004_072)];
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
@@ -220,6 +262,31 @@ fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow 
     }
 }
 
+/// Params `[id, value]`, a value of 0 left empty.
+fn exhibition_watcher(
+    id: u32,
+    trigger: WatcherTriggerType,
+    [exhibition, value]: [u32; 2],
+    progress: u32,
+) -> ActivityWatcherRow {
+    let mut params: [Box<str>; 5] = Default::default();
+    params[0] = exhibition.to_string().into();
+    if value != 0 {
+        params[1] = value.to_string().into();
+    }
+
+    let trigger_config = TriggerConfig {
+        trigger: TypeName::Known(trigger),
+        params,
+    };
+
+    ActivityWatcherRow {
+        trigger_config,
+        progress,
+        ..watcher_row(id, "", false)
+    }
+}
+
 pub(crate) fn activity_tables() -> ActivityTables {
     let banner = NewActivityRow {
         activity_id: BANNER,
@@ -238,6 +305,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let summer = NewActivityRow {
         activity_id: SUMMER,
         activity_type: TypeName::Known(NewActivityType::SummerTime28),
+        watchers: vec![SUMMER_ACCUMULATE, SUMMER_SETTLE, SUMMER_NURSERY],
         ..NewActivityRow::default()
     };
     let cond = |cond_id, items| ActivityCondRow {
@@ -291,6 +359,13 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )],
         ),
         cond(
+            COND_HILICHURL_TWO,
+            vec![cond_item(
+                NewActivityCondType::FinishFindHilichurlLevelEqual,
+                &["2"],
+            )],
+        ),
+        cond(
             COND_FINAL_GALLERY,
             vec![cond_item(
                 NewActivityCondType::LuminanceStoneChallengeFinalGalleryComplete,
@@ -306,12 +381,17 @@ pub(crate) fn activity_tables() -> ActivityTables {
         reward_id: MIXED_REWARD,
         ..watcher_row(MIXED_WATCHER, "", false)
     };
+    let accumulable = WatcherTriggerType::ExhibitionAccumulableValue;
+    let settle = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
         disused,
         mixed,
         watcher_row(OTHER_WATCHER, "", false),
+        exhibition_watcher(SUMMER_ACCUMULATE, accumulable, [SUMMER_VALUE, 0], 3),
+        exhibition_watcher(SUMMER_SETTLE, settle, [SUMMER_RUN, 10], 2),
+        exhibition_watcher(SUMMER_NURSERY, accumulable, [NURSERY_LEVEL, 0], 5),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -354,6 +434,22 @@ pub(crate) fn activity_tables() -> ActivityTables {
         day_index: stage_id,
     };
     let stages = vec![stage(1), stage(2), stage(3)];
+    let region = |id, open_day, chest_group_id| TreasureSeelieRegionRow {
+        id,
+        schedule_id: SEELIE_SCHEDULE,
+        open_day,
+        chest_group_id,
+    };
+    let regions = vec![
+        region(1, 1, SEELIE_GROUPS[0]),
+        region(2, 2, SEELIE_GROUPS[1]),
+    ];
+    let signal = |id, group_id| SummerTimeFloatSignalRow { id, group_id };
+    let signals = vec![
+        signal(1, SIGNAL_GROUPS[0]),
+        signal(2, SIGNAL_GROUPS[1]),
+        signal(3, SIGNAL_GROUPS[0]),
+    ];
 
     let kind = |activity_id, activity_type| NewActivityRow {
         activity_id,
@@ -383,6 +479,15 @@ pub(crate) fn activity_tables() -> ActivityTables {
         ),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
         kind(FUNGUS, NewActivityType::FungusFighter),
+        kind(SEELIE, NewActivityType::TreasureSeelie),
+        kind(SUMMER_TIME, NewActivityType::SummerTime),
+        kind(TREASURE_MAP, NewActivityType::TreasureMap),
+        kind(WINTER_CAMP, NewActivityType::WinterCamp),
+        with_conds(
+            HILICHURL,
+            NewActivityType::FindHilichurl,
+            vec![COND_HILICHURL_TWO],
+        ),
     ];
     let level = |id, schedule_id, dungeon_id| ActivityMistTrialLevelRow {
         id,
@@ -394,6 +499,21 @@ pub(crate) fn activity_tables() -> ActivityTables {
         level(MIST_TRIAL_LEVEL, 1, MIST_TRIAL_DUNGEON),
         level(17, 1, DungeonId(7102)),
         level(18, 2, MIST_TRIAL_DUNGEON),
+    ];
+
+    let hilichurl = FindHilichurlRow {
+        activity_id: HILICHURL,
+        level_ids: vec![2, 1],
+    };
+    let hilichurl_level = |id, group_id| FindHilichurlLevelRow {
+        id,
+        day_index: id,
+        group_id,
+    };
+    let [first_group, second_group] = HILICHURL_GROUPS;
+    let hilichurl_levels = vec![
+        hilichurl_level(1, first_group),
+        hilichurl_level(2, second_group),
     ];
 
     ActivityTables {
@@ -413,12 +533,68 @@ pub(crate) fn activity_tables() -> ActivityTables {
         expedition_challenges: Table::from_rows("challenges", challenges).unwrap(),
         vintage_presents: Table::from_rows("presents", presents).unwrap(),
         luminance_stages: Table::from_rows("stages", stages).unwrap(),
+        treasure_seelie_regions: Table::from_rows("regions", regions).unwrap(),
+        summer_time_float_signals: Table::from_rows("float signals", signals).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),
         char_amusement: char_amusement_tables(),
         fungus: fungus_tables(),
+        find_hilichurls: Table::from_rows("hilichurls", vec![hilichurl]).unwrap(),
+        find_hilichurl_levels: Table::from_rows("hilichurl levels", hilichurl_levels).unwrap(),
+        treasure_map: treasure_map_tables(),
+        winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
         ..ActivityTables::default()
+    }
+}
+
+fn treasure_map_tables() -> TreasureMapTables {
+    let region = TreasureMapRegionRow {
+        id: 1,
+        group_list: vec![TREASURE_SPOT_GROUP],
+        spot_num_list: vec![1],
+        token_num_list: vec![TREASURE_SPOT_TOKENS],
+        misc_drop_id: 200_020_004,
+        misc_drop_prob_list: vec![250],
+    };
+    let bonus = TreasureMapBonusRegionRow {
+        id: 1,
+        group_id: TREASURE_BONUS_GROUP,
+    };
+    let solution = BonusTreasureSolutionRow {
+        id: 1,
+        solution: TREASURE_SOLUTION.to_vec(),
+    };
+    TreasureMapTables {
+        regions: Table::from_rows("regions", vec![region]).unwrap(),
+        bonus_regions: Table::from_rows("bonus regions", vec![bonus]).unwrap(),
+        bonus_solutions: Table::from_rows("solutions", vec![solution]).unwrap(),
+        ..TreasureMapTables::default()
+    }
+}
+
+fn winter_camp_tables() -> WinterCampTables {
+    let explore = |id, group_link_id| WinterCampExploreRow {
+        id,
+        group_id: WINTER_DRIFT_GROUP,
+        group_link_id,
+        open_day: 1,
+        priority: id,
+        drop_groups: vec![WinterCampDropGroup {
+            drop_id: WINTER_DROPS.to_vec(),
+        }],
+    };
+    let [first, second] = WINTER_EXPLORE_BUNDLES;
+    let battle = WinterCampBattleRow {
+        id: 1,
+        group_link_id: WINTER_BATTLE_BUNDLE,
+        open_day: 1,
+        priority: 1,
+    };
+    WinterCampTables {
+        explores: Table::from_rows("explores", vec![explore(1, first), explore(2, second)])
+            .unwrap(),
+        battles: Table::from_rows("battles", vec![battle]).unwrap(),
     }
 }
 
@@ -696,11 +872,23 @@ fn slab_tables() -> SlabTables {
         condition(SLAB_CONFIG_A, SlabConditionType::Config, 1401, 2),
         condition(SLAB_CONFIG_B, SlabConditionType::Config, 1402, 2),
     ];
-    let camp = SlabCampRow {
-        id: 33,
-        group_id: CAMP_GROUP,
-        reward_id: CAMP_REWARD,
+    let camp = |id, stage_id, group_id, reward_id| SlabCampRow {
+        id,
+        group_id,
+        reward_id,
+        stage_id,
+        wave_id: 1,
     };
+    let camps = vec![
+        camp(28, 1, FIRST_CAMP_GROUP, RewardId(3_031_003)),
+        camp(29, 1, SECOND_CAMP_GROUP, RewardId(3_031_004)),
+        camp(33, 2, CAMP_GROUP, CAMP_REWARD),
+    ];
+    let chapter = |chapter_id, open_day| SlabChapterRow {
+        chapter_id,
+        open_day,
+    };
+    let chapters = vec![chapter(1, 1), chapter(2, 3)];
     let oneoff = SlabOneoffDungeonRow {
         dungeon_id: ONEOFF_DUNGEON,
         reward_id: ONEOFF_REWARD,
@@ -721,8 +909,9 @@ fn slab_tables() -> SlabTables {
         )
         .unwrap(),
         loop_conditions: Table::from_rows("loop conditions", conditions).unwrap(),
-        camps: Table::from_rows("camps", vec![camp]).unwrap(),
+        camps: Table::from_rows("camps", camps).unwrap(),
         oneoff_dungeons: Table::from_rows("one-off dungeons", vec![oneoff]).unwrap(),
+        chapters: Table::from_rows("chapters", chapters).unwrap(),
     }
 }
 

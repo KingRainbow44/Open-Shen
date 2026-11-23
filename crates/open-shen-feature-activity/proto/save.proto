@@ -97,3 +97,38 @@ message LuminanceDetailBin {
   bool is_final_gallery_complete = 2;
   bool is_content_closed = 3;
 }
+
+// `ActivityRecordBin.detail` of a treasure map; what official `initAllRegionGroups` draws.
+message TreasureMapDetailBin {
+  // Spot group id to its tokens.
+  map<uint32, uint32> spot_tokens = 1;
+  // Bonus spot group id to its `BonusTreasureSolutionExcelConfigData` id.
+  map<uint32, uint32> bonus_solutions = 2;
+}
+
+// `ActivityRecordBin.detail` of a winter camp; official `WinterCampActivity`'s stages.
+message WinterCampDetailBin {
+  WinterCampExploreBin explore = 1;
+  WinterCampBattleBin battle = 2;
+  uint32 drop_gen_index = 3;
+  bool is_content_closed = 4;
+}
+
+message WinterCampExploreBin {
+  uint32 id = 1;
+  uint32 drop_group_index = 2;
+  bool is_finished = 3;
+  // Snow drift config id to the drop id it gave, 0 for none.
+  map<uint32, uint32> drop_records = 4;
+}
+
+message WinterCampBattleBin {
+  uint32 id = 1;
+  bool is_finished = 2;
+}
+
+// `ActivityRecordBin.detail` of a find hilichurl.
+message FindHilichurlDetailBin {
+  uint32 finished_day_index = 1;
+  bool is_content_closed = 2;
+}

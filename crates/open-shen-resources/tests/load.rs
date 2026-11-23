@@ -1101,6 +1101,9 @@ fn assert_fixture_achievement_rows(resources: &ResourcePack) {
     assert!(tables.quest_codex.get(901).unwrap().is_disuse);
     assert_eq!(tables.view_codex.get(901).unwrap().scene_id, SceneId(3));
     assert_eq!(tables.push_tips_codex.get(901).unwrap().push_tip_id, 91);
+    assert!(tables.books_codex.get(902).unwrap().is_disuse);
+    let set = tables.reliquary_codex.get(901).unwrap();
+    assert_eq!((set.suit_id, set.level), (90001, 1));
 }
 
 fn assert_fixture_tower_rows(resources: &ResourcePack) {
@@ -1595,6 +1598,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("MoveStateMixin", (1, 0)),
         ("ReduceHPDebts", (1, 0)),
         ("RemoveServerBuff", (40, 0)),
+        ("RequestEscoffierFood", (1, 0)),
         ("ReviveAvatar", (14, 0)),
         ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),
@@ -1619,6 +1623,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("TriggerCreateGadgetToEquipPart", (24, 0)),
         ("TriggerDropEquipParts", (6, 0)),
         ("TriggerThrowEquipPart", (18, 0)),
+        ("UseItem", (4, 0)),
     ];
     let expected: BTreeMap<String, (usize, usize)> = expected
         .into_iter()
@@ -2435,6 +2440,21 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     let ayaka = avatar.avatars.get(AvatarId(10000002)).unwrap();
     assert_eq!(ayaka.quality_type, QualityType::Orange);
     assert_eq!(ayaka.charge_efficiency, 1.0);
+    let model_hashes = [
+        ayaka.prefab_path_hash,
+        ayaka.prefab_path_remote_hash,
+        ayaka.controller_path_hash,
+        ayaka.controller_path_remote_hash,
+    ];
+    assert_eq!(
+        model_hashes,
+        [
+            PathHash(1_787_006_895_397_287_563),
+            PathHash(10_940_151_137_162_753_784),
+            PathHash(1_451_633_198_469_743_150),
+            PathHash(2_117_062_833_748_252_501),
+        ]
+    );
     assert_eq!(ayaka.avatar_promote_reward_level_list, [1, 3, 5]);
     assert_eq!(
         ayaka.avatar_promote_reward_id_list,
@@ -3079,8 +3099,10 @@ fn the_real_pack_achievement_and_codex_rows_match_the_7_2_data() {
         tables.quest_codex.len(),
         tables.view_codex.len(),
         tables.push_tips_codex.len(),
+        tables.books_codex.len(),
+        tables.reliquary_codex.len(),
     );
-    assert_eq!(counts, (2073, 75, 591, 256, 1192, 507, 279, 807));
+    assert_eq!(counts, (2073, 75, 591, 256, 1192, 507, 279, 807, 298, 129));
     let disused = tables.achievements.iter().filter(|row| row.is_disuse);
     assert_eq!(disused.count(), 163);
     assert!(tables.goals.contains(0));
@@ -3177,6 +3199,9 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     );
     let target = tables.investigation_targets.get(60001).unwrap();
     assert_eq!(target.quest_id, QuestId(6000001));
+    assert_eq!(tables.explore_materials.get(ItemId(107001)).unwrap().exp, 3);
+    let domain = tables.dungeon_map_areas.get(DungeonId(1003)).unwrap();
+    assert_eq!(domain.area_id, 2);
     assert_eq!(
         target.trigger_config.trigger,
         TypeName::Known(WatcherTriggerType::UnlockArea)
@@ -3388,8 +3413,9 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
             slab.loop_conditions.len(),
             slab.camps.len(),
             slab.oneoff_dungeons.len(),
+            slab.chapters.len(),
         ],
-        [7, 12, 85, 9, 3]
+        [7, 12, 85, 9, 3, 4]
     );
     assert_eq!(
         effigy.challenges.get(1).unwrap().dungeon_id,
@@ -3408,6 +3434,8 @@ fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
     );
     let camp = slab.camp_of_group(GroupId(133103293)).unwrap();
     assert_eq!(camp.reward_id, RewardId(3031008));
+    assert_eq!((camp.stage_id, camp.wave_id), (2, 1));
+    assert_eq!(slab.chapters.get(2).unwrap().open_day, 3);
 }
 
 #[test]
@@ -3468,6 +3496,54 @@ fn the_real_pack_fungus_fighter_rows_match_the_7_2_data() {
     assert_eq!(training.valid_fungus_id_list, [1, 5, 9, 10]);
     let plot = fungus.plot_dungeons.get(DungeonId(8116)).unwrap();
     assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);
+}
+
+#[test]
+fn the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = resources.activity();
+    let treasure = &tables.treasure_map;
+    assert_eq!(
+        [
+            treasure.maps.len(),
+            treasure.regions.len(),
+            treasure.bonus_regions.len(),
+            treasure.bonus_solutions.len(),
+        ],
+        [2, 14, 2, 4]
+    );
+    let map = treasure.maps.get(5011).unwrap();
+    assert_eq!(
+        (map.spot_revise_level_id, map.unit_token_drop_id),
+        (8, 200020003)
+    );
+    let region = treasure.regions.get(1).unwrap();
+    assert_eq!(region.group_list.len(), 31);
+    assert_eq!(region.token_num_list, [20, 8, 4]);
+    let bonus = treasure.bonus_regions.get(1).unwrap();
+    assert_eq!(bonus.group_id, GroupId(133220387));
+    let solution = treasure.bonus_solutions.get(1).unwrap();
+    assert_eq!(solution.solution, [1, 0, 0, 1, 1, 0, 1, 0, 1]);
+
+    let camp = &tables.winter_camp;
+    assert_eq!([camp.explores.len(), camp.battles.len()], [8, 8]);
+    let explore = camp.explores.get(1).unwrap();
+    assert_eq!(
+        (explore.group_id, explore.group_link_id),
+        (GroupId(133001061), 20090102)
+    );
+    assert_eq!(explore.drop_groups.len(), 5);
+    assert_eq!(camp.battles.get(1).unwrap().group_link_id, 20090201);
+
+    let hilichurl = tables.find_hilichurls.get(5024).unwrap();
+    assert_eq!(hilichurl.level_ids.len(), 7);
+    let level = tables.find_hilichurl_levels.get(5024002).unwrap();
+    assert_eq!((level.day_index, level.group_id), (2, GroupId(133107170)));
 }
 
 #[test]
@@ -3575,6 +3651,25 @@ fn the_real_pack_vintage_presents_and_luminance_stages_match_the_7_2_data() {
     );
     let stage = tables.luminance_stages.get(1).unwrap();
     assert_eq!((stage.bundle_id, stage.day_index), (50790101, 1));
+}
+
+#[test]
+fn the_real_pack_treasure_seelie_regions_and_float_signals_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = resources.activity();
+    let region = tables.treasure_seelie_regions.get(1).unwrap();
+    assert_eq!(
+        (region.schedule_id, region.open_day, region.chest_group_id),
+        (5091001, 1, GroupId(133315072))
+    );
+    let signals = &tables.summer_time_float_signals;
+    assert_eq!(signals.len(), 60);
+    assert_eq!(signals.get(1).unwrap().group_id, GroupId(144004071));
 }
 
 #[test]

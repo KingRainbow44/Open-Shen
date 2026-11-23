@@ -1429,6 +1429,23 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     `a_quit_request_leaves_a_tower_level_at_once` (official `is_temp_leave_tower`), each seen
     failing on a `todo!()` stub first. In-game checks on `lifecycle.rs` (381 quit and replay) and
     on world-dungeon's `handlers.rs`, both not run.
+- [11-22-2026] (21:30:20) Quest 398 stuck after 39804, on
+  `fix/player-quest-add-progress-before-accept`. hk4e-sources: the `ADD_QUEST_PROGRESS` exec is
+  `updateQuestContentProgress`, a queued `Update` op that `internalUpdateQuestContentProgress`
+  applies only to the unfinished quests live when it runs; `QuestBin` and `ParentQuestBin` keep
+  no progress map, `Quest::refreshProgress` (on start and login) has no `ADD_QUEST_PROGRESS`
+  case, and `Quest::finish` queues the finish execs' updates before `trySettleQuestAfterUpdate`
+  queues the `Finish` op whose `triggerPostQuest` queues the post quest accepts. So an increment
+  made before its counter is accepted is lost on official too, and ours already matches it:
+  `end` runs the finish execs, which push the update, before `trigger_post` pushes the accepts.
+  No code change; the seed's accept chain is the cause (fix: the 21:52:40 agent pick). Sweep of
+  the 7.2.0 pack (079's 11-22-2026 Quest accept data line): 1,228 producer and counter pairs, all
+  finish execs, in 321 counters of 195 mains; only 398 has an accept row on every step.
+  Regression tests in `exec/quest.rs` on a fixture of 398's shape:
+  `a_counter_live_before_its_producers_finish_counts_each_and_feeds_the_next` and
+  `an_increment_made_before_its_counter_is_accepted_is_lost_as_in_official`. They pin existing
+  behaviour, so there was no `todo!()` stub to see them fail against. The in-game check is on
+  `exec/quest.rs`.
 - [11-22-2026] (21:43:58) Human answer: hand-authored accept rows not yet seen in game take the new
   `OverlaySource::Inferred`; `Curated` stays for rows seen working in game or confirmed by the
   maintainer. Of main 303's 63 statue rows, 30302 and 30303 (the two ticked statue checks on
@@ -1438,3 +1455,20 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   merge before a pack carrying `Inferred` is used, since an older server refuses the label. Tests:
   `every_source_label_the_pack_writes_parses` (unit) and the real-pack statue rows in
   `tests/load.rs`; not yet compiled.
+- [11-22-2026] (21:47:45) From 080_QUEST_ACCEPT_AUDIT: the accept rows' shape audited. 98% of
+  the `FanSeed` rows are the seed's order chain; of the 118 mains with a row on every step, 1014,
+  1015 and 2009 never finish (a hidden step finished by a talk that needs a step the chain
+  finished first), and 1013 and 1016 wait on them. 080 holds the rules, the `Curated` row format, the capture moments,
+  the planned `shape.rs` check with `quest-report --shape`, and the batches; 079's quest accept
+  entry has a dated line.
+- [11-22-2026] (21:52:40) Agent pick, banked for the human (orchestrator's assumption, not a
+  human answer): quest 398's counters get `Curated` rows in the resource pack's
+  `overlay/7.2.0/QuestAccept.json` (branch `fix/quest-398-counter-accept`, not merged), 39805 and
+  39806 each waiting on 39801 finished as 39802 does, so both are live before the first increment
+  and official's delivery finishes them. Not official: no source holds 398's real accept conds.
+  The alternatives set aside were AstaPS-Resource's `BinOutput/Quest/` shape (39807 on 39804
+  finished, the counters never accepted) and a server-side progress store as Grasscutter keeps
+  (not official). The other 319 counters of the 21:30:20 sweep stay as seeded; their mains are
+  `NoAcceptData`. Real-pack test `quest_398_s_counters_finish_once_its_three_talk_steps_have` in
+  `tests/pack.rs`, which passes only on a pack rebuilt with the rows; the in-game check on
+  `exec/quest.rs` is unblocked by them, not run.

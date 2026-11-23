@@ -34,7 +34,7 @@ use super::{CoopTimes, Target};
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
 use crate::save::{LeaveReason, leave_world};
 
-const APPLY_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const APPLY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Runtime only: an apply of this guest is in flight; official `mp_apply_timer_`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -404,7 +404,7 @@ async fn ask_host(
 }
 
 /// The game holding `uid` online; a login node granted but no game committed counts as absent.
-async fn locate(env: &RuntimeEnv, uid: Uid, context: &Context) -> Option<ServerId> {
+pub(super) async fn locate(env: &RuntimeEnv, uid: Uid, context: &Context) -> Option<ServerId> {
     let req = LocatePlayersReq {
         uids: vec![uid.0],
         ..LocatePlayersReq::default()
@@ -484,7 +484,7 @@ pub(super) fn after(
     }
 }
 
-fn times(world: &World) -> CoopTimes {
+pub(super) fn times(world: &World) -> CoopTimes {
     world
         .get_resource::<CoopTimes>()
         .copied()

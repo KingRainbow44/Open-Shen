@@ -155,7 +155,7 @@ fn drop_at(row: &BlossomRefreshRow, world_level: u32) -> Option<&BlossomDrop> {
 }
 
 /// Official `findReviseLevel`.
-pub(crate) fn revise_level(tables: &ExplorationTables, id: u32, world_level: u32) -> u32 {
+pub fn revise_level(tables: &ExplorationTables, id: u32, world_level: u32) -> u32 {
     tables.revise_level_grows.get(id).map_or(0, |row| {
         let grade = row.grade.get(world_level as usize).or(row.grade.last());
         grade.copied().unwrap_or(0)

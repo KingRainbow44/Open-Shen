@@ -49,10 +49,17 @@ pub fn on_gather_hint(
 
 /// Official `onOneoffGatherCollected`: a hint that pointed at the collected point goes.
 pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config: u32) {
+    let collected = |hint: &DetectorHint| hint.group == group && hint.config == config;
+    let pointed = world.get::<WidgetState>(player).is_some_and(|state| {
+        state.detectors.values().any(collected) || state.sky_crystal.as_ref().is_some_and(collected)
+    });
+    if !pointed {
+        return;
+    }
+
     let Some(mut state) = world.get_mut::<WidgetState>(player) else {
         return;
     };
-    let collected = |hint: &DetectorHint| hint.group == group && hint.config == config;
     let before = state.detectors.len();
     state.detectors.retain(|_, hint| !collected(hint));
     let detectors_changed = state.detectors.len() != before;
@@ -154,16 +161,32 @@ pub(crate) fn detectors_to_client(
         |material| WidgetConfig::find(&data, material).map_or(0, |config| config.hint_radius);
     let hints = state.detectors.iter();
     hints
-        .map(|(&material, hint)| OneoffGatherPointDetectorData {
-            material_id: material.0,
-            hint_center_pos: Some(to_vector(hint.centre)),
-            group_id: hint.group,
-            config_id: hint.config,
-            is_hint_valid: true,
-            hint_radius: radius(material),
-            ..OneoffGatherPointDetectorData::default()
-        })
+        .map(|(&material, hint)| detector_data(material, Some(hint), radius(material)))
         .collect()
+}
+
+/// Official `fillClientData`; no hint leaves the centre, group and config at zero.
+pub(crate) fn detector_data(
+    material: ItemId,
+    hint: Option<&DetectorHint>,
+    hint_radius: u32,
+) -> OneoffGatherPointDetectorData {
+    let Some(hint) = hint else {
+        return OneoffGatherPointDetectorData {
+            material_id: material.0,
+            hint_radius,
+            ..OneoffGatherPointDetectorData::default()
+        };
+    };
+    OneoffGatherPointDetectorData {
+        material_id: material.0,
+        hint_center_pos: Some(to_vector(hint.centre)),
+        group_id: hint.group,
+        config_id: hint.config,
+        is_hint_valid: true,
+        hint_radius,
+        ..OneoffGatherPointDetectorData::default()
+    }
 }
 
 pub(crate) fn sky_crystal_to_client(state: &WidgetState) -> SkyCrystalDetectorData {
@@ -179,7 +202,7 @@ pub(crate) fn sky_crystal_to_client(state: &WidgetState) -> SkyCrystalDetectorDa
     }
 }
 
-fn notify_detectors(world: &mut World, player: Entity) {
+pub(crate) fn notify_detectors(world: &mut World, player: Entity) {
     let state = world
         .get::<WidgetState>(player)
         .cloned()

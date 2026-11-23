@@ -16,7 +16,7 @@ use open_shen_types::{DropId, ItemCount, ItemId};
 use tracing::{debug, warn};
 
 use crate::cook::item_params;
-use crate::roll;
+use crate::{roll, watchers};
 
 const QUEUE_MAX_COUNT: &str = "CONST_VALUE_COMPOUND_QUEUE_MAX_COUNT";
 const BOOST_ITEM_ID: &str = "CONST_VALUE_COMPOUND_BOOST_ITEM_ID";
@@ -134,8 +134,11 @@ pub fn enqueue(
         last = last.saturating_add(row.cost_time_secs);
         queue.push_back(last);
     }
+    let shown = queue_data(row.id, queue, now);
 
-    Ok(queue_data(row.id, queue, now))
+    watchers::compounded(world, player);
+
+    Ok(shown)
 }
 
 /// Official `internalTakeCompoundOutput`: every id of the group, or `compound_id` when it is 0.
@@ -534,6 +537,7 @@ pub(crate) fn on_compound_boost(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::{BagLimits, Limit};
+    use open_shen_resources::WatcherTriggerType;
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -878,5 +882,16 @@ mod tests {
         let [notify] = harness.sent_of::<CompoundDataNotify>().try_into().unwrap();
         assert_eq!(notify.unlock_compound_list, [COMPOUND, OTHER_COMPOUND]);
         assert_eq!(notify.compound_que_data_list.len(), 1);
+    }
+
+    #[test]
+    fn each_processing_request_counts_one_do_compound() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        let watcher = harness.watch(1, WatcherTriggerType::DoCompound, ["", ""]);
+
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 2)).unwrap();
+
+        assert_eq!(harness.watched(watcher), 1);
     }
 }

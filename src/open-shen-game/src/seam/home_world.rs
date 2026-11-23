@@ -1,23 +1,29 @@
 //! Home requests that need the requester's player side, run in the home world.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_home::HomeSnapshot;
 use open_shen_feature_home::companion;
+use open_shen_feature_home::snapshot::{self, LayoutChange};
 use open_shen_feature_home::unlock::unlocks;
+use open_shen_feature_home::watchers;
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_player_core::{avatar, basic};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
-    ActionReasonType, HomeChangeModuleReq, HomeChangeModuleRsp, HomeLimitedShop,
-    HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq,
-    HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp, HomeSceneInitFinishReq,
-    HomeSceneInitFinishRsp, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, Retcode,
+    ActionReasonType, HomeChangeModuleReq, HomeChangeModuleRsp, HomeEditCustomFurnitureReq,
+    HomeEditCustomFurnitureRsp, HomeLimitedShop, HomeLimitedShopBuyGoodsReq,
+    HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp,
+    HomePlantSeedReq, HomePlantSeedRsp, HomeSceneInitFinishReq, HomeSceneInitFinishRsp,
+    HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
 use open_shen_world_home::arrangement::{self, SceneArrangement};
 use open_shen_world_home::edit::check_update;
+use open_shen_world_home::frames::{apply_custom_edit, check_custom_edit, custom_edit_items};
 use open_shen_world_home::module::{change_module, choose_first_module, current_module};
 use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
@@ -26,15 +32,19 @@ use open_shen_world_home::{
     comfort, home_root, notify_after_init, notify_basic_info, notify_field, plant,
 };
 use open_shen_world_scene::events::EnteredScene;
+use open_shen_world_scene::kind::SceneKind;
 use tracing::warn;
 
 use super::txn::{Rejected, transact};
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(entered_home_scene);
+    r.on_event(entered_home_room);
+    r.on_event(layout_saved);
     r.on_request(on_update_arrangement);
     r.on_request(on_change_module);
     r.on_request(on_plant_seed);
+    r.on_request(on_edit_custom_furniture);
     r.on_request(on_scene_init_finish);
     r.on_request(on_goods_list);
     r.on_request(on_buy_goods);
@@ -73,12 +83,43 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     }
 
     world.entity_mut(player).insert(EntryNotified);
-    if event.uid == world.resource::<WorldOwner>().uid {
+    let own = event.uid == world.resource::<WorldOwner>().uid;
+    if own {
         sync_owner_facts(world, player);
     }
     notify_basic_info(world, Recipient::Player(event.uid));
     let comfort = comfort::info_notify(world);
     send(world, Recipient::Player(event.uid), comfort);
+    if own {
+        watchers::self_home_entered(world, player);
+    }
+}
+
+/// Official `triggerEnterSceneEvent`: each entry into any home's room, a friend's included.
+fn entered_home_room(world: &mut World, event: &EnteredScene) {
+    if event.kind != SceneKind::HomeRoom {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    watchers::home_room_entered(world, player);
+}
+
+/// Emitted after 052 applied a save or a realm change, so it queues behind 052's facts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LayoutSaved {
+    uid: Uid,
+    change: LayoutChange,
+}
+
+impl Event for LayoutSaved {}
+
+fn layout_saved(world: &mut World, event: &LayoutSaved) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    snapshot::on_layout(world, player, event.change.clone());
 }
 
 /// Official `Home::onOwnerPlayerEnter`; the owner's facts win over the home's copies.
@@ -194,10 +235,20 @@ pub(crate) fn update_arrangement(
         Ok(proposed)
     };
     transact(world, check, |world, proposed| {
+        let suites = suite_ids(&proposed);
         if let Err(error) = arrangement::apply(world, proposed) {
-            warn!("checked home arrangement of {uid} not applied: {error}");
+            return warn!("checked home arrangement of {uid} not applied: {error}");
         }
+
+        let change = LayoutChange::Arranged { suites };
+        emit(world, LayoutSaved { uid, change });
     })
+}
+
+/// Official `updateArrangementFurnitureSuite` reads every suite of the request's blocks.
+fn suite_ids(proposed: &SceneArrangement) -> Vec<u32> {
+    let suites = proposed.blocks.values().flat_map(|block| &block.suites);
+    suites.map(|suite| suite.suite_id).collect()
 }
 
 fn on_update_arrangement(
@@ -224,6 +275,17 @@ fn on_change_module(
     req: HomeChangeModuleReq,
 ) -> HomeChangeModuleRsp {
     let result = change_module(world, ctx.uid, req.target_module_id);
+    if result.is_ok() {
+        let change = LayoutChange::ModuleChanged;
+        emit(
+            world,
+            LayoutSaved {
+                uid: ctx.uid,
+                change,
+            },
+        );
+    }
+
     HomeChangeModuleRsp {
         target_module_id: req.target_module_id,
         retcode: result
@@ -253,6 +315,27 @@ fn on_plant_seed(world: &mut World, ctx: &HandlerCtx, req: HomePlantSeedReq) -> 
     HomePlantSeedRsp {
         retcode: retcode(result),
         ..HomePlantSeedRsp::default()
+    }
+}
+
+/// Official `onHomeEditCustomFurnitureReq`: 052's check, then its repair with the owner's items.
+fn on_edit_custom_furniture(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeEditCustomFurnitureReq,
+) -> HomeEditCustomFurnitureRsp {
+    let info = req.custom_furniture_info.unwrap_or_default();
+    let result = check_custom_edit(world, ctx.uid, &info).map(|edit| {
+        let owned: BTreeMap<ItemId, u32> = custom_edit_items(world, &edit)
+            .into_iter()
+            .map(|id| (id, item::count(world, ctx.player, id)))
+            .collect();
+        apply_custom_edit(world, edit, &owned);
+    });
+
+    HomeEditCustomFurnitureRsp {
+        retcode: retcode(result.map_err(home_refusal)),
+        ..HomeEditCustomFurnitureRsp::default()
     }
 }
 
@@ -381,7 +464,6 @@ mod tests {
     use open_shen_types::{ItemType, UnixMillis};
     use open_shen_world_home::edit::EditState;
     use open_shen_world_home::shop::HomeLimitedShop;
-    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::runtime::testing::{LEVEL, fixture_pack};

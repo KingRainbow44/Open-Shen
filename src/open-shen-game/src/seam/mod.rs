@@ -10,6 +10,8 @@ pub mod audit;
 mod avatar;
 #[cfg(feature = "world-play")]
 mod char_amusement;
+#[cfg(feature = "feature-craft")]
+mod craft;
 mod dungeon;
 mod dungeon_entry;
 mod equip;
@@ -26,6 +28,8 @@ pub(crate) mod hide_and_seek;
 pub(crate) mod home;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
 pub(crate) mod home_world;
+#[cfg(feature = "feature-exploration")]
+mod hunting;
 mod intents;
 mod interact;
 mod item;
@@ -97,6 +101,7 @@ fn build(r: &mut Registrar) {
         interact::register(r);
         monster_drop::register(r);
         routes::register_gadget(r);
+        scene::register_vehicle(r);
     }
     if r.has(open_shen_player_quest::PLUGIN.name) {
         quest::register(r);
@@ -115,6 +120,10 @@ fn build(r: &mut Registrar) {
         }
         if r.has(open_shen_world_gadget::PLUGIN.name) {
             watcher::register_world(r);
+        }
+        #[cfg(feature = "world-play")]
+        if r.has(open_shen_world_play::PLUGIN.name) {
+            watcher::register_play(r);
         }
     }
     #[cfg(feature = "feature-achievement")]
@@ -142,12 +151,20 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {
         char_amusement::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            quest::register_play(r);
+        }
+    }
+    #[cfg(feature = "feature-craft")]
+    if r.has(open_shen_feature_craft::PLUGIN.name) && r.has(open_shen_player_quest::PLUGIN.name) {
+        craft::register_quest(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)
         && r.has(open_shen_world_gadget::PLUGIN.name)
     {
         exploration::register(r);
+        hunting::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)

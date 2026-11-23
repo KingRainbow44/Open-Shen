@@ -24,8 +24,8 @@ list).
   `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the script schedule calls.
   - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
     shows at its camp, and after the next 04:00 it may show at another.
-- `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions and
-  `fill_scene_area_rsp`.
+- `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions,
+  `city_of_area` and `fill_scene_area_rsp`.
   - [ ] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
     stamina rises, and the level reward arrives.
   - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
@@ -37,10 +37,16 @@ list).
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
-  `AranaraStateChanged`, `RoutineFinished`, and the
-  intents `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
-- `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `city_explore_percent`
-  (sectional or pooled by the first area's ratio) and `GetAreaExplorePointReq`.
+  `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, and the
+  intents `CityActionRequested` (the gadget swap, run by the game seam), `NotifyOfferingGroup`,
+  `HuntingAbilityGroup` and `NotifyHuntingFinal`.
+- `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
+  waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
+  the point's `exploreRatio`), `add_item_points`, `city_explore_percent` (sectional or pooled by
+  the first area's ratio) and `GetAreaExplorePointReq`.
+  - [ ] **In-game:** unlock a new waypoint in an area whose points carry `exploreRatio` (any
+    Sumeru waypoint), then open the map's exploration progress; it rose, and relogging and
+    unlocking nothing new leaves it there.
 - `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod`,
   `PlayerFishingDataNotify` (rank 5900) and the catch talent bonus `modify_reward_by_talent`.
   - [ ] **In-game:** once the seam's `FishCastRodReq` calls `set_last_rod`, cast with a second rod,
@@ -62,29 +68,38 @@ list).
     longer loads at `tp 2031 230 -686 3`.
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
 - `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
-  offers, the take, claim and give up requests, the clue chase on `HuntingReads` and its feeds,
+  offers, the take, claim and give up requests, the clue chase on `HuntingReads` (refresh conds
+  included) and its feeds (clue, kill, final group clear, group replacement onto safe groups,
+  guest entry), the ability group and final group intents, `HuntingSettled`,
   `HuntingOngoingNotify` (rank 3700), and the `ScriptLib` clue spawning: `clue_spawns` (the clue
-  monsters, clue gather or bounty a loaded group puts on its points) and `extra_suites`.
+  monsters, clue gather, or bounty and its associated monsters a loaded group puts on its
+  points) and `extra_suites`.
   - [ ] **In-game:** once the seam installs `HuntingReads` and calls `on_clue_finished` and
-    `on_monster_died`, and the bounty cmd ids are in the 7.2 schema, take a bounty at a city's
-    reputation board and walk into its region; the clue marker appears, each clue reveals the
-    next until the bounty target, defeating it completes the bounty and its reward can be claimed
-    once.
-  - [ ] **In-game:** once the seam installs `HuntingReads` and `TakeHuntingOfferReq` has a 7.2 cmd
-    id (the 7.2 schema has only its response), take a bounty and relog; the bounty still shows as
-    taken and its tracker returns.
+    `on_monster_died`, take a bounty at a city's reputation board and walk into its region; the
+    clue marker appears, each clue reveals the next until the bounty target, defeating it
+    completes the bounty and its reward can be claimed once.
+  - [ ] **In-game:** once the seam installs `HuntingReads`, take a bounty and relog; the bounty
+    still shows as taken and its tracker returns.
+  - [ ] **In-game:** blocked as above. Defeat three bounties; achievement 81026 shows as
+    complete. Take one more and let its time limit run out in the region; achievement 81032
+    shows as complete. Giving up a bounty completes neither.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
-  `monster_listing`, `PlayerInvestigationAllInfoNotify` (rank 2200), the take reward requests.
+  `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
+  2200), the take reward requests.
   - [x] **In-game:** open the handbook's Experience tab; the chapters and their targets show.
   - [ ] **In-game:** in the handbook's Experience tab, a met target can be claimed.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
-  the routine open and close actions.
+  the routine open and close and the `SET_GADGET_CHAIN_LEVEL` actions.
   - [ ] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
     Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward
     can be claimed from the offering menu, one time only.
+  - [ ] **In-game:** run `openstate 2000 1` and `give 304 75`, then offer at the Sacred Sakura
+    at the Grand Narukami Shrine; it climbs to level 3, the client gets
+    `GadgetChainLevelChangeNotify` with chain 100002 at 2, and after a relog
+    `GadgetChainLevelUpdateNotify` still carries chain 100002 at 2.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore` and `/group-link` (world
@@ -98,11 +113,12 @@ list).
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
   `CityReputationDataNotify` (rank 3900).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
-- `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`), the
-  accept and cancel requests, the parent quest finish feed and `is_accepted_by_request`.
-  - [ ] **In-game:** once the request cmd ids are in the 7.2 schema and the request quests have
-    accept rows in the pack, in a city whose request board is open, open the board; this week's requests
-    show, one can be accepted, and finishing its quest pays the request's reward once.
+- `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`, also
+  past `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4's forced time), the accept and cancel
+  requests, the parent quest finish feed and `is_accepted_by_request`.
+  - [ ] **In-game:** once the request quests have accept rows in the pack, in a city whose
+    request board is open, open the board; this week's requests show, one can be accepted, and
+    finishing its quest pays the request's reward once.
 - `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
   go to their `add_exp`, the rest through player-core's grant.
 - `src/routine.rs`: `Routines` (official `PlayerRoutineComp`): the snow mountain draw on its
@@ -122,8 +138,9 @@ list).
     its default, open a tribe page the client shows as unlocked and claim a reached level reward;
     it arrives once. With it `false`, the same claim is refused as not open.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
-  `TRIGGER_FINISH_BLOSSOM_PROGRESS`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM` and
-  `TRIGGER_FINISH_ROUTINE`, and the city and offering level refreshes installed at world init,
+  `TRIGGER_FINISH_BLOSSOM_PROGRESS`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,
+  `TRIGGER_FINISH_ROUTINE`, `TRIGGER_HUNTING_FINISH_NUM` and `TRIGGER_HUNTING_FAIL_NUM`, and the
+  city and offering level refreshes installed at world init,
   which also finish the handbook's statue targets.
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and
     open the achievements; that achievement shows as complete.

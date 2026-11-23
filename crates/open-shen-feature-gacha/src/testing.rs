@@ -12,10 +12,11 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, AvatarTalentRow, ConstValueRow, ConstValues,
-    GachaBannerRow, GachaGuaranteeRow, GachaItemType, GachaPoolRow, GachaProbRow, GachaProbRuleRow,
-    GachaRadianceRow, GachaTables, GachaTokenDropRow, GachaType, GachaUpRow, GuaranteeKind,
-    GuaranteeReset, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MultiTable,
-    QualityType, ResourcePack, Table, TokenOutcome, WeaponRow, WeaponTables,
+    GachaBannerRow, GachaItemType, GachaNewbieCost, GachaPoolRow, GachaProbRow, GachaProbRuleRow,
+    GachaRadianceRow, GachaRuleRow, GachaTables, GachaTokenDropRow, GachaType, GachaUpRow,
+    GachaWishRow, GuaranteeKind, GuaranteeReset, ItemTables, ItemUse, ItemUseOp, MaterialRow,
+    MaterialType, MultiTable, QualityType, ResourcePack, Table, TokenOutcome, WeaponRow,
+    WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ItemCount, ItemId, ItemType, SkillDepotId, Uid, UnixMillis,
@@ -47,7 +48,7 @@ const AVATARS: [ItemId; 4] = [PROMO, STANDARD_FIVE, FOUR_UP, FOUR];
 pub(crate) const LEVELLED_CARD: ItemId = ItemId(1001);
 const BLADE: ItemId = ItemId(11_101);
 pub(crate) const WEAPON_UP: [ItemId; 2] = [ItemId(11_501), ItemId(11_502)];
-const OTHER_FIVE_WEAPON: ItemId = ItemId(11_503);
+pub(crate) const OTHER_FIVE_WEAPON: ItemId = ItemId(11_503);
 const FOUR_WEAPON: ItemId = ItemId(11_401);
 const THREE_WEAPON: ItemId = ItemId(11_301);
 
@@ -65,7 +66,7 @@ pub(crate) fn card(avatar: ItemId) -> ItemId {
 pub(crate) const CHARACTER: u32 = 1001;
 /// Character event wish-2, sharing `CHARACTER`'s pity, its own rule under `SPECIAL_RULE`.
 pub(crate) const SPECIAL: u32 = 1002;
-/// Twenty wishes, ten at a time for 8 fates, as the beginner's wish.
+/// Twenty wishes, ten at a time, the first ten for 8 fates, `FOUR_UP` on the tenth.
 pub(crate) const NEWBIE: u32 = 1004;
 /// `NEWBIE`'s and `STANDARD`'s schedule ids in `permanent_pack`.
 pub(crate) const NEWBIE_SCHEDULE: u32 = 803;
@@ -74,6 +75,8 @@ pub(crate) const STANDARD_SCHEDULE: u32 = 893;
 pub(crate) const FIVE_STAR_RULE: u32 = 1;
 /// `SPECIAL`'s copy of the five-star rule under another id; with a 301 open it never counts.
 pub(crate) const SPECIAL_RULE: u32 = 2;
+/// `NEWBIE`'s `SPECIFIED_COUNT` rule: `FOUR_UP` on the tenth pull.
+pub(crate) const BEGINNER_RULE: u32 = 3;
 pub(crate) const WEAPON: u32 = 2001;
 pub(crate) const STANDARD: u32 = 3001;
 /// Always the promotional five-star, won.
@@ -152,15 +155,31 @@ fn item_tables() -> ItemTables {
     let mut rows: Vec<MaterialRow> = materials.into_iter().map(material).collect();
     rows.extend(AVATARS.map(|avatar| card_row(card(avatar), avatar, "")));
     rows.push(card_row(LEVELLED_CARD, PROMO, "15"));
-    let growth = ConstValueRow {
-        name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
-        value: ["5", "225", "104300", "7016", "6", ""]
-            .map(str::to_owned)
-            .into(),
+    let constant = |name: &str, value: [&str; 6]| ConstValueRow {
+        name: name.to_owned(),
+        value: value.map(str::to_owned).into(),
     };
+    let constants = vec![
+        constant(
+            "CONST_VALUE_RARE_GROWTH_PARAM",
+            ["5", "225", "104300", "7016", "6", ""],
+        ),
+        constant(
+            "CONST_VALUE_GACHA_GUARANTEE_START_COEFFICIENT",
+            ["0.44", "", "", "", "", ""],
+        ),
+        constant(
+            "CONST_VALUE_GACHA_GUARANTEE_INCREASE_COEFFICIENT",
+            ["10", "", "", "", "", ""],
+        ),
+        constant(
+            "CONST_VALUE_GACHA_DYNAMIC_UP_BASE",
+            ["3", "", "", "", "", ""],
+        ),
+    ];
     ItemTables {
         materials: Table::from_rows("materials", rows).unwrap(),
-        const_values: ConstValues::from_rows("constants", vec![growth]).unwrap(),
+        const_values: ConstValues::from_rows("constants", constants).unwrap(),
         ..ItemTables::default()
     }
 }
@@ -184,12 +203,20 @@ fn weapon_tables() -> WeaponTables {
     }
 }
 
-fn prob<T>(key: T, base: u32, start: u32, inc: u32) -> GachaProbRow<T> {
+/// Five-stars walk first, then four-stars; both soften, three-stars fill the rest.
+fn prob(item_type: GachaItemType, base: u32) -> GachaProbRow {
+    let rarity = item_type.rarity();
     GachaProbRow {
-        key,
+        item_type,
+        priority: match rarity {
+            Rarity::S5 => 1,
+            Rarity::S4 => 10,
+            Rarity::S3 => 100,
+        },
         base,
-        start,
-        inc,
+        guaranteed: rarity != Rarity::S3,
+        start: 0,
+        inc: 0,
     }
 }
 
@@ -199,6 +226,7 @@ fn pooled(pool_id: u32, item_id: ItemId, item_type: GachaItemType) -> GachaPoolR
         item_id,
         item_type,
         weight: 1,
+        flash_card_prob: 0,
     }
 }
 
@@ -217,51 +245,53 @@ fn banner(id: u32, gacha_type: GachaType, pool_id: u32, prob_rule_id: u32) -> Ga
         sort_id: id,
         cost_item_id: FATE,
         cost_item_num: 1,
-        ten_cost_item_id: FATE,
-        ten_cost_item_num: 10,
         pool_id,
         prob_rule_id,
-        gacha_times_limit: 0,
-        wish_max_progress: 0,
         up: Vec::new(),
+        rules: Vec::new(),
         display_up4: Vec::new(),
-        display_up5: Vec::new(),
-        guarantees: Vec::new(),
         prefab_path: format!("GachaShowPanel_A{id}"),
         preview_prefab_path: format!("UI_Tab_GachaShowPanel_A{id}"),
         title_textmap: format!("UI_GACHA_SHOW_PANEL_A{id}_TITLE"),
         record_url: "http://localhost:8080/gacha/record?s={schedule}&t={type}".to_owned(),
         prob_url: "http://localhost:8080/gacha/details?banner={banner}".to_owned(),
+        newbie: None,
         permanent_schedule_id: None,
     }
 }
 
-fn gacha_tables() -> GachaTables {
+fn rule(id: u32, kind: GuaranteeKind, times: u32, reset: GuaranteeReset) -> GachaRuleRow {
+    GachaRuleRow {
+        id,
+        priority: id,
+        kind,
+        times,
+        item: None,
+        rarity: None,
+        item_types: Vec::new(),
+        parent_type_weights: Vec::new(),
+        reset,
+    }
+}
+
+fn banners() -> Vec<GachaBannerRow> {
     let character = GachaBannerRow {
         up: vec![
-            up(Rarity::S5, 5000, &[PROMO]),
-            up(Rarity::S4, 5000, &[FOUR_UP]),
+            up(Rarity::S5, 500, &[PROMO]),
+            up(Rarity::S4, 500, &[FOUR_UP]),
         ],
+        rules: vec![FIVE_STAR_RULE],
         display_up4: vec![FOUR_UP],
-        display_up5: vec![PROMO],
-        guarantees: vec![GachaGuaranteeRow {
-            id: FIVE_STAR_RULE,
-            kind: GuaranteeKind::NCount,
-            count: 90,
-            rarity: Rarity::S5,
-            reset: GuaranteeReset::ScheduleChange,
-        }],
         ..banner(CHARACTER, GachaType::ActivityAvatar, 1, 1)
     };
-    let mut special = GachaBannerRow {
+    let special = GachaBannerRow {
         id: SPECIAL,
         gacha_type: GachaType::SpecialActivityAvatar,
+        rules: vec![SPECIAL_RULE],
         ..character.clone()
     };
-    special.guarantees[0].id = SPECIAL_RULE;
     let weapon = GachaBannerRow {
-        up: vec![up(Rarity::S5, 7500, &WEAPON_UP)],
-        wish_max_progress: 1,
+        up: vec![up(Rarity::S5, 750, &WEAPON_UP)],
         ..banner(WEAPON, GachaType::ActivityWeapon, 2, 2)
     };
     let sure = |id, prob, rarity, item, rule| GachaBannerRow {
@@ -269,27 +299,78 @@ fn gacha_tables() -> GachaTables {
         ..banner(id, GachaType::ActivityAvatar, 1, rule)
     };
     let newbie = GachaBannerRow {
-        ten_cost_item_num: 8,
-        gacha_times_limit: 20,
+        rules: vec![BEGINNER_RULE],
+        newbie: Some(GachaNewbieCost {
+            single_cost_item_id: FATE,
+            single_cost_item_num: 1,
+            ten_cost_item_id: FATE,
+            ten_cost_item_num: 10,
+            first_ten_cost_item_id: FATE,
+            first_ten_cost_item_num: 8,
+            gacha_times_limit: 20,
+        }),
         ..banner(NEWBIE, GachaType::Newbie, 1, 1)
     };
     let broken = GachaBannerRow {
-        up: vec![up(Rarity::S5, 5000, &[WEAPON_UP[0]])],
+        up: vec![up(Rarity::S5, 500, &[WEAPON_UP[0]])],
         ..banner(BROKEN, GachaType::ActivityAvatar, 1, 1)
     };
-    let banners = vec![
+
+    vec![
         character,
         special,
         newbie,
         weapon,
         banner(STANDARD, GachaType::Standard, 1, 1),
-        sure(SURE_PROMO, 10_000, Rarity::S5, PROMO, 4),
+        sure(SURE_PROMO, 1000, Rarity::S5, PROMO, 4),
         sure(SURE_RADIANCE, 0, Rarity::S5, PROMO, 4),
-        sure(SURE_FOUR, 10_000, Rarity::S4, FOUR, 5),
+        sure(SURE_FOUR, 1000, Rarity::S4, FOUR, 5),
         broken,
         banner(UNKNOWN_TYPE, GachaType::Unknown, 1, 1),
-    ];
+    ]
+}
 
+fn prob_rules() -> Vec<GachaProbRuleRow> {
+    let radiance = |chance| GachaRadianceRow {
+        chance_by_streak: vec![chance],
+        source: "Recovered".to_owned(),
+    };
+    let prob_rule = |id, item_types, radiance| GachaProbRuleRow {
+        id,
+        item_types,
+        radiance,
+    };
+
+    vec![
+        prob_rule(
+            1,
+            vec![
+                prob(GachaItemType::AvatarS5, 60),
+                prob(GachaItemType::AvatarS4, 255),
+                prob(GachaItemType::WeaponS4, 255),
+                prob(GachaItemType::WeaponS3, 9430),
+            ],
+            Some(radiance(1000)),
+        ),
+        prob_rule(
+            2,
+            vec![
+                prob(GachaItemType::WeaponS5, 70),
+                prob(GachaItemType::WeaponS4, 600),
+                prob(GachaItemType::WeaponS3, 9330),
+            ],
+            None,
+        ),
+        prob_rule(
+            4,
+            vec![prob(GachaItemType::AvatarS5, 10_000)],
+            Some(radiance(10_000)),
+        ),
+        prob_rule(5, vec![prob(GachaItemType::AvatarS4, 10_000)], None),
+    ]
+}
+
+fn gacha_tables() -> GachaTables {
     let pools = vec![
         pooled(1, PROMO, GachaItemType::AvatarS5),
         pooled(1, STANDARD_FIVE, GachaItemType::AvatarS5),
@@ -304,49 +385,30 @@ fn gacha_tables() -> GachaTables {
         pooled(2, THREE_WEAPON, GachaItemType::WeaponS3),
     ];
 
-    let item_types = vec![
-        prob(GachaItemType::AvatarS5, 10_000, 0, 0),
-        prob(GachaItemType::WeaponS5, 10_000, 0, 0),
-        prob(GachaItemType::AvatarS4, 5000, 0, 0),
-        prob(GachaItemType::WeaponS4, 5000, 0, 0),
-        prob(GachaItemType::WeaponS3, 10_000, 0, 0),
-    ];
-    let radiance = |chance| GachaRadianceRow {
-        chance_by_streak: vec![chance],
-        source: "Recovered".to_owned(),
+    let five_star = |id| GachaRuleRow {
+        rarity: Some(Rarity::S5),
+        ..rule(
+            id,
+            GuaranteeKind::NCount,
+            90,
+            GuaranteeReset::ScheduleChange,
+        )
     };
-    let rule = |id, rarities, radiance| GachaProbRuleRow {
-        id,
-        rarities,
-        item_types: item_types.clone(),
-        radiance,
+    let beginner = GachaRuleRow {
+        item: Some(FOUR_UP),
+        ..rule(
+            BEGINNER_RULE,
+            GuaranteeKind::SpecifiedCount,
+            10,
+            GuaranteeReset::Never,
+        )
     };
-    let rules = vec![
-        rule(
-            1,
-            vec![
-                prob(Rarity::S5, 60, 74, 600),
-                prob(Rarity::S4, 510, 9, 5100),
-                prob(Rarity::S3, 9430, 0, 0),
-            ],
-            Some(radiance(1000)),
-        ),
-        rule(
-            2,
-            vec![
-                prob(Rarity::S5, 70, 63, 700),
-                prob(Rarity::S4, 600, 8, 6000),
-                prob(Rarity::S3, 9330, 0, 0),
-            ],
-            None,
-        ),
-        rule(
-            4,
-            vec![prob(Rarity::S5, 10_000, 0, 0)],
-            Some(radiance(10_000)),
-        ),
-        rule(5, vec![prob(Rarity::S4, 10_000, 0, 0)], None),
-    ];
+    let rules = vec![five_star(FIVE_STAR_RULE), five_star(SPECIAL_RULE), beginner];
+    let wishes = vec![GachaWishRow {
+        gacha_type: GachaType::ActivityWeapon,
+        wish_parent_type: Rarity::S5,
+        wish_max_progress: 1,
+    }];
 
     let token = |id, item_type, outcome, item, count| GachaTokenDropRow {
         id,
@@ -375,9 +437,11 @@ fn gacha_tables() -> GachaTables {
     ];
 
     GachaTables {
-        banners: Table::from_rows("banners", banners).unwrap(),
+        banners: Table::from_rows("banners", banners()).unwrap(),
         pools: MultiTable::from_rows("pools", pools),
-        prob_rules: Table::from_rows("rules", rules).unwrap(),
+        prob_rules: Table::from_rows("prob rules", prob_rules()).unwrap(),
+        rules: Table::from_rows("rules", rules).unwrap(),
+        wishes: Table::from_rows("wishes", wishes).unwrap(),
         token_drops: Table::from_rows("tokens", tokens).unwrap(),
     }
 }
@@ -405,7 +469,7 @@ pub(crate) fn pack_with(edit: impl Fn(&mut GachaBannerRow)) -> ResourcePack {
     pack
 }
 
-/// `test_pack` with every avatar in pools, up and display lists written as its card.
+/// `test_pack` with every avatar in pools, up, display lists and rules written as its card.
 pub(crate) fn card_pack() -> ResourcePack {
     let as_card = |item: ItemId| {
         if AVATARS.contains(&item) {
@@ -429,10 +493,14 @@ pub(crate) fn card_pack() -> ResourcePack {
     let banners = tables.banners.iter().cloned().map(|mut row| {
         row.up.iter_mut().for_each(|up| as_cards(&mut up.items));
         as_cards(&mut row.display_up4);
-        as_cards(&mut row.display_up5);
         row
     });
     tables.banners = Table::from_rows("banners", banners.collect()).unwrap();
+    let rules = tables.rules.iter().cloned().map(|mut rule| {
+        rule.item = rule.item.map(as_card);
+        rule
+    });
+    tables.rules = Table::from_rows("rules", rules.collect()).unwrap();
 
     let mut pack = test_pack();
     pack.set_gacha(tables);

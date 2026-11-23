@@ -41,6 +41,7 @@ fn build(r: &mut Registrar) {
     r.persist(CODEX);
     r.init_world(achievement::watch::init);
     r.init_world(codex::index::init);
+    r.init_world(codex::record::claim_book_op);
     r.on_player(PlayerPhase::Spawned, achievement::watch::on_spawned);
     r.on_player(PlayerPhase::Spawned, codex::record::backfill);
     r.on_player(PlayerPhase::Spawned, codex::record::fix_data);

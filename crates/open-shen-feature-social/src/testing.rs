@@ -9,7 +9,7 @@ use open_shen_player_core::avatar::{self, AddNotify};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AvatarRow, AvatarTables, ItemTables, ResourcePack, Table, WeaponRow, WeaponTables,
+    AvatarRow, AvatarTables, ItemTables, PathHash, ResourcePack, Table, WeaponRow, WeaponTables,
 };
 use open_shen_types::{AvatarId, ClientSeq, ItemId, Uid, UnixMillis};
 
@@ -112,12 +112,13 @@ pub(crate) fn only_of(packets: Vec<Packet>) -> Packet {
     packet
 }
 
-/// A restored player of `UID` over a pack of `avatars`, each owned with weapon 11101.
+/// A restored player of `UID` owning `avatars`, each with weapon 11101 and its id as prefab hash.
 pub(crate) fn world_with_avatars(avatars: &[AvatarId]) -> (World, Entity) {
     let blade = ItemId(11_101);
-    let avatar_row = |&id| AvatarRow {
+    let avatar_row = |&id: &AvatarId| AvatarRow {
         id,
         initial_weapon: blade,
+        prefab_path_hash: PathHash(u64::from(id.0)),
         ..AvatarRow::default()
     };
     let weapon_row = WeaponRow {

@@ -1,11 +1,14 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
 pub mod calendar;
+mod channeller_slab;
 pub mod cond;
+pub mod dig;
 pub mod dungeon_context;
 pub mod event;
 pub mod exhibition;
 pub mod expedition;
+pub mod find_hilichurl;
 pub mod fungus_fighter;
 mod handlers;
 pub mod hide_and_seek;
@@ -25,10 +28,14 @@ pub mod record;
 mod save;
 pub mod score;
 mod stubs;
+mod summer_time;
 #[cfg(test)]
 mod testing;
+pub mod treasure_map;
+mod treasure_seelie;
 pub mod vintage;
 mod watcher;
+pub mod winter_camp;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -87,6 +94,8 @@ fn init(world: &mut World, init: &WorldInit) {
     world.insert_resource(ActivityIndex::build(init.data.activity()));
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
+
+    watcher::install_refreshes(world);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {

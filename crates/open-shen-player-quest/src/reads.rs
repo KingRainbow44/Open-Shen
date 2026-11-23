@@ -39,6 +39,8 @@ pub struct WorldReads {
     pub activity_schedule_cond_met: fn(&World, Entity, u32, u32) -> bool,
     /// The schedule has passed its end; one the calendar lacks has, once a calendar arrived.
     pub activity_schedule_ended: fn(&World, u32) -> bool,
+    /// Official `isRecipeUnlocked`; `None` until the seam installs feature-craft's.
+    pub recipe_unlocked: fn(&World, Entity, u32) -> Option<bool>,
 }
 
 impl Default for WorldReads {
@@ -61,6 +63,7 @@ impl Default for WorldReads {
             activity_cond_expired: |_, _, _| false,
             activity_schedule_cond_met: |_, _, _, _| false,
             activity_schedule_ended: |_, _| false,
+            recipe_unlocked: |_, _, _| None,
         }
     }
 }

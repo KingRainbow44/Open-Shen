@@ -16,7 +16,10 @@ use crate::comfort::{ModuleComfortInfo, SceneComfort, module_comfort};
 use crate::edit::EditState;
 use crate::error::HomeError;
 use crate::events::{HomeArrangementChanged, HomeComfortChanged, ModuleComfort};
-use crate::frames::{HomePictureFrames, sync_frames};
+use crate::frames::{
+    CustomChange, HomeCustomFurniture, HomePictureFrames, notify_custom_change, sync_custom,
+    sync_frames,
+};
 use crate::module::ModuleState;
 use crate::plant::{HomeFields, sync_fields};
 use crate::scenes::LiveScenes;
@@ -598,6 +601,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     if let Some(mut state) = entity.get_mut::<EditState>() {
         state.last_update = Some(now);
     }
+    let mut custom_change = CustomChange::default();
     for arrangement in &synced {
         if let Some(mut fields) = entity.get_mut::<HomeFields>() {
             sync_fields(&mut fields, tables, module_id, arrangement);
@@ -605,6 +609,12 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         if let Some(mut frames) = entity.get_mut::<HomePictureFrames>() {
             sync_frames(&mut frames, tables, module_id, arrangement);
         }
+        if let Some(mut custom) = entity.get_mut::<HomeCustomFurniture>() {
+            custom_change.merge(sync_custom(&mut custom, tables, module_id, arrangement));
+        }
+    }
+    if !custom_change.is_empty() {
+        notify_custom_change(world, &custom_change);
     }
 
     if new_house.is_some() {

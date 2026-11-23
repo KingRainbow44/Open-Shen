@@ -100,6 +100,7 @@ crates/open-shen-world-gadget/src/
   gear.rs          Gear (official GearComp), gear_value, set_gear_value
   weapon.rs        WeaponGadget, sync_field_weapons (avatar weapon entities)
   client.rs        ClientGadget, EvtCreateGadgetNotify, EvtDestroyGadgetNotify, owner cleanup
+  vehicle.rs       Vehicle (official GadgetVehicleComp), player vehicles, VehicleInteractReq
   death.rs         gadget death pipeline
   ability.rs       045 action executors and mixin hooks for gadget kinds
   persist.rs       GADGET_PARTS entry and payloads
@@ -1212,6 +1213,87 @@ gadget), official `onEvtDestroyServerGadgetNotify`: a gadget in the sender's sce
 sets `canRemoveByClient` is killed with `CHANGE_HP_SUB_KILL_SERVER_GADGET` when alive, then leaves
 with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapped for it (009).
 
+### Player vehicles (`vehicle.rs`)
+
+Official 3.4 `GadgetVehicleComp`, `Scene::createPlayerVehicle` and `GadgetHandler`'s two vehicle
+requests. Game data: the `BinOutput/Gadget` config's `vehicle` block (017's `GadgetConfigs::vehicle`:
+`defaultLevel`, `stamina.staminaUpperLimit`, left out when `vehicleType` is `None`); the 7.2.0 pack
+has 51 excel rows of type `Vehicle` (Skiff, Sorush, Natsaurus and ParamMove blocks).
+
+```rust
+/// Official `GadgetVehicleComp`, attached by `insert_kind` to every excel type `Vehicle` gadget.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct Vehicle {
+    pub owner: Option<Uid>,          // official owner_player_wtr; none for a group's vehicle
+    pub seats: BTreeMap<u32, Uid>,   // official slot_player_map
+    pub cur_stamina: f32,
+}
+impl Vehicle {
+    pub fn check_seat(&self, slot: u32) -> Result<(), Retcode>;   // slot 0 only, then free
+    pub fn slot_of(&self, uid: Uid) -> Option<u32>;
+    pub fn leave(&mut self, uid: Uid) -> Option<u32>;
+}
+pub struct VehicleSpawn { pub scene: Entity, pub owner: Uid, pub gadget_id: GadgetId,
+                          pub pos: Vec3, pub rot: Vec3 }
+pub fn create_player_vehicle(world: &mut World, spawn: VehicleSpawn)
+    -> Result<Entity, VehicleError>;
+pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> Result<(), Retcode>;
+pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>;
+pub fn riding(world: &World, uid: Uid) -> Option<(Entity, u32)>;   // official getCurVehicle
+```
+
+- `create_player_vehicle`: the excel row must be type `Vehicle` with a vehicle block, else
+  `VehicleError::NotAVehicle` (official makes a configured gadget of another type without the
+  comp, which `CreateVehicle` then removes and `CreateVehicleReq` keeps; agent, one 7.2 row,
+  73124008). Spawned as official `GadgetParam`:
+  state 0, born `NONE`, interactable, no owner entity, at the requested pose with `VISION_MEET`,
+  `AuthorityRule::Viewer`; owned by the uid, `cur_stamina` the block's `staminaUpperLimit`
+  (official `initByConfig`), level the block's `defaultLevel` through 042's
+  `adjust_monster_level` at the world owner's world level (official `refreshProp`). Then official
+  `onVehicleEnterScene`: an older vehicle of the same owner and gadget in the scene dies with
+  `SUB_REPLACE`. A group's `Vehicle` gadget gets the component with no owner and stamina 0, as
+  official `initByConfig` returns early without a player.
+- `enter` in official order: the vehicle in a scene (-1), the player's current avatar alive
+  (`AVATAR_NOT_ALIVE`; no `Life` counts as alive), the vehicle block (-1), slot 0 only (-1), the
+  seat free (`VEHICLE_SLOT_OCCUPIED`), then off any other vehicle, seated, the vehicle's authority
+  forced to the driver's peer and `VehicleStaminaNotify { entity_id, cur_stamina }` to the driver,
+  then `VehicleInteractRsp { entity_id, interact_type: IN, member { uid, avatar_guid, pos } }` to
+  the vehicle's scene. Not built: official's distance check (`getEnterVehicleMaxDistance`, a
+  `CONST_VALUE_VEHICLE_CONFIG` slot nobody has recovered, Tasks), the team buff of the block's
+  `serverBuffId` (player-core's team buffs, through the seam), stamina recovery over time
+  (`procVehicleStamina`, driven by 045's stamina mixins, which skip vehicles), the
+  `EnterVehicleEvent`, `ExitVehicleEvent` and `VehicleKilledEvent` routes (059, 061; their
+  vehicle type codes for post-3.4 types are unrecovered) and the last valid position kept on
+  enter.
+- `exit`: frees the rider's seat (`NOT_IN_VEHICLE` when none), then the `OUT` response, with the
+  same member, to the vehicle's scene.
+- `VehicleInteractReq` (`on_notify`, official `onVehicleInteractReq`): the entity in the
+  sender's scene that carries `Vehicle`, else nothing is sent (official only logs `ENTITY_NOT_EXIST`,
+  `GADGET_NOT_EXIST` and `GADGET_NOT_VEHICLE`); `IN` enters at `pos`, any other type exits. Success
+  answers only through the scene broadcast; a refusal answers the sender with the retcode,
+  `entity_id`, `interact_type` and `member { avatar_guid, pos }`.
+- Leaving: 043's death of a vehicle (048's die hook) and `destroy` get every rider off first, as
+  official `onBeforeLeaveScene`. 039's `LeftScene`: the player gets off its vehicle (official
+  `PlayerVehicleComp::onLeaveScene`), and a player other than the world owner loses its vehicles
+  in that scene with `SUB_PLAYER_LEAVE` (official `clearPlayerVehicle`). `destroy` is a kill;
+  one its HP rules refuse still leaves dead.
+- Appear: `SceneGadgetInfo.vehicle_info { owner_uid, cur_stamina, member_list }`, each member its
+  slot and avatar guid without a uid, as official `toClient`. 039's `InfoHooks::entity` gives an
+  in-scene avatar of a rider `SceneAvatarInfo.cur_vehicle_info { entity_id, pos }` (official
+  `fillVehicleInfo`).
+- `CreateVehicleReq` is the seam's (032, `seam/scene.rs`), since the point record is player-core's:
+  the sender in a scene (-1), the point unlocked on the world owner's record
+  (`VEHICLE_POINT_NOT_UNLOCK`), then `vehicle_id` echoed, the point's config in that scene (-1),
+  `create_player_vehicle` (-1 on a refusal) and the new `entity_id`. Not built: official's plane
+  distance from the point (`CREATE_VEHICLE_POS_INVALID`) and the per-player cooldown
+  (`CREATE_VEHICLE_IN_CD`), both `CONST_VALUE_VEHICLE_CONFIG` slots (Tasks); the replace rule keeps
+  one vehicle per gadget meanwhile.
+- 053's `CreateVehicle` (`open-shen-script-world-gadget`, `vehicle.rs`) calls
+  `create_player_vehicle` for a uid in the frame's scene.
+- Not built either: `ScenePlayerLocationNotify.vehicle_loc_list`, the exit on a far teleport
+  (`onDisappearInCurScene`, `getVehicleTransferMaxDistance`, another unrecovered slot) and
+  `VehicleInteractRsp.vehicle_type` and `gadget_id`, which 3.4 does not set.
+
 ### Death (`death.rs`)
 
 A gadget with HP dies through 042: a hit takes its HP to zero, or a script kill
@@ -1289,6 +1371,15 @@ pub enum GadgetError {
     UnknownRoute(u32),
     #[error("{0:?} follows a point array, its route id is fixed")]
     FixedRoute(Entity),
+}
+
+/// Why `create_player_vehicle` made no vehicle, official's null gadget.
+#[derive(Debug, thiserror::Error)]
+pub enum VehicleError {
+    #[error("gadget {0} is no Vehicle with a vehicle config")]
+    NotAVehicle(GadgetId),
+    #[error(transparent)]
+    Spawn(#[from] SpawnError),
 }
 ```
 
@@ -1390,6 +1481,9 @@ calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSum
 - Handled here (`on_request` or `on_notify`): `SelectWorktopOptionReq` -> `SelectWorktopOptionRsp
   { retcode, gadget_entity_id, option_id }`; `EvtCreateGadgetNotify`, `EvtDestroyGadgetNotify`,
   `EvtDestroyServerGadgetNotify` (no response).
+- Vehicles (`vehicle.rs`): handled `VehicleInteractReq` (`on_notify`), sent `VehicleInteractRsp`
+  (to the scene, or a refusal to the sender) and `VehicleStaminaNotify` (to the driver);
+  `CreateVehicleReq` -> `CreateVehicleRsp { retcode, vehicle_id, entity_id }` is the seam's.
 - `GadgetInteractReq` is 032's handler. Order to the player for a chest: item notifies from the
   grant, `GadgetStateNotify`, `LifeStateChangeNotify`, the `VISION_DIE` disappear, quest updates, `GadgetInteractRsp { gadget_entity_id,
   interact_type, gadget_id, op_type, retcode }` (032); world drops appear (040) in the same batch.
@@ -1417,6 +1511,12 @@ All present in animegamedata2 at 7.2 unless stated:
   gadget of an item without one.
 - `BinOutput/Gadget` configs (704 `ConfigGadget_*.json` files) through 018's path index: HP
   presence. Their `misc.gear` is not read (see Gears); they carry no controller script name.
+- `BinOutput/Gadget` `vehicle` blocks (`vehicleType`, `defaultLevel`,
+  `stamina.staminaUpperLimit`) for player vehicles. `CONST_VALUE_VEHICLE_CONFIG` (`[30, 5, 1, 50,
+  10]` in 7.2) holds official's create distance and cooldown, enter distance, vehicle distance and
+  transfer distance (`getCreateVehicleMaxDistance`, `getCreateVehicleCD`,
+  `getEnterVehicleMaxDistance`, `getVehicleMaxDistance`, `getVehicleTransferMaxDistance`); the 3.4
+  getters are inlined away, so which slot is which is unrecovered and nothing reads the row (Tasks).
 - Overlay `Server/GadgetController.json` (018): `{"gadgetId": 70210001, "serverController":
   "Chest_Interact"}`, the controller official reads from `server_script`; optional, fan-made.
 - Overlay (018's tables): `Server/DropTable` and `Server/DropSubTable` (seeded from
@@ -1556,6 +1656,15 @@ Unit tests:
   `a_7_2_marked_id_is_accepted_from_either_version`. 039's entity tests add
   `a_7_2_client_id_spawns_under_the_id_the_client_gave` and
   `a_7_2_client_id_holds_its_index_under_every_category`.
+- `vehicle.rs`: `only_the_free_driver_seat_takes_a_rider`, `leaving_frees_only_the_riders_seat`,
+  `a_player_vehicle_appears_owned_with_its_config_stamina`,
+  `a_second_vehicle_of_one_gadget_replaces_the_first_and_a_plain_gadget_is_refused`,
+  `entering_seats_the_driver_and_tells_the_whole_scene`,
+  `a_refused_interact_answers_only_its_sender`,
+  `a_taken_seat_is_refused_and_a_rider_switching_vehicles_leaves_the_first`,
+  `a_guest_leaving_loses_its_seat_and_vehicles_but_the_owner_keeps_theirs`,
+  `a_riders_avatar_names_its_vehicle_and_seat`. 017 adds
+  `a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none`.
 - `weapon.rs`: `changing_equipment_replaces_the_weapon_entity`,
   `a_weapon_entity_appears_with_the_id_041_allocated`,
   `leaving_the_field_despawns_the_weapon`, `a_relic_change_keeps_the_weapon_entity`,
@@ -1675,6 +1784,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner sees
     the gadget and it vanishes when it expires.
+- `vehicle.rs`:
+  - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
+    Waverider, board it and sail; the boat appears on the water, the avatar sits in it and steers
+    it, and a co-op guest sees the avatar seated.
+  - [ ] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
+    the new one stays.
+  - [ ] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
+    host sees the boat disappear.
 - `weapon.rs`:
   - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
@@ -1816,6 +1933,19 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Install 045's `LuaCallHooks::gadget_id` at init (`gadget::lua_gadget_id`), so an ability
   Lua call keeps its source's controller key after a later `KillSelf`; tested with world-group's
   `group_member` on a group gadget.
+
+- [x] Player vehicles (`vehicle.rs`, M8): `Vehicle` on type `Vehicle`, `create_player_vehicle`,
+  `VehicleInteractReq`, the leave and death cleanup, the appear info and the avatar's
+  `cur_vehicle_info`, 017's vehicle block, the seam's `CreateVehicleReq` and 053's
+  `CreateVehicle`, as designed under "Player vehicles"; tests first.
+- [ ] Recover which `CONST_VALUE_VEHICLE_CONFIG` slot official reads for each of its five vehicle
+  getters (inlined in the 3.4 binary data; or the 7.2 client, if it reads the row), then add the
+  create distance and cooldown checks to `CreateVehicleReq`, the enter distance check and the
+  exit on a far teleport.
+- [ ] Vehicle remainder: the `serverBuffId` team buff on enter and exit (player-core, through the
+  seam), stamina use and recovery once 045's stamina mixins run on vehicles, the enter, exit and
+  killed events for 059 and 061 (the 7.2 vehicle type codes are unrecovered), and
+  `ScenePlayerLocationNotify.vehicle_loc_list`.
 
 ## Open questions
 
@@ -2684,6 +2814,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `CreateChannellerSlabCampRewardGadget` sets `dead_time` 0, `destroy_cd` 10 and `item_limit_type`
   1503, which is `ITEM_LIMIT_ACTIVITY_CHANNELLER_SLAB` (hk4e-sources' `ItemLimitType`), not a
   reason; `GeneralReward` holds none of the three until the take reads them.
+- [11-22-2026] (17:38:22) On `feat/script-create-vehicle`: player vehicles as designed under
+  "Player vehicles", with 017's vehicle block, the seam's `CreateVehicleReq` and 053's
+  `CreateVehicle`; tests written first but not yet seen failing, since the run had no compile
+  slot. The vehicle level reuses `monster/level.rs`'s `owner_world_level`. The distance and
+  cooldown checks wait on the `CONST_VALUE_VEHICLE_CONFIG` slot order; three vehicle in-game
+  checks recorded unticked.
 - [11-22-2026] (21:15:45) `fix/world-scene-group-member-room`, rooms as official 3.4 sets them (`GadgetParam.room_id`,
   `TrifleParam.room_id`), through 040's `SpawnRoom`: a client gadget in
   `EvtCreateGadgetNotify.room_id` (the maintainer-supplied 7.2 version dump maps no such field, so
@@ -2704,3 +2840,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   Found on Stormterror's climb collider and seal in dungeon 2002, which the 7.2 client kept as an
   invisible wall after the bare disappear; 042 records the cause. `spawn_gadget` passes
   `GadgetSpawn::owner`; client gadgets pass none. In-game check recorded, not run.
+- [11-22-2026] (12:28:31) Batch 21 (053, 062) on `feat/script-dormant-activity-bindings`:
+  `GeneralReward` gains `drop: Option<RewardDrop>` and `GeneralReward::for_drop` (reward id 0),
+  official `GeneralRewardComp`'s drop form for `CreateTreasureMapSpotRewardGadget`. Taking it is
+  still open with the rest of the take path.

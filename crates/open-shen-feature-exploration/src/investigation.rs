@@ -8,10 +8,11 @@ use open_shen_player_watcher::{
     WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
 };
 use open_shen_proto::game::{
-    ActionReasonType, Investigation, InvestigationTarget, MarkTargetInvestigationMonsterNotify,
-    PlayerInvestigationAllInfoNotify, PlayerInvestigationNotify, PlayerInvestigationTargetNotify,
-    TakeInvestigationRewardReq, TakeInvestigationRewardRsp, TakeInvestigationTargetRewardReq,
-    TakeInvestigationTargetRewardRsp, investigation, investigation_monster, investigation_target,
+    ActionReasonType, Investigation, InvestigationMonster, InvestigationTarget,
+    MarkTargetInvestigationMonsterNotify, PlayerInvestigationAllInfoNotify,
+    PlayerInvestigationNotify, PlayerInvestigationTargetNotify, TakeInvestigationRewardReq,
+    TakeInvestigationRewardRsp, TakeInvestigationTargetRewardReq, TakeInvestigationTargetRewardRsp,
+    investigation, investigation_monster, investigation_target,
 };
 use open_shen_resources::{
     ExplorationTables, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
@@ -507,6 +508,17 @@ pub fn set_tracked(world: &mut World, player: Entity, tracked: Option<TrackedMon
     };
 }
 
+/// Official `refreshTrackingTarget`: track the enemy's best place while it lives, else stop.
+pub fn retrack(world: &mut World, player: Entity, status: &InvestigationMonster) {
+    let best = TrackedMonster {
+        id: status.id,
+        scene_id: SceneId(status.scene_id),
+        group_id: GroupId(status.group_id),
+        monster_id: MonsterId(status.monster_id),
+    };
+    set_tracked(world, player, status.is_alive.then_some(best));
+}
+
 /// Official `onMarkTargetInvestigationMonsterNotify`; 7.2 moved the ids into its selected fields.
 pub(crate) fn on_mark_target_monster(
     world: &mut World,
@@ -780,6 +792,32 @@ mod tests {
         assert_eq!(never_listed, MonsterListing::Open);
         assert_eq!(never_marked, MonsterListing::Hidden);
         assert_eq!((low, high), (MonsterListing::Hidden, MonsterListing::Open));
+    }
+
+    #[test]
+    fn retracking_follows_a_living_best_place_and_stops_at_a_dead_one() {
+        let mut harness = Harness::new();
+        let status = |is_alive| InvestigationMonster {
+            id: MONSTER_LEVEL_20,
+            is_alive,
+            scene_id: 3,
+            group_id: 133003902,
+            monster_id: 21010201,
+            ..InvestigationMonster::default()
+        };
+
+        retrack(&mut harness.world, harness.player, &status(true));
+        let followed = tracked(&harness.world, harness.player);
+        retrack(&mut harness.world, harness.player, &status(false));
+
+        let expected = TrackedMonster {
+            id: MONSTER_LEVEL_20,
+            scene_id: SceneId(3),
+            group_id: GroupId(133003902),
+            monster_id: MonsterId(21010201),
+        };
+        assert_eq!(followed, Some(expected));
+        assert_eq!(tracked(&harness.world, harness.player), None);
     }
 
     #[test]

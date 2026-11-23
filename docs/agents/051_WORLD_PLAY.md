@@ -414,9 +414,11 @@ Galleries:
 - Not built: the row's
   `groupId` registration (no 7.2 gallery group is `dynamic_load`, so official's call is a no-op
   on this data), `BackRebornGalleryReq` (no command id in base or 7.2, and 041 has no
-  `GALLERY_BACK` transfer reason), the sword way and vintage hunting start checks (activities),
-  official `onQuitMpMode` (every gallery of the scene stopped with `None`, interrupted, when the
-  world drops back to single mode): 039's `set_mode` emits no event to hang it on.
+  `GALLERY_BACK` transfer reason), the sword way and vintage hunting start checks (activities).
+- `on_quit_mp_mode(world, host)` is official `onQuitMpMode`: 033's `quit_now` (official
+  `internalQuitMpMode`) calls it after the mode flag notify and before the quit notify, and every
+  gallery of the host's current scene, a prepare included, stops with `StopReason::None` and the
+  interrupt flag on (official `forceStopAndClearGallery(id, true, GALLERY_STOP_NONE)`).
 - `GalleryKind` has an `Unknown` unit variant for a type newer than 7.2, not `Unknown(u32)`: the
   table's types are strings. Every kind without a module runs on the base and warns once per type.
 
@@ -455,9 +457,12 @@ Seal battles (official `GadgetSealComp`, `SealBattleBase`):
   who leaves the scene, a starter alone in the scene whose team dies, or a starter with no current
   avatar on a tick loses. The seal gadget despawning loses at once, as official
   `onBeforeLeaveScene`, with the end notify sent to the scene; the tick timer is owned by the
-  scene, not the gadget. Notifies otherwise go to the gadget's viewers. Deviation: a group
-  despawn sends the gadget's disappear before the despawn hook ends the battle, where official
-  ends it first; fixing that needs a non-avatar leaving hook in world-scene's `despawn`.
+  scene, not the gadget. Notifies otherwise go to the gadget's viewers. 039's
+  `InfoHooks::leaving` runs on each non-avatar `despawn_entities` takes, before its disappear
+  (official `onBeforeLeaveScene`); the seal's hook (`on_leaving`) ends the battle there, so the
+  end notify reaches the gadget's viewers first, as official. A despawn that skips
+  `despawn_entities` (a scene's) still loses at once through `SealWatch`, the notify going to the
+  scene.
 - Energy charge is refused at start: only the 1.x Aster activity used it, no 7.2 script does,
   and its per-monster `kill_score` is not parsed by 019.
 
@@ -598,8 +603,7 @@ pub fn add_uid_value(world: &mut World, play: Entity, uid: Uid, key: &str, delta
 - The scene's despawning hook takes its plays with no events, as galleries.
 - Not built: `MultistagePlayFinishStageReq` (no 7.2 group listens for
   `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` from a char amusement play), the GM press mode
-  and every other kind. Official `onGroupRemove` is stood in for by the stale play check under
-  "Batch 12 review fixes".
+  and every other kind. Official `onGroupRemove` is under "M8 sweep fixes".
 
 ```rust
 // multistage/char_amusement.rs
@@ -668,8 +672,8 @@ pub fn switch_team(world: &mut World, play: Entity, preview_index: u32) -> Resul
   uid's loop). The lending is under "Batch 12 review fixes".
 - `add_score` is official `addGalleryScore` (saturating); nothing reads the score here but
   official's logs.
-- Not built: the end's `CharAmusementActivity::onMultistagePlayEnd` (the settle notify and stage
-  records; `CharAmusementSettleNotify` has no 7.2 command id), match punish times, avatar death
+- The end calls each scene player's activity, under "M8 sweep fixes".
+- Not built: match punish times, avatar death
   counts, the logs, official `checkJumpToSceneValid` (a team uid's transfer out of the dungeon is
   refused with 529 but for the reasons it lists) and `checkMpSceneEnterable` (only team uids
   enter).
@@ -706,11 +710,8 @@ pub struct CharAmusementTeamSwitch { pub scene: Entity, pub uids: Vec<Uid> }   /
   the scene's first char amusement play takes the stop reason, and a `GALLERY` stage start puts
   it back to `None`; official reads it only for its logs.
 - `UpdatePlayerGalleryScore` passes Lua booleans into `flags`; numbers stay in `numbers`.
-- Stale plays: `MultistagePlay` keeps its group's entity from `init`. A play whose group entity
-  is no longer the scene's group of that id (the group unloaded and loaded again) is stale:
-  `init` drops it (timer cancelled, unkeyed, despawned, nothing sent) and goes on, `find` answers
-  none, its stage timer drops it, and no stage or all-enter event reaches the new group. This
-  stands in for official `onGroupRemove`.
+- A play whose group is removed goes with it: official `onGroupRemove`, under "M8 sweep fixes"
+  (it replaced the stale play check built here).
 - `insert_context` inserts nothing and answers false when the first level assigns no trial
   avatar; 062's start refuses such a stage before entry, as official `onDraftProgressFinish`.
 - Lending, in the game seam (`seam/char_amusement.rs`, with player-core):
@@ -786,7 +787,7 @@ pub struct HideAndSeekEnded { pub owner: Uid, pub play_index: u32 }
   `durationList` entries, the gallery is the row's `galleryID`; `start_stage(IDLE, 0, "")`
   follows. Any refusal after the registration unregisters the group again with official's
   forced unload (`Unload::Now`).
-- `MultistagePlay`'s shared parts (`init`'s key and stale checks, the timer, the notifies) are
+- `MultistagePlay`'s shared parts (`init`'s key check, the timer, the notifies) are
   reused; `init` itself takes Lua codes only through `from_lua_code`.
 - Stage init (official `initStage`): the own stage steps `Game -> Prepare -> Pick -> Hide ->
   Seek -> Settle`, and the duration becomes that stage's `durationList` entry; past `Settle` it
@@ -812,12 +813,12 @@ pub struct HideAndSeekEnded { pub owner: Uid, pub play_index: u32 }
 - The end (official `onEnd`, after the stage end and before `MultistagePlayEndNotify`): the
   map's gallery stopped if running, the group unregistered with the forced unload
   (`Unload::Now`), then `HideAndSeekEnded { owner, play_index }`.
-- A stale play dropped by its timer or the next start does not run this end, as official
+- A play whose group is removed is dropped at once without this end, as official
   `onGroupRemove` only calls `onClear`, which hide and seek does not override: no gallery stop,
-  the group stays registered and loaded. Custom: the drop still sends `HideAndSeekEnded` for its
+  the group stays registered. Custom: the drop still sends `HideAndSeekEnded` for its
   `play_index`, so the owner's activity never stays in play; the game seam clears the activity
   only while it holds that play index and no play of it runs (the index starts over at login,
-  so a new play may carry the stale one's).
+  so a new play may carry the dropped one's).
 - Not built: avatar and skill selection, the ready flow, settle notifies and rewards, exhibition
   writes, hider chat channels, disappear and quit punishments, leave and disconnect handling,
   the end kick or transfer, the single avatar scene team, `HideAndSeekGallery`'s score kind (the
@@ -828,9 +829,9 @@ pub struct HideAndSeekEnded { pub owner: Uid, pub play_index: u32 }
   `Prepare` with its duration and moves the owner; the stage chain on each timer with the Lua
   `param2` of each end; `Hide` refused to continue alone; the gallery started at
   `Hide` and stopped after `Seek`; `Settle`'s end despawning the play with `HideAndSeekEnded`;
-  the end when too few entered releasing the group; a stale play's timer dropping it with
-  `HideAndSeekEnded` while the group stays registered and loaded; a stale play's timer firing
-  during a new play on the same map leaving the group and the new play alone;
+  the end when too few entered releasing the group; a removed group's play dropped at once with
+  `HideAndSeekEnded` while the group stays registered; a new play on the removed group's map
+  left alone;
   `entered`, `prey_uids` and `camp`; a re-entry's scene-wide info; the info.
 
 ### Mechanicus kind (agent, 053 batch 19)
@@ -909,6 +910,162 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
   `an_end_multistage_play_condition_needs_its_group_and_play_index` and
   `a_pass_row_reads_the_end_multistage_play_params`.
 
+### M8 sweep fixes (agent)
+
+Three official 3.4 calls the M8 coverage sweep found missing, read against `SceneGalleryComp`,
+`PlayerSceneComp::internalQuitMpMode`, `GadgetSealComp`, `SceneMultistagePlayComp`,
+`Group::onBeforeRemove` and `CharAmusementMultistagePlay::onEnd`.
+
+```rust
+// gallery/mod.rs
+/// Official `onQuitMpMode` on the host's scene: every gallery stops with `None`, interrupted.
+pub fn on_quit_mp_mode(world: &mut World, host: Uid);
+
+// world-scene info.rs (039)
+pub struct InfoHooks { /* .. */ pub leaving: Vec<fn(&mut World, Entity)> }
+
+// seal.rs
+pub(crate) fn on_leaving(world: &mut World, gadget: Entity);   // pushed onto `leaving`
+
+// multistage/mod.rs
+#[derive(Component)]   // on the group entity, `on_despawn` queues `on_group_removed`
+struct PlayGroup { scene: Entity, group: GroupId }
+fn on_group_removed(world: &mut World, scene: Entity, group: GroupId);
+
+// events.rs
+pub struct CharAmusementEnded { pub uid: Uid, pub stage_id: u32, pub success: bool,
+    pub cost_time_s: u32 }   // an Event
+```
+
+- Quit to single: as under "As built against official 3.4". The guests are gone by then, so the
+  galleries left are the host's; each stop raises `EVENT_GALLERY_STOP` with `param2` 1 and
+  `param3` 0 and sends `GalleryStopNotify` with reason 0.
+- Seal end before the disappear: `despawn_entities` runs `leaving` on each entity it takes that
+  is not an avatar, before `remove_despawned`, so the entity is still in its viewers' sight;
+  avatars keep `avatar_left`, which runs after. The seal's hook is `end(gadget, false)`, a no-op
+  without a battle.
+- `onGroupRemove`: a play's `spawn` marks the group entity it was keyed under with `PlayGroup`.
+  Official `Group::onBeforeRemove` hands the scene its key set and each play gets `onClear`,
+  which only official's coin collect, Irodori chess and Lantern Rite boat kinds override (none
+  built), then is erased. Here the group's despawn (world-group's unload) queues
+  `on_group_removed`, which drops every play keyed under that group id in that scene: timer
+  cancelled, unkeyed, despawned, no stage end, end notify or Lua event. Hide and seek keeps its
+  custom `HideAndSeekEnded` on the drop. The stale play check is removed: a reloaded group's
+  old plays are gone before the new group loads.
+- Char amusement end: `end` runs the kind's `on_end` after the stage end (so a running gallery
+  stage's cost time counts) and before `MultistagePlayEndNotify`: one `CharAmusementEnded` per
+  player in the scene (official `Scene::foreachPlayer`), `stage_id` the play's, `cost_time_s`
+  the sum of the cost times on a success and 0 on a failure. Official's receiver,
+  `CharAmusementActivity::onMultistagePlayEnd` (the stage's best finish time record,
+  `CharAmusementSettleNotify`, `CharAmusementFinishStageEvent`), is 062's and not built; the
+  notify has no 7.2 command id.
+- Tests, written first against `todo!()`: `gallery/mod.rs`
+  `quitting_multiplayer_stops_every_gallery_of_the_host_scene_as_interrupted`; world-scene
+  `entity.rs` `leaving_hooks_run_on_non_avatars_while_their_viewers_still_hold_them`; `seal.rs`
+  `a_seal_leaving_the_scene_ends_its_battle_for_its_viewers_before_the_disappear`;
+  `multistage/mod.rs` `a_removed_group_takes_its_plays_at_once_with_nothing_sent` (replacing
+  the stale timer test); `hide_and_seek.rs`
+  `a_removed_group_s_play_is_dropped_at_once_leaving_the_group` and
+  `a_new_play_on_a_removed_group_s_map_is_left_alone` (the stale tests, renamed);
+  `char_amusement.rs` `a_won_play_tells_each_scene_player_the_stage_and_its_summed_cost_time`,
+  `a_lost_play_reports_no_cost_time`. The quit's call in 033 is wiring, no test.
+- In-game: the quit stop gets an unticked item on `gallery/mod.rs` (it needs a reachable world
+  gallery, the Stage A task's). The seal end order and `onGroupRemove` have none: no 7.2 seal
+  group removes its seal mid-battle (Progress 11-21-2026 15:43:39), and nothing on the client
+  shows a dropped char amusement play. The end event has no receiver yet, so nothing to see.
+
+### Stage A kinds (agent, M8 sweep)
+
+Read against official 3.4 `BalloonGallery`, `FallGallery`, `FlowerGallery`, `BulletGallery`,
+`BrokenFloorGallery`, `SceneGalleryComp::createGallery` and `GalleryExcelConfigMgr`. Replaces the
+paragraph "Stage A kinds run on the base ..." under "Gallery kinds" where they differ.
+
+- Type names: official builds `FlowerGallery` for `GALLERY_TYPE_CATCH_FLOWER` and `BulletGallery`
+  for `GALLERY_TYPE_BULLET_GAME`; there is no `FLOWER` or `BULLET` type. The five kinds are
+  `Balloon`, `Fall`, `CatchFlower`, `BulletGame` and `BrokenFloor`.
+- Reachability in 7.2: the twelve rows (balloon 1001, 1003 to 1005; fall 2001 to 2004; catch
+  flower 6002, 6004; broken floor 6003; bullet 6005) are Windblume content. Their control
+  groups on scene 3 are activity groups, and on scene 35800 the Fleur Fair dungeon's; every one
+  starts and scores through a `Scripts/Common/` module the pack holds as a stub
+  (`FleurFair_BalloonShoot`, `FleurFair_Parachute`, `WindFlora`, `WindFlora_Laser`,
+  `WindFlora_RecordFloorBreakable`, `BulletGame`; 079#common-lua-module-bodies). No 7.2 group
+  script names a Stage A gallery, so none is reachable; the kinds are built from official and
+  their in-game checks wait on those module bodies. In the whole 7.2 Lua set only handball 9001
+  and the mist trial rooms start a gallery from a group script.
+- `ScoreUpdate` gains `uid: Option<Uid>` and `source_entity: Option<EntityId>`, the calling
+  event's player and source (official `context.uid`, `context.source_entity_id`), filled by
+  053's `UpdatePlayerGalleryScore` binding from the call frame. All five kinds score for that
+  uid; it must be a gallery player standing in the gallery's scene (`FAIL` otherwise), and the
+  base already refuses a gallery that is not `Started`.
+- `gallery/param.rs`: `split_map(list, separator)` for the row's `"key:value"` lists; blank
+  entries skipped, a malformed one fails the list. A row whose `param` does not parse refuses
+  the start in the kind's `init` (official fails the whole table at load), as the luminance stone.
+- `gallery/balloon.rs`, official `BalloonGallery`. `BalloonParam::from_param`: `param[0]`
+  balloon gadget scores (`gadget:score`, signed), `param[1]` the combo window in seconds,
+  `param[2]` combo ratios (`combo:ratio`, at least one). `Balloon { param, players: BTreeMap<Uid,
+  BalloonPlayer> }`, `BalloonPlayer { score, combo, max_combo, shoot_count, combo_disable_ms }`.
+  Table key `trigger_gadget_id` (missing or unknown balloon `FAIL`). A positive balloon after the
+  window restarts the combo at 1 with the plain score; inside it the combo rises, `max_combo`
+  follows, and the score is `(ratio * score) as i32` with the combo's own ratio or else the
+  highest below it (none below `FAIL`s, the combo already raised, as official). Either way the
+  shoot count rises and the window restarts from the wall clock. A zero balloon changes nothing
+  but the notify, a negative one breaks the combo; the score floors at 0. Sends
+  `GalleryBalloonShootNotify` (gallery, added score, combo, window end in ms, score, the source
+  entity) to the shooter, then `GalleryBalloonScoreNotify` (every scorer's score) to the gallery
+  players. `balloon_info`: each scorer's `BalloonPlayerInfo` and the end time; its 32-bit
+  `combo_disable_time` truncates the ms, as official.
+- `gallery/fall.rs`, official `FallGallery`. `FallParam::from_param`: `param[0]` ball gadget
+  scores, `param[1]` the final ring gadget (parsed, unused, as official), `param[2]` the score
+  per remaining second. Keys `trigger_gadget_id` (0 or missing: no catch) and `has_end_game`.
+  A catch after landing or of a ball not in the row `FAIL`s; otherwise it adds the ball's score
+  and counts it. A landing (`has_end_game`) before the first scene second after the start or
+  after the end `FAIL`s, after any catch in the same call stuck; otherwise it records the time
+  cost and adds the remaining seconds times the row's score, once; the player is grounded either
+  way. Sends `GalleryFallCatchNotify` to the player, then `GalleryFallScoreNotify` (uid, grounded,
+  score) to the gallery players, then stops the gallery with `StopReason::None`, no interrupt
+  flag, once every gallery player standing in its scene has landed. `fall_info`: each player's
+  `FallPlayerInfo` and the end time.
+- `gallery/flower.rs`, official `FlowerGallery`. `param[0]` the target, `param[1]` coefficients
+  by scene player count (`count:coef;...`, may be empty). `on_start` sets the target to
+  `(target as f32 * coef) as u32` for the scene's player count (coef 1 when unlisted) and puts it
+  in `GalleryStartNotify.flower_start_param` through a `StartDetail` component that the base's
+  start notify copies. Key `catch_flower_score`, signed and required; the score floors at 0.
+  Sends `GalleryFlowerCatchNotify` (gallery, score; no added score, as official) to the gallery
+  players and stops with `StopReason::None` and the interrupt flag on once the score reaches the
+  target. `flower_info`: score, target, end time.
+- `gallery/counts.rs`, official `BulletGallery` and `BrokenFloorGallery`: `PlayerCounts` by uid.
+  Keys `add_hit_count` and `add_fall_count`, required and unsigned; the player's total goes to
+  that player alone in `GalleryBulletHitNotify` or `GalleryBrokenFloorFallNotify`. `bullet_info`
+  and `broken_floor_info`: the counts and the end time.
+- No kind marks the coalesced info notify on a score, as official sends none.
+- Not built: the settle events (`GalleryBalloonSettleEvent`, `GalleryFallSettleEvent`) feed the
+  Fleur Fair activity, which 062 does not build, so `settle_detail` stays `None`; the GM score
+  and combo adds; the balloon start stat log; the row gadget checks of the config load.
+- Client recovery: 7.2 command ids for `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`,
+  `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`,
+  `GalleryBulletHitNotify` and `GalleryBrokenFloorFallNotify` (base 642, 641, 648, 649, 650, 645,
+  644; the 7.0 numbering maps them, v72 does not). Until then a 7.2 client gets only the info
+  oneofs and the start notify's target.
+- Tests: `param.rs` `a_param_map_skips_blanks_and_fails_on_a_malformed_entry`; `balloon.rs`
+  `a_row_needs_scores_a_combo_window_and_a_ratio`,
+  `a_hit_inside_the_window_takes_the_ratio_at_or_below_the_combo`,
+  `a_negative_balloon_breaks_the_combo_and_the_score_floors_at_zero`,
+  `a_combo_with_no_ratio_at_or_below_it_is_refused_after_counting`,
+  `a_shot_tells_the_shooter_and_every_player_the_scores`,
+  `a_shot_by_a_stranger_or_at_an_unknown_balloon_is_refused`; `fall.rs`
+  `a_catch_scores_the_ball_and_a_landing_the_remaining_seconds`,
+  `a_catch_after_landing_and_a_landing_outside_the_run_are_refused`,
+  `catches_reach_the_catcher_and_scores_every_player`,
+  `the_gallery_stops_once_every_player_in_its_scene_has_landed`; `flower.rs`
+  `a_row_needs_a_target_and_parses_its_coefficients`,
+  `the_target_scales_with_the_scene_player_count_and_rides_the_start_notify`,
+  `a_catch_scores_for_everyone_and_floors_at_zero`,
+  `reaching_the_target_stops_the_gallery_with_the_interrupt_flag`; `counts.rs`
+  `a_bullet_hit_adds_to_the_players_count_and_tells_only_that_player`,
+  `a_broken_floor_fall_counts_per_player_in_the_info`, `a_count_without_its_key_is_refused`.
+  Notifies and stops are checked on the test world, as the other kinds.
+- In-game, unticked on each module's entry: blocked on the common module bodies above.
+
 ### Errors
 
 ```rust
@@ -956,7 +1113,9 @@ Published (mechanism 1): `GalleryStarted { scene, gallery, gallery_id, owner, pl
 `{ gallery_id, uid, result }`; `scene` added here, and `gallery`, the run's entity, so 053 tells
 one run's held exhibition writes from the next; a settle's entity is despawned by then),
 `SealBattleEnded { uid, scene_id, group_id, config_id, win }` (one, to the starter, as official
-`SealBattleEndEvent`). `MultistageEnded` comes with the multistage task. 032 routes them to 062.
+`SealBattleEndEvent`), `CharAmusementEnded { uid, stage_id, success, cost_time_s }` (one per
+scene player at a char amusement play's end, for 062's `onMultistagePlayEnd`).
+`MultistageEnded` comes with the multistage task. 032 routes them to 062.
 
 Consumed, same side: `EnteredScene` (the kinds' `on_player_enter`), `LeftScene`, `MonsterDied`
 (kill-monster seals), `AvatarDied` (the kinds' `on_avatar_died`, a lone starter's seal loss).
@@ -1013,6 +1172,7 @@ Unit tests:
   `reason_zero_is_none_and_codes_past_the_enum_are_refused`,
   `stopping_emits_one_settled_event_per_player`, `the_owner_leaving_the_scene_stops_the_gallery`,
   `a_guest_leaving_the_scene_only_raises_the_leave_event`,
+  `quitting_multiplayer_stops_every_gallery_of_the_host_scene_as_interrupted`,
   `a_type_without_a_kind_module_runs_on_the_base`,
   `a_started_gallery_with_a_revive_point_sets_an_after_last_valid_override`,
   `a_preparing_gallery_already_sets_its_revive_point`, `stop_removes_the_revive_override`,
@@ -1043,6 +1203,7 @@ Unit tests:
   `keep_alive_fails_once_it_sat_at_zero_for_the_fail_time`,
   `the_starter_leaving_the_scene_loses_the_battle`,
   `a_seal_battle_is_lost_at_once_when_its_gadget_despawns`,
+  `a_seal_leaving_the_scene_ends_its_battle_for_its_viewers_before_the_disappear`,
   `a_second_battle_on_one_seal_and_energy_charge_are_refused`, `a_non_seal_entity_is_refused`.
 - `tests/pack.rs` (gated on `OPEN_SHEN_TEST_PACK`): `every_gallery_type_in_the_pack_maps_to_a_kind`,
   `the_luminance_stone_row_parses_its_scores`.
@@ -1051,9 +1212,9 @@ Unit tests:
 In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 
 - `gallery/mod.rs`:
-  - [ ] **In-game:** start a world-quest timed minigame (a Stage A gallery reachable in 7.2,
-    chosen by the Stage A task); the countdown and score UI appear, scoring updates the counter,
-    and when time runs out the result shows and the quest step completes.
+  - [ ] **In-game:** start a world-quest timed minigame (the Stage A task found none reachable
+    in 7.2; the index names balloon gallery 1001 for when its module exists); the countdown and
+    score UI appear, scoring updates the counter, and when time runs out the result shows.
   - [ ] **In-game:** start the same minigame and leave its area; the minigame ends with the
     left-area message and the quest step does not complete.
   - [ ] **In-game:** in a gallery with a revive point, let the whole party fall in combat; the
@@ -1102,12 +1263,14 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Ability groups on start and stop, as built under "Ability groups".
 - [x] `start_home`, the kinds' `can_start` and `on_player_enter`, and `any_running`, for 052
   and 050.
-- [ ] Official `onQuitMpMode`'s stop of every gallery of the scene, once 039 emits a world mode
-  change.
+- [ ] Official `onQuitMpMode`'s stop of every gallery of the host's scene, called from 033's
+  quit to single (`quit_now`), as designed under "M8 sweep fixes".
 - [x] `seal.rs` (milestone 5): keep alive and kill monster; energy charge refused.
-- [ ] End a seal battle before its gadget's disappear reaches the viewers, once world-scene's
-  `despawn` has a non-avatar leaving hook.
-- [ ] Stage A kinds actually reachable in 7.2 groups; record the in-game items.
+- [ ] End a seal battle before its gadget's disappear reaches the viewers, through a new
+  world-scene `InfoHooks::leaving` hook, as designed under "M8 sweep fixes".
+- [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
+  under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
+- [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
 - [x] `multistage/` base and the char amusement kind, for 053 batch 12.
@@ -1116,9 +1279,10 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] The mechanicus kind's init, building points and monster pool, for 053 batch 19.
 - [ ] The mechanicus stages, value setters and foundations, and the chess kind with 062's
   `CHESS` activity, once a script inits type 1 or 5 (079#tower-defense-controller-scripts).
-- [ ] Char amusement's lent trial avatars (`switch_team`), its activity end call and official
-  `onGroupRemove`.
-- [ ] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
+- [ ] Char amusement's lent trial avatars (`switch_team`), its activity end call
+  (`CharAmusementEnded`) and official `onGroupRemove`, as designed under "M8 sweep fixes"; 062
+  receives the end.
+- [x] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
   `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
 
 - [x] `INDEX.md` with in-game items; full gate.
@@ -1198,3 +1362,11 @@ None.
   end feeds 050's `MultistageEnded` (group, play index, success; the row's force success) to its
   dungeon, as official `onEnd`. Tests seen failing first. No in-game check: no 7.2 script inits
   type 1.
+- [11-22-2026] (17:29:47) Designed the M8 sweep fixes on `fix/world-play-ends` (sweep B items 10
+  to 12): official `onQuitMpMode` on 033's quit to single, the seal end before its gadget's
+  disappear through a new world-scene `leaving` hook, official `onGroupRemove` replacing the
+  stale play check, and the char amusement end's `CharAmusementEnded`. See "M8 sweep fixes".
+- [11-22-2026] (19:50:00) On `feat/feature-activity-watcher-triggers`: 032's `seam/watcher.rs`
+  routes a `GallerySettled` with reason `TimeUp` to 061's `GalleryTimeUp`
+  (`BOUNCE_CONJURING_FINISH_COUNT`), only for a player still in the gallery's scene, as official
+  `onGalleryTimer`. No change in this crate; the scene play battle routes wait on 053 batch 18.

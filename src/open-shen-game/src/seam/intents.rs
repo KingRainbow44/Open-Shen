@@ -349,6 +349,8 @@ mod tests {
             #[cfg(feature = "feature-activity")]
             without_one_executor::<quest::SetActivityCondState>,
             #[cfg(feature = "feature-exploration")]
+            without_one_executor::<open_shen_feature_exploration::events::CityActionRequested>,
+            #[cfg(feature = "feature-exploration")]
             without_one_executor::<open_shen_feature_exploration::events::NotifyOfferingGroup>,
             #[cfg(feature = "feature-exploration")]
             without_one_executor::<open_shen_feature_exploration::groups::GroupRequest>,
