@@ -24,8 +24,6 @@ use open_shen_world_scene::team::{Host, allowed_avatars, current_avatar, field_p
 use open_shen_world_scene::world::WorldState;
 use tracing::warn;
 
-use super::scene::retcode;
-
 /// The team a swap replaced, official `Angler::cur_avatar_guid` and `ori_avatar_guid_vec`.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 struct AnglerTeam {
@@ -389,5 +387,13 @@ fn exit_fishing(world: &mut World, ctx: &HandlerCtx, _: ExitFishingReq) -> ExitF
     ExitFishingRsp {
         retcode: retcode(result),
         ..ExitFishingRsp::default()
+    }
+}
+
+/// `scene::retcode` takes the proto `Retcode`; world-gadget's steps answer with the types one.
+fn retcode(result: Result<(), Retcode>) -> i32 {
+    match result {
+        Ok(()) => Retcode::SUCC.0,
+        Err(retcode) => retcode.0,
     }
 }
