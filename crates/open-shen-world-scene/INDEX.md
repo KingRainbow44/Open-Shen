@@ -121,14 +121,20 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     lists force 1 with `is_add` unset, and the wind current that level unlocks is still up.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
   dummy point through `SceneDummyPoints`; a `Resume` whose saved scene is of the other world
-  kind, as a save made in a home, goes to `prev_*`, else the main scene), `enter_type`,
-  `CrossWorldDest`.
+  kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
+  other world kind is skipped, so a relogin inside the own home stays there, as official
+  `reloginInHomeWorld`), `enter_type`, `CrossWorldDest`.
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
     both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
     `ExitHome` reasons, 033).
   - [ ] **In-game:** walk somewhere, force-close the client, relaunch it and log in within two
     minutes; the avatar stands where it was, and doing it again from a second spot lands on that
     second spot, not the first (`Resume` reads the live last valid position).
+  - [ ] **In-game:** enter the own home from the teapot, walk a few steps and relog from the
+    console within the reconnect hold; the login completes in the home where the avatar stood,
+    with no -1-4302 error.
+  - [ ] **In-game:** enter the own home from the teapot, log out and log in after the reconnect
+    hold ends; the avatar stands at the Teyvat spot it entered the home from.
 - `src/enter/handlers.rs`: The four handshake handlers, `EnterSceneReadyReq` to
   `PostEnterSceneReq`; done puts the current avatar back on the destination (official
   `enterSceneDone`), undoing a stale client move read since init finish.

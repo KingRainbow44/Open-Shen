@@ -18,9 +18,13 @@ list).
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
   `state` and `is_valid` (the seam's quest reads), the script count and receive-all calls,
   `AranaraCollectionDataNotify` (rank 6700).
-  - [ ] **In-game:** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
+  - [ ] **In-game:** once the 7.2 `AddAranaraCollectionNotify` maps its two state fields, run
+    `quest accept 7309002 --force`, then `quest finish 7309002`; its
     `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and
-    use Aranyaka from the bag; the Aranara catalog shows entry 1, and still does after a relog.
+    use Aranyaka from the bag without relogging; the Aranara catalog shows entry 1.
+  - [ ] **In-game:** with Aranara collection 1 finished as above, relog, then use Aranyaka from
+    the bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the
+    Aranara catalog shows entry 1.
 - `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads` (the scene tag
   cond's read included), `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the
   script schedule calls, `world_notify` for whoever enters the owner's world,

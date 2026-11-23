@@ -184,7 +184,7 @@ fn point(
     }
 }
 
-/// The last valid spot (official `getPlayerLocation`); dungeons and a set return go to `prev_*`.
+/// Last valid spot (official `getPlayerLocation`); a dungeon or return takes this world's `prev_*`.
 fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcode> {
     let saved = world
         .get::<SavedPresence>(player)
@@ -194,10 +194,14 @@ fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcod
     let mut current = saved.cur_scene.or(main_scene).ok_or(Retcode::FAIL)?;
     let kind = scene_kind(world, current);
     let in_dungeon = kind == Ok(SceneKind::Dungeon);
+    let world_kind = world.resource::<WorldOwner>().kind;
     // A save made inside a home names a home scene, which no big world can resume in.
-    let other_world =
-        kind.is_ok_and(|kind| kind.world_kind() != world.resource::<WorldOwner>().kind);
-    if let Some(prev) = saved.prev_scene
+    let other_world = kind.is_ok_and(|kind| kind.world_kind() != world_kind);
+    // Official `reloginInHomeWorld` stays in the home; the big-world point waits for leaving it.
+    let prev_here = saved
+        .prev_scene
+        .filter(|prev| scene_kind(world, *prev).is_ok_and(|kind| kind.world_kind() == world_kind));
+    if let Some(prev) = prev_here
         && (saved.resume_at_prev || in_dungeon)
     {
         return Ok((prev, saved.prev_pos, saved.prev_rot));
@@ -478,6 +482,41 @@ mod tests {
             (dest.scene_id, dest.pos),
             (SceneId(3), testing::layout().born_pos)
         );
+    }
+
+    #[test]
+    fn a_relogin_inside_the_own_home_resumes_there_not_at_the_big_world_return_point() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        harness.world.resource_mut::<WorldOwner>().kind = WorldKind::Home;
+        harness.world.resource_mut::<WorldState>().main_scene = None;
+        harness.world.entity_mut(owner).insert(SavedPresence {
+            cur_scene: Some(testing::HOME),
+            prev_scene: Some(SceneId(3)),
+            prev_pos: Vec3::new(1.0, 2.0, 3.0),
+            prev_rot: Vec3::new(0.0, 45.0, 0.0),
+            resume_at_prev: true,
+        });
+        let in_home = SceneLocation {
+            last_valid_pos: Vec3::new(10.0, 0.0, 10.0),
+            last_valid_rot: Vec3::new(0.0, 30.0, 0.0),
+            ..SceneLocation::default()
+        };
+        let in_home_scene = OwnedScene {
+            owner_location: Some(in_home),
+            ..OwnedScene::default()
+        };
+        let mut owned = owned_world_mut(&mut harness.world).unwrap();
+        owned.scenes.insert(testing::HOME, in_home_scene);
+
+        let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
+
+        let expected = (
+            testing::HOME,
+            in_home.last_valid_pos,
+            in_home.last_valid_rot,
+        );
+        assert_eq!((dest.scene_id, dest.pos, dest.rot), expected);
     }
 
     #[test]

@@ -959,6 +959,15 @@ pub fn receive_all(world: &mut World, player: Entity, collection_type: u32) -> u
   notify, so no item changes state from a watcher and nothing is recovered for it.
 - The 7.2 type field was obfuscated (`PHHOGPAAAPH`); the pack now names it `type`, and the row
   reads both.
+- The 7.2 `AddAranaraCollectionNotify` maps only `collection_type` (13) and `collection_id`
+  (11): its two `AranaraCollectionState` fields, 8 and 12, are unmapped (Tasks), so the live
+  notify carries no state. The login `AranaraCollectionDataNotify` (suites on 2, map on 6, type
+  on 4; state values 0 to 3 as official) carries the states.
+- Official `notifyAllData` also sends `CataLogFinishedGlobalWatcherAllDataNotify`, per catalog
+  type of `CatalogExcelConfigData` with a `syncWatcherList` the finished global watchers, and
+  its watcher observer `CataLogNewFinishedGlobalWatcherNotify`. The 7.2 Aranara catalog row has
+  no `syncWatcherList` (only the Deshret guide row does), so neither carries anything for the
+  Aranyaka; not built (Tasks).
 
 ### `fishing` (stage 3)
 
@@ -1412,9 +1421,13 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game (stage 3):** once the seam feeds the routine kills and sends `world_notify`,
   raise the Dragonspine tree to its routine level; the routine markers show and clearing one pays
   its reward.
-- [ ] **In-game (stage 3):** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
+- [ ] **In-game (stage 3):** once the 7.2 `AddAranaraCollectionNotify` maps its two state
+  fields, run `quest accept 7309002 --force`, then `quest finish 7309002`; its
   `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and use
-  Aranyaka from the bag; the Aranara catalog shows entry 1, and still does after a relog.
+  Aranyaka from the bag without relogging; the Aranara catalog shows entry 1.
+- [ ] **In-game (stage 3):** with Aranara collection 1 finished as above, relog, then use Aranyaka
+  from the bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the
+  Aranara catalog shows entry 1.
 - [ ] **In-game (stage 3):** once the seam's cast calls `set_last_rod`, cast with a second rod and
   relog; that rod is preselected. (The catch itself is the fish pool's, 048.)
 - [ ] **In-game (stage 3):** once the seam calls `modify_reward_by_talent` on a catch, fish in
@@ -1597,6 +1610,13 @@ In-game checks, recorded in the crate's `INDEX.md`:
   pick, both 5) into 018's name map once the 7.2 client confirms their order.
 - [x] Recover the aranara items' watcher links: official 3.4 has none (its watcher observer only
   sends the catalog's global watcher notify), so nothing is recovered.
+- [ ] Recovery (protocol): which of the 7.2 `AddAranaraCollectionNotify` fields 8 and 12 is
+  `from_state` and which `target_state`; both are `AranaraCollectionState`, at struct offsets
+  0x1C and 0x20 between `collection_type` and `collection_id`. Settle from the 7.2 client's
+  reader, then map them in the protocol repository.
+- [ ] Official `notifyAllData`'s `CataLogFinishedGlobalWatcherAllDataNotify` and the watcher
+  observer's `CataLogNewFinishedGlobalWatcherNotify` (the catalog table, the finished global
+  watchers per catalog type); only the Deshret guide row has sync watchers in 7.2.
 - [ ] Recovery (this and each recovery task below is settled from the 7.2 client binary, not
   decided): `ReputationLevel`'s `LBPGCPBMBBK` and `OOHICIKJAHN` are both 3 on every 7.2 row, so
   value matching cannot say which is `requestNum` and which is `requestAcceptNum`. 018 records
@@ -1850,3 +1870,11 @@ None.
   stubs first; the save part's `schema.lock` lines blessed through the lock test. Gate: fmt and
   workspace clippy pass; feature-exploration, script-feature-exploration and game (all features)
   tests pass. The in-game checks are unticked, not run.
+- [11-23-2026] (07:55:00) On `fix/game-tester-archive-aranyaka-realm`, the tester's empty
+  Aranyaka: the book was opened in the session the quest finished collection 1, whose login
+  `AranaraCollectionDataNotify` was empty, and the live `AddAranaraCollectionNotify` went out
+  with type and id only because the 7.2 state fields 8 and 12 are unmapped; the next login
+  notify did carry collection 1 as finished. The login notify matches official 3.4 (types with
+  their non-zero states, values 0 to 3). No code change: a recovery task for the two fields, a
+  task for the catalog global watcher notifies (nothing for the Aranyaka in 7.2 data), and the
+  in-game check split into a live one (waits on the fields) and a relog one, neither run.
