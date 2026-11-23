@@ -21,11 +21,15 @@ message GoodsRecordBin
   field 1 goods_id uint32 implicit
   field 2 bought uint32 implicit
   field 3 last_buy_ms uint64 implicit
+message McoinBin
+  field 1 config_id uint32 implicit
+  field 2 bought uint32 implicit
 message MissionBin
   field 1 mission_id uint32 implicit
   field 2 status uint32 implicit
 message RechargeCompBin
   field 1 cards CardBin repeated
+  field 2 mcoins McoinBin repeated
 message RewardTakenBin
   field 1 level uint32 implicit
   field 2 track uint32 implicit

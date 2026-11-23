@@ -1,4 +1,4 @@
-//! The three save parts: shop purchases, the battle pass and recharge cards.
+//! The three save parts: shop purchases, the battle pass and recharge.
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
@@ -7,8 +7,8 @@ use tracing::warn;
 
 use crate::battle_pass::{BattlePass, MissionStatus, RewardTag, Track};
 use crate::proto::{
-    BattlePassCompBin, CardBin, GoodsRecordBin, MissionBin, RechargeCompBin, RewardTakenBin,
-    ShopCompBin,
+    BattlePassCompBin, CardBin, GoodsRecordBin, McoinBin, MissionBin, RechargeCompBin,
+    RewardTakenBin, ShopCompBin,
 };
 use crate::recharge::{Card, Recharge};
 use crate::shop::{GoodsRecord, ShopRecords};
@@ -184,9 +184,16 @@ fn recharge_to_bin(state: &Recharge) -> RechargeCompBin {
         last_reward_ms: card.last_reward.0,
         ..CardBin::default()
     });
+    let mcoins = state.mcoin_bought.iter();
+    let mcoins = mcoins.map(|(&config_id, &bought)| McoinBin {
+        config_id,
+        bought,
+        ..McoinBin::default()
+    });
 
     RechargeCompBin {
         cards: cards.collect(),
+        mcoins: mcoins.collect(),
         ..RechargeCompBin::default()
     }
 }
@@ -199,9 +206,12 @@ fn recharge_from_bin(bin: RechargeCompBin) -> Recharge {
         };
         (card.config_id, run)
     });
+    let mcoins = bin.mcoins.into_iter();
+    let mcoin_bought = mcoins.map(|mcoin| (mcoin.config_id, mcoin.bought));
 
     Recharge {
         cards: cards.collect(),
+        mcoin_bought: mcoin_bought.collect(),
     }
 }
 
@@ -217,8 +227,9 @@ mod tests {
     /// 1001 finished, mail sent, refreshed at 1000.
     const PASS_GOLDEN: &[u8] = b"\x08\x29\x10\xa0\x38\x18\x02\x20\xac\x02\x30\x02\
         \x3a\x08\x08\x01\x10\x01\x18\xd1\x86\x03\x4a\x05\x08\xe9\x07\x10\x02\x50\x01\x58\xe8\x07";
-    /// Card 101, expiring at 2000, last rewarded at 1000.
-    const RECHARGE_GOLDEN: &[u8] = b"\x0a\x08\x08\x65\x10\xd0\x0f\x18\xe8\x07";
+    /// Card 101, expiring at 2000, last rewarded at 1000; mcoin product 6 bought twice.
+    const RECHARGE_GOLDEN: &[u8] =
+        b"\x0a\x08\x08\x65\x10\xd0\x0f\x18\xe8\x07\x12\x04\x08\x06\x10\x02";
 
     fn shop() -> ShopRecords {
         let record = GoodsRecord {
@@ -268,6 +279,7 @@ mod tests {
         };
         Recharge {
             cards: BTreeMap::from([(101, card)]),
+            mcoin_bought: BTreeMap::from([(6, 2)]),
         }
     }
 

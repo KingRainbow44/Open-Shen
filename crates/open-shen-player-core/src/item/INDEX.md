@@ -49,8 +49,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     after a relog the weapon keeps the last state.
 - `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
-  `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. A currency grant repays its
-  `CurrencyDebt` first; a resin grant calls 054's `resin::on_changed`. Adventure exp goes to 054's
+  `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `grant` loses Genesis;
+  recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint).
+  A currency grant repays its `CurrencyDebt` first; a resin grant calls 054's
+  `resin::on_changed`. Adventure exp goes to 054's
   `add_exp`, and its overflow transform is granted in the same grant; avatar exp goes to 056's
   `avatar::add_exp` for each active-team avatar, friendship exp (105) to 056's
   `fetter::add_team_exp`. `grant_with_stack_limit` cuts each material and
