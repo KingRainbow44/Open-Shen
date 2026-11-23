@@ -72,7 +72,7 @@ crates/open-shen-player-watcher/
   proto/schema.lock the blessed save schema
   src/lib.rs        PLUGIN, re-exports, the login burst
   src/state.rs      Watchers, WatcherState, WatcherProgress, WatcherIndex
-  src/api.rs        add, remove, progress, report, report_with, finish, finish_raw, Step
+  src/api.rs        add, remove, progress, report, report_with, finish, add_raw, Step
   src/input.rs      WatcherEvent and its kinds, feed, the PlayerEvent translation
   src/event.rs      WatcherProgressed, PushTipsChanged
   src/table.rs      TriggerHandler, TriggerMode, HANDLERS, handler()
@@ -170,8 +170,6 @@ pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: Re
 /// Official `ServerFinishWatcher`: finishes a live watcher whatever its progress; unknown ids
 /// are ignored at `debug!`.
 pub fn finish(world: &mut World, player: Entity, id: WatcherId);
-/// For a bare row id: finishes every live watcher with that id.
-pub fn finish_raw(world: &mut World, player: Entity, id: u32);
 /// Official `tryAddWatcherProgress` for the ability mixin's bare row id: every live kind steps.
 pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32);
 
@@ -820,7 +818,8 @@ rows of different kinds.
 Unit tests:
 
 - `api.rs`: `adding_twice_keeps_progress`, `adding_a_live_id_with_another_config_is_ignored`,
-  `the_same_row_id_of_two_kinds_is_two_watchers`, `finish_raw_finishes_every_kind_with_that_id`,
+  `the_same_row_id_of_two_kinds_is_two_watchers`,
+  `add_raw_steps_every_kind_with_that_id_and_ignores_an_unknown_id`,
   `finish_completes_a_watcher_below_its_target`, `remove_drops_progress_and_the_index_entry`,
   `a_dormant_watcher_regains_saved_progress_on_add`,
   `re_adding_a_watcher_already_at_its_target_reports_it_finished`,
