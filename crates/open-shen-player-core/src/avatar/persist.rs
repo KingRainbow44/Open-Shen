@@ -144,6 +144,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                         id: bin.exp_id,
                         hours: bin.hour_time,
                         started: UnixMillis(bin.start_ms),
+                        shorten_ratio: bin.shorten_ratio,
                     };
                     cx.world().entity_mut(entity).insert(expedition);
                 }
@@ -350,6 +351,7 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
                 exp_id: expedition.id,
                 hour_time: expedition.hours,
                 start_ms: expedition.started.0,
+                shorten_ratio: expedition.shorten_ratio,
                 ..Default::default()
             }),
         taken_promote_rewards: object

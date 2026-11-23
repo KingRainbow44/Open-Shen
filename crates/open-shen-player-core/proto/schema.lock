@@ -67,6 +67,7 @@ message ExpeditionBin
   field 2 exp_id uint32 implicit
   field 3 hour_time uint32 implicit
   field 4 start_ms fixed64 implicit
+  field 5 shorten_ratio float implicit
 message FetterBin
   field 1 level uint32 implicit
   field 2 exp uint32 implicit
