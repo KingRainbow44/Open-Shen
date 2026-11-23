@@ -79,6 +79,8 @@ pub enum AiError {
     MissingTree(String),
     #[error("AI tree {0} nests past the official node depth")]
     TooDeep(String),
+    #[error("AI tree {0} inlines past the node limit")]
+    TooLarge(String),
     #[error("AiDecks.json does not parse: {0}")]
     BadDecks(#[source] serde_json::Error),
     #[error("AiDecks.json names {0}, which is not a deck id")]

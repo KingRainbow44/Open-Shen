@@ -26,7 +26,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/ai/plans.rs`: The plan manager: `Plan`, `PlanRevise`, cost pricing (`calculatePriority`,
   `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators.
 - `src/ai/tree.rs`: `AiNode`, `AiTree`, `AiTrees` (per-deck trees, `default` fallback),
-  `PhaseKind`; include inlining with the official depth limit and the node runtime.
+  `PhaseKind`; include inlining with the official depth limit and a node limit, and the node
+  runtime.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,

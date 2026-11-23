@@ -11,6 +11,8 @@ use crate::phase::Awaiting;
 
 /// Official `MAX_INCLUDE_RECURSIVE_DEPTH`: the parser refuses a node nested this deep.
 const MAX_NODE_LEVEL: usize = 99;
+/// Far past any real tree; a diamond of includes would otherwise inline exponentially.
+const MAX_INLINED_NODES: usize = 65_536;
 const DEFAULT_TREE: &str = "default";
 const RECONSTRUCTED: &str = include_str!("default.json");
 
@@ -95,7 +97,8 @@ impl AiTree {
     }
 
     fn load(name: &str, files: &BTreeMap<String, Box<[u8]>>) -> Result<Self, AiError> {
-        let root = inline(parse(name, files)?, files, name, 0)?;
+        let mut budget = MAX_INLINED_NODES;
+        let root = inline(parse(name, files)?, files, name, 0, &mut budget)?;
 
         Ok(Self { root })
     }
@@ -156,18 +159,19 @@ fn inline(
     files: &BTreeMap<String, Box<[u8]>>,
     tree: &str,
     level: usize,
+    budget: &mut usize,
 ) -> Result<AiNode, AiError> {
     if level >= MAX_NODE_LEVEL {
         return Err(AiError::TooDeep(tree.to_owned()));
     }
-    let deeper = |child: AiNode| inline(child, files, tree, level + 1);
-    let all = |children: Vec<AiNode>| -> Result<Vec<AiNode>, AiError> {
-        children.into_iter().map(deeper).collect()
-    };
+    *budget = budget
+        .checked_sub(1)
+        .ok_or_else(|| AiError::TooLarge(tree.to_owned()))?;
+    let mut deeper = |child: AiNode| inline(child, files, tree, level + 1, &mut *budget);
 
     let inlined = match node {
-        AiNode::Sequence(children) => AiNode::Sequence(all(children)?),
-        AiNode::Selector(children) => AiNode::Selector(all(children)?),
+        AiNode::Sequence(children) => AiNode::Sequence(all(children, &mut deeper)?),
+        AiNode::Selector(children) => AiNode::Selector(all(children, &mut deeper)?),
         AiNode::Switch { on, arms } => {
             let arms = arms
                 .into_iter()
@@ -181,6 +185,13 @@ fn inline(
     };
 
     Ok(inlined)
+}
+
+fn all(
+    children: Vec<AiNode>,
+    deeper: impl FnMut(AiNode) -> Result<AiNode, AiError>,
+) -> Result<Vec<AiNode>, AiError> {
+    children.into_iter().map(deeper).collect()
 }
 
 impl Tick<'_> {
@@ -325,6 +336,26 @@ mod tests {
         let loaded = AiTree::load("loop", &files);
 
         assert!(matches!(loaded, Err(AiError::TooDeep(tree)) if tree == "loop"));
+    }
+
+    #[test]
+    fn includes_that_inline_past_the_node_limit_fail() {
+        let doubled = |name: &str, next: &str| {
+            let include = format!(r#"{{"Subtree": "{next}"}}"#);
+            let json = format!(r#"{{"Sequence": [{include}, {include}]}}"#);
+            (name.to_owned(), json.into_bytes().into_boxed_slice())
+        };
+        let mut files: BTreeMap<String, Box<[u8]>> = (0..20)
+            .map(|level| doubled(&format!("t{level}"), &format!("t{}", level + 1)))
+            .collect();
+        files.insert(
+            "t20".to_owned(),
+            br#"{"Action": "DoPass"}"#.as_slice().into(),
+        );
+
+        let loaded = AiTree::load("t0", &files);
+
+        assert!(matches!(loaded, Err(AiError::TooLarge(tree)) if tree == "t0"));
     }
 
     #[test]
