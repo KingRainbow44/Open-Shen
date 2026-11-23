@@ -440,12 +440,18 @@ without any presence push or node subscription.
   body is not in the sources, so it is read as the row's raw value); a pack without the row has
   no limit.
   The list multi stores is official `notifyShowAvatarInfo`: `showcase::show_avatar_info_list`
-  gives each shown avatar's `show_avatar_info` in showcase order, an avatar that cannot be filled
-  left out, and the game glue sends it, each encoded in base encoding, as
-  `UpdatePlayerBriefNotify.show_avatars` with every brief publish (official sends it only at
-  login, logout and the PS-only co-op toggle; every publish is a superset, agent). Multi stores
-  it as `BriefBin.show_avatars` and never decodes it; the glue decodes the reply, and a blob that
-  does not decode answers `FAIL`.
+  gives each shown avatar's `show_avatar_info` in showcase order: an avatar not owned is left out
+  (official skips a missing formal avatar), and an owned one whose `AvatarInfo` cannot be built is
+  kept with only its `avatar_id`, as official appends the entry before `toShowAvatarInfo` fails
+  part way (fix review); either logs at `debug!`, since it would repeat on every publish. The game
+  glue sends the list, each encoded in base encoding, as `UpdatePlayerBriefNotify.show_avatars`
+  (a common `ShowAvatarBlobs` message, so a publish from a game before the details reads as
+  absent) with every brief publish (official sends it only at login, logout and the PS-only co-op
+  toggle; every publish is a superset, agent). Multi stores it as `BriefBin.show_avatars` and
+  never decodes it; a publish without the field keeps the stored list, and a row stored before
+  the field (no list at all) answers `FAIL` (-1), official's answer when its show avatar read
+  fails, rather than an empty list (fix review). The glue decodes the reply, and a blob that does
+  not decode answers `FAIL`.
 
   Types: `SocialRequest::ShowAvatars { of: Uid }`, `SocialReply::ShowAvatars(Vec<ShowAvatarInfo>)`,
   `showcase::asked_too_soon(last: UnixMillis, now: UnixMillis, limit_ms: u64) -> bool` (official
@@ -573,7 +579,8 @@ Unit tests:
   `a_show_avatar_info_carries_the_avatars_excel_hashes`,
   `the_own_showcase_details_list_the_shown_avatars_in_order`,
   `a_shown_avatar_that_cannot_be_filled_fails_the_own_details`,
-  `the_published_show_avatars_leave_out_one_that_cannot_be_filled`,
+  `the_published_show_avatars_leave_out_one_not_owned`,
+  `the_published_show_avatars_keep_one_that_cannot_be_filled_partly_filled`,
   `a_friend_avatar_ask_is_too_soon_until_the_limit_has_passed`,
   `another_players_details_ask_multi_then_refuse_a_second_ask_within_the_limit`,
   `multis_answer_becomes_the_details_or_its_refusal`.
@@ -873,3 +880,14 @@ None.
   match arm. Agent pick: the list goes out with every brief publish, official only at login,
   logout and the PS-only co-op toggle. `GetFriendShowNameCardInfoReq` stays open (no 7.2 id).
   New in-game checks unticked; not run in-game.
+- [11-23-2026] (03:45:00) Fix review on `feat/feature-social-friend-show-avatar`: the published
+  list keeps an owned avatar whose `AvatarInfo` cannot be built, with only its `avatar_id`, as
+  official appends the entry before `toShowAvatarInfo` fails, and leaves out only an unowned one;
+  both log at `debug!`, not `warn!` on every publish. The notify's and `BriefBin`'s
+  `show_avatars` are common's `ShowAvatarBlobs` message, so an older game's publish keeps the
+  stored list and a row from before the list answers `FAIL` (-1, official's failed details read)
+  instead of an empty list. Tests
+  `the_published_show_avatars_keep_one_that_cannot_be_filled_partly_filled`,
+  `a_brief_bin_from_before_the_show_avatars_decodes_without_them`,
+  `a_publish_from_an_older_game_keeps_the_stored_show_avatars` and
+  `a_brief_row_from_before_the_show_avatars_answers_fail` seen failing first. Not run in-game.

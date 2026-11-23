@@ -868,10 +868,13 @@ login, logout and every change to a field below. Multi saves it write-through un
 slot, and drops one whose `last_active_ms` is older than the stored brief's, so a publish that
 raced a newer one cannot overwrite it (066's fix review). The notify also carries `show_avatars`,
 each shown avatar's `ShowAvatarInfo` in base encoding (066), stored beside the brief as
-`BriefBin.show_avatars` and never decoded here. `social.brief.avatars` (`GetShowAvatarsReq { uid
-}`, the shown player's partition) answers them as official `onServerGetFriendShowAvatarInfoReq`:
-`PLAYER_NOT_EXIST` without a stored brief, `PLAYER_NOT_SHOW_AVATAR` when the brief's
-`SHOW_AVATAR_DETAILS` stat is 0, else the stored list.
+`BriefBin.show_avatars` and never decoded here. Both fields are common's `ShowAvatarBlobs`
+message, not a bare repeated field, so a publish from a game before them, or a row stored before
+them, reads as absent: such a publish keeps the stored list, and such a row has none.
+`social.brief.avatars` (`GetShowAvatarsReq { uid }`, the shown player's partition) answers them as
+official `onServerGetFriendShowAvatarInfoReq`: `PLAYER_NOT_EXIST` without a stored brief,
+`PLAYER_NOT_SHOW_AVATAR` when the brief's `SHOW_AVATAR_DETAILS` stat is 0, `FAIL` when the row
+holds no list (official's answer when its show avatar read fails), else the stored list.
 
 ```proto
 // stored as BriefBin; sent as PlayerBrief
@@ -1980,3 +1983,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   slot holds `StoredBrief`. Tests `show_avatars_need_a_brief_then_shown_details` and
   `show_avatars_answer_the_published_details_unless_unknown_or_hidden`, seen failing on `todo!()`
   first; the `BriefBin` golden bytes and both schema locks updated.
+- [11-23-2026] (03:45:00) From 066's fix review: `UpdatePlayerBriefNotify.show_avatars` and
+  `BriefBin.show_avatars` are common's `ShowAvatarBlobs` (field numbers kept, branch locks
+  re-blessed), so an absent list is told from an empty one: a publish without it keeps the stored
+  list, a row without it answers `FAIL`. The pre-change `BriefBin` encoding `0a 02 08 07` still
+  decodes; tests seen failing first.
