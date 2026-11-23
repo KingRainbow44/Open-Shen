@@ -101,7 +101,6 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
             {
                 guests.insert(guest);
             }
-            join::pre_approve(world, host, vec![guest]);
         }
         (
             MatchState::Queued {
@@ -553,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn each_agreed_guest_is_pre_approved_for_the_slot_time() {
+    fn each_agreed_guest_is_noted_on_its_way_without_a_pre_approval() {
         let mut harness = Harness::alone();
         harness.set_state(hosting(DUNGEON));
         let agreed = |guest| MatchEvent::GuestAgreed { host: HOST, guest };
@@ -562,14 +561,7 @@ mod tests {
         on_match_event(&mut harness.world, HOST, agreed(OTHER));
         harness.settle();
 
-        let until = UnixMillis(NOW.0 + 360_000);
-        let approvals = harness.captured().approvals;
-        let expected = [GUEST, OTHER].map(|guest| PreApproveGuests {
-            host: HOST,
-            guests: vec![guest],
-            until,
-        });
-        assert_eq!(approvals, expected);
+        assert!(harness.captured().approvals.is_empty());
         let MatchState::Hosting { guests, .. } = harness.state() else {
             panic!("hosting");
         };

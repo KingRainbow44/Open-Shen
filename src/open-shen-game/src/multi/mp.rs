@@ -119,7 +119,7 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
 }
 
 /// Official `checkMpSceneEnterable` in order; the play blocks have no fact here.
-fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
+pub(crate) fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let current = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene_id);

@@ -1,8 +1,9 @@
-//! The co-op subjects this game serves: applies to its hosts, results, home drops and enters.
+//! The co-op subjects this game serves: applies and match joins to its hosts, results, homes.
 
 use open_shen_transport::catalogue::game;
 use open_shen_transport::proto::{
     DropHomeNotify, HomeEnterReq, HomeEnterRsp, MpApplyReq, MpApplyResultNotify, MpApplyRsp,
+    MpMatchJoinReq, MpMatchJoinRsp,
 };
 use open_shen_transport::{BrokerError, Delivery, Service, Subscription};
 use tokio::task::JoinHandle;
@@ -10,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, warn};
 
-use super::{apply, home};
+use super::{apply, home, matchjoin};
 use crate::runtime::RuntimeEnv;
 
 pub struct CoopService {
@@ -21,6 +22,7 @@ pub struct CoopService {
 struct Subjects {
     applies: Service<MpApplyReq, MpApplyRsp>,
     results: Subscription<MpApplyResultNotify>,
+    match_joins: Service<MpMatchJoinReq, MpMatchJoinRsp>,
     drops: Subscription<DropHomeNotify>,
     enters: Service<HomeEnterReq, HomeEnterRsp>,
 }
@@ -31,11 +33,13 @@ pub async fn start(env: &RuntimeEnv) -> Result<CoopService, BrokerError> {
     let id = broker.identity().id;
     let applies = broker.route_to(&game::MP_APPLY, id);
     let results = broker.topic_to(&game::MP_APPLY_RESULT, id);
+    let match_joins = broker.route_to(&game::MP_MATCH_JOIN, id);
     let drops = broker.topic_to(&game::HOME_DROP, id);
     let enters = broker.route_to(&game::HOME_ENTER, id);
     let subjects = Subjects {
         applies: broker.serve(&applies, Delivery::Fanout).await?,
         results: broker.subscribe(&results, Delivery::Fanout).await?,
+        match_joins: broker.serve(&match_joins, Delivery::Fanout).await?,
         drops: broker.subscribe(&drops, Delivery::Fanout).await?,
         enters: broker.serve(&enters, Delivery::Fanout).await?,
     };
@@ -71,6 +75,14 @@ async fn serve(env: RuntimeEnv, mut subjects: Subjects, stop: CancellationToken)
             }
             Some(result) = subjects.results.next() => {
                 tasks.spawn(async move { apply::deliver(&env, result.message).await });
+            }
+            Some(request) = subjects.match_joins.next() => {
+                tasks.spawn(async move {
+                    let reply = matchjoin::serve_match_join(&env, request.message.clone()).await;
+                    if let Err(error) = request.reply(&reply).await {
+                        debug!("match join reply dropped: {error}");
+                    }
+                });
             }
             Some(drop) = subjects.drops.next() => {
                 tasks.spawn(async move { home::on_drop(&env, drop.message).await });

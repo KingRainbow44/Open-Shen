@@ -170,8 +170,14 @@ and the world chat channel.
     (not at the two minute hold), B gets no "has joined" or leave line, and B can still edit its
     team.
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins, and the executors of
-  071's `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld` (which answers the guest with
-  `REASON_SUCC` or `REASON_SELF_MP_UNAVAILABLE` before the move).
+  071's `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld` (the guest's checks, else
+  `REASON_SELF_MP_UNAVAILABLE`, then its host asked over `mp.match_join`); `serve_match_join`,
+  `host_answers` and `HostRefusal` (official `onPlayerApplyEnterMpAfterMatchAgreedNotify`: a pass
+  allows the guest and turns the world multiplayer, a refusal is
+  `REASON_TARGET_SCENE_CANNOT_ENTER`), and the guest's `answered`, which moves it on a success.
+  - [ ] **In-game:** with A and B on two game servers, B hosting a domain match and A matched in,
+    A accepts; A gets the agreed result, loads into B's world next to B, and the gate log shows
+    A's session re-pointed to B's server.
   - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get
     cmd ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): B
     starts a domain match from the co-op matching screen and A is matched in; B's screen reloads in
@@ -197,8 +203,8 @@ and the world chat channel.
     domain alone; within a few seconds A's search for B shows the not-found message.
   - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or
     quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
-- `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result`, `home.drop` and
-  `home.enter` subjects of this game.
+- `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result`, `mp.match_join`,
+  `home.drop` and `home.enter` subjects of this game.
 - `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the queued packets
   (`sent`, `mp_flags`), the `Coop` harness (one game or two on one bus, a fake `player.locate`,
   the gate's side of a transfer).
