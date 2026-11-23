@@ -97,9 +97,20 @@ pub fn cultivate_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Res
     }
     held.is_cultivate = true;
     write(world, player, activity, &detail);
+    if let Some(task) = cultivate_task(world, fungus_id) {
+        update_quest_content(world, player, activity, task);
+    }
     send_info(world, player, activity);
 
     Ok(())
+}
+
+/// The fungus's cultivate row `taskId`, which official counts on the first cultivation.
+fn cultivate_task(world: &World, fungus_id: u32) -> Option<u32> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut rows = data.activity().fungus.cultivates.iter();
+    let row = rows.find(|row| row.fungus_id == fungus_id)?;
+    (row.task_id != 0).then_some(row.task_id)
 }
 
 /// Official `enterFungusFighterTrainingDungeon`'s checks and `fillTrainingDungeonContext`.
@@ -511,6 +522,22 @@ mod tests {
         );
 
         assert_eq!(held(&harness), [(2, true, 1)]);
+    }
+
+    #[test]
+    fn gm_cultivation_counts_the_cultivate_task_once() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        gm(&mut harness, &[1, 2], true);
+        let player = harness.player;
+
+        cultivate_by_gm(&mut harness.world, player, 1).unwrap();
+        harness.settle();
+
+        let counts = harness.record(FUNGUS).quest_contents;
+        assert_eq!(counts, BTreeMap::from([(FUNGUS_CULTIVATE_TASK, 1)]));
+        let published = &harness.caught().trigger_updates;
+        assert_eq!(published.len(), 1);
     }
 
     #[test]
