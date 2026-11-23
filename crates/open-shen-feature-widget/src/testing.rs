@@ -13,10 +13,10 @@ use open_shen_resources::{
 };
 use open_shen_types::{GadgetId, ItemCount, ItemId, ItemType, MonsterId, SceneId, Uid, UnixMillis};
 
-use crate::ApplyWidgetEffect;
 use crate::slot::WidgetSlots;
 use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
+use crate::{AnchorPointsExpired, ApplyWidgetEffect};
 
 pub(crate) const UID: Uid = Uid(10001);
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
@@ -25,6 +25,9 @@ pub(crate) const BUILDER: ItemId = ItemId(220017);
 pub(crate) const BUILDER_GADGET: GadgetId = GadgetId(70500014);
 pub(crate) const BUILDER_GROUP: u32 = 7;
 pub(crate) const DETECTOR: ItemId = ItemId(220001);
+/// In `DETECTOR`'s hint group.
+pub(crate) const DETECTOR_PAIR: ItemId = ItemId(220002);
+pub(crate) const DETECTOR_HINT_GROUP: u32 = 3;
 pub(crate) const CLIENT_DETECTOR: ItemId = ItemId(220003);
 pub(crate) const CLIENT_DETECTOR_GROUP: u32 = 2;
 /// Tags 1001 and 1003, beside a 0 slot.
@@ -38,6 +41,7 @@ pub(crate) const SEELIE_ABILITY: &str = "DynamicAbility_Toys_Seelie03";
 pub(crate) const BOTH_SLOTS: ItemId = ItemId(220023);
 pub(crate) const BOTH_SLOTS_ABILITY: &str = "DynamicAbility_Toys_Endora";
 pub(crate) const RING: ItemId = ItemId(220021);
+pub(crate) const SCAN_CAMERA: ItemId = ItemId(220061);
 pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
 pub(crate) const BUFF_TOY: ItemId = ItemId(220028);
@@ -83,6 +87,10 @@ fn widget_tables() -> WidgetTables {
     };
     let detector = WidgetRow {
         hint_radius: 160,
+        hint_group: DETECTOR_HINT_GROUP,
+        gather_point_type: 4001,
+        grid_search_range: 999,
+        nearby_radius: 80,
         is_consume_material: true,
         ..row(
             DETECTOR,
@@ -90,6 +98,11 @@ fn widget_tables() -> WidgetTables {
             1,
             &[ActionPanel],
         )
+    };
+    let detector_pair = WidgetRow {
+        material: DETECTOR_PAIR,
+        gather_point_type: 4002,
+        ..detector.clone()
     };
     let collector = WidgetRow {
         max_points: 5,
@@ -124,6 +137,7 @@ fn widget_tables() -> WidgetTables {
         ..row(CAPTURE_NET, "", 22, &[ActionPanel])
     };
     let ring = row(RING, "ConfigWidgetMiracleRing", 20, &[ActionPanel]);
+    let scan_camera = row(SCAN_CAMERA, "ConfigWidgetScanCamera", 6, &[ActionPanel]);
     let unresolved = WidgetRow {
         legacy_type: None,
         ..row(UNRESOLVED, "", 12, &[ActionPanel])
@@ -176,6 +190,8 @@ fn widget_tables() -> WidgetTables {
     let rows = [
         builder,
         detector,
+        detector_pair,
+        scan_camera,
         collector,
         seelie,
         both,
@@ -200,6 +216,7 @@ fn widget_tables() -> WidgetTables {
         (1, group(300.0, 5.0)),
         (CLIENT_DETECTOR_GROUP, group(30.0, 5.0)),
         (3, group(2.0, 0.0)),
+        (6, group(1.0, 0.0)),
         (BUILDER_GROUP, group(120.0, 0.0)),
         (9, group(100.0, 0.0)),
         (10, group(60.0, 0.0)),
@@ -256,12 +273,23 @@ fn record_effect(world: &mut World, intent: ApplyWidgetEffect) {
     world.resource_mut::<Effects>().0.push(intent.effect);
 }
 
+#[derive(Resource, Default)]
+struct ExpiredAnchors(Vec<Uid>);
+
+fn record_expired(world: &mut World, event: &AnchorPointsExpired) {
+    world.resource_mut::<ExpiredAnchors>().0.push(event.uid);
+}
+
 const SEAM: Plugin = Plugin {
     name: "test-seam",
     api: 1,
     build: |r| {
-        r.init_world(|world, _| world.insert_resource(Effects::default()));
+        r.init_world(|world, _| {
+            world.insert_resource(Effects::default());
+            world.insert_resource(ExpiredAnchors::default());
+        });
         r.on_intent(record_effect);
+        r.on_event(record_expired);
     },
 };
 
@@ -314,6 +342,22 @@ impl Harness {
         self.settle();
     }
 
+    /// The `Spawned` hooks again, as a move into another world runs them.
+    pub fn spawned(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Spawned, player);
+        self.settle();
+    }
+
+    /// Moves the clock on and fires every timer due by then.
+    pub fn advance_secs(&mut self, secs: u64) {
+        let now = self.world.resource::<WallClock>().now();
+        self.set_now(UnixMillis(now.0 + secs * 1000));
+        fire_due(&mut self.world, &mut |_| {});
+        self.settle();
+    }
+
     pub fn give(&mut self, material: ItemId, count: u32) {
         let line = ItemCount {
             item: material,
@@ -358,6 +402,12 @@ impl Harness {
     pub fn effects(&mut self) -> Vec<WidgetEffect> {
         self.settle();
         std::mem::take(&mut self.world.resource_mut::<Effects>().0)
+    }
+
+    /// Every `AnchorPointsExpired` uid so far, after a settle.
+    pub fn expired_anchors(&mut self) -> Vec<Uid> {
+        self.settle();
+        std::mem::take(&mut self.world.resource_mut::<ExpiredAnchors>().0)
     }
 
     pub fn settle(&mut self) {

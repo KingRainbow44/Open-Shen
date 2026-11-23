@@ -49,6 +49,14 @@ pub struct WidgetConfig {
     pub ability_scope: AbilityScope,
     pub buff: Option<u32>,
     pub hint_radius: u32,
+    /// One-off gather point detectors sharing one clear each other's hints.
+    pub hint_group: u32,
+    pub gather_point_type: u32,
+    /// In Remote mesh cells around the avatar's cell.
+    pub grid_search_range: u32,
+    pub nearby_radius: u32,
+    /// Keys `WidgetTables::camera_scan` with the target's config id.
+    pub camera_id: u32,
     pub max_points: u32,
     pub recharge_points: u32,
     pub shield_max: u32,
@@ -87,6 +95,11 @@ impl WidgetConfig {
             },
             buff: (row.buff_id != 0).then_some(row.buff_id),
             hint_radius: row.hint_radius,
+            hint_group: row.hint_group,
+            gather_point_type: row.gather_point_type,
+            grid_search_range: row.grid_search_range,
+            nearby_radius: row.nearby_radius,
+            camera_id: row.camera_id,
             max_points: row.max_points,
             recharge_points: row.recharge_points,
             shield_max: row.shield_max,

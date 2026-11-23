@@ -1,23 +1,28 @@
 //! Widget uses that change the world: the use requests, widget gadgets and `ApplyWidgetEffect`.
 
+mod detect;
+
+use std::collections::BTreeMap;
 use std::time::Duration;
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_feature_widget::ApplyWidgetEffect;
-use open_shen_feature_widget::anchor::{AnchorOp, on_anchor_op};
+use open_shen_feature_widget::anchor::{AnchorOp, anchor_config, on_anchor_op};
 use open_shen_feature_widget::config::AbilityScope;
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
 use open_shen_feature_widget::kind::WidgetKind;
 use open_shen_feature_widget::slot::WidgetSlots;
-use open_shen_feature_widget::state::WidgetState;
+use open_shen_feature_widget::state::{AnchorPoint, WidgetState};
 use open_shen_feature_widget::use_plan::{
     Retract, UseContext, WidgetEffect, WidgetUsePlan, apply_use, check_bag_use, check_quick_use,
 };
+use open_shen_feature_widget::{AnchorPointsExpired, ApplyWidgetEffect};
 use open_shen_proto::game::{
-    AnchorPointOpReq, AnchorPointOpRsp, GadgetBornType, QuickUseWidgetReq, QuickUseWidgetRsp,
-    UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp, VisionType, WidgetCreateLocationInfo,
-    WidgetCreatorInfo, WidgetCreatorOpType, WidgetDoBagReq, WidgetDoBagRsp, WidgetGadgetData,
-    WidgetGadgetDataNotify, WidgetGadgetDestroyNotify, quick_use_widget_req, widget_do_bag_req,
+    AnchorPointOpReq, AnchorPointOpRsp, GadgetBornType, OneoffGatherPointDetectorData,
+    QuickUseWidgetReq, QuickUseWidgetRsp, UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp,
+    VisionType, WidgetCreateLocationInfo, WidgetCreatorInfo, WidgetCreatorOpType, WidgetDoBagReq,
+    WidgetDoBagRsp, WidgetGadgetAllDataNotify, WidgetGadgetData, WidgetGadgetDataNotify,
+    WidgetGadgetDestroyNotify, quick_use_widget_req, quick_use_widget_rsp, widget_do_bag_req,
 };
 use open_shen_resources::WidgetGadgetRow;
 use open_shen_types::{GadgetId, PermissionSet, Retcode, SceneId, Uid, UnixMillis, Vec3};
@@ -27,12 +32,14 @@ use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
-use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
+
+use crate::login::burst::RANK_WIDGET;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_quick_use);
@@ -41,16 +48,34 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_anchor_point_op);
     r.on_intent(apply_widget_effect);
     r.on_event(left_scene);
+    r.on_event(detect::gathered);
+    r.on_event(detect::gadget_died);
+    r.on_event(respawn_anchor_gadgets);
+    r.on_event(anchors_expired);
+    r.login_notify(RANK_WIDGET, notify_all_gadget_data);
+    r.react(|schedule| {
+        schedule.add_systems(destroy_near_fights.in_set(Phase::Player));
+    });
 }
+
+/// Official `WidgetGadgetMgr::tryStartTimer`: how often creator gadgets are checked for distance.
+const DISTANCE_SWEEP: Duration = Duration::from_secs(5);
 
 /// Official `WidgetGadgetData`: who placed the gadget, where and when, and through what.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 struct WidgetGadget {
     owner: Uid,
     scene: SceneId,
+    pos: Vec3,
     placed: UnixMillis,
     end: Option<UnixMillis>,
     source: Source,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Standing {
+    scene: SceneId,
+    pos: Vec3,
 }
 
 /// Official keeps these in three lists; only a creator's gadgets get the widget gadget notifies.
@@ -90,16 +115,23 @@ fn on_quick_use(world: &mut World, ctx: &HandlerCtx, req: QuickUseWidgetReq) -> 
         .get::<WidgetSlots>(ctx.player)
         .and_then(|slots| slots.quick_use)
         .unwrap_or_default();
-    let result = quick_use(world, ctx, &req);
+    let mut detector = None;
+    let result = quick_use(world, ctx, &req, &mut detector);
     QuickUseWidgetRsp {
         material_id: material.0,
         retcode: retcode(result),
+        param: detector.map(quick_use_widget_rsp::Param::DetectorData),
         ..QuickUseWidgetRsp::default()
     }
 }
 
-/// Official `onQuickUseWidgetReq`, then `quickUseWidgetNew`.
-fn quick_use(world: &mut World, ctx: &HandlerCtx, req: &QuickUseWidgetReq) -> Result<(), Retcode> {
+/// Official `onQuickUseWidgetReq`, then `quickUseWidgetNew`; a gather detector fills `detector`.
+fn quick_use(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &QuickUseWidgetReq,
+    detector: &mut Option<OneoffGatherPointDetectorData>,
+) -> Result<(), Retcode> {
     if quick_use_location(req).is_some_and(|location| !is_finite(location)) {
         return Err(Retcode::FLOAT_ERROR);
     }
@@ -107,7 +139,22 @@ fn quick_use(world: &mut World, ctx: &HandlerCtx, req: &QuickUseWidgetReq) -> Re
     let permissions = PermissionSet::empty();
     let cx = context(world, ctx.player, ctx.uid, &permissions);
     let plan = check_quick_use(world, ctx.player, req, &cx)?;
-    use_widget(world, ctx.player, ctx.uid, plan)
+    match plan.effect {
+        WidgetEffect::FindGatherPoint { .. } => {
+            let answer = detect::find_gather_point(world, ctx.player, cx.in_own_world, plan);
+            *detector = answer.data;
+            answer.result
+        }
+        WidgetEffect::DetectTreasureSpots { .. } => {
+            Err(detect::refuse_treasure(world, ctx.player, cx.in_own_world))
+        }
+        WidgetEffect::ScanEntity { entity_id } => {
+            detect::scan(world, ctx.player, ctx.uid, &plan, entity_id)?;
+            apply_use(world, ctx.player, plan);
+            Ok(())
+        }
+        _ => use_widget(world, ctx.player, ctx.uid, plan),
+    }
 }
 
 /// The Rsp's `material_id` stays 0: official `doBag` never sets it.
@@ -537,7 +584,7 @@ fn refuse_spawn(kind: WidgetKind, at: &Building, pos: Vec3, caps: Caps) -> Resul
     Ok(())
 }
 
-/// Runs one effect for the player; detection and scans have no world side here yet.
+/// Runs one effect for the player; gather finds, scans and treasure detection are `quick_use`'s.
 fn execute(
     world: &mut World,
     player: Entity,
@@ -545,8 +592,7 @@ fn execute(
     effect: WidgetEffect,
 ) -> Result<(), Retcode> {
     match effect {
-        WidgetEffect::None => Ok(()),
-        // No distance or combat destruction yet; lasting time ends at the next builder use.
+        WidgetEffect::None | WidgetEffect::DetectNearby { .. } => Ok(()),
         WidgetEffect::SpawnGadget {
             gadget,
             pos,
@@ -650,15 +696,237 @@ fn spawn(world: &mut World, player: Entity, uid: Uid, placing: Placing) -> Resul
     let tag = WidgetGadget {
         owner: uid,
         scene: presence.scene_id,
+        pos: placing.pos,
         placed,
         end,
         source: placing.source,
     };
     world.entity_mut(entity).insert(tag);
+    start_lifetime(world, entity, placing.source, placing.lasting);
     if placing.source == Source::Creator {
         notify_gadget_data(world, uid, gadget);
     }
     Ok(())
+}
+
+/// A creator's gadget is swept for distance, a placed one dies at its lasting time.
+fn start_lifetime(world: &mut World, entity: Entity, source: Source, lasting: Option<Duration>) {
+    let (delay, repeat, callback): (Duration, Repeat, TimerFn) = match (source, lasting) {
+        (Source::Creator, _) => (
+            DISTANCE_SWEEP,
+            Repeat::Every(DISTANCE_SWEEP),
+            sweep_far_away,
+        ),
+        (Source::Placed, Some(lasting)) => (lasting, Repeat::Once, lasting_ended),
+        _ => return,
+    };
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay,
+        repeat,
+        owner: entity,
+        callback,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        debug!("widget gadget timer not scheduled: {error}");
+    }
+}
+
+/// Official `refreshGadgetBuilders`: a placed gadget past its lasting time dies.
+fn lasting_ended(world: &mut World, fired: Fired) {
+    retract_entity(world, fired.owner, DIE);
+}
+
+/// Official `destroyGadgetFarAway` for one creator gadget; no current avatar spares it.
+fn sweep_far_away(world: &mut World, fired: Fired) {
+    let gadget = fired.owner;
+    let Some(placed) = world.get::<WidgetGadget>(gadget).copied() else {
+        return;
+    };
+    let found = (gadget_row(world, gadget), standing(world, placed.owner));
+    let (Some(row), Some(at)) = found else {
+        return;
+    };
+
+    if far_away(&row, &placed, at) {
+        retract_entity(world, gadget, DIE);
+    }
+}
+
+/// Official `destroyGadgetFarAway`: another scene, or past the row's destroy distance.
+fn far_away(row: &WidgetGadgetRow, placed: &WidgetGadget, at: Standing) -> bool {
+    let beyond = placed.pos.distance(at.pos) > row.distance_destroy_distance;
+    row.is_distance_destroy && (placed.scene != at.scene || beyond)
+}
+
+/// Official `destroyGadgetCombatNearBy`: the same scene, within the row's combat distance.
+fn near_combat(row: &WidgetGadgetRow, placed: &WidgetGadget, at: Standing) -> bool {
+    let within = placed.pos.distance(at.pos) <= row.combat_destroy_distance;
+    row.is_combat_destroy && placed.scene == at.scene && within
+}
+
+/// Official `onEnterCombat`: each player whose current avatar just started fighting.
+fn destroy_near_fights(world: &mut World, fighting: &mut QueryState<Entity, Added<InCombat>>) {
+    let fighters: Vec<Entity> = fighting.iter(world).collect();
+    if fighters.is_empty() {
+        return;
+    }
+
+    let mut players = world.query::<(Entity, &PlayerUid)>();
+    let players: Vec<(Entity, Uid)> = players
+        .iter(world)
+        .map(|(player, uid)| (player, uid.0))
+        .collect();
+    for (player, uid) in players {
+        let current = current_avatar(world, player);
+        if current.is_some_and(|avatar| fighters.contains(&avatar)) {
+            destroy_combat_nearby(world, uid);
+        }
+    }
+}
+
+/// Official `destroyGadgetCombatNearBy`: the player's creator gadgets near their fighting avatar.
+fn destroy_combat_nearby(world: &mut World, uid: Uid) {
+    let Some(at) = standing(world, uid) else {
+        return;
+    };
+
+    let creator = owned(world, uid)
+        .into_iter()
+        .filter(|(_, placed)| placed.source == Source::Creator);
+    let nearby: Vec<Entity> = creator
+        .filter(|(entity, placed)| {
+            gadget_row(world, *entity).is_some_and(|row| near_combat(&row, placed, at))
+        })
+        .map(|(entity, _)| entity)
+        .collect();
+    for entity in nearby {
+        retract_entity(world, entity, DIE);
+    }
+}
+
+fn standing(world: &World, uid: Uid) -> Option<Standing> {
+    let player = world.resource::<PlayerIndex>().get(uid)?;
+    let scene = world.get::<ScenePresence>(player)?.scene_id;
+    let pos = avatar_pos(world, player)?;
+    Some(Standing { scene, pos })
+}
+
+fn gadget_row(world: &World, entity: Entity) -> Option<WidgetGadgetRow> {
+    let gadget = gadget_of(world, entity)?;
+    world
+        .resource::<GameData>()
+        .0
+        .widget()
+        .gadget(gadget)
+        .copied()
+}
+
+/// Official `onPostEnterSceneEvent` in the own world: the scene's anchors get their gadget back.
+fn respawn_anchor_gadgets(world: &mut World, event: &TransferFinished) {
+    let uid = event.uid;
+    if world.resource::<WorldState>().owner != uid {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(gadget) = anchor_config(&data).and_then(|config| config.gadget) else {
+        return;
+    };
+
+    let anchors = world
+        .get::<WidgetState>(player)
+        .map(|state| state.anchors.clone())
+        .unwrap_or_default();
+    let with_gadget = anchors_with_gadget(&owned(world, uid), event.scene_id);
+    for anchor in missing_anchors(&anchors, event.scene_id, &with_gadget) {
+        let placing = Placing {
+            gadget,
+            pos: anchor.pos,
+            rot: anchor.rot,
+            lasting: None,
+            source: Source::Anchor(anchor.id),
+        };
+        if let Err(retcode) = spawn(world, player, uid, placing) {
+            debug!(
+                "anchor point {} gadget for {uid} not respawned: {retcode:?}",
+                anchor.id
+            );
+        }
+    }
+}
+
+/// The anchor ids whose gadget stands in `scene`.
+fn anchors_with_gadget(placed: &[(Entity, WidgetGadget)], scene: SceneId) -> Vec<u32> {
+    let anchor_in_scene = |placed: &WidgetGadget| match placed.source {
+        Source::Anchor(id) if placed.scene == scene => Some(id),
+        _ => None,
+    };
+    placed
+        .iter()
+        .filter_map(|(_, placed)| anchor_in_scene(placed))
+        .collect()
+}
+
+/// Official `tryCreateAnchorPointGadgetAndEnterScene` skips an anchor whose gadget stands.
+fn missing_anchors(
+    anchors: &[AnchorPoint],
+    scene: SceneId,
+    with_gadget: &[u32],
+) -> Vec<AnchorPoint> {
+    anchors
+        .iter()
+        .filter(|anchor| anchor.scene == scene && !with_gadget.contains(&anchor.id))
+        .copied()
+        .collect()
+}
+
+/// The expiry timer dropped anchors: their gadgets go too, as official `refreshAnchorPoints`.
+fn anchors_expired(world: &mut World, event: &AnchorPointsExpired) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        drop_orphaned_anchor_gadgets(world, player, event.uid);
+    }
+}
+
+/// Official `WidgetGadgetMgr::notifyAllData`, right after `AllWidgetDataNotify`.
+fn notify_all_gadget_data(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let creator = owned(world, uid)
+        .into_iter()
+        .filter(|(_, placed)| placed.source == Source::Creator);
+    let gadgets: Vec<(GadgetId, u32)> = creator
+        .filter_map(|(entity, _)| {
+            let entity_id = world.get::<InScene>(entity)?.id.raw();
+            Some((gadget_of(world, entity)?, entity_id))
+        })
+        .collect();
+    let notify = WidgetGadgetAllDataNotify {
+        widget_gadget_data: gadget_data_by_id(&gadgets),
+        ..WidgetGadgetAllDataNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// One entry per gadget id with its entity ids, as official `gadget_entity_id_map`.
+fn gadget_data_by_id(gadgets: &[(GadgetId, u32)]) -> Vec<WidgetGadgetData> {
+    let mut by_id: BTreeMap<GadgetId, Vec<u32>> = BTreeMap::new();
+    for &(gadget, entity_id) in gadgets {
+        by_id.entry(gadget).or_default().push(entity_id);
+    }
+    by_id
+        .into_iter()
+        .map(|(gadget, entity_ids)| WidgetGadgetData {
+            gadget_id: gadget.0,
+            gadget_entity_id_list: entity_ids,
+            ..WidgetGadgetData::default()
+        })
+        .collect()
 }
 
 /// Official `destroyGadgetAndLeaveScene`: the vision, then a creator's destroy notify and list.
@@ -803,9 +1071,27 @@ mod tests {
         WidgetGadget {
             owner: Uid(10001),
             scene: SceneId(3),
+            pos: AVATAR,
             placed: UnixMillis(1_000),
             end: None,
             source,
+        }
+    }
+
+    fn standing_at(pos: Vec3) -> Standing {
+        Standing {
+            scene: SceneId(3),
+            pos,
+        }
+    }
+
+    fn anchor(id: u32, scene: SceneId) -> AnchorPoint {
+        AnchorPoint {
+            id,
+            scene,
+            pos: AVATAR,
+            rot: Vec3::default(),
+            end: UnixMillis(1_000),
         }
     }
 
@@ -1045,5 +1331,91 @@ mod tests {
 
         assert_eq!(orphaned(&[1], &gadgets), [gone]);
         assert_eq!(orphaned(&[1, 2], &gadgets), []);
+    }
+
+    #[test]
+    fn a_creator_gadget_in_another_scene_or_too_far_is_destroyed() {
+        let teapot = gadget(Source::Creator);
+        let near = standing_at(AVATAR + Vec3::new(80.0, 0.0, 0.0));
+        let far = standing_at(AVATAR + Vec3::new(0.0, 0.0, 81.0));
+        let elsewhere = Standing {
+            scene: SceneId(4),
+            ..near
+        };
+        let kept_anywhere = WidgetGadgetRow {
+            is_distance_destroy: false,
+            ..POT
+        };
+
+        assert!(!far_away(&POT, &teapot, near));
+        assert!(far_away(&POT, &teapot, far));
+        assert!(far_away(&POT, &teapot, elsewhere));
+        assert!(!far_away(&kept_anywhere, &teapot, far));
+        assert!(!far_away(&kept_anywhere, &teapot, elsewhere));
+    }
+
+    #[test]
+    fn a_fight_within_reach_destroys_a_combat_destroyed_gadget() {
+        let teapot = gadget(Source::Creator);
+        let within = standing_at(AVATAR + Vec3::new(40.0, 0.0, 0.0));
+        let beyond = standing_at(AVATAR + Vec3::new(0.0, 41.0, 0.0));
+        let elsewhere = Standing {
+            scene: SceneId(4),
+            ..within
+        };
+        let peaceful = WidgetGadgetRow {
+            is_combat_destroy: false,
+            ..POT
+        };
+
+        assert!(near_combat(&POT, &teapot, within));
+        assert!(!near_combat(&POT, &teapot, beyond));
+        assert!(!near_combat(&POT, &teapot, elsewhere));
+        assert!(!near_combat(&peaceful, &teapot, within));
+    }
+
+    #[test]
+    fn only_the_entered_scenes_anchors_without_a_gadget_respawn() {
+        let mut world = World::new();
+        let [kept, other_scene, created] = [(); 3].map(|_| world.spawn_empty().id());
+        let in_scene_4 = WidgetGadget {
+            scene: SceneId(4),
+            ..gadget(Source::Anchor(3))
+        };
+        let placed = [
+            (kept, gadget(Source::Anchor(1))),
+            (other_scene, in_scene_4),
+            (created, gadget(Source::Creator)),
+        ];
+        let anchors = [
+            anchor(1, SceneId(3)),
+            anchor(2, SceneId(3)),
+            anchor(3, SceneId(3)),
+            anchor(4, SceneId(4)),
+        ];
+
+        let with_gadget = anchors_with_gadget(&placed, SceneId(3));
+        let missing = missing_anchors(&anchors, SceneId(3), &with_gadget);
+
+        assert_eq!(with_gadget, [1]);
+        assert_eq!(missing, [anchor(2, SceneId(3)), anchor(3, SceneId(3))]);
+    }
+
+    #[test]
+    fn the_login_lists_the_creator_gadgets_by_gadget_id() {
+        let pot = GadgetId(70500025);
+        let boat = GadgetId(70291056);
+        let gadgets = [(pot, 11), (boat, 12), (pot, 13)];
+        let data = |gadget: GadgetId, entity_ids: Vec<u32>| WidgetGadgetData {
+            gadget_id: gadget.0,
+            gadget_entity_id_list: entity_ids,
+            ..WidgetGadgetData::default()
+        };
+
+        assert_eq!(
+            gadget_data_by_id(&gadgets),
+            [data(boat, vec![12]), data(pot, vec![11, 13])]
+        );
+        assert!(gadget_data_by_id(&[]).is_empty());
     }
 }

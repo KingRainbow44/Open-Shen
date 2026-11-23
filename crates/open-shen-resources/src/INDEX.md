@@ -39,7 +39,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
-  `EquipPartParams` and `CreateGadgetOnKillParams`).
+  `EquipPartParams`, `UseItemParams` and `CreateGadgetOnKillParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `ModifyDamageParams`
   (`unread` on an unnamed key or an `actor*` delta), `ClampDamageParams` with `DamageClampType`,
@@ -67,8 +67,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`CombatProperty`) and its `move` type (`ConfigMove`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property, `level` and `LevelOption`) and the
-  `equipment.attachTo` point (`attach_point`, a monster weapon's part) of each `BinOutput/Gadget`
-  config by name; an absent folder loads none, a name in two files keeps the first.
+  `equipment.attachTo` point (`attach_point`, a monster weapon's part) and the `vehicle` block
+  (`VehicleConfig`: `defaultLevel`, `stamina.staminaUpperLimit`; none when `vehicleType` is
+  `None`) of each `BinOutput/Gadget` config by name; an absent folder loads none, a name in two
+  files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
   names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
   while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables.
@@ -105,9 +107,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
-  `WidgetOccupyTag`s, the kind fields, `captureTagArray`), `CdGroupRow`s and the `gadgetConfigMap`'s
-  `WidgetGadgetRow`s by gadget, the lunch box revive and heal sets;
-  either file absent loads empty.
+  `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`),
+  `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
+  and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`; any file absent loads
+  empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,

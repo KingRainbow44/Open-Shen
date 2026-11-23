@@ -37,6 +37,7 @@ pub use binout::ability::action::{
     ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
     ShieldParams, SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
     TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
+    UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, ClampDamageParams, DamageClampType, ModifiedBy, ModifyDamageParams,
@@ -55,7 +56,7 @@ pub use binout::ability::{
 };
 pub use binout::ability_group::{AbilityGroup, AbilityGroupTable};
 pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
-pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs, LevelOption};
+pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs, LevelOption, VehicleConfig};
 pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::level_entity::LevelEntity;
 pub use binout::quest::SubQuestRow;

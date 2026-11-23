@@ -4,6 +4,7 @@ pub mod anchor;
 pub mod capture;
 pub mod config;
 pub mod cooldown;
+pub mod detect;
 pub mod fireworks;
 pub mod handlers;
 pub mod kind;
@@ -51,10 +52,20 @@ pub struct ApplyWidgetEffect {
 
 impl Intent for ApplyWidgetEffect {}
 
+/// The expiry timer dropped some of the player's anchor points; the seam takes their gadgets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnchorPointsExpired {
+    pub uid: Uid,
+}
+
+impl Event for AnchorPointsExpired {}
+
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::WIDGET);
     r.persist(persist::FIREWORKS);
+    r.on_player(PlayerPhase::Spawned, anchor::on_spawned);
+    r.on_player(PlayerPhase::Spawned, slot::on_spawned);
     r.on_player(PlayerPhase::Login, anchor::on_login);
     r.on_request(handlers::on_get_slot);
     r.on_request(handlers::on_set_slot);

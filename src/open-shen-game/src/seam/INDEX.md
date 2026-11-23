@@ -135,7 +135,10 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
-  and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
+  the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
+  world, each gadget of the old id in a loaded group of the city removed and made again from its
+  config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
+  (`can_register_groups`) wiring;
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
@@ -151,6 +154,9 @@ and info hooks, and the moderation callout.
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
+  - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
+    around it disappears or flickers, and the server log's debug line for the
+    `CityActionRequested` names 0 gadgets of the old id (no 7.2 script places 70220012).
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
@@ -500,7 +506,13 @@ and info hooks, and the moderation callout.
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
   `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
-  `map_dest` and `map_reason` from player-core's transfer types to world-scene's.
+  `map_dest` and `map_reason` from player-core's transfer types to world-scene's. With
+  world-gadget, `CreateVehicleReq` (official `onCreateVehicleReq`: the point unlocked on the world
+  owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
+  `create_player_vehicle`; no distance or cooldown check, their const slots are unrecovered).
+  - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
+    summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
+    boat appears.
   - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
     without adding it again, and it still shows after teleporting into a domain and back out.
   - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
@@ -596,7 +608,15 @@ and info hooks, and the moderation callout.
   groups, anchor transfers (reason `AnchorPoint`; the host's anchors outside a home); a paid use
   whose effect fails answers `SUCC`; a removed or expired anchor takes its gadget; anchor removal
   needs the own world; the `ApplyWidgetEffect` executor; a player's widget gadgets go with
-  `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored.
+  `LeftScene`. Permissions are not in the world, so `is_force_ignore_cd` is ignored. A one-off
+  gather point detector, a camera scan and the treasure map detector go to `widget/detect.rs`
+  inside the quick use; the gather detector's answer fills the Rsp's `detector_data`. Widget
+  gadget lifetime, on timers owned by the gadget: a placed gadget dies at its lasting time, a
+  creator gadget goes when its owner's scene differs or the avatar is past
+  `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
+  (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
+  `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
+  `AllWidgetDataNotify`.
   - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
@@ -616,3 +636,28 @@ and info hooks, and the moderation callout.
     aimed and burns.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
+  - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the
+    teapot vanishes.
+  - [ ] **In-game:** Place the teapot, `spawn monster 21010101 1` within 40 m of it and attack;
+    when the character enters combat the teapot vanishes.
+  - [ ] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
+    6 s; the gadget vanishes without another use.
+  - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
+    `AllWidgetDataNotify`.
+  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
+    and leave it; the waypoint gadget stands again where it was placed.
+- `widget/detect.rs`: The gather point search (official
+  `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
+  main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any
+  point inside `nearbyRadius` ends it, the nearest found and its centre scattered within half the
+  `hintRadius`) settled by
+  feature-widget's `apply_gather_search`; the camera scan (`FAIL`, `ENTITY_NOT_EXIST`,
+  `WIDGET_CAMERA_SCAN_ID_ERROR`, `GROUP_NOT_EXIST`, then `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the
+  target's group at once); the treasure map detector's refusal, `ACTIVITY_CLOSE` last; the world
+  owner's hint cleared on `Gathered` and `GadgetDied`.
+  - [ ] **In-game:** `give 220002 2`, slot the detector near Liyue Harbor and use it; a hint
+    circle appears on the map. Use it again after the cooldown; it is refused and the same circle
+    stays.
+  - [ ] **In-game:** gather the point the hint circle marks; the circle clears.
+  - [ ] **In-game:** once the camera's kind is recovered, scan a scannable gadget with 220036; the
+    scan quest step completes.

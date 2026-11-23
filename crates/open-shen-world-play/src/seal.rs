@@ -242,9 +242,14 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     }
 }
 
+/// 039's `leaving` hook: the battle ends while the gadget's viewers still see it, as official.
+pub(crate) fn on_leaving(world: &mut World, gadget: Entity) {
+    end(world, gadget, false);
+}
+
 const TICK: Duration = Duration::from_secs(1);
 
-/// On a seal gadget that ran a battle: its despawn loses a running one, as `onBeforeLeaveScene`.
+/// On a seal gadget that ran a battle: a despawn skipping `despawn_entities` still loses it.
 #[derive(Component)]
 #[component(on_despawn = lose_on_despawn)]
 struct SealWatch;
@@ -471,10 +476,12 @@ fn end(world: &mut World, gadget: Entity, win: bool) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::VisionType;
     use open_shen_types::{MonsterId, Vec3};
     use open_shen_world_gadget::MonsterKind;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::member;
+    use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
     use crate::testing::*;
@@ -653,6 +660,31 @@ mod tests {
                 except: None
             }
         );
+    }
+
+    #[test]
+    fn a_seal_leaving_the_scene_ends_its_battle_for_its_viewers_before_the_disappear() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, kill_monster(100)).unwrap();
+        harness.sequence();
+        harness.drain();
+        let viewers = viewers_of(&harness.world, gadget);
+        assert!(!viewers.is_empty());
+
+        let miss = VisionContext {
+            kind: VisionType::MISS,
+            param: 0,
+        };
+        despawn_entities(&mut harness.world, &[gadget], miss);
+        harness.settle();
+
+        assert!(battle(&harness.world, gadget).is_none());
+        assert!(!harness.events::<SealBattleEnded>()[0].win);
+        assert_eq!(harness.sequence(), ["9 19 91 0"]);
+        let ends = harness.sent::<SealBattleEndNotify>();
+        assert_eq!(ends.len(), 1);
+        assert_eq!(ends[0].0, Recipient::Players(viewers));
     }
 
     #[test]

@@ -1595,6 +1595,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("MoveStateMixin", (1, 0)),
         ("ReduceHPDebts", (1, 0)),
         ("RemoveServerBuff", (40, 0)),
+        ("RequestEscoffierFood", (1, 0)),
         ("ReviveAvatar", (14, 0)),
         ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),
@@ -1619,6 +1620,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("TriggerCreateGadgetToEquipPart", (24, 0)),
         ("TriggerDropEquipParts", (6, 0)),
         ("TriggerThrowEquipPart", (18, 0)),
+        ("UseItem", (4, 0)),
     ];
     let expected: BTreeMap<String, (usize, usize)> = expected
         .into_iter()

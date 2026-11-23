@@ -29,6 +29,8 @@ pub struct InfoHooks {
     pub avatar_entered: Vec<fn(&mut World, Entity)>,
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,
+    /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
+    pub leaving: Vec<fn(&mut World, Entity)>,
     /// Run by `despawn_scene` while the scene and its members still exist.
     pub despawning: Vec<fn(&mut World, Entity)>,
     /// Asked by `begin_transfer` for the destination scene; one false refuses with `FAIL`.
@@ -113,6 +115,13 @@ pub(crate) fn run_avatar_left_hooks(world: &mut World, avatar: Entity) {
     let hooks = world.resource::<InfoHooks>().avatar_left.clone();
     for hook in hooks {
         hook(world, avatar);
+    }
+}
+
+pub(crate) fn run_leaving_hooks(world: &mut World, entity: Entity) {
+    let hooks = world.resource::<InfoHooks>().leaving.clone();
+    for hook in hooks {
+        hook(world, entity);
     }
 }
 

@@ -113,6 +113,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
 - [11-22-2026] (18:19:34) A dated line under the post-3.4 quest types entry: the mirror team
   unlocks are unrecovered too (059, `fix/player-quest-mirror-team-review`).
+- [11-22-2026] (20:13:52) A dated line under the common Lua module bodies entry: the modules
+  every Stage A gallery waits on (051, `feat/world-play-stage-a-kinds`).
 - [11-22-2026] (20:58:12) A dated line under the gacha banners entry: the Curated Grasscutter
   rows (063, `feat/feature-gacha-permanent-banners`).
 - [11-22-2026] (21:11:33) A dated line under the vision level entry: quest 390's light seals need
@@ -197,6 +199,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   from the group's. One recording per module, more for each branch it takes.
 - **Recoverable:** guess only. The packets show what the module did, never the code.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-22-2026]` 051 (`feat/world-play-stage-a-kinds`): every Stage A gallery (balloon 1001,
+  1003 to 1005; fall 2001 to 2004; catch flower 6002, 6004; broken floor 6003; bullet 6005)
+  starts and scores only through `FleurFair_BalloonShoot`, `FleurFair_Parachute`, `WindFlora`,
+  `WindFlora_Laser`, `WindFlora_RecordFloorBreakable` or `BulletGame`. Record a run of each:
+  `GalleryStartNotify` (down, 21594), each score notify (`GalleryBalloonShootNotify`,
+  `GalleryFallCatchNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`,
+  `GalleryBrokenFloorFallNotify`, 7.2 ids unmapped), and `GalleryStopNotify` (down, 20042). Each
+  score notify is one `UpdatePlayerGalleryScore`; its added score names the balloon or ball.
 
 ### Scene environment zones
 
