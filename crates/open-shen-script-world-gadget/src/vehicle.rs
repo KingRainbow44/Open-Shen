@@ -78,7 +78,10 @@ mod tests {
 
         harness.notify(loaded);
 
-        assert_eq!(harness.log(), [SKIFF.0.to_string(), "0".into(), "0".into(), "0".into()]);
+        assert_eq!(
+            harness.log(),
+            [SKIFF.0.to_string(), "0".into(), "0".into(), "0".into()]
+        );
         let mut vehicles = harness.world.query::<&Vehicle>();
         let owners: Vec<Option<Uid>> = vehicles
             .iter(&harness.world)
