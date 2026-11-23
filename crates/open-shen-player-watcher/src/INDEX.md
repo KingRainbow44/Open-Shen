@@ -10,8 +10,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 ---
 
 - `api.rs`: `add` (official `addWatcher` with its change notify; a watcher already at its target
-  fires `WatcherProgressed` at once, others refresh), `remove`, `progress`, `report` and
-  `report_with` (`Leaf` kinds only), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
+  fires `WatcherProgressed` at once, others refresh), `remove`, `progress`, `report`,
+  `report_with` and `report_with_cx` (`Leaf` kinds only; the last hands the matcher a `Cx` with
+  the watcher's vars), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
   like a server watcher's), `finish`, `finish_raw`, `Step` (`Mark` also records a var), and
   `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
   - [ ] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
@@ -68,12 +69,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
   progress and vars), `WatcherIndex`.
 - `table.rs`: `TriggerHandler`, `TriggerMode` (`Server` with an optional refresh, `Client`,
-  `Leaf`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`; `table/` holds the handlers.
+  `Leaf`), `Provenance`, `Cx`, the sorted `HANDLERS`, `handler` and `id_set` (public for the
+  leaves); `table/` holds the handlers.
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE` and
   `TRIGGER_OFFERING_LEVEL`, reported by feature-exploration, which installs the city and offering
-  refreshes. The home formula, craft, level, coin, companion talk, reward, fetter and music kinds
+  refreshes. `TRIGGER_BUY_SHOP_GOODS`, `_AND`, `_ITEM_ID` and `_COUNT` are feature-shop's. The
+  home formula, craft, level, coin, companion talk, reward, fetter and music kinds
   are feature-home's, and the home limited shop buy is the game seam's.
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,

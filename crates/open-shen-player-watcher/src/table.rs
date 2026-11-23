@@ -166,6 +166,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishBlossomProgress),
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishRoutine),
+    leaf(T::BuyShopGoods),
+    leaf(T::BuyShopGoodsAnd),
     server(
         T::KillGroupMonster,
         On::MonsterKilled,
@@ -224,6 +226,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::HomeUnlockBgmCount),
     client(T::FishingKeepBonus),
     client(T::GcgShareDeck),
+    leaf(T::BuyShopItemId),
+    leaf(T::BuyShopGoodsCount),
     server(
         T::EnterSceneNotDungeon,
         On::SceneEntered,
@@ -241,7 +245,7 @@ pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler> {
 }
 
 /// The ids a `;` or `,` separated param holds; the 3.4 data uses both.
-pub(crate) fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
+pub fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
     let Some(param) = config.params.get(slot) else {
         return Vec::new();
     };
@@ -296,6 +300,19 @@ mod tests {
         let mode = handler(T::GachaNum).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_shop_buys_are_leaves_the_shop_reports() {
+        for kind in [
+            T::BuyShopGoods,
+            T::BuyShopGoodsAnd,
+            T::BuyShopItemId,
+            T::BuyShopGoodsCount,
+        ] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]

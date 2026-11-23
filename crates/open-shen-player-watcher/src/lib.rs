@@ -18,7 +18,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
 
 pub use api::{
-    Step, add, finish, finish_raw, progress, remove, report, report_with, set_leaf_refresh,
+    Step, add, finish, finish_raw, progress, remove, report, report_with, report_with_cx,
+    set_leaf_refresh,
 };
 pub use event::{PushTipsChanged, WatcherProgressed};
 pub use input::{SceneClass, WatcherEvent, feed};

@@ -183,6 +183,26 @@ pub fn report_with<T>(
     input: &T,
     matcher: fn(&WatcherConfig, &T) -> Option<Step>,
 ) {
+    report_matched(world, player, kind, |_, config| matcher(config, input));
+}
+
+/// `report_with` for a matcher that reads the watcher's vars or progress, as an `_AND` kind does.
+pub fn report_with_cx<T>(
+    world: &mut World,
+    player: Entity,
+    kind: WatcherTriggerType,
+    input: &T,
+    matcher: fn(&Cx, &WatcherConfig, &T) -> Option<Step>,
+) {
+    report_matched(world, player, kind, |cx, config| matcher(cx, config, input));
+}
+
+fn report_matched(
+    world: &mut World,
+    player: Entity,
+    kind: WatcherTriggerType,
+    matcher: impl Fn(&Cx, &WatcherConfig) -> Option<Step>,
+) {
     if !matches!(
         handler(kind).map(|entry| &entry.mode),
         Some(TriggerMode::Leaf)
@@ -199,11 +219,16 @@ pub fn report_with<T>(
         .unwrap_or_default();
     let mut steps = Vec::new();
     for id in ids {
-        if let Some(step) = watchers
-            .active
-            .get(&id)
-            .and_then(|state| matcher(&state.config, input))
-        {
+        let Some(state) = watchers.active.get(&id) else {
+            continue;
+        };
+        let cx = Cx {
+            world,
+            player,
+            cur: state.cur,
+            vars: &state.vars,
+        };
+        if let Some(step) = matcher(&cx, &state.config) {
             steps.push((id, step));
         }
     }
@@ -500,6 +525,31 @@ mod tests {
         assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 0);
         harness.run(|world, player| report(world, player, kind, 4, 1));
         assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 1);
+    }
+
+    /// Marks `key`, then adds one once keys 1 and 2 are both marked.
+    fn mark_both(cx: &Cx, _: &WatcherConfig, &key: &u32) -> Option<Step> {
+        let both = [1, 2]
+            .iter()
+            .all(|id| *id == key || cx.vars.contains_key(id));
+        let then = both.then(|| cx.cur + 1);
+        Some(Step::Mark { key, then })
+    }
+
+    #[test]
+    fn a_cx_report_reads_the_watchers_vars_and_progress() {
+        let mut harness = Harness::new();
+        let kind = WatcherTriggerType::BuyShopGoodsAnd;
+        harness.add(ACHIEVEMENT, &config(kind, ["", "", "", "", ""], 1));
+
+        harness.run(|world, player| report_with_cx(world, player, kind, &1, mark_both));
+        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 0);
+        harness.run(|world, player| {
+            report_with_cx(world, player, kind, &2, mark_both);
+            report_with_cx(world, player, kind, &1, mark_both);
+        });
+
+        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 2);
     }
 
     #[test]
