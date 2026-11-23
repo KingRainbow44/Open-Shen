@@ -31,6 +31,9 @@ const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
 
+/// 7.2's condensed resin recipe takes 60 resin, three claims; official 3.4 rolled two.
+const CONDENSED_ROLLS: u32 = 3;
+
 /// Official `interact` gives the rest of a co-op world this long once the first claim lands.
 const COOP_LIFE: u32 = 10;
 
@@ -162,7 +165,7 @@ pub fn plan(
         .get(chest.blossom_chest_id)
         .ok_or(Retcode::FAIL)?;
     let (cost, drop_count) = match cost_type {
-        ResinCostType::CONDENSE => (Some(condensed_cost(world, row)?), 2),
+        ResinCostType::CONDENSE => (Some(condensed_cost(world, row)?), CONDENSED_ROLLS),
         // Reunion privileges and op activity bonuses are not built.
         ResinCostType::REUNION_PRIVILEGE | ResinCostType::OP_ACTIVITY => {
             return Err(Retcode::FAIL);
@@ -570,7 +573,7 @@ mod tests {
     }
 
     #[test]
-    fn original_resin_pays_the_row_resin_for_one_roll_and_condensed_two() {
+    fn original_resin_pays_the_row_resin_for_one_roll_and_condensed_three() {
         let (harness, gadget) = created(&[OWNER], BLOSSOM_CHEST);
 
         let normal = try_plan(&harness, OWNER, gadget, ResinCostType::NORMAL).unwrap();
@@ -588,7 +591,7 @@ mod tests {
             item: CONDENSED_RESIN,
             count: 1,
         };
-        assert_eq!((condensed.cost, condensed.drop_count), (Some(one), 2));
+        assert_eq!((condensed.cost, condensed.drop_count), (Some(one), 3));
         let reunion = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
         assert_eq!(reunion, Err(Retcode::FAIL));
     }

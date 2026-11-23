@@ -311,7 +311,8 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   `BLOSSOM_CHEST_NO_QUALIFICATION` (814); claimed `BLOSSOM_CHEST_HAS_TAKEN` (816); a guest whose
   own world level is below the host's `BLOSSOM_CHEST_GUEST_WORLD_LEVEL` (817). Cost: original
   resin (106) times the chest row's `resin` for one roll, none when it is 0; condensed resin
-  (`CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT`) for two rolls only where `resin` equals
+  (`CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT`) for three rolls (official 3.4 rolls two;
+  the 7.2 recipe takes 60 original resin, three 20-resin claims) only where `resin` equals
   the count it replaces, else `INVALID_REPLACE_RESIN_COUNT` (681); reunion and op activity
   bonuses refuse (`FAIL`), not built.
 - The seam, as the reward statue: world-gadget's `interact::reachable` first (official
@@ -346,7 +347,7 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   `a_created_chest_takes_its_rows_chest_gadget_and_a_row_without_one_the_scripts`,
   `a_claim_checks_lock_life_qualification_and_taken_in_official_order`,
   `a_guest_below_the_hosts_world_level_is_refused`,
-  `original_resin_pays_the_row_resin_for_one_roll_and_condensed_two`,
+  `original_resin_pays_the_row_resin_for_one_roll_and_condensed_three`,
   `a_free_chest_costs_nothing_and_condensed_resin_is_refused_on_it`,
   `a_single_player_claim_destroys_the_chest_and_raises_blossom_chest_die`,
   `a_coop_claim_keeps_the_chest_for_ten_seconds_then_it_goes`; world-gadget's
@@ -1888,3 +1889,7 @@ None.
   handler finds the collection group by type, stores 12 as the collection's state and never reads 8.
   The live notify now carries the state the Aranyaka book needs; the in-game check is recorded in
   the v72 `INDEX.md`, not run.
+- [11-23-2026] (12:20:41) On `fix/world-dungeon-tester5-findings`: a condensed resin blossom
+  chest claim rolls three times, as the reward statue does (050), since 7.2's condensed resin
+  costs 60 original resin and replaces the same 20 here. The in-game check on world-gadget's
+  `blossom_chest.rs` now expects three rewards, not run.

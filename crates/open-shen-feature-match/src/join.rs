@@ -17,6 +17,9 @@ pub const SLOT: Duration = Duration::from_secs(360);
 /// Inside multi's 20 s sync timeout; official sets its period where hk4e-sources does not show.
 pub const SYNC_PERIOD: Duration = Duration::from_secs(10);
 
+/// Official `getMatchMinPlayers` of a dungeon: a lone host's world stays single.
+const DUNGEON_MIN_PLAYERS: usize = 2;
+
 /// 033 switches the host's single world to multiplayer, as official `onHostUnitMatchSucc`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetWorldMpMode {
@@ -67,10 +70,14 @@ pub fn agreed_result(world: &mut World, join: JoinHostWorld, reason: Reason) {
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct SyncTimer(TimerId);
 
-/// The host's own match: a dungeon world turns multiplayer, an mp play starts its play.
+/// Official `onMatchIdentityNotify`: a dungeon world turns multiplayer once it has company.
 pub(crate) fn on_host(world: &mut World, host: Uid, target: MatchTarget) {
     match target {
-        MatchTarget::Dungeon(_) => request(world, SetWorldMpMode { host }),
+        MatchTarget::Dungeon(_) => {
+            if world_members(world, host).len() >= DUNGEON_MIN_PLAYERS {
+                request(world, SetWorldMpMode { host });
+            }
+        }
         MatchTarget::MpPlay(_) => {
             let members = world_members(world, host);
             let play = StartMatchedPlay {

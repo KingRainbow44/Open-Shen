@@ -46,7 +46,8 @@ monster weapons and the monster death pipeline.
   script's gadget, the first appear carrying `blossom_chest`), the claim `check` (804, 815, 814,
   816 and 817 in official order, after which the seam opens resin) and `plan` (`check`, then
   original resin times the row's `resin` for one roll, none on a free chest, one condensed resin
-  for two only where it replaces that resin, else 681) and `apply` (the claim, state 102,
+  for three (7.2's recipe, official 3.4 rolled two) only where it replaces that resin, else
+  681) and `apply` (the claim, state 102,
   `BlossomChestOpened`, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
   `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with `BlossomChestInfoNotify`), and `start`,
   the life timer of a chest back from its save. The seam pays and grants.
@@ -55,7 +56,7 @@ monster weapons and the monster death pipeline.
     as the script's gadget 70210106. Open it with at least 20 Original Resin; the
     resin drops by 20, the rewards reach the bag once and the chest fades.
   - [ ] **In-game:** as above, but `give 220007 1` first and pick Condensed Resin; one condensed
-    resin goes, the rewards come twice and the chest fades.
+    resin goes, the rewards come three times and the chest fades.
   - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the same blossom;
     each player opens the chest once, and 10 s after the first claim the chest fades for both.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
