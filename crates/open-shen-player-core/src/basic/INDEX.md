@@ -96,7 +96,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
     levels; the stamina message shows the attributes page value (for example 100 to 107), not 10000.
   - [ ] **In-game:** pick "Join After Approval" in the co-op screen's world permissions; reopen it
     after a relog and it stays selected, and another player's request to join reaches you.
-- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` and `send_change`
+- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen` (a deadline over one regen ahead,
+  left by a clock since set back, waits one regen from now), `on_changed` and `send_change`
   with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
   `Spawned` catch-up, `OPEN_STATE_RESIN` (no regen while it is closed, the regen cap granted when
   it opens, written silently for a player on the born screen), `buy` and its `BuyResinReq`

@@ -23,7 +23,9 @@ admin.
   schedule offers, an option's 1-based position; the reply listing them, then the schedule
   notify),
   `GetBattlePassProductReq` (no product id: play type codes are unrecovered),
-  `BuyBattlePassLevelReq` (`buy_levels`) and `unlock_paid` for the admin grant;
+  `BuyBattlePassLevelReq` (`buy_levels`, official `tryBuyBattlePassLevel` retcodes: no schedule or
+  no schedule row 1541, a level past the last or past `u32` 1543, zero levels `FAIL`) and
+  `unlock_paid` for the admin grant;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.

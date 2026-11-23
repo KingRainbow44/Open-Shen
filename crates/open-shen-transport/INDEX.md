@@ -108,8 +108,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`; the `SendMail` op golden test.
 - `src/region_clock.rs`: `ClockOffset`, the region's admin offset shared by every clone (`shift`,
   `now`), and `follow_clock`, sdk's `clock/<region>` setting into it, listed at start and every
-  60 s and taken from `G.sdk.setting.changed` between; a non-zero one logs at `warn!`. Game follows
-  it.
+  60 s and taken from `G.sdk.setting.changed` between; a non-zero one logs at `warn!`. Game and
+  multi follow it.
   - [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock
     runs +86400s, and after logging out from the in-game menu and back in the Spiral Abyss menu's
     reset countdown is a day shorter. `time reset`; the log says the clock is back to real time.
