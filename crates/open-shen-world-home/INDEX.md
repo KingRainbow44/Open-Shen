@@ -87,7 +87,11 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `check_refresh` (goods roll and merchant spot), the open and close timer, `check_open`,
   `check_buy`, `apply_buy` (goods notify to the other players), `shop_info` and `goods_infos`
   for the seam's notifies and answers, `owner_shop_info` for a player outside the home (the
-  copied spot's default save pose until a newer week opens).
+  copied spot's default save pose; a spot missing, or dropped as a newer week opened, rolled by
+  `roll_outside_spot` among the realm's unlocked blocks and handed back as `OwnerSpotRoll`).
+  - [ ] **In-game:** on an account that chose a realm but has not entered it since the last
+    Friday 04:00, log in outside the home between Friday 04:00 and Monday 04:00; the Serenitea
+    Pot menu shows the merchant's spot before visiting the home, and the same spot after a relog.
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor;
     the goods count matches the trust rank's shop slots, a buy lowers the remaining count for
     both, and a visitor cannot open it before Saturday 04:00.

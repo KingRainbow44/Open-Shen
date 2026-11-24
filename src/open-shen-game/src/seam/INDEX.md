@@ -358,7 +358,8 @@ and info hooks, and the moderation callout.
   home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
   a list older than the last sent dropped), and in the login burst outside a home
-  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`) and the current realm's
+  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
+  075's `on_spot_rolled`) and the current realm's
   `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies; it registers
   033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`.
   - [ ] **In-game:** with scene 101 locked for both A and B and A's home set to "allow friends
