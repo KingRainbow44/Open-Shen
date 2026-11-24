@@ -554,6 +554,12 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>,
     killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads
     exactly 100.
+- `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
+  luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
+  official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
+  - [ ] **In-game:** with activity 5079 at its final stage, finish final gallery 19001 by time
+    up in your own world with 2000 points or more; the event page shows the best score and the
+    2000 point watcher (1507905) completes, and a lower score later keeps the best.
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
