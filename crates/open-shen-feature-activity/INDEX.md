@@ -199,7 +199,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   evaluates): its `condGroupId` resolved through the cond group table (official
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
-  - [ ] **In-game:** with activity 2005 open between its days 10 and 20, `quest accept 4001309`
+  - [x] **In-game:** with activity 2005 open between its days 10 and 20, `quest accept 4001309`
     then `quest finish 4001309`; the gate trace shows `ActivityCondStateChangeNotify` for 2005
     with 2005041 among the met conds.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
