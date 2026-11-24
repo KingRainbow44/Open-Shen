@@ -111,7 +111,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   that reacted), `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
-  phase an effect grants, and a prepared skill spending its side's next turn.
+  phase an effect grants, a prepared skill spending its side's next turn (a script's `prepare` or
+  one its creator named), and `BeforeAction` triggers as a turn opens.
+  - [ ] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield,
+    and on your next turn she uses Heron Strike by herself.
   - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on
     your next turn she uses Wavestrider by herself and the turn passes to the opponent.
   - [ ] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens
@@ -160,9 +163,23 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
-  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 233, 235 and
-  237 to 242) set up with no unplayable card, and the starter deck plays four rounds against each, and against itself,
-  over three seeds.
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 245, 247 and
+  249 to 253 but 246) set up with no unplayable card, and the starter deck plays four rounds
+  against each, and against itself, over three seeds.
+  - [ ] **In-game:** challenge weekly guest Yae Miko (game 2341) and let her use her Burst with
+    Sesshou Sakura out; the summon leaves, Tenko Thunderbolts appears, and as her side's next turn
+    opens it deals 3 Electro to your active character and leaves.
+  - [ ] **In-game:** against Yae Miko, let Sesshou Sakura reach 4 or more usages; when her side
+    declares the end of its round it deals 1 Electro and its usages drop by one.
+  - [ ] **In-game:** with Kazuha, use Chihayaburu on a Cryo-affected character; the team switches
+    to the next character, Kazuha shows Midare Ranzan: Cryo, switching back to him is a fast
+    action, and he then uses a Cryo Normal Attack by himself.
+  - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill,
+    then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro
+    Core.
+  - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its
+    Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and
+    discards it.
   - [ ] **In-game:** challenge weekly guest Klee (game 2221); her Sparks 'n' Splash appears on
     your side and deals 2 Pyro to your active character after each of your skills, twice.
   - [ ] **In-game:** challenge The Oceanid (220101) with the starter deck; the duel loads, its
