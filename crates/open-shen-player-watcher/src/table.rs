@@ -587,6 +587,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GcgChallengeProgress),
     leaf(T::BuyShopItemId),
     leaf(T::BuyShopGoodsCount),
+    leaf(T::CoinCollectResultReach),
     server(
         T::EnterSceneNotDungeon,
         On::SceneEntered,
@@ -691,6 +692,13 @@ mod tests {
             .count();
 
         assert_eq!(clients, 13);
+    }
+
+    #[test]
+    fn coin_collect_result_reach_is_a_leaf_the_gallery_settle_reports() {
+        let mode = handler(T::CoinCollectResultReach).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
