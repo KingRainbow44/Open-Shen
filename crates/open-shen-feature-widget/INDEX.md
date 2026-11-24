@@ -48,7 +48,11 @@ and fireworks.
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
   5 s defaults), `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with
   `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
-  `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`).
+  `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`),
+  `settle`/`settle_player` (on spawn, a use stamped past the clock after a rewind restarts at
+  now).
+  - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then
+    `time reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
 - `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
   past the cooldown) settles a one-off gather point detector's quick use from the seam's
   `GatherFound`: own world, held hint (`PREV_DETECTED_GATHER_NOT_FOUND`), avatar, all collected,

@@ -12,6 +12,7 @@ use tracing::debug;
 use crate::config::{CdGroupId, WidgetConfig};
 use crate::kind::WidgetKind;
 use crate::send_to;
+use crate::state::WidgetState;
 
 /// Lets `is_force_ignore_cd` skip the cooldown check.
 pub const IGNORE_CD_NODE: &str = "testing.widget.ignore_cd";
@@ -72,6 +73,30 @@ pub fn check(
     match ready_at(cd, tables, group) {
         Some(ready) if now < ready => Err(Retcode::ITEM_IN_COOLDOWN),
         _ => Ok(()),
+    }
+}
+
+/// A use stamped after `now` (an admin rewound the clock) restarts at `now`.
+pub fn settle(cd: &mut Cooldowns, state: &mut WidgetState, now: UnixMillis) {
+    for entry in cd.groups.values_mut() {
+        entry.last_use = entry.last_use.min(now);
+    }
+    for last_use in [&mut state.last_anchor_use, &mut state.last_bonfire_use] {
+        *last_use = last_use.map(|at| at.min(now));
+    }
+}
+
+/// `settle` on the world's clock, which never runs back, so a world's first spawn is enough.
+pub fn settle_player(world: &mut World, player: Entity) {
+    let now = world.resource::<WallClock>().now();
+    let mut entity = world.entity_mut(player);
+    let cd = entity.get::<Cooldowns>().cloned().unwrap_or_default();
+    let state = entity.get::<WidgetState>().cloned().unwrap_or_default();
+
+    let (mut settled_cd, mut settled_state) = (cd.clone(), state.clone());
+    settle(&mut settled_cd, &mut settled_state, now);
+    if (&settled_cd, &settled_state) != (&cd, &state) {
+        entity.insert((settled_cd, settled_state));
     }
 }
 
@@ -207,6 +232,58 @@ mod tests {
         let data = to_client(&cd, &tables, GROUP).unwrap();
         assert_eq!((data.id, data.cool_down_time), (1, NOW.0 + 5000));
         assert!(!data.is_success);
+    }
+
+    #[test]
+    fn a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group() {
+        let tables = tables();
+        let mut cd = Cooldowns::default();
+        let mut state = WidgetState::default();
+        let moved = at(Duration::from_secs(8 * 3600));
+        start(&mut cd, GROUP, moved, UseOutcome::Success);
+        state.last_anchor_use = Some(moved);
+        state.last_bonfire_use = Some(moved);
+
+        settle(&mut cd, &mut state, NOW);
+
+        let ready = at(Duration::from_secs(300));
+        assert_eq!(ready_at(&cd, &tables, GROUP), Some(ready));
+        let blocked = check(&cd, &tables, GROUP, at(Duration::from_secs(299)));
+        assert_eq!(blocked, Err(Retcode::ITEM_IN_COOLDOWN));
+        assert_eq!(check(&cd, &tables, GROUP, ready), Ok(()));
+        let uses = (state.last_anchor_use, state.last_bonfire_use);
+        assert_eq!(uses, (Some(NOW), Some(NOW)));
+    }
+
+    #[test]
+    fn settling_keeps_a_use_stamped_before_now() {
+        let mut cd = Cooldowns::default();
+        let mut state = WidgetState {
+            last_anchor_use: Some(NOW),
+            ..WidgetState::default()
+        };
+        start(&mut cd, GROUP, NOW, UseOutcome::Fail);
+        let before = (cd.clone(), state.clone());
+
+        settle(&mut cd, &mut state, at(Duration::from_secs(60)));
+
+        assert_eq!((cd, state), before);
+    }
+
+    #[test]
+    fn settling_a_player_keeps_the_clamped_uses() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let group = CdGroupId(CLIENT_DETECTOR_GROUP);
+        let moved = UnixMillis(LOGIN.0 + 8 * 3_600_000);
+        let mut cd = Cooldowns::default();
+        start(&mut cd, group, moved, UseOutcome::Fail);
+        harness.world.entity_mut(player).insert(cd);
+
+        settle_player(&mut harness.world, player);
+
+        let cd = harness.world.get::<Cooldowns>(player).unwrap();
+        assert_eq!(cd.groups[&group].last_use, LOGIN);
     }
 
     #[test]
