@@ -33,7 +33,22 @@ authorities read.
   on every change (none off any scene) and the tags in `SceneEntityInfo`'s `tag_list` (`tag.rs`),
   `UseItem` into the `UseItemFromAbility` intent for an avatar using it on itself (`item.rs`),
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
-  top owner avatar (`cook.rs`).
+  top owner avatar (`cook.rs`), skill cooldowns (`cooldown.rs`): the cooldown
+  `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, `ModifyAvatarSkillCD`, and
+  `AvatarShareCDSkillStart` and `ClearShareCD` over world-combat's share cooldowns.
+  - [ ] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
+    than 5 s left, and log back in; the skill button shows the cooldown still running from where
+    it was, and the skill cannot be used again until it ends.
+  - [ ] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show
+    as cooling, the first returns after one cooldown and the second after another.
+  - [ ] **In-game:** in the diving activity, use the swordfish slash, then the other skill sharing
+    its share cooldown; the second is refused while the first cools, and the server log shows
+    the refused share cooldown start.
+  - [ ] **In-game:** with Razor, use his elemental skill, then his burst while the skill cools;
+    the skill cooldown resets (his passive's `ModifyAvatarSkillCD`), and after a relog the skill
+    is still ready.
+  - [ ] **In-game:** once the Pitch Pot or the toy brick gadget is reachable, use its throw, then
+    the action that clears its share cooldown; the throw can be used again at once.
   - [ ] **In-game:** once the seam routes `UseItemFromAbility` to the player's materials, with
     item 100084 in the bag, throw during the quest that grants `Avatar_PlayerBoy_FindCatThrow`;
     the bag holds one fewer after each throw.
