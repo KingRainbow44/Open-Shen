@@ -65,6 +65,7 @@ fn build(r: &mut Registrar) {
     r.on_request(wood::on_info);
     r.on_request(wood::on_exchange);
     r.on_notify(unlock::on_get_comp_info);
+    r.on_notify(snapshot::on_get_arrange_count);
     r.on_notify(enter::on_try_enter);
     r.login_notify(RANK_HOME, unlock::notify_comp_info);
     r.login_notify(RANK_HOME_DATA, notify_all);

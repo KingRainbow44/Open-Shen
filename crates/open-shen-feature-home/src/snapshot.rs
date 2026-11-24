@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
 use open_shen_proto::game::{
-    FurnitureCurModuleArrangeCountNotify, HomeBasicInfo, HomeComfortInfoNotify,
-    HomeModuleComfortInfo, Uint32Pair,
+    FurnitureCurModuleArrangeCountNotify, GetFurnitureCurModuleArrangeCountReq, HomeBasicInfo,
+    HomeComfortInfoNotify, HomeModuleComfortInfo, Uint32Pair,
 };
 use open_shen_types::{AvatarId, ItemId, SceneId};
 
@@ -134,6 +134,15 @@ pub(crate) fn notify_arrange_counts(world: &mut World, owner: Entity) {
         ..FurnitureCurModuleArrangeCountNotify::default()
     };
     crate::send_to(world, owner, notify);
+}
+
+/// No response type exists; official answers with the notify alone.
+pub(crate) fn on_get_arrange_count(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: GetFurnitureCurModuleArrangeCountReq,
+) {
+    notify_arrange_counts(world, ctx.player);
 }
 
 /// Each module of 052's `HomeComfortChanged`, copied by 032.

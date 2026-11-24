@@ -71,6 +71,7 @@ use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
 use crate::coop::PlayerJoinedWorld;
+use crate::login::{LoginInfo, LoginKind};
 
 /// Slot 0: how far from a `TO_BAG` camp's group a current avatar still takes the roll.
 const BAG_REWARD_RADIUS: &str = "CONST_VALUE_BLOSSOM_BAG_REWARD_RADIUS";
@@ -265,8 +266,15 @@ fn grant_bag_roll(world: &mut World, player: Entity, data: &ResourcePack, reward
 fn group_link_reads() -> GroupLinkReads {
     GroupLinkReads {
         group_place,
+        is_relogin,
         ..GroupLinkReads::default()
     }
+}
+
+fn is_relogin(world: &World, player: Entity) -> bool {
+    world
+        .get::<LoginInfo>(player)
+        .is_some_and(|info| info.kind == LoginKind::Relogin)
 }
 
 /// Official `notifyWorldAndOwnerData`: whoever enters gets the owner's routines, blossoms, bundles.
