@@ -22,7 +22,8 @@ the avatar save part and the avatar login notifies.
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
   one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`; a start later than
-  now, left by a clock since set back, starts again now), `shorten_ratio` and
+  now, left by a clock since set back, starts again now, and a timer a live clock rewind fires
+  before the end re-arms for it), `shorten_ratio` and
   `expedition_duration` (official `startExpedition` and `hourToSec`: the avatar's best
   `PROUD_EFFECT_EXPEDITION_SHORTEN_TIME` for the expedition's city, fixed at the start and
   saved), `requested_starts` (the 7.2 `basic_info_list`, else the single fields) and `start_all`
@@ -47,6 +48,9 @@ the avatar save part and the avatar login notifies.
     avatar sent at the same time still takes four.
   - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
     both avatars come back free and the reward screen lists both rewards.
+  - [ ] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour
+    expedition, wait a minute and set the offset back to 0; the avatar shows as done when the
+    page's countdown ends, and its reward can be collected without a relog.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
   login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),

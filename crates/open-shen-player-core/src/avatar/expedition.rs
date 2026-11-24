@@ -314,10 +314,14 @@ fn schedule_finish(world: &mut World, avatar: Entity, ends: UnixMillis) {
     }
 }
 
-/// A timer left by an expedition since called back finds nothing due and does nothing.
+/// Fired before the end (a clock rewind, or a called back expedition's timer), it re-arms.
 fn on_finish(world: &mut World, fired: Fired) {
     let avatar = fired.owner;
-    if restart_if_ahead(world, avatar) || !finish_if_due(world, avatar) {
+    if restart_if_ahead(world, avatar) {
+        return;
+    }
+    if !finish_if_due(world, avatar) {
+        rearm_if_doing(world, avatar);
         return;
     }
     let (Some((_, uid)), Some(guid)) = (owner_of(world, avatar), world.get::<ObjectGuid>(avatar))
@@ -370,6 +374,10 @@ pub(super) fn resume(world: &mut World, avatar: Entity) {
     if restart_if_ahead(world, avatar) || finish_if_due(world, avatar) {
         return;
     }
+    rearm_if_doing(world, avatar);
+}
+
+fn rearm_if_doing(world: &mut World, avatar: Entity) {
     let Some(expedition) = world.get::<AvatarExpedition>(avatar).copied() else {
         return;
     };
@@ -857,6 +865,32 @@ mod tests {
             back.map(|back| back.state),
             Some(ExpeditionState::FinishWaitReward)
         );
+    }
+
+    #[test]
+    fn an_expedition_still_running_when_the_clock_went_back_finishes_at_its_end() {
+        const HOUR: u64 = 3_600_000;
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (avatar, guid) = obtained(&mut harness, OTHER_AVATAR);
+        harness.set_now(UnixMillis(NOW.0 + HOUR));
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        let ends = harness.world.get::<AvatarExpedition>(avatar).unwrap().ends();
+        let state = |harness: &Harness| {
+            let expedition = harness.world.get::<AvatarExpedition>(avatar).copied();
+            expedition.map(|expedition| expedition.state)
+        };
+
+        harness.set_now(UnixMillis(NOW.0 + 3 * HOUR));
+        rewind_wall_clock(&mut harness.world, UnixMillis(NOW.0 + 2 * HOUR));
+        harness.set_now(UnixMillis(ends.0 - HOUR));
+        fire_due(&mut harness.world, &mut |_| {});
+        let early = state(&harness);
+        harness.set_now(ends);
+        fire_due(&mut harness.world, &mut |_| {});
+
+        assert_eq!(early, Some(ExpeditionState::Doing));
+        assert_eq!(state(&harness), Some(ExpeditionState::FinishWaitReward));
     }
 
     #[test]
