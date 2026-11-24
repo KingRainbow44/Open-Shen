@@ -173,7 +173,7 @@ fn claim_blossom_chest(
     let roll = InteractReward::Drop {
         drop: plan.drop,
         count: plan.drop_count,
-        owner_items: ItemLimit::Chest,
+        owner_items: ItemLimit::BlossomChestDrop,
     };
     let items = reward_items(world, player, &roll)?;
     if items.is_empty() {

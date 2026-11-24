@@ -81,6 +81,8 @@ pub struct InteractCost {
 pub enum ItemLimit {
     None,
     Chest,
+    /// Official `ITEM_LIMIT_BLOSSOM_CHEST_DROP`; rows 13 to 17's own activity limits aren't kept.
+    BlossomChestDrop,
     Gather,
     EnvAnimal,
 }
