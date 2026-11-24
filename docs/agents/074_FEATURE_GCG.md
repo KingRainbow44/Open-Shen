@@ -1020,8 +1020,10 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [x] Stage 2: tavern characters, random matching (`check_can_match`, `on_match_refused`,
   `on_match_formed`), boss and quest levels, level rewards; report the `MATCH_TYPE_GCG` routing
   to 071's owner and the GCG match pool to 037's.
-- [ ] Stage 2: `invite.rs`, once `GCGInviteGuestBattleReq`, `GCGApplyInviteBattleReq` and their
-  replies and notifies have 7.2 ids (none in the maintainer-supplied 7.2 version dump).
+- [ ] Stage 2: `invite.rs`, once `GCGApplyInviteBattleReq` has a 7.2 id. `GCGInviteGuestBattleReq`
+  is 8032 (009, 11-24-2026, likely: cmd id getter and AstaPS); the replies and notifies were
+  already mapped (27960, 2160, 6791, 9200). The apply request is one of four unmapped bool
+  classes carrying `is_agree`, not told apart statically (runtime request).
 - [x] Stage 3: locate the week refresh and scene distribution fields through their 3.4 names
   (reported to 018's owner), then `week.rs`.
 - [ ] Stage 3: the week duel start and settle (official `startWeekLevel`, `onSettle`, dropping a

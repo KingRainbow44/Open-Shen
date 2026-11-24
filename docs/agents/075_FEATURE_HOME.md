@@ -820,6 +820,9 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
   with its tests (no `offline.rs`: the handler is game glue in `seam/home.rs`).
 - [ ] `blueprint.rs` (stage 2): tests, then handlers; report the share-code index service and
   its subjects to the lead for 036.
+  The 7.2 ids are recovered (009, 11-24-2026): `HomeSearchBlueprintReq` 1311,
+  `HomePreviewBlueprintReq` 21622, `HomeSaveBlueprintToSlotReq` 2900 and its reply 22291 (base
+  commands 1793 and 1794); `HomeGetBlueprintSlotInfoReq` is still unrecovered (runtime).
 - [x] Report to the lead for 032: the routes of 052's `HomeArrangementChanged`,
   `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and `HomeSummonFinished` into
   this crate's calls.

@@ -958,7 +958,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] `WatcherEventTypeNotify`: tests, then the handler.
 - [ ] `WatcherEventStageNotify` (reads the undecompiled parser).
 - [x] `global.rs`, `push_tips.rs`: tests, then code, the burst hook and `GetPushTipsRewardReq`.
-- [ ] `PushTipsReadFinishReq` (no command id in the base schema or the 7.2 client).
+- [ ] `PushTipsReadFinishReq`: base command 1796 and 7.2 cmd id 23199 recovered by 009
+  (11-24-2026); the handler is not built.
 - [ ] `stats.rs`: window tests, then collectors and records.
 - [x] `persist.rs`: round-trip tests, then the entry.
 - [x] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
@@ -978,8 +979,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] M8 leaf entries: `UNLOCK_SPECIFIC_ANIMAL_CODEX` (067's codex reports, which a missing entry
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
 - [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner: the
-  three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051, scene play battle
-  requests missing), `HOME_DO_PLANT` and `OBTAIN_WOOD_*` (052 and 075), the custom dungeon
+  three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner
+  check and start invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), `HOME_DO_PLANT` and `OBTAIN_WOOD_*` (052 and 075), the custom dungeon
   and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
   vehicle kinds, the two blossom kinds 069 lists, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`

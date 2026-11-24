@@ -2117,3 +2117,46 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   field 1 (`HLLBEDHPFDM`, repeated uint32) is the Open Shen name `dungeon_id_list` (base 6): the
   handbook's Domains row looks up each id as a `DungeonExcelConfigData` row and merges their reward
   previews into its icons. Fields 7 and 12 stay unmapped. Golden test: a packed list round-trips.
+- [11-24-2026] (00:45:00) `feat/proto-v72-m8-recovery-r1`, M8 recovery batch from static analysis
+  of the 7.2 client (input 7) and one in-game capture; evidence in `overrides.json` and
+  `names.toml`, golden tests in `v72/tests/golden.rs`. Method: find unmapped classes of the
+  base message's shape in the single-file export (cmd id, field numbers, field names that carry
+  a known obfuscated name), confirm the class's cmd id getter (`mov ax,imm16`), then tell
+  same-shaped classes apart by their senders (the class's `Clone` gives its type info, whose
+  other references are the senders) and the module's reply handlers.
+  - Mapped: `HomePreviewBlueprintReq` 21622 (`share_code` 7, `slot_id` 15),
+    `HomeSearchBlueprintReq` 1311 (15), `HomeSaveBlueprintToSlotReq` 2900 (1) and its reply 22291
+    (`retcode` 13, `slot_info` 8): the save sender checks the slot capacity first, the search
+    sender reads the search box. `ScenePlayOwnerCheckReq` 21411 (`play_id` 15, `is_skip_match`
+    8) and `ScenePlayOwnerStartInviteReq` 22320 (2, 11): the check reply's (1868) handler calls
+    the 22320 sender on success. `MistTrialSelectAvatarAndEnterDungeonReq` 9887 (`trial_id` 10
+    from the trial page's sender, `enter_point_id` 2 by elimination, `select_trial_avatar_id_list`
+    7, `select_avatar_index_list` 1). `IrodoriMasterStartGalleryReq` 2142 (`level_id` 14,
+    `difficulty` 13), `PushTipsReadFinishReq` 23199 (`push_tips_id` 3), `HomeExchangeWoodReq`
+    25790 (map 13, wood 2) and `GCGInviteGuestBattleReq` 8032 (`uid` 4, `festival_mode_type` 14 by
+    elimination); the last two are likely (shape and AstaPS agree, no sender read).
+  - Base: commands 1793 to 1798 for `HomeSaveBlueprintToSlotReq`/`Rsp`,
+    `IrodoriMasterStartGalleryReq`, `PushTipsReadFinishReq`, `ScenePlayOwnerCheckReq` and
+    `ScenePlayOwnerStartInviteReq`; `GadgetInteractReq.claim_times` (7), mapped at 1 from the
+    in-game lead's capture of a 40 resin double claim (2 at 1) and the interact sender writing
+    the claim count there (048 builds the cost and rolls). Locks blessed.
+  - 7.2 avatar choice per mist trial slot is a oneof of `mist_trial_avatar_id` (6) and
+    `formal_avatar_guid` (1); base's `SelectAvatarIndex` is empty, so v72 declares the oneof but
+    base reads nothing from it (051).
+  - Found, no cmd id in 7.2 (the class exists without a getter): `TreasureMapRegionInfoNotify`,
+    `CrystalLinkEnterDungeonReq` and `CrystalLinkEnterDungeonRsp`. No 7.2 class of the shape:
+    `WinterCampStageInfoChangeNotify`, `FungusCultivateReq` (as batch 7 found).
+  - Not recovered, left to a runtime capture: the empty requests (`HomePlantInfoReq`,
+    `HomeGetFishFarmingInfoReq`, `HomeGetBlueprintSlotInfoReq`, `GetActivityScheduleReq`,
+    `GetOpActivityInfoReq`, `GetExpeditionAssistInfoListReq`), `HomeUpdateFishFarmingInfoRsp`,
+    `ActivityTakeAllScoreRewardReq`, `BackRebornGalleryReq`, the Stage A gallery score notifies,
+    the Irodori chess, poetry and flower requests, the rogue diary and fungus requests, the
+    expedition requests, `GCGApplyInviteBattleReq`, the tribal reputation messages, the daily
+    investigation ack and the UGC requests: each has several same-shaped unmapped classes or none
+    the static pass could tie to a sender. `GCGTavernNpcInfoNotify` 9 and 5 and
+    `HomeSceneArrangementInfo` 8 and 10 stay unmapped (their handlers were not reached), and
+    `ConfigHomeFishpond`/`ConfigHomeFishtank` `maxFishCount` is asset data, not code.
+  - Handlers already written against base: `HomeExchangeWoodReq` (feature-home `wood.rs`
+    `on_exchange`) now reaches the 7.2 client. None of the others has a handler yet.
+  - Gap summary not regenerated: v72/proto was edited with the overrides by hand, as the
+    generator stops on the sorted dump.

@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1195 rows over 1128 distinct messages: 927 mapped, 53 partial, 148 missing for 7.2, counting the rows the seventh client batch added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1195 rows over 1128 distinct messages: 928 mapped, 53 partial, 147 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -85,7 +85,7 @@ Recovering the next message mechanically:
 | [open-shen-world-dungeon](#open-shen-world-dungeon) | 36 | 33 | 2 | 1 |
 | [open-shen-world-play](#open-shen-world-play) | 21 | 13 | 1 | 7 |
 | [open-shen-world-home](#open-shen-world-home) | 26 | 25 | 1 | 0 |
-| [open-shen-feature-home](#open-shen-feature-home) | 44 | 34 | 3 | 7 |
+| [open-shen-feature-home](#open-shen-feature-home) | 44 | 35 | 3 | 6 |
 | [open-shen-feature-tower](#open-shen-feature-tower) | 17 | 17 | 0 | 0 |
 | [open-shen-feature-exploration](#open-shen-feature-exploration) | 69 | 66 | 3 | 0 |
 | [open-shen-feature-craft](#open-shen-feature-craft) | 33 | 32 | 1 | 0 |
@@ -193,7 +193,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `TowerEnterLevelReq` | C->S | 24552 | enter_point_id | mapped | id: cmd id getter, sender match against an older client; fields: writer tags, field shape (enter_point_id) | src/seam/tower.rs `tower_enter_level` |
 | `TowerEnterLevelRsp` | S->C | 28131 | retcode, tower_buff_id_list, floor_id, level_index | mapped | id and fields: dump name | src/seam/tower.rs `tower_enter_level`; the success reply is built by feature-tower `progress::enter_level` |
 | `TowerLevelEndNotify` | S->C | 9862 | reward_item_list, finished_star_cond_list, is_success, continue_state, next_floor_id | mapped | id: dump name; fields: dump name (reward_item_list, finished_star_cond_list, is_success); writer tags (continue_state, next_floor_id) | src/seam/tower.rs `settle_detail`; sent as `DungeonSettleNotify.detail`, built by feature-tower `on_dungeon_settled` |
-| `GadgetInteractReq` | C->S | 1891 | gadget_entity_id, gadget_id, op_type, resin_cost_type | mapped | id: dump name; fields: dump name (gadget_entity_id, op_type, resin_cost_type); writer tags (gadget_id) | src/seam/interact.rs `gadget_interact` |
+| `GadgetInteractReq` | C->S | 1891 | gadget_entity_id, gadget_id, op_type, resin_cost_type, claim_times | mapped | id: dump name; fields: dump name (gadget_entity_id, op_type, resin_cost_type); writer tags (gadget_id); logged packets, writer tags (claim_times, the Open Shen name of the 7.2 double claim count at 1) | src/seam/interact.rs `gadget_interact` |
 | `GadgetInteractRsp` | S->C | 20297 | gadget_entity_id, gadget_id, interact_type, op_type, retcode | mapped | id: dump name; fields: dump name (gadget_entity_id, interact_type, op_type, retcode); field shape (gadget_id) | src/seam/interact.rs `gadget_interact` |
 | `DropHintNotify` | S->C | 24196 | position, item_id_list | mapped | id and fields: dump name | src/seam/interact.rs `send_drop_hints` |
 | `StoreItemChangeNotify` | S->C | 7608 | item_list, store_type | mapped | id and fields: dump name | src/seam/interact.rs `flush_item_notifies` after chest, statue and pickup rewards (also src/seam/exploration.rs `grant_bag_roll`, `bundle_reward_drop`; src/seam/monster_drop.rs `drop_for`); built by player-core |
@@ -1003,7 +1003,7 @@ Named here, catalogued elsewhere:
 - `SealBattleProgressNotify` (7291): via world-play `seal`.
 - `SealBattleEndNotify` (3720): via world-play `seal`.
 - `AbilityChangeNotify` (3232): `AttachGalleryAbilityGroup`, `DelGalleryAbilityGroup` via world-ability.
-- `MistTrialSelectAvatarAndEnterDungeonReq` (no 7.2 id): named in the index as the stub the gallery ability check waits on.
+- `MistTrialSelectAvatarAndEnterDungeonReq` (9887): named in the index as the stub the gallery ability check waits on.
 - `EnterSceneReadyReq` (5046): built only by the test harness (`src/testing.rs`).
 - `SceneInitFinishReq` (4905): built only by the test harness (`src/testing.rs`).
 - `EnterSceneDoneReq` (1017): built only by the test harness (`src/testing.rs`).
@@ -1371,7 +1371,7 @@ Folder `crates/open-shen-feature-home`. Home progression: realm unlocks, furnitu
 | `FurnitureCurModuleArrangeCountNotify` | S->C | 27587 | furniture_arrange_count_list | mapped | id and fields: dump name | `src/snapshot.rs` `notify_arrange_counts` |
 | `GetHomeExchangeWoodInfoReq` | C->S | 4386 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/wood.rs` `on_info` |
 | `GetHomeExchangeWoodInfoRsp` | S->C | 25452 | wood_info_list | mapped | id and fields: dump name | `src/wood.rs` `on_info` |
-| `HomeExchangeWoodReq` | C->S | none | wood_id*, material_count_map* | missing | no 7.2 type paired with this name; plan 075 "Client recovery"; its Rsp is mapped (5942) | `src/wood.rs` `on_exchange` |
+| `HomeExchangeWoodReq` | C->S | 25790 | wood_id, material_count_map | mapped | id: cmd id getter, AstaPS (likely); fields: field shape (the class's only map and only uint32) | `src/wood.rs` `on_exchange` |
 | `HomeExchangeWoodRsp` | S->C | 5942 | wood_id*, wood_count*, retcode | partial | id and fields: dump name; not mapped: wood_id, wood_count; 079 "Home wood exchange limit" | `src/wood.rs` `on_exchange` |
 | `HomeResourceNotify` | S->C | 26107 | home_coin, fetter_exp | mapped | id: dump name; fields: AstaPS (home_coin, fetter_exp) | `src/resource.rs` `notify` |
 | `HomeResourceTakeHomeCoinReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 075 "Client recovery" | `src/resource.rs` `on_take_coin` |
@@ -1893,7 +1893,7 @@ Missing or partial messages across every component, the ones a player hits in no
 15. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` (14) and `is_transfer_to_safe_point` (2) were recovered in the seventh client batch; nothing is left blocked here.
 16. `FurnitureMakeReq`, `TakeFurnitureMakeRsp` (feature-home): the making page cannot load its slots (no 7.2 id); start and take arrive, but the take reply lacks `output_item_list` and `return_item_list`.
 17. `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq` and their Rsps (feature-home): no 7.2 id: realm currency and companion trust cannot be taken; `HomeResourceNotify` still shows the amounts.
-18. `HomeExchangeWoodReq`, `HomeExchangeWoodRsp`, `GetHomeExchangeWoodInfoRsp` (feature-home): the request has no 7.2 id, the reply lacks `wood_id` and `wood_count`, the info lists woods without `wood_id`.
+18. `HomeExchangeWoodRsp`, `GetHomeExchangeWoodInfoRsp` (feature-home): the request is mapped (25790), the reply lacks `wood_id` and `wood_count`, the info lists woods without `wood_id`.
 19. `GetPlayerHomeCompInfoReq` (feature-home): no 7.2 id; the data arrives once through `PlayerHomeCompInfoNotify`.
 20. Arrangement nested fields (world-home): `HomeSceneArrangementInfo.stair_list`, `door_list` (7.2 has two furniture lists at 8 and 10, not told apart); `HomeFurnitureGroupData.virtual_furniture_list`; `HomeLimitedShopGoods.goods_id`, `buy_limit`; `HomePlantSubFieldData.home_gather_id`, `seed_id` are not on the wire. `is_set_born_pos` (4), `deploy_furniture_list` (1) and `persistent_furniture_list` (9) were recovered in the seventh client batch.
 
@@ -1904,7 +1904,7 @@ Missing or partial messages across every component, the ones a player hits in no
 23. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
 24. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
 25. Trial avatar and bartender (feature-activity): `EnterTrialAvatarActivityDungeonRsp`, `ReceivedTrialAvatarActivityRewardRsp`, `BartenderCompleteOrderRsp`, `BartenderGetFormulaRsp` are mapped while their requests are not; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
-26. `ExpeditionChallengeEnterRegionNotify`, `MistTrialFloorLevelNotify`, `MistTrialSelectAvatarAndEnterDungeonReq` (feature-activity, script-feature-activity, script-world-play): no 7.2 type: the expedition region cue and the mist trial floor level never show, and the mist trial gallery check waits on the request.
+26. `ExpeditionChallengeEnterRegionNotify`, `MistTrialFloorLevelNotify` (feature-activity, script-feature-activity, script-world-play): no 7.2 type: the expedition region cue and the mist trial floor level never show. `MistTrialSelectAvatarAndEnterDungeonReq` is mapped (9887); the mist trial gallery check waits on its handler.
 27. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
 
 ### Card game
