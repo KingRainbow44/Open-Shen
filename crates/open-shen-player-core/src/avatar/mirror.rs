@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AvatarAddNotify, AvatarDelNotify, Retcode, TrialAvatarInfo};
 use open_shen_types::{Guid, Uid};
@@ -37,7 +38,7 @@ pub(super) struct PendingGear(pub(super) Vec<TrialGear>);
 
 /// Off the team at once; despawned in `Phase::Player`, after the scene has let it go.
 #[derive(Component, Clone, Copy, Debug)]
-struct Removing;
+pub(super) struct Removing;
 
 /// This player's mirrors in guid order; those being removed left out.
 pub fn mirrors(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
@@ -222,8 +223,10 @@ pub(super) fn rebuild_loaded(world: &mut World, player: Entity) {
 }
 
 /// React schedule, `Phase::Player`: one `AvatarDelNotify` per player for every removed mirror.
-pub(super) fn despawn_removed(world: &mut World) {
-    let mut removing = world.query_filtered::<(Entity, &ObjectGuid), With<Removing>>();
+pub(super) fn despawn_removed(
+    world: &mut World,
+    removing: &mut QueryState<(Entity, &ObjectGuid), With<Removing>>,
+) {
     let removed: Vec<(Entity, Guid)> = removing
         .iter(world)
         .map(|(avatar, guid)| (avatar, guid.0))
