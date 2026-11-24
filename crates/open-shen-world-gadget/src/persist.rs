@@ -12,14 +12,15 @@ use open_shen_world_group::{member, spawn_by_config};
 use tracing::debug;
 
 use crate::blossom_chest::BlossomChest;
+use crate::boss_chest::BossChest;
 use crate::chest::Chest;
 use crate::fish_pool::{FishPoolSave, FishStock};
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{
-    BlossomChestPartBin, FishPoolPartBin, FishStockPartBin, GadgetPartBin, GroupGadgetsCompBin,
-    GroupMonstersCompBin, MonsterPartBin, PlatformPartBin, WorktopPartBin,
+    BlossomChestPartBin, BossChestPartBin, FishPoolPartBin, FishStockPartBin, GadgetPartBin,
+    GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin, PlatformPartBin, WorktopPartBin,
 };
 use crate::worktop::Worktop;
 
@@ -58,6 +59,7 @@ pub struct GadgetPart {
     pub worktop: Option<BTreeSet<u32>>,
     pub platform: Option<PlatformPart>,
     pub blossom_chest: Option<BlossomChest>,
+    pub boss_chest: Option<BossChest>,
     pub fish_pool: Option<FishPoolSave>,
 }
 
@@ -87,6 +89,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .map(|worktop| worktop.options.clone()),
         platform: crate::platform::part(world, gadget),
         blossom_chest,
+        boss_chest: world.get::<BossChest>(gadget).cloned(),
         fish_pool: world.get::<FishPoolSave>(gadget).cloned(),
     };
     Some((from.config_id, part))
@@ -175,11 +178,12 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let platform = changed_on_entities::<Platform>(cx, &members);
     let talk = changed_on_entities::<TalkState>(cx, &members);
     let blossom_chest = changed_on_entities::<BlossomChest>(cx, &members);
+    let boss_chest = changed_on_entities::<BossChest>(cx, &members);
     let fish_pool = changed_on_entities::<FishPoolSave>(cx, &members);
     let moving = members
         .iter()
         .any(|gadget| moving_config_platform(cx.save_cx().world(), *gadget));
-    state | interact | worktop | platform | talk | blossom_chest | fish_pool | moving
+    state | interact | worktop | platform | talk | blossom_chest | boss_chest | fish_pool | moving
 }
 
 /// Its saved index is simulated to the save, so it changes with no write to `Platform`.
@@ -291,6 +295,7 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
             ..PlatformPartBin::default()
         }),
         blossom_chest: part.blossom_chest.map(blossom_chest_bin),
+        boss_chest: part.boss_chest.map(boss_chest_bin),
         fish_pool: part.fish_pool.map(fish_pool_bin),
         ..GadgetPartBin::default()
     }
@@ -361,6 +366,29 @@ fn blossom_chest_from_bin(bin: BlossomChestPartBin) -> BlossomChest {
     }
 }
 
+fn boss_chest_bin(chest: BossChest) -> BossChestPartBin {
+    let uids = |set: BTreeSet<Uid>| set.into_iter().map(|uid| uid.0).collect();
+
+    BossChestPartBin {
+        remain_uid_list: uids(chest.remain),
+        dead_time: chest.dead_time,
+        dead_level: chest.dead_level,
+        qualify_uid_list: uids(chest.qualify),
+        ..BossChestPartBin::default()
+    }
+}
+
+fn boss_chest_from_bin(bin: BossChestPartBin) -> BossChest {
+    let uids = |list: Vec<u32>| list.into_iter().map(Uid).collect();
+
+    BossChest {
+        qualify: uids(bin.qualify_uid_list),
+        remain: uids(bin.remain_uid_list),
+        dead_time: bin.dead_time,
+        dead_level: bin.dead_level,
+    }
+}
+
 fn from_bin(bin: GadgetPartBin) -> GadgetPart {
     GadgetPart {
         state: bin.state,
@@ -380,6 +408,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
             point_id: platform.point_id,
         }),
         blossom_chest: bin.blossom_chest.map(blossom_chest_from_bin),
+        boss_chest: bin.boss_chest.map(boss_chest_from_bin),
         fish_pool: bin.fish_pool.map(fish_pool_from_bin),
     }
 }
@@ -977,6 +1006,7 @@ mod tests {
             worktop: None,
             platform: None,
             blossom_chest: None,
+            boss_chest: None,
             fish_pool: None,
         };
         let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));

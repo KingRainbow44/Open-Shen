@@ -6,6 +6,11 @@ message BlossomChestPartBin
   field 4 qualify_uid_list uint32 repeated
   field 5 remain_uid_list uint32 repeated
   field 7 refresh_id uint32 implicit
+message BossChestPartBin
+  field 1 remain_uid_list uint32 repeated
+  field 2 dead_time uint32 implicit
+  field 3 dead_level uint32 implicit
+  field 4 qualify_uid_list uint32 repeated
 message FishPoolPartBin
   field 1 fish_stock_list FishStockPartBin repeated
   field 2 today_fish_num uint32 implicit
@@ -23,6 +28,7 @@ message GadgetPartBin
   field 102 platform PlatformPartBin implicit
   field 103 blossom_chest BlossomChestPartBin implicit
   field 105 fish_pool FishPoolPartBin implicit
+  field 108 boss_chest BossChestPartBin implicit
 message GroupGadgetsCompBin
   field 1 gadgets map<uint32,GadgetPartBin> repeated
 message GroupMonstersCompBin

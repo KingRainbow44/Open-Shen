@@ -164,6 +164,8 @@ pub enum WatcherEvent {
     },
     /// Official `WeeklyBossKillEvent`.
     WeeklyBossKilled(WeeklyBoss),
+    /// Official `BossChestTakeEvent`, once per open-world boss chest take.
+    BossChestTaken,
     /// Official `PlayerLoginEvent`; `last` is 0 before the first login.
     LoggedIn {
         last: UnixMillis,
@@ -182,6 +184,11 @@ pub enum WatcherEvent {
     },
     /// Official `TimeIntervalHurtByAbilityEvent`, once per ability name kept in the interval.
     IntervalHurtByAbility(&'static str),
+    /// Official `AbilityStatePassTimeEvent`: a 3.4 state bit a monster held that long.
+    AbilityStatePassed {
+        state: u32,
+        pass_time_ms: u64,
+    },
     /// Official `KilledBySpecificAbilityEvent`: the ability behind the avatar's death.
     KilledByAbility {
         ability: String,
@@ -257,11 +264,13 @@ pub enum EventKind {
     MpAreaGathered,
     MpMonsterKilled,
     WeeklyBossKilled,
+    BossChestTaken,
     LoggedIn,
     WorldLevelLimitChanged,
     Interval,
     IntervalAbilityStates,
     IntervalHurtByAbility,
+    AbilityStatePassed,
     KilledByAbility,
     RecordRaised,
 }
@@ -304,11 +313,13 @@ impl WatcherEvent {
             Self::MpAreaGathered { .. } => EventKind::MpAreaGathered,
             Self::MpMonsterKilled { .. } => EventKind::MpMonsterKilled,
             Self::WeeklyBossKilled(_) => EventKind::WeeklyBossKilled,
+            Self::BossChestTaken => EventKind::BossChestTaken,
             Self::LoggedIn { .. } => EventKind::LoggedIn,
             Self::WorldLevelLimitChanged { .. } => EventKind::WorldLevelLimitChanged,
             Self::Interval(_) => EventKind::Interval,
             Self::IntervalAbilityStates { .. } => EventKind::IntervalAbilityStates,
             Self::IntervalHurtByAbility(_) => EventKind::IntervalHurtByAbility,
+            Self::AbilityStatePassed { .. } => EventKind::AbilityStatePassed,
             Self::KilledByAbility { .. } => EventKind::KilledByAbility,
             Self::RecordRaised(_) => EventKind::RecordRaised,
         }
@@ -532,6 +543,7 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             first_pass: *first_pass,
             mode: *mode,
         },
+        PlayerEventKind::BossChestTaken => WatcherEvent::BossChestTaken,
         _ => return None,
     })
 }

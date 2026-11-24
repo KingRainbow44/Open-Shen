@@ -2,6 +2,7 @@
 
 pub mod ability;
 pub mod blossom_chest;
+pub mod boss_chest;
 pub mod chest;
 pub mod client;
 pub mod consts;
@@ -168,6 +169,7 @@ fn init(world: &mut World, _: &WorldInit) {
         gadget::scene_gadget_info as EntityInfoFn,
         ability::ability_gadget_info,
         blossom_chest::blossom_chest_info,
+        boss_chest::boss_chest_info,
         monster::scene_monster_info,
         npc::scene_npc_info,
         vehicle::avatar_vehicle_info,

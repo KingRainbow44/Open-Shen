@@ -509,6 +509,74 @@ pub enum ChestKind { Common, Boss, Blossom }
   opened gadget stayed). Being dead, it is not spawned when its group loads again; a refresh that
   keeps chest records clears the dead list, so it comes back opened.
 
+### World boss chests (`boss_chest.rs`, M8)
+
+Official 3.4 `BossChestComp` (`gameserver/src/gadget/boss_chest_comp.cpp`) with
+`Monster::dropDie`'s boss half and `PlayerSceneComp`'s take counts, for chests outside dungeons.
+A boss chest in a dungeon scene keeps refusing as before: its take count is the dungeon serial's
+(`PlayerDungeonComp::refreshAndGetBossChestTakeNum`, `DungeonSerialConfig.max_take_num`), 050's.
+
+```rust
+/// 019's `GadgetScript::boss_chest`: `boss_chest = { monster_config_id, resin, life_time, take_num }`.
+pub struct BossChestConfig { pub monster_config_id: ConfigId, pub resin: u32,
+    pub life_time: u32, pub take_num: u32 }
+/// On a `ChestKind::Boss` gadget outside dungeons; saved as part 108 (official 102, 106 and 107
+/// are taken here or there).
+#[derive(Component)] pub struct BossChest { pub qualify: BTreeSet<Uid>,
+    pub remain: BTreeSet<Uid>, /** unix s, 0 until its boss died */ pub dead_time: u32,
+    pub dead_level: u32 }
+/// Official `Group::boss_die_info_map_`: a boss that died before its chest existed.
+#[derive(Component)] pub(crate) struct BossDeaths(BTreeMap<ConfigId, BossDeath>);
+pub(crate) struct BossDeath { scene_s: u32, level: u32, surround: Vec<Uid> }
+/// What the seam needs after `check`: the cost, the take limit and the roll at the dead level.
+pub struct BossChestClaim { pub gadget: Entity, pub uid: Uid, pub scene_id: SceneId,
+    pub group_id: GroupId, pub config_id: ConfigId, pub resin: u32, pub take_num: u32,
+    /** `None` fails the roll at Finish, as official's -1 */ pub drop: Option<(DropId, u32)> }
+pub fn is_boss_chest(world: &World, gadget: Entity) -> bool;
+pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestClaim, Retcode>;
+pub fn apply(world: &mut World, claim: &BossChestClaim);
+```
+
+- Death (official `Monster::dropDie`): official's `rewriteGroup` gives a monster the
+  `chest_config_id` of the gadget whose `boss_chest.monster_config_id` names it, so the monster
+  pipeline, before `MonsterDied`, finds the group script's gadget naming the dead monster. The death is
+  `BossDeath { scene_s, level, surround }`: scene time, the monster's level and `MonsterDied`'s
+  `owners` (the stand-in for `getDropSurroundPlayers`, as the drops use). A live chest gadget at
+  that config id activates at once with `BossChestActivateNotify` (8678) to its viewers; else
+  the death goes into the group's `BossDeaths` (official `Group::onBossMonsterDie`). Kept in
+  memory, not saved (agent: official saves it in the group bin, but a chest takes it only within
+  300 s and every 7.2 chest is created by its boss's `ANY_MONSTER_DIE` trigger).
+- Spawn (official `start`): a saved part restores the component and its life timer. Otherwise,
+  with the boss monster alive, the chest stays inactive (official fails `start`); else it takes
+  and clears the group's death, which activates it when no more than 300 scene seconds old and
+  with a non-empty `surround`. The component is in place before the appear, so the first
+  `SceneGadgetInfo.boss_chest` already carries it.
+- Activate (official `onBossMonsterDie`): ignored once qualified or timed; `dead_level` from the
+  death, `qualify` the surround players and the world owner, `remain` the same, `dead_time` now
+  plus the script's `life_time` (0 is 604800, a week), the life timer started. At the timer the
+  chest goes (official `destroySelf`: interact off, die event, dead, `VISION_DIE`).
+- Appear (official `toClient`): `BossChestInfo { monster_config_id, resin, remain_uid_list,
+  qualify_uid_list }`; the seam adds `uid_discount_map` for a weekly boss chest (057's discount
+  info per qualified player in the scene).
+- `check` in official `interactCheck` order up to the take count: a state other than 0 or 102
+  `CHEST_IS_LOCKED`, `dead_time` 0 `CHEST_IS_LOCKED`, past it `BOSS_CHEST_LIFE_TIME_OVER`, a
+  guest whose world level is below the host's `BOSS_CHEST_GUEST_WORLD_LEVEL`, not qualified
+  `BOSS_CHEST_NO_QUALIFICATION`, not remaining `BOSS_CHEST_HAS_TAKEN`. The drop resolves as a
+  common chest's (`chest::reward`) but at `dead_level` (official `getBossDeadLevel`).
+- The seam (`interact.rs`, official `interactCheck` then `interact`): the week's takes of this
+  chest (057) at or above `take_num` `BOSS_CHEST_WEEK_NUM_LIMIT`; open state 45 set if closed;
+  the cost is the script's `resin`, or 057's weekly boss cost for a weekly boss chest; short of
+  it `RESIN_NOT_ENOUGH`; Start stops there. Finish rolls the drop under
+  `OPEN_WORLD_BOSS_CHEST` (empty `FAIL`), checks the bag, counts the take (057, which raises the
+  watcher event), pays, grants, counts the weekly discount when taken, then `apply`.
+- `apply`: the player leaves `remain`, state 102; the last one out destroys the chest.
+- Cost type: official 3.4 spends original resin only and ignores `resin_cost_type`; condensed
+  and the other 7.2 stand-ins are not offered for boss chests (open question).
+- Tests (`todo!()` first): activation from a stored death and from a live chest with the notify,
+  the 300 s window and a live boss, the check order, the drop at the dead level, `apply` with the
+  last player, the life timer, the save part round trip; 019's table read; 057's week count; 061's
+  watcher. The seam is in-game only.
+
 ### World drops and pickup (`trifle.rs`)
 
 ```rust
@@ -2282,13 +2350,16 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Multiple claims, as designed under "Multiple claims": `claim_times` in `reward.rs`, the
   times in `blossom_chest::plan` and 050's `statue::plan`, the seam passing the request's field;
   tests first.
+- [x] M8 world boss chests outside dungeons, as designed under "World boss chests": 019's
+  `boss_chest` table, `boss_chest.rs` with save part 108, 057's take counts, 061's
+  `WORLD_BOSS_REWARD`, the seam's claim; tests on `todo!()` stubs seen failing first.
 
 ## Open questions
 
-- Boss chests resolve their tag at the boss's dead level (`BossChestComp::getBossDeadLevel`),
-  not the script level, and take resin, `take_num` and `life_time` from `boss_chest`. Until
-  `ChestKind::Boss` is built (M3) boss chests refuse, as do blossom chests `blossom_chest::create`
-  did not make. Keep both refusals (agent), or open them as common chests in the meantime?
+- Boss chests outside dungeons open as official 3.4 ("World boss chests"); those in dungeon
+  scenes and blossom chests `blossom_chest::create` did not make still refuse. Official 3.4 boss
+  chests spend original resin only: should the 7.2 stand-ins (condensed resin and the rest, as
+  blossom chests take them) also claim a boss chest, and for how many rolls?
 - 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag` (most Radiant Spincrystals and a
   third of search points, see the 23:08:54 progress line) refuse with `FAIL`, as official. Keep
   official (agent), or have the pack fill in their drop fields?
@@ -3290,3 +3361,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   (agent pick: the params say one item replaces 20, the 7.2 client's dialog promises the same
   three rolls). Tests seen failing on a `todo!()` first. In-game checks on `blossom_chest.rs`, not
   run.
+- [11-24-2026] (14:15:29) M8 world boss chests on `feat/m8-sweep-e-batch-3`: 019's `boss_chest`
+  table, `boss_chest.rs` (official `BossChestComp` outside dungeons: activation from a stored death
+  within 300 scene seconds or at once on a live chest with `BossChestActivateNotify`, the
+  `interactCheck` order, the drop at the boss's level, the life timer, save part 108), 057's take
+  counts, 061's `WORLD_BOSS_REWARD` and the seam's claim (week's takes, original resin with the
+  weekly boss discount, `OPEN_WORLD_BOSS_CHEST`, `uid_discount_map` on the appear). Save part 108,
+  not the planned 106, which is official's custom gadget tree. Agent picks: `BossDeaths` unsaved,
+  the boss chest's roll lands in the bag as `addItemBatch`. Not built: dungeon boss chests (050's
+  serial take counts) and condensed resin (open question). Tests seen failing on `todo!()` first;
+  in-game checks on world-gadget's `boss_chest.rs` and the seam's `interact.rs`, not run.

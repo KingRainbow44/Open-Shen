@@ -934,6 +934,9 @@ In-game checks:
   `binout/ability.rs`.
 - [x] `monster_base_props` and its test, with 042. Built:
   `crates/open-shen-resources/src/formula/prop.rs`.
+- [x] M8 `CoinCollectLevelRow` (`CoinCollectExcelConfigData`: `id`, `galleryId`,
+  `totalBalloonsNum`; 5 7.2 rows, optional) in `ActivityTables::coin_collect_levels`, for 051's
+  "Coin collect result"; tests first.
 - [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
   including the rows and fields listed under "Rows and fields other plans declare".
 - [x] M3: read `ConfigGlobalCombat` `defaultAbilities` by the names 018's 7.2 binout rename table
@@ -1706,3 +1709,6 @@ In-game checks:
 - [11-24-2026] (04:27:41) `ActivityMistTrialLevelRow` reads `openDay` and `trialAvatarIdList`, and
   `ActivityMistTrialAvatarRow` loads `ActivityMistTrialAvatarDataExcelConfigData` (89 rows in 7.2)
   as `ActivityTables.mist_trial_avatars`, for 062's mist trial kind (`feat/feature-activity-mist-trial-entry`).
+- [11-24-2026] (14:39:22) `CoinCollectLevelRow` loads `CoinCollectExcelConfigData` (5 rows in 7.2)
+  as `ActivityTables.coin_collect_levels`, for 051's coin collect result
+  (`feat/m8-sweep-e-batch-3`).

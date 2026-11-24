@@ -135,6 +135,7 @@ pub fn apply_modifier(
         debug!("{target}: modifier {key:?} replaced");
     }
     let (state, ratio) = (modifier.state, modifier.hp_threshold_ratio);
+    let apply_entity_id = modifier.apply_entity_id;
     let properties = modifier.ability_properties.clone();
     let mixins = modifier.clone();
     world
@@ -151,7 +152,7 @@ pub fn apply_modifier(
         add_properties(world, target, key, &properties);
     }
     if let Some(state) = state {
-        push_state(world, target, state);
+        push_state(world, target, state, apply_entity_id);
     }
     attach_modifier(world, target, &mixins);
     Ok(())

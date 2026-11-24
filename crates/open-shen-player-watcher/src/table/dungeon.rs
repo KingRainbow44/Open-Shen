@@ -95,6 +95,21 @@ pub(super) fn weekly_boss_kill(
     listed.then_some(Step::Add(1))
 }
 
+/// Official `WorldBossRewardWatcher`: each open-world boss chest take.
+pub(super) fn world_boss_reward(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    (*event == WatcherEvent::BossChestTaken).then_some(Step::Add(1))
+}
+
+/// With p0 `is_trace_back`, the lifetime takes; official adds `progress - total`, which wraps.
+pub(super) fn world_boss_reward_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    if config.param(0).unwrap_or(0) == 0 {
+        return None;
+    }
+    let records = cx.world.get::<DungeonRecords>(cx.player)?;
+
+    Some(Step::Max(records.boss_chests.total))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::dungeon_records::{DungeonRecords, FirstPass, RunMode};
@@ -267,5 +282,36 @@ mod tests {
         }));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn take_boss_chests(harness: &mut Harness, total: u32) {
+        harness.run(|world, player| {
+            let mut entity = world.entity_mut(player);
+            let mut records = entity.entry::<DungeonRecords>().or_default().into_mut();
+            records.boss_chests.total = total;
+        });
+    }
+
+    #[test]
+    fn world_boss_reward_counts_each_take_and_a_trace_back_one_starts_at_the_lifetime_takes() {
+        let mut harness = Harness::new();
+        let traced = WatcherId::new(WatcherKind::Investigation, 2);
+        take_boss_chests(&mut harness, 3);
+        let watcher = |trace_back| {
+            config(
+                WatcherTriggerType::WorldBossReward,
+                [trace_back, "", "", "", ""],
+                9,
+            )
+        };
+
+        harness.add(ID, &watcher("0"));
+        harness.add(traced, &watcher("1"));
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        assert_eq!(harness.progress(traced).unwrap().cur, 3);
+        harness.emit(PlayerEventKind::BossChestTaken);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(traced).unwrap().cur, 4);
     }
 }

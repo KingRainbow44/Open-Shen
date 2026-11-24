@@ -14,10 +14,10 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
-    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, DropTables, DungeonRow,
-    DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow, HideAndSeekBasicRow,
-    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
+    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, CoinCollectLevelRow,
+    DropTables, DungeonRow, DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
+    HideAndSeekTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
     Table as ResourceTable, TrialAvatarRow, WeaponTables,
 };
 use open_shen_types::{
@@ -75,6 +75,10 @@ pub(crate) const FLOWER: GalleryId = GalleryId(6002);
 pub(crate) const BROKEN_FLOOR: GalleryId = GalleryId(6003);
 /// Scene 3, 63 s, a bullet game row.
 pub(crate) const BULLET: GalleryId = GalleryId(6005);
+/// Scene 3, 120 s, coin collect level 1 of 40 coins.
+pub(crate) const COIN_COLLECT: GalleryId = GalleryId(33001);
+/// Scene 3, 120 s, a coin collect gallery no level names.
+pub(crate) const LEVELLESS_COIN_COLLECT: GalleryId = GalleryId(33099);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
 pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
@@ -315,7 +319,28 @@ fn galleries() -> Vec<GalleryRow> {
             ["", "", "", ""],
         ),
         timed(BULLET, "GALLERY_TYPE_BULLET_GAME", 63, ["", "", "", ""]),
+        timed(
+            COIN_COLLECT,
+            "GALLERY_TYPE_COIN_COLLECT",
+            120,
+            ["", "", "", ""],
+        ),
+        timed(
+            LEVELLESS_COIN_COLLECT,
+            "GALLERY_TYPE_COIN_COLLECT",
+            120,
+            ["", "", "", ""],
+        ),
     ]
+}
+
+fn coin_collect_levels() -> ResourceTable<CoinCollectLevelRow> {
+    let level = CoinCollectLevelRow {
+        id: 1,
+        gallery_id: COIN_COLLECT.0,
+        total_balloons_num: 40,
+    };
+    ResourceTable::from_rows("coin collect levels", vec![level]).unwrap()
 }
 
 /// Trial 6003 lends avatar 10000003, 6044 lends 10000044 and 6035 lends 10000035.
@@ -433,6 +458,7 @@ fn pack() -> ResourcePack {
     pack.set_activity(ActivityTables {
         char_amusement: char_amusement(),
         hide_and_seek: hide_and_seek(),
+        coin_collect_levels: coin_collect_levels(),
         ..ActivityTables::default()
     });
     pack.set_weapon(WeaponTables::default());
