@@ -180,7 +180,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate
     of the old avatar stays behind (ids kept, short burst).
-  - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
+  - [x] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
     afterwards (`SceneAreaWeatherNotify` at done, empty while no weather area is set).
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joining` hooks run
   before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
