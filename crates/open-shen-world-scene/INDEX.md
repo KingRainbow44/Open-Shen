@@ -95,7 +95,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
     host, then on the guest; both clients see every hilichurl, and each batch chases and hits
     both players' avatars on both screens, none standing frozen or idle on either client.
-  - [ ] **In-game:** two clients in co-op at a hilichurl camp, both fighting for ten minutes,
+  - [x] **In-game:** two clients in co-op at a hilichurl camp, both fighting for ten minutes,
     then `time shift +8h`, 20 s, `time reset` and five more minutes; the host world's
     `world stats` lines keep near 600 ticks a minute and the host's ping stays under a second.
 - `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
