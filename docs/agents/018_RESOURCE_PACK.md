@@ -530,6 +530,18 @@ Initial tables:
 | `NewActivityExec` | `activityId`, `openDay`, `type`, `param` (a whole repeated row is refused) | none: official `NewActivityExec` with its activity day (`079#fleur-fair-dungeon-params-and-section-execs`); keeps the official name | optional | 017, 062 |
 | `FleurFairDungeonExcelConfigData` server columns | `id` | none: `galleryWeights` and `abilityGroups` on the client table's rows (`079#fleur-fair-dungeon-params-and-section-execs`), not a `Server/` table | optional; rows without them load with them empty | 017, 051 |
 | `Gcg/Skill/` (rule 6) | file name | authored from `gcg-text` output | blocked: authored | 076 |
+| `ViewpointOneoff` | `groupId`, `configId` | generated from the pack's own `ExcelBinOutput/ViewCodexExcelConfigData.json` and group scripts (below); not official: a deviation the human chose (048 "Viewpoints") | optional; the 7.2.0 pack does not carry it yet | 017, 046, 048 |
+
+`ViewpointOneoff` is a plain rule 1 table, `Server/ViewpointOneoff.json`, one row per viewpoint
+gadget: `[{"configId": 728001, "groupId": 133403728}]`. Rule 6's directory form is for
+script-like content only, and this is rows keyed like `ChestDropFix`, so the single file is the
+allowed form. The build generates it rather than hand-writing it: for each
+`ViewCodexExcelConfigData` row, read `Scripts/Scene/<sceneId>/scene<sceneId>_group<groupId>.lua`;
+keep the row when a block of that scene lists the group, the script has a gadget with that
+`config_id`, and that gadget does not carry `isOneoff = true`; write `{groupId, configId}` sorted
+by `groupId` then `configId`. On the 7.2.0 pack that is 73 rows (of 279 rows, 156 have their
+script and config, 83 of those are one-off, and 3 more groups no block lists). The generator
+belongs to the pack repository's build tool, which this workspace does not hold.
 
 `DropTable` row shape, matching the seed so it imports without renaming, plus the official
 player level bounds `minLevel` and `maxLevel`, which the seed lacks and which default to 0
@@ -748,6 +760,9 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   which reads those lists by name only (017).
 - [ ] M3: the 7.2 binout rename table for `LevelEntity` and `dungeonAbilities` (once 044 names its
   key), from 7.2 client evidence.
+- [ ] Generate `Server/ViewpointOneoff.json` in the build (048's every-viewpoint-one-off
+  decision; the rule is under the overlay table) and list it in `overlay/README.md`; Open Shen's
+  reader is built (017).
 - [ ] `names/SOURCES.md`, then the entries server plans have asked for, each with its evidence:
   every row of "Entries server plans need", the `MaterialExcelConfigData` expiry fields (055), the
   picture unlock fields (054), the revive HP constant and the persistent-dungeon field (050), the
@@ -1150,3 +1165,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   of Skirk's free `SkirkNew_ElementalBurst_Special`), name not recovered.
 - [11-23-2026] (18:24:03) `DailyAttendanceConfig` added to the overlay table for 060's encounter
   points: one optional object with built-in defaults, an exception to rule 2 (human).
+- [11-23-2026] (19:20:37) `ViewpointOneoff` added to the overlay table for 048's every-viewpoint-one-off decision
+  (human): a rule 1 file keyed by `groupId` and `configId`, rule 6 not applying, generated from
+  the pack's viewpoint rows and group scripts (73 rows on 7.2.0). Open Shen reads it (017); the
+  generator waits on the pack repository.

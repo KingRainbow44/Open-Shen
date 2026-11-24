@@ -87,10 +87,12 @@ crates/open-shen-world-home/src/
   scenes.rs        spawning the exterior and room scenes, jump, home transfer points
   arrangement.rs   SceneArrangement and its parts, from_client(), to_client()
   validate.rs      validate(), ArrangementFacts, ArrangementError (pure)
+  defaults.rs      default_grant(): the default furniture an entered scene gives its owner (pure)
   comfort.rs       comfort per block and module (pure)
   spawn.rs         entities implied by an arrangement: companions, animals, djinn, server gadgets
   groups.rs        home block groups from arrangement and scene scripts
-  plant.rs         HomeFields, sow, weed, grow timers, harvest
+  plant.rs         HomeFields, sow, weed, status by time
+  crops.rs         HomeCrops: the crop gadgets of the live scenes, the growth timer, harvest
   fish.rs          HomeFish, ponds and scene point fish
   frames.rs        HomePictureFrames, HomeCustomFurniture
   custom_tree.rs   check_tree(): a custom gadget's part tree against its slots (pure)
@@ -214,6 +216,13 @@ pub fn change_module(world: &mut World, module_id: u32) -> Result<(), HomeError>
   for its exterior and default room the first time it is used. The default saves carry no guids
   (official leaves them to the client); this crate numbers them across the module's scenes, so a
   guid names one piece module wide.
+- The room is the one the exterior's main house opens (its furniture row's `roomSceneID`, when
+  that room has a default save), else the module row's `defaultRoomSceneId`. Official 3.4 takes
+  `defaultRoomSceneId` and keeps the room equal to the house's after every save
+  (`changeRoomScene`); the 7.2 rows of realms 1 and 2 name 2201 while their default house 3750102
+  opens 2202, so the house wins (agent pick; `HomeBasicInfo.cur_room_scene_id` said 2201 and the
+  main house door stayed inert). A realm stored with another room moves to the house's room on
+  restore (`follow_house`).
 - Only the current module's two scenes are live entities; the others are data. The exterior and
   room are spawned on restore when `current` is set; their groups start fresh (`groups.rs`).
   `spawn_live` runs the shop's `check_refresh` first, as official `HomeLimitedShopComp::start`,
@@ -289,6 +298,7 @@ pub struct ArrangementFacts {
     pub unlocked_suites: BTreeSet<u32>,           // 075
     pub home_level: u32,                          // HomeLevel, for block and npc limits
     pub home_avatar_open: bool,                   // 054: OPEN_STATE_HOME_AVATAR (1503)
+    pub entered_scenes: BTreeMap<SceneId, BTreeSet<u32>>, // 075: granted blocks per entered scene
 }
 
 pub fn validate(
@@ -354,7 +364,9 @@ Checks, in this order, the first failure wins (retcodes are the base names):
    fail a range check.
 7. Counts: the main house id appears exactly once among the scene's persistent and deployed
    pieces (`HOME_INVALID_ARRANGE_MAIN_HOUSE_PARAM`); then each furniture id among the persistent
-   and deployed pieces of the unlocked blocks of `proposed` and of the module's other live scene,
+   and deployed pieces of `proposed` and of the module's other live scene, each counted only in
+   the blocks `entered_scenes` lists for it (official counts the blocks its `PlayerHomeBlock`
+   marks unlocked, and the other scene only once its `PlayerHomeScene` is unlocked),
    id by id as official, first passes `checkArrangeLimit` (the special types `Fish` and
    `CustomNodeFurnitrue`: `HOME_FURNITURE_CANNOT_ARRANGE`; more than a nonzero `arrangeLimit`:
    `HOME_FURNITURE_ARRANGE_LIMIT`), then is at most `owned_furniture`, except the special types
@@ -374,6 +386,35 @@ Checks, in this order, the first failure wins (retcodes are the base names):
     is, positions are accepted as the client sends them, relying on the client's own limits.
 
 The client's `comfort_value` fields are ignored; comfort is recomputed (`comfort.rs`).
+
+### Default furniture (`defaults.rs`)
+
+Official `PlayerHomeComp::onEnterSelfHomeScene`, `addHomeBlockDefaultFurniture` and
+`HomeSceneComp::onHomeLevelChange`: the owner owns, as furniture items, every piece a home scene
+starts with. 075 keeps, per module and scene, the scenes the owner entered and the blocks whose
+pieces were granted (official `PlayerHomeModule`, `PlayerHomeScene`, `PlayerHomeBlock`); the
+count check (step 7) reads them through `ArrangementFacts::entered_scenes`.
+
+```rust
+pub struct DefaultGrant {
+    pub items: BTreeMap<ItemId, u32>,   // one item per piece
+    pub blocks: BTreeSet<u32>,          // blocks granted now
+}
+
+/// `granted` is `None` for a scene the owner never entered.
+pub fn default_grant(scene: &SceneArrangement, granted: Option<&BTreeSet<u32>>) -> DefaultGrant;
+```
+
+- Every unlocked block of `scene` not in `granted` gives one item per persistent and deployed
+  piece of its current arrangement (the main house is a deployed piece) and is granted.
+- A scene never entered also gives one item per door and stair.
+- The seam calls it on each owner entry into a scene of the owner's home, and for each entered
+  scene of every module on `HomeLevelChanged` (the blocks a new trust rank unlocks), grants the
+  items with `ACTION_REASON_HOME_DEFAULT_FURNITURE` and records the scene and blocks in 075.
+- Official also unlocks the block's suites; no 7.2 default save holds a suite and a block is
+  granted before the owner can save into it, so no suite is unlocked here.
+- Agent pick: an owner whose realm was entered before this rule existed has no record, so the
+  next entry grants the current arrangement's pieces once.
 
 Apply (`arrangement::apply(world, proposed)`): replace the stored arrangement, keeping the
 client's `tmp_version` as official `fromClient` does. When the exterior's main house furniture id
@@ -432,36 +473,71 @@ saved, as official (human): the home scenes' `saveGroupToBin` is a no-op, so the
 `HomeSceneBin` never carries group state, and a home group starts fresh each time its scene loads.
 Nothing goes into the owner's block blobs either.
 
-### Plants (`plant.rs`)
+### Plants (`plant.rs`, `crops.rs`)
 
 ```rust
 #[derive(Component, Default)]
 pub struct HomeFields(BTreeMap<(u32, SceneId, u32), Field>);   // (module, scene, field guid)
 pub struct Field { pub furniture_id: ItemId, pub subs: Vec<SubField> }
 pub struct SubField {
-    pub index: u32, pub seed: Option<ItemId>, pub planted_at: Option<UnixMillis>,
-    pub home_gather_id: u32, pub gathers_left: Vec<u32>,
+    pub seed: Option<ItemId>, pub planted_at: Option<UnixMillis>,
+    pub home_gather_id: u32, pub gathers_left: BTreeSet<u32>,   // official bundle_index_set
 }
 pub enum SubFieldStatus { None, Seed, Sprout, Gather }   // HomePlantFieldStatus
 pub fn status(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> SubFieldStatus;  // pure
+pub fn fresh_gathers(gather: &HomeGather, bundles: &Table<GatherBundleRow>) -> BTreeSet<u32>;
+pub fn next_change(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> Option<Duration>;
+#[derive(Component, Default)]   // on the root, not saved
+pub struct HomeCrops { spots: BTreeMap<Entity, CropSpot>, shown: BTreeMap<SubKey, SubFieldStatus>,
+                       timer: Option<TimerId> }
+pub fn refresh_crops(world: &mut World, scene_id: SceneId, refresh: Refresh);  // All | Changed
+pub(crate) fn on_gathered(world: &mut World, event: &Gathered);
 ```
 
 - `HomePlantSeedReq` is a 032 transaction: here, the field exists, its type matches the seed's
   field id, the sub fields are empty (`HOME_PLANT_FIELD_NOT_EMPTY`,
   `HOME_PLANT_FIELD_TYPE_ERROR`, `HOME_PLANT_SUB_FIELD_NUM_NOT_ENOUGH`); the seed items are 055's
   cost; apply sets the seed, `planted_at`, picks `home_gather_id` by weight from the row's
-  `configHomeGather` with `WorldRng`, and spawns the sprout gadget.
-- Status by time: `Seed` until `sproutTime`, `Sprout` until `time`, then `Gather`. A wall timer
-  per live field fires at the next transition and swaps gadgets (sprout to gather gadgets from
-  `gatherIdVec`); a home restored after downtime computes status from `planted_at`, so growth
-  continues while the home is unloaded.
-- Harvest is 048's gather flow on the gather gadget; this crate subscribes to `Gathered` (its
-  `gadget` entity names the sub field), removes the gather index and clears the sub field when
-  none are left. The drop goes to the
-  harvester through 048's normal drop path.
-- `HomePlantWeedReq` clears a sub field.
+  `configHomeGather` with `WorldRng`, fills `gathers_left` (official `HomeSubFieldData::seed`:
+  the index of every non-zero `pointType` of the gather's `bundleID` row in
+  `GatherBundleExcelConfigData`, else `{0}`, also `{0}` when the bundle row is missing), then
+  refreshes the scene's crops and the timer.
+- Status by time: `Seed` until `sproutTime`, `Sprout` until `time`, then `Gather`; a home
+  restored after downtime computes status from `planted_at`, so growth continues while the home
+  is unloaded.
+- Crop gadgets, official `SceneHomeComp::createHomePlantGadget`: none for `Seed`; the row's
+  `sproutGadgetID` for `Sprout`; for `Gather`, without a bundle the gather gadget of the
+  `home_gather_id` row of `GatherExcelConfigData` (keyed by `pointType`, `isForbidGuest` set on
+  every home row), with a bundle the bundle's `baseGadgetId` plus, for each index still in
+  `gathers_left`, the gather gadget of that point's `pointType` at the sub field pose turned by
+  the point's offset and rotation (official `createHomeGatherBundle`: `rotateVector3` of the
+  offset by the sub field's rotation, the two rotations composed). Every gadget stands at the
+  placed field's `sub_fields[index]` pose. `HomeCrops` maps each spawned gadget to its sub field
+  and bundle index and remembers the status it was spawned for.
+- `refresh_crops(All)` runs from `spawn::respawn` (scene start, module and arrangement
+  changes): the scene's crop gadgets go (`VISION_MISS`) and come back from the fields. One wall
+  timer on the root fires at the earliest `next_change` of the current module's sown sub fields
+  (official `next_plant_refresh_time_`, per scene there, one per home here), then
+  `refresh_crops(Changed)` swaps only the sub fields whose status moved and sends
+  `HomePlantFieldNotify` for their fields, as official `refreshHomePlant(false)`.
+- Harvest: the gather gadget is 048's gather point (its `Gather` component from the gather row),
+  so the interaction, the guest refusal (`isForbidGuest`, official
+  `HomeGatherComp::interactCheck`), the item and the gadget's death are 048's. This crate
+  subscribes to `Gathered`; a gadget `HomeCrops` names is a crop: official
+  `HomePlantComp::gather` removes its index from `gathers_left`, and the last one despawns the
+  rest of the sub field's gadgets (`VISION_DIE`) and clears it; then `HomePlantFieldNotify` and
+  `HomePlantGathered { owner, uid, furniture_id, home_gather_id }`, which 032 turns into 075's
+  `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` reports. Official grants the
+  `configHomeGather` `dropID` (reason `ACTION_REASON_HOME_PLANT_GATHER`); 048's path grants the
+  gather row's item once. The pack holds 33 of the 58 drop rows, each exactly that item once, so
+  the two agree; the other 25 are `079#drop-trees` (agent pick).
+- `HomePlantWeedReq` clears a sub field and its gadgets (`VISION_MISS`).
+- A save from before `gathers_left` existed loads a sown sub field with `fresh_gathers`, where
+  official clears a sown sub field whose set is empty (agent pick, so no crop is lost).
 - `HomePlantInfoNotify` (after scene init) and `HomePlantInfoReq` (once its 7.2 id is
   recovered) list every field of the current module.
+- Official pauses growth of fields outside the current module (`setPause` on a module change);
+  here growth follows wall time in every module, as before (not changed by this task).
 
 ### Fish (`fish.rs`)
 
@@ -660,6 +736,38 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
   the buyer.
 - After a refresh or a spot change, emit `HomeShopRefreshed { owner, refresh, djinn }`, which
   032 routes to 075's `shop::on_refreshed` for the owner's copy (`PlayerHomeLimitedShopBin`).
+- Outside the home (official `LimitedShop::fillShopInfo`, human decision to roll as official):
+  `owner_shop_info` takes the owner's copy for the current realm (075's `LimitedShopInfo` spot,
+  its `last_refresh`, the realm and the trust rank) and drops the spot once a newer week has
+  opened (`checkRefreshTime`: the week of the open time past `last_refresh` and now past the
+  open). A spot then missing is rolled (`getWeekendDjinnInfo` without a loaded home, then
+  `randomDjinnPos`) among the `weekend_djinn` positions of the realm's unlocked blocks, which
+  are those `ModuleState::new` builds from the default saves at that trust rank (the exterior's
+  blocks up to `outdoorUnlockBlockCount`, every room block), picked by `check_spot` with the
+  world's seeded `WorldRng` as inside the home. The pose comes from the scene's default save
+  (`findWeekendDjinnPosConfig`), and the roll goes back to the seam with the copy's new
+  `last_refresh` (the new week when the old spot was stale, else unchanged), which 075's
+  `shop::on_spot_rolled` stores, so the next login sends the same spot until the next week.
+  No realm or no unlocked spot sends no pose, as official's empty roll does. Official seeds
+  its pick with uid, module and week, so the roll outside and the one in the home agree; ours
+  uses each world's own rng (the human's answer), so the home's first roll may move the
+  merchant, and its `HomeShopRefreshed` then replaces the copy.
+
+```rust
+pub struct OwnerShopCopy { pub last_refresh: UnixMillis, pub module_id: Option<u32>,
+                           pub home_level: u32, pub spot: Option<DjinnSpot> }
+pub struct OwnerSpotRoll { pub last_refresh: UnixMillis, pub module_id: u32, pub spot: DjinnSpot }
+pub fn owner_shop_info(world: &mut World, uid: Uid, copy: OwnerShopCopy)
+    -> (HomeLimitedShopInfo, Option<OwnerSpotRoll>);
+/// The realm's spots at `home_level`, one picked; `None` with no realm row or no spot.
+pub(crate) fn roll_outside_spot(tables: &HomeTables, module_id: u32, home_level: u32,
+                                rng: &mut WorldRng) -> Option<DjinnSpot>;   // pure
+```
+
+- Tests (`shop.rs`): a missing spot rolls and is handed back with the copy's refresh; a stale
+  spot rerolls with the new week's refresh; a fresh spot is kept with no roll; the roll stays
+  among the unlocked blocks' spots across seeds. In-game: log in outside the home on an account
+  whose copy has no spot, in the merchant window.
 
 ### Edit mode (`edit.rs`)
 
@@ -699,7 +807,13 @@ pub enum GroupRecord {
 ```
 
 `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` (owner) read and clear them (7.2 ids 26657
-and 25578, see Packets). The settle notifies (`HomeRacingGallerySettleNotify`,
+and 25578, see Packets). Until this section is built, `handlers.rs` answers them as official
+`onHomeGetGroupRecordReq` and `onHomeClearGroupRecordReq` with no record: outside a home world
+both answer `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`, a get answers no `group_record` and
+`record_type` 0 (`GROUP_RECORD_TYPE_NONE`; official reads the type off the furniture that placed
+the group, a server-only link, `079#home-furniture-group-configs`), and a clear by anyone but the
+owner answers `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`, else succeeds, echoing the group id.
+The settle notifies (`HomeRacingGallerySettleNotify`,
 `HomeBalloonGallerySettleNotify`) are sent by the kind.
 
 The stake record has no gallery: Lua `UpdateStakeHomePlayRecord(uid_list)` adds it (official
@@ -796,7 +910,7 @@ Handled here: `HomeChangeEditModeReq`, `HomeEnterEditModeFinishReq`, `HomeGetArr
 is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
 register. `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) were recovered
-from the 7.2 client (009); their handlers wait on `galleries.rs`. Handled by 032 with this crate:
+from the 7.2 client (009); `handlers.rs` answers both with no record until `galleries.rs`. Handled by 032 with this crate:
 the four transactions above and `HomeSceneInitFinishReq` (the seam handler below).
 `TryEnterHomeReq` is 075's (it pushes `EnterHome`, executed by 033);
 `PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify` is sent by 033's login when a
@@ -912,6 +1026,20 @@ Unit tests:
   `growth_continues_while_the_home_is_unloaded`, `moving_a_field_keeps_its_crops`,
   `removing_a_field_drops_its_crops`, `sowing_a_non_empty_sub_field_is_refused`,
   `a_new_field_takes_its_sub_fields_from_the_slot_count`.
+- `plant.rs` (crops): `a_bundle_crop_keeps_every_point_with_a_type`,
+  `a_crop_without_a_bundle_or_its_row_keeps_index_zero`,
+  `the_next_change_is_the_sprout_then_the_ripe_time`,
+  `sowing_fills_the_gathers_of_the_picked_crop`.
+- `crops.rs`: `a_sprouting_sub_field_shows_its_sprout_gadget`,
+  `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`,
+  `a_respawn_brings_the_scenes_crops_back`, `a_respawn_drops_the_crops_of_a_removed_field`,
+  `the_crop_timer_swaps_the_sprout_for_the_crop_and_tells_the_home`,
+  `a_harvest_takes_one_point_and_reports_the_field_and_gather`,
+  `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`,
+  `a_gather_of_another_gadget_changes_no_crop`, `weeding_takes_the_crop_away`.
+- `persist.rs` (crops): `an_old_save_without_gathers_left_refills_them`.
+- `handlers.rs` (group records): `a_group_record_request_outside_a_home_world_is_refused`,
+  `a_home_answers_no_group_record_of_type_none`, `only_the_owner_clears_a_group_record`.
 - `visitors.rs`: `visitors_may_not_edit_or_sow`, `visitors_may_not_harvest`,
   `admission_refuses_a_fifth_player`, `admission_keeps_a_slot_for_an_absent_owner`,
   `the_owner_and_allowed_visitors_always_pass_capacity`,
@@ -927,7 +1055,11 @@ Unit tests:
   `the_merchant_spot_is_rerolled_when_its_position_is_gone`,
   `a_buy_count_that_overflows_is_refused`, `a_buy_notifies_the_other_players_of_the_goods`,
   `the_shop_timer_fires_at_each_close_and_open`, `a_buy_of_nothing_is_refused`,
-  `a_module_chosen_or_changed_while_open_has_its_merchant_at_once`.
+  `a_module_chosen_or_changed_while_open_has_its_merchant_at_once`,
+  `a_missing_copy_spot_rolls_one_and_hands_it_back`,
+  `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`,
+  `a_fresh_copy_spot_is_kept_without_a_roll`, `a_copy_without_a_realm_rolls_nothing`,
+  `the_outside_roll_stays_among_the_unlocked_blocks_spots`.
 - `edit.rs`: `edit_mode_is_refused_with_visitors`, `an_update_outside_edit_mode_is_refused`,
   `a_second_update_inside_the_cooldown_is_refused`, `cooldowns_come_from_the_home_cd_constant`.
 - `persist.rs`: `every_home_tag_round_trips`, `a_first_visit_creates_the_default_arrangement`.
@@ -1086,9 +1218,13 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
   `HomeLevelChanged`), and that the limited shop publishes `HomeShopRefreshed`.
 - [ ] Recover `ConfigHomeBlock` (block bounds) from the 7.2 client, then turn on validation step 10.
 - [x] `plant.rs`: sub field status, sow check and apply, weed, fields following the arrangement.
-- [ ] Plant sprout and gather gadgets, the growth timer and harvest on `Gathered`.
+- [x] Plant sprout and gather gadgets, the growth timer and harvest on `Gathered`.
 - [x] The sow transaction in 032.
-- [ ] `fish.rs`.
+- [ ] `fish.rs`. Blocked: a pond's capacity is `maxFishCount` in the client's
+  `ConfigHomeFishpond` and `ConfigHomeFishtank`, not in the pack (client recovery); the 7.2
+  protocol has no `HomeUpdateFishFarmingInfoRsp` and no command id for
+  `HomeGetFishFarmingInfoReq`; scene point fish need a loader for the fishpond scene points and
+  fish spawning by born position.
 - [x] `frames.rs`: picture frames.
 - [x] Custom furniture in `frames.rs`.
 - [ ] `galleries.rs` on 051's base: the home gallery kinds and their `HomeGroupRecords` with the
@@ -1097,12 +1233,16 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq`: recover their command ids from the
   7.2 client (the 7.2 version dump has only the responses).
 - [ ] `HomePlantInfoReq`: recover its command id from the 7.2 client (not found so far).
-- [ ] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` handlers, with `galleries.rs`.
+- [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` handlers, answering no record until
+  `galleries.rs`.
 - [ ] `HomeMarkPointNotify`: needs the client's scene safe points and the teleport and mark
   point furniture.
 - [x] A save when the owner leaves the home: `HomeOwnerLeft`, saved by 033's home save.
 - [x] `INDEX.md` with in-game items; full gate.
 - [x] A 7.2 save listing only some blocks: the rest kept as they are (step 2); tests first.
+- [x] The merchant spot rolled outside the home (human decision, "Limited shop"):
+  `owner_shop_info` rolls a missing or stale spot and hands it back for 075's
+  `shop::on_spot_rolled`; tests first.
 
 ## Open questions
 
@@ -1296,3 +1436,37 @@ None.
   `a_save_naming_an_unknown_block_is_refused_when_the_others_are_kept`, seen failing on a
   `todo!()` stub first. The scene's stair and door lists (7.2 fields 8 and 10) are still unmapped, so a
   room save keeps failing the door count. In-game check on `arrangement.rs`, not run.
+- [11-23-2026] (19:20:37) The merchant spot rolls outside the home (human answer "Roll it as official", on
+  `feat/world-gadget-viewpoints-and-merchant-spot`): `owner_shop_info` takes an `OwnerShopCopy`,
+  rolls a missing or stale spot with `roll_outside_spot` (the default save module at the copy's
+  trust rank, `check_spot` on the world's `WorldRng`) and hands it back as `OwnerSpotRoll` for
+  075's `on_spot_rolled`, replacing the earlier pick of sending no pose. Tests
+  `a_missing_copy_spot_rolls_one_and_hands_it_back`,
+  `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`, `a_fresh_copy_spot_is_kept_without_a_roll`,
+  `a_copy_without_a_realm_rolls_nothing` and `the_outside_roll_stays_among_the_unlocked_blocks_spots`,
+  seen failing on `todo!()` stubs first; the old stale test became the stale reroll test. Official
+  seeds the pick with uid, module and week, so its roll outside matches the home's; ours does not.
+  In-game check on the crate's `INDEX.md`, not run.
+- [11-23-2026] (21:11:08) On `feat/world-home-garden-and-ponds`: crops (`crops.rs`) show the
+  sprout, the gather gadget or a tree's base and its points left (`GatherBundleExcelConfigData`,
+  now loaded by 044), on one wall timer per home, and harvest through 048's `Gathered`, emitting
+  `HomePlantGathered` for 075's `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT`. Sub fields save
+  `gathers_left`; an older save refills them. The group record requests answer no record. Tests
+  written first and seen failing on `todo!()` stubs. `fish.rs` stays unbuilt (box above). In-game
+  checks on the crate's `INDEX.md`, not run.
+- [11-23-2026] (22:10:00) In-game R11-1 and R11-2 on `fix/game-ingame-t2-findings`. R11-1: every
+  save was 9721 because the owner never owned the main house piece (3750102) or a room's fixed
+  pieces: official grants a scene's default pieces as items on the owner's first entry and on
+  each block a trust rank unlocks (`defaults.rs`, 075's entered scenes), and counts only granted
+  blocks and an entered other scene; both are built. The 7.2 request's unknown scene fields 3
+  and 512 and the block place info's block id at 3 were already known (batch 7) and play no part
+  in the count. R11-2: the realm's room now follows its main house (see "Modules and scenes").
+  Tests `a_first_entry_grants_the_unlocked_blocks_pieces_doors_and_stairs`,
+  `a_scene_entered_before_grants_no_doors_stairs_or_granted_blocks`,
+  `a_block_unlocked_after_the_entry_grants_its_pieces_once`,
+  `the_other_scene_counts_only_once_the_owner_entered_it`,
+  `a_block_not_granted_to_the_owner_does_not_count`,
+  `a_new_module_starts_in_the_room_its_main_house_opens`,
+  `a_stored_room_other_than_the_main_houses_follows_the_house` and the seam's
+  `the_owners_first_entry_grants_the_realms_default_furniture_once` seen failing on `todo!()`
+  stubs first. In-game checks recorded in `INDEX.md`, not run.

@@ -191,6 +191,24 @@ times in seconds, `importance` 1 when starred, `is_read`, `is_attachment_got`,
 reply it refetches the mailbox, and after a lost claim lists the offline ops too, since multi may
 have applied it. A reply for a player who left the world is dropped by the glue.
 
+Official `ItemParam::toMailItem` and `takeMailAttachment` show an equip at the level it holds:
+the stored one in the mail, the created item's in `GetMailItemRsp`. Multi's `GrantItems` carries
+counts only, so every mailed weapon or artifact is created at `EquipInit`'s new levels. The glue
+therefore shows a weapon or an artifact attachment at those levels, in `MailItem` and in the
+claimed items alike, and any other item at its stored levels:
+
+```rust
+/// `GrantItems` drops an attachment's levels, so equipment shows the ones it is created with.
+fn shown_levels(pack: &ResourcePack, item: ItemId, stored: (u32, u32)) -> (u32, u32);
+/// (level, promote level); an artifact has no promote level. In player-core's `EquipInit`.
+pub const fn levels(self) -> (u32, u32);
+```
+
+Unit tests: a weapon attachment stored at level 0 shows 1 (promote 0) in `mail_data` and in the
+claimed items; a material keeps its stored levels. The fixture pack has no rollable artifact, so
+the artifact case rides on the in-game check. In-game: mail a weapon
+by console; the attachment and the Obtained screen show `Lv. 1`.
+
 ### Handlers
 
 All `on_notify` (the response may wait for multi; 036's rule), answering with `Outbox::respond`.
@@ -398,6 +416,8 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
   line on a claim, a delete and a read names which is which.
 - [x] Set `ClientNewMailNotify`'s 7.2 red dot flag in `reply.rs`'s badge while either count is
   nonzero (open question 1), test first.
+- [ ] Show mailed equipment at the levels the grant creates it with (`shown_levels` in the game
+  glue), tests first.
 
 ## Open questions
 
@@ -472,3 +492,7 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
 - [11-23-2026] (06:34:49) `reply.rs`'s badge sets `ClientNewMailNotify`'s 7.2 red dot flag (base
   `AABECKMMEAC`, bool at 7) while either count is nonzero (open question 1), test first; the
   silent zero-count fetch rule is unchanged. In-game check added to the crate index, not run.
+- [11-23-2026] (18:55:41) In-game fix agent: a console-mailed weapon showed `Lv. 0` in the
+  attachment and the Obtained screen while the bag got level 1, since `GrantItems` drops levels.
+  The glue now shows mailed weapons and artifacts at `EquipInit`'s new levels (design under
+  Intents and replies), tests first.

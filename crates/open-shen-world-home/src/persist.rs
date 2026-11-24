@@ -3,6 +3,7 @@
 use open_shen_common::proto::{CountBin, VecBin};
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
+use open_shen_resources::ResourcePack;
 use open_shen_types::{AvatarId, ItemId, SceneId, UnixMillis, Vec3};
 
 use crate::arrangement::{
@@ -12,7 +13,7 @@ use crate::arrangement::{
 use crate::custom_tree::TreeNode;
 use crate::frames::{CustomFurniture, HomeCustomFurniture, HomePictureFrames};
 use crate::module::{HomeModules, ModuleState};
-use crate::plant::{Field, HomeFields, SubField};
+use crate::plant::{Field, HomeFields, SubField, sown_gathers};
 use crate::proto::{
     HomeAnimalBin, HomeBasicCompBin, HomeBlockBin, HomeCustomFurnitureBin,
     HomeCustomFurnitureCompBin, HomeCustomNodeBin, HomeCustomSuiteBin, HomeDjinnSpotBin,
@@ -167,6 +168,7 @@ fn save_plant(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
                     seed_id: sub.seed.map_or(0, |seed| seed.0),
                     planted_at_ms: sub.planted_at.map_or(0, |at| at.0),
                     home_gather_id: sub.home_gather_id,
+                    gathers_left: sub.gathers_left.iter().copied().collect(),
                     ..HomePlantSubFieldBin::default()
                 })
                 .collect(),
@@ -184,6 +186,7 @@ fn save_plant(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 fn load_plant(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = HomePlantCompBin::decode(bytes)?;
+    let data = cx.world().resource::<GameData>().0.clone();
     let fields = bin
         .fields
         .into_iter()
@@ -195,7 +198,9 @@ fn load_plant(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                     seed: (sub.seed_id != 0).then_some(ItemId(sub.seed_id)),
                     planted_at: (sub.planted_at_ms != 0).then_some(UnixMillis(sub.planted_at_ms)),
                     home_gather_id: sub.home_gather_id,
+                    gathers_left: sub.gathers_left.into_iter().collect(),
                 })
+                .map(|sub| refill(&data, sub))
                 .collect();
             let key = (field.module_id, SceneId(field.scene_id), field.guid);
             let value = Field {
@@ -207,6 +212,17 @@ fn load_plant(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         .collect();
     cx.world().entity_mut(root).insert(HomeFields(fields));
     Ok(())
+}
+
+/// A save from before `gathers_left` lists none; the crop starts whole again.
+fn refill(data: &ResourcePack, mut sub: SubField) -> SubField {
+    let Some(seed) = sub.seed.filter(|_| sub.gathers_left.is_empty()) else {
+        return sub;
+    };
+    if let Some(row) = data.home().plants.get(seed) {
+        sub.gathers_left = sown_gathers(data, row, sub.home_gather_id);
+    }
+    sub
 }
 
 fn save_shop(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -702,7 +718,7 @@ mod tests {
     use super::*;
     use crate::module::{choose_first_module, current_module};
     use crate::root::home_root;
-    use crate::testing::{EXTERIOR, MAIN_HOUSE, ROOM, SEED, sample, world};
+    use crate::testing::{EXTERIOR, MAIN_HOUSE, ROOM, SEED, TREE_GATHER, sample, world};
 
     fn registry() -> Registry {
         let mut registrar = Registrar::new();
@@ -746,6 +762,55 @@ mod tests {
     }
 
     #[test]
+    fn an_old_save_without_gathers_left_refills_them() {
+        let sown = HomePlantSubFieldBin {
+            seed_id: SEED.0,
+            planted_at_ms: 5_000,
+            home_gather_id: TREE_GATHER,
+            ..HomePlantSubFieldBin::default()
+        };
+        let field = HomePlantFieldBin {
+            module_id: 1,
+            scene_id: EXTERIOR.0,
+            guid: 7,
+            furniture_id: 372501,
+            subs: vec![sown, HomePlantSubFieldBin::default()],
+            ..HomePlantFieldBin::default()
+        };
+        let mut data = Vec::new();
+        HomePlantCompBin {
+            fields: vec![field],
+            ..HomePlantCompBin::default()
+        }
+        .encode(&mut data);
+        let blob = StoredBlob {
+            schema: PLANT.schema,
+            data: data.into(),
+        };
+        let envelope = SaveEnvelope {
+            components: BTreeMap::from([(PLANT.tag.to_owned(), blob)]),
+        };
+        let mut world = world();
+        let mut pack = crate::testing::pack();
+        pack.set_gadget(crate::testing::crop_gadgets());
+        world.insert_resource(GameData(std::sync::Arc::new(pack)));
+        let root = home_root(&world).unwrap();
+
+        restore_into(
+            &mut world,
+            registry().persist(),
+            root,
+            PersistScope::Home,
+            &envelope,
+        )
+        .unwrap();
+
+        let subs = &world.get::<HomeFields>(root).unwrap().0[&(1, EXTERIOR, 7)].subs;
+        assert_eq!(subs[0].gathers_left, BTreeSet::from([0, 2]));
+        assert!(subs[1].gathers_left.is_empty());
+    }
+
+    #[test]
     fn every_home_tag_round_trips() {
         let mut world = world();
         let registry = registry();
@@ -779,6 +844,7 @@ mod tests {
             seed: Some(SEED),
             planted_at: Some(UnixMillis(5_000)),
             home_gather_id: 7001,
+            gathers_left: BTreeSet::from([2]),
         };
         let field = Field {
             furniture_id: ItemId(372501),

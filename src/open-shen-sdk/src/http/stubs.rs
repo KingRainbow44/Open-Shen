@@ -141,6 +141,7 @@ pub(crate) const STUBS: &[Stub] = &[
         [
             "/common/hk4e_global/announcement/api/getAlertAnn",
             "/common/hk4e_cn/announcement/api/getAlertAnn",
+            "/common/hk4eugc_global/announcement/api/getAlertAnn",
         ]
     ),
     stub!(

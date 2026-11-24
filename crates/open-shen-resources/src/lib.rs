@@ -122,8 +122,8 @@ pub use excel::daily_task::{
     DailyTaskRow, DailyTaskTables, DailyTaskType,
 };
 pub use excel::dungeon::{
-    DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassCond, DungeonPassRow,
-    DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
+    DailyDungeonRow, DungeonChallengeRow, DungeonEntryCond, DungeonEntryRow, DungeonPassCond,
+    DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
 };
 pub use excel::effigy::{
     ChallengeDifficulty, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
@@ -165,7 +165,7 @@ pub use excel::gacha::{
 };
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GatherRow, InteractAction, InteractCond,
+    GatherBundlePoint, GatherBundleRow, GatherRow, InteractAction, InteractCond,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
@@ -288,6 +288,7 @@ pub use server::subfield::{
     SubfieldEntry,
 };
 pub use server::tower_override::TowerScheduleOverride;
+pub use server::viewpoint_oneoff::{ViewpointOneoffRow, ViewpointOneoffs};
 pub use server::vision::{VisionRow, VisionRows};
 pub use server::world_spawn::{WorldSpawn, WorldSpawnRow};
 pub use table::{MultiTable, Row, Table};

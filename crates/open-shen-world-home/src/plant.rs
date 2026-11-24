@@ -1,10 +1,11 @@
 //! Plant fields: sub field crops by wall time, sow, weed, and fields following the arrangement.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{HomePlantFieldData, HomePlantFieldStatus, HomePlantSubFieldData};
-use open_shen_resources::{HomePlantRow, HomeTables};
+use open_shen_resources::{GatherBundleRow, HomePlantRow, HomeTables, ResourcePack, Table};
 use open_shen_types::{ItemId, Retcode, SceneId, Uid, UnixMillis};
 
 use crate::arrangement::SceneArrangement;
@@ -22,11 +23,13 @@ pub struct Field {
     pub subs: Vec<SubField>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SubField {
     pub seed: Option<ItemId>,
     pub planted_at: Option<UnixMillis>,
     pub home_gather_id: u32,
+    /// Official `bundle_index_set`: the crop's gather points not yet harvested.
+    pub gathers_left: BTreeSet<u32>,
 }
 
 /// Official `HomePlantFieldStatus`.
@@ -60,6 +63,47 @@ pub fn status(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> SubFieldSt
     } else {
         SubFieldStatus::Seed
     }
+}
+
+/// Official `HomeSubFieldData::seed`: a bundle's typed points, else (or with no row) point 0.
+pub fn fresh_gathers(bundle_id: u32, bundles: &Table<GatherBundleRow>) -> BTreeSet<u32> {
+    let Some(bundle) = bundles.get(bundle_id) else {
+        return BTreeSet::from([0]);
+    };
+
+    (0..)
+        .zip(&bundle.points)
+        .filter(|(_, point)| point.point_type != 0)
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// The gather points a sub field sown with `row` and grown into `home_gather_id` starts with.
+pub(crate) fn sown_gathers(
+    data: &ResourcePack,
+    row: &HomePlantRow,
+    home_gather_id: u32,
+) -> BTreeSet<u32> {
+    let bundle_id = row
+        .home_gathers
+        .iter()
+        .find(|gather| gather.home_gather_id == home_gather_id)
+        .map_or(0, |gather| gather.bundle_id);
+
+    fresh_gathers(bundle_id, &data.gadget().gather_bundles)
+}
+
+/// Official `getNextStatusTime`: the wait until the sub field's next status; none once ripe.
+pub fn next_change(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> Option<Duration> {
+    let at = sub.planted_at.filter(|_| sub.seed.is_some())?;
+    let secs = match status(sub, row, now) {
+        SubFieldStatus::Seed => row.sprout_secs,
+        SubFieldStatus::Sprout => row.grow_secs,
+        SubFieldStatus::None | SubFieldStatus::Gather => return None,
+    };
+    let due = at.0 + u64::from(secs) * 1000;
+
+    Some(Duration::from_millis(due.saturating_sub(now.0)))
 }
 
 /// `HomePlantSeedReq` world half: the current module's field and its empty subs from `index` on.
@@ -146,8 +190,10 @@ pub fn apply_sow(world: &mut World, plan: &SowPlan) {
             seed: Some(*seed),
             planted_at: Some(now),
             home_gather_id: gather,
+            gathers_left: sown_gathers(&data, row, gather),
         };
     }
+    crate::crops::show_changes(world);
 }
 
 /// `HomePlantWeedReq`: clears one sub field of the current module.
@@ -168,6 +214,8 @@ pub fn weed(world: &mut World, uid: Uid, field_guid: u32, index: u32) -> Result<
         .expect("current_field read it");
     fields.0.get_mut(&key).expect("current_field found it").subs[index as usize] =
         SubField::default();
+    crate::crops::clear_sub(world, crate::crops::SubKey { field: key, index });
+    crate::crops::reschedule(world);
     Ok(())
 }
 
@@ -297,7 +345,8 @@ mod tests {
     use crate::arrangement::{PlacedField, Pose};
     use crate::module::choose_first_module;
     use crate::testing::{
-        EXTERIOR, FIELD, GROW_SECS, GUEST, OWNER, SEED, SPROUT_SECS, tables, world,
+        CROP_GATHER, EXTERIOR, FIELD, GROW_SECS, GUEST, OWNER, SEED, SPROUT_SECS, TREE_BUNDLE,
+        TREE_GATHER, crop_gadgets, tables, world,
     };
 
     const GUID: u32 = 900;
@@ -310,7 +359,8 @@ mod tests {
         SubField {
             seed: Some(SEED),
             planted_at: Some(at),
-            home_gather_id: 7001,
+            home_gather_id: TREE_GATHER,
+            gathers_left: BTreeSet::from([0]),
         }
     }
 
@@ -351,7 +401,7 @@ mod tests {
 
     fn sub(world: &World, index: usize) -> SubField {
         let root = home_root(world).unwrap();
-        world.get::<HomeFields>(root).unwrap().0[&(1, EXTERIOR, GUID)].subs[index]
+        world.get::<HomeFields>(root).unwrap().0[&(1, EXTERIOR, GUID)].subs[index].clone()
     }
 
     #[test]
@@ -434,6 +484,59 @@ mod tests {
             Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD)
         );
         assert!([7001, 7002].contains(&sub(&world, 1).home_gather_id));
+    }
+
+    #[test]
+    fn a_bundle_crop_keeps_every_point_with_a_type() {
+        let bundles = crop_gadgets().gather_bundles;
+
+        assert_eq!(fresh_gathers(TREE_BUNDLE, &bundles), BTreeSet::from([0, 2]));
+    }
+
+    #[test]
+    fn a_crop_without_a_bundle_or_its_row_keeps_index_zero() {
+        let bundles = crop_gadgets().gather_bundles;
+
+        assert_eq!(fresh_gathers(0, &bundles), BTreeSet::from([0]));
+        assert_eq!(fresh_gathers(999, &bundles), BTreeSet::from([0]));
+    }
+
+    #[test]
+    fn the_next_change_is_the_sprout_then_the_ripe_time() {
+        let at = UnixMillis(1_000_000);
+        let secs = |secs: u32| Some(Duration::from_secs(u64::from(secs)));
+
+        assert_eq!(
+            next_change(&sown(at), &row(), after(at, 10)),
+            secs(SPROUT_SECS - 10)
+        );
+        assert_eq!(
+            next_change(&sown(at), &row(), after(at, SPROUT_SECS + 5)),
+            secs(GROW_SECS - SPROUT_SECS - 5)
+        );
+        assert_eq!(next_change(&sown(at), &row(), after(at, GROW_SECS)), None);
+        assert_eq!(next_change(&SubField::default(), &row(), at), None);
+    }
+
+    #[test]
+    fn sowing_fills_the_gathers_of_the_picked_crop() {
+        let mut world = field_world();
+        let mut pack = crate::testing::pack();
+        pack.set_gadget(crop_gadgets());
+        world.insert_resource(GameData(std::sync::Arc::new(pack)));
+        let plan = check_sow(&world, OWNER, GUID, 0, &[SEED, SEED, SEED]).unwrap();
+
+        apply_sow(&mut world, &plan);
+
+        for index in 0..3 {
+            let sub = sub(&world, index);
+            let want = match sub.home_gather_id {
+                TREE_GATHER => BTreeSet::from([0, 2]),
+                CROP_GATHER => BTreeSet::from([0]),
+                other => panic!("gather {other} is not the seed's"),
+            };
+            assert_eq!(sub.gathers_left, want);
+        }
     }
 
     #[test]

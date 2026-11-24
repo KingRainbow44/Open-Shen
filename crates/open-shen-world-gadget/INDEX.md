@@ -506,7 +506,8 @@ monster weapons and the monster death pipeline.
   which nothing reads yet (033's kick check and `quit_mp_valid_time`).
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
-  `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`.
+  `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`;
+  `child_pose` (official `createHomeGatherBundle`) for 052's home trees.
 - `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route, half built on a
   failed init: reversed, reciprocated, leg times by the next point's velocity, each point's
   `rotType` reach and leave rotations and its wait and move turns;
@@ -615,6 +616,10 @@ monster weapons and the monster death pipeline.
     prompt; the camera pans and the marker vanishes.
   - [ ] **In-game:** after that, log out and back in, then return to the Starfell Lake viewpoint
     (one-off in its script); the marker is gone.
+  - [ ] **In-game:** on a pack carrying `Server/ViewpointOneoff.json`, `tp 2426 246 4903 3` to
+    the viewpoint of group 133403728 (config 728001, no `isOneoff` in its script, at 2429 243
+    4906) and view it; log out and back in, walk away until the group unloads and return. The
+    marker stays gone and the Archive's Scenery Spots page still lists it.
 - `src/wave.rs`: `wave_layout`, official `CreateGadgetWave`'s grid: cells per axis truncated from
   the box over the gadget size, official's selection sampling then a shuffle, each cell's centre
   with official's float y; `MAX_WAVE_GADGETS` (80).

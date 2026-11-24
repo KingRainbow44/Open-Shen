@@ -351,12 +351,17 @@ Requests:
   Official checks `isBattlePassClosed` (`FEATURE_CLOSED`) first; Open Shen has no feature switch
   (as 033 and 056), so the battle pass is never closed.
 - `SetBattlePassViewedReq { schedule_id }`: sets `viewed`.
-- `GetBattlePassProductReq`: answers the product id and price tier of the requested play type
-  from `ProductPlayDetailConfigData` (official `getFirstProductIdByPlayType`, the first
-  non-internal product id; official 3.4's play type codes 1 normal, 2 extra, 3 upgrade, so 7.2's
-  two discount types get none) with `RETCODE_SUCC`, without official's `checkCanBuyBattlePass`;
+- `GetBattlePassProductReq`: official `checkCanBuyBattlePass` (`check_purchase`) first; a refusal
+  answers its retcode (1542 for a pass already bought, `FAIL` for the upgrade without the Hymn or
+  an unknown play type) with no schedule or product. Otherwise it answers the product id and price
+  tier of the requested play type from `ProductPlayDetailConfigData` (official
+  `getFirstProductIdByPlayType`, the first non-internal product id; official 3.4's play type codes
+  1 normal, 2 extra, 3 upgrade, so 7.2's two discount types are refused) with `RETCODE_SUCC`;
   buying them goes through `RechargeReq` (Recharge, below). The schedule's `product_info`
-  names the normal, extra and upgrade products the same way (v72 maps only normal and upgrade).
+  names all five battle pass products the same way (normal, extra, upgrade and 7.2's normal and
+  extra discounts; the 7.2 purchase page prices its cards only once all five have a price), and
+  its `paid_platform_flags` is 2 (official `getPlatformFlag` off PS4 and PS5) on a paid track,
+  0 on a free one (agent pick: no platform is kept per player).
 
 The cycle point cap sits under two scrambled keys in 7.2, both 10000 in every row, as are 3.4's
 `cyclePointUpperLimit` and `extraPaidAddPoint`; 017 reads it through `KJCEFNKLGBO` (Data).
@@ -505,9 +510,9 @@ pub(crate) fn buy(world: &mut World, player: Entity, play_type: ProductPlayType)
   `[sdk] pack_path` is set (024), and none otherwise, which empties both tabs.
 - Login burst, rank 2800 (official `PlayerRechargeComp`, construction index 28):
   `PlayerRechargeDataNotify`, official `notifyAllData`. `product_price_tier_list` is official
-  `findDisplayProductTierMap` over the mcoin and card products, plus the battle pass products of
-  the three 3.4 play types, which the 7.2 client prices from this list (a deviation from 3.4): each
-  config id's product id (as `GetShopRsp`) with the row's price tier, ordered by product id, the
+  `findDisplayProductTierMap` over the mcoin and card products, plus every battle pass product,
+  7.2's two discounts included, which the 7.2 client prices from this list (a deviation from
+  3.4): each config id's product id (as `GetShopRsp`) with the row's price tier, ordered by product id, the
   mcoin row first on a shared id; sdk's `listPriceTier` names those tiers too. `card_product_remain_days` is the Welkin (`CARD_PRODUCT_TYPE_HCOIN`) card's `remain_days`,
   0 without one. Without this notify the 7.2 client never asks sdk for prices and both tabs stay
   empty. The resin card notify official sends first is skipped: 7.2 has no resin card product.
@@ -630,7 +635,7 @@ Official 3.4 over the text above, where they differ:
 - The season mail is official `internalCheckSendNotifyMail`: once, `mailDayCount` days after the
   season begin, open state 1301, the season end as its argument; no end-of-season mail.
 - `GetBattlePassProductReq` answers with official 3.4's play type codes (1 to 3), not recovered
-  from the 7.2 client; a 7.2 discount type's code answers no product. `BuyBattlePassLevelReq` is base command 1782 (7.2 4815); `on_buy_level` answers
+  from the 7.2 client; a 7.2 discount type's code is refused with `FAIL`. `BuyBattlePassLevelReq` is base command 1782 (7.2 4815); `on_buy_level` answers
   it through `buy_levels` with official's retcode-only reply.
 - Recharge: crystals go through 055's `add_mcoin` (official `addMcoin`: debt first, the props
   notify only, no item hint), since `grant` refuses Genesis as official `addVirtualItem` does. The
@@ -1265,3 +1270,30 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `todo!()` stubs of `check_order` and `purchase::buy`; the switch-off test covers unchanged
   behaviour and the config default test was not run against a stub. Gate: fmt, workspace clippy
   with `-D warnings` and workspace tests pass. In-game checks recorded, not run.
+- [11-23-2026] (21:30:00) Battle pass purchase page (in-game T2-1) on
+  `fix/feature-shop-battle-pass-purchase-page`, design, read from the 7.2 client:
+  - Prices: the purchase page prices its two cards only once every one of the five product ids
+    in the schedule's `product_info` has an sdk price (normal, extra, upgrade, normal discount,
+    extra discount); one missing id keeps both cards on the hourglass and sends nothing. v72
+    mapped two of them, swapped: the client reads normal at 1, upgrade at 7, extra at 5, the extra
+    discount at 4 and the normal discount at 8. Build: base `BattlePassProduct` gains
+    `normal_discount_product_id` (4) and `extra_discount_product_id` (5) and v72 maps all five;
+    017's `ProductPlayType` names the two discount types (`BattlePassNormalDiscount`,
+    `BattlePassExtraDiscount`; no request code recovered, so `from_code` and `code` leave them
+    out and a purchase of one is still `FAIL`); `battle_pass_products` takes them, so
+    `PlayerRechargeDataNotify` lists their tiers and 024's `listPriceTier` prices `Tier_bp_N` on
+    the `Tier_N` ladder (agent pick: the USD price of the `bp` tiers is not recovered).
+  - Close: on `BattlePassBuySuccNotify` the page closes for play types 1, 2, 4 and 5; the upgrade
+    (3) redraws it with the Chorus bought. v72 now maps `product_play_type` (2) and `add_point`
+    (5), which never reached the client before.
+  - Paid on this platform: the client tests `paid_platform_flags & (1 << category)` (category 2
+    on PS4 and PS5, 1 elsewhere, official `getPlatformFlag`), a bit official
+    `unlockPaidBattlePass` sets. v72 maps `paid_platform_flags` at 7 and `cur_cycle_points` at
+    14. The schedule sends flag 2 on a paid track, 0 on a free one (agent pick: no platform is
+    kept per player, and the 7.2 PC client is the one client).
+  - `OrderFinishNotify`: official `processOrder` puts the Welkin's days left on every order but
+    packages and gift cards, so a battle pass order keeps them; no change, a test pins it.
+  - Tests: v72 goldens for the schedule and the purchase notify; `product_info` names all five
+    products; the paid flag follows the track; the recharge data lists the discount products;
+    017 parses the discount types; 024 prices `Tier_bp_5` and lists it beside `Tier_5`; a play
+    order carries the Welkin's days. In-game checks reworded on this crate's index.

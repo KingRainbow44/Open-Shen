@@ -22,6 +22,16 @@ message HomeCompBin {
   repeated CompanionBin companions = 15;
   repeated RewardEventBin pending_rewards = 16;
   HomeSnapshotBin snapshot = 17;
+  // 18 is kept for stage 2's blueprints.
+  repeated PlayerHomeSceneBin entered_scenes = 19;
+}
+
+// A scene of the owner's home entered, after official `PlayerHomeSceneBin`.
+message PlayerHomeSceneBin {
+  uint32 module = 1;
+  uint32 scene = 2;
+  // Blocks whose default furniture the owner was granted.
+  repeated uint32 granted_blocks = 3;
 }
 
 message AccrualBin {

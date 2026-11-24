@@ -94,6 +94,7 @@ pub fn spawn_root(world: &mut World, owner: Uid) -> Entity {
             HomePictureFrames::default(),
             HomeCustomFurniture::default(),
             EditState::default(),
+            crate::crops::HomeCrops::default(),
         ))
         .id();
     world.insert_resource(HomeRootEntity(root));
@@ -242,6 +243,7 @@ pub fn restore_home(
 ) -> Result<Entity, PersistError> {
     let root = home_root(world).expect("init_world spawns the root of a home world");
     restore_into(world, registry, root, PersistScope::Home, envelope)?;
+    follow_houses(world, root);
     crate::frames::init_custom(world);
     if let Err(error) = crate::scenes::spawn_live(world) {
         debug!(
@@ -250,6 +252,26 @@ pub fn restore_home(
         );
     }
     Ok(root)
+}
+
+/// A realm saved while its room was the module row's default moves to its main house's room.
+fn follow_houses(world: &mut World, root: Entity) {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.home();
+    let level = world.get::<HomeLevel>(root).copied().unwrap_or_default();
+    let outdoor = tables
+        .levels
+        .get(level.level)
+        .map_or(0, |row| row.outdoor_unlock_block_count);
+    let Some(mut modules) = world.get_mut::<HomeModules>(root) else {
+        return;
+    };
+
+    for module in modules.modules.values_mut() {
+        if let Err(error) = module.follow_house(tables, outdoor) {
+            warn!("home module {} kept its room: {error}", module.module_id);
+        }
+    }
 }
 
 pub(crate) fn owner_of_root(world: &World) -> Uid {

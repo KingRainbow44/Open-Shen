@@ -1125,7 +1125,9 @@ Tests: `the_owner_starts_with_each_zone_at_its_default`,
 Without the pack's `Server/ConfigDeathZone.json`, the zone configs are matched from the client's
 polygons and the world's death field groups. Every matched zone starts closed at level 0, so no
 death field acts until the official defaults replace them
-(`079#death-zone-and-regional-play-configs`).
+(`079#death-zone-and-regional-play-configs`) or a group's own script switches one: Marana's group
+133301038 (`Boss_Marana`'s `LF_InitLevel`, on its load) reopens 330111 with `ChangeDeathZone`
+whenever it reads it closed, as it would on the official server.
 
 ```rust
 /// The zone configs the map and the scripts read; absent, the pack's overlay is read.
@@ -2048,6 +2050,11 @@ None.
 - [11-23-2026] (18:04:50) Matched zones task ticked: tests seen failing on `todo!()` stubs of
   `match_zones`, `polygon_at` and `zone_of_polygon` first; fmt, workspace clippy with
   `-D warnings` and workspace tests pass. Its in-game checks stay unticked.
+- [11-23-2026] (21:34:00) In-game T2-2 on `fix/game-ingame-t2-findings`: zone 330111 opening
+  after the all-closed login notify is the Marana group's own script (`LF_InitLevel` on its
+  group load calls `ChangeDeathZone(330111, {is_open = true})` when `GetDeathZoneStatus` reads 0),
+  which the official server runs the same way; the matched zones still start closed. No code
+  change; the seam's in-game check is reworded to expect the reopen, not run.
 - [11-23-2026] (22:06:48) In-game finding R12-2 on `feat/feature-exploration-blossom-conds-and-catalog`: a
   teleport to a Mondstadt camp loaded the camp group with enough others that the world's settle
   guard (800 signals) dropped the queued `GroupDispatch`es, so `RefreshBlossomGroup` set suite 2

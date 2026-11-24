@@ -41,7 +41,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
     hours with comfort above zero, open the realm currency jar; the stored amount matches rate
     times hours and claiming adds it to the currency.
 - `src/return_share.rs`: The furniture return talent's parser and material share.
-- `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`.
+- `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`, `on_spot_rolled` (052's roll
+  outside the home; a newer week drops every realm's spot).
 - `src/snapshot.rs`: `HomeSnapshot` (with the trust exp, the current realm's room and comfort
   parts and every suite id ever saved), `ArrangementFacts`, `on_arrangement`, `on_comfort`,
   `on_level`, `LayoutChange` and `on_layout` (032 calls it after each save or realm change),
@@ -52,7 +53,9 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
   unregistered: 7.2 has no command id for its request).
-- `src/unlock.rs`: `HomeUnlock`, the first realm choice, the unlock item ops, seen realms, the
+- `src/unlock.rs`: `HomeUnlock` (with the home scenes entered and their blocks granted, filled by
+  `record_granted` for 052's default furniture), the first realm choice, the unlock item ops,
+  seen realms, the
   friend option and the comp info, formula, suite and bgm notifies; `unlock_module` (official
   `unlockModule`) makes a module the first realm, creating the home, when none is chosen.
   - [x] **In-game:** finish the Serenitea Pot unlock, place the pot and press F; the realm
@@ -62,7 +65,9 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
   realm currency, companion talks, rewards and companionship exp, the arrangement watchers and
   the companions shown after a save, `install_refreshes` for the arrangement watchers' recount
-  on add, and `self_home_entered` and `home_room_entered` for 032).
+  on add, `self_home_entered` and `home_room_entered`, and `plant_gathered` for 032).
+  - [ ] **In-game:** with achievement 81087 (`HOME_FIELD_GATHER_COUNT`, field 372501) open,
+    harvest ripe crops from a field furnishing 372501; its progress moves by one per pick.
   - [x] **In-game:** enter your own realm from the pot; achievement 81049
     (`ENTER_SELF_HOME`) completes.
   - [ ] **In-game:** place a companion in the realm and save; achievement 81079

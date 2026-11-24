@@ -220,6 +220,9 @@ pub struct HomeGather {
     #[serde(rename = "homeGatherID")]
     pub home_gather_id: u32,
     pub weight: u32,
+    /// `GatherBundleExcelConfigData` id of a tree crop; 0 for a single gadget.
+    #[serde(rename = "bundleID")]
+    pub bundle_id: u32,
 }
 
 fn home_gathers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<HomeGather>, D::Error> {
@@ -869,8 +872,9 @@ mod tests {
     #[test]
     fn a_plant_row_drops_its_gather_padding() {
         let row: HomePlantRow = serde_json::from_str(
-            r#"{"configHomeGather": [{"dropID": 21310001, "homeGatherID": 7001, "weight": 20},
-                {}, {}], "fieldID": 372502, "gatherIdVec": [2023], "seedID": 130001,
+            r#"{"configHomeGather": [{"bundleID": 150001, "dropID": 21310001,
+                "homeGatherID": 7001, "weight": 20}, {}, {}], "fieldID": 372502,
+                "gatherIdVec": [2023], "seedID": 130001,
                 "sproutGadgetID": 77215019, "sproutTime": 86400, "time": 252000}"#,
         )
         .unwrap();
@@ -883,7 +887,8 @@ mod tests {
             row.home_gathers,
             [HomeGather {
                 home_gather_id: 7001,
-                weight: 20
+                weight: 20,
+                bundle_id: 150001,
             }]
         );
     }

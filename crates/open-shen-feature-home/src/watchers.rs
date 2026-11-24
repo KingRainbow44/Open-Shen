@@ -185,6 +185,12 @@ pub(crate) fn fetter_taken(world: &mut World, player: Entity) {
     report_with(world, player, T::HomeAvatarFetterGet, &1, add);
 }
 
+/// Official `HomeGatherCountWatcher` and `HomeFieldGatherCountWatcher`, on each crop harvested.
+pub fn plant_gathered(world: &mut World, player: Entity, field: ItemId, home_gather_id: u32) {
+    report_with(world, player, T::HomeGatherCount, &home_gather_id, listed);
+    report_with(world, player, T::HomeFieldGatherCount, &field.0, listed);
+}
+
 fn add(_: &WatcherConfig, &delta: &u32) -> Option<Step> {
     Some(Step::Add(delta))
 }
@@ -199,6 +205,10 @@ fn reached(config: &WatcherConfig, &level: &u32) -> Option<Step> {
 
 fn of_avatar(config: &WatcherConfig, avatar: &AvatarId) -> Option<Step> {
     (config.param(0) == Some(avatar.0)).then_some(Step::Add(1))
+}
+
+fn listed(config: &WatcherConfig, id: &u32) -> Option<Step> {
+    param_ids(config).contains(id).then_some(Step::Add(1))
 }
 
 /// Param 0 as official's `unordered_set`, so a repeated id counts once.
@@ -308,6 +318,36 @@ mod tests {
         bgms_unlocked(&mut harness.world, harness.player, 4);
 
         assert_eq!((cur(&harness, formulas), cur(&harness, bgms)), (3, 4));
+    }
+
+    #[test]
+    fn a_harvest_counts_for_the_watchers_listing_its_gather_or_field() {
+        let mut harness = Harness::new();
+        let gather = watch(
+            &mut harness,
+            1,
+            WatcherTriggerType::HomeGatherCount,
+            "7022,7023",
+        );
+        let other_gather = watch(&mut harness, 2, WatcherTriggerType::HomeGatherCount, "7001");
+        let field = watch(
+            &mut harness,
+            3,
+            WatcherTriggerType::HomeFieldGatherCount,
+            "372501",
+        );
+        let other_field = watch(
+            &mut harness,
+            4,
+            WatcherTriggerType::HomeFieldGatherCount,
+            "372502",
+        );
+
+        plant_gathered(&mut harness.world, harness.player, ItemId(372501), 7023);
+        plant_gathered(&mut harness.world, harness.player, ItemId(372501), 7022);
+
+        assert_eq!((cur(&harness, gather), cur(&harness, other_gather)), (2, 0));
+        assert_eq!((cur(&harness, field), cur(&harness, other_field)), (2, 0));
     }
 
     #[test]

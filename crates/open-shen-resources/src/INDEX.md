@@ -14,7 +14,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, the optional rename and inappropriate name rows with
   `is_inappropriate_name` (official `isIpValidAvatarName`), `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
-  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
+  `GadgetTables` (with the optional `gather_bundles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -119,8 +119,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
   read into `SceneTables` when present.
 - `climate_area.rs`: `ClimateAreaTypes` from `Scripts/Scene/<N>/scene<N>_climate_areas.json`:
-  each area's official `JsonClimateType` code by `area_id` and its `ClimateAreaShape` (polygon
-  and heights), `json_climate_type_code`; an unknown name or an id twice fails.
+  each area's official `JsonClimateType` code by `area_id` and its `ClimateAreaShape` (polygon,
+  heights and `transPoints` in file order), `json_climate_type_code`; an unknown name or an id
+  twice fails.
 - `common_polygon.rs`: `CommonPolygons` from `Scripts/Scene/<N>/scene<N>_common_polygons.json`
   (official `ConfigCommonPolygon`: `CommonPolygon` with `PolygonKind` and its height border, and
   `contains`), read into `SceneTables::common_polygons`.
@@ -177,7 +178,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
-  (the entrance point, its type, a trial entry's weekly boss dungeons and the handbook flag),
+  (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
+  explore conditions, `DungeonEntryCond`, with their `condComb`),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
@@ -228,7 +230,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
-  `GadgetCurveRow` by level with `GadgetCurveInfo`, and `GadgetChainRow` by chain id.
+  `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by chain id, and
+  `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's base gadget and point offsets,
+  padding points kept so indexes match official).
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   client interrupt, duration, single prepare, revive point, `param`, the four ability group
   lists); named fields only, as 7.2's
@@ -253,7 +257,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index), `basic_of_activity` and
   `default_skill` (official `getDefaultSkillConfigId`).
 - `excel/home.rs`: `HomeTables` for `Area::Home`: module, level, area comfort, furniture (surface
-  and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped), farm field, limited
+  and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped, each gather's `bundle_id`), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
   make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075; furniture gadget
@@ -337,8 +341,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `server/reward_plan.rs`), level (level 0 kept, the scrambled reward plan band), mission and
   3.4-named reward rows, the product id (`product_id`, and `config_id` back from a product id),
   mcoin rows (their scrambled base and first-purchase amounts by alias), card rows, and the
-  battle pass play rows (`ProductPlayType` with official's request codes,
-  `battle_pass_products`, `play_product`).
+  battle pass play rows (`ProductPlayType` with official's request codes and 7.2's two discount
+  types, `battle_pass_products`, `play_product`).
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its
@@ -464,6 +468,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/video_key.rs`: The optional `Server/QuestVideoKey.json` overlay (`parentQuestId`, the
   `videoKey` u64 as a decimal string), written onto `MainQuestRow::video_key`; a main the excel
   lacks, or one keyed twice, fails the load.
+- `server/viewpoint_oneoff.rs`: `ViewpointOneoffRow` and `ViewpointOneoffs`, the optional
+  `Server/ViewpointOneoff.json` overlay (048: viewpoints one-off against their script) by group
+  and config id, read into `SceneTables::viewpoint_oneoffs`; one listed twice fails the load.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.

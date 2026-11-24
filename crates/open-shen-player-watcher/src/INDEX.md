@@ -66,7 +66,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
   `GalleryTimeUp` official `GalleryTimeUpEvent`, `VehicleEntered` and `VehicleExited` official
-  `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code), `ChallengeSuccess`, `EventKind`, `SceneClass`,
+  `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `GroupActionMarked`
+  official `GroupMarkPlayerActionEvent`, `DungeonFinished` from player-core's event with the run's
+  mode, `DailyTaskFinished`, `MonsterDied` official `RoundMonsterDieEvent` and `MpMonsterKilled`
+  official `MpKillMonsterNumEvent`), `ChallengeSuccess`, `EventKind`, `SceneClass`,
   `feed` (official `onBaseEvent`) and the `PlayerEvent` translation (forge and furniture make
   reasons skipped, as official; a weapon or artifact level-up counts into `UpgradeCounters`
   before it is fed).
@@ -114,7 +117,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   level, coin, companion talk, reward, fetter and music kinds are feature-home's, and the home
   limited shop buy is the game seam's. Feature-home also reports the arrangement kinds (comfort
   level, suite type, furniture count, module comfort, arranged furniture, each with its refresh),
-  the companion shown kinds, and the own home and room entries. The card game's card,
+  the companion shown kinds, the own home and room entries, and the crop harvest kinds
+  (`HOME_GATHER_COUNT`, `HOME_FIELD_GATHER_COUNT`). The card game's card,
   character card, world star, valid deck, gold face, character gold face, proficiency, hard
   character and boss challenge kinds, each with its refresh, are feature-gcg's;
   `TRIGGER_GCG_OBTAIN_COIN`, `_FINISH_WEEK_CHALLENGE` and `_CHALLENGE_PROGRESS` have no entry,
@@ -125,6 +129,11 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
     133213151 within 30 seconds of the fight starting; achievement 81120
     (`FINISH_CHALLENGE_IN_DURATION`) completes.
+- `table/dungeon.rs`: `FINISH_DUNGEON`, `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads
+  player-core's passed dungeons), `MP_DUNGEON_TIMES` (co-op runs) and `WEEKLY_BOSS_KILL` (a run of
+  a weekly boss dungeon; the open-world kill is not fed), on `DungeonFinished`.
+  - [ ] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain;
+    the mission's count rises by one.
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
@@ -144,7 +153,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
   `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.
 - `table/quest.rs`: `FINISH_QUEST_AND`, `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`,
-  `FINISH_PARENT_QUEST_OR`, through player-core's quest conds.
+  `FINISH_PARENT_QUEST_OR`, through player-core's quest conds, and `DAILY_TASK`.
 - `table/scene.rs`: `KILL_GROUP_MONSTER`, `KILL_GROUP_SPECIFIC_MONSTER`,
   `KILLED_BY_CERTAIN_MONSTER`, `BATTLE_FOR_MONSTER_DIE_OR`, `BATTLE_FOR_MONSTER_DIE_AND` (its
   fallen monsters kept in the watcher's vars), `BOUNCE_CONJURING_FINISH_COUNT`,
@@ -167,7 +176,15 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     (Mondstadt waypoints, of 23) in the achievements menu, run `tp 2381 230 37 3` and step onto
     waypoint 34 (scene 3, x 2376, z 35) until it activates; 80031 shows one more.
   - [x] **In-game:** after that, relog; achievement 80031 shows the same count.
+- `table/world.rs`: `GROUP_NOTIFY` (the action tuples, the group area's city and the listed
+  areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene), `MONSTER_DIE` (a co-op kill only with
+  `可联机`), `MP_KILL_MONSTER_NUM` (describe ids) and `MP_KILL_MONSTER_ID_NUM`.
+  - [ ] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run
+    `tp 1338 290 -455 3` and ride the moving platform of group 133002434 (config 434002) to its
+    last point, whose action marks `2013, 3, 1`; 80058 shows one more.
+  - [ ] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
+    open a common chest; it shows one more.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
-  and a dungeon scene, two avatars with two watcher ability groups, one avatar holding a feature
-  tag, two weapons and two artifact ranks.
+  and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one
+  avatar holding a feature tag, two weapons and two artifact ranks.

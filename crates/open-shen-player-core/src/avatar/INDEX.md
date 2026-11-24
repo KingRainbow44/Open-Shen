@@ -22,13 +22,15 @@ the avatar save part and the avatar login notifies.
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
   one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`; a start later than
-  now, left by a clock since set back, starts again now), `shorten_ratio` and
+  now, left by a clock since set back, starts again now, and a timer a live clock rewind fires
+  before the end re-arms for it), `shorten_ratio` and
   `expedition_duration` (official `startExpedition` and `hourToSec`: the avatar's best
   `PROUD_EFFECT_EXPEDITION_SHORTEN_TIME` for the expedition's city, fixed at the start and
   saved), `requested_starts` (the 7.2 `basic_info_list`, else the single fields) and `start_all`
   (each entry checked and started in turn, a refused one skipped; the answer lists the started
   ones), `call_back` (a running one ends with no reward), `take_reward` (one roll of the hours'
-  drop, reason `EXPEDITION`), `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all`
+  drop, reason `EXPEDITION`, plus the extra output passives' share: official `takeReward`'s best
+  hit ratio for the city and hours, then `randomExtraItemsForLifeEffectTalent`), `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all`
   every one waiting for its reward, in guid order), the four expedition handlers (the reward
   answer fills the 3.4 `item_list` and the 7.2 `item_data_list`, one entry per avatar taken with
   its guid; a refused avatar keeps its reward and its retcode goes into `retcode_list`) and the
@@ -47,6 +49,13 @@ the avatar save part and the avatar login notifies.
     avatar sent at the same time still takes four.
   - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
     both avatars come back free and the reward screen lists both rewards.
+  - [ ] **In-game:** send an avatar whose passive raises expedition output (7.2 proud skill
+    602301 or another `PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT` row) on a 20 hour expedition in that
+    passive's city and collect it; the reward screen shows the extra items (about a quarter of
+    the drop) apart from the drop, and the bag gains both.
+  - [ ] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour
+    expedition, wait a minute and set the offset back to 0; the avatar shows as done when the
+    page's countdown ends, and its reward can be collected without a relog.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
   login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
@@ -185,9 +194,14 @@ the avatar save part and the avatar login notifies.
     screen shows and the same traveler is on the field at level 1.
 - `recommend.rs`: The 7.2 character screen's `GetAvatarRecommendationReq` and
   `GetReliquaryRecommendationReq`, answered `SUCC` with no recommendation, the reliquary answer
-  echoing the avatar id and element type.
+  echoing the avatar id and element type; the Training Guide's
+  `BatchGetGameplayRecommendationReq`, answered `SUCC` with the request echoed and each entry
+  refused `AVATAR_ID_ERROR` (official 3.4 with no recommendation config).
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler
     among them; the gate trace shows both requests answered and no undecodable frame.
+  - [x] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press
+    its Training Guide button; the guide opens on the party and lists each avatar's talent and
+    level-up materials instead of dropping back to the Paimon menu.
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not),
   `renamed_by_quest`, `rename_by_quest` (the trimmed name), `notify_renames`
   (`AvatarRenameInfoNotify` of every rename), `rename_list`; no item rename, no audit.
@@ -217,6 +231,10 @@ the avatar save part and the avatar login notifies.
     page and equip the sword skin on two sword users; the skin picker shows the skin owned, both
     show it worn, a catalyst user cannot pick it, and after the next scene entry the skin shows
     on the field. Relog; both still wear it.
+  - [x] **In-game:** with the sword skin worn by the field avatar, teleport to another waypoint;
+    after the scene entry the field model's sword shows the skin (it now rides in the scene
+    weapon info too). Record whether wearing it in place refreshes the field model or needs a
+    scene entry.
   - [ ] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker;
     the picker shows it owned and worn, and after the next scene entry the effect shows on the
     field.

@@ -299,7 +299,7 @@ fn death_zones_on_scene_init_finished(world: &mut World, event: &SceneInitFinish
     send(world, Recipient::Player(event.uid), notify);
 }
 
-/// Official `PlayerPolygonComp`'s position check.
+/// Official `PlayerPolygonComp`'s position check, a `PlayerTimer`, so it waits while paused.
 const POLYGON_CHECK: Duration = Duration::from_secs(1);
 
 /// The position last checked and the death zone the player stood in, runtime only.
@@ -311,7 +311,7 @@ struct PolygonCheck {
 
 fn start_polygon_check(world: &mut World, player: Entity) {
     let spec = TimerSpec {
-        clock: Clock::Wall,
+        clock: Clock::Game(player),
         delay: POLYGON_CHECK,
         repeat: Repeat::Every(POLYGON_CHECK),
         owner: player,

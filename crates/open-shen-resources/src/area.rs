@@ -52,7 +52,8 @@ use crate::excel::gacha::{
     GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaRuleRow, GachaTokenDropRow, GachaWishRow,
 };
 use crate::excel::gadget::{
-    GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
+    GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherBundleRow,
+    GatherRow,
 };
 use crate::excel::gallery::GalleryRow;
 use crate::excel::group_link::{GroupLinksBundleRewardRow, GroupLinksBundleRow};
@@ -103,6 +104,7 @@ use crate::server::group_link_default::set_default_activate;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::subfield::SubfieldDrops;
 use crate::server::tower_override::TowerScheduleOverride;
+use crate::server::viewpoint_oneoff::ViewpointOneoffs;
 use crate::server::vision::VisionRows;
 use crate::server::world_spawn::WorldSpawnRow;
 use crate::table::{MultiTable, Row, Table};
@@ -250,6 +252,7 @@ const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.
 const WEAPON_LEVEL_EXCEL: &str = "ExcelBinOutput/WeaponLevelExcelConfigData.json";
 const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
+const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
@@ -346,6 +349,7 @@ const CLIMATE_AREA_SUFFIX: &str = "_climate_areas.json";
 const COMMON_POLYGON_SUFFIX: &str = "_common_polygons.json";
 const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
+const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
@@ -463,6 +467,8 @@ pub struct DropTables {
 pub struct GadgetTables {
     pub gadgets: Table<GadgetRow>,
     pub gathers: Table<GatherRow>,
+    /// Optional; home plant trees read it.
+    pub gather_bundles: Table<GatherBundleRow>,
     pub interacts: Table<GadgetInteractRow>,
     pub props: Table<GadgetPropRow>,
     /// Keyed by level.
@@ -680,6 +686,8 @@ pub struct SceneTables {
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
     /// Keyed by a block entry's `refresh_id`.
     pub refresh_policies: Table<RefreshPolicyRow>,
+    /// Viewpoints one-off against their script; empty when the pack has none.
+    pub viewpoint_oneoffs: ViewpointOneoffs,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -1107,6 +1115,7 @@ impl GadgetTables {
         let tables = Self {
             gadgets: load.read_table(GADGET_EXCEL),
             gathers: load.read_table(GATHER_EXCEL),
+            gather_bundles: load.optional_table(GATHER_BUNDLE_EXCEL),
             interacts: load.read_table(GADGET_INTERACT_EXCEL),
             props: load.read_table(GADGET_PROP_EXCEL),
             curves: load.read_table(GADGET_CURVE_EXCEL),
@@ -1130,6 +1139,7 @@ impl GadgetTables {
         vec![
             self.gadgets.len(),
             self.gathers.len(),
+            self.gather_bundles.len(),
             self.interacts.len(),
             self.props.len(),
             self.curves.len(),
@@ -1573,6 +1583,12 @@ impl SceneTables {
                 load.errors.push(error);
                 VisionRows::default()
             });
+        let viewpoint_oneoffs = read_rows(pack, VIEWPOINT_ONEOFF_OVERLAY, Presence::Optional)
+            .and_then(|rows| ViewpointOneoffs::from_rows(VIEWPOINT_ONEOFF_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                ViewpointOneoffs::default()
+            });
         let files = read_dir::<ScenePoints>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
             load.errors.extend(errors);
             Vec::new()
@@ -1635,6 +1651,7 @@ impl SceneTables {
             team_resonances,
             hexenzirkel_topics,
             refresh_policies,
+            viewpoint_oneoffs,
         })
     }
 
@@ -1688,6 +1705,7 @@ impl SceneTables {
             self.team_resonances.len(),
             self.hexenzirkel_topics.len(),
             self.refresh_policies.len(),
+            self.viewpoint_oneoffs.len(),
         ]
     }
 }

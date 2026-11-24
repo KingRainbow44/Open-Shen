@@ -104,6 +104,8 @@ pub(crate) const MCOIN: u32 = 2;
 pub(crate) const BP_NORMAL_PRODUCT: &str = "bp_normal_product";
 pub(crate) const BP_EXTRA_PRODUCT: &str = "bp_extra_product";
 pub(crate) const BP_UPGRADE_PRODUCT: &str = "bp_upgrade_product";
+pub(crate) const BP_NORMAL_DISCOUNT_PRODUCT: &str = "bp_normal_discount_product";
+pub(crate) const BP_EXTRA_DISCOUNT_PRODUCT: &str = "bp_extra_discount_product";
 /// 2026-11-25 00:00 UTC, the mcoin purchase counts' const refresh time.
 const MCOIN_REFRESH_S: u32 = 1_795_564_800;
 
@@ -355,7 +357,8 @@ fn battle_pass_tables() -> ShopTables {
         product(201, BP_NORMAL_PRODUCT, false),
         product(202, BP_EXTRA_PRODUCT, false),
         product(203, BP_UPGRADE_PRODUCT, false),
-        product(204, "bp_discount_product", false),
+        product(204, BP_NORMAL_DISCOUNT_PRODUCT, false),
+        product(205, BP_EXTRA_DISCOUNT_PRODUCT, false),
     ];
     let play = |config_id, play_type, price_tier: &str| ProductPlayRow {
         config_id,
@@ -366,7 +369,8 @@ fn battle_pass_tables() -> ShopTables {
         play(201, ProductPlayType::BattlePassNormal, "Tier_10"),
         play(202, ProductPlayType::BattlePassExtra, "Tier_20"),
         play(203, ProductPlayType::BattlePassUpgrade, "Tier_12"),
-        play(204, ProductPlayType::Other, "Tier_bp_5"),
+        play(204, ProductPlayType::BattlePassNormalDiscount, "Tier_bp_5"),
+        play(205, ProductPlayType::BattlePassExtraDiscount, "Tier_bp_15"),
     ];
 
     ShopTables {

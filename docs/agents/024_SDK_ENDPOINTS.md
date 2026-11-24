@@ -303,7 +303,8 @@ in):
 - (21) `GET /device-fp/api/getExtList` (L): empty lists.
 - (23) `POST /account/risky/api/check` (A): `ACTION_NONE`.
 - (24) `GET /common/hk4e_global/announcement/api/{getAlertPic,getAlertAnn}` and the same under
-  `/common/hk4e_cn/` (P): no alert.
+  `/common/hk4e_cn/` (P): no alert; `getAlertAnn` also under `/common/hk4eugc_global/`, which the
+  7.2 client asks after a top-up.
 - (25) `GET /admin/mi18n/{*path}` (L): `{"version": 1}` for a `*-version.json` path, else 404.
 - (26) `GET, POST {P}/mdk/shopwindow/shopwindow/listPriceTier` and `listPriceTierV2` (P): the
   recharge products' price tiers in USD, none without `pack_path` (the human's recharge stub).
@@ -316,8 +317,8 @@ Omitted (404 through the fallback):
 - (12) Guest login: `{P}/mdk/guest/guest/v2/login` and `/login`. There are no guest accounts
   (023); the endpoint sweep below shows whether the 7.2 client calls it.
 - (30) Launcher: `/hyp/hyp-connect/api/*`, `{P}/mdk/launcher/api/*`, `/downloader/sophon/*`.
-- (31) Payment: `/plutus/*`, `{P}/mdk/tally/*`, `{P}/mdk/luckycat/*`, shopwindow `fetchGoods` and
-  `getCurrencyAndCountryByIp` (the human: recharge is a stub).
+- (31) Payment: `/plutus/*`, `{P}/mdk/tally/*`, `{P}/mdk/luckycat/*` but `createOrder` (below),
+  shopwindow `fetchGoods` and `getCurrencyAndCountryByIp` (the human: recharge is a stub).
 - (32) Real name, binding, captcha, device grant: `/account/auth/api/*`, `/account/binding/api/*`,
   `/account/device/api/*`, and shield's `bindRealname`, `emailCaptcha`, `mobileCaptcha`,
   `actionTicket`, `reactivateAccount`, `loginByAuthTicket`.
@@ -734,10 +735,12 @@ each recharge product's `price_tier` to a `tier_id`, and drops a product with no
 has named the products (064). V2 is answered the same; the native sdk never calls it.
 
 ```rust
-/// `Tier_N` in US cents: `N * 100 - 1` for 1 to 50, 9999 for 60, `None` for any other id
-/// (`Tier_05` and `Tier_+5` included, so they never shadow `Tier_5`).
+/// `Tier_N` and 064's battle pass discount `Tier_bp_N` in US cents: `N * 100 - 1` for 1 to 50,
+/// 9999 for 60, `None` for any other id (`Tier_05` and `Tier_+5` included, so they never shadow
+/// `Tier_5`).
 pub(crate) fn tier_cents(tier_id: &str) -> Option<u32>;
-/// One entry per distinct id, cheapest first; an id `tier_cents` cannot price is skipped with `warn!`.
+/// One entry per distinct id, cheapest first, then by id; an id `tier_cents` cannot price is
+/// skipped with `warn!`.
 pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> serde_json::Value;
 /// Blocking: `Area::Shop` of the pack, the `priceTier` of every mcoin and card product (064).
 pub(crate) fn load_tiers(pack_path: PathBuf) -> Result<serde_json::Value, LoadError>;
@@ -750,6 +753,39 @@ load fails `start`, like the wish pages' load (agent). Unset, the list is `[]` a
 no recharge product; the all-in-one sets it from `[resources] path` when the file gives none
 (022). An override of the `price_tier` stub is checked with `[""]` filled in, so one that
 quotes `{{price_tiers}}` fails `start` as not JSON, with or without a pack. The wish pages' load, once built, adds its areas to this one.
+
+### Free top-up pay chain (`luckycat.rs`)
+
+The 7.2 client calls the sdk to pay only after the game answered its `RechargeReq` with success,
+which happens only with 064's `[game.shop] free_recharge` on (off, the game answers 661 and the
+client never gets here), so the sdk needs no copy of that switch. Its PC pay manager defaults to
+the direct card flow (dialog type 3): it posts `{P}/mdk/luckycat/luckycat/createOrder` with no
+`listPayPlat` first, and a 404 shows the network error and "Payment failed".
+
+- `createOrder` answers `{ "retcode": 0, "message": "OK", "data": { "order_no": "freetopup<unix
+  ms>", "session_token": "<the same>", "cluster": "default" } }`. The client refuses an empty
+  `session_token` and falls back to `default` for a missing `cluster`.
+- The client then opens its payment page in its web view. The page url is a format string from
+  the client's own sdk config (not in the reply, not recovered), filled with the order number;
+  the patched client sends every web view url to us, keeping the path. The router's fallback
+  answers any `GET` whose path or query holds `freetopup` with `static/free_pay.html`, which sets a
+  hidden iframe to `uniwebview://pay_ready` and then `uniwebview://pay_success`, the way the
+  client's own injected script reports `close_by_joypad`. Without `pay_ready` the client gives
+  up after 32 s; `pay_success` closes the window and reports success to the game. Nothing else is
+  requested after that: the success callback makes no sdk call (no `checkOrder` poll on this flow).
+- Any other unknown path still gets `unknown`'s logged 404.
+
+```rust
+fn order_no(now: UnixMillis) -> String;
+fn create_order_body(order_no: &str) -> Value;
+fn is_pay_page(method: &Method, uri: &Uri) -> bool;
+pub(crate) async fn create_order() -> Json<Value>;
+pub(crate) async fn pay_page_or_unknown(method: Method, uri: Uri) -> Response;
+```
+
+Unit tests: the order number, the golden `createOrder` body, the pay page test both ways, the
+page sending ready before success; `tests/http.rs` runs the chain through the router. Whether the
+page's messages reach the client and the purchase page closes is an in-game check.
 
 ### Announcements (`announce.rs`)
 
@@ -1021,6 +1057,8 @@ files:
 - [ ] Record the in-game checks in `src/open-shen-sdk/INDEX.md`; run the endpoint sweep first and
   update the table above from its result.
 - [x] Full gate from `rust.md`.
+- [x] In-game fixes (11-23-2026): `luckycat.rs` (`createOrder` and the free pay page fallback) and
+  `getAlertAnn` under `/common/hk4eugc_global/`, tests first.
 
 ## Open questions
 
@@ -1100,3 +1138,22 @@ files:
   Code written without a compile; the gate has not run, so the `item_label` task stays open.
 - [11-22-2026] (23:06:16) The wish pages pass the gate's clippy and the sdk tests; the
   `item_label` task is ticked.
+- [11-23-2026] (20:40:00) In-game fix agent: answered the free top-up pay chain (`luckycat.rs`,
+  design above) and `getAlertAnn` under `/common/hk4eugc_global/`. Recovered from the 7.2 client:
+  pay dialog type 3 by default, `createOrder`'s `session_token`/`order_no`/`cluster`, the page's
+  `pay_ready`/`pay_success` messages and the 32 s timeout. Not recovered: the payment page's
+  path, so the page is found by our order number. Price tiers re-read: the client converts each
+  requested product through `tiers` into `countryCode`, `currencyCode`, `currencySymbol`, `price`,
+  `priceTier`, `productIdentifier` and `showPrice` (`amount_display` when a tier carries it, else
+  `symbol` plus `price` / 100 to two places), the shape we send; its lookup is a dictionary index,
+  so a requested product whose tier is missing aborts the whole conversion rather than dropping
+  one product. The client holds its own table of the nine tiers the pack uses with two numeric
+  arrays beside it, not decoded, so the USD ladder stays an assumption.
+- [11-23-2026] (21:30:00) Battle pass discount tiers (064, in-game T2-1): the 7.2 purchase page
+  prices its cards only once all five battle pass products have a price, the two discount products
+  (`Tier_bp_5`, `Tier_bp_15`) included, and 064 now lists them in `PlayerRechargeDataNotify`.
+  `tier_cents` prices `Tier_bp_N` on the `Tier_N` ladder (agent pick: the USD price of the `bp`
+  tiers is not recovered), and `tier_list` keeps two ids of one price (`Tier_5` and `Tier_bp_5`),
+  ordered by price, then id; before, the second id of a price was dropped. Tests
+  `a_battle_pass_discount_tier_follows_the_same_ladder` and
+  `two_tiers_of_one_price_are_both_listed`.

@@ -1,14 +1,15 @@
 //! `listPriceTier`'s tiers, from the `priceTier` of the recharge and battle pass products.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use open_shen_resources::ResourcePack;
 use serde_json::{Value, json};
 use tracing::warn;
 
-/// `Tier_N` in US cents: `N * 100 - 1` for 1 to 50, 9999 for 60, `None` for any other id.
+/// `Tier_N` and `Tier_bp_N` in US cents: `N * 100 - 1` for 1 to 50, 9999 for 60, else `None`.
 pub(crate) fn tier_cents(tier_id: &str) -> Option<u32> {
     let digits = tier_id.strip_prefix("Tier_")?;
+    let digits = digits.strip_prefix("bp_").unwrap_or(digits);
     if digits.starts_with(['0', '+']) {
         return None;
     }
@@ -24,11 +25,11 @@ pub(crate) fn tier_cents(tier_id: &str) -> Option<u32> {
 /// One per distinct id, cheapest first, unpriced ids skipped; the client drops an object `t_price`.
 pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> Value {
     let distinct: BTreeSet<&str> = tier_ids.into_iter().collect();
-    let mut priced = BTreeMap::new();
+    let mut priced = BTreeSet::new();
     for tier_id in distinct {
         match tier_cents(tier_id) {
             Some(cents) => {
-                priced.insert(cents, tier_id);
+                priced.insert((cents, tier_id));
             }
             None => {
                 warn!("price tier {tier_id:?} has no USD price, so its products are not listed")
@@ -89,6 +90,34 @@ mod tests {
     }
 
     #[test]
+    fn a_battle_pass_discount_tier_follows_the_same_ladder() {
+        assert_eq!(tier_cents("Tier_bp_5"), Some(499));
+        assert_eq!(tier_cents("Tier_bp_15"), Some(1499));
+        let unpriced_ids = [
+            "Tier_bp_",
+            "Tier_bp_05",
+            "Tier_bp_61",
+            "Tier_ugcbp_5",
+            "Tier_bp5",
+        ];
+        for unpriced in unpriced_ids {
+            assert_eq!(tier_cents(unpriced), None, "{unpriced}");
+        }
+    }
+
+    #[test]
+    fn two_tiers_of_one_price_are_both_listed() {
+        let tiers = tier_list(["Tier_bp_5", "Tier_5"]);
+        let ids: Vec<_> = tiers
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tier| tier["tier_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["Tier_5", "Tier_bp_5"]);
+    }
+
+    #[test]
     fn a_tier_entry_carries_its_price_in_cents() {
         let expected = json!([{
             "tier_id": "Tier_5",
@@ -135,8 +164,17 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "Tier_1", "Tier_5", "Tier_10", "Tier_12", "Tier_15", "Tier_20", "Tier_30",
-                "Tier_50", "Tier_60"
+                "Tier_1",
+                "Tier_5",
+                "Tier_bp_5",
+                "Tier_10",
+                "Tier_12",
+                "Tier_15",
+                "Tier_bp_15",
+                "Tier_20",
+                "Tier_30",
+                "Tier_50",
+                "Tier_60"
             ]
         );
     }

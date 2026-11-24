@@ -1,0 +1,259 @@
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::dungeon_records::RunMode;
+
+use super::scene::city_of_area;
+use super::{Cx, id_set};
+use crate::api::Step;
+use crate::input::WatcherEvent;
+use crate::state::WatcherConfig;
+
+/// The only `MONSTER_DIE` p1 the 7.2 data fills; it lets a co-op kill count.
+const ALLOW_MP: &str = "可联机";
+
+/// Official `GroupNotifyWatcher`: p0 `a,b,c;...` actions, p1 a city (0 any), p2 the areas.
+pub(super) fn group_notify(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::GroupActionMarked { area_id, params } = *event else {
+        return None;
+    };
+    let listed = action_set(config).contains(&params);
+
+    (listed && in_city_and_areas(cx, config, area_id)).then_some(Step::Add(1))
+}
+
+/// `"2005,3,1;3001,3,1"`; a tuple missing a number or holding a non-number is dropped.
+fn action_set(config: &WatcherConfig) -> Vec<[u32; 3]> {
+    let Some(param) = config.params.first() else {
+        return Vec::new();
+    };
+    let mut actions = Vec::new();
+    for tuple in param.split(';') {
+        let numbers: Vec<u32> = tuple
+            .split(',')
+            .filter_map(|number| number.trim().parse().ok())
+            .collect();
+        if let Ok(action) = <[u32; 3]>::try_from(numbers) {
+            actions.push(action);
+        }
+    }
+    actions
+}
+
+/// Official p1 city (0 any) and p2 areas (empty any), the city read off the area.
+fn in_city_and_areas(cx: &Cx, config: &WatcherConfig, area_id: u32) -> bool {
+    let data = &cx.world.resource::<GameData>().0;
+    let city = config.param(1).unwrap_or(0);
+    let in_city = city == 0 || city_of_area(data, area_id) == Some(city);
+    let areas = id_set(config, 2);
+
+    in_city && (areas.is_empty() || areas.contains(&area_id))
+}
+
+/// Official `OpenChestWithGadgetIdWatcher`: p0 the gadgets, p1 a city (0 any), p2 the areas.
+pub(super) fn open_chest_with_gadget_id(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ChestOpened {
+        gadget_id, area_id, ..
+    } = *event
+    else {
+        return None;
+    };
+    let listed = id_set(config, 0).contains(&gadget_id.0);
+
+    (listed && in_city_and_areas(cx, config, area_id)).then_some(Step::Add(1))
+}
+
+/// Official `MonsterDieWatcher`: p0 the monsters, p1 whether a co-op kill counts.
+pub(super) fn monster_die(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::MonsterDied { monster_id, mode } = *event else {
+        return None;
+    };
+    let listed = id_set(config, 0).contains(&monster_id.0);
+    let allow_mp = config
+        .params
+        .get(1)
+        .is_some_and(|param| &**param == ALLOW_MP);
+
+    (listed && (allow_mp || mode == RunMode::Single)).then_some(Step::Add(1))
+}
+
+/// Official `MpKillMonsterNumWatcher`: p0 the monsters' describe ids.
+pub(super) fn mp_kill_monster_num(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::MpMonsterKilled { describe_id, .. } = *event else {
+        return None;
+    };
+    id_set(config, 0)
+        .contains(&describe_id)
+        .then_some(Step::Add(1))
+}
+
+/// Official `MpKillMonsterIdNumWatcher`: p0 the monster ids.
+pub(super) fn mp_kill_monster_id_num(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::MpMonsterKilled { monster_id, .. } = *event else {
+        return None;
+    };
+    id_set(config, 0)
+        .contains(&monster_id.0)
+        .then_some(Step::Add(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::dungeon_records::RunMode;
+    use open_shen_resources::WatcherTriggerType;
+    use open_shen_types::{GadgetId, MonsterId, SceneId};
+
+    use crate::input::WatcherEvent;
+    use crate::state::{WatcherConfig, WatcherId, WatcherKind};
+    use crate::testing::{AREA, CHEST, FAR_AREA, Harness, config};
+
+    const ID: WatcherId = WatcherId::new(WatcherKind::Achievement, 1);
+    const HILICHURL: MonsterId = MonsterId(21_010_101);
+    /// In no city of the test pack.
+    const LONE_AREA: u32 = 600;
+
+    fn marked(harness: &mut Harness, area_id: u32, params: [u32; 3]) {
+        harness.feed(WatcherEvent::GroupActionMarked { area_id, params });
+    }
+
+    fn notify_watcher(city: &str, areas: &str) -> WatcherConfig {
+        config(
+            WatcherTriggerType::GroupNotify,
+            ["2005,3,1;3001,3,1", city, areas, "", ""],
+            10,
+        )
+    }
+
+    #[test]
+    fn group_notify_counts_a_listed_action_anywhere_when_unfiltered() {
+        let mut harness = Harness::new();
+        harness.add(ID, &notify_watcher("", ""));
+
+        marked(&mut harness, LONE_AREA, [2005, 3, 1]);
+        marked(&mut harness, 0, [3001, 3, 1]);
+        marked(&mut harness, AREA, [2005, 3, 2]);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn group_notify_filters_by_the_group_area_s_city_and_the_listed_areas() {
+        let mut harness = Harness::new();
+        harness.add(ID, &notify_watcher("1", &AREA.to_string()));
+
+        marked(&mut harness, AREA, [2005, 3, 1]);
+        marked(&mut harness, FAR_AREA, [2005, 3, 1]);
+        marked(&mut harness, LONE_AREA, [2005, 3, 1]);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn group_notify_with_a_city_skips_an_area_outside_it() {
+        let mut harness = Harness::new();
+        harness.add(ID, &notify_watcher("1", ""));
+
+        marked(&mut harness, FAR_AREA, [2005, 3, 1]);
+        marked(&mut harness, LONE_AREA, [2005, 3, 1]);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn open_chest_with_gadget_id_counts_listed_chests_in_any_scene() {
+        let mut harness = Harness::new();
+        let gadgets = format!("{};70210002", CHEST.0);
+        let watcher = config(
+            WatcherTriggerType::OpenChestWithGadgetId,
+            [&gadgets, "1", "", "", ""],
+            10,
+        );
+        harness.add(ID, &watcher);
+
+        for (scene, gadget, area) in [
+            (SceneId(4001), CHEST, AREA),
+            (SceneId(3), CHEST, LONE_AREA),
+            (SceneId(3), GadgetId(70_210_003), AREA),
+        ] {
+            harness.feed(WatcherEvent::ChestOpened {
+                scene_id: scene,
+                gadget_id: gadget,
+                area_id: area,
+            });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn died(harness: &mut Harness, monster_id: MonsterId, mode: RunMode) {
+        harness.feed(WatcherEvent::MonsterDied { monster_id, mode });
+    }
+
+    #[test]
+    fn monster_die_counts_a_co_op_kill_only_when_the_row_allows_it() {
+        let mut harness = Harness::new();
+        let solo = WatcherId::new(WatcherKind::BattlePass, 2);
+        let listed = format!("{};21020101", HILICHURL.0);
+        harness.add(
+            ID,
+            &config(
+                WatcherTriggerType::MonsterDie,
+                [&listed, "可联机", "", "", ""],
+                9,
+            ),
+        );
+        harness.add(
+            solo,
+            &config(WatcherTriggerType::MonsterDie, [&listed, "", "", "", ""], 9),
+        );
+
+        died(&mut harness, HILICHURL, RunMode::Single);
+        died(&mut harness, HILICHURL, RunMode::Multi);
+        died(&mut harness, MonsterId(21_030_101), RunMode::Single);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+        assert_eq!(harness.progress(solo).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn the_mp_kill_kinds_read_the_describe_id_and_the_monster_id() {
+        let mut harness = Harness::new();
+        let by_id = WatcherId::new(WatcherKind::Achievement, 2);
+        harness.add(
+            ID,
+            &config(
+                WatcherTriggerType::MpKillMonsterNum,
+                ["00402", "", "", "", ""],
+                3,
+            ),
+        );
+        harness.add(
+            by_id,
+            &config(
+                WatcherTriggerType::MpKillMonsterIdNum,
+                ["29030106", "", "", "", ""],
+                3,
+            ),
+        );
+
+        for (describe_id, monster_id) in [(402, HILICHURL), (403, MonsterId(29_030_106))] {
+            harness.feed(WatcherEvent::MpMonsterKilled {
+                describe_id,
+                monster_id,
+            });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(by_id).unwrap().cur, 1);
+    }
+}

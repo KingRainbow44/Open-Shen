@@ -18,15 +18,16 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, CatalogRow,
-    CatalogType, CityRow, DropTables, EntityAbility, FeatureTagGroupRow, FeatureTagGroups,
-    GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow, ReliquaryRow, ResourcePack, RewardRow,
-    ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables, Table, TransPointType,
-    TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables,
-    WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow, WorldAreaType,
+    CatalogType, CityRow, DropTables, DungeonEntryRow, DungeonTables, EntityAbility,
+    FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow,
+    ReliquaryRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+    SceneTables, Table, TransPointType, TriggerConfig, TypeName, WatcherPredicate,
+    WatcherPredicateType, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, GadgetId, Guid, ItemCount, ItemId, ItemType, PointId, QuestId, RewardId,
-    SceneId, SceneType, Uid, UnixMillis,
+    AvatarId, ClientSeq, DungeonId, GadgetId, Guid, ItemCount, ItemId, ItemType, PointId, QuestId,
+    RewardId, SceneId, SceneType, Uid, UnixMillis,
 };
 
 use crate::event::WatcherProgressed;
@@ -85,6 +86,8 @@ pub(crate) const ISLAND_WAYPOINT: PointId = PointId(1);
 pub(crate) const DUNGEON_SCENE: SceneId = SceneId(4001);
 
 pub(crate) const CHEST: GadgetId = GadgetId(70_210_001);
+/// The one dungeon a `DUNGEON_ENTRY_TYPE_TRIAL` entry lists.
+pub(crate) const WEEKLY_BOSS_DUNGEON: DungeonId = DungeonId(4201);
 
 pub(crate) fn config(kind: WatcherTriggerType, params: [&str; 5], progress: u32) -> WatcherConfig {
     WatcherConfig {
@@ -343,6 +346,19 @@ fn drop_tables() -> DropTables {
     }
 }
 
+fn dungeon_tables() -> DungeonTables {
+    let trial = DungeonEntryRow {
+        id: 1,
+        entry_type: DungeonEntryRow::TRIAL.to_owned(),
+        cooldown_tips_dungeon_id: vec![WEEKLY_BOSS_DUNGEON],
+        ..DungeonEntryRow::default()
+    };
+    DungeonTables {
+        entries: Table::from_rows("DungeonEntryExcelConfigData.json", vec![trial]).unwrap(),
+        ..DungeonTables::default()
+    }
+}
+
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(avatar_tables());
@@ -352,6 +368,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_watcher(watcher_tables());
     pack.set_ability(ability_tables());
     pack.set_drops(drop_tables());
+    pack.set_dungeon(dungeon_tables());
     pack
 }
 

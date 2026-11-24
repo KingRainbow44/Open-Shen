@@ -902,7 +902,9 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, kind: 
 Rules (agent unless marked official):
 
 - A killed monster or gadget goes into `dead`; with `isOneoff` also into `oneoff_dead` with the
-  entry's `is_replaceable.version` (official `del_monster_list` and `GroupProductBin`).
+  entry's `is_replaceable.version` (official `del_monster_list` and `GroupProductBin`). A gadget
+  017's `ViewpointOneoffs` lists counts as `isOneoff` too, a deviation from official the human
+  chose so every viewpoint stays one-off (048 "Viewpoints").
 - `dead` and gadget parts clear on a suite refresh; `oneoff_dead` clears only when the block
   entry's replaceable version is newer than the recorded one.
 - `Removed` (suite clean, `RemoveEntityByConfigId`) records nothing.
@@ -1874,6 +1876,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   trigger calls and `run_lua_call` both insert.
 - [x] Install 045's `LuaCallHooks::group_member` at init (`group::lua_member`, from `FromGroup`),
   so an ability Lua call keeps its source's group and config id after the source despawns.
+- [x] The one-off check (`records.rs`) also takes a gadget 017's `ViewpointOneoffs` lists (048
+  "Viewpoints"), tested by 048's viewpoint tests.
 
 ## Open questions
 
@@ -2507,3 +2511,5 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `SceneGroups::death_zone_listeners` lists the groups holding an `EVENT_DEATH_ZONE_STATUS_CHANGE`
   trigger, for 069's zone matching. Test:
   `death_zone_listeners_are_the_groups_with_a_zone_switch_trigger`.
+- [11-23-2026] (19:20:37) The one-off check in `records.rs` also takes a gadget 017's `ViewpointOneoffs` lists
+  (048's every-viewpoint-one-off deviation, human); tested by 048's viewpoint tests.

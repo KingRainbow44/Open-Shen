@@ -26,9 +26,31 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
   - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
     energy the client shows equals the server's module comfort.
+- `src/crops.rs`: `HomeCrops`, `SubKey`, `refresh_crops` (`All` from `spawn::respawn`, `Changed`
+  from the growth timer, which then sends `HomePlantFieldNotify`), `reschedule` (one wall timer
+  at the live scenes' earliest status change), `clear_sub` and `on_gathered` (a harvested point
+  leaves `gathers_left`, the last one clears the sub field and its gadgets with `VISION_DIE`,
+  then the field notify and `HomePlantGathered`): official `SceneHomeComp::refreshHomePlant`,
+  `createHomePlantGadget` (sprout gadget, the crop's gather gadget, or a tree's base gadget and a
+  gather gadget per point left at its `child_pose`) and `HomePlantComp::gather`.
+  - [ ] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the
+    sprout appears without leaving the realm, and after the full time it turns into the crop.
+  - [ ] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes
+    and the field slot shows empty and can be sown again.
+  - [ ] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe;
+    the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the
+    last.
+  - [ ] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it
+    was and can still be harvested.
 - `src/custom_tree.rs`: `check_tree`, `TreeNode`, `TreeParts`: a custom gadget's part tree against
   its gadget slots, `CusmtomGadgetSlotExcelConfigData` and the parts limit (official
   `convertCustomTreeInfo`, `checkCustomTreeInfo`).
+- `src/defaults.rs`: `default_grant` (official `addHomeBlockDefaultFurniture`): one furniture
+  item per piece of each unlocked block of a scene not yet granted to its owner, and per door and
+  stair on the scene's first entry.
+  - [ ] **In-game:** on a fresh realm, enter it, open edit mode and place one owned courtyard
+    wall (371201), save; the save is accepted (no 9721) and the furnishing inventory lists the
+    main house piece as owned and placed.
 - `src/edit.rs`: `EditState`, `change_edit_mode` (the pre-change notify to every player in the
   home, the basic and comfort notifies to the owner), `enter_finish`,
   `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
@@ -39,8 +61,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     guest is present and edit mode does not start.
 - `src/error.rs`: `HomeError` and `ArrangementError` with their retcodes.
 - `src/events.rs`: `HomeArrangementChanged` (with the module's room and comfort parts),
-  `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed`, `HomeOwnerLeft` and the visitor
-  events.
+  `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed`, `HomeOwnerLeft`,
+  `HomePlantGathered` and the visitor events.
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
   `update_frame`, `frame_list`; `HomeCustomFurniture`, `sync_custom` (deployed
   `CustomBaseFurnitrue` pieces), `init_custom`, `check_custom_edit`, `custom_edit_items`,
@@ -55,28 +77,37 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     used, then try to put that flower in a second pot; the client or the server refuses it, and
     the first pot keeps its flowers.
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
-  frame requests, `notify_after_init` (plant, custom furniture, then picture frame notify) and
-  `notify_field`.
+  frame requests, the group record get and clear (no record kept yet, type 0),
+  `notify_after_init` (plant, custom furniture, then picture frame notify) and `notify_field`.
+  - [ ] **In-game:** in the realm, open the record board of a placed home gallery piece (the
+    racing track or the balloon range); the board opens empty, with no error.
   - [ ] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
-  numbered module wide, `change_room`), `choose_first_module`, `change_module` (old scenes
-  despawned once empty), both announcing the live scenes' arrangement and the module comfort.
+  numbered module wide, `change_room`, the room the main house opens on creation and
+  `follow_house` for a realm stored with another), `choose_first_module`, `change_module` (old
+  scenes despawned once empty), both announcing the live scenes' arrangement and the module
+  comfort.
   - [x] **In-game:** open the Serenitea Pot for the first time and choose a realm layout; the
     realm loads with the default furniture and the teapot spirit stands at its spot.
+  - [ ] **In-game:** in a Floating Abode realm (house 3750102), walk into the main house door;
+    `HomeBasicInfoNotify` names room 2202, the client sends `HomeSceneJumpReq` and the house's
+    interior (scene 2202) loads.
   - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
     animals and teapot spirit each appear once, nothing doubled.
-- `src/persist.rs`: The six `world-home/*` save entries and their bin conversions.
-- `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `check_sow`, `apply_sow`, `weed`,
-  `sync_fields`, `field_list`.
+- `src/persist.rs`: The six `world-home/*` save entries and their bin conversions; a sown sub
+  field saved without `gathers_left` loads with its crop's fresh set.
+- `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `next_change`, `fresh_gathers`
+  (a tree's typed bundle points, else point 0), `sown_gathers`, `check_sow`, `apply_sow` (then
+  the crops and the timer), `weed` (and its crop), `sync_fields`, `field_list`.
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the
     realm; the field shows sprouts, and after the full time the crop can be harvested.
   - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client
     offers no gather, or the server refuses it, and the owner can still harvest it.
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
-  `basic_info` and `notify_basic_info`, `restore_home`.
+  `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).
   - [ ] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
     realm screen does not change (the official server adds none for a placement).
 - `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
@@ -87,7 +118,11 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `check_refresh` (goods roll and merchant spot), the open and close timer, `check_open`,
   `check_buy`, `apply_buy` (goods notify to the other players), `shop_info` and `goods_infos`
   for the seam's notifies and answers, `owner_shop_info` for a player outside the home (the
-  copied spot's default save pose until a newer week opens).
+  copied spot's default save pose; a spot missing, or dropped as a newer week opened, rolled by
+  `roll_outside_spot` among the realm's unlocked blocks and handed back as `OwnerSpotRoll`).
+  - [ ] **In-game:** on an account that chose a realm but has not entered it since the last
+    Friday 04:00, log in outside the home between Friday 04:00 and Monday 04:00; the Serenitea
+    Pot menu shows the merchant's spot before visiting the home, and the same spot after a relog.
   - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor;
     the goods count matches the trust rank's shop slots, a buy lowers the remaining count for
     both, and a visitor cannot open it before Saturday 04:00.
@@ -95,19 +130,22 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     appears without leaving the realm, and is gone after the Monday 04:00 close.
   - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change
     the realm layout; the merchant stands in the realm both times.
-- `src/spawn.rs`: `HomeSpawned`, `respawn` (companions, animals, teapot spirit, merchant).
+- `src/spawn.rs`: `HomeSpawned`, `respawn` (companions, animals, teapot spirit, merchant, then
+  the scene's crops).
   - [ ] **In-game:** place a companion in the realm and an animal; both appear at their positions
     for the owner and for a visiting friend.
-- `src/testing.rs`: Home tables, arrangements and a bare home world for unit tests.
+- `src/testing.rs`: Home tables, arrangements, a bare home world, and a live one
+  (`live_world_with`) with `crop_gadgets` for the crop tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
   the main house's room), `furniture_needed`, `block_load_cost`; block by block as official
   `checkArrangementData`: each persistent then deployed piece's pose (`POS_ROT_INVALID`) and
   scene-wide guid, the load, animals and companions, suite indexes, fields, groups, custom suite
-  indexes; then ids, counts, companions and unlocked suites. A group's root index in range, its
-  piece not a second root of the block and of type `GroupFurnitrue`, then checked against its
-  `HomeGroupConfig` (the scene's group, its exact units, each unit inside the config's cylinder
-  unless `radius` or `height` is absent); a piece without a config has only its unit poses
-  checked.
+  indexes; then ids, counts (only the blocks `entered_scenes` says the owner was granted, the
+  other live scene only once entered), companions and unlocked suites. A group's root index in
+  range, its piece not a second root of the block and of type `GroupFurnitrue`, then checked
+  against its `HomeGroupConfig` (the scene's group, its exact units, each unit inside the config's
+  cylinder unless `radius` or `height` is absent); a piece without a config has only its unit
+  poses checked.
   - [ ] **In-game:** on a pack carrying `Server/HomeworldGroup/HomeworldGroup_0001.json`, place
     furniture 376101 with its units in the realm and save; the save is accepted.
   - [ ] **In-game:** with the same pack, drag one of 376101's units far from the others and save;

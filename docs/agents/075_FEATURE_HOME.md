@@ -115,8 +115,14 @@ pub struct HomeUnlock {
     pub suites: BTreeSet<u32>,
     pub bgms: BTreeSet<u32>,
     pub friend_option: FriendEnterHomeOption,
+    /// Official `PlayerHomeModule` scenes: each scene entered, with its granted blocks (052).
+    pub scenes: BTreeMap<(HomeModuleId, SceneId), BTreeSet<u32>>,
 }
 ```
+
+`scenes` is what 052's default furniture rule (`defaults.rs`) reads and fills through the seam:
+the first entry into a scene of the owner's home, and each block unlocked later, grants that
+scene's default pieces as furniture items, and 052's count check counts only those blocks.
 
 The open states are read live (`basic::is_open`), so there is no stored home state.
 
@@ -294,6 +300,17 @@ pub fn on_refreshed(world: &mut World, owner: Entity, refresh: UnixMillis, djinn
 
 `on_refreshed` is 032's route of 052's `HomeShopRefreshed`; it stores both and sends the owner's
 shop info in `PlayerHomeCompInfoNotify`'s shop part when online.
+
+Outside a home, 032's login burst hands 052's `owner_shop_info` the copy's spot for the current
+realm, its `last_refresh` and the snapshot's trust rank; when 052 rolls a spot (missing, or
+dropped as a newer week opened), the seam stores it with `on_spot_rolled` (human decision to roll
+as official `LimitedShop::getWeekendDjinnInfo` does):
+
+```rust
+/// A roll in a newer week replaces every realm's spot, as official `checkRefreshTime` clears
+/// them; in the same week it replaces only that realm's.
+pub fn on_spot_rolled(world: &mut World, owner: Entity, refresh: UnixMillis, spot: DjinnSpot);
+```
 
 ### Companions (`companion.rs`)
 
@@ -506,7 +523,9 @@ message SceneSuitesBin { uint32 scene = 1; reserved 2; repeated SuiteBin summon_
 message SuiteBin { uint32 suite_id = 1; uint32 guid = 2; }
 ```
 
-Stage 2's blueprints take the next free `HomeCompBin` field, 18. `HomeSnapshotBin` carries
+Stage 2's blueprints take the next free `HomeCompBin` field, 18. `HomeUnlock::scenes` is
+`repeated PlayerHomeSceneBin entered_scenes = 19` (`module = 1`, `scene = 2`,
+`repeated uint32 granted_blocks = 3`). `HomeSnapshotBin` carries
 `trust_level`, the level of the official `HomeSnapshotBin.basic_snapshot`
 (`HomeBasicCompSnapshotBin`, level and exp; exp is not needed on this side). Official
 counterpart: `PlayerHomeCompBin` (48) with its `furniture_make_bin`, `home_resource_bin`,
@@ -570,8 +589,12 @@ time when it is 0), and accelerates from the apply time, as official
     `HomeWorld::playerEnter`). `watchers::home_room_entered` (official
     `HomeEnterHomeRoomWatcher`): every `EnteredScene` of kind `HomeRoom`, a friend's home
     included (official `triggerEnterSceneEvent` checks the room kind outside its own home check).
-  - Not built: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` (official `HomeGatherComp` and
-    `HomePlantComp` harvest; 052 has no harvest yet), `OBTAIN_WOOD_COUNT` and `OBTAIN_WOOD_TYPE`
+  - `watchers::plant_gathered` (official `HomeGatherCountWatcher` and
+    `HomeFieldGatherCountWatcher`): 032 calls it on 052's `HomePlantGathered` for the harvester.
+    Each adds 1 when param 0 lists the crop's `home_gather_id` or the field's furniture id.
+    Official also reads an `is_check_all` flag whose parse is unrecovered; no 7.2 row leaves the
+    list empty, so only listed ids count (agent).
+  - Not built: `OBTAIN_WOOD_COUNT` and `OBTAIN_WOOD_TYPE`
     (official `PlayerSceneComp::hitTree` and the quick hit tree widget; no tree hitting is
     built), `HOME_DO_PLANT` (no 7.2 row).
 
@@ -657,7 +680,9 @@ Unit tests:
   `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`.
 - `return_share.rs`: `the_talent_reads_probability_categories_and_ratio`,
   `a_share_below_one_unit_still_returns_one`.
-- `shop.rs`: `a_refresh_stores_the_merchant_spots_for_the_owner`.
+- `shop.rs`: `a_refresh_stores_the_merchant_spots_for_the_owner`,
+  `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot`,
+  `a_spot_rolled_in_the_same_week_replaces_only_its_realms_spot`.
 - `companion.rs`: `a_talk_of_an_undeployed_avatar_is_refused`,
   `a_reward_event_appears_when_its_suite_holds_the_avatar`, `a_reward_event_pays_once`,
   `only_the_head_event_pays`, `a_pending_event_follows_its_suite_to_a_new_guid`,
@@ -802,6 +827,8 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
 - [x] The layout, entry and room watcher reports (Events and intents above): tests, then
   `snapshot::on_layout`, the arrangement and companion watchers, the 061 leaves and 032's
   routes; in-game items; full gate.
+- [x] `shop::on_spot_rolled` for 052's roll outside the home, tests first, and the seam storing
+  it after `owner_shop_info` (human decision to roll the merchant spot as official).
 
 ## Client recovery
 
@@ -971,3 +998,11 @@ None.
   `is_transfer_to_main_house` at 14 and `is_transfer_to_safe_point` at 2 (the obfuscated names of
   `HomeTransferReq`'s pair), so `check_enter` now sees a 7.2 main house or safe point entry. In-game
   check recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (19:20:37) `shop::on_spot_rolled` stores 052's roll outside the home (a newer week replaces every
+  realm's spot, else only that realm's), called by the seam's login burst after `owner_shop_info`.
+  Tests `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot` and
+  `a_spot_rolled_in_the_same_week_replaces_only_its_realms_spot`, seen failing on a `todo!()`
+  first. In-game check on 052's `shop.rs` entry, not run.
+- [11-23-2026] (21:11:08) On `feat/world-home-garden-and-ponds`: `watchers::plant_gathered`
+  reports `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` on 052's harvest; test
+  `a_harvest_counts_for_the_watchers_listing_its_gather_or_field`, seen failing first.

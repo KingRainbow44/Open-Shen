@@ -77,9 +77,11 @@ The game server: world tasks, login and save, offline operations.
   `StatusVersion`'s count from `begin_session`), removed by any leave), the mail
   executors, durable
   append and offline op relay
-  (`mail.rs`), the mailbox executors (`mailbox.rs`), with feature-match registered the match
-  intent executors on the region partition (a card game start refused until 074's
-  `check_can_match` and `on_match_formed` exist),
+  (`mail.rs`), the mailbox executors (`mailbox.rs`, mailed equipment shown at the levels its
+  grant gives), with feature-match registered the match
+  intent executors on the region partition (with `feature-gcg` a card game start runs 074's
+  `check_can_match` and carries its seat, a refused or timed out card game match is punished and
+  a formed team's duel handed to `on_match_formed`; without it a card game start fails),
   `match.result` into `on_match_event` in push order through one forwarding task, `wants_host`
   from the world's mode and pre-enter slots, blacklists refilled on each sync, and the member and
   candidate team routes (`matching.rs`),
@@ -94,8 +96,8 @@ The game server: world tasks, login and save, offline operations.
   (`gcg.rs`: feature-gcg's duel intents on `gcg.duel.*`, create on the player's partition and
   the rest on the duel's, init and operation publishes in order, ask, back and give-up replies
   acting only on the duel still played, the `push.gcg` subscription queued to one forwarding
-  task that runs each push in its world before the next, the `GcgSettle` offline op and the
-  `LeaveDungeon` quit).
+  task that runs each push in its world before the next, the `GcgSettle` offline op, the
+  `LeaveDungeon` quit and the random match seat and formed duel).
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
     `GCGGameBriefData` has its 7.2 fields, start a world NPC duel; the table loads with both
     players and the opening hand, and confirming the hand moves on to the dice roll.
@@ -109,6 +111,9 @@ The game server: world tasks, login and save, offline operations.
     within a minute the overflow mail arrives once, carrying the weapon.
   - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
     mail still shows claimed.
+  - [x] **In-game:** mail a weapon by console (`mail` with item 11101); the mail attachment and
+    the Obtained screen on claim show Lv. 1, and the bag holds it at level 1. Mail an artifact
+    the same way; it shows +0 and level 1 in the bag.
   - [x] **In-game:** waits on 035's mail command. With the mailbox closed, send a mail to the
     online player; a `MailChangeNotify` carrying it arrives before the refetch's `GetAllMailRsp`,
     the badge shows without a relog and the mailbox lists it.
@@ -141,7 +146,8 @@ The game server: world tasks, login and save, offline operations.
   `[game.mail]` as feature-mail's `MailSettings`, with `feature-exploration` `[game.exploration]`
   as feature-exploration's `TribalRules`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
-  player-core's `TeamLimits` and, with `feature-social`, the
+  player-core's `TeamLimits`, with `feature-gcg` `[game.gcg]` as feature-gcg's `MatchRules`,
+  and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
   `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the

@@ -18,10 +18,10 @@ list).
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
   `state` and `is_valid` (the seam's quest reads), the script count and receive-all calls,
   `AranaraCollectionDataNotify` (rank 6700).
-  - [ ] **In-game:** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
+  - [x] **In-game:** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
     `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and
     use Aranyaka from the bag without relogging; the Aranara catalog shows entry 1.
-  - [ ] **In-game:** with Aranara collection 1 finished as above, relog, then use Aranyaka from
+  - [x] **In-game:** with Aranara collection 1 finished as above, relog, then use Aranyaka from
     the bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the
     Aranara catalog shows entry 1.
 - `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads` (the scene tag
@@ -31,7 +31,7 @@ list).
   cond reruns the refresh), `on_groups_replaced` (a replaced camp group moves its camp),
   `on_chest_opened` (`TRIGGER_OPEN_BLOSSOM_CHEST`) and the `TO_BAG` finish's
   `GrantBlossomBagReward` (`bag_reward`: island blossoms only, as official).
-  - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
+  - [x] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
     shows at its camp, and after the next 04:00 it may show at another.
   - [ ] **In-game:** with a ley line blossom on the host's Mondstadt map, have a second account
     join the world in co-op; the guest's map shows the same blossom at once.
@@ -43,9 +43,9 @@ list).
     map at its camp without a relog (`BlossomBriefInfoNotify`), and when the cond lapses it goes.
 - `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions,
   `city_of_area` and `fill_scene_area_rsp`.
-  - [ ] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
+  - [x] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
     stamina rises, and the level reward arrives.
-  - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
+  - [x] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
     level shows as met.
   - [ ] **In-game:** with the Mondstadt statue already at level 10, relog so the achievement
     watchers load, then open the achievements; 80032 shows as complete.
@@ -127,11 +127,11 @@ list).
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
   the routine open and close and the `SET_GADGET_CHAIN_LEVEL` actions.
-  - [ ] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
+  - [x] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
     Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward
     can be claimed from the offering menu, one time only.
-  - [ ] **In-game:** run `openstate 2000 1` and `give 304 75`, then offer at the Sacred Sakura
+  - [x] **In-game:** run `openstate 2000 1` and `give 304 75`, then offer at the Sacred Sakura
     at the Grand Narukami Shrine; it climbs to level 3, the client gets
     `GadgetChainLevelChangeNotify` with chain 100002 at 2, and after a relog
     `GadgetChainLevelUpdateNotify` still carries chain 100002 at 2.

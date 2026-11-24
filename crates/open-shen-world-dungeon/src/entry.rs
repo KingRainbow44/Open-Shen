@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use open_shen_resources::{QuestContentType, ResourcePack, ScenePointKind};
+use open_shen_resources::{
+    DungeonEntryCond, DungeonEntryRow, LogicType, QuestContentType, ResourcePack, ScenePointKind,
+};
 use open_shen_types::{DungeonId, PointId, QuestId, SceneId};
 
 /// One Adventurer's Handbook entrance of official `onGetDailyDungeonEntryInfoReq`.
@@ -12,6 +14,8 @@ pub struct DailyEntrance {
     pub config_id: u32,
     pub point_id: PointId,
     pub recommend: Option<DungeonId>,
+    /// The 7.2 Domains page lists an entrance as open only with this or `isDefaultOpen`.
+    pub explorable: bool,
 }
 
 /// What an entrance panel lists, and the dungeon it opens on.
@@ -176,6 +180,7 @@ pub fn daily_entrances(
     week_day: u32,
     player_level: u32,
     unlocked: impl Fn(PointId) -> bool,
+    finished: impl Fn(QuestId) -> bool,
     roster: impl Fn(u32) -> BTreeSet<DungeonId>,
 ) -> Result<Vec<DailyEntrance>, PointId> {
     let rows = data.dungeon().entries.iter();
@@ -187,10 +192,43 @@ pub fn daily_entrances(
             config_id: row.id,
             point_id,
             recommend: recommend(data, &dungeons, player_level),
+            explorable: is_explorable(row, player_level, &finished),
         });
     }
 
     Ok(listed)
+}
+
+/// Official `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else `satisfiedCond` by `condComb`.
+pub fn is_explorable(
+    row: &DungeonEntryRow,
+    player_level: u32,
+    finished: impl Fn(QuestId) -> bool,
+) -> bool {
+    if row.is_default_open {
+        return true;
+    }
+
+    // Official's loader stops at the last condition present, so trailing padding counts as absent.
+    let present = |cond: &DungeonEntryCond| !cond.cond_type.is_empty() || cond.param1 != 0;
+    let used = row
+        .satisfied_cond
+        .iter()
+        .rposition(present)
+        .map_or(0, |last| last + 1);
+    let conds = &row.satisfied_cond[..used];
+
+    let holds = |cond: &DungeonEntryCond| match cond.cond_type.as_str() {
+        DungeonEntryCond::LEVEL => player_level >= cond.param1,
+        DungeonEntryCond::QUEST => finished(QuestId(cond.param1)),
+        _ => false,
+    };
+    match row.cond_comb {
+        LogicType::None => conds.first().is_some_and(holds),
+        LogicType::Or => conds.iter().any(holds),
+        LogicType::And => conds.iter().all(holds),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -362,6 +400,10 @@ mod tests {
         BTreeSet::new()
     }
 
+    fn nothing_finished(_: QuestId) -> bool {
+        false
+    }
+
     /// Each roster's open pool; a roster not named is closed.
     fn open(pools: &[(u32, &[u32])]) -> impl Fn(u32) -> BTreeSet<DungeonId> {
         let pools: HashMap<u32, BTreeSet<DungeonId>> = pools
@@ -472,7 +514,16 @@ mod tests {
             entrance(2, ENTRANCE, true),
         ]);
 
-        let listed = daily_entrances(&data, SCENE, MONDAY, 35, everywhere, closed).unwrap();
+        let listed = daily_entrances(
+            &data,
+            SCENE,
+            MONDAY,
+            35,
+            everywhere,
+            nothing_finished,
+            closed,
+        )
+        .unwrap();
 
         let points: Vec<(u32, PointId)> = listed
             .iter()
@@ -494,6 +545,7 @@ mod tests {
             MONDAY,
             35,
             |point| point == DAILY_DOMAIN,
+            nothing_finished,
             closed,
         );
 
@@ -512,11 +564,19 @@ mod tests {
             entrance(11, DAILY_DOMAIN, true),
         ]);
         let recommended = |week_day, level| {
-            daily_entrances(&data, SCENE, week_day, level, everywhere, closed)
-                .unwrap()
-                .iter()
-                .map(|daily| daily.recommend)
-                .collect::<Vec<_>>()
+            daily_entrances(
+                &data,
+                SCENE,
+                week_day,
+                level,
+                everywhere,
+                nothing_finished,
+                closed,
+            )
+            .unwrap()
+            .iter()
+            .map(|daily| daily.recommend)
+            .collect::<Vec<_>>()
         };
 
         assert_eq!(recommended(MONDAY, 35), [None, Some(DungeonId(2))]);
@@ -534,11 +594,27 @@ mod tests {
         let not_404 = |point| point != PointId(404);
 
         assert_eq!(
-            daily_entrances(&data, SCENE, MONDAY, 35, everywhere, closed),
+            daily_entrances(
+                &data,
+                SCENE,
+                MONDAY,
+                35,
+                everywhere,
+                nothing_finished,
+                closed
+            ),
             Err(WAYPOINT)
         );
         assert_eq!(
-            daily_entrances(&data, SceneId(5), MONDAY, 35, not_404, closed),
+            daily_entrances(
+                &data,
+                SceneId(5),
+                MONDAY,
+                35,
+                not_404,
+                nothing_finished,
+                closed
+            ),
             Err(DAILY_DOMAIN)
         );
     }
@@ -556,6 +632,7 @@ mod tests {
             MONDAY,
             35,
             |point| point != PointId(404),
+            nothing_finished,
             closed,
         );
 
@@ -565,8 +642,116 @@ mod tests {
                 config_id: 11,
                 point_id: DAILY_DOMAIN,
                 recommend: Some(DungeonId(2)),
+                explorable: false,
             }])
         );
+    }
+
+    fn cond(cond_type: &str, param1: u32) -> DungeonEntryCond {
+        DungeonEntryCond {
+            cond_type: cond_type.to_owned(),
+            param1,
+        }
+    }
+
+    /// Level 10 or quest 35802, as every 7.2 domain row asks.
+    fn domain_row(cond_comb: LogicType, satisfied_cond: Vec<DungeonEntryCond>) -> DungeonEntryRow {
+        DungeonEntryRow {
+            cond_comb,
+            satisfied_cond,
+            ..DungeonEntryRow::default()
+        }
+    }
+
+    fn level_or_quest() -> Vec<DungeonEntryCond> {
+        vec![
+            cond(DungeonEntryCond::LEVEL, 10),
+            cond(DungeonEntryCond::QUEST, 35802),
+        ]
+    }
+
+    fn finished_35802(quest: QuestId) -> bool {
+        quest == QuestId(35802)
+    }
+
+    #[test]
+    fn a_default_open_entrance_is_explorable_with_only_padding() {
+        let row = DungeonEntryRow {
+            is_default_open: true,
+            satisfied_cond: vec![DungeonEntryCond::default(), DungeonEntryCond::default()],
+            ..DungeonEntryRow::default()
+        };
+
+        assert!(is_explorable(&row, 1, nothing_finished));
+    }
+
+    #[test]
+    fn an_or_entrance_is_explorable_at_its_level_or_after_its_quest() {
+        let row = domain_row(LogicType::Or, level_or_quest());
+
+        assert!(!is_explorable(&row, 9, nothing_finished));
+        assert!(is_explorable(&row, 10, nothing_finished));
+        assert!(is_explorable(&row, 9, finished_35802));
+    }
+
+    #[test]
+    fn an_and_entrance_needs_every_condition_but_not_its_trailing_padding() {
+        let mut conds = level_or_quest();
+        conds.push(DungeonEntryCond::default());
+        let row = domain_row(LogicType::And, conds);
+
+        assert!(!is_explorable(&row, 10, nothing_finished));
+        assert!(!is_explorable(&row, 9, finished_35802));
+        assert!(is_explorable(&row, 10, finished_35802));
+    }
+
+    #[test]
+    fn without_a_comb_only_the_first_condition_counts_and_none_never_holds() {
+        let first_only = domain_row(LogicType::None, level_or_quest());
+        let empty = domain_row(LogicType::None, vec![DungeonEntryCond::default()]);
+        let empty_or = domain_row(LogicType::Or, Vec::new());
+
+        assert!(is_explorable(&first_only, 10, nothing_finished));
+        assert!(!is_explorable(&first_only, 9, finished_35802));
+        assert!(!is_explorable(&empty, 60, finished_35802));
+        assert!(!is_explorable(&empty_or, 60, finished_35802));
+    }
+
+    #[test]
+    fn an_unknown_condition_type_or_comb_never_holds() {
+        let unknown_cond = domain_row(LogicType::Or, vec![cond("DUNGEON_ENTRY_CONDITION_X", 1)]);
+        let unknown_comb = domain_row(LogicType::AOrEtcAnd, level_or_quest());
+
+        assert!(!is_explorable(&unknown_cond, 60, finished_35802));
+        assert!(!is_explorable(&unknown_comb, 60, finished_35802));
+    }
+
+    #[test]
+    fn each_listed_entrance_carries_whether_it_is_explorable() {
+        let mut gated = entrance(2, ENTRANCE, true);
+        gated.cond_comb = LogicType::Or;
+        gated.satisfied_cond = level_or_quest();
+        let mut open = entrance(11, DAILY_DOMAIN, true);
+        open.is_default_open = true;
+        let data = handbook(vec![gated, open]);
+        let explorable = |level| {
+            daily_entrances(
+                &data,
+                SCENE,
+                MONDAY,
+                level,
+                everywhere,
+                nothing_finished,
+                closed,
+            )
+            .unwrap()
+            .iter()
+            .map(|daily| daily.explorable)
+            .collect::<Vec<_>>()
+        };
+
+        assert_eq!(explorable(9), [false, true]);
+        assert_eq!(explorable(10), [true, true]);
     }
 
     #[test]
@@ -839,7 +1024,7 @@ mod tests {
     fn a_handbook_trial_recommends_from_its_open_pool() {
         let data = handbook(vec![entrance(23, TRIAL, true)]);
         let tuesday = |roster: &dyn Fn(u32) -> BTreeSet<DungeonId>| {
-            daily_entrances(&data, SCENE, 2, 35, everywhere, roster)
+            daily_entrances(&data, SCENE, 2, 35, everywhere, nothing_finished, roster)
         };
 
         let opened = tuesday(&open(&[(2, &[2, 3])])).unwrap();

@@ -55,6 +55,8 @@ pub fn respawn(world: &mut World, scene_id: SceneId) {
             SpawnSource::WeekendDjinn,
         );
     }
+    crate::crops::refresh_crops(world, scene_id, crate::crops::Refresh::All);
+    crate::crops::reschedule(world);
 }
 
 fn despawn_home_spawned(world: &mut World, scene_id: SceneId) {

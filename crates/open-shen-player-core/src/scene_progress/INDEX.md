@@ -16,7 +16,7 @@ map pins and gadget chain levels a player owns.
 - `marks.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
   `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler and
   `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry).
-  - [ ] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the
+  - [x] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the
     pins survive a relog.
 - `mod.rs`: `SceneProgress` (`iter`), `is_point_unlocked` (official `Scene::isPointUnlocked`),
   `is_area_unlocked`, `check_client_unlock`, `unlock_point` with `ScenePointUnlockNotify`,
@@ -34,10 +34,10 @@ map pins and gadget chain levels a player owns.
   and `SceneLocked`), `set_forces` (`ForceState`, `ForceChanged` per change).
   - [x] **In-game:** walk up to a locked waypoint near Mondstadt and activate it; the unlock
     animation plays and the map shows it unlocked, also after a relog.
-  - [ ] **In-game:** on a fresh account before Prologue Act II, run `unlockmap @<uid>`, then
+  - [x] **In-game:** on a fresh account before Prologue Act II, run `unlockmap @<uid>`, then
     `tp 1762 238 -962 3 @<uid>`; the Fatui hideout door offers no F option for Chasing Shadows
     (point 113), Eula's story quest (point 262) or dungeon 1302 (point 1862).
-  - [ ] **In-game:** on an account that has not finished quest 500103, run `unlockmap @<uid>`,
+  - [x] **In-game:** on an account that has not finished quest 500103, run `unlockmap @<uid>`,
     then `tp -1875 55 9072 3 @<uid>`; mirror door 1307 offers no F option for dungeon 1213.
 - `persist.rs`: `SCENE_PROGRESS`, the `player-core/scene-progress` entry with the changed map
   areas, the world scene lock, the unlocked forces, the map pins and the gadget chains; a

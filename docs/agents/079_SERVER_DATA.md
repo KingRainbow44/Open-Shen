@@ -404,6 +404,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - [11-20-2026] Re-checked CustomGCResources and the AstaPS drop snapshot: none of the 1,409 empty
   rows (1000100 included) is filled in any allowed source.
+- [11-23-2026] Home crops (`052_WORLD_HOME.md`): of the 58 `dropID`s in
+  `HomeWorldPlantExcelConfigData`'s gathers, 25 are missing from `Server/DropTable.json`; the 33
+  present each drop the gather point's own item once, so 052 harvests through the gather row's
+  item and never rolls them.
 
 ### Chest drop tags
 
@@ -2364,3 +2368,48 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for amounts of the sources recorded and the max; sources never recorded
   stay unknown.
 - **Recorded:** `[11-23-2026]` plan 060, `feat/feature-daily-encounter-points`.
+
+### Gameplay recommendation config
+
+- **Plans:** `056_PLAYER_AVATAR.md` (`open-shen-player-core` `avatar/recommend.rs`).
+- **Missing:** official's per-avatar gameplay recommendation config (3.4
+  `GameplayRecommendationAvatarConfig`): the recommended skill order per skill depot, artifact
+  main stats per slot and element, artifact sets and weapons with their usage rates. Without it
+  every recommendation answer is empty or refused (`AVATAR_ID_ERROR`), and the 7.2 Training
+  Guide falls back to the client's own skill order.
+- **Why server-side:** official 3.4 loads it from its database config (play statistics refreshed
+  by operations); the client only asks and caches the answers.
+- **Packets:** `BatchGetGameplayRecommendationRsp` (down, 9239) after pressing the handbook's
+  Training Guide button, one entry per party avatar; `GetGameplayRecommendationRsp` (down, 28383),
+  `GetAvatarRecommendationRsp` (down, 7342) and `GetReliquaryRecommendationRsp` (down, 9326) from
+  the character screen's recommendation pages.
+- **Derivation:** each entry's `avatar_id`, `type` and detail map straight to that avatar's
+  config: a skill response's `skill_depot_id` and `skill_id_list` give the depot's order, the
+  reliquary and weapon responses their lists. One recording per avatar and depot (and element for
+  the traveler); repeat per version, since the statistics move.
+- **Recoverable:** full for the avatars recorded, as of the recording date.
+- **Recorded:** `[11-24-2026]` plan 056, `fix/feature-achievement-handbook-domains-training`.
+
+### GCG tavern character quests
+
+- **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `tavern.rs`).
+- **Missing:** `GCGCharacterLevelExcelConfigData`'s `preQuestId` (the quest a character waits on
+  before it joins the tavern, official `tryUnlockCharacter` and `onQuestFinish`) and
+  `condQuestList` (quests during which the character refuses an invite, `GCG_TC_COND_QUEST`,
+  official `isCharacterCondQuestAllValid`). Today every character without `isNeedUnlock` joins
+  at login and none is ever busy.
+- **Why server-side:** the 7.2 client's rows carry neither column (their one scrambled key holds
+  a distinct hash per row), and older client dumps never carried `preQuestId`.
+- **Packets:** `GCGTCTavernChallengeUpdateNotify` (down, 25489), its `character_id` (5) new, right
+  after a `QuestListUpdateNotify` or `FinishedParentQuestUpdateNotify` finishing a quest;
+  `GCGTCTavernChallengeDataNotify` (down, 22616) at login on accounts before and after each
+  card game quest; `GCGTCInviteRsp` (down, 5308) answering `GCGTCInviteReq` (up, 8457) with
+  retcode 12260 while a quest is running.
+- **Derivation:** a character first listed right after quest Q finished has `preQuestId` Q; a
+  character absent from a login list while its row is free waits on a quest that account has
+  not finished. Each 12260 refusal adds the running quests of that moment as candidates for the
+  character's `condQuestList`; the quest common to every refusal is the entry.
+- **Recoverable:** full for `preQuestId` of characters unlocked while recording; partial for
+  `condQuestList` (quests never running during an invite stay unknown).
+- **Recorded:** `[11-23-2026]` plan 074, `feat/feature-gcg-tavern-matching`.
+||||||| 99560f1c3
