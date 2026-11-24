@@ -4,12 +4,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AuthorityChange, EntityAuthorityChangeNotify};
 use open_shen_types::{EntityId, PeerId, Uid};
 
-use crate::aoi::viewers_of;
+use crate::aoi::{PlayerView, ViewState};
+use crate::enter::ScenePresence;
 use crate::entity::Transform;
 use crate::ids::InScene;
 use crate::info::build_entity_info;
 use crate::location::PlayerLocation;
-use crate::peer::{host_peer, peer_of, uid_of_peer};
+use crate::peer::{Peer, host_peer, peer_of, uid_of_peer};
 use crate::scene::players_in_scene;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +35,11 @@ pub(crate) fn initial_authority(world: &World, entity: Entity) -> Option<PeerId>
     match *world.get::<AuthorityRule>(entity)? {
         AuthorityRule::Owner(uid) => peer_of(world, uid),
         AuthorityRule::Host => host_peer(world),
-        AuthorityRule::Viewer => nearest_viewer(world, entity, &viewers_of(world, entity)),
+        AuthorityRule::Viewer => {
+            let players = Players::read(world);
+            let viewers = players.viewers_of(world, entity);
+            nearest_viewer(world, &players, entity, &viewers)
+        }
     }
 }
 
@@ -53,10 +58,11 @@ pub fn refresh_authority(world: &mut World) {
             (entity, *rule, held.map(|held| held.0), forced, *in_scene)
         })
         .collect();
+    let players = Players::read(world);
     let mut changes: BTreeMap<Entity, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
     for (entity, rule, held, forced, in_scene) in ruled {
-        let wanted = wanted_authority(world, entity, rule, held, forced, in_scene.scene);
-        if forced && (held != wanted || holder_sees(world, entity, held)) {
+        let wanted = wanted_authority(world, &players, entity, rule, held, forced, in_scene.scene);
+        if forced && (held != wanted || holder_sees(world, &players, entity, held)) {
             world.entity_mut(entity).remove::<ForcedAuthority>();
         }
         if held == wanted {
@@ -80,6 +86,65 @@ pub fn refresh_authority(world: &mut World) {
     }
     for (scene, changed) in changes {
         announce(world, scene, changed);
+    }
+}
+
+/// Every player in peer order, read once: a query per ruled entity outweighed the whole tick.
+struct Players {
+    /// The players `viewers_of` reads: an active view, in its order.
+    viewing: Vec<(Uid, Entity)>,
+    /// Each player's scene.
+    present: Vec<(Uid, Entity)>,
+}
+
+impl Players {
+    fn read(world: &World) -> Self {
+        let mut viewing = Vec::new();
+        if let Some(mut views) =
+            world.try_query::<(Entity, &PlayerUid, &PlayerView, Option<&Peer>)>()
+        {
+            for (player, uid, view, peer) in views.iter(world) {
+                if view.state == ViewState::Active {
+                    viewing.push((peer.map(|peer| peer.0), uid.0, player));
+                }
+            }
+        }
+        viewing.sort_by_key(|(peer, uid, _)| (peer.is_none(), *peer, *uid));
+
+        let mut present = Vec::new();
+        if let Some(mut players) = world.try_query::<(&PlayerUid, &ScenePresence)>() {
+            for (uid, presence) in players.iter(world) {
+                present.push((uid.0, presence.scene));
+            }
+        }
+
+        Self {
+            viewing: viewing
+                .into_iter()
+                .map(|(_, uid, player)| (uid, player))
+                .collect(),
+            present,
+        }
+    }
+
+    /// What `viewers_of` answers for `entity`, from views read before.
+    fn viewers_of(&self, world: &World, entity: Entity) -> Vec<Uid> {
+        let sees = |player: Entity| {
+            world
+                .get::<PlayerView>(player)
+                .is_some_and(|view| view.visible.contains_key(&entity))
+        };
+        self.viewing
+            .iter()
+            .filter(|(_, player)| sees(*player))
+            .map(|(uid, _)| *uid)
+            .collect()
+    }
+
+    fn in_scene(&self, scene: Entity, uid: Uid) -> bool {
+        self.present
+            .iter()
+            .any(|(present, at)| *present == uid && *at == scene)
     }
 }
 
@@ -130,6 +195,7 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool 
 
 fn wanted_authority(
     world: &World,
+    players: &Players,
     entity: Entity,
     rule: AuthorityRule,
     held: Option<PeerId>,
@@ -140,33 +206,37 @@ fn wanted_authority(
         AuthorityRule::Owner(uid) => peer_of(world, uid),
         AuthorityRule::Host => host_peer(world),
         AuthorityRule::Viewer => {
-            let viewers = viewers_of(world, entity);
+            let viewers = players.viewers_of(world, entity);
             let holder = held.and_then(|peer| uid_of_peer(world, peer));
             let keeps = holder.is_some_and(|holder| {
                 viewers.contains(&holder)
-                    || ((forced || viewers.is_empty())
-                        && players_in_scene(world, scene).contains(&holder))
+                    || ((forced || viewers.is_empty()) && players.in_scene(scene, holder))
             });
             if keeps {
                 return held;
             }
-            nearest_viewer(world, entity, &viewers)
+            nearest_viewer(world, players, entity, &viewers)
         }
     }
 }
 
-fn holder_sees(world: &World, entity: Entity, held: Option<PeerId>) -> bool {
+fn holder_sees(world: &World, players: &Players, entity: Entity, held: Option<PeerId>) -> bool {
     held.and_then(|peer| uid_of_peer(world, peer))
-        .is_some_and(|holder| viewers_of(world, entity).contains(&holder))
+        .is_some_and(|holder| players.viewers_of(world, entity).contains(&holder))
 }
 
 /// The peer of the viewer standing closest, else the host's while the host is in its scene.
-fn nearest_viewer(world: &World, entity: Entity, viewers: &[Uid]) -> Option<PeerId> {
+fn nearest_viewer(
+    world: &World,
+    players: &Players,
+    entity: Entity,
+    viewers: &[Uid],
+) -> Option<PeerId> {
     let Some(at) = world
         .get::<Transform>(entity)
         .map(|transform| transform.pos)
     else {
-        return host_in_scene(world, entity);
+        return host_in_scene(world, players, entity);
     };
     let index = world.resource::<PlayerIndex>();
     let nearest = viewers
@@ -179,16 +249,14 @@ fn nearest_viewer(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Peer
         .map(|(_, uid)| uid);
     nearest
         .and_then(|uid| peer_of(world, uid))
-        .or_else(|| host_in_scene(world, entity))
+        .or_else(|| host_in_scene(world, players, entity))
 }
 
-fn host_in_scene(world: &World, entity: Entity) -> Option<PeerId> {
+fn host_in_scene(world: &World, players: &Players, entity: Entity) -> Option<PeerId> {
     let host = host_peer(world)?;
     let scene = world.get::<InScene>(entity)?.scene;
     let host_uid = uid_of_peer(world, host)?;
-    players_in_scene(world, scene)
-        .contains(&host_uid)
-        .then_some(host)
+    players.in_scene(scene, host_uid).then_some(host)
 }
 
 #[cfg(test)]
@@ -197,7 +265,7 @@ mod tests {
     use open_shen_types::{EntityCategory, Vec3};
 
     use super::*;
-    use crate::aoi::{Visibility, VisionLevel};
+    use crate::aoi::{Visibility, VisionLevel, viewers_of};
     use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
     use crate::ids::InScene;
     use crate::peer::release_peer;
