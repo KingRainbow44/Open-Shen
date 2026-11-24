@@ -50,7 +50,7 @@ and fireworks.
   `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
   `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`),
   `settle`/`settle_player` (on spawn, a use stamped past the clock after a rewind restarts at
-  now).
+  now), `clear` (every group, anchor and bonfire cooldown, each group sent as ready).
   - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then
     `time reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
 - `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`

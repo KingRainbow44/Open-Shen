@@ -234,6 +234,7 @@ pub fn check(cd: &Cooldowns, tables: &WidgetTables, group: CdGroupId, now: UnixM
 pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, outcome: UseOutcome);
 pub fn settle(cd: &mut Cooldowns, state: &mut WidgetState, now: UnixMillis);   // pure
 pub fn settle_player(world: &mut World, player: Entity);
+pub fn clear(world: &mut World, player: Entity) -> usize;
 ```
 
 Official 3.4 keeps cooldowns per group only (`checkWidgetGroupCoolDown`,
@@ -253,7 +254,9 @@ runs back, ours can (034's `time` command): a use stamped on a clock later rewou
 a cooldown longer than its group. `settle` brings every group's `last_use` and the anchor and
 bonfire last uses down to `now`, so no cooldown outlasts its own length; a world's
 `WallClock` never runs back, so `settle_player` runs once per world on `PlayerPhase::Spawned`
-and the clamped values are what the save keeps.
+and the clamped values are what the save keeps. `clear` (034's `widget clearcd`) drops every
+group and the anchor and bonfire uses and sends each dropped group with time 0, as official's
+ignore-cd notify does, then the anchor point notify.
 
 ### Script reads (`cooldown.rs`, `capture.rs`)
 
@@ -787,7 +790,8 @@ Unit tests:
   `force_ignore_cd_skips_the_cooldown_for_a_holder_of_the_testing_node`,
   `a_negated_testing_node_withholds_force_ignore_cd`,
   `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`,
-  `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`.
+  `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`,
+  `clearing_drops_every_cooldown_and_sends_each_group_ready`.
 - `cooldown.rs` (script reads): `a_detector_result_starts_the_detector_group_with_its_outcome`,
   `a_detector_result_for_a_widget_that_is_no_detector_is_not_found`.
 - `capture.rs`: `the_match_tags_are_the_widget_tags_the_monster_also_has`,
@@ -938,6 +942,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   quick slot list, group cooldowns).
 - [x] A cooldown stamped on a clock later rewound clamped to its own length on spawn; tests
   first.
+- [x] `clear` for 034's `widget clearcd`; test first.
 - [x] `WidgetUpdateExtraCDReq`: official needs the `ConfigWidgetUseAttachAbilityGroup` row's
   `sharedCdGroup` and the capture widget's skill flag, so it waits on the kind recovery and
   capture.
@@ -1151,3 +1156,6 @@ In-game checks, recorded in the crate's `INDEX.md`:
   never runs back. `settle` clamps every group's last use and the anchor and bonfire last uses
   to the world's clock on spawn, so a cooldown lasts at most its own length. Tests written first
   and seen failing on `todo!()` stubs. In-game check on the crate's `INDEX.md`, not run.
+- [11-23-2026] (23:30:00) `cooldown::clear` for 034's new `widget clearcd`: every group, the
+  anchor and the bonfire use dropped, each group sent with time 0. Test
+  `clearing_drops_every_cooldown_and_sends_each_group_ready`, seen failing on a `todo!()` first.

@@ -162,6 +162,37 @@ pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, out
     send_to(world, player, notify);
 }
 
+/// Drops every group, anchor and bonfire cooldown; returns how many groups were cooling.
+pub fn clear(world: &mut World, player: Entity) -> usize {
+    let mut entity = world.entity_mut(player);
+    let groups = entity
+        .get_mut::<Cooldowns>()
+        .map(|mut cd| std::mem::take(&mut cd.groups))
+        .unwrap_or_default();
+    if let Some(mut state) = entity.get_mut::<WidgetState>() {
+        state.last_anchor_use = None;
+        state.last_bonfire_use = None;
+    }
+
+    // Time 0 is ready, as official's ignore-cd notify sends it.
+    let ready = groups.iter().map(|(group, entry)| WidgetCoolDownData {
+        id: group.0,
+        cool_down_time: 0,
+        is_success: entry.outcome == UseOutcome::Success,
+        ..WidgetCoolDownData::default()
+    });
+    let notify = WidgetCoolDownNotify {
+        group_cool_down_data_list: ready.collect(),
+        ..WidgetCoolDownNotify::default()
+    };
+    if !notify.group_cool_down_data_list.is_empty() {
+        send_to(world, player, notify);
+    }
+    crate::anchor::notify(world, player);
+
+    groups.len()
+}
+
 /// Official `setClientDetectorCoolDownResult`: `NOT_FOUND_CONFIG` unless the widget detects.
 pub fn set_detector_result(
     world: &mut World,
@@ -284,6 +315,40 @@ mod tests {
 
         let cd = harness.world.get::<Cooldowns>(player).unwrap();
         assert_eq!(cd.groups[&group].last_use, LOGIN);
+    }
+
+    #[test]
+    fn clearing_drops_every_cooldown_and_sends_each_group_ready() {
+        let mut harness = Harness::new();
+        let group = CdGroupId(CLIENT_DETECTOR_GROUP);
+        let player = harness.player;
+        let detected = set_detector_result(
+            &mut harness.world,
+            player,
+            CLIENT_DETECTOR,
+            UseOutcome::Success,
+        );
+        detected.unwrap();
+        let mut entity = harness.world.entity_mut(player);
+        let mut state = entity.entry::<WidgetState>().or_default().into_mut();
+        state.last_anchor_use = Some(LOGIN);
+        state.last_bonfire_use = Some(LOGIN);
+        harness.sent_of::<WidgetCoolDownNotify>();
+
+        let cleared = clear(&mut harness.world, player);
+
+        assert_eq!(cleared, 1);
+        let cd = harness.world.get::<Cooldowns>(player).unwrap();
+        assert!(cd.groups.is_empty());
+        let state = harness.world.get::<WidgetState>(player).unwrap();
+        let uses = (state.last_anchor_use, state.last_bonfire_use);
+        assert_eq!(uses, (None, None));
+        let [notify] = harness
+            .sent_of::<WidgetCoolDownNotify>()
+            .try_into()
+            .unwrap();
+        let [data] = notify.group_cool_down_data_list.try_into().unwrap();
+        assert_eq!((data.id, data.cool_down_time), (group.0, 0));
     }
 
     #[test]

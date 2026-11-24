@@ -311,6 +311,16 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(group_link),
         },
+        #[cfg(feature = "feature-widget")]
+        CommandSpec {
+            name: "widget",
+            aliases: &[],
+            usage: WIDGET_USAGE,
+            summary: "clear every gadget cooldown of the player",
+            node: Some("command.widget"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(widget),
+        },
         #[cfg(feature = "feature-home")]
         CommandSpec {
             name: "home",
@@ -487,6 +497,25 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
         Ok(vec![format!("{done} bundle {bundle}")])
     } else {
         Err(format!("bundle {bundle} refused"))
+    }
+}
+
+#[cfg(feature = "feature-widget")]
+const WIDGET_USAGE: &str = "widget clearcd";
+
+/// For a cooldown left by a rewound clock, or a tester who cannot wait one out.
+#[cfg(feature = "feature-widget")]
+fn widget(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    widget_arg(args)?;
+    let cleared = open_shen_feature_widget::cooldown::clear(world, player);
+    Ok(vec![format!("cleared {cleared} widget cooldown groups")])
+}
+
+#[cfg(feature = "feature-widget")]
+fn widget_arg(args: &[String]) -> Result<(), String> {
+    match args {
+        [action] if action.eq_ignore_ascii_case("clearcd") => Ok(()),
+        _ => Err(format!("usage: {WIDGET_USAGE}")),
     }
 }
 
@@ -1826,6 +1855,19 @@ mod tests {
             assert_eq!(parse(refused), usage, "{refused}");
         }
         assert!(parse("start x").is_err());
+    }
+
+    #[cfg(feature = "feature-widget")]
+    #[test]
+    fn widget_takes_only_clearcd() {
+        let parse = |line: &str| widget_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("clearcd"), Ok(()));
+        assert_eq!(parse("CLEARCD"), Ok(()));
+        let usage = Err(format!("usage: {WIDGET_USAGE}"));
+        for refused in ["", "clear", "clearcd 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
     }
 
     #[cfg(feature = "feature-home")]

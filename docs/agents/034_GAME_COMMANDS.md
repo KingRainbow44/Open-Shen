@@ -253,6 +253,7 @@ pub enum CommandError {
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture\|cultivate <fungus_id>` | `command.fungus` | Online | custom | 062 |
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
+| `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
 | `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` | `command.group` | Online | custom | 046 |
@@ -367,6 +368,11 @@ must be loaded in the target's scene (`find_group`, official `Scene::findGroup`)
 is not loaded in the player's scene`, and gains the suite through 046's `add_extra_suite`, official
 `Group::addExtraGroupSuite`; a suite the script lacks is refused with 046's error. It answers
 `added suite <s> to group <g>`. Official's `REMOVE_EXTRA`, `KILL_EXTRA` and `GOTO` are not built.
+
+`widget clearcd` (with `feature-widget`) has no official GM twin: 072's `cooldown::clear` drops
+every widget cooldown group and the anchor and bonfire uses of the target, sends each group as
+ready, and answers `cleared <n> widget cooldown groups`. Testers use it for a cooldown they cannot
+wait out, such as one stamped before a `time reset` and saved by a world that ended first.
 
 `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` has no official GM
 twin: it lets a tester fire an event the pack never raises (a quest whose `beginExec` naming the
@@ -913,6 +919,7 @@ Unit tests:
   `time_shift_sums_day_hour_minute_and_second_groups`,
   `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`,
   `time_reset_takes_no_arguments`.
+- `commands.rs` (with `feature-widget`): `widget_takes_only_clearcd`.
 - `scene.rs`: `suite_takes_a_group_and_a_suite_id`, `leveltag_and_dungeon_take_one_id`,
   `group_event_takes_a_group_an_event_name_and_optional_params_and_source`,
   `group_event_refuses_an_unknown_event_or_a_bad_param`.
@@ -992,6 +999,9 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `suite 133217160 2 @<uid>` run, stand near group 133217160 (scene 3, near x -4730, z -3660)
   and type `group event 133217160 EVENT_QUEST_START 7221003 0 0 7221003 @<uid>`; the reply says
   `raised EVENT_QUEST_START on group 133217160` and gallery 9001 starts.
+- [ ] **In-game:** quick-use a widget so its cooldown ring runs, then type `widget clearcd
+  @<uid>`; the reply says `cleared 1 widget cooldown groups` and the widget can be used again at
+  once.
 - [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches
   from day to night. As a guest in another world it answers `<uid> is not in their own world`.
 - [ ] **In-game:** type `dungeon 2110 @<uid>`; the loading screen runs and the player stands in
@@ -1064,6 +1074,8 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [x] `scene.rs`: argument tests, then the stock `suite`, `leveltag` and `dungeon` custom
   commands (the seam's `enter_by_gm` for `dungeon`).
 - [x] `scene.rs`: argument tests, then the stock `group event` custom command over 046's `raise`.
+- [x] `commands.rs`: the argument test, then the stock `widget clearcd` custom command over 072's
+  `cooldown::clear`.
 - [ ] `exec.rs`: `unlockmap` emits each point and area event from its own deferred call (the
   full map tripped the settle guard and left achievement 80031 at 0/23); compile and gate.
 
@@ -1464,3 +1476,7 @@ None.
   on a group loaded in the target's scene so testers can fire `EVENT_QUEST_START` where the pack
   lacks the quest exec. Argument tests written first, seen failing on a `todo!()` parser. In-game
   check (gallery 9001 on group 133217160) recorded on the console index, not run.
+- [11-23-2026] (23:25:00) On `feat/m8-small-leftovers`: the custom `widget clearcd` (with
+  `feature-widget`) over 072's `cooldown::clear`, for testers stuck behind a cooldown stamped on
+  a rewound clock. Argument test written first, seen failing on a `todo!()` parser. In-game check
+  on the console index, not run.

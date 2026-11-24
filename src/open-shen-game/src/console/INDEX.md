@@ -48,7 +48,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,
   `announce`, `mail`, `recharge`, `time`, `suite`, `group`, `leveltag`, `dungeon`, `permission`,
-  `openstate`, `relog`, `avatar`, `weather`, `grouplink`,
+  `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`,
   `home`, `actdungeon`, `fungus`, `hideandseek`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
@@ -61,7 +61,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   and a player still on the born screen; `weather <climate>|clear` is custom, official GM
   `WEATHER` through world-scene's `force_climate` on the weather area the target stands in;
   `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
-  `group_link`, only for a target in its own world; `home unlock_module <module_id>` (with
+  `group_link`, only for a target in its own world; `widget clearcd` (with feature-widget) is custom, 072's `cooldown::clear` on the target;
+  `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
   with no module row check; `actdungeon
   effigy|effigy2|slab|amusement|fungus|fungusplot`, with
@@ -107,6 +108,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     @<uid>`; the reply says `registered bundle 20160112`, and after `tp 2031 230 -686 3 @<uid>`
     the map marks the camp (scene 3, group 133001184). `grouplink unregister 20160112 force
     @<uid>`; the mark goes away.
+  - [ ] **In-game:** quick-use a widget so its cooldown ring runs, then type `widget clearcd
+    @<uid>`; the reply says `cleared 1 widget cooldown groups` and the widget can be used again
+    at once.
   - [ ] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502
     @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`,
     and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
