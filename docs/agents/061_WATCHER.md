@@ -510,7 +510,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `PlayerForgeEvent` | 11 | `DO_FORGE` 9, `FORGE_WEAPON` 2 | 068 `report_with` | M8+ |
 | `CustomDungeonOfficialCoinEvent` | 10 | `CUSTOM_DUNGEON_OFFICIAL_COIN` 10 | 073 `report` | M8+ |
 | `HomeCoinEvent` | 10 | `HOME_COIN` 10 | 075 `report` | M8+ |
-| `HomeFieldGatherEvent` | 9 | `HOME_FIELD_GATHER_COUNT` 9 | 075 `report` | M8+ |
+| `HomeFieldGatherEvent` | 9 | `HOME_FIELD_GATHER_COUNT` 9 | 075 `report_with`; built | M8+ |
 | `FishingSuccEvent` | 8 | `FISHING_SUCC_NUM` 8 | 069 `report` | M8+ |
 | `FurnitureMakeEvent` | 8 | `FURNITURE_MAKE` 8 | 075 `report` | M8+ |
 | `GCGCoinEvent` | 7 | `GCG_OBTAIN_COIN` 7 | 074 `report`; not built, 3.4 never raises the event | M8+ |
@@ -526,7 +526,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `CaptureSuccEvent` | 5 | `CAPTURE_ANIMAL` 5 | not built: `CaptureAnimalWatcherParam`'s layout is unrecovered (072 Open questions) | M8+ |
 | `CityReputationFinishRequest` | 5 | `CITY_REPUTATION_FINISH_REQUEST` 5 | 069 `report` | M8+ |
 | `CityReputationLevelup` | 5 | `CITY_REPUTATION_LEVEL` 5 | 069 `report` | M8+ |
-| `HomeGatherEvent` | 5 | `HOME_GATHER_COUNT` 5 | 075 `report` | M8+ |
+| `HomeGatherEvent` | 5 | `HOME_GATHER_COUNT` 5 | 075 `report_with`; built | M8+ |
 | `UnlockRecipeEvent` | 5 | `UNLOCK_RECIPE` 4, `UNLOCK_SPECIFIC_RECIPE_OR` 1 | 068 `report_with`, refreshes via `set_leaf_refresh` | M8+ |
 | `GalleryTimeUpEvent` | 4 | `BOUNCE_CONJURING_FINISH_COUNT` 4 | 051 `GallerySettled` (route) | M8+ |
 | `EnterVehicleEvent` | 3 | `ENTER_VEHICLE` 3 | 048 `VehicleEntered` (route; 3.4 type codes only); built | M8+ |
@@ -979,10 +979,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
 - [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner: the
   three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051, scene play battle
-  requests missing), `HOME_GATHER_COUNT`,
-  `HOME_FIELD_GATHER_COUNT`, `HOME_DO_PLANT` and `OBTAIN_WOOD_*` (052 and 075), the custom dungeon
+  requests missing), `HOME_DO_PLANT` and `OBTAIN_WOOD_*` (052 and 075), the custom dungeon
   and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
   vehicle kinds, the two blossom kinds 069 lists, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
+- [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
+  entries 075 reports on 052's `HomePlantGathered`; tests first.
 - [x] M8 fishing entries: `FISHING_SUCC_NUM`, `EMPTY_FISH_POOL`, `FISHING_FAIL_NUM` and
   `SHOCK_FISH_NUM` as `Leaf` entries 069 reports; `FISHING_KEEP_BONUS` stays a client entry.
 - [x] Record the in-game items; full gate.
@@ -1392,3 +1393,6 @@ None.
   (619 group notify, 71 monster, 61 co-op kill, 40 commission, 77 dungeon with the weekly boss
   rows in a domain only, 11 chest). In-game
   items on `table/dungeon.rs`, `table/world.rs` and the seam's `watcher.rs`.
+- [11-23-2026] (21:11:08) On `feat/world-home-garden-and-ponds`: `HOME_GATHER_COUNT` and
+  `HOME_FIELD_GATHER_COUNT` are `Leaf` entries, reported by 075's `watchers::plant_gathered` on
+  052's `HomePlantGathered` when param 0 lists the crop's gather id or the field's furniture id.

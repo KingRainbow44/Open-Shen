@@ -83,6 +83,7 @@ pub use platform::{
     start as start_platform, stop as stop_platform,
 };
 pub use reward::{GeneralReward, RewardDrop};
+pub use rotation::child_pose;
 pub use scene_env_animal::switch_scene_env_animals;
 pub use state::{
     GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,

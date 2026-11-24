@@ -1,4 +1,4 @@
-use open_shen_types::{GadgetId, ItemCount, ItemId};
+use open_shen_types::{GadgetId, ItemCount, ItemId, Vec3};
 use serde::{Deserialize, Deserializer};
 
 use crate::excel::item_counts;
@@ -82,6 +82,39 @@ pub struct GatherRow {
     pub point_location: String,
 }
 
+/// `GatherBundleExcelConfigData`: a base gadget and the gather points hanging off it.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GatherBundleRow {
+    pub id: u32,
+    pub base_gadget_id: GadgetId,
+    /// Padding `{}` kept: a point's index is its place in this list, type 0 for none.
+    pub points: Vec<GatherBundlePoint>,
+}
+
+/// Offset and rotation relative to the bundle's base.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GatherBundlePoint {
+    pub point_type: u32,
+    pub offset_x: f32,
+    pub offset_y: f32,
+    pub offset_z: f32,
+    pub rot_x: f32,
+    pub rot_y: f32,
+    pub rot_z: f32,
+}
+
+impl GatherBundlePoint {
+    pub fn offset(&self) -> Vec3 {
+        Vec3::new(self.offset_x, self.offset_y, self.offset_z)
+    }
+
+    pub fn rot(&self) -> Vec3 {
+        Vec3::new(self.rot_x, self.rot_y, self.rot_z)
+    }
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetInteractRow {
@@ -161,6 +194,13 @@ impl Row for GatherRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.point_type
+    }
+}
+
+impl Row for GatherBundleRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
     }
 }
 
@@ -265,6 +305,27 @@ mod tests {
         assert_eq!(rows[1].refresh_id, 0);
         assert_eq!(rows[0].point_location, "");
         assert_eq!(rows[1].point_location, "POINT_AIR");
+    }
+
+    #[test]
+    fn a_gather_bundle_row_keeps_its_padding_points() {
+        let row: GatherBundleRow = serde_json::from_str(
+            r#"{"baseGadgetId": 77305001, "id": 150001, "points": [
+                {"pointID": 70500000, "pointType": 7001},
+                {"offsetX": 0.5, "offsetY": -1.0, "offsetZ": 2.0, "pointID": 70500000,
+                 "pointType": 7001, "rotX": 16.0, "rotY": -16.0, "rotZ": 19.0}, {}, {}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            (row.key(), row.base_gadget_id),
+            (150001, GadgetId(77305001))
+        );
+        let types: Vec<u32> = row.points.iter().map(|point| point.point_type).collect();
+        assert_eq!(types, [7001, 7001, 0, 0]);
+        assert_eq!(row.points[1].offset(), Vec3::new(0.5, -1.0, 2.0));
+        assert_eq!(row.points[1].rot(), Vec3::new(16.0, -16.0, 19.0));
+        assert_eq!(row.points[0].offset(), Vec3::ZERO);
     }
 
     #[test]

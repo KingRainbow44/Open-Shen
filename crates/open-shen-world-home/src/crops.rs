@@ -1,0 +1,627 @@
+//! The gadgets sown sub fields show in the live scenes, their growth timer and harvest.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{GadgetBornType, VisionType};
+use open_shen_resources::HomePlantRow;
+use open_shen_types::{GadgetId, ItemId, SceneId, Vec3};
+use open_shen_world_gadget::gather::Gathered;
+use open_shen_world_gadget::{GadgetSpawn, Interactable, child_pose, spawn_gadget};
+use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+use tracing::{debug, warn};
+
+use crate::arrangement::Pose;
+use crate::events::HomePlantGathered;
+use crate::handlers::notify_field;
+use crate::module::{HomeModules, current_module};
+use crate::plant::{HomeFields, SubField, SubFieldStatus, next_change, status};
+use crate::root::home_root;
+use crate::scenes::live_scene;
+
+const MISS: VisionContext = VisionContext {
+    kind: VisionType::MISS,
+    param: 0,
+};
+const DIE: VisionContext = VisionContext {
+    kind: VisionType::DIE,
+    param: 0,
+};
+
+/// A sub field: its field's module, scene and guid, then its index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SubKey {
+    pub field: (u32, SceneId, u32),
+    pub index: u32,
+}
+
+/// What a crop gadget stands for; `point` is the gather point a harvest takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CropSpot {
+    sub: SubKey,
+    /// None for a sprout or a tree's base.
+    point: Option<u32>,
+}
+
+/// On the root, not saved: the crop gadgets alive and the status each sub field shows.
+#[derive(Component, Debug, Default)]
+pub struct HomeCrops {
+    spots: BTreeMap<Entity, CropSpot>,
+    shown: BTreeMap<SubKey, SubFieldStatus>,
+    timer: Option<TimerId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refresh {
+    /// Official `refreshHomePlant(true)`: every sub field anew, a removed field's crops gone.
+    All,
+    /// Only the sub fields whose status moved since their gadgets spawned.
+    Changed,
+}
+
+/// Official `SceneHomeComp::refreshHomePlant`; returns the guids of the fields that changed.
+pub fn refresh_crops(world: &mut World, scene_id: SceneId, refresh: Refresh) -> BTreeSet<u32> {
+    let mut changed = BTreeSet::new();
+    let (Some(scene), Some(root)) = (live_scene(world, scene_id), home_root(world)) else {
+        return changed;
+    };
+    let Some(module_id) = world
+        .get::<HomeModules>(root)
+        .and_then(|modules| modules.current)
+    else {
+        return changed;
+    };
+    let in_scene = |key: &SubKey| (key.field.0, key.field.1) == (module_id, scene_id);
+    let was: BTreeMap<SubKey, SubFieldStatus> = world
+        .get::<HomeCrops>(root)
+        .map(|crops| {
+            let shown = crops.shown.iter().filter(|(key, _)| in_scene(key));
+            shown.map(|(key, status)| (*key, *status)).collect()
+        })
+        .unwrap_or_default();
+    if refresh == Refresh::All {
+        forget_dead(world, root);
+        for key in was.keys() {
+            clear_sub_with(world, *key, MISS);
+        }
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let now = world.resource::<WallClock>().now();
+    let subs: Vec<(SubKey, SubField)> = world
+        .get::<HomeFields>(root)
+        .map(|fields| {
+            fields
+                .0
+                .iter()
+                .filter(|((module, scene, _), _)| (*module, *scene) == (module_id, scene_id))
+                .flat_map(|(key, field)| {
+                    (0..)
+                        .zip(&field.subs)
+                        .map(move |(index, sub)| (SubKey { field: *key, index }, sub.clone()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    for (key, sub) in subs {
+        let row = sub.seed.and_then(|seed| data.home().plants.get(seed));
+        let now_status = row.map_or(SubFieldStatus::None, |row| status(&sub, row, now));
+        let was = was.get(&key).copied().unwrap_or(SubFieldStatus::None);
+        if was != now_status {
+            changed.insert(key.field.2);
+        } else if refresh == Refresh::Changed {
+            continue;
+        }
+        clear_sub_with(world, key, MISS);
+        if let Some(row) = row {
+            spawn_crop(world, scene, key, &sub, row, now_status);
+        }
+    }
+
+    changed
+}
+
+/// Official `refreshHomePlant(false)` in both live scenes, then the timer for the next change.
+pub(crate) fn show_changes(world: &mut World) -> BTreeSet<u32> {
+    let mut changed = BTreeSet::new();
+    if let Some(module) = current_module(world) {
+        for scene_id in module.live_scenes() {
+            changed.extend(refresh_crops(world, scene_id, Refresh::Changed));
+        }
+    }
+    reschedule(world);
+
+    changed
+}
+
+/// One wall timer at the earliest status change among the live scenes' sown sub fields.
+pub(crate) fn reschedule(world: &mut World) {
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    if let Some(timer) = world
+        .get_mut::<HomeCrops>(root)
+        .and_then(|mut crops| crops.timer.take())
+    {
+        cancel(world, timer);
+    }
+
+    let Some(module) = current_module(world) else {
+        return;
+    };
+    let live: Vec<SceneId> = module
+        .live_scenes()
+        .into_iter()
+        .filter(|scene_id| live_scene(world, *scene_id).is_some())
+        .collect();
+    let data = world.resource::<GameData>().0.clone();
+    let now = world.resource::<WallClock>().now();
+    let module_id = world
+        .get::<HomeModules>(root)
+        .and_then(|modules| modules.current);
+    let Some(fields) = world.get::<HomeFields>(root) else {
+        return;
+    };
+    let next = fields
+        .0
+        .iter()
+        .filter(|((module, scene, _), _)| Some(*module) == module_id && live.contains(scene))
+        .flat_map(|(_, field)| &field.subs)
+        .filter_map(|sub| {
+            let row = data.home().plants.get(sub.seed?)?;
+            next_change(sub, row, now)
+        })
+        .min();
+    let Some(delay) = next else {
+        return;
+    };
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay,
+        repeat: Repeat::Once,
+        owner: root,
+        callback: on_timer,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(timer) => {
+            if let Some(mut crops) = world.get_mut::<HomeCrops>(root) {
+                crops.timer = Some(timer);
+            }
+        }
+        Err(error) => warn!("home crop timer not scheduled: {error}"),
+    }
+}
+
+fn on_timer(world: &mut World, _: Fired) {
+    if let Some(mut crops) = home_root(world).and_then(|root| world.get_mut::<HomeCrops>(root)) {
+        crops.timer = None;
+    }
+    for guid in show_changes(world) {
+        notify_field(world, guid);
+    }
+}
+
+/// Drops the spots of gadgets gone with a scene the home left.
+fn forget_dead(world: &mut World, root: Entity) {
+    let Some(crops) = world.get::<HomeCrops>(root) else {
+        return;
+    };
+    let dead: Vec<Entity> = crops
+        .spots
+        .keys()
+        .copied()
+        .filter(|entity| world.get_entity(*entity).is_err())
+        .collect();
+
+    let mut crops = world.get_mut::<HomeCrops>(root).expect("read above");
+    for entity in dead {
+        crops.spots.remove(&entity);
+    }
+}
+
+/// Despawns the sub field's crop gadgets and forgets what it showed.
+pub(crate) fn clear_sub(world: &mut World, sub: SubKey) {
+    clear_sub_with(world, sub, MISS);
+}
+
+fn clear_sub_with(world: &mut World, sub: SubKey, vision: VisionContext) {
+    let Some(mut crops) = home_root(world).and_then(|root| world.get_mut::<HomeCrops>(root)) else {
+        return;
+    };
+    crops.shown.remove(&sub);
+    let gone: Vec<Entity> = crops
+        .spots
+        .iter()
+        .filter(|(_, spot)| spot.sub == sub)
+        .map(|(entity, _)| *entity)
+        .collect();
+    crops.spots.retain(|_, spot| spot.sub != sub);
+
+    despawn_entities(world, &gone, vision);
+}
+
+/// Official `createHomePlantGadget`: nothing for a seed, the sprout, or the crop by its points.
+fn spawn_crop(
+    world: &mut World,
+    scene: Entity,
+    key: SubKey,
+    sub: &SubField,
+    row: &HomePlantRow,
+    status: SubFieldStatus,
+) {
+    let Some(pose) = sub_pose(world, key) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let mut spawns: Vec<(GadgetId, Vec3, Vec3, Option<u32>)> = Vec::new();
+    match status {
+        SubFieldStatus::None | SubFieldStatus::Seed => {}
+        SubFieldStatus::Sprout => spawns.push((row.sprout_gadget_id, pose.pos, pose.rot, None)),
+        SubFieldStatus::Gather => {
+            let bundle = row
+                .home_gathers
+                .iter()
+                .find(|gather| gather.home_gather_id == sub.home_gather_id)
+                .and_then(|gather| data.gadget().gather_bundles.get(gather.bundle_id));
+            let gadget_of = |point_type: u32| {
+                data.gadget()
+                    .gathers
+                    .get(point_type)
+                    .map(|gather| gather.gadget_id)
+            };
+            match bundle {
+                Some(bundle) => {
+                    spawns.push((bundle.base_gadget_id, pose.pos, pose.rot, None));
+                    for index in &sub.gathers_left {
+                        let Some(point) = bundle.points.get(*index as usize) else {
+                            continue;
+                        };
+                        let Some(gadget_id) = gadget_of(point.point_type) else {
+                            continue;
+                        };
+                        let (pos, rot) =
+                            child_pose(pose.pos, pose.rot, point.offset(), point.rot());
+                        spawns.push((gadget_id, pos, rot, Some(*index)));
+                    }
+                }
+                None => {
+                    if let Some(gadget_id) = gadget_of(sub.home_gather_id) {
+                        spawns.push((gadget_id, pose.pos, pose.rot, Some(0)));
+                    }
+                }
+            }
+        }
+    }
+
+    let root = home_root(world).expect("refresh_crops found the root");
+    for (gadget_id, pos, rot, point) in spawns {
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id,
+            pos,
+            rot,
+            born: GadgetBornType::NONE,
+            state: 0,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        match spawn_gadget(world, spawn) {
+            Ok(entity) => {
+                if let Some(mut crops) = world.get_mut::<HomeCrops>(root) {
+                    crops.spots.insert(entity, CropSpot { sub: key, point });
+                }
+            }
+            Err(error) => debug!("home crop {gadget_id} not spawned: {error}"),
+        }
+    }
+    if let Some(mut crops) = world.get_mut::<HomeCrops>(root) {
+        crops.shown.insert(key, status);
+    }
+}
+
+fn sub_pose(world: &World, key: SubKey) -> Option<Pose> {
+    let (_, scene_id, guid) = key.field;
+    let (_, placed) = current_module(world)?.scenes.get(&scene_id)?.field(guid)?;
+    placed.sub_fields.get(key.index as usize).copied()
+}
+
+/// Official `HomePlantComp::gather`, after 048 granted the item and took the gadget away.
+pub(crate) fn on_gathered(world: &mut World, event: &Gathered) {
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    let Some(spot) = world
+        .get::<HomeCrops>(root)
+        .and_then(|crops| crops.spots.get(&event.gadget).copied())
+    else {
+        return;
+    };
+    let Some(point) = spot.point else {
+        return;
+    };
+
+    let Some((furniture_id, home_gather_id, emptied)) = take_point(world, root, spot.sub, point)
+    else {
+        return;
+    };
+    if emptied {
+        clear_sub_with(world, spot.sub, DIE);
+        reschedule(world);
+    } else if let Some(mut crops) = world.get_mut::<HomeCrops>(root) {
+        crops.spots.remove(&event.gadget);
+    }
+
+    notify_field(world, spot.sub.field.2);
+    let owner = world.resource::<WorldOwner>().uid;
+    emit(
+        world,
+        HomePlantGathered {
+            owner,
+            uid: event.uid,
+            furniture_id,
+            home_gather_id,
+        },
+    );
+}
+
+/// Takes the point from the sub field, emptying it with the last; the field's furniture and crop.
+fn take_point(
+    world: &mut World,
+    root: Entity,
+    key: SubKey,
+    point: u32,
+) -> Option<(ItemId, u32, bool)> {
+    let mut fields = world.get_mut::<HomeFields>(root)?;
+    let field = fields.0.get_mut(&key.field)?;
+    let furniture_id = field.furniture_id;
+    let sub = field.subs.get_mut(key.index as usize)?;
+    let home_gather_id = sub.home_gather_id;
+    sub.gathers_left.remove(&point);
+    let emptied = sub.gathers_left.is_empty();
+    if emptied {
+        *sub = SubField::default();
+    }
+
+    Some((furniture_id, home_gather_id, emptied))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use open_shen_proto::game::HomePlantFieldNotify;
+    use open_shen_types::{ConfigId, GroupId, UnixMillis};
+    use open_shen_world_gadget::Gadget;
+    use open_shen_world_scene::entity::Transform;
+
+    use super::*;
+    use crate::arrangement::PlacedField;
+    use crate::module::choose_first_module;
+    use crate::plant::{sync_fields, weed};
+    use crate::testing::{
+        CROP, CROP_GATHER, EXTERIOR, FIELD, FRUIT, GROW_SECS, OWNER, SEED, SPROUT, SPROUT_SECS,
+        TREE_BASE, TREE_GATHER, crop_gadgets, drain_events, live_world_with, tables,
+    };
+
+    const GUID: u32 = 900;
+    const SUB_POS: Vec3 = Vec3::new(5.0, 0.0, 5.0);
+    const SUB_ROT: Vec3 = Vec3::new(0.0, 90.0, 0.0);
+
+    /// A live home whose exterior field `GUID` has sub field 0 sown `ago` seconds back.
+    fn crop_world(gather: u32, gathers_left: &[u32], ago: u32) -> World {
+        let mut world = live_world_with(crop_gadgets());
+        choose_first_module(&mut world, 1).unwrap();
+        let root = home_root(&world).unwrap();
+        let mut modules = world.get_mut::<HomeModules>(root).unwrap();
+        let exterior = modules
+            .modules
+            .get_mut(&1)
+            .unwrap()
+            .scenes
+            .get_mut(&EXTERIOR)
+            .unwrap();
+        let sub_pose = Pose {
+            pos: SUB_POS,
+            rot: SUB_ROT,
+        };
+        exterior.blocks.get_mut(&1).unwrap().fields = vec![PlacedField {
+            guid: GUID,
+            furniture_id: FIELD,
+            pose: Pose::default(),
+            sub_fields: vec![sub_pose; 4],
+        }];
+        let arrangement = exterior.clone();
+
+        let now = world.resource::<WallClock>().now();
+        let mut fields = world.get_mut::<HomeFields>(root).unwrap();
+        sync_fields(&mut fields, &tables(), 1, &arrangement);
+        fields.0.get_mut(&(1, EXTERIOR, GUID)).unwrap().subs[0] = SubField {
+            seed: Some(SEED),
+            planted_at: Some(UnixMillis(now.0 - u64::from(ago) * 1000)),
+            home_gather_id: gather,
+            gathers_left: gathers_left.iter().copied().collect(),
+        };
+        world
+    }
+
+    fn shown(world: &mut World) -> Vec<(GadgetId, Vec3, Entity)> {
+        let crops = [SPROUT, TREE_BASE, FRUIT, CROP];
+        let mut query = world.query::<(Entity, &Gadget, &Transform)>();
+        let mut shown: Vec<_> = query
+            .iter(world)
+            .filter(|(_, gadget, _)| crops.contains(&gadget.gadget_id))
+            .map(|(entity, gadget, transform)| (gadget.gadget_id, transform.pos, entity))
+            .collect();
+        shown.sort_by(|a, b| (a.0.0, a.1.z).partial_cmp(&(b.0.0, b.1.z)).unwrap());
+        shown
+    }
+
+    fn ids(world: &mut World) -> Vec<GadgetId> {
+        shown(world).into_iter().map(|(id, _, _)| id).collect()
+    }
+
+    fn near(got: Vec3, want: Vec3) -> bool {
+        got.distance(want) < 1e-3
+    }
+
+    fn sub(world: &World) -> SubField {
+        let root = home_root(world).unwrap();
+        world.get::<HomeFields>(root).unwrap().0[&(1, EXTERIOR, GUID)].subs[0].clone()
+    }
+
+    fn gathered(world: &World, gadget: Entity) -> Gathered {
+        Gathered {
+            uid: OWNER,
+            gadget,
+            gadget_id: world
+                .get::<Gadget>(gadget)
+                .map_or(GadgetId(0), |held| held.gadget_id),
+            group_id: GroupId(0),
+            config_id: ConfigId(0),
+            item: ItemId(100_029),
+        }
+    }
+
+    fn field_notifies(world: &mut World) -> Vec<u32> {
+        let sent = world.resource_mut::<Outbox>().take();
+        sent.into_iter()
+            .filter_map(|entry| HomePlantFieldNotify::try_from(entry.packet).ok())
+            .filter_map(|notify| notify.field.map(|field| field.field_guid))
+            .collect()
+    }
+
+    #[test]
+    fn a_sprouting_sub_field_shows_its_sprout_gadget() {
+        let mut world = crop_world(CROP_GATHER, &[0], SPROUT_SECS);
+
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+
+        let shown = shown(&mut world);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].0, SPROUT);
+        assert!(near(shown[0].1, SUB_POS));
+    }
+
+    #[test]
+    fn a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left() {
+        let mut world = crop_world(TREE_GATHER, &[0, 2], GROW_SECS);
+
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+
+        let shown = shown(&mut world);
+        let far = child_pose(SUB_POS, SUB_ROT, Vec3::new(2.0, 0.0, 0.0), Vec3::ZERO).0;
+        assert_eq!(
+            shown.iter().map(|(id, _, _)| *id).collect::<Vec<_>>(),
+            [FRUIT, FRUIT, TREE_BASE]
+        );
+        assert!(near(shown[0].1, far) && near(shown[1].1, SUB_POS));
+        assert!(near(shown[2].1, SUB_POS));
+    }
+
+    #[test]
+    fn a_respawn_brings_the_scenes_crops_back() {
+        let mut world = crop_world(CROP_GATHER, &[0], GROW_SECS);
+
+        crate::spawn::respawn(&mut world, EXTERIOR);
+
+        assert_eq!(ids(&mut world), [CROP]);
+    }
+
+    #[test]
+    fn a_respawn_drops_the_crops_of_a_removed_field() {
+        let mut world = crop_world(CROP_GATHER, &[0], GROW_SECS);
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+        let root = home_root(&world).unwrap();
+        let mut fields = world.get_mut::<HomeFields>(root).unwrap();
+        fields.0.clear();
+
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+
+        assert!(ids(&mut world).is_empty());
+    }
+
+    #[test]
+    fn the_crop_timer_swaps_the_sprout_for_the_crop_and_tells_the_home() {
+        let mut world = crop_world(CROP_GATHER, &[0], SPROUT_SECS);
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+        reschedule(&mut world);
+        world.resource_mut::<Outbox>().take();
+        let ripe = sub(&world).planted_at.unwrap().0 + u64::from(GROW_SECS) * 1000;
+
+        world
+            .resource_mut::<WallClock>()
+            .set(UnixMillis(ripe - 1000));
+        fire_due(&mut world, &mut |_| {});
+        assert_eq!(ids(&mut world), [SPROUT]);
+        world.resource_mut::<WallClock>().set(UnixMillis(ripe));
+        fire_due(&mut world, &mut |_| {});
+
+        assert_eq!(ids(&mut world), [CROP]);
+        assert_eq!(field_notifies(&mut world), [GUID]);
+    }
+
+    #[test]
+    fn a_harvest_takes_one_point_and_reports_the_field_and_gather() {
+        let mut world = crop_world(TREE_GATHER, &[0, 2], GROW_SECS);
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+        drain_events::<HomePlantGathered>(&mut world);
+        world.resource_mut::<Outbox>().take();
+        let picked = shown(&mut world)[1].2;
+        let event = gathered(&world, picked);
+
+        on_gathered(&mut world, &event);
+
+        assert_eq!(sub(&world).gathers_left, BTreeSet::from([2]));
+        assert_eq!(ids(&mut world), [FRUIT, FRUIT, TREE_BASE]);
+        assert_eq!(field_notifies(&mut world), [GUID]);
+        let reported = HomePlantGathered {
+            owner: OWNER,
+            uid: OWNER,
+            furniture_id: FIELD,
+            home_gather_id: TREE_GATHER,
+        };
+        assert_eq!(drain_events::<HomePlantGathered>(&mut world), [reported]);
+    }
+
+    #[test]
+    fn harvesting_the_last_point_clears_the_sub_field_and_its_gadgets() {
+        let mut world = crop_world(TREE_GATHER, &[2], GROW_SECS);
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+        let picked = shown(&mut world)[0].2;
+        let event = gathered(&world, picked);
+
+        on_gathered(&mut world, &event);
+
+        assert_eq!(sub(&world), SubField::default());
+        assert!(ids(&mut world).is_empty());
+    }
+
+    #[test]
+    fn a_gather_of_another_gadget_changes_no_crop() {
+        let mut world = crop_world(CROP_GATHER, &[0], GROW_SECS);
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+        let stranger = world.spawn_empty().id();
+        let event = gathered(&world, stranger);
+
+        on_gathered(&mut world, &event);
+
+        assert_eq!(sub(&world).gathers_left, BTreeSet::from([0]));
+        assert!(drain_events::<HomePlantGathered>(&mut world).is_empty());
+    }
+
+    #[test]
+    fn weeding_takes_the_crop_away() {
+        let mut world = crop_world(CROP_GATHER, &[0], GROW_SECS);
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+
+        weed(&mut world, OWNER, GUID, 0).unwrap();
+
+        assert!(ids(&mut world).is_empty());
+    }
+}

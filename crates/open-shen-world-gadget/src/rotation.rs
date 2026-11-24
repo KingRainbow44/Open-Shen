@@ -131,6 +131,26 @@ fn short_turn(from: Vec3, to: Vec3) -> (Vec3, f32) {
     (axis, angle)
 }
 
+/// Official `createHomeGatherBundle`: a child's offset turned by its parent, rotations composed.
+pub fn child_pose(
+    parent_pos: Vec3,
+    parent_rot: Vec3,
+    offset: Vec3,
+    local_rot: Vec3,
+) -> (Vec3, Vec3) {
+    let parent = Quat::from_euler(parent_rot);
+    let point = Quat {
+        x: offset.x,
+        y: offset.y,
+        z: offset.z,
+        w: 0.0,
+    };
+    let turned = parent * point * parent.inverse();
+    let pos = parent_pos + Vec3::new(turned.x, turned.y, turned.z);
+
+    (pos, (parent * Quat::from_euler(local_rot)).to_euler())
+}
+
 /// Official `RoutePoint::calcAxisAngle` with `round_n`: the short turn, then whole rounds more.
 pub(crate) fn round_turn(from: Vec3, to: Vec3, rounds: i32) -> AxisAngle {
     let (axis, angle) = short_turn(from, to);
@@ -203,6 +223,22 @@ mod tests {
         let back = delta_degrees(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 270.0, 0.0));
         assert!((back - 90.0).abs() < 1e-3, "{back}");
         assert!(delta_degrees(Vec3::ZERO, Vec3::ZERO).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_child_offset_turns_with_its_parent() {
+        let parent_pos = Vec3::new(10.0, 0.0, 10.0);
+        let (pos, rot) = child_pose(
+            parent_pos,
+            Vec3::new(0.0, 90.0, 0.0),
+            Vec3::new(1.0, 2.0, 0.0),
+            Vec3::new(0.0, 30.0, 0.0),
+        );
+        close(pos, Vec3::new(10.0, 2.0, 9.0));
+        close(rot, Vec3::new(0.0, 120.0, 0.0));
+        let (pos, rot) = child_pose(parent_pos, Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0), Vec3::ZERO);
+        close(pos, Vec3::new(11.0, 0.0, 10.0));
+        close(rot, Vec3::ZERO);
     }
 
     #[test]

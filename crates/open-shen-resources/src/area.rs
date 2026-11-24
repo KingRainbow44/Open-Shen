@@ -52,7 +52,8 @@ use crate::excel::gacha::{
     GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaRuleRow, GachaTokenDropRow, GachaWishRow,
 };
 use crate::excel::gadget::{
-    GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
+    GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherBundleRow,
+    GatherRow,
 };
 use crate::excel::gallery::GalleryRow;
 use crate::excel::group_link::{GroupLinksBundleRewardRow, GroupLinksBundleRow};
@@ -251,6 +252,7 @@ const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.
 const WEAPON_LEVEL_EXCEL: &str = "ExcelBinOutput/WeaponLevelExcelConfigData.json";
 const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
+const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
@@ -464,6 +466,8 @@ pub struct DropTables {
 pub struct GadgetTables {
     pub gadgets: Table<GadgetRow>,
     pub gathers: Table<GatherRow>,
+    /// Optional; home plant trees read it.
+    pub gather_bundles: Table<GatherBundleRow>,
     pub interacts: Table<GadgetInteractRow>,
     pub props: Table<GadgetPropRow>,
     /// Keyed by level.
@@ -1109,6 +1113,7 @@ impl GadgetTables {
         let tables = Self {
             gadgets: load.read_table(GADGET_EXCEL),
             gathers: load.read_table(GATHER_EXCEL),
+            gather_bundles: load.optional_table(GATHER_BUNDLE_EXCEL),
             interacts: load.read_table(GADGET_INTERACT_EXCEL),
             props: load.read_table(GADGET_PROP_EXCEL),
             curves: load.read_table(GADGET_CURVE_EXCEL),
@@ -1132,6 +1137,7 @@ impl GadgetTables {
         vec![
             self.gadgets.len(),
             self.gathers.len(),
+            self.gather_bundles.len(),
             self.interacts.len(),
             self.props.len(),
             self.curves.len(),
