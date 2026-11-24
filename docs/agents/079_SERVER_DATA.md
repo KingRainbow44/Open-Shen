@@ -1096,6 +1096,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row's `dayIndex`. `ActivityInfoNotify` (down, 3191) on each day of a recorded 5107 schedule,
   `effigy_challenge_info` (7.2 field 1504), its `level_data_list` entries' `is_level_open` (field
   3), gives each level's open day.
+- `[11-24-2026]` The cond group table's resource is the optional
+  `Server/NewActivityCondGroupExcelConfigData.json`: one row per group, `{"condGroupId": u32,
+  "condIds": [u32]}` (official `NewActivityCondGroupExcelConfig`), an unknown field failing the
+  load. 062's `ActivityIndex` resolves each `condGroupId` through it into the activity's
+  evaluated conds, members without a cond row dropped; a group the file lacks reads as a cond id,
+  so a pack without the file behaves as before. 5049's `GROUP_BUNDLE_FINISHED` cond 50490402 is
+  evaluated only once the file carries group 504901 with it.
 
 ### Sign-in, bonus and op activity schedules
 
