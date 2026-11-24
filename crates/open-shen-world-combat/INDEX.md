@@ -94,7 +94,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     burn too.
   - [ ] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash
     skill near the guest; the guest sees the host aim, the arrows fly and hit, and the dash move.
-  - [ ] **In-game:** in co-op, let a monster the host controls turn on the guest and die; the
+  - [x] **In-game:** in co-op, let a monster the host controls turn on the guest and die; the
     guest sees it face its target and play its death animation to the end.
   - [ ] **In-game:** in co-op, let a monster the host controls chase the host around a wall;
     the guest sees it path and give up as the host does, which needs `EntityAiSyncNotify`'s
