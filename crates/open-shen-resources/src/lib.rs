@@ -279,6 +279,9 @@ pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::daily_attendance::DailyAttendanceConfig;
+pub use server::daily_task_pool::{
+    DailyTaskConditionType, DailyTaskPoolRow, DailyTaskSatisfiedCond, DailyTaskTag,
+};
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
