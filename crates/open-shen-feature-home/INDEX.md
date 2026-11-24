@@ -51,7 +51,7 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   outside the home.
   - [x] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
     in again outside the home; the furnishing inventory shows that piece as placed.
-  - [ ] **In-game:** enter your realm; the gate trace shows `GetFurnitureCurModuleArrangeCountReq`
+  - [x] **In-game:** enter your realm; the gate trace shows `GetFurnitureCurModuleArrangeCountReq`
     (498) answered by `FurnitureCurModuleArrangeCountNotify` listing the realm's placed
     furnishings, and the server log shows no unhandled 498.
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
