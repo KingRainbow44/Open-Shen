@@ -16,7 +16,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/challenge.rs`: `Settle` and `DuelStats` (multi's settle as plain values), challenge
   judgement against the settle's counters, `settle` (a win finishes each challenge once and
   returns its reward, never a forbidden one; proficiency as official, a level kind only on its
-  first win and never with a fixed deck), `unfinished_challenges` and `unfinished_rewards` (a
+  first win and never with a fixed deck), `proficiency` alone, `progress` (multi's per-challenge
+  counter), `all_finished`, `unfinished_challenges` and `unfinished_rewards` (a
   level's challenges not yet done, and their rewards),
   `is_unlocked` over a level's `condList` (`GCG_LEVEL`, `FINISH_LEVEL_CHALLENGE`).
   - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
@@ -46,8 +47,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   runs, a character start needs the tavern invite), `enter_deck`, `on_created` (answers the start
   request with its own reply; any duel but a tavern one dismisses the invite), `on_match_formed`
   (a formed random match's duel, game 10), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
-  (forbids the unfinished challenges whose reward the bag refuses, notifies them and the winner's
-  controller and ends only the matching duel, then reports the settle to the watchers and quests);
+  (a week duel settles through its guest; notifies the challenges forbidden at the start, which
+  multi carries back, and the winner's controller and ends only the matching duel, then reports
+  the settle to the watchers and quests). A start forbids the unfinished challenges whose reward
+  the bag refuses; a week start needs its guest (`week::start_params`);
   the start, init finish, ask, back and settle option
   (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
   unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;
@@ -58,6 +61,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
     loads, and a win shows the settle screen with the challenge rewards in the bag afterwards
     (7.2: `GCGStartChallengeByCheckRewardReq` 834, `GCGSettleNotify` 2722).
+  - [ ] **In-game:** fill the material bag, then start and win a world NPC duel whose unfinished
+    challenge rewards a material; the duel's challenge list marks that challenge as unreachable
+    and the settle leaves it unfinished.
   - [ ] **In-game:** with the boss challenge state (3306) open and a boss unlocked, start its
     normal level from the boss challenge list; the duel table loads, so the 7.2 request carries
     the boss's `config_id`.
@@ -172,21 +178,31 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/watchers.rs`: The card game's leaf watchers: refreshes recounting owned cards, golden
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
-  settle's `GcgLevelSettle` quest trigger. Coin, week challenge and challenge progress watchers are not
-  raised.
+  settle's `GcgLevelSettle` quest trigger, a finished week guest (`GCG_FINISH_WEEK_CHALLENGE`)
+  and each settle's challenge progress from its stats (`GCG_CHALLENGE_PROGRESS`). Coin watchers
+  are not raised, as official.
   - [ ] **In-game:** `give` a character card item with a `GCG_OBTAIN_CHARACTER_CARD` watcher
     open; it moves.
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834), win and
     lose a duel of a quest step that waits on `QUEST_CONTENT_GCG_LEVEL_WIN`; a win finishes the
     step and a loss fails it where the quest fails on one.
+  - [ ] **In-game:** with a `GCG_CHALLENGE_PROGRESS` achievement on elemental reactions open,
+    trigger reactions in a duel and win; the achievement moves by the reactions made.
 - `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,
   the day each guest unlocks and at which level, the append on a level up, the refresh on a new
-  week, `GCGWeekChallengeInfoNotify`. No week duel, settle or tavern seating yet.
+  week (dropping the finished guests' level challenges), `GCGWeekChallengeInfoNotify` with each
+  guest's finish, the week duel's start gate and params (official `startWeekLevel`) and its
+  settle (official `onSettle`: this week's guest finishes once every challenge of its level is
+  done, a past week's settle grants once and drops the level's challenges). No tavern seating
+  yet, so no guest stands in the tavern to challenge.
   - [ ] **In-game:** at Invokation level 2 or more, relog and open the weekly guest list; it
     lists four guests, those of past days unlocked and the others with their unlock day.
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without
     a relog.
   - [ ] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
+  - [ ] **In-game:** once the tavern seats the week guests, beat an unlocked guest until each of
+    its challenges is done; the weekly guest list marks it finished at once and after a relog,
+    and the `GCG_FINISH_WEEK_CHALLENGE` achievement moves.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
   face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.
