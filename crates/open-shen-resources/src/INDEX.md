@@ -270,7 +270,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   make, event (`HomeEventType`), wood (`WoodMaterial` triples) and blueprint slot rows for 075; furniture gadget
   ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
   furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`).
-- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its
+- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its `routeId`,
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and
   their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType` and `HuntingPosType`.
