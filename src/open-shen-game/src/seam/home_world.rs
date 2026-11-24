@@ -18,8 +18,9 @@ use open_shen_proto::game::{
     HomeEditCustomFurnitureRsp, HomeFishFarmingInfo, HomeLimitedShop, HomeLimitedShopBuyGoodsReq,
     HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp,
     HomePlantSeedReq, HomePlantSeedRsp, HomePreviewBlueprintReq, HomeSceneInitFinishReq,
-    HomeSceneInitFinishRsp, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp,
-    HomeUpdateFishFarmingInfoReq, HomeUpdateFishFarmingInfoRsp, Retcode,
+    HomeSceneInitFinishRsp, HomeScenePointFishFarmingInfo, HomeUpdateArrangementInfoReq,
+    HomeUpdateArrangementInfoRsp, HomeUpdateFishFarmingInfoReq, HomeUpdateFishFarmingInfoRsp,
+    HomeUpdateScenePointFishFarmingInfoReq, HomeUpdateScenePointFishFarmingInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
@@ -56,6 +57,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_plant_seed);
     r.on_request(on_edit_custom_furniture);
     r.on_request(on_update_fish);
+    r.on_request(on_update_scene_point_fish);
     r.on_request(on_scene_init_finish);
     r.on_request(on_goods_list);
     r.on_request(on_buy_goods);
@@ -441,18 +443,57 @@ fn on_update_fish(
     }
 }
 
-/// 052's check, then every pond's fish against the owner's bag: fish are held, not spent.
+/// 052's check, then its fish against the owner's bag.
 fn check_fish(
     world: &World,
     ctx: &HandlerCtx,
     info: &HomeFishFarmingInfo,
 ) -> Result<fish::FishPlan, Rejected> {
     let plan = fish::check_update(world, ctx.uid, info).map_err(home_refusal)?;
-    let mut needed = plan.needed.iter();
-    if needed.any(|(&id, &count)| item::count(world, ctx.player, id) < count) {
+    require_fish(world, ctx.player, &plan.needed)?;
+    Ok(plan)
+}
+
+/// Official `onHomeUpdateScenePointFishFarmingInfoReq`.
+fn on_update_scene_point_fish(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeUpdateScenePointFishFarmingInfoReq,
+) -> HomeUpdateScenePointFishFarmingInfoRsp {
+    let info = req.fish_farming_info.unwrap_or_default();
+    let result = check_point_fish(world, ctx, &info).map(|plan| {
+        fish::apply_point_update(world, plan);
+        let notify = fish::point_info_notify(world);
+        send(world, Recipient::Player(ctx.uid), notify);
+    });
+
+    HomeUpdateScenePointFishFarmingInfoRsp {
+        retcode: retcode(result),
+        ..HomeUpdateScenePointFishFarmingInfoRsp::default()
+    }
+}
+
+fn check_point_fish(
+    world: &World,
+    ctx: &HandlerCtx,
+    info: &HomeScenePointFishFarmingInfo,
+) -> Result<fish::PointFishPlan, Rejected> {
+    let plan = fish::check_point_update(world, ctx.player, ctx.uid, info).map_err(home_refusal)?;
+    require_fish(world, ctx.player, &plan.needed)?;
+    Ok(plan)
+}
+
+/// Fish are held, not spent: the owner needs every pond's and scene point's fish in the bag.
+fn require_fish(
+    world: &World,
+    player: Entity,
+    needed: &BTreeMap<ItemId, u32>,
+) -> Result<(), Rejected> {
+    let mut needed = needed.iter();
+    if needed.any(|(&id, &count)| item::count(world, player, id) < count) {
         return Err(Rejected(Retcode::HOME_FISH_COUNT_NOT_ENOUGH));
     }
-    Ok(plan)
+    Ok(())
 }
 
 /// Official `notifyHomeDataAftereSceneInitFinish`: the owner's reward events, then 052's part.

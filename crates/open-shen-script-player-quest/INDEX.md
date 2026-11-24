@@ -19,8 +19,7 @@ The binding crate for player-quest (plan 053): the quest state reads, `AddQuestP
     220134001's block anchor); its `GROUP_LOAD` trigger activates gadget giving 10000101 on
     gadget 1001, and interacting with that gadget opens the item giving panel.
   - [ ] **In-game:** at that gadget, hand in an item; group 220134001's
-    `EVENT_GADGET_GIVING_FINISHED` trigger sets gadget 1001 to state 101 or 102. Waits on
-    `ItemGivingReq`'s 7.2 command.
+    `EVENT_GADGET_GIVING_FINISHED` trigger sets gadget 1001 to state 101 or 102.
   - [ ] **In-game:** blocked on `ItemGivingReq`'s 7.2 mapping and on loading group 199001018
     (scene 9, dynamic); then `tp 132 122 -167 9`: its `GROUP_LOAD` activates the three conch
     slots, `give 101935 1` and hand it to slot 18001; the slot turns to state 102 and the echo

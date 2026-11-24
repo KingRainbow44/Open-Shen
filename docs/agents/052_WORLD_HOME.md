@@ -590,12 +590,87 @@ pub(crate) fn on_arranged(world: &mut World);
   another class's layout, so tanks 373602 and 373604 have no capacity and every update of one
   answers `FAIL`, as official without the config, until a runtime read of the client's tank
   config recovers it.
-- Not built: the fish monsters (official `refreshHomeFishMonster`, born positions picked from the
-  pond config's `fishBornPosList` about the pond's pose), the scene point fish
-  (`HomeUpdateScenePointFishFarmingInfoReq`, which needs the fishpond scene points), and
-  `HomeGetFishFarmingInfoReq` (no command id in base or 7.2). The 7.2 protocol has no
+- Not built: `HomeGetFishFarmingInfoReq` (no command id in base or 7.2) and the fish tanks'
+  monsters (official `fillHomeFishtankMonsterInfo` reads `Fishtank.json`, unreadable above). The 7.2 protocol has no
   `HomeUpdateFishFarmingInfoRsp` command id, so the reply is dropped until a capture maps it; the
   notify carries the result.
+
+#### Fish monsters and scene point fish
+
+Official `SceneHomeComp` fish and `onHomeUpdateScenePointFishFarmingInfoReq`, 3.4:
+
+```rust
+pub struct HomeFish {
+    pub ponds: BTreeMap<u32, BTreeMap<u32, Pond>>,                 // module, guid
+    pub points: BTreeMap<u32, BTreeMap<(SceneId, u32), Vec<ItemId>>>, // module, scene and local id
+}
+pub struct PointFishPlan { /* module, point, its fish */ pub needed: BTreeMap<ItemId, u32> }
+#[derive(Component)] pub(crate) enum FishPond { Furniture(u32), ScenePoint(u32) } // on each fish
+
+pub(crate) fn pick_born(rng: &mut WorldRng, list: &[HomeCommonPos], count: usize) -> Vec<HomeCommonPos>;
+pub(crate) fn place_fish(tables: &HomeTables, fish: &[ItemId], parent: Pose, born: &[HomeCommonPos])
+    -> Vec<(MonsterId, Pose)>;
+pub(crate) fn spawn_scene_fish(world: &mut World, scene: Entity, scene_id: SceneId);
+pub fn check_point_update(world: &World, player: Entity, uid: Uid, info: &HomeScenePointFishFarmingInfo)
+    -> Result<PointFishPlan, Retcode>;
+pub fn apply_point_update(world: &mut World, plan: PointFishPlan);
+pub fn point_info_notify(world: &World) -> HomeScenePointFishFarmingInfoNotify;
+```
+
+- Data (client recovery, in the pack): each `Fishpond.json` entry's `fishBornPosList` (10 points
+  for 373601 and 373603), and the `ConfigFishpondScenePoint` local entities of
+  `BinOutput/Scene/Point/scene<N>_point.json` (`entities`, keyed by local entity id: 2 in 2005, 5
+  in 2006, `maxFishCount` 5, five born points each). Both are official `ConfigHomeCommonPos`
+  lists; the scene points name the position `position`, the 7.2 `Fishpond.json` names it
+  `eulerAngles` (its values are pond-relative offsets, a rotation sits beside it), so 017 reads
+  either name (agent). 017's `FishpondConfig` gains the list; the point file splits its fishpond
+  local entities into `SceneTables::fishpond_points` (`FishpondPoint`, keyed by scene and local
+  id), so `ScenePoints` keeps its shape.
+- Placement, official `fillFishAnimalInfo`: `pick_born` is official `randomSelect` over the born
+  list for as many fish as the pond holds (all in order when it has no more points, one by index
+  when one fish, else selection sampling); fish `i` goes on picked point `i`, stopping when the
+  points run out; a fish whose furniture id has no `HomeworldAnimalExcelConfigData` row is left
+  out and keeps its point. Pose: 048's `child_pose` of the pond's furniture pose (official
+  `spawn_pos`, `spawn_rot`) with the point's position and rotation; a scene point's parent pose
+  is zero, so its points are absolute. Each fish spawns as a level 1 monster like a home animal,
+  marked `HomeSpawned` (source `Fish`) and `FishPond`.
+- `spawn::respawn` (official `refreshAllAnimal` with `fillAllHomeFishMonsterInfo`) spawns the
+  fish of every pond and scene point of that scene in the current module. A pond spawns fish only
+  with a `Fishpond.json` entry: 373601 and the 7.2 lava pond 373603 (agent: official 3.4 gates
+  on `Fishpond`, the lava pond is post-3.4 and has its entry in the same file); tanks have none.
+- An applied pond update refreshes that pond's fish alone in its live scene (official
+  `refreshHomeFishMonster`: clear the pond's fish, place anew), as does an applied scene point
+  update for its point (`refreshHomeScenePointFishMonster`).
+- `check_point_update`, official order: the owner in their home (`HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`),
+  a current scene (`CUR_SCENE_IS_NULL`), the request's scene the player's (`FAIL`), a fishpond
+  scene point of that scene and local id (`FAIL`), at most its `maxFishCount` fish (`FAIL`, not
+  the pond's `HOME_FISH_FARMING_LIMIT`), each fish of special type `Fish`
+  (`HOME_INVALID_CLIENT_PARAM`). `needed` counts this point's new fish, every other point of the
+  module and every pond; the seam refuses a count above the owner's with
+  `HOME_FISH_COUNT_NOT_ENOUGH`. On success: stored under the current module, the point's fish
+  refreshed, `HomeScenePointFishFarmingInfoNotify` (2070) to the requester and
+  `HomeUpdateScenePointFishFarmingInfoRsp` (6433). Official's `HOME_UNKOWN` branches (scene
+  lookup, `fromClient`) cannot fail here and are not built.
+- The pond check's `needed` also counts the module's scene point fish, as official.
+- `notify_after_init` sends the scene point notify right after the pond notify, as official
+  `notifyHomeDataAftereSceneInitFinish`.
+- Save: `world-home/fish` adds `HomeScenePointFishBin` (module, scene, local id, fish ids) at field
+  2 of `HomeFishCompBin`; additive, schema 1 kept.
+
+Tests (pure, no client): resources `the_fishpond_file_reads_born_points_under_either_position_name`,
+`a_point_file_splits_off_its_fishpond_local_entities`, real pack
+`the_real_pack_carries_the_pond_and_scene_point_fish_born_points`; `fish.rs`
+`born_points_are_all_kept_in_order_when_the_pond_has_no_more`,
+`born_points_are_a_sample_in_list_order_when_the_pond_has_more`,
+`each_fish_lands_on_its_born_point_turned_by_the_ponds_pose`,
+`a_fish_without_an_animal_row_is_left_out_and_keeps_its_point`,
+`a_scene_point_update_is_refused_in_official_order`,
+`a_scene_point_update_needs_the_fish_of_every_pond_and_other_point`,
+`an_applied_scene_point_update_is_stored_and_notified`,
+`the_pond_check_counts_the_scene_point_fish`; persist's `every_home_tag_round_trips` carries a
+scene point; handlers
+`after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`.
+Spawning, despawning and the requests through the seam are in-game checks.
 
 ### Picture frames and custom furniture (`frames.rs`)
 
@@ -914,7 +989,7 @@ schema 1, payload messages in
 | `world-home/basic` | `HomeLevel`, `HomeClock`, `HomeOwnerCard` | level, exp, home time, total, name, enter option |
 | `world-home/scene` | `HomeModules` | current module; per module: room, layout |
 | `world-home/plant` | `HomeFields` | per field: module, scene, guid, furniture, sub fields |
-| `world-home/fish` | `HomeFish` | per module and pond guid: scene, furniture, fish ids (no scene point fish yet) |
+| `world-home/fish` | `HomeFish` | per module and pond guid: scene, furniture, fish ids; per module and scene point: scene, local id, fish ids |
 | `world-home/custom-furniture` | `HomeCustomFurniture` | per module and guid: scene, furniture, nodes (parts rechecked on restore) |
 | `world-home/picture-frame` | `HomePictureFrames` | per scene: guid, furniture, picture id |
 | `world-home/group-record` | `HomeGroupRecords` | per group: record kind and entries |
@@ -1013,7 +1088,8 @@ the scene point fish notify and `HomeMarkPointNotify` are not built (see the tas
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM` | merchant gadget, shop window | present |
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_CD_LIMIT` | edit cooldowns | present (10, 10) |
 | `ConfigHomeBlock` | persistent check (step 3) | present: the blocks of `BinOutput/HomeworldDefaultSave`, the client's copy of official `scene<N>_home_config.json` |
-| `BinOutput/HomeFurniture/Fishpond/Fishpond.json` `maxFishCount` | pond capacity | present from pack format 2.11 (2 ponds); `Fishtank.json` unreadable in the 7.2 dump |
+| `BinOutput/HomeFurniture/Fishpond/Fishpond.json` `maxFishCount`, `fishBornPosList` | pond capacity, fish born points | present from pack format 2.11 (2 ponds, the position named `eulerAngles`); `Fishtank.json` unreadable in the 7.2 dump |
+| `BinOutput/Scene/Point/scene<N>_point.json` `ConfigFishpondScenePoint` | scene point capacity and fish born points | present (scenes 2005 and 2006, one each) |
 | `HomeWorldRaiseFishExcelConfigData` `HKBEDFHPPID`, `BHGPIELAGNI` | pond type, the fish types it takes | present (3), obfuscated, read by key (post-3.4 table) |
 | `HomeWorldFurnitureExcelConfigData` `furnitureGadgetID` | custom furniture root gadget (the first) | present |
 | `CusmtomGadgetSlotExcelConfigData` (sic) | custom slots: optional, pass and default parts, necessary | present (90); the two part lists named the other way round, 018 |
@@ -1150,7 +1226,8 @@ Unit tests:
   `a_part_the_owner_lacks_goes_with_everything_under_it`,
   `a_repair_keeps_the_parts_the_owner_still_has_and_renumbers_their_parents`,
   `a_restored_tree_the_data_no_longer_allows_is_emptied`.
-- `handlers.rs`: `after_init_sends_the_plant_fish_custom_furniture_then_frame_notify`,
+- `handlers.rs`:
+  `after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`,
   `a_kick_outside_a_home_world_is_refused`.
 - `visitors.rs` (world test): `visitors_stay_when_the_owner_logs_out`,
   `the_owner_leaving_ends_edit_mode_and_refreshes_the_card`,
@@ -1293,10 +1370,10 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] The sow transaction in 032.
 - [x] `fish.rs`: ponds, `HomeUpdateFishFarmingInfoReq` through the seam, the notifies, the
   `world-home/fish` save; pond capacities from the pack's `Fishpond.json` (format 2.11).
-- [ ] Fish monsters in live ponds (official `refreshHomeFishMonster` with `fishBornPosList`).
+- [x] Fish monsters in live ponds (official `refreshHomeFishMonster` with `fishBornPosList`).
 - [ ] Fish tank capacities (373602, 373604): the 7.2 dump's `Fishtank.json` is unreadable; a
   runtime read of the client's tank config.
-- [ ] Scene point fish: a loader for the fishpond scene points, then
+- [x] Scene point fish: a loader for the fishpond scene points, then
   `HomeUpdateScenePointFishFarmingInfoReq` (22050, 6433) and its notify (2070).
 - [ ] `HomeUpdateFishFarmingInfoRsp` and `HomeGetFishFarmingInfoReq`: command ids from a capture
   (the base request has none either).
@@ -1610,3 +1687,10 @@ None.
   - `fish.rs` built as designed above; the seam's `HomeUpdateFishFarmingInfoReq` (7256) checks
     the owner's fish. Tests seen failing first. In-game checks in the crate's and the seam's
     `INDEX.md`, not run.
+- [11-24-2026] (11:49:27) M8 sweep E on `feat/m8-sweep-e-batch-1`: fish monsters and scene point
+  fish built as designed under "Fish monsters and scene point fish" (official
+  `refreshHomeFishMonster`, `fillFishAnimalInfo`, `randomSelect`,
+  `onHomeUpdateScenePointFishFarmingInfoReq`). The born points and the 2005/2006 fishpond scene
+  points are client data already in the pack (client recovery, nothing for 079). Tests seen
+  failing first. The changed fish code unticks the earlier fish in-game checks; three new ones in
+  the crate's and the seam's `INDEX.md`, none run. Tanks still have no capacity, so no tank fish.

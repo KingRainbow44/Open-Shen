@@ -1224,6 +1224,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   panel and adds "etc." only to the list's last entry. Weapon panels have one slot, so a weapon
   row lists the one weapon its panel names (the inferred `306` lists all five, so 1306 shows the
   first without "etc."). One `GetGachaInfoRsp` per weapon window gives the official list (063).
+- [11-24-2026] (11:22:07) The chronicled wish (`GACHA_TYPE_ACTIVITY_CITY`, 500) loads as a banner
+  type but the pack has no row, pool, prob rule, guarantee rule or `GachaWishConfig` row for it,
+  and 3.4 had no such banner, so every one is server data. `GetGachaInfoRsp` (1508) on a
+  chronicled window gives its row (with `wish_max_progress` for the Chronicled Path),
+  `DoGachaRsp` (6373) pulls on it give its pool and pity as above, and `GachaWishRsp` (25996)
+  shows whether its path takes a character and a weapon alike (063).
 
 ### Battle pass seasons
 

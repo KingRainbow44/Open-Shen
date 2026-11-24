@@ -1577,6 +1577,25 @@ fn the_real_pack_marks_the_bartender_room_single_player() {
 }
 
 #[test]
+fn the_real_pack_carries_the_pond_and_scene_point_fish_born_points() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Home]).unwrap();
+
+    let ponds = &resources.home().fishponds;
+    assert_eq!(ponds[&ItemId(373601)].fish_born_pos_list.len(), 10);
+    assert_eq!(ponds[&ItemId(373603)].fish_born_pos_list.len(), 10);
+    let points = &resources.scene().fishpond_points;
+    let sumeru = &points[&(SceneId(2006), 5)];
+    assert_eq!(sumeru.max_fish_count, 5);
+    assert_eq!(sumeru.fish_born_pos_list[0].rotation.y, 315.0);
+    assert_eq!(points[&(SceneId(2005), 2)].fish_born_pos_list.len(), 5);
+    assert_eq!(points.len(), 2);
+}
+
+#[test]
 fn the_real_pack_names_the_stormterror_scenes_avatar_ability() {
     let Some(config) = real_pack() else {
         return;

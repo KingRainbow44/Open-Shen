@@ -84,6 +84,8 @@ pub(crate) const SPECIAL_RULE: u32 = 2;
 pub(crate) const BEGINNER_RULE: u32 = 3;
 pub(crate) const WEAPON: u32 = 2001;
 pub(crate) const STANDARD: u32 = 3001;
+/// The chronicled wish: `CHARACTER`'s row under the 7.2 type 500, its own pity.
+pub(crate) const CHRONICLED: u32 = 5001;
 /// Always the promotional five-star, won.
 pub(crate) const SURE_PROMO: u32 = 4001;
 /// Always the promotional five-star, by Capturing Radiance.
@@ -92,7 +94,7 @@ pub(crate) const SURE_RADIANCE: u32 = 4002;
 pub(crate) const SURE_FOUR: u32 = 4003;
 /// Its up item is outside its pool, so it never loads.
 pub(crate) const BROKEN: u32 = 9001;
-/// A gacha type with no 3.4 code, as the chronicled wish reads.
+/// A gacha type neither 3.4 nor the 7.2 client names.
 pub(crate) const UNKNOWN_TYPE: u32 = 9002;
 
 fn material(id: ItemId) -> MaterialRow {
@@ -301,6 +303,11 @@ fn banners() -> Vec<GachaBannerRow> {
         rules: vec![SPECIAL_RULE],
         ..character.clone()
     };
+    let chronicled = GachaBannerRow {
+        id: CHRONICLED,
+        gacha_type: GachaType::ActivityCity,
+        ..character.clone()
+    };
     let weapon = GachaBannerRow {
         up: vec![up(Rarity::S5, 750, &WEAPON_UP)],
         ..banner(WEAPON, GachaType::ActivityWeapon, 2, 2)
@@ -330,6 +337,7 @@ fn banners() -> Vec<GachaBannerRow> {
     vec![
         character,
         special,
+        chronicled,
         newbie,
         weapon,
         banner(STANDARD, GachaType::Standard, 1, 1),

@@ -10,7 +10,7 @@ use crate::binout::ability_group::AbilityGroupTable;
 use crate::binout::gadget::GadgetConfigs;
 use crate::binout::scene_npc_born::NpcBornGroups;
 use crate::binout::scene_of_file;
-use crate::binout::scene_point::{ScenePointKind, ScenePoints};
+use crate::binout::scene_point::{FishpondPoint, ScenePointFile, ScenePointKind, ScenePoints};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::talent::OpenConfigTable;
@@ -661,6 +661,8 @@ pub struct ExplorationTables {
 pub struct SceneTables {
     pub scenes: Table<SceneRow>,
     pub points: HashMap<SceneId, ScenePoints>,
+    /// Official `ConfigFishpondScenePoint` local entities, by scene and local entity id.
+    pub fishpond_points: HashMap<(SceneId, u32), FishpondPoint>,
     pub world_areas: Table<WorldAreaRow>,
     pub scene_tags: Table<SceneTagRow>,
     pub level_tags: Table<LevelTagRow>,
@@ -1605,11 +1607,12 @@ impl SceneTables {
                 load.errors.push(error);
                 ViewpointOneoffs::default()
             });
-        let files = read_dir::<ScenePoints>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
+        let files = read_dir::<ScenePointFile>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
             load.errors.extend(errors);
             Vec::new()
         });
         let mut points = HashMap::with_capacity(files.len());
+        let mut fishpond_points = HashMap::new();
         let mut other = 0;
         let mut skipped = 0;
         for (name, file) in files {
@@ -1618,6 +1621,10 @@ impl SceneTables {
                 skipped += 1;
                 continue;
             };
+            let (file, ponds) = file.split();
+            for (local_id, pond) in ponds {
+                fishpond_points.insert((scene, local_id), pond);
+            }
             other += file
                 .points
                 .values()
@@ -1646,6 +1653,7 @@ impl SceneTables {
         load.finish(Self {
             scenes,
             points,
+            fishpond_points,
             world_areas,
             scene_tags,
             level_tags,

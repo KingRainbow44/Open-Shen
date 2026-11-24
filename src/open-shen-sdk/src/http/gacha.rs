@@ -78,6 +78,7 @@ pub(crate) fn wish_type_name(gacha_type: GachaType) -> &'static str {
         GachaType::StandardAvatar
         | GachaType::StandardWeapon
         | GachaType::Activity
+        | GachaType::ActivityCity
         | GachaType::Unknown => "",
     }
 }

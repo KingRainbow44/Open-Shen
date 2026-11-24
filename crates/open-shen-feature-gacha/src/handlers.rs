@@ -530,6 +530,19 @@ mod tests {
     }
 
     #[test]
+    fn a_chronicled_banner_is_listed_under_type_500() {
+        let mut harness = Harness::new(CHRONICLED);
+
+        let rsp = info(&mut harness);
+
+        assert_eq!(listed(&rsp), [(SCHEDULE, 500)]);
+        assert_eq!(
+            rsp.gacha_info_list[0].gacha_record_url,
+            "http://localhost:8080/gacha/record?s=10&t=500"
+        );
+    }
+
+    #[test]
     fn the_details_url_carries_the_up_lists_an_entry_overrides() {
         let mut harness = Harness::new(CHARACTER);
         let mut payload = Vec::new();

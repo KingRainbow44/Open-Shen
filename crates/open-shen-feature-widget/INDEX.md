@@ -76,9 +76,8 @@ and fireworks.
   `SetWidgetQuickSlotListReq`, `SetUpLunchBoxWidgetReq` (`check_lunch_box`), `WidgetReportReq`,
   `ChangeWidgetBackgroundActiveStateReq` (`change_background`), the login burst's
   `AllWidgetDataNotify`.
-  - [ ] **In-game:** once the 7.2 protocol maps `GetWidgetQuickSlotListRsp`, run `openstate all`
-    on an account in the opening quests; the gate trace shows each `GetWidgetQuickSlotListReq`
-    answered and the burst stops short of the rate limit.
+  - [ ] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
+    each `GetWidgetQuickSlotListReq` answered and the burst stops short of the rate limit.
   - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect
     appears on the active character and survives a character switch.
 - `src/kind.rs`: `WidgetKind`, `kind_of_type` (the 25 recovered 7.2 `$type`s in
@@ -98,8 +97,8 @@ and fireworks.
   `on_gather_hint`, `on_gather_collected` (untouched state when no hint points at the point),
   `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data,
   `collector_data` for a collector's quick use Rsp.
-  - [ ] **In-game:** (stage 2) once the seam answers `FindGatherPoint`, use an ore detector near
-    a one-off gather point; the hint circle appears, and collecting the point clears it.
+  - [ ] **In-game:** (stage 2) use an ore detector near a one-off gather point; the hint circle
+    appears, and collecting the point clears it.
   - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect
     points in the field; the point count rises to its maximum.
   - [ ] **In-game:** with that collector holding points, use it; the point count drops by one,
@@ -110,10 +109,9 @@ and fireworks.
   ability trigger's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
   off with its widget), `on_spawned` (official `onLogin`: each slot's group again in each world),
   `slot_list`.
-  - [ ] **In-game:** once the feather's kind is recovered, slot it in quick use; its ability
-    applies to the team, and clearing the slot removes it.
-  - [ ] **In-game:** once the feather's kind is recovered, slot it in quick use and relog; its
-    ability is on the team again.
+  - [ ] **In-game:** slot the feather in quick use; its ability applies to the team, and clearing
+    the slot removes it.
+  - [ ] **In-game:** slot the feather in quick use and relog; its ability is on the team again.
   - [x] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
     shows it after a relog.
   - [x] **In-game:** `give 220014 1`, equip the seelie into the attach-avatar slot, then relog;
@@ -135,8 +133,8 @@ and fireworks.
 - `src/weather_wizard.rs`: The slotted weather wizard sets its gadget chain level as the team
   entity's `levelSGVKey` (`WidgetEffect::SetTeamGlobalValue`) when slotted, on its chain's level
   change and through `refresh` after a scene entry, which also sends its shield.
-  - [ ] **In-game:** once the weather wizard's kind is recovered, slot it and step its weather
-    chain up; the weather it controls follows the chain level, also after a teleport.
+  - [ ] **In-game:** slot the weather wizard and step its weather chain up; the weather it controls
+    follows the chain level, also after a teleport.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
   cooldown group counts, the 26 kinds the legacy names and the teapot resolve, the 18 fireworks
   and four launch rows, 220029's second group, the gadget builder's config, the Sumeru detector and capture nets left without a kind, the teapot 220026's

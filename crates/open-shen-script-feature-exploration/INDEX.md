@@ -42,20 +42,19 @@ records, `StopFishing`, and the death zone and regional play functions.
   group's script points: the clue monsters, the clue gather at level 1 for the owner's eyes
   only, or the bounty with its level route; a failed spawn is skipped) and `GetHuntingMonsterExtraSuiteIndexVec`
   (`extra_suites`).
-  - [ ] **In-game:** blocked until the seam installs `HuntingReads`. Take a Mondstadt bounty
-    whose region is 102, `tp 1445 255 -1470 3`; group 133001445 loads and three of its five
-    points (two for ref index 1004) hold clue monsters, one carrying the clue affix.
-  - [ ] **In-game:** blocked as above. Follow the clues of a region 102 bounty to the final group
-    133001434, `tp 1394 236 -1548 3`; the bounty monster stands on one of its five points.
-  - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 or 33010 (region 303), reach
-    final group 133212187 at `tp -3517 202 -2790 3`; the bounty spawns on point 187060 and the
-    group adds suites 5, 6 and 7 (33009) or 2 and 4 (33010).
-  - [ ] **In-game:** blocked as above. Take bounty 13001 (its `routeId` 321300027) and follow
-    its clues to the final group; the bounty monster walks its level route instead of standing
-    on its point.
-  - [ ] **In-game:** blocked as above. In co-op, the host takes a Mondstadt bounty whose region
-    is 101 and follows it to gather clue group 133003626; both players `tp 2777 293 -1573 3`. The
-    clue gather stands on one of the group's three points for the host, and the guest sees none.
+  - [ ] **In-game:** take a Mondstadt bounty whose region is 102, `tp 1445 255 -1470 3`; group
+    133001445 loads and three of its five points (two for ref index 1004) hold clue monsters, one
+    carrying the clue affix.
+  - [ ] **In-game:** follow the clues of a region 102 bounty to the final group 133001434,
+    `tp 1394 236 -1548 3`; the bounty monster stands on one of its five points.
+  - [ ] **In-game:** take the Inazuma bounty 33009 or 33010 (region 303), reach final group
+    133212187 at `tp -3517 202 -2790 3`; the bounty spawns on point 187060 and the group adds suites
+    5, 6 and 7 (33009) or 2 and 4 (33010).
+  - [ ] **In-game:** take bounty 13001 (its `routeId` 321300027) and follow its clues to the final
+    group; the bounty monster walks its level route instead of standing on its point.
+  - [ ] **In-game:** in co-op, the host takes a Mondstadt bounty whose region is 101 and follows it
+    to gather clue group 133003626; both players `tp 2777 293 -1573 3`. The clue gather stands on
+    one of the group's three points for the host, and the guest sees none.
 - `src/lib.rs`: `PLUGIN` (`script-feature-exploration`), the installer pushed into 046's
   `VmInstallers` after the core's.
 - `src/owner.rs`: `GetHostCityLevel`, `GetOfferingLevel`,
