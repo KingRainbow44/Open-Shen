@@ -1029,10 +1029,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   tests first. `GCG_OBTAIN_COIN` stays without an entry, as 3.4 never raises it.
 - [x] M8 card game week entries: `GCG_FINISH_WEEK_CHALLENGE` and `GCG_CHALLENGE_PROGRESS` as
   `Leaf` entries 074 reports from its week and duel settles; tests first.
-- [ ] M8 world leftovers (Progress, 11-24): the avatar and equipment kinds
+- [x] M8 world leftovers (Progress, 11-24): the avatar and equipment kinds
   (`AVATAR_PROMOTE_EXCLUDING_PLAYER`, `ELEMENT_TYPE_CHANGE`, `AVATAR_EXPEDITION`, `UPGRADE_TALENT`,
   `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE`, `ANY_RELIQUARY_UPGRADE_NUM`), then the world
-  kinds (`ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE`, `KILL_MONSTER_IN_AREA`); tests first.
+  kinds (`ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE`, `KILL_MONSTER_IN_AREA`); tests first. Five stay
+  out (Progress, 11-24).
 
 ## Open questions
 
@@ -1617,3 +1618,21 @@ None.
     round trip, player-core's two new events, world-combat's energy event, the seam's monster
     area and interact routes. In-game items go on `table/avatar.rs`, `table/equip.rs`,
     `table/world.rs` and the seam's `watcher.rs`.
+- [11-24-2026] (09:55:19) Built the world leftovers on `feat/player-watcher-world-leftovers` as the
+  09:40 design, tests first, with these departures:
+  - `AVATAR_EXPEDITION`: only an expedition the wall timer finishes emits `ExpeditionFinished`;
+    one a spawn catches up while the player was away emits nothing (official raises it from
+    `ExpeditionComp::onLogin`, after the watchers are back).
+  - `ELEMENT_BALL`: world-combat emits `ElementEnergyItemUsed` from the team energy path, which
+    only the item paths reach with a `Ball` or `All` gain.
+  - `UNLOCK_GATE_TEMPLE`: `feed` now counts every input into `UpgradeCounters`, the level-ups
+    included, so a seam route counts as a player-core event does.
+  - `KILL_MONSTER_IN_AREA`: the area is read in the first hater's scene, as the haters share the
+    monster's. The seam's area and interact routes are in-game checks only.
+  - Still not built, each waiting outside this crate: `MONSTER_CATEGORY_DIE` (resources),
+    `STEAL_FOOD_TIMES` (resources' gather area and the guest check), `WORLD_BOSS_REWARD`
+    (world-gadget's boss chests), `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN`
+    (world-dungeon's challenge left time), `ABILITY_STATE_PASS_TIME` (world-ability's state
+    start), and `UPGRADE_TALENT`'s refresh (the core proud skill level).
+  - The chest area lookup, the counters' call site and the team energy path changed, so their
+    ticked chest, level counter and particle checks are unticked until rerun.
