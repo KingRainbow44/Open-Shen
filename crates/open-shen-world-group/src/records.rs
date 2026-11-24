@@ -84,7 +84,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
     }
     if death == DeathKind::Killed {
         record_deleted(world, from);
-        if script_oneoff(&script, from) == Some(true)
+        if script_oneoff(world, &script, from) == Some(true)
             && let Some(mut records) = world.get_mut::<GroupRecords>(group)
         {
             records.oneoff_dead.insert(key, version);
@@ -109,7 +109,7 @@ pub fn record_oneoff_death(world: &mut World, from: FromGroup) {
     let Some(group_ref) = world.get::<Group>(from.group) else {
         return;
     };
-    if script_oneoff(&group_ref.script, from) != Some(true) {
+    if script_oneoff(world, &group_ref.script, from) != Some(true) {
         return;
     }
 
@@ -156,8 +156,8 @@ fn is_init_config(script: &GroupScript, suite: u32, from: FromGroup) -> bool {
     }
 }
 
-/// `None` when the script has no such monster or gadget.
-fn script_oneoff(script: &GroupScript, from: FromGroup) -> Option<bool> {
+/// `None` when the script has no such monster or gadget; 017's viewpoint overlay adds gadgets.
+fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option<bool> {
     match from.kind {
         MemberKind::Monster => script
             .monsters
@@ -168,9 +168,19 @@ fn script_oneoff(script: &GroupScript, from: FromGroup) -> Option<bool> {
             .gadgets
             .iter()
             .find(|gadget| gadget.config_id == from.config_id)
-            .map(|gadget| gadget.is_oneoff),
+            .map(|gadget| gadget.is_oneoff || overlay_oneoff(world, from)),
         _ => None,
     }
+}
+
+/// Every viewpoint is one-off, against the scripts that leave some without `isOneoff` (048).
+fn overlay_oneoff(world: &World, from: FromGroup) -> bool {
+    world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .viewpoint_oneoffs
+        .contains(from.group_id, from.config_id)
 }
 
 /// No living monster and no running tide (047 and 050).

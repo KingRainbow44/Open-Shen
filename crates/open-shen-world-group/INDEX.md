@@ -55,7 +55,8 @@ and the save parts.
 - `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,
   `PatternIdsExhausted` and `PatternGroupExists`.
 - `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, `raise_now`
-  (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
+  (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`,
+  `PlayerActionMarked` (raised by the core script's `MarkPlayerAction`).
 - `src/group.rs`: `Group`, `GroupKey`, `GroupOrigin` (`Pattern` for pattern groups),
   `GroupIndex` and `PatternGroupIndex` (pattern groups and each scene's last id) kept by hooks,
   `FromGroup`, `GroupMembers`,
@@ -171,7 +172,8 @@ and the save parts.
   (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,
   as `loadGroupFromContext`), `DeathKind`, `on_member_died`, `record_deleted` (official
   `addDeletedEntityRecord`: only a current-suite monster or gadget stays dead),
-  `record_oneoff_death`, `group_cleared`.
+  `record_oneoff_death`, `group_cleared`; a gadget 017's `ViewpointOneoffs` lists counts as
+  `isOneoff` (048's every-viewpoint-one-off deviation).
   - [ ] **In-game:** at a camp whose script adds a monster suite as an extra suite again once its
     monsters die (a wave camp), kill a wave and let the script add it again; its monsters appear
     again.

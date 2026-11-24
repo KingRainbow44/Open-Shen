@@ -55,8 +55,10 @@ struct OwnerPending {
 }
 
 impl HomeApplies {
-    /// Official `onBeApplied`: a repeat apply replaces the earlier one.
+    /// Official `onBeApplied`: a repeat apply replaces the earlier one; run out ones are dropped.
     fn record(&mut self, applicant: Uid, reply_game: ServerId, now: UnixMillis) {
+        self.0
+            .retain(|_, pending| now <= pending.since.saturating_add(HOME_APPLY_WINDOW));
         self.0.insert(
             applicant,
             OwnerPending {
@@ -86,6 +88,12 @@ struct PendingVisit {
 }
 
 impl PendingVisits {
+    /// Drops the visits that ran out, else every ignored prompt stays for the world's life.
+    fn insert(&mut self, visitor: Uid, visit: PendingVisit, now: UnixMillis) {
+        self.0.retain(|_, pending| now < pending.until);
+        self.0.insert(visitor, visit);
+    }
+
     fn take(&mut self, visitor: Uid, now: UnixMillis) -> Option<PendingVisit> {
         let visit = self.0.remove(&visitor)?;
         (now < visit.until).then_some(visit)
@@ -266,8 +274,7 @@ fn expect_answer(world: &mut World, uid: Uid, target: EnterTarget, visitor_game:
     };
     world
         .get_resource_or_init::<PendingVisits>()
-        .0
-        .insert(uid, visit);
+        .insert(uid, visit, now);
 }
 
 fn forget_answer(world: &mut World, uid: Uid) {
@@ -579,6 +586,31 @@ mod tests {
         applies.record(APPLICANT, game(4), later(8));
 
         assert_eq!(applies.take(APPLICANT, later(15)), Some(game(4)));
+    }
+
+    #[test]
+    fn a_new_apply_drops_the_applies_that_ran_out() {
+        let mut applies = HomeApplies::default();
+        applies.record(APPLICANT, game(3), NOW);
+
+        applies.record(OWNER, game(4), later(11));
+
+        assert_eq!(applies.0.keys().copied().collect::<Vec<_>>(), [OWNER]);
+    }
+
+    #[test]
+    fn a_new_pending_visit_drops_the_visits_that_ran_out() {
+        let visit = |until| PendingVisit {
+            target: EnterTarget::MainHouse,
+            visitor_game: game(2),
+            until,
+        };
+        let mut visits = PendingVisits::default();
+        visits.insert(APPLICANT, visit(later(15)), NOW);
+
+        visits.insert(OWNER, visit(later(30)), later(15));
+
+        assert_eq!(visits.0.keys().copied().collect::<Vec<_>>(), [OWNER]);
     }
 
     #[test]

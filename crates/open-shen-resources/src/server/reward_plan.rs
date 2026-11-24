@@ -31,8 +31,7 @@ pub struct RewardPlan {
     pub options: Vec<RewardPlanOption>,
 }
 
-/// A schedule the excel lacks, one planned twice, a plan without options, or an option value
-/// outside `bands` fails naming the row: the 7.2 client draws nothing for an unknown band.
+/// Fails naming the row on a missing schedule, a duplicate, no options or an unknown band.
 pub(crate) fn attach_reward_plans(
     path: &str,
     schedules: &mut [BattlePassScheduleRow],

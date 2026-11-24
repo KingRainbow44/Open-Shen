@@ -609,6 +609,10 @@ monster weapons and the monster death pipeline.
     prompt; the camera pans and the marker vanishes.
   - [ ] **In-game:** after that, log out and back in, then return to the Starfell Lake viewpoint
     (one-off in its script); the marker is gone.
+  - [ ] **In-game:** on a pack carrying `Server/ViewpointOneoff.json`, `tp 2426 246 4903 3` to
+    the viewpoint of group 133403728 (config 728001, no `isOneoff` in its script, at 2429 243
+    4906) and view it; log out and back in, walk away until the group unloads and return. The
+    marker stays gone and the Archive's Scenery Spots page still lists it.
 - `src/wave.rs`: `wave_layout`, official `CreateGadgetWave`'s grid: cells per axis truncated from
   the box over the gadget size, official's selection sampling then a shuffle, each cell's centre
   with official's float y; `MAX_WAVE_GADGETS` (80).

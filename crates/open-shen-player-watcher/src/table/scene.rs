@@ -152,7 +152,7 @@ fn trans_point_counts(
 }
 
 /// Official `findAreaCityId`.
-fn city_of_area(data: &ResourcePack, area: u32) -> Option<u32> {
+pub(super) fn city_of_area(data: &ResourcePack, area: u32) -> Option<u32> {
     let mut cities = data.scene().cities.iter();
     let city = cities.find(|city| city.area_id_vec.contains(&area))?;
     Some(city.city_id)

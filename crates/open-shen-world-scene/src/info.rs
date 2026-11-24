@@ -134,19 +134,19 @@ pub struct ShownLook {
     pub trace_effect_id: u32,
 }
 
-/// React schedule, on `Changed<AvatarSceneInfo>`.
+/// React schedule, on `Changed<AvatarSceneInfo>`; official notifies off-field avatars too.
 pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQuery, LookFilter>) {
-    let changed: Vec<(Entity, ShownLook, Option<ShownLook>, bool)> = avatars
+    let changed: Vec<(Entity, ShownLook, Option<ShownLook>)> = avatars
         .iter(world)
-        .map(|(avatar, info, shown, on_field)| {
+        .map(|(avatar, info, shown)| {
             let look = ShownLook {
                 costume_id: info.0.costume_id,
                 trace_effect_id: info.0.trace_effect_id,
             };
-            (avatar, look, shown.copied(), on_field)
+            (avatar, look, shown.copied())
         })
         .collect();
-    for (avatar, look, shown, on_field) in changed {
+    for (avatar, look, shown) in changed {
         if shown == Some(look) {
             continue;
         }
@@ -155,7 +155,7 @@ pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQ
             continue;
         };
         // Trace effects are only remembered: the base schema has no trace effect notify yet.
-        if !on_field || shown.costume_id == look.costume_id {
+        if shown.costume_id == look.costume_id {
             continue;
         }
         let notify = AvatarChangeCostumeNotify {
@@ -166,12 +166,7 @@ pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQ
     }
 }
 
-type LookQuery = (
-    Entity,
-    &'static AvatarSceneInfo,
-    Option<&'static ShownLook>,
-    Has<InScene>,
-);
+type LookQuery = (Entity, &'static AvatarSceneInfo, Option<&'static ShownLook>);
 type LookFilter = Changed<AvatarSceneInfo>;
 
 /// On every avatar whose resonance list was seen: the ids the scene was last told about.
@@ -429,16 +424,25 @@ mod tests {
     }
 
     #[test]
-    fn an_off_field_look_change_sends_nothing() {
+    fn an_off_field_costume_change_sends_one_notify_too() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
         let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         harness.settle();
         harness.world.entity_mut(avatar).remove::<InScene>();
+        harness.sent::<AvatarChangeCostumeNotify>();
 
         costume(&mut harness.world, avatar, 203, 801);
         harness.settle();
-        assert!(harness.sent::<AvatarChangeCostumeNotify>().is_empty());
+        let sent = harness.sent::<AvatarChangeCostumeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::World { except: None });
+        let Some(scene_entity_info::Entity::Avatar(info)) =
+            sent[0].1.entity_info.clone().unwrap().entity
+        else {
+            panic!("no avatar member");
+        };
+        assert_eq!(info.costume_id, 203);
         assert_eq!(
             harness.world.get::<ShownLook>(avatar),
             Some(&ShownLook {

@@ -492,9 +492,9 @@ condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 
   `characterId == avatar_id` (`COSTUME_AVATAR_ERROR`). Updates `AvatarFashion`,
   `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054); `CostumeChanged`
   is not emitted yet (an event outside this module). world-scene sends `AvatarChangeCostumeNotify` with the entity info to
-  `Recipient::World` when the avatar is on the field (it reacts to `Changed<AvatarSceneInfo>`;
-  official `FashionComp::notifyCostumeChange` uses `World::notifyAllPlayer`), so co-op partners
-  see it; off the field only the response tells the client (agent, in-game check).
+  `Recipient::World` for every costume change, on the field or not (it reacts to
+  `Changed<AvatarSceneInfo>`; official `FashionComp::notifyCostumeChange` notifies the world
+  whatever the avatar's place, and the 7.2 dressing room waits for it), so co-op partners see it.
 - `AvatarWearFlycloakReq { avatar_guid, flycloak_id }`: owned; sends
   `AvatarFlycloakChangeNotify` to `Recipient::World` so co-op partners see it.
 - `unlock_costume` and `unlock_flycloak` (055 use ops) add to `Wardrobe` and send
@@ -546,9 +546,11 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   `AvatarDataNotify`: one info per owned skin in id order, its wearers in guid order, and every
   owned skin in the record list. Skins whose row has a use time type (an obfuscated field, value
   `USE_TIME_TYPE_LEY_LINE`) are kept without expiry until its meaning is recovered from the 7.2
-  client; `expire_time` is AstaPS's never-expiring value, 253402300799000. Whether a worn skin
-  shows on the field at all is unverified (the in-game check's job, and Open questions):
-  world-scene's look refresh covers costumes only, and `SceneWeaponInfo` carries no skin id.
+  client; `expire_time` is AstaPS's never-expiring value, 253402300799000. The worn skin rides in
+  `SceneAvatarInfo.weapon_skin_id` and in `SceneWeaponInfo.weapon_skin_id` (base 10, 7.2 field
+  11, named in the maintainer-supplied 7.2 version dump; AstaPS fills the same field), which
+  `scene_weapon` sets, so scene entry and `AvatarEquipChangeNotify` carry it. Nothing refreshes
+  an avatar already on the field when its skin changes (Open questions).
 - Trace effects: `AvatarTraceEffectExcelConfigData` rows carry `avatarId` and `itemId`; the trace
   effect id is the item id. `unlock_trace_effect` adds to `Wardrobe` and sends
   `AvatarGainTraceEffectNotify`. `AvatarChangeTraceEffectReq { avatar_guid, trace_effect_id }`:
@@ -634,7 +636,12 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   since the 7.2 client maps only `item_data_list`, one
   `AvatarExpeditionItemData { item_list, basic_info { avatar_guid, exp_id, hour_time,
   shorten_ratio } }` per avatar taken (without the guid the 7.2 result row shows `?`);
-  `extra_item_list` stays empty until the extra output proud skills are built.
+  `extra_item_list` (the 3.4 one and each entry's 7.2 one) carries the extra output proud skills'
+  share: official `takeReward` takes the best ratio in (0, 1) among the avatar's inherent proud
+  skills of `PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT` (params city, hours, chance per 10000, ratio;
+  7.2's nine rows keep 3.4's layout) whose city and hours match and whose chance hits, then
+  official `randomExtraItemsForLifeEffectTalent` for one batch with the fraction rolled; the drop
+  and the share are granted together.
   `AvatarExpeditionAllDataReq` answers the whole map.
 
 ### Mirror avatars (`mirror.rs`)
@@ -960,7 +967,8 @@ Handled here: `AvatarPromoteReq`, `AvatarPromoteGetRewardReq`, `AvatarSkillUpgra
 `AvatarExpeditionStartReq`, `AvatarExpeditionCallBackReq`, `AvatarExpeditionGetRewardReq`,
 `AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq`, `AvatarExtraLevelUpgradeReq`, and
 the 7.2 character screen's `GetAvatarRecommendationReq` and `GetReliquaryRecommendationReq`
-(answered empty).
+(answered empty), and the handbook Training Guide's `BatchGetGameplayRecommendationReq` (each
+entry refused, below).
 Handled by 032 with functions here: `WearEquipReq`, `TakeoffEquipReq`, `AvatarUpgradeReq`.
 
 Sent: `AvatarDataNotify`, `AvatarAddNotify`, `AvatarDelNotify`, `AddNoGachaAvatarCardNotify`,
@@ -1290,9 +1298,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] The 7.2 start list: `requested_starts` and `start_all`, several expeditions per request.
   - [x] The expedition shorten ratio (`shorten_ratio`, `expedition_duration`, saved) and the
     avatar guid in the 7.2 reward entries.
+  - [x] The expedition extra output proud skills (`extra_ratio`, `extra_share`, `Taken`).
   - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
-    owned list, blocked on 018's name map); the expedition extra output proud skills and the
-    dead avatar (152) check; the friendship refresh on quest, point and promote
+    owned list, blocked on 018's name map); the dead avatar (152) check; the friendship refresh on quest, point and promote
     changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
     `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
 - [x] `trial.rs`: tests, then grants and removal. Built:
@@ -1306,6 +1314,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] the extra level: `check_extra_level`, `extra_level` and the `AvatarExtraLevelUpgradeReq`
     handler in `crates/open-shen-player-core/src/avatar/level.rs`, the rows in 017's
     `AvatarTables.extra_levels`.
+  - [ ] In-game fixes (11-23-2026): `AvatarChangeCostumeNotify` for an off-field avatar too;
+    `SceneWeaponInfo.weapon_skin_id` from `scene_weapon`, tests first.
 - [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
   that lends one); hand 057 and 062 the contract.
   - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
@@ -1342,10 +1352,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - Answered (human, "official init order; recover and build"): each active skill's proud skill at
   its current level (`skill_talent_map`) joins the `Talent` source in official `foreachMyTalent`
   order, written into the talent order under Skills and constellations.
-- Weapon skins on the field: AstaPS's 7.1 `SceneWeaponInfo` carries `weapon_skin_id` at field 11
-  and fills it on scene entry and in `AvatarEquipChangeNotify`; base and v72 lack it. Recover from
-  the 7.2 client whether its weapon model reads the skin from there; if so, the worn skin never
-  shows on the field until world-scene sends it. Not built here.
+- Weapon skins on the field: recovered (11-23-2026). The 7.2 `SceneWeaponInfo` holds the skin
+  at 11 under the same obfuscated name as `SceneAvatarInfo.weapon_skin_id`; base and v72 now map
+  it and `scene_weapon` fills it. Still open: what refreshes a field avatar's weapon model when
+  the skin changes. No official server has skins; AstaPS replaces the entity and flashes a fake
+  weapon change, which is not built here. Recover the 7.2 client's reaction to
+  `AvatarWeaponSkinDataNotify`, or decide on a refresh.
 - `AvatarWeaponSkinDataNotify` timestamp: AstaPS's 7.1 notify has a `uint64 timestamp` at field
   20000 that base lacks. Recover from the 7.2 client whether it reads one and what it holds.
 - `WeaponSkinInfo.expire_time`: its meaning is not recovered; the year 9999 value is an agent
@@ -1993,3 +2005,23 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   the three 7.2 scrambled keys, 045). The saved energy (042's `cur_energy`) now holds the gauge for
   these avatars, as official `cur_elem_energy` holds an element's. Test
   `a_special_energy_burst_gives_the_gauge_size_and_the_burst_cost` added, not yet compiled.
+- [11-23-2026] (18:55:41) In-game fix agent: an off-field costume change now gets
+  `AvatarChangeCostumeNotify` like an on-field one (official `notifyCostumeChange`; the 7.2
+  dressing room hung waiting for it), and `scene_weapon` fills the new
+  `SceneWeaponInfo.weapon_skin_id` (7.2 field 11), so the field model can show a worn skin after
+  scene entry. Tests first in world-scene's `info.rs` and `skin.rs`; the live refresh stays open.
+- [11-24-2026] (01:30:00) Design for the handbook Training Guide on
+  `fix/feature-achievement-handbook-domains-training` (7.2 client, human report): its button sends
+  `BatchGetGameplayRecommendationReq` (7.2 23630, Open Shen name, base command 1791: the shown
+  avatar, `reason`, a page value, a bool and one `GetGameplayRecommendationReq` per party avatar,
+  each a `type` 3 skill request) and waits for `BatchGetGameplayRecommendationRsp` (9239, base
+  1792); unanswered, it drops back to the Paimon menu. The 7.2 reply handler opens the guide only
+  when the answer is `SUCC` and its list is not empty, and the echoed `reason` and page value match
+  the page that asked; an entry with a retcode set or fewer than three skills falls back to the
+  client's own skill order. Official 3.4 has only the single `GetGameplayRecommendationReq`, which
+  answers `AVATAR_ID_ERROR` (115) for an avatar without the server's recommendation config
+  (`079#gameplay-recommendation-config`). `recommend.rs` answers the batch `SUCC`, echoing the
+  avatar, reason, page value and bool, with one entry per request in order: its avatar and `type`,
+  `AVATAR_ID_ERROR`, no detail. Unit test on the pure `batch_answer`, seen failing on a `todo!()`
+  first; in-game: the guide opens. The single `GetGameplayRecommendationReq` (3515) stays unhandled
+  until a 7.2 page is seen sending it.

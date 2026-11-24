@@ -76,7 +76,7 @@ crates/open-shen-player-watcher/
   src/input.rs      WatcherEvent and its kinds, feed, the PlayerEvent translation
   src/event.rs      WatcherProgressed, PushTipsChanged
   src/table.rs      TriggerHandler, TriggerMode, HANDLERS, handler()
-  src/table/        quest.rs item.rs avatar.rs scene.rs
+  src/table/        quest.rs item.rs avatar.rs scene.rs equip.rs challenge.rs dungeon.rs world.rs
   src/global.rs     global watchers and predicates
   src/push_tips.rs  PushTips, start, the all-data notify, GetPushTipsRewardReq
   src/client.rs     WatcherEventNotify, the change and all-data notifies, the ability grant
@@ -86,8 +86,8 @@ crates/open-shen-player-watcher/
   src/testing.rs    the test harness
 ```
 
-Not built yet: `table/combat.rs` and `table/dungeon.rs` (no handler of theirs has its event on
-main), `stats.rs` (below), and the read handler of `push_tips.rs`.
+Not built yet: `table/combat.rs` (no handler of its has its event on main) and `stats.rs`
+(below).
 
 ### Configs and state
 
@@ -418,13 +418,13 @@ tips (tutorial tips) are this crate's own and start at M5.
 | Official event | 7.2 uses | Triggers (7.2 uses) | Source here | Stage |
 |---|---|---|---|---|
 | `FinishQuestEvent` | 779 | `FINISH_QUEST_AND` 584, `FINISH_QUEST_OR` 195 | 058 `QuestStateChanged` (route) | M5 |
-| `GroupMarkPlayerActionEvent` | 619 | `GROUP_NOTIFY` 619 | 046 `GroupPlayerAction` from ScriptLib `MarkPlayerAction` (route; assumed) | M5 |
+| `GroupMarkPlayerActionEvent` | 619 | `GROUP_NOTIFY` 619 | world-group `PlayerActionMarked` from ScriptLib `MarkPlayerAction` (route); built | M5 |
 | `ObtainItemEvent` | 378 | `OBTAIN_MATERIAL_NUM` 356, `OBTAIN_ITEM_NUM` 13, `POSSESS_MATERIAL_NUM` 6, `OBTAIN_RELIQUARY_NUM` 3 | 054 `ItemsObtained` | M5 |
 | `FinishParentQuestEvent` | 236 | `FINISH_PARENT_QUEST_AND` 208, `FINISH_PARENT_QUEST_OR` 28 | 058 `ParentQuestStateChanged` (route) | M5 |
 | `DungeonChallengeSuccessEvent` | 199 | `FINISH_CHALLENGE` 199 | 047 `ChallengeFinished` (route) | M5 |
 | `LoseItemEvent` | 107 | `COST_MATERIAL` 107 | 054 `ItemsLost` | M5 |
-| `ChestOpenEvent` | 89 | `OPEN_WORLD_CHEST` 78, `OPEN_CHEST_WITH_GADGET_ID` 11 | 048 `ChestOpened` (route) | M5 |
-| `RoundMonsterDieEvent` | 89 | `MONSTER_DIE` 71, `MONSTER_CATEGORY_DIE` 12, `KILL_MONSTER_IN_AREA` 6 | 049 `KillMonster` (route) | M5 |
+| `ChestOpenEvent` | 89 | `OPEN_WORLD_CHEST` 78, `OPEN_CHEST_WITH_GADGET_ID` 11 | 048 `ChestOpened` (route); built | M5 |
+| `RoundMonsterDieEvent` | 89 | `MONSTER_DIE` 71, `MONSTER_CATEGORY_DIE` 12, `KILL_MONSTER_IN_AREA` 6 | 049 `BossKilledByHate` (route); `MONSTER_DIE` built | M5 |
 | `PlayerLoginEvent` | 62 | `LOGIN` 50, `ACCUMULATE_DAILY_LOGIN` 12 | `PlayerPhase::Login` hook | M5 |
 | `UnlockTransPointEvent` | 45 | `UNLOCK_TRANS_POINT` 31, `UNLOCK_SPECIFIC_TRANS_POINT` 14 | 054 `PointUnlocked` | M5 |
 | `ChallengeFinishEvent` | 44 | `FINISH_CHALLENGE_LEFT_TIME` 31, `FINISH_CHALLENGE_IN_DURATION` 10, `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` 3 | 047 `ChallengeFinished` (route) | M5 |
@@ -481,19 +481,19 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `UnlockScenePointEvent` | 1 | `UNLOCK_SCENE_POINT` 1 | 054 `PointUnlocked` | M5 |
 | `AvatarExpeditionStartEvent` | 0 | `START_AVATAR_EXPEDITION` 0 | 054 `ExpeditionStarted` | M5 |
 | `ObtainAvatarEvent` | 0 | `OBTAIN_AVATAR` 0 | 054 `AvatarObtained` | M5 |
-| `DailyTaskRewardEvent` | 40 | `DAILY_TASK` 40 | 060 `DailyTaskFinished` (route) | M5+ |
+| `DailyTaskRewardEvent` | 40 | `DAILY_TASK` 40 | 060 `DailyTaskFinished` (route); built | M5+ |
 | `MainCoopSavePointAndEvent` | 37 | `MAIN_COOP_SAVE_POINT_AND` 37 | 060 `MainCoopSavePoint` (route) | M5+ |
 | `DailyTaskVarUpdateEvent` | 7 | `DAILY_TASK_VAR_EQUAL` 7 | 060 `DailyTaskVarChanged` (route) | M5+ |
 | `MainCoopVarEqualEvent` | 2 | `MAIN_COOP_VAR_EQUAL` 2 | 060 `MainCoopSavePoint` vars (route) | M5+ |
 | `MainCoopSavePointOrEvent` | 1 | `MAIN_COOP_SAVE_POINT_OR` 1 | 060 `MainCoopSavePoint` (route) | M5+ |
-| `MpKillMonsterNumEvent` | 61 | `MP_KILL_MONSTER_NUM` 54, `MP_KILL_MONSTER_ID_NUM` 7 | 049 `KillMonster` in co-op (route) | M6 |
+| `MpKillMonsterNumEvent` | 61 | `MP_KILL_MONSTER_NUM` 54, `MP_KILL_MONSTER_ID_NUM` 7 | 049 `BossKilledByHate` with several uids (route); built | M6 |
 | `MpAreaGatherTimesEvent` | 3 | `STEAL_FOOD_TIMES` 3 | 048 `Gathered` in co-op (route) | M6 |
-| `FinishDungeonEvent` | 71 | `FINISH_DUNGEON` 61, `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` 6, `TAKE_DUNGEON_FIRST_PASS_REWARD` 4, `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` 0 | 050 `DungeonSettled` (route) | M7 |
+| `FinishDungeonEvent` | 71 | `FINISH_DUNGEON` 61, `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` 6, `TAKE_DUNGEON_FIRST_PASS_REWARD` 4, `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` 0 | 054 `DungeonFinished`; `FINISH_DUNGEON` and `TAKE_DUNGEON_FIRST_PASS_REWARD` built | M7 |
 | `DoneTowerStarsEvent` | 42 | `TOWER_STARS_NUM` 41, `DONE_TOWER_STARS` 1 | 070 `report` | M7 |
 | `FinishTowerLevelEvent` | 11 | `FINISH_TOWER_LEVEL` 11 | 070 `report` | M7 |
-| `WeeklyBossKillEvent` | 9 | `WEEKLY_BOSS_KILL` 9 | 050 `DungeonSettled` (route) | M7 |
+| `WeeklyBossKillEvent` | 9 | `WEEKLY_BOSS_KILL` 9 | 054 `DungeonFinished` (built); the open-world kill needs the config id on 049 `BossKilledByHate` | M7 |
 | `DoneTowerUnhurtEvent` | 3 | `DONE_TOWER_UNHURT` 3 | 070 `report` | M7 |
-| `MpDungeonSucceedEvent` | 3 | `MP_DUNGEON_TIMES` 3 | 050 `DungeonSettled` with players (route) | M7 |
+| `MpDungeonSucceedEvent` | 3 | `MP_DUNGEON_TIMES` 3 | 054 `DungeonFinished` of a co-op run; built | M7 |
 | `BossChestTakeEvent` | 2 | `WORLD_BOSS_REWARD` 2 | 048 `ChestOpened` boss chest (route) | M7 |
 | `DoneDungeonWithSameElementAvatarsEvent` | 1 | `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 1 | 050 `DungeonSettled` (route) | M7 |
 | `DoneTowerGadgetUnhurtEvent` | 1 | `DONE_TOWER_GADGET_UNHURT` 1 | 070 `report` | M7 |
@@ -1331,3 +1331,64 @@ None.
 - [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: the four fishing kinds are `Leaf` entries reported by 069's `fishing`;
   `FISHING_KEEP_BONUS` stays a client entry. Test
   `the_fishing_counts_are_leaves_and_keep_bonus_stays_client`. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-23-2026] (19:40:00) Design on `feat/player-watcher-world-routes` for the server-event half
+  of the catalog whose events are on main, each official 3.4 (`player/watcher/watcher.cpp`, the
+  fire sites in `script_lib.cpp`, `player_dungeon_comp.cpp`, `monster.cpp`). The param parser is
+  not decompiled, so every slot below is read off the class's field order and every 7.2 row's
+  shape:
+  - `GROUP_NOTIFY` (`GroupNotifyWatcher`, 619 rows): p0 `;` separated `a,b,c` action tuples, p1
+    a city (0 any), p2 `,` separated areas (empty any). `MarkPlayerAction(context, p1, p2, p3)`
+    (core script) emits world-group's new `PlayerActionMarked { uid, group_id, area_id, params }`
+    for the scene owner (official `Scene::getOwnPlayer`), the area being the group's block entry
+    `area` (official `Group::getAreaId`, 0 without one); -1 without a group or an owner, as
+    official. 032 feeds it as `WatcherEvent::GroupActionMarked { area_id, params }`; the handler
+    reads the area's city (official `findAreaCityId`) and adds 1 when the tuple is listed.
+    `MarkGroupLuaAction` stays telemetry.
+  - Dungeon kinds (`table/dungeon.rs`, official `onDungeonSucceed`): player-core's
+    `DungeonFinished` gains the run's `mode`, and translates to `WatcherEvent::DungeonFinished`.
+    `FINISH_DUNGEON` (p0 dungeons, empty any) adds 1; `TAKE_DUNGEON_FIRST_PASS_REWARD` (p0
+    dungeons) on a first pass of a listed dungeon runs its refresh, which raises progress to 1
+    once every listed dungeon is in `DungeonRecords.passed` (agent pick: raise, not add, so a
+    login re-add cannot count twice, as the specified weapon refreshes); `MP_DUNGEON_TIMES` (p0
+    a dungeon, 0 any) adds 1 for a co-op run; `WEEKLY_BOSS_KILL` adds 1 for a run of a weekly
+    boss dungeon (official `isWeeklyBossDungeon`, player-core's `WeeklyBossRules::dungeons`).
+  - `DAILY_TASK` (`DailyTaskWatcher`): 032 feeds player-quest's `DailyTaskFinished` as
+    `WatcherEvent::DailyTaskFinished`; each adds 1, params unread.
+  - Monster kinds (official `Monster::onDie`, both skipped for a `Disappear` death): 032 feeds
+    world-gadget's `BossKilledByHate` to each listed uid as `WatcherEvent::MonsterDied {
+    monster_id, in_mp }` (official `RoundMonsterDieEvent`; agent pick: the hate list stands in
+    for `getDropSurroundPlayers`, whose range is unrecovered, as world-gadget's drop owners do),
+    and, when it lists more than one uid, as `WatcherEvent::MpMonsterKilled { describe_id,
+    monster_id }` (official `triggerMpKillMonsterNum`). `MONSTER_DIE` (p0 monsters, p1 allow
+    co-op: only `可联机` holds, agent pick from the data's two values) adds 1 for a listed
+    monster outside co-op or when allowed; `MP_KILL_MONSTER_NUM` (p0 describe ids) and
+    `MP_KILL_MONSTER_ID_NUM` (p0 monsters) add 1 for a listed one.
+  - `OPEN_CHEST_WITH_GADGET_ID` (`OpenChestWithGadgetIdWatcher`, `ChestOpenEvent`): p0 gadgets,
+    p1 a city (0 any), p2 areas (empty any), any scene; its 3.4 refresh computes a count and
+    applies nothing, so it has none.
+  - Not built: `WEEKLY_BOSS_KILL`'s open-world half (needs the boss's config id on
+    world-gadget's `BossKilledByHate`), `MONSTER_CATEGORY_DIE` (no category column read from
+    `InvestigationMonsterConfigData`), `KILL_MONSTER_IN_AREA`,
+    `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` (the dungeon's challenge left time
+    at settle), `DAILY_TASK_VAR_EQUAL` and `QUEST_GLOBAL_VAR_EQUAL` (refreshes read player-quest
+    vars no cond exposes), `MAIN_COOP_*`, `STEAL_FOOD_TIMES`, `WORLD_BOSS_REWARD`,
+    `WORLD_LEVEL_UP` (player-core raises no world level limit event), `LOGIN` and
+    `ACCUMULATE_DAILY_LOGIN`, `UNLOCK_GATE_TEMPLE`, `AVATAR_PROMOTE_EXCLUDING_PLAYER`,
+    `AVATAR_EXPEDITION`, `ELEMENT_TYPE_CHANGE`, `UPGRADE_TALENT` and the `ANY_*_UPGRADE*` kinds.
+  - Tests: each handler against the harness, the script's emit, the seam's monster split. In-game:
+    a domain whose `FINISH_DUNGEON` battle pass mission is open; a group notify achievement.
+- [11-23-2026] (20:30:00) Built as designed above on `feat/player-watcher-world-routes`, each test
+  seen failing on a `todo!()` stub first: `table/world.rs`
+  (`group_notify_counts_a_listed_action_anywhere_when_unfiltered`,
+  `group_notify_filters_by_the_group_area_s_city_and_the_listed_areas`,
+  `group_notify_with_a_city_skips_an_area_outside_it`,
+  `open_chest_with_gadget_id_counts_listed_chests_in_any_scene`,
+  `monster_die_counts_a_co_op_kill_only_when_the_row_allows_it`,
+  `the_mp_kill_kinds_read_the_describe_id_and_the_monster_id`), `table/dungeon.rs` (one test per
+  kind and the first pass refresh), `daily_task_counts_every_finished_commission`, the core
+  script's `mark_player_action_tells_the_owner_with_the_group_s_block_area` and
+  `mark_player_action_names_area_0_for_a_group_without_one`, and the seam's
+  `a_co_op_kill_follows_the_hate_kill_only_when_several_fought`. About 880 7.2 rows now move
+  (619 group notify, 71 monster, 61 co-op kill, 40 commission, 77 dungeon with the weekly boss
+  rows in a domain only, 11 chest). In-game
+  items on `table/dungeon.rs`, `table/world.rs` and the seam's `watcher.rs`.

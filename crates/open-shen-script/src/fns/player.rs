@@ -3,6 +3,8 @@ use open_shen_lua::mlua::{self, Lua, MultiValue, Table};
 use open_shen_player_core::item;
 use open_shen_types::{ConfigId, EntityId, ItemId, LifeState, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::Life;
+use open_shen_world_group::event::PlayerActionMarked;
+use open_shen_world_group::group::Group;
 use open_shen_world_scene::enter::{
     ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering,
 };
@@ -24,7 +26,7 @@ use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
-    bind(lua, lib, "MarkPlayerAction", mark_action)?;
+    bind(lua, lib, "MarkPlayerAction", mark_player_action)?;
     bind(lua, lib, "MarkGroupLuaAction", mark_action)?;
     bind(lua, lib, "GetPlayerItemNum", get_player_item_num)?;
     bind(lua, lib, "IsPlayerTransmittable", is_player_transmittable)?;
@@ -371,6 +373,30 @@ fn is_item(world: &World, id: ItemId) -> bool {
         || item.furniture.contains(id)
 }
 
+/// Official `MarkPlayerAction`: the scene owner's group notify watchers get the action.
+fn mark_player_action(
+    cx: &mut ScriptCx,
+    (param1, param2, param3): (u32, u32, u32),
+) -> Result<i64, ScriptError> {
+    owner_player(cx)?;
+    let group = cx.group()?;
+    let area_id = cx
+        .world
+        .get::<Group>(group)
+        .and_then(|group| group.entry.area)
+        .unwrap_or(0);
+
+    let marked = PlayerActionMarked {
+        uid: cx.frame.owner_uid,
+        group_id: cx.frame.group_id,
+        area_id,
+        params: [param1, param2, param3],
+    };
+    emit(cx.world, marked);
+
+    Ok(0)
+}
+
 /// Official telemetry only.
 fn mark_action(cx: &mut ScriptCx, args: MultiValue) -> Result<i64, ScriptError> {
     trace!("group {} marked an action: {args:?}", cx.frame.group_id);
@@ -387,6 +413,7 @@ mod tests {
     use open_shen_types::{LifeState, SceneId, SceneType, Uid, Vec3};
     use open_shen_world_combat::Life;
     use open_shen_world_group::consts::EventType;
+    use open_shen_world_group::group::Group;
     use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, TransferReason};
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::kind::SceneKind;
@@ -731,6 +758,32 @@ mod tests {
                 avatar.as_str()
             ]
         );
+    }
+
+    #[test]
+    fn mark_player_action_tells_the_owner_with_the_group_s_block_area() {
+        let script = calls(
+            "Record(context, ScriptLib.MarkPlayerAction(context, 2005, 3, 1))\n\
+             Record(context, ScriptLib.MarkGroupLuaAction(context, \"a\", \"b\", {}))",
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.world.get_mut::<Group>(group).unwrap().entry.area = Some(5);
+
+        harness.notify(group);
+
+        assert_eq!(harness.log(), ["7 0", "7 0", "marked 1 7 5 [2005, 3, 1]"]);
+    }
+
+    #[test]
+    fn mark_player_action_names_area_0_for_a_group_without_one() {
+        let script = calls("ScriptLib.MarkPlayerAction(context, 1, 2, 3)");
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+
+        harness.notify(group);
+
+        assert_eq!(harness.log(), ["marked 1 7 0 [1, 2, 3]"]);
     }
 
     #[test]

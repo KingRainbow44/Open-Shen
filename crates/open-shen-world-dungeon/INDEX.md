@@ -83,8 +83,10 @@ settle and its countdown.
   (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a live quest's dungeon
   or one `dungeons_at` lists, roster leg included) and `recommend` (official
   `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the
-  unlocked `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day)
-  for its `GetDailyDungeonEntryInfoReq`.
+  unlocked `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day
+  and `explorable`) for its `GetDailyDungeonEntryInfoReq`; `is_explorable` (official
+  `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else the level and quest conditions by
+  `condComb`).
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart),

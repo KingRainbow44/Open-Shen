@@ -85,7 +85,9 @@ and info hooks, and the moderation callout.
 - `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
   (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
-  props on spawn, all behind `[game.world] climate_meter`.
+  props on spawn, all behind `[game.world] climate_meter`. `ClimateMeterFull` moves the player
+  to `trans_target` among the area's trans points (unlocks of the world owner, as official
+  `Scene::isPointUnlocked`) through `begin_transfer`.
   - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
@@ -155,8 +157,9 @@ and info hooks, and the moderation callout.
   `GetDailyDungeonEntryInfoReq`
   handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
-  level and point unlocks, each recommendation filled by `dungeon_records::entry_info` for the
-  requester.
+  level, point unlocks and finished quests, each recommendation filled by
+  `dungeon_records::entry_info` for the requester and the 7.2 `is_explorable` set from the
+  entrance's explore conditions.
   - [x] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
     entry panel opens listing its difficulties, and the first one can be entered.
   - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
@@ -169,6 +172,10 @@ and info hooks, and the moderation callout.
     panel lists every series.
   - [ ] **In-game:** open the Adventurer's Handbook, Domains tab; the daily domains list with
     their rewards for today.
+  - [ ] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
+    then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains
+    instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open
+    domain (scene 3 point 48) and the trials list as open.
   - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same
     domains list as in Teyvat.
   - [ ] **In-game:** from the 2026-11-30 reset (roster 1's first pool), `tp 609 228 1755 3` and
@@ -226,7 +233,7 @@ and info hooks, and the moderation callout.
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
   the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`,
   `GroupLinkAllNotify` and `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` the first
-  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s wall timer per
+  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s player-clock timer per
   player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
   sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
@@ -294,7 +301,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the
     Paimon menu; the in-world clock keeps running, and changing the world level is refused for
     co-op.
-  - [ ] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock
+  - [x] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock
     keeps running.
   - [ ] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI
     shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing
@@ -358,7 +365,8 @@ and info hooks, and the moderation callout.
   home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
   a list older than the last sent dropped), and in the login burst outside a home
-  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`) and the current realm's
+  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
+  075's `on_spot_rolled`) and the current realm's
   `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies; it registers
   033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`.
   - [ ] **In-game:** with scene 101 locked for both A and B and A's home set to "allow friends
@@ -677,7 +685,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, move the avatar far faster than
     it can run (set its position a long way ahead every frame); the client shows the disconnect
     prompt.
-  - [ ] **In-game:** once 054's `PlayerSetPauseReq` is handled (nothing emits `PauseChanged`
+  - [x] **In-game:** once 054's `PlayerSetPauseReq` is handled (nothing emits `PauseChanged`
     before that), alone in your world, open the Paimon menu and wait one in-game hour's worth of
     seconds; the clock in the time menu has not moved.
 - `scene.rs`: The `UnlockTransPointReq` handler (official `onUnlockTransPointReq`: own world only,
@@ -696,16 +704,16 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
     boat appears.
-  - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
+  - [x] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
     without adding it again, and it still shows after teleporting into a domain and back out.
-  - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
+  - [x] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
     still shows on the map afterwards.
   - [x] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
     only: nothing unlocks a Statue of The Seven yet.
   - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
     locked and nothing moves.
-  - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
+  - [x] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
     waypoints unlocked before the relog still show unlocked.
   - [ ] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and
     the guest can teleport to one of them.
@@ -774,7 +782,9 @@ and info hooks, and the moderation callout.
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
   into `add_raw` (one step): a finished quest or parent quest, a monster
-  death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
+  death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it
+  (with `MpMonsterKilled` when it lists several, then `MonsterDied` with the world's mode), a
+  `MarkPlayerAction` (`GroupActionMarked`) and a finished commission (`DailyTaskFinished`), a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner,
@@ -790,6 +800,9 @@ and info hooks, and the moderation callout.
     82055 (`BATTLE_FOR_MONSTER_DIE_OR`) progresses for both players.
   - [ ] **In-game:** once 067 adds achievements, kill one of monsters 26040101 to 26040104,
     relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
+  - [ ] **In-game:** with battle pass mission 73004 (`MONSTER_DIE` 29020101 or 29020102,
+    co-op allowed) open, defeat Stormterror in its domain; the mission completes. In co-op, the
+    guest's mission moves too.
   - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it);
     tip 1138 enters the tips list with no relog.
   - [ ] **In-game:** waits on a 7.2 activity listing one of watchers 1503201 to 1503204

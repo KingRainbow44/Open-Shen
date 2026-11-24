@@ -10,11 +10,11 @@ use open_shen_feature_home::{
     AddHomeExp, ArrangementFacts, FriendEnterHomeOptionChanged, HomeCreated, HomeExpReason,
     HomeSnapshot, HomeUnlocksChanged, snapshot,
 };
-use open_shen_proto::game::{HomeBasicInfo, HomeBasicInfoNotify};
+use open_shen_proto::game::{HomeBasicInfo, HomeBasicInfoNotify, HomeLimitedShopInfo};
 use open_shen_transport::proto::{OfflineOp, offline_op};
 use open_shen_types::Uid;
 use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
-use open_shen_world_home::shop::{DjinnSpot as HomeDjinnSpot, owner_shop_info};
+use open_shen_world_home::shop::{DjinnSpot as HomeDjinnSpot, OwnerShopCopy, owner_shop_info};
 use open_shen_world_home::{
     HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed, add_home_exp,
     home_root,
@@ -267,15 +267,7 @@ fn notify_outside_home(world: &mut World, player: Entity) {
         return;
     }
 
-    let copy = shop::shop_info(world, player);
-    let module = HomeSnapshot::of(world, player).cur_module;
-    let spot = copy.djinn.iter().find(|spot| Some(spot.module) == module);
-    let spot = spot.map(|spot| HomeDjinnSpot {
-        scene_id: spot.scene,
-        block: spot.block,
-        index: spot.index,
-    });
-    let shop_info = owner_shop_info(world, uid, copy.last_refresh, spot);
+    let shop_info = outside_shop_info(world, player, uid);
 
     let basic = HomeBasicInfo {
         limited_shop_info: Some(shop_info),
@@ -290,6 +282,37 @@ fn notify_outside_home(world: &mut World, player: Entity) {
     if let Some(comfort) = snapshot::comfort_info(world, player) {
         send(world, Recipient::Player(uid), comfort);
     }
+}
+
+/// 052's merchant info from 075's copy; a spot 052 rolls goes back into the copy.
+fn outside_shop_info(world: &mut World, player: Entity, uid: Uid) -> HomeLimitedShopInfo {
+    let copy = shop::shop_info(world, player);
+    let snapshot = HomeSnapshot::of(world, player);
+    let module = snapshot.cur_module;
+    let spot = copy.djinn.iter().find(|spot| Some(spot.module) == module);
+    let owner_copy = OwnerShopCopy {
+        last_refresh: copy.last_refresh,
+        module_id: module.map(|module| module.0),
+        home_level: snapshot.level(),
+        spot: spot.map(|spot| HomeDjinnSpot {
+            scene_id: spot.scene,
+            block: spot.block,
+            index: spot.index,
+        }),
+    };
+
+    let (info, rolled) = owner_shop_info(world, uid, owner_copy);
+    if let Some(roll) = rolled {
+        let spot = DjinnSpot {
+            module: HomeModuleId(roll.module_id),
+            scene: roll.spot.scene_id,
+            block: roll.spot.block,
+            index: roll.spot.index,
+        };
+        shop::on_spot_rolled(world, player, roll.last_refresh, spot);
+    }
+
+    info
 }
 
 fn add_exp(world: &mut World, intent: AddHomeExp) {

@@ -2365,6 +2365,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   stay unknown.
 - **Recorded:** `[11-23-2026]` plan 060, `feat/feature-daily-encounter-points`.
 
+### Gameplay recommendation config
+
+- **Plans:** `056_PLAYER_AVATAR.md` (`open-shen-player-core` `avatar/recommend.rs`).
+- **Missing:** official's per-avatar gameplay recommendation config (3.4
+  `GameplayRecommendationAvatarConfig`): the recommended skill order per skill depot, artifact
+  main stats per slot and element, artifact sets and weapons with their usage rates. Without it
+  every recommendation answer is empty or refused (`AVATAR_ID_ERROR`), and the 7.2 Training
+  Guide falls back to the client's own skill order.
+- **Why server-side:** official 3.4 loads it from its database config (play statistics refreshed
+  by operations); the client only asks and caches the answers.
+- **Packets:** `BatchGetGameplayRecommendationRsp` (down, 9239) after pressing the handbook's
+  Training Guide button, one entry per party avatar; `GetGameplayRecommendationRsp` (down, 28383),
+  `GetAvatarRecommendationRsp` (down, 7342) and `GetReliquaryRecommendationRsp` (down, 9326) from
+  the character screen's recommendation pages.
+- **Derivation:** each entry's `avatar_id`, `type` and detail map straight to that avatar's
+  config: a skill response's `skill_depot_id` and `skill_id_list` give the depot's order, the
+  reliquary and weapon responses their lists. One recording per avatar and depot (and element for
+  the traveler); repeat per version, since the statistics move.
+- **Recoverable:** full for the avatars recorded, as of the recording date.
+- **Recorded:** `[11-24-2026]` plan 056, `fix/feature-achievement-handbook-domains-training`.
+
 ### GCG tavern character quests
 
 - **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `tavern.rs`).
@@ -2387,3 +2408,4 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for `preQuestId` of characters unlocked while recording; partial for
   `condQuestList` (quests never running during an invite stay unknown).
 - **Recorded:** `[11-23-2026]` plan 074, `feat/feature-gcg-tavern-matching`.
+||||||| 99560f1c3

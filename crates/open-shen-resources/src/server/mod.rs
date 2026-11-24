@@ -14,5 +14,6 @@ pub(crate) mod reward_plan;
 pub(crate) mod subfield;
 pub(crate) mod tower_override;
 pub(crate) mod video_key;
+pub(crate) mod viewpoint_oneoff;
 pub(crate) mod vision;
 pub(crate) mod world_spawn;

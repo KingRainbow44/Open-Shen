@@ -660,6 +660,38 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
   the buyer.
 - After a refresh or a spot change, emit `HomeShopRefreshed { owner, refresh, djinn }`, which
   032 routes to 075's `shop::on_refreshed` for the owner's copy (`PlayerHomeLimitedShopBin`).
+- Outside the home (official `LimitedShop::fillShopInfo`, human decision to roll as official):
+  `owner_shop_info` takes the owner's copy for the current realm (075's `LimitedShopInfo` spot,
+  its `last_refresh`, the realm and the trust rank) and drops the spot once a newer week has
+  opened (`checkRefreshTime`: the week of the open time past `last_refresh` and now past the
+  open). A spot then missing is rolled (`getWeekendDjinnInfo` without a loaded home, then
+  `randomDjinnPos`) among the `weekend_djinn` positions of the realm's unlocked blocks, which
+  are those `ModuleState::new` builds from the default saves at that trust rank (the exterior's
+  blocks up to `outdoorUnlockBlockCount`, every room block), picked by `check_spot` with the
+  world's seeded `WorldRng` as inside the home. The pose comes from the scene's default save
+  (`findWeekendDjinnPosConfig`), and the roll goes back to the seam with the copy's new
+  `last_refresh` (the new week when the old spot was stale, else unchanged), which 075's
+  `shop::on_spot_rolled` stores, so the next login sends the same spot until the next week.
+  No realm or no unlocked spot sends no pose, as official's empty roll does. Official seeds
+  its pick with uid, module and week, so the roll outside and the one in the home agree; ours
+  uses each world's own rng (the human's answer), so the home's first roll may move the
+  merchant, and its `HomeShopRefreshed` then replaces the copy.
+
+```rust
+pub struct OwnerShopCopy { pub last_refresh: UnixMillis, pub module_id: Option<u32>,
+                           pub home_level: u32, pub spot: Option<DjinnSpot> }
+pub struct OwnerSpotRoll { pub last_refresh: UnixMillis, pub module_id: u32, pub spot: DjinnSpot }
+pub fn owner_shop_info(world: &mut World, uid: Uid, copy: OwnerShopCopy)
+    -> (HomeLimitedShopInfo, Option<OwnerSpotRoll>);
+/// The realm's spots at `home_level`, one picked; `None` with no realm row or no spot.
+pub(crate) fn roll_outside_spot(tables: &HomeTables, module_id: u32, home_level: u32,
+                                rng: &mut WorldRng) -> Option<DjinnSpot>;   // pure
+```
+
+- Tests (`shop.rs`): a missing spot rolls and is handed back with the copy's refresh; a stale
+  spot rerolls with the new week's refresh; a fresh spot is kept with no roll; the roll stays
+  among the unlocked blocks' spots across seeds. In-game: log in outside the home on an account
+  whose copy has no spot, in the merchant window.
 
 ### Edit mode (`edit.rs`)
 
@@ -927,7 +959,11 @@ Unit tests:
   `the_merchant_spot_is_rerolled_when_its_position_is_gone`,
   `a_buy_count_that_overflows_is_refused`, `a_buy_notifies_the_other_players_of_the_goods`,
   `the_shop_timer_fires_at_each_close_and_open`, `a_buy_of_nothing_is_refused`,
-  `a_module_chosen_or_changed_while_open_has_its_merchant_at_once`.
+  `a_module_chosen_or_changed_while_open_has_its_merchant_at_once`,
+  `a_missing_copy_spot_rolls_one_and_hands_it_back`,
+  `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`,
+  `a_fresh_copy_spot_is_kept_without_a_roll`, `a_copy_without_a_realm_rolls_nothing`,
+  `the_outside_roll_stays_among_the_unlocked_blocks_spots`.
 - `edit.rs`: `edit_mode_is_refused_with_visitors`, `an_update_outside_edit_mode_is_refused`,
   `a_second_update_inside_the_cooldown_is_refused`, `cooldowns_come_from_the_home_cd_constant`.
 - `persist.rs`: `every_home_tag_round_trips`, `a_first_visit_creates_the_default_arrangement`.
@@ -1103,6 +1139,9 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] A save when the owner leaves the home: `HomeOwnerLeft`, saved by 033's home save.
 - [x] `INDEX.md` with in-game items; full gate.
 - [x] A 7.2 save listing only some blocks: the rest kept as they are (step 2); tests first.
+- [x] The merchant spot rolled outside the home (human decision, "Limited shop"):
+  `owner_shop_info` rolls a missing or stale spot and hands it back for 075's
+  `shop::on_spot_rolled`; tests first.
 
 ## Open questions
 
@@ -1296,3 +1335,14 @@ None.
   `a_save_naming_an_unknown_block_is_refused_when_the_others_are_kept`, seen failing on a
   `todo!()` stub first. The scene's stair and door lists (7.2 fields 8 and 10) are still unmapped, so a
   room save keeps failing the door count. In-game check on `arrangement.rs`, not run.
+- [11-23-2026] (19:20:37) The merchant spot rolls outside the home (human answer "Roll it as official", on
+  `feat/world-gadget-viewpoints-and-merchant-spot`): `owner_shop_info` takes an `OwnerShopCopy`,
+  rolls a missing or stale spot with `roll_outside_spot` (the default save module at the copy's
+  trust rank, `check_spot` on the world's `WorldRng`) and hands it back as `OwnerSpotRoll` for
+  075's `on_spot_rolled`, replacing the earlier pick of sending no pose. Tests
+  `a_missing_copy_spot_rolls_one_and_hands_it_back`,
+  `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`, `a_fresh_copy_spot_is_kept_without_a_roll`,
+  `a_copy_without_a_realm_rolls_nothing` and `the_outside_roll_stays_among_the_unlocked_blocks_spots`,
+  seen failing on `todo!()` stubs first; the old stale test became the stale reroll test. Official
+  seeds the pick with uid, module and week, so its roll outside matches the home's; ours does not.
+  In-game check on the crate's `INDEX.md`, not run.

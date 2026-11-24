@@ -686,11 +686,8 @@ fn material_rows() -> Vec<MaterialRow> {
     ]
 }
 
-/// The pack every harness world loads; drop tests read it directly too.
-pub(crate) fn pack() -> ResourcePack {
-    let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_ability(AbilityTables::default());
-    pack.set_avatar(open_shen_resources::AvatarTables::default());
+/// The scene area of [`pack`], for a test that changes one of its tables.
+pub(crate) fn scene_tables() -> SceneTables {
     let scene = SceneRow {
         id: BIG_WORLD,
         scene_type: SceneType::World,
@@ -701,13 +698,22 @@ pub(crate) fn pack() -> ResourcePack {
         scene_type: SceneType::Room,
         ..SceneRow::default()
     };
-    pack.set_scene(SceneTables {
+
+    SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene, room]).unwrap(),
         point_arrays: point_arrays(),
         routes: routes(),
         world_levels: world_levels(),
         ..SceneTables::default()
-    });
+    }
+}
+
+/// The pack every harness world loads; drop tests read it directly too.
+pub(crate) fn pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_ability(AbilityTables::default());
+    pack.set_avatar(open_shen_resources::AvatarTables::default());
+    pack.set_scene(scene_tables());
     let relic = ReliquaryRow {
         id: RELIC,
         gadget_id: RELIC_DROP,
