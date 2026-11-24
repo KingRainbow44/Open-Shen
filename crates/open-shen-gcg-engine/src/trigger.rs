@@ -254,15 +254,19 @@ impl Duel {
             .or_else(|| self.active(self.owner(card)))
     }
 
-    /// One `Draw` event per card `who` kept past the first `before` cards of its hand.
+    /// A `Draw` and an `AddHandCard` per card `who` kept past the first `before` of its hand.
     pub(crate) fn draw_events(&self, who: Controller, before: usize) -> Vec<Event> {
-        self.fields[who.index()].hand[before..]
-            .iter()
-            .map(|card| Event {
-                card: Some(*card),
-                ..Event::at(TriggerPoint::Draw, who)
-            })
-            .collect()
+        let mut events = Vec::new();
+        for card in &self.fields[who.index()].hand[before..] {
+            for point in [TriggerPoint::Draw, TriggerPoint::AddHandCard] {
+                events.push(Event {
+                    card: Some(*card),
+                    ..Event::at(point, who)
+                });
+            }
+        }
+
+        events
     }
 
     /// The first `WouldBeDefeated` trigger of `character`'s attachments that holds now.

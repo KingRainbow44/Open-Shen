@@ -1647,7 +1647,7 @@ impl Duel {
     /// Takes an attached card out of play and back into its owner's hand, unless that is full.
     fn return_to_hand(&mut self, catalog: &CardCatalog, card: CardGuid) -> Vec<Action> {
         let owner = self.owner(card);
-        let actions = self.leave_play(catalog, card, Reason::Effect);
+        let mut actions = self.leave_play(catalog, card, Reason::Effect);
         let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
         if self.fields[owner.index()].hand.len() >= limit {
             return actions;
@@ -1667,6 +1667,10 @@ impl Duel {
             cards: vec![card],
             reason: Reason::Effect,
         });
+        actions.push(Action::Fire(Event {
+            card: Some(card),
+            ..Event::at(TriggerPoint::AddHandCard, owner)
+        }));
 
         actions
     }
@@ -1719,7 +1723,10 @@ impl Duel {
             reason: Reason::Effect,
         });
 
-        Vec::new()
+        vec![Action::Fire(Event {
+            card: Some(card),
+            ..Event::at(TriggerPoint::AddHandCard, owner)
+        })]
     }
 
     fn create_in_deck(&mut self, owner: Controller, id: CardId, at: DeckSpot) -> Vec<Action> {
@@ -3671,6 +3678,33 @@ mod tests {
 
         assert_eq!(unprepared, None);
         assert_eq!(token(&duel, counter, STAT), Some(1));
+    }
+
+    #[test]
+    fn drawn_and_created_hand_cards_each_raise_add_hand_card_on_their_side() {
+        let catalog = status(
+            r#""triggers": [{"point": "AddHandCard", "then": [{"type": "ChangeCardVar",
+                "token": 100, "op": "Add", "value": 1}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let counter = create(&mut duel, &catalog, Controller::A, STATUS, COMBAT);
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "Draw", "count": 2}"#),
+        );
+        let created = format!(
+            r#"{{"type": "CreateCard", "card": {}, "place": {{"type": "Hand"}}}}"#,
+            TestCatalog::EVENT.0
+        );
+        run(&mut duel, &catalog, a, effect(&created));
+        let theirs = r#"{"type": "Draw", "count": 1, "side": "Opponent"}"#;
+        run(&mut duel, &catalog, a, effect(theirs));
+
+        assert_eq!(token(&duel, counter, STAT), Some(3));
     }
 
     #[test]

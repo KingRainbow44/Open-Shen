@@ -177,6 +177,8 @@ pub enum TriggerPoint {
     Prepare,
     /// The side picked a Select (Discover) offer, the picked card the cur card.
     Select,
+    /// A card joined its owner's hand (drawn, created or returned), that card the cur card.
+    AddHandCard,
 }
 
 /// Official `GCGExecEffect*`.
