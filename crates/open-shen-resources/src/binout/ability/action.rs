@@ -934,6 +934,7 @@ pub enum MixinKind {
     ModifyBeHitDamage,
     ModifyDamage,
     ModifyDamageCount,
+    ModifySkillCdByModifierCount,
     MonsterDefend,
     MoveState,
     ResistClimate,
@@ -950,7 +951,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 24] = [
+    pub const SERVER: [Self; 25] = [
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
         Self::ClampDamageReceived,
@@ -965,6 +966,7 @@ impl MixinKind {
         Self::ModifyBeHitDamage,
         Self::ModifyDamage,
         Self::ModifyDamageCount,
+        Self::ModifySkillCdByModifierCount,
         Self::MonsterDefend,
         Self::MoveState,
         Self::ResistClimate,
@@ -1000,6 +1002,7 @@ impl MixinKind {
             Self::ModifyBeHitDamage => "ModifyBeHitDamageMixin",
             Self::ModifyDamage => "ModifyDamageMixin",
             Self::ModifyDamageCount => "ModifyDamageCountMixin",
+            Self::ModifySkillCdByModifierCount => "ModifySkillCDByModifierCountMixin",
             Self::MonsterDefend => "MonsterDefendMixin",
             Self::MoveState => "MoveStateMixin",
             Self::ResistClimate => "ResistClimateMixin",
@@ -1041,6 +1044,7 @@ pub enum MixinParams {
     CreateGadgetOnKill(CreateGadgetOnKillParams),
     FinishWatcher(FinishWatcherParams),
     ResistClimate(ResistClimateParams),
+    ModifySkillCdByModifierCount(ModifySkillCdByModifierCountParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1118,6 +1122,15 @@ pub struct FinishWatcherParams {
     pub watcher_id: u32,
 }
 
+/// `modifierName` and `targetType` are not read: official's invoke handler ignores both.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ModifySkillCdByModifierCountParams {
+    #[serde(rename = "skillID")]
+    pub skill_id: u32,
+    pub cd_delta: DynamicFloat,
+}
+
 /// `ResistClimateMixin`: one entry of official `climate_resist_list_`; `type` is the avatar stage.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1176,6 +1189,9 @@ impl MixinParams {
             MixinKind::ServerCreateGadgetOnKill => typed(object).map(Self::CreateGadgetOnKill),
             MixinKind::ServerFinishWatcher => typed(object).map(Self::FinishWatcher),
             MixinKind::ResistClimate => typed(object).map(Self::ResistClimate),
+            MixinKind::ModifySkillCdByModifierCount => {
+                typed(object).map(Self::ModifySkillCdByModifierCount)
+            }
             MixinKind::AvatarCombat
             | MixinKind::Debug
             | MixinKind::ElementShield
@@ -1718,6 +1734,25 @@ mod tests {
         };
         assert_eq!(tag, expected(true));
         assert_eq!(untag, expected(false));
+    }
+
+    #[test]
+    fn modify_skill_cd_by_modifier_count_reads_its_skill_and_delta() {
+        let object = object(
+            r#"{ "$type": "ModifySkillCDByModifierCountMixin", "cdDelta": "cdDelta",
+                 "modifierName": "Hurricane_Counter", "skillID": 10251, "targetType": "Self" }"#,
+        );
+        let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+
+        let expected = ModifySkillCdByModifierCountParams {
+            skill_id: 10251,
+            cd_delta: DynamicFloat::Key(key_hash("cdDelta")),
+        };
+        assert_eq!(kind, MixinKind::ModifySkillCdByModifierCount);
+        assert_eq!(
+            MixinParams::parse(kind, &object),
+            MixinParams::ModifySkillCdByModifierCount(expected)
+        );
     }
 
     #[test]
