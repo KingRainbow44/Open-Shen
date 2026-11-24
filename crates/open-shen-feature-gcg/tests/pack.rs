@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use open_shen_feature_gcg::deck::try_unlock_slots;
+use open_shen_feature_gcg::duel::DUEL_DUNGEON;
 use open_shen_feature_gcg::items::face_type;
 use open_shen_feature_gcg::model::GcgDeckSystem;
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
@@ -49,4 +50,26 @@ fn the_7_2_deck_slots_unlock_four_at_once_and_the_other_sixteen_by_duel_level() 
 
     assert_eq!(at_once.len(), 4);
     assert_eq!(leveled.len(), 16);
+}
+
+#[test]
+fn every_duel_kind_plays_in_the_one_card_game_dungeon_the_7_2_const_lists() {
+    let Some(data) = real_pack(&[Area::Item, Area::Dungeon]) else {
+        return;
+    };
+    let values = &data.item().const_values;
+    let dungeons = &data.dungeon().dungeons;
+
+    let listed: Vec<u32> = (0..3)
+        .filter_map(|slot| values.u32_at("CONST_VALUE_GCG_DUNGEON_ID", slot))
+        .collect();
+    let kind = |id: u32| {
+        let row = dungeons.iter().find(|row| row.id.0 == id);
+        row.map(|row| row.dungeon_type.as_str())
+    };
+
+    assert_eq!(listed, [DUEL_DUNGEON.0, 2163, 2164]);
+    assert_eq!(kind(DUEL_DUNGEON.0), Some("DUNGEON_GCG"));
+    assert_eq!(kind(2163), Some("DUNGEON_GCG_REPLAY"));
+    assert_eq!(kind(2164), Some("DUNGEON_GCG_WATCH"));
 }

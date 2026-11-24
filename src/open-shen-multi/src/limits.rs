@@ -3,11 +3,12 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
-use open_shen_resources::{ConstValues, DungeonTables, MatchRow};
+use open_shen_resources::{ConstValues, DungeonRow, DungeonTables, MatchNewRuleRow, MatchRow};
 use open_shen_types::DungeonId;
 
 use crate::config::{BlacklistCap, SocialConfig};
 use crate::mail::MailCaps;
+use crate::matching::NewPlayerRule;
 use crate::social::SocialLimits;
 
 const MAIL_MAX_NUM: &str = "CONST_VALUE_MAIL_MAX_NUM";
@@ -39,6 +40,7 @@ pub(crate) struct MatchSizes {
     chess: HashSet<DungeonId>,
     mp_plays: HashMap<u32, u8>,
     generals: HashMap<u32, GeneralTeam>,
+    new_rules: HashMap<DungeonId, NewPlayerRule>,
 }
 
 /// Official `GeneralMatchTeam`: formed from `min_players` up to `max_players`.
@@ -67,11 +69,17 @@ impl MatchSizes {
             .iter()
             .map(|row| (row.id, GeneralTeam::read(row)))
             .collect();
+        let new_rules = tables
+            .dungeons
+            .iter()
+            .filter_map(|row| Some((row.id, new_rule(row, &tables.match_new_rules)?)))
+            .collect();
 
         Self {
             chess,
             mp_plays,
             generals,
+            new_rules,
         }
     }
 
@@ -90,6 +98,11 @@ impl MatchSizes {
         cap.unwrap_or(DEFAULT_MAX_PLAYERS)
     }
 
+    /// The dungeon pool's own placement rule, official `rewriteMatchNewRuleConfig`.
+    pub(crate) fn new_player(&self, dungeon: DungeonId) -> Option<NewPlayerRule> {
+        self.new_rules.get(&dungeon).copied()
+    }
+
     /// `None` without a `MatchExcelConfigData` row, where official fails the team.
     pub(crate) fn general(&self, id: u32) -> Option<GeneralTeam> {
         self.generals.get(&id).copied()
@@ -105,6 +118,22 @@ impl GeneralTeam {
             confirm: Duration::from_secs(u64::from(row.confirm_secs)),
         }
     }
+}
+
+/// An enabled sub type row the dungeon's `limitLevel` reaches; `DUNGEON_SUB_NONE` has none.
+fn new_rule(dungeon: &DungeonRow, rules: &[MatchNewRuleRow]) -> Option<NewPlayerRule> {
+    if dungeon.sub_type.is_empty() || dungeon.sub_type == "DUNGEON_SUB_NONE" {
+        return None;
+    }
+
+    let rule = rules
+        .iter()
+        .find(|rule| rule.dungeon_sub_type == dungeon.sub_type)?;
+    let applies = rule.is_enable && dungeon.limit_level >= rule.min_level;
+    applies.then(|| NewPlayerRule {
+        level_boundary: rule.player_level_boundary,
+        time_boundary: Duration::from_secs(u64::from(rule.time_boundary_secs)),
+    })
 }
 
 fn players(count: u32) -> u8 {
@@ -162,7 +191,7 @@ fn slot_of(values: &ConstValues, name: &'static str, slot: usize) -> Result<usiz
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        Area, ConstValueRow, DungeonRow, MpPlayMatchRow, ResourcePack, ResourcesConfig, Table,
+        Area, ConstValueRow, MpPlayMatchRow, ResourcePack, ResourcesConfig, Table,
     };
 
     use super::*;
@@ -277,6 +306,60 @@ mod tests {
         assert_eq!(players.dungeon(DungeonId(9999)), 4);
     }
 
+    fn new_rule_tables() -> DungeonTables {
+        let dungeon = |id, sub_type: &str, limit_level| DungeonRow {
+            id: DungeonId(id),
+            sub_type: sub_type.to_owned(),
+            limit_level,
+            ..DungeonRow::default()
+        };
+        let rule = |sub_type: &str, is_enable, min_level| MatchNewRuleRow {
+            dungeon_sub_type: sub_type.to_owned(),
+            is_enable,
+            min_level,
+            player_level_boundary: 55,
+            time_boundary_secs: 5,
+        };
+        let dungeons = vec![
+            dungeon(1, "DUNGEON_SUB_BOSS", 50),
+            dungeon(2, "DUNGEON_SUB_BOSS", 49),
+            dungeon(3, "DUNGEON_SUB_TALENT", 60),
+            dungeon(4, "DUNGEON_SUB_RELIQUARY", 60),
+            dungeon(5, "DUNGEON_SUB_NONE", 60),
+        ];
+        DungeonTables {
+            dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
+            match_new_rules: vec![
+                rule("DUNGEON_SUB_BOSS", true, 50),
+                rule("DUNGEON_SUB_TALENT", false, 45),
+                rule("DUNGEON_SUB_NONE", true, 0),
+            ],
+            ..DungeonTables::default()
+        }
+    }
+
+    #[test]
+    fn an_enabled_sub_type_rule_applies_from_its_min_level_as_official() {
+        let sizes = MatchSizes::read(&new_rule_tables());
+
+        let rule = NewPlayerRule {
+            level_boundary: 55,
+            time_boundary: Duration::from_secs(5),
+        };
+        assert_eq!(sizes.new_player(DungeonId(1)), Some(rule));
+        assert_eq!(sizes.new_player(DungeonId(2)), None);
+    }
+
+    #[test]
+    fn a_disabled_missing_or_none_sub_type_rule_leaves_the_dungeon_on_world_level() {
+        let sizes = MatchSizes::read(&new_rule_tables());
+
+        assert_eq!(sizes.new_player(DungeonId(3)), None);
+        assert_eq!(sizes.new_player(DungeonId(4)), None);
+        assert_eq!(sizes.new_player(DungeonId(5)), None);
+        assert_eq!(sizes.new_player(DungeonId(9)), None);
+    }
+
     fn match_tables(generals: Vec<MatchRow>, mp_plays: Vec<MpPlayMatchRow>) -> DungeonTables {
         DungeonTables {
             matches: Table::from_rows("matches", generals).unwrap(),
@@ -372,6 +455,17 @@ mod tests {
             .iter()
             .filter(|row| row.min_player_num > row.max_player_num);
         assert_eq!(swapped.count(), 0);
+        let boss = dungeons
+            .iter()
+            .find(|row| row.sub_type == "DUNGEON_SUB_BOSS" && row.limit_level >= 50);
+        let boss_rule = NewPlayerRule {
+            level_boundary: 55,
+            time_boundary: Duration::from_secs(5),
+        };
+        assert_eq!(
+            limits.match_sizes.new_player(boss.unwrap().id),
+            Some(boss_rule)
+        );
         let chat_max = values.u32_at("CONST_VALUE_MP_CHAT_PARAM", 1);
         assert_eq!(chat_max, Some(80));
         assert_eq!(open_shen_common::CHAT_TEXT_MAX_CHARS, 80);

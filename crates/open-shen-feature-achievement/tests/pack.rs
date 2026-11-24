@@ -82,3 +82,21 @@ fn a_7_2_artifact_set_needs_every_slot_its_rank_has() {
     assert!(!index.suit_complete(30_106_001, held(&five[1..])));
     assert!(index.suit_complete(30_108_303, held(&[83_330])));
 }
+
+#[test]
+fn the_seven_grouped_7_2_tutorials_share_one_recent_slot() {
+    let Some(data) = real_pack(&[Area::Achievement, Area::Item, Area::Watcher]) else {
+        return;
+    };
+    let index = CodexIndex::build(data.achievement(), &data.item().reliquaries)
+        .with_push_tip_groups(&data.watcher().push_tips);
+
+    let group = index.push_tip_group(60_400_004);
+    let limit = data
+        .item()
+        .const_values
+        .u32_at("CONST_VALUE_CODEX_GUIDE_PAPAM", 1);
+
+    assert_eq!(group, (60_400_004..=60_400_010).collect());
+    assert_eq!(limit, Some(5));
+}

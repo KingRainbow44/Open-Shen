@@ -300,7 +300,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isUseRealTime` under its 7.2 key).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
-  `MpPlayMatchRow` (`maxPlayers`), `MatchPunishRow` keyed by force quit count, and `DraftRow`
+  `MpPlayMatchRow` (`maxPlayers`), `MatchPunishRow` keyed by force quit count,
+  `MatchNewRuleRow` (a dungeon sub type's new player rule, the 3.4 names with the 7.2 keys as
+  aliases), and `DraftRow`
   with `execSubType`, the twice confirm flag under its guessed 7.2 key and its `DraftPosition`s
   (padding dropped).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
@@ -370,7 +372,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow` and `TribeQuestRow` (keyed by parent quest).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
-  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`, `CatalogRow`
+  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
+  `groupId`), `CatalogRow`
   with `CatalogType` (its 3.4 code).
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.

@@ -46,6 +46,9 @@ pub(crate) fn on_query_kills(
     }
 }
 
+/// The recent tutorial list's length, in the second slot; official's config refuses a 0.
+const CODEX_GUIDE: &str = "CONST_VALUE_CODEX_GUIDE_PAPAM";
+
 /// Echoes each id it newly marks viewed, then reads and pays the tutorials among them.
 pub(crate) fn on_view(world: &mut World, ctx: &HandlerCtx, req: ViewCodexReq) -> ViewCodexRsp {
     let mut rsp = mark_viewed(world, ctx.player, req);
@@ -55,8 +58,30 @@ pub(crate) fn on_view(world: &mut World, ctx: &HandlerCtx, req: ViewCodexReq) ->
         .filter(|data| data.r#type == ProtoCodexType::PUSHTIPS)
         .flat_map(|data| data.codex_id_list.iter().copied())
         .collect();
+    remember_recent(world, ctx.player, &tutorials);
     read_and_reward(world, ctx.player, &tutorials, &mut rsp);
+
+    let codex = world.get::<Codex>(ctx.player);
+    rsp.recent_viewed_pushtips_list = codex.map(Codex::recent_newest_first).unwrap_or_default();
     rsp
+}
+
+fn remember_recent(world: &mut World, player: Entity, codex_ids: &[u32]) {
+    let data = world.resource::<GameData>().0.clone();
+    let limit = data.item().const_values.u32_at(CODEX_GUIDE, 1).unwrap_or(0) as usize;
+    let groups: Vec<_> = {
+        let index = world.resource::<CodexIndex>();
+        codex_ids
+            .iter()
+            .map(|&id| (id, index.push_tip_group(id)))
+            .collect()
+    };
+
+    let mut entity = world.entity_mut(player);
+    let mut codex = entity.entry::<Codex>().or_default().into_mut();
+    for (codex_id, group) in groups {
+        codex.view_push_tip(codex_id, &group, limit);
+    }
 }
 
 /// Official `tryReadPushTipsAndTakeReward`: one tip already finished refuses every reward.
@@ -160,6 +185,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 
     let notify = CodexDataFullNotify {
         type_data_list,
+        recent_viewed_pushtips_list: codex.recent_newest_first(),
         last_read_pushtips_codex_id: last_read_codex,
         last_read_pushtips_type_id: last_read_type,
         ..Default::default()
@@ -303,6 +329,34 @@ mod tests {
         assert!(again.type_data_list[0].codex_id_list.is_empty());
         assert!(again.push_tips_reward_list.is_empty());
         assert_eq!(harness.count(GEM), 1);
+    }
+
+    #[test]
+    fn viewed_tutorials_list_newest_first_in_the_reply_and_the_full_notify() {
+        let mut harness = Harness::new();
+        harness.run(|world, player| push_tips::start(world, player, &[TIP, BARE_TIP]));
+
+        let first = view(
+            &mut harness,
+            vec![type_data(ProtoCodexType::PUSHTIPS, &[TIP_CODEX])],
+        );
+        let second = view(
+            &mut harness,
+            vec![type_data(ProtoCodexType::PUSHTIPS, &[BARE_TIP_CODEX])],
+        );
+        harness.sent();
+        harness.run(notify_all);
+
+        assert_eq!(first.recent_viewed_pushtips_list, [TIP_CODEX]);
+        assert_eq!(
+            second.recent_viewed_pushtips_list,
+            [BARE_TIP_CODEX, TIP_CODEX]
+        );
+        let full: Vec<CodexDataFullNotify> = harness.sent_of();
+        assert_eq!(
+            full[0].recent_viewed_pushtips_list,
+            [BARE_TIP_CODEX, TIP_CODEX]
+        );
     }
 
     #[test]

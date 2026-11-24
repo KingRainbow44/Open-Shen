@@ -9,10 +9,10 @@ use open_shen_player_watcher::WatcherProgress;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AchievementGoalRow, AchievementRow, AchievementTables, AvatarTables, DropTables, ItemTables,
-    ItemUse, ItemUseOp, MaterialRow, PushTipsRow, QuestTables, ReliquaryMainPropRow, ResourcePack,
-    RewardRow, Table, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow,
-    WeaponTables,
+    AchievementGoalRow, AchievementRow, AchievementTables, AvatarTables, ConstValueRow,
+    ConstValues, DropTables, ItemTables, ItemUse, ItemUseOp, MaterialRow, PushTipsRow, QuestTables,
+    ReliquaryMainPropRow, ResourcePack, RewardRow, Table, TriggerConfig, TypeName, WatcherTables,
+    WatcherTriggerType, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, FightProp, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis,
@@ -163,6 +163,10 @@ fn test_pack() -> ResourcePack {
         prop_type: FightProp::HpPercent,
         weight: 1,
     };
+    let codex_guide = ConstValueRow {
+        name: "CONST_VALUE_CODEX_GUIDE_PAPAM".to_owned(),
+        value: vec!["29".to_owned(), "5".to_owned()],
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows(
             "materials",
@@ -177,6 +181,7 @@ fn test_pack() -> ResourcePack {
         .unwrap(),
         reliquaries: Table::from_rows("reliquaries", reliquary_rows()).unwrap(),
         reliquary_main_props: Table::from_rows("main props", vec![main_prop]).unwrap(),
+        const_values: ConstValues::from_rows("consts", vec![codex_guide]).unwrap(),
         ..ItemTables::default()
     });
     let sword = WeaponRow {
@@ -208,6 +213,7 @@ fn test_pack() -> ResourcePack {
         push_tips_id,
         watcher_id,
         reward_id,
+        ..PushTipsRow::default()
     };
     let tips = vec![
         tip(TIP, TIP, TIP_REWARD.0),

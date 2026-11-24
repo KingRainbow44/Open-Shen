@@ -58,8 +58,13 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;
   guide, break and quest levels unchecked), unmapped on 7.2.
   An ask or back with no duel is refused at once; a back is forwarded, and a decline gives the
-  duel up, forgets it and is answered at once, as official. A forwarded ask is answered by
-  multi's reply, a forwarded back by none yet (`on_back_reply` sets state).
+  duel up, forgets it and is answered at once, as official. A start whose checks pass gives an
+  active duel up first (official `startSingleGame`); one still being created refuses it. A
+  forwarded ask is answered by multi's reply, a forwarded back by none yet (`on_back_reply` sets
+  state).
+  - [ ] **In-game:** relog in the middle of a world NPC duel, leave the duel table without going
+    back, then challenge another world NPC; the new duel table loads, and after another relog
+    the first duel is not offered again.
   - [ ] **In-game:** challenge a world card game NPC; the VS screen shows both players' avatars
     and names, not '?', leaves "Preparing..." and the table loads with both sides' characters
     and the first turn (7.2: `GCGGameBriefDataNotify` 8691, `GCGAskDuelRsp` 27205).
@@ -232,4 +237,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     its challenges is done; the weekly guest list marks it finished at once and after a relog,
     and the `GCG_FINISH_WEEK_CHALLENGE` achievement moves.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
-  face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.
+  face type of its card (gold 1, platinum 2), the 20 deck slots' unlock rules, and the duel
+  dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons.

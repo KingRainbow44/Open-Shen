@@ -100,10 +100,14 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
   cap `[multi.social]` sets left unread; `MissingConst`; `MatchSizes` (2 for a
   `DUNGEON_CHESS` match, else 4; the mp play caps, 4 without a row; `GeneralTeam`, the general
-  match's min and max players and confirm time); the real-pack test of the 7.2 caps, the match
-  sizes and the chat length.
+  match's min and max players and confirm time; `new_player`, a dungeon's
+  `MatchNewRuleExcelConfigData` rule, official `rewriteMatchNewRuleConfig`); the real-pack test
+  of the 7.2 caps, the match sizes, a boss domain's new player rule and the chat length.
   - [ ] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows
     200 as its cap next to the count.
+  - [ ] **In-game:** clients A (adventure rank below 55) and B (55 or above) each host co-op
+    matching for the same weekly boss domain; client C (below 55) starts matching for it and is
+    offered to B's team, not A's.
 - `src/mail/bin.rs`: `Mailbox` and `Mail` to and from `MailboxBin` and `MailBin`, `GlobalMail` from
   `GlobalMailBin`.
 - `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player exists) that
@@ -148,9 +152,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   timeouts, confirm timeouts and rematches, member reports and syncs; team pools (general, formed
   from its minimum, and card game) with their confirm, dismissal and AI seat; `MatchEffect`,
   `RemoveReason`, `MatchError`.
-- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeon, mp play, general sized
-  by `MatchSizes`, and card game teams of two; a general id without a row refused; a pool left
-  idle dropped after each pass), the `Match` duel a formed card game team gets before its push,
+- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeon, with its new player rule,
+  mp play, general sized by `MatchSizes`, and card game teams of two; a general id without a row
+  refused; a pool left idle dropped after each pass), the `Match` duel a formed card game team gets before its push,
   unit checks (players, distinct non-zero uids), the game of each queued player, and
   `MatchResultNotify` pushes to it.
   - [ ] **In-game:** waits on 074's card game matching (`check_can_match`, `on_match_formed`)

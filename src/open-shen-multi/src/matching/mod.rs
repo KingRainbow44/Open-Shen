@@ -23,6 +23,7 @@ use crate::limits::MatchSizes;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
 use crate::status::Offline;
 use service::MatchService;
+pub(crate) use unit::NewPlayerRule;
 
 /// Official `dealMatch` runs once a second.
 const DEAL_EVERY: Duration = Duration::from_secs(1);
