@@ -680,6 +680,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since
   `VisionLevel` is 040's; optional, so a pack without it loads it empty and 040 refuses the world
   (040).
+- `ViewpointOneoffs` (`Server/ViewpointOneoff.json`, 018's overlay, key `groupId` and
+  `configId`, in `server/viewpoint_oneoff.rs`), `SceneTables::viewpoint_oneoffs`: rows
+  `{ groupId, configId }` with `deny_unknown_fields`, `contains(group, config)` for 046's one-off
+  check (048 "Viewpoints"); optional, a viewpoint listed twice fails the load naming file and row.
 - `WidgetRow` (072): `capture_tag_array` (`captureTagArray`, named in 7.2 on 220043, 220050
   and 220073, `[1001, 1002, 1003]`). `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows,
   required) in `MonsterTables::captures` keyed by `monster_id` (`monsterID`), each with
@@ -1003,6 +1007,9 @@ In-game checks:
   object (018's shape), as `DailyTaskTables::attendance` (`server/daily_attendance.rs`,
   `079#encounter-point-amounts`); an absent file or key keeps the built-in default, an unknown key
   fails the load.
+- [x] Server overlay for 048's every-viewpoint-one-off decision, tests first, optional:
+  `Server/ViewpointOneoff.json` as `SceneTables::viewpoint_oneoffs`
+  (`server/viewpoint_oneoff.rs`).
 
 ## Progress
 
@@ -1685,6 +1692,9 @@ In-game checks:
 - [11-23-2026] (18:24:03) `Server/DailyAttendanceConfig.json` loads as `DailyTaskTables::attendance`
   with built-in defaults for 060's encounter points; tests seen failing on a `todo!()` default
   first.
+- [11-23-2026] (19:20:37) `Server/ViewpointOneoff.json` loads as `SceneTables::viewpoint_oneoffs` (optional,
+  a repeated viewpoint fails the load naming file and row) for 048's viewpoints; tests seen failing
+  on `todo!()` stubs first.
 - [11-24-2026] (01:30:00) For 050's `is_explorable`, on
   `fix/feature-achievement-handbook-domains-training`: `DungeonEntryRow.cond_comb` (`condComb`,
   `LogicType`) and `satisfied_cond` (`satisfiedCond`, a list of `DungeonEntryCond` with its `type`

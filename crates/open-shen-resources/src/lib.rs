@@ -288,6 +288,7 @@ pub use server::subfield::{
     SubfieldEntry,
 };
 pub use server::tower_override::TowerScheduleOverride;
+pub use server::viewpoint_oneoff::{ViewpointOneoffRow, ViewpointOneoffs};
 pub use server::vision::{VisionRow, VisionRows};
 pub use server::world_spawn::{WorldSpawn, WorldSpawnRow};
 pub use table::{MultiTable, Row, Table};

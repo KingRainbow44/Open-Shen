@@ -53,22 +53,28 @@ pub(crate) fn view(world: &mut World, gadget: Entity, uid: Uid) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{InteractType, Retcode, SceneEntityInfo, scene_entity_info};
+    use open_shen_resources::{SceneTables, ViewpointOneoffRow, ViewpointOneoffs};
     use open_shen_types::Vec3;
     use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::records::GroupRecords;
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
     use crate::gadget::scene_gadget_info;
     use crate::interact::{InteractEffect, InteractKind, InteractOp, InteractReward, apply, plan};
-    use crate::testing::{GUEST, Harness, OWNER, VIEWPOINT};
+    use crate::testing::{GUEST, Harness, OWNER, VIEWPOINT, pack, scene_tables};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
     fn source() -> String {
+        source_with(", isOneoff = true")
+    }
+
+    fn source_with(oneoff: &str) -> String {
         format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {VIEWPOINT}, \
-               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, isOneoff = true }} }}\n\
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1{oneoff} }} }}\n\
              triggers = {{\n\
                {{ config_id = 11, name = \"died\", event = EventType.EVENT_ANY_GADGET_DIE, \
                   source = \"\", action = \"action_died\", trigger_count = 0 }},\n\
@@ -81,7 +87,23 @@ mod tests {
 
     fn harness() -> (Harness, Entity, Entity) {
         let source = source();
-        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        entered(Harness::new(&[(7, AT, source.as_str())]))
+    }
+
+    /// A viewpoint without `isOneoff`, which `oneoffs` may list.
+    fn plain_harness(oneoffs: Vec<ViewpointOneoffRow>) -> (Harness, Entity, Entity) {
+        let source = source_with("");
+        let mut data = pack();
+        data.set_scene(SceneTables {
+            viewpoint_oneoffs: ViewpointOneoffs::from_rows("Server/ViewpointOneoff.json", oneoffs)
+                .unwrap(),
+            ..scene_tables()
+        });
+
+        entered(Harness::with_data(&[(7, AT, source.as_str())], data))
+    }
+
+    fn entered(mut harness: Harness) -> (Harness, Entity, Entity) {
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
@@ -185,6 +207,48 @@ mod tests {
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
         let group = harness.load(scene, 7);
+        assert!(harness.gadget(group, 1).is_none());
+    }
+
+    fn reload(harness: &mut Harness, group: Entity) -> Entity {
+        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+
+        harness.load(scene, 7)
+    }
+
+    #[test]
+    fn a_viewpoint_without_one_off_stays_gone_after_a_reload_but_not_a_suite_refresh() {
+        let (mut harness, group, viewpoint) = plain_harness(Vec::new());
+        view_as(&mut harness, OWNER, viewpoint).unwrap();
+        let group = reload(&mut harness, group);
+        assert!(harness.gadget(group, 1).is_none());
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.settle();
+        assert!(harness.gadget(group, 1).is_some());
+    }
+
+    #[test]
+    fn a_viewpoint_the_overlay_lists_stays_gone_after_a_suite_refresh_and_a_reload() {
+        let listed = ViewpointOneoffRow {
+            group_id: GroupId(7),
+            config_id: ConfigId(1),
+        };
+        let (mut harness, group, viewpoint) = plain_harness(vec![listed]);
+        view_as(&mut harness, OWNER, viewpoint).unwrap();
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(
+            records
+                .oneoff_dead
+                .contains_key(&(MemberKind::Gadget, ConfigId(1)))
+        );
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.settle();
+        assert!(harness.gadget(group, 1).is_none());
+        let group = reload(&mut harness, group);
         assert!(harness.gadget(group, 1).is_none());
     }
 

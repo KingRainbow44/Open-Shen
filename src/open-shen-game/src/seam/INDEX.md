@@ -85,8 +85,10 @@ and info hooks, and the moderation callout.
 - `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
   (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
-  props on spawn, all behind `[game.world] climate_meter`.
-  - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
+  props on spawn, all behind `[game.world] climate_meter`. `ClimateMeterFull` moves the player
+  to `trans_target` among the area's trans points (unlocks of the world owner, as official
+  `Scene::isPointUnlocked`) through `begin_transfer`.
+  - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
@@ -231,7 +233,7 @@ and info hooks, and the moderation callout.
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
   the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`,
   `GroupLinkAllNotify` and `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` the first
-  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s wall timer per
+  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s player-clock timer per
   player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
   sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
@@ -363,7 +365,8 @@ and info hooks, and the moderation callout.
   home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
   a list older than the last sent dropped), and in the login burst outside a home
-  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`) and the current realm's
+  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
+  075's `on_spot_rolled`) and the current realm's
   `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies; it registers
   033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`.
   - [ ] **In-game:** with scene 101 locked for both A and B and A's home set to "allow friends
