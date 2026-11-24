@@ -3,6 +3,7 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 use crate::excel::char_amusement::CharAmusementTables;
+use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
 use crate::excel::fungus_fighter::FungusTables;
@@ -660,6 +661,7 @@ pub struct ActivityTables {
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
     pub salvage: SalvageTables,
+    pub delivery: DeliveryTables,
 }
 
 impl ActivityTables {
@@ -709,6 +711,7 @@ impl ActivityTables {
             winter_camp: WinterCampTables::load(pack, &mut errors),
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
+            delivery: DeliveryTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -749,6 +752,7 @@ impl ActivityTables {
         counts.extend(self.winter_camp.row_counts());
         counts.extend(self.hide_and_seek.row_counts());
         counts.extend(self.salvage.row_counts());
+        counts.extend(self.delivery.row_counts());
         counts
     }
 }
