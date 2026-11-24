@@ -100,7 +100,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `GadgetInteractConsumed` from the game seam, `AvatarPromoted` with the avatar's
   element (none for the traveler), `ElementTypeChanged`, `ExpeditionFinished` with the row's city,
   `SkillUpgraded`, and `stats.rs`'s `Interval`,
-  `IntervalAbilityStates` and `RecordRaised`), `ChallengeSuccess`, `WeeklyBoss`, `EventKind`,
+  `IntervalAbilityStates`, `IntervalHurtByAbility` and `RecordRaised`, `KilledByAbility` official
+  `KilledBySpecificAbilityEvent` from the game seam), `ChallengeSuccess`, `WeeklyBoss`, `EventKind`,
   `SceneClass`,
   `feed` (official `onBaseEvent`; `LoggedIn` skips a watcher an add made new during that login,
   as official raises `PlayerLoginEvent` before the later comps' logins add theirs) and the
@@ -137,12 +138,17 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     three `WatcherEventStageNotify` and 82276 completes only after the third.
 - `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
-  progress and vars), `WatcherIndex`; a live watcher keeps, runtime only, when an add made it new.
+  progress and vars), `WatcherIndex` (with `holds`); a live watcher keeps, runtime only, when an add made it new.
 - `stats.rs`: Official `PlayerWatcherComp`'s collectors, on the player's game time:
   `skill_used` (the 15 s skill window; above 2 energy skills it steps each
-  `USE_ENERGY_SKILL_NUM_TIMELIMIT` watcher whose p0 the count reaches, once per 15 s), `mark` and
-  `mark_ability_state` (flags the 1 s timer feeds as `Interval` and `IntervalAbilityStates`, then
-  clears), `state_code` (3.4's `ConfigElementType` bits, as the 7.2 client keeps them), `Records`
+  `USE_ENERGY_SKILL_NUM_TIMELIMIT` watcher whose p0 the count reaches, once per 15 s),
+  `element_reaction` (official `ElementReactionStatCollector`: `ReactionStats`, the 2 s window,
+  kept only while the player holds an `ELEMENT_REACTION_TIMELIMIT_NUM`, `_KILL_NUM` or
+  `_DAMAGE_NUM` watcher; above 2 reactions each such watcher steps, once per 2 s, when every
+  `type:num` pair of its p0 has that many distinct targets, killed or damaged ones for the last
+  two), `mark`, `mark_ability_state` and `hurt_by_ability` (flags the 1 s timer feeds as
+  `Interval`, `IntervalAbilityStates` and `IntervalHurtByAbility`, then clears; only
+  `SceneObj_Storm_Lightning` is kept, official `ALLOW_ABILITY_NAME_SET`), `state_code` (3.4's `ConfigElementType` bits, as the 7.2 client keeps them), `Records`
   (saved, each only rises, `RecordRaised` on a rise), `raise_dash`, `raise_fly`,
   `raise_critical_damage`, `is_animal` (feature tag 9001), and `motion_changed`
   (`MotionTimes` on the avatar: a dash start shake, a climb, a dash or glide starting, a stop
@@ -158,6 +164,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     (`CUR_AVATAR_ABILITY_STATE` 32768, 16777216, 32, 8388608, 4194304, 33554432): with it open,
     get the current avatar hit by Cryo, Pyro, Hydro and Electro in turn; watchers 5006005,
     5006006, 5006007 and 5006008 each finish within a second of their element.
+  - [ ] **In-game:** with achievement 82025 (`ELEMENT_REACTION_TIMELIMIT_NUM` `8:4`) open, freeze
+    four hilichurls within 2 s; 82025 completes. Freezing one hilichurl four times does not.
+  - [ ] **In-game:** with achievement 82028 (`ELEMENT_REACTION_TIMELIMIT_KILL_NUM` `16:4`) open,
+    defeat four hilichurls with Superconduct within 2 s; 82028 completes.
 - `table.rs`: `TriggerHandler`, `TriggerMode` (`Server` with an optional refresh, `Client`,
   `Leaf`, `Stage`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`, `id_set` (a `;` or
   `,` separated param, public for leaf owners); `table/` holds the handlers. The 17 post-3.4
@@ -178,8 +188,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_FINISH_FIND_HILICHURL_LEVEL`, `TRIGGER_FUNGUS_FIGHTER_CAPTURE_FUNGUS` and
   `TRIGGER_VINTAGE_FINISH_CAMP`, reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
   `TRIGGER_DAILY_TASK_VAR_EQUAL`, `TRIGGER_GALLERY_BALLOON_REACH_SCORE` and
-  `TRIGGER_GALLERY_FALL_REACH_SCORE` are the game seam's, which installs the first two's refreshes; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` is
-  moved by `stats.rs`. `TRIGGER_DO_COOK`,
+  `TRIGGER_GALLERY_FALL_REACH_SCORE` are the game seam's, which installs the first two's refreshes; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` and
+  the three `TRIGGER_ELEMENT_REACTION_TIMELIMIT_*` kinds are moved by `stats.rs`. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
   `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
   `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` are feature-craft's, which installs the recipe refreshes and
@@ -280,11 +290,17 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     waypoint 34 (scene 3, x 2376, z 35) until it activates; 80031 shows one more.
   - [x] **In-game:** after that, relog; achievement 80031 shows the same count.
 - `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
-  `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `MAX_DASH_TIME`, `MAX_FLY_TIME` and
+  `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`
+  and `KILLED_BY_SPECIFIC_ABILITY` (p0's names, `;` or `,` separated, list the tick's or the
+  death's ability), `MAX_DASH_TIME`, `MAX_FLY_TIME` and
   `MAX_FLY_MAP_DISTANCE` (progress set to the record, the last only above 0, on a rise and as
   their refresh).
   - [ ] **In-game:** with activity watchers 5006001 to 5006004 (`CLIMB`, `FLY`, `DASH`,
     `CUR_AVATAR_HURT`) live, climb, glide, sprint and take a hit, a second apart; each counts one.
+  - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a
+    thunderstorm until lightning strikes the current avatar; 81045 completes.
+  - [ ] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat
+    an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
 - `table/world.rs`: `GROUP_NOTIFY` (the action tuples, the group area's city and the listed
   areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene), `MONSTER_DIE` (a co-op kill only with
   `可联机`), `MP_KILL_MONSTER_NUM` (describe ids), `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`,

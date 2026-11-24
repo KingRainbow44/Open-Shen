@@ -11,7 +11,7 @@ use open_shen_types::{ElementType, EntityCategory, FightProp};
 use open_shen_world_scene::entity::EntityKind;
 use tracing::debug;
 
-use crate::hit::AcceptedHit;
+use crate::hit::{AcceptedHit, HitSourceFn};
 use crate::kill::gadget_owner;
 use crate::props::init::CreatureLevel;
 use crate::props::{FightProps, Layer};
@@ -118,6 +118,8 @@ pub struct DamageHooks {
     pub mixins: Option<DamageMixinsFn>,
     /// Avatars carry no `CreatureLevel`; player-core holds theirs.
     pub avatar_level: Option<fn(&World, Entity) -> Option<u32>>,
+    /// Official `fromClient`'s ability and modifier lookups, on every hit.
+    pub hit_source: Option<HitSourceFn>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

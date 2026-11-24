@@ -1291,6 +1291,7 @@ function action_tagged(context, evt) return 0 end
                 amount,
                 element: open_shen_types::ElementType::None,
                 critical: false,
+                ability: None,
             };
             emit(&mut self.harness.world, damaged);
             self.harness.settle();

@@ -171,6 +171,10 @@ impl WatcherIndex {
             .map(|ids| ids.iter().copied().collect())
             .unwrap_or_default()
     }
+
+    pub fn holds(&self, kind: WatcherTriggerType) -> bool {
+        self.0.get(&kind).is_some_and(|ids| !ids.is_empty())
+    }
 }
 
 #[cfg(test)]

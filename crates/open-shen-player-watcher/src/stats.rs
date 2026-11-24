@@ -23,6 +23,20 @@ const INTERVAL_MS: u64 = 1_000;
 const INTERVAL: Duration = Duration::from_millis(INTERVAL_MS);
 /// Official `tryTriggerFlyAndDashWatcher` raises a running dash or fly record at most this often.
 const MOTION_RECORD_EVERY_MS: u64 = 2_000;
+/// Official `ElementReactionStatCollector::refreshQueue` keeps this much behind the newest.
+const REACTION_WINDOW_MS: u64 = 2_000;
+const REACTION_TRIGGER_ABOVE: usize = 2;
+/// Official's three time limit watchers step at most once per this.
+const REACTION_STEP_EVERY_MS: u64 = 2_000;
+/// Official `updateStat` counts a reaction as damage only above this drop.
+const REACTION_DAMAGE_ABOVE: f32 = 0.01;
+const REACTION_KINDS: [WatcherTriggerType; 3] = [
+    WatcherTriggerType::ElementReactionTimelimitNum,
+    WatcherTriggerType::ElementReactionTimelimitKillNum,
+    WatcherTriggerType::ElementReactionTimelimitDamageNum,
+];
+/// Official `ALLOW_ABILITY_NAME_SET`: the only abilities whose hits the interval keeps.
+const HURT_BY_ABILITIES: [&str; 1] = ["SceneObj_Storm_Lightning"];
 
 /// Official `SkillStatCollector`; runtime only, as are the watchers' last steps.
 #[derive(Component, Debug, Default)]
@@ -86,6 +100,145 @@ pub fn skill_used(world: &mut World, player: Entity, is_energy: bool) {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ReactionEntry {
+    at_ms: u64,
+    reaction: u32,
+    target: Entity,
+    drop_hp: f32,
+    is_kill: bool,
+}
+
+/// Official `ElementReactionStatCollector`; runtime only, as are the watchers' last steps.
+#[derive(Component, Debug, Default)]
+pub(crate) struct ReactionStats {
+    entries: VecDeque<ReactionEntry>,
+    last_stepped: BTreeMap<WatcherId, u64>,
+}
+
+impl ReactionStats {
+    /// Official `addEntry` and `refreshQueue`; whether the watchers should hear of the window.
+    fn add(&mut self, entry: ReactionEntry) -> bool {
+        self.entries.push_back(entry);
+        let oldest = entry.at_ms.saturating_sub(REACTION_WINDOW_MS);
+        self.entries.retain(|kept| kept.at_ms >= oldest);
+
+        self.entries.len() > REACTION_TRIGGER_ABOVE
+    }
+
+    /// Official `ElementReactionStat`'s sets: the distinct targets of `reaction` the kind counts.
+    fn targets(&self, kind: WatcherTriggerType, reaction: u32) -> u32 {
+        let counts = |entry: &ReactionEntry| {
+            entry.reaction == reaction
+                && match kind {
+                    WatcherTriggerType::ElementReactionTimelimitKillNum => entry.is_kill,
+                    WatcherTriggerType::ElementReactionTimelimitDamageNum => {
+                        entry.drop_hp > REACTION_DAMAGE_ABOVE
+                    }
+                    _ => true,
+                }
+        };
+
+        // Yes, this is O(n^2). n is the reactions of 2 s.
+        let mut distinct = 0;
+        for (at, entry) in self.entries.iter().enumerate() {
+            let earlier = |seen: &ReactionEntry| seen.target == entry.target && counts(seen);
+            if counts(entry) && !self.entries.range(..at).any(earlier) {
+                distinct += 1;
+            }
+        }
+        distinct
+    }
+
+    /// Official `tryUpdateProgressImpl`: p0 `type:num` pairs, each needing num distinct targets.
+    fn holds(&self, kind: WatcherTriggerType, pairs: &str) -> bool {
+        pairs.split(',').all(|pair| {
+            let Some((reaction, num)) = pair.split_once(':') else {
+                return false;
+            };
+            let (Ok(reaction), Ok(num)) = (reaction.trim().parse(), num.trim().parse::<u32>())
+            else {
+                return false;
+            };
+            num == 0 || self.targets(kind, reaction) >= num
+        })
+    }
+}
+
+/// Official `triggerElementReaction`; `reaction` is the 3.4 `ElementReactionType` code.
+pub fn element_reaction(
+    world: &mut World,
+    player: Entity,
+    reaction: u32,
+    target: Entity,
+    drop_hp: f32,
+    is_kill: bool,
+) {
+    let Some(index) = world.get::<WatcherIndex>(player) else {
+        return;
+    };
+    if !REACTION_KINDS.iter().any(|&kind| index.holds(kind)) {
+        return;
+    }
+
+    let now = game_ms(world, player);
+    let entry = ReactionEntry {
+        at_ms: now,
+        reaction,
+        target,
+        drop_hp,
+        is_kill,
+    };
+    let mut entity = world.entity_mut(player);
+    if !entity
+        .entry::<ReactionStats>()
+        .or_default()
+        .into_mut()
+        .add(entry)
+    {
+        return;
+    }
+
+    for kind in REACTION_KINDS {
+        let ids = world
+            .get::<WatcherIndex>(player)
+            .map(|index| index.ids(kind))
+            .unwrap_or_default();
+        for id in ids {
+            step_reaction(world, player, kind, id, now);
+        }
+    }
+}
+
+fn step_reaction(
+    world: &mut World,
+    player: Entity,
+    kind: WatcherTriggerType,
+    id: WatcherId,
+    now: u64,
+) {
+    let Some(stats) = world.get::<ReactionStats>(player) else {
+        return;
+    };
+    let last = stats.last_stepped.get(&id).copied().unwrap_or(0);
+    if now < last.saturating_add(REACTION_STEP_EVERY_MS) {
+        return;
+    }
+
+    let holds = world
+        .get::<Watchers>(player)
+        .and_then(|watchers| watchers.active.get(&id))
+        .is_some_and(|state| stats.holds(kind, &state.config.params[0]));
+    if !holds {
+        return;
+    }
+
+    if let Some(mut stats) = world.get_mut::<ReactionStats>(player) {
+        stats.last_stepped.insert(id, now);
+    }
+    apply(world, player, id, Step::Add(1));
+}
+
 /// Official `is_*_in_last_time_interval_`, in the order the timer reports them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Activity {
@@ -102,6 +255,7 @@ pub(crate) struct Interval {
     marks: BTreeSet<Activity>,
     /// 3.4 `AbilityState` bits, official `cur_avatar_ability_state_in_last_time_interval_set_`.
     states: BTreeSet<u32>,
+    hurt_by: BTreeSet<&'static str>,
     timer: Option<TimerId>,
 }
 
@@ -119,6 +273,8 @@ impl Interval {
             let codes = std::mem::take(&mut self.states).into_iter().collect();
             events.push(WatcherEvent::IntervalAbilityStates { codes });
         }
+        let hurt_by = std::mem::take(&mut self.hurt_by);
+        events.extend(hurt_by.into_iter().map(WatcherEvent::IntervalHurtByAbility));
         events
     }
 }
@@ -137,6 +293,16 @@ pub fn mark_ability_state(world: &mut World, player: Entity, state: AbilityState
     let mut entity = world.entity_mut(player);
     let mut interval = entity.entry::<Interval>().or_default().into_mut();
     interval.states.insert(code);
+}
+
+/// Official `tryRecordCurAvatarHurtByAbility`, for a damaging hit on the player's avatar.
+pub fn hurt_by_ability(world: &mut World, player: Entity, ability: &str) {
+    let Some(&name) = HURT_BY_ABILITIES.iter().find(|&&name| name == ability) else {
+        return;
+    };
+    let mut entity = world.entity_mut(player);
+    let mut interval = entity.entry::<Interval>().or_default().into_mut();
+    interval.hurt_by.insert(name);
 }
 
 /// 3.4's `ConfigElementType` name table; later states and those above 32 bits have none.
@@ -498,6 +664,128 @@ mod tests {
 
         assert_eq!(harness.progress(ENERGY).unwrap().cur, 2);
         assert_eq!(harness.progress(greedy).unwrap().cur, 0);
+    }
+
+    fn react(harness: &mut Harness, game_ms: u64, reaction: u32, target: Entity, drop_hp: f32) {
+        at_game_ms(harness, game_ms);
+        let is_kill = drop_hp >= 50.0;
+        harness.run(|world, player| {
+            element_reaction(world, player, reaction, target, drop_hp, is_kill);
+        });
+    }
+
+    fn entry(at_ms: u64, target: Entity) -> ReactionEntry {
+        ReactionEntry {
+            at_ms,
+            reaction: 8,
+            target,
+            drop_hp: 0.0,
+            is_kill: false,
+        }
+    }
+
+    #[test]
+    fn the_reaction_window_keeps_2_s_behind_the_newest_and_wakes_above_2() {
+        let mut stats = ReactionStats::default();
+        let target = Entity::PLACEHOLDER;
+
+        assert!(!stats.add(entry(0, target)));
+        assert!(!stats.add(entry(1_000, target)));
+        assert!(stats.add(entry(2_000, target)));
+        assert!(!stats.add(entry(4_001, target)));
+        assert_eq!(stats.entries.len(), 1);
+    }
+
+    #[test]
+    fn each_reaction_kind_counts_distinct_targets_and_steps_once_per_2_s() {
+        let mut harness = Harness::new();
+        let kind = |id| WatcherId::new(WatcherKind::Achievement, id);
+        let (freeze, swirl, kill, damage) = (kind(82025), kind(82022), kind(82028), kind(99_001));
+        let watchers = [
+            (
+                freeze,
+                WatcherTriggerType::ElementReactionTimelimitNum,
+                "8:4",
+            ),
+            (
+                swirl,
+                WatcherTriggerType::ElementReactionTimelimitNum,
+                "17:1,18:1,19:1,20:1",
+            ),
+            (
+                kill,
+                WatcherTriggerType::ElementReactionTimelimitKillNum,
+                "16:4",
+            ),
+            (
+                damage,
+                WatcherTriggerType::ElementReactionTimelimitDamageNum,
+                "16:2",
+            ),
+        ];
+        for (id, trigger, pairs) in watchers {
+            harness.add(id, &config(trigger, [pairs, "", "", "", ""], 9));
+        }
+        let targets: Vec<_> = (0..5).map(|_| harness.world.spawn_empty().id()).collect();
+
+        for &target in &targets[..4] {
+            react(&mut harness, 10_000, 8, target, 0.0);
+        }
+        react(&mut harness, 10_500, 8, targets[0], 0.0);
+        react(&mut harness, 11_000, 16, targets[0], 0.005);
+        react(&mut harness, 11_000, 16, targets[0], 30.0);
+        react(&mut harness, 11_000, 16, targets[1], 30.0);
+        for reaction in 17..=20 {
+            react(&mut harness, 11_000, reaction, targets[2], 0.0);
+        }
+        assert_eq!(harness.progress(freeze).unwrap().cur, 1);
+        assert_eq!(harness.progress(damage).unwrap().cur, 1);
+        assert_eq!(harness.progress(swirl).unwrap().cur, 1);
+
+        react(&mut harness, 12_500, 8, targets[4], 0.0);
+        for &target in &targets[..4] {
+            react(&mut harness, 13_000, 16, target, 60.0);
+        }
+
+        assert_eq!(harness.progress(freeze).unwrap().cur, 1);
+        assert_eq!(harness.progress(kill).unwrap().cur, 1);
+        assert_eq!(harness.progress(damage).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn a_player_with_no_reaction_watcher_keeps_no_window() {
+        let mut harness = Harness::new();
+        harness.add(
+            ENERGY,
+            &config(
+                WatcherTriggerType::UseEnergySkillNumTimelimit,
+                ["3", "", "", "", ""],
+                9,
+            ),
+        );
+        let target = harness.world.spawn_empty().id();
+
+        react(&mut harness, 10_000, 8, target, 0.0);
+
+        assert!(harness.world.get::<ReactionStats>(harness.player).is_none());
+    }
+
+    #[test]
+    fn the_interval_keeps_only_an_allowed_ability_s_hit() {
+        let mut harness = Harness::new();
+
+        harness.run(|world, player| {
+            hurt_by_ability(world, player, "SceneObj_Storm_Lightning");
+            hurt_by_ability(world, player, "ClimateAbility_Cold");
+        });
+
+        let mut interval = harness.world.get_mut::<Interval>(harness.player).unwrap();
+        assert_eq!(
+            interval.take(1_000),
+            [WatcherEvent::IntervalHurtByAbility(
+                "SceneObj_Storm_Lightning"
+            )]
+        );
     }
 
     #[test]

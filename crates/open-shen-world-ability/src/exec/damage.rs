@@ -1,13 +1,14 @@
 //! S4: the hit's attack site and the damage mixins world-combat's recompute runs.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::AttackResult;
+use open_shen_proto::game::{AbilityIdentifier, AttackResult};
 use open_shen_resources::{
     ActionParams, ConfigMixin, ConfigPredicate, DynamicFloat, MixinKind, MixinParams,
     ModifyDamageParams, PredicateParams, Site, is_unnamed,
 };
+use open_shen_types::EntityId;
 use open_shen_world_combat::{
-    AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, MixinHook,
+    AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, HitSource, MixinHook,
 };
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
@@ -15,9 +16,10 @@ use tracing::debug;
 use crate::exec::ExecCtx;
 use crate::exec::mixins::{hook_ctx, hook_eval, mixin_slots, slot_config, slot_ctx};
 use crate::exec::predicates::{PredicateCtx, run_predicates, team_of};
-use crate::ids::InstancedAbilityId;
+use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::Abilities;
 use crate::invoke::resolve;
+use crate::modifier::{ModifierScope, Modifiers};
 
 /// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`, the hit angles).
 const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
@@ -61,6 +63,39 @@ pub(crate) fn install(world: &mut World) {
     let mut hooks = world.get_resource_or_init::<DamageHooks>();
     hooks.attack = Some(attack_site);
     hooks.mixins = Some(run_mixins);
+    hooks.hit_source = Some(hit_source);
+}
+
+/// Official `AttackResult::fromClient`'s lookups: the caster's ability, then the modifier.
+fn hit_source(world: &World, scene: Entity, id: &AbilityIdentifier) -> HitSource {
+    let ability = InstancedAbilityId(id.instanced_ability_id);
+    let config = resolve(world, scene, id.ability_caster_id)
+        .and_then(|caster| world.get::<Abilities>(caster))
+        .and_then(|abilities| abilities.get(ability))
+        .map(|instance| instance.config.clone());
+    let Some(config) = config else {
+        return HitSource::default();
+    };
+
+    HitSource {
+        ability: Some(config),
+        local_id: id.local_id,
+        applier: modifier_applier(world, scene, id),
+    }
+}
+
+/// 7.2 maps no `is_serverbuff_modifier`, so only the ability scope is searched.
+fn modifier_applier(world: &World, scene: Entity, id: &AbilityIdentifier) -> Option<EntityId> {
+    let owner = resolve(world, scene, id.modifier_owner_id)?;
+    let key = (
+        ModifierScope::Ability,
+        InstancedModifierId(id.instanced_modifier_id),
+    );
+    let applied = world.get::<Modifiers>(owner)?.get(key)?;
+    match applied.apply_entity_id {
+        0 => world.get::<InScene>(owner).map(|in_scene| in_scene.id),
+        raw => Some(EntityId::from_raw(raw)),
+    }
 }
 
 fn recompute_on(world: &World) -> bool {
@@ -340,7 +375,6 @@ fn holds_unread(predicates: &[ConfigPredicate]) -> bool {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_proto::game::AbilityIdentifier;
     use open_shen_resources::{
         ActionKind, AttackInfo, AttackProperty, ClampDamageParams, ConfigTypeName, ConstValueRow,
         ConstValues, DamageClampType, ItemTables, LocalId, key_hash,
@@ -451,6 +485,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_hit_names_its_caster_s_ability_and_its_modifier_s_applier_or_owner() {
+        let mut stage = stage();
+        let ability = abilities(&mut stage, Vec::new(), Vec::new());
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let applied = crate::modifier::AppliedModifier {
+            apply_entity_id: stage.harness.entity_id(avatar),
+            ..crate::testing::modifier(monster, InstancedAbilityId(ability), 5)
+        };
+        let owned = crate::testing::modifier(monster, InstancedAbilityId(ability), 6);
+        let world = &mut stage.harness.world;
+        crate::modifier::apply_modifier(world, monster, applied).unwrap();
+        crate::modifier::apply_modifier(world, monster, owned).unwrap();
+        let scene = world.get::<InScene>(avatar).unwrap().scene;
+        let id = |modifier: u32| AbilityIdentifier {
+            modifier_owner_id: stage.harness.entity_id(monster),
+            instanced_modifier_id: modifier,
+            ..attack(&stage, ability, SITE).ability_identifier.unwrap()
+        };
+        let unknown = AbilityIdentifier {
+            instanced_ability_id: ability + 1,
+            ..id(5)
+        };
+
+        let world = &stage.harness.world;
+        let by_applier = hit_source(world, scene, &id(5));
+        let by_owner = hit_source(world, scene, &id(6));
+        let no_modifier = hit_source(world, scene, &id(7));
+
+        let raw = |entity| Some(EntityId::from_raw(stage.harness.entity_id(entity)));
+        assert_eq!(by_applier.attack_tag(), Some("Normal"));
+        assert_eq!(by_applier.applier, raw(avatar));
+        assert_eq!(by_owner.applier, raw(monster));
+        assert_eq!(
+            (no_modifier.applier, no_modifier.local_id),
+            (None, SITE.encode())
+        );
+        assert_eq!(hit_source(world, scene, &unknown), HitSource::default());
+    }
+
     fn recompute(stage: &mut Stage, ability: u32) -> Option<f32> {
         let attack = attack(stage, ability, SITE);
         recompute_attack(stage, &attack)
@@ -465,6 +539,7 @@ mod tests {
             damage: attack.damage,
             element: ElementType::from_code(attack.element_type).unwrap_or(ElementType::None),
             critical: attack.is_crit,
+            source: Default::default(),
         };
         server_damage(&mut stage.harness.world, attack, &hit).map(|server| server.damage)
     }

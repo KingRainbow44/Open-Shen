@@ -534,6 +534,56 @@ hold and a reaction code of 0 emit nothing. The last is an agent pick: no client
 reaction arrives as 0 until 007 recovers it, and a 0 would only tell consumers nothing happened.
 Meta row 20 in 044's `meta.rs` calls it with the invoke's entity as the target.
 
+### Server-side reactions (`reaction.rs`)
+
+Official 3.4 resolves a hit's ability and modifier in `AttackResult::fromClient` for every hit, and
+counts the reactions its own hits are in `Creature::tryTriggerElementReactionByHurt` and
+`AbilityComp::tryTriggerElementReactionByAttackTag`, for the watchers only.
+
+```rust
+/// Official `AttackResult::ability_ptr` and its modifier's applier, as `fromClient` finds them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HitSource { pub ability: Option<Arc<ConfigAbility>>, pub local_id: i32,
+    pub applier: Option<EntityId> }
+impl HitSource { pub fn attack_tag(&self) -> Option<&str>; }
+pub type HitSourceFn = fn(&World, Entity, &AbilityIdentifier) -> HitSource;
+/// Official `last_shock_modifier_ori_src_entity_id_`, written by 044.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShockSource(pub EntityId);
+pub enum ReactionSite { Hit, Modifier }
+/// Official `PlayerWatcherComp::triggerElementReaction`'s call, for 061.
+pub struct WatchedReaction { pub uid: Uid, pub target: Entity, pub reaction: ReactionType,
+    pub drop_hp: f32, pub is_die: bool, pub site: ReactionSite }
+pub fn reaction_by_attack_tag(tag: &str) -> Option<ReactionType>;
+```
+
+1. `AcceptedHit.source`: a hit with no `anim_event_id` and an `ability_identifier` asks
+   `DamageHooks.hit_source`, which 045's `exec/damage.rs` fills: the caster's applied ability by
+   `instanced_ability_id`, and only when found, the modifier owner's applied modifier by
+   `instanced_modifier_id` in the ability scope (7.2 maps no `is_serverbuff_modifier`). The
+   applier is the modifier's `apply_entity_id`, else its owner. Two id lookups, two map lookups and
+   an `Arc` clone per hit, as official's; no allocation.
+2. `attack_tag` reads the site at `local_id`: a `DamageByAttackValue` or `TriggerAttackEvent`'s
+   `attackTag`.
+3. `apply_pending_hits` runs `reaction::on_hurt` per hit, as official `doHurt`: a hit of 0 damage
+   reports a drop of 0, not a death; a damaging one reports only when `change_hp` changed HP, its
+   real loss and whether it killed. The reaction is resolved before the HP change, cheapest check
+   first: the tag in official's 26-entry `tag_reaction_map` (not the data dictionary, which 7.2
+   grows), a monster target (`EntityKind`), then the source: the target's `ShockSource` for
+   `Shock`, the attacker for the two overgrow mushroom reactions, else the hit's applier. A source
+   in the target's scene with an `original_player` emits `WatchedReaction` with `site: Hit`; the
+   seam drops it for an animal (`MONSTER_ENV_ANIMAL` or feature tag 9001), as official's checks.
+4. The amplify half (`Melt`, `Stream` from the hit's `amplify_reaction_type`) is not built: 7.2
+   maps no `amplify_reaction_type` (client recovery, as `element_reaction_type` above).
+5. `HpChange.ability`, `CreatureDamaged.ability` and `AvatarDied.ability`: the hit's ability,
+   official `ChangeHpContext::ability_wtr`, for 061's `KILLED_BY_SPECIFIC_ABILITY` and
+   `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`; 045's `LoseHP` and `AttackByEnergy` fill it too.
+
+The reaction codes are 3.4's `ElementReactionType`, which the 7.2 achievement rows use (`16:4`
+superconduct, `17:1,18:1,19:1,20:1` the four swirls). Tests: the tag map, the source per reaction,
+a non-monster target and an unknown tag, the drop and death of a killing hit, a zero-damage hit,
+and the ability reaching `CreatureDamaged` and `AvatarDied`. In-game: on `reaction.rs`.
+
 ### Server buffs (`buff.rs`)
 
 From `BuffExcelConfigData` (309 rows in 7.2: 233 `SERVER_BUFF_TEAM`, 76 `SERVER_BUFF_AVATAR`):
@@ -1119,6 +1169,9 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [x] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
   tell 045 the signatures.
 - [x] Add the in-game items to `crates/open-shen-world-combat/INDEX.md`; run the full gate.
+- [x] M8 `reaction.rs` (design above): tests on `todo!()` stubs seen failing, then `HitSource`,
+  `ShockSource`, `WatchedReaction` and the ability on `HpChange`, `CreatureDamaged` and
+  `AvatarDied`; the amplify half waits on `amplify_reaction_type`.
 - [x] Route the four other official `Avatar::changeStamina` callers through
   `change_avatar_stamina`: world-ability's `deductStaminaHandler` action and its
   `AbilityCostStaminaMixin` cost (`cost_stamina`), each with its `is_swim` as `force_zero_die`;
@@ -1584,3 +1637,9 @@ None.
 - [11-24-2026] (07:39:58) On `feat/world-ability-skill-cooldowns`: `share_cd.rs` gains
   `clear_share_cd` for 045's `ClearShareCD`; 045's `AvatarShareCDSkillStart` now calls
   `check_share_cd` and `update_share_cd`. In-game checks are on 045's entries.
+- [11-24-2026] (10:52:00) M8 server-side reactions on `feat/world-combat-server-reactions`:
+  `reaction.rs` resolves each hit's attack tag through official's 26-tag map to its source's
+  player and emits `WatchedReaction` after the damage; `HitSource` carries the hit's ability onto
+  `CreatureDamaged`, `HpChange` and `AvatarDied`. Not built: the Melt and Vaporize amplify half
+  (7.2 maps no `amplify_reaction_type`, client recovery). Tests seen failing on `todo!()` first;
+  in-game checks on the `reaction.rs` entry, unticked.

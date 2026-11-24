@@ -1,8 +1,13 @@
 //! Client-reported hits: official `processEvtBeingHitInfo`, then `doHurt` once forwards are out.
 
+use std::sync::Arc;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
-use open_shen_proto::game::{AttackResult, CombatInvokeEntry, EvtBeingHitInfo, Vector};
+use open_shen_proto::game::{
+    AbilityIdentifier, AttackResult, CombatInvokeEntry, EvtBeingHitInfo, Vector,
+};
+use open_shen_resources::{ActionParams, ConfigAbility, Site};
 use open_shen_types::{ElementType, EntityId, Guid, LifeState, Uid};
 use open_shen_world_scene::authority::Authority;
 use open_shen_world_scene::enter::Entering;
@@ -12,12 +17,13 @@ use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict, controls};
 use tracing::{debug, warn};
 
 use crate::guard::HpGuards;
-use crate::hp::{HpChange, HpReason, change_hp};
+use crate::hp::{HpChange, HpOutcome, HpReason, change_hp};
 use crate::kill::{DieRecord, DieRecords, attacker_reason, is_die_invincible, original_player};
 use crate::life::{Life, is_alive};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
-use crate::recompute::server_damage;
+use crate::reaction;
+use crate::recompute::{DamageHooks, server_damage};
 use crate::statistic;
 
 /// `[game.combat]`; all off by default, so the client's damage stands as sent.
@@ -68,7 +74,35 @@ pub struct AcceptedHit {
     pub damage: f32,
     pub element: ElementType,
     pub critical: bool,
+    pub source: HitSource,
 }
+
+/// Official `AttackResult::ability_ptr` and its modifier's applier, as `fromClient` finds them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HitSource {
+    pub ability: Option<Arc<ConfigAbility>>,
+    /// The invoke site of `ability` the attack came from.
+    pub local_id: i32,
+    /// Official `ActorModifier::getApplyEntityId`, else the modifier's owner.
+    pub applier: Option<EntityId>,
+}
+
+impl HitSource {
+    /// The `attackTag` of a `DamageByAttackValue` or `TriggerAttackEvent` site.
+    pub fn attack_tag(&self) -> Option<&str> {
+        let site = self.ability.as_ref()?.sites.get(self.local_id)?;
+        let Site::Action(action) = site else {
+            return None;
+        };
+        let ActionParams::Attack(info) = &action.params else {
+            return None;
+        };
+        Some(&info.attack_tag)
+    }
+}
+
+/// Resolves a hit's `ability_identifier` in its scene; world-ability fills it.
+pub type HitSourceFn = fn(&World, Entity, &AbilityIdentifier) -> HitSource;
 
 /// An accepted hit that reached a living creature; 047's challenges read it.
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +113,7 @@ pub struct CreatureDamaged {
     pub amount: f32,
     pub element: ElementType,
     pub critical: bool,
+    pub ability: Option<Arc<ConfigAbility>>,
 }
 
 impl Event for CreatureDamaged {}
@@ -173,11 +208,12 @@ pub fn validate_hit(
         return HitVerdict::NoDamage(NoDamage::DieInvincible);
     }
 
-    HitVerdict::Apply(accept(world, defender, attacker, attack))
+    HitVerdict::Apply(accept(world, ctx.scene, defender, attacker, attack))
 }
 
 fn accept(
     world: &World,
+    scene: Entity,
     defender: Entity,
     attacker: Attacker,
     attack: &AttackResult,
@@ -198,6 +234,19 @@ fn accept(
         damage: attack.damage,
         element: ElementType::from_code(attack.element_type).unwrap_or(ElementType::None),
         critical: attack.is_crit,
+        source: hit_source(world, scene, attack),
+    }
+}
+
+/// Official `fromClient`: an anim event attack names no ability.
+fn hit_source(world: &World, scene: Entity, attack: &AttackResult) -> HitSource {
+    if !attack.anim_event_id.is_empty() {
+        return HitSource::default();
+    }
+    let resolve = world.resource::<DamageHooks>().hit_source;
+    match (attack.ability_identifier.as_ref(), resolve) {
+        (Some(id), Some(resolve)) => resolve(world, scene, id),
+        _ => HitSource::default(),
     }
 }
 
@@ -208,7 +257,7 @@ fn undamaged_hit(world: &World, ctx: &InvokeCtx, attack: &AttackResult) -> Optio
         return None;
     }
     let attacker = find_attacker(world, ctx.scene, attack.attacker_id)?;
-    Some(accept(world, defender, attacker, attack))
+    Some(accept(world, ctx.scene, defender, attacker, attack))
 }
 
 fn is_dead(world: &World, entity: Entity) -> bool {
@@ -348,8 +397,11 @@ pub(crate) fn apply_pending_hits(world: &mut World) {
         if is_dead(world, hit.defender) {
             continue;
         }
-        if hit.damage > 0.0 && is_alive(world, hit.defender) {
-            take_damage(world, &hit);
+        let reaction = reaction::resolve(world, &hit);
+        let outcome =
+            (hit.damage > 0.0 && is_alive(world, hit.defender)).then(|| take_damage(world, &hit));
+        if let Some(found) = reaction {
+            reaction::report(world, found, hit.damage, outcome);
         }
         statistic::on_hurt(world, &hit);
 
@@ -362,7 +414,7 @@ pub(crate) fn apply_pending_hits(world: &mut World) {
     }
 }
 
-fn take_damage(world: &mut World, hit: &AcceptedHit) {
+fn take_damage(world: &mut World, hit: &AcceptedHit) -> HpOutcome {
     // Ahead of the HP change, so a challenge counts the killing hit before the death runs.
     let damaged = CreatureDamaged {
         target: hit.defender,
@@ -371,6 +423,7 @@ fn take_damage(world: &mut World, hit: &AcceptedHit) {
         amount: hit.damage,
         element: hit.element,
         critical: hit.critical,
+        ability: hit.source.ability.clone(),
     };
     emit(world, damaged);
     let scene = world.get::<InScene>(hit.defender).map(|at| at.scene);
@@ -386,9 +439,10 @@ fn take_damage(world: &mut World, hit: &AcceptedHit) {
 
     let change = HpChange {
         source: hit.attacker,
+        ability: hit.source.ability.clone(),
         ..HpChange::new(-hit.damage, hit.reason)
     };
-    change_hp(world, hit.defender, change);
+    change_hp(world, hit.defender, change)
 }
 
 #[cfg(test)]
@@ -899,6 +953,89 @@ mod tests {
         assert_eq!(life.die_type, PlayerDieType::KillByMonster);
         let kinds = hit.scene.kinds();
         assert!(kinds.contains(&MessageKind::LifeStateChangeNotify));
+    }
+
+    fn ability_hit(attack: &AttackResult) -> HitSource {
+        HitSource {
+            ability: Some(crate::reaction::tests::ability("SwordDamage")),
+            local_id: attack
+                .ability_identifier
+                .as_ref()
+                .map_or(0, |id| id.local_id),
+            applier: None,
+        }
+    }
+
+    fn resolve_ability(_: &World, _: Entity, id: &AbilityIdentifier) -> HitSource {
+        ability_hit(&AttackResult {
+            ability_identifier: Some(id.clone()),
+            ..AttackResult::default()
+        })
+    }
+
+    #[test]
+    fn a_hit_s_site_names_its_attack_tag_and_an_anim_event_hit_no_ability() {
+        let mut hit = Hit::new();
+        hit.scene.world.insert_resource(DamageHooks {
+            hit_source: Some(resolve_ability),
+            ..DamageHooks::default()
+        });
+        let site = crate::reaction::tests::SITE.encode();
+        let by_ability = AttackResult {
+            ability_identifier: Some(AbilityIdentifier {
+                local_id: site,
+                ..AbilityIdentifier::default()
+            }),
+            ..hit.attack(hit.avatar, hit.monster, 10.0)
+        };
+        let by_anim = AttackResult {
+            anim_event_id: "Attack01".to_owned(),
+            ..by_ability.clone()
+        };
+        let elsewhere = HitSource {
+            local_id: site + 1,
+            ..ability_hit(&by_ability)
+        };
+
+        let named = accepted(hit.validate(&by_ability, CombatLimits::default())).source;
+        let anim = accepted(hit.validate(&by_anim, CombatLimits::default())).source;
+
+        assert_eq!(named.attack_tag(), Some("SwordDamage"));
+        assert_eq!(anim, HitSource::default());
+        assert_eq!(elsewhere.attack_tag(), None);
+        assert_eq!(HitSource::default().attack_tag(), None);
+    }
+
+    /// The monster's killing hit on the avatar, by an ability, applied.
+    fn killing_ability_hit() -> Hit {
+        let mut hit = Hit::new();
+        hit.scene.world.insert_resource(DamageHooks {
+            hit_source: Some(resolve_ability),
+            ..DamageHooks::default()
+        });
+        let attack = AttackResult {
+            ability_identifier: Some(AbilityIdentifier::default()),
+            ..hit.attack(hit.monster, hit.avatar, 5000.0)
+        };
+        hit.route(attack);
+        apply_pending_hits(&mut hit.scene.world);
+
+        hit
+    }
+
+    #[test]
+    fn a_hit_s_ability_reaches_its_damage_and_the_avatar_s_death() {
+        let mut damaging = killing_ability_hit();
+        let mut killing = killing_ability_hit();
+
+        let damaged = damaging.scene.events::<CreatureDamaged>();
+        let died = killing.scene.events::<crate::kill::AvatarDied>();
+
+        let name =
+            |ability: &Option<Arc<ConfigAbility>>| ability.as_ref().map(|it| it.name.clone());
+        let expected = Some("ElementAbility_Test".to_owned());
+        assert_eq!(name(&damaged[0].ability), expected);
+        assert_eq!(name(&died[0].ability), expected);
     }
 
     #[test]
