@@ -907,7 +907,9 @@ and info hooks, and the moderation callout.
   is entering a scene) reach the owner's `stats`, as do a damaging `CreatureDamaged` on an avatar
   with its ability's name, and world-combat's `WatchedReaction` for its uid (a hit's only on a
   monster neither `MONSTER_ENV_ANIMAL` nor tagged 9001). An `AvatarDied` with an ability also
-  feeds `KilledByAbility`. `QUEST_GLOBAL_VAR_EQUAL` and
+  feeds `KilledByAbility`. World-ability's `AbilityStatePassed` reaches its player's
+  `ability_state_passed`; the seam installs `is_non_animal_monster` as world-ability's
+  `StateTimerHooks::timed`, so only such monsters' states are timed. `QUEST_GLOBAL_VAR_EQUAL` and
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
   `DailyTaskVarChanged`.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play

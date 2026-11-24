@@ -23,7 +23,9 @@ use open_shen_player_watcher::{
 };
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
 use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, SkillId, Uid};
-use open_shen_world_ability::{AbilityStateChanged, AvatarSkillStarted, StateChange};
+use open_shen_world_ability::{
+    AbilityStateChanged, AbilityStatePassed, AvatarSkillStarted, StateChange, StateTimerHooks,
+};
 use open_shen_world_combat::{
     AvatarDied, AvatarFellHurt, AvatarMotionChanged, CreatureDamaged, ElementEnergyItemUsed,
     ReactionSite, WatchedReaction,
@@ -92,11 +94,13 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(watched_reaction);
     r.on_event(avatar_fell_hurt);
     r.on_event(ability_state_changed);
+    r.on_event(ability_state_passed);
     r.on_event(avatar_motion_changed);
 
     r.init_world(|world, _| {
         let mut hooks = world.resource_mut::<VehicleExitHooks>();
         hooks.0.push(vehicle_exited);
+        world.resource_mut::<StateTimerHooks>().timed = Some(is_non_animal_monster);
     });
 }
 
@@ -592,6 +596,13 @@ fn ability_state_changed(world: &mut World, event: &AbilityStateChanged) {
     }
     if let Some(player) = avatar_owner(world, event.entity) {
         stats::mark_ability_state(world, player, event.state);
+    }
+}
+
+/// Official `removeAbilityState`'s watcher call, for the player who started the state.
+fn ability_state_passed(world: &mut World, event: &AbilityStatePassed) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        stats::ability_state_passed(world, player, event.state, event.pass_time_ms);
     }
 }
 
