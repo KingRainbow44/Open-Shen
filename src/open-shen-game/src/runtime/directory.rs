@@ -141,6 +141,12 @@ pub struct RuntimeEnv {
     pub shutdown: CancellationToken,
     pub home_pending: Arc<PendingHomeCalls>,
     pub homes: Arc<HomeHosts>,
+    #[cfg(any(
+        feature = "feature-activity",
+        feature = "feature-gacha",
+        feature = "feature-shop"
+    ))]
+    pub calendar: crate::multi::calendar::LatestCalendar,
 }
 
 #[derive(Debug, thiserror::Error)]

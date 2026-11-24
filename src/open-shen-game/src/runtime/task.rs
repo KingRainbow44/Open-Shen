@@ -76,6 +76,12 @@ impl WorldTask {
             world.insert_resource(Commands(env.commands.clone()));
             let calls = ServerCalls::new(env.broker.clone(), handle.clone(), env.login.tasks());
             world.insert_resource(calls);
+            #[cfg(any(
+                feature = "feature-activity",
+                feature = "feature-gacha",
+                feature = "feature-shop"
+            ))]
+            world.insert_resource(env.calendar.clone());
         });
         let config = &env.config;
         let panics = PanicWindow::new(config.panic_limit, config.panic_window());
