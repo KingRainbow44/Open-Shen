@@ -3,7 +3,7 @@
 mod attendance;
 mod refresh;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -12,16 +12,18 @@ use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::{is_open as is_state_open, level};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{ActionReason, Currency, check_grant, grant};
+use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::formula::drop;
 use open_shen_resources::{
-    DailyFinishType, DailyTaskRow, DailyTaskType, MainQuestType, QuestCond, QuestCondType,
-    QuestExec, ResourcePack, TalkExec,
+    DailyFinishType, DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow,
+    DailyTaskSatisfiedCond, DailyTaskType, MainQuestType, QuestCond, QuestCondType, QuestExec,
+    ResourcePack, Table, TalkExec,
 };
 use open_shen_types::{
-    ConfigId, DropId, GadgetId, GroupId, ItemCount, MonsterId, QuestId, Retcode, RewardId, TalkId,
-    Uid, UnixMillis,
+    ConfigId, DropId, GadgetId, GroupId, ItemCount, MonsterId, PointId, QuestId, Retcode, RewardId,
+    SceneId, TalkId, Uid, UnixMillis,
 };
 use tracing::{debug, warn};
 
@@ -38,15 +40,19 @@ use crate::state::{ParentQuestState, QuestState};
 use crate::tables;
 use crate::talk::TalkCx;
 use crate::trigger::accept_by_cond;
+use crate::vars::quest_global_var;
 
 pub(crate) use attendance::Attendance;
 pub use attendance::PointSource;
 use attendance::{Rules, chest_points};
-use refresh::{CommonPool, GenerateInput, generate, open_cities};
+use refresh::{
+    CommonPool, GenerateInput, RELATED_TAG_PROB_SCALE, conds_hold, generate, open_cities,
+};
 
 const DAILY_TASK_PARAM: &str = "CONST_VALUE_DAILY_TASK_PARAM";
 const DAILY_TASK_PARAM2: &str = "CONST_VALUE_DAILY_TASK_PARAM2";
 const OPEN_CUSTOM_POOL: &str = "CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL";
+const RELATED_TAG_PROB: &str = "CONST_VALUE_DAILY_TASK_RELATED_TAG_EFFECT_PROB";
 /// Official `clearGroupOnFinish`: a finished task's monsters stay this long for the loot.
 const UNREGISTER_DELAY: Duration = Duration::from_secs(1800);
 /// The 7.2 client opens the encounter point page on either of these.
@@ -117,7 +123,8 @@ pub(crate) enum Tell {
     Nobody,
 }
 
-/// `CONST_VALUE_DAILY_TASK_PARAM` slots 0 to 3, `PARAM2` slot 0, and the custom pools.
+/// `CONST_VALUE_DAILY_TASK_PARAM` slots 0 to 3, `PARAM2` slot 0, the custom pools and the
+/// related tag probability.
 struct DailyConsts {
     count: usize,
     finish_num: u32,
@@ -125,6 +132,7 @@ struct DailyConsts {
     reward_max: u32,
     var_num: u32,
     custom: Vec<Vec<u32>>,
+    related_tag_prob: u32,
 }
 
 impl DailyConsts {
@@ -140,8 +148,18 @@ impl DailyConsts {
             reward_max: param(3),
             var_num: consts.u32(DAILY_TASK_PARAM2).unwrap_or(0),
             custom: lists.map(|slot| split_ids(slot)).collect(),
+            related_tag_prob: scaled_prob(consts.get(RELATED_TAG_PROB)),
         }
     }
+}
+
+/// `["0.15"]` as 1500 of `RELATED_TAG_PROB_SCALE`; absent or not a number is 0.
+fn scaled_prob(slots: Option<&[String]>) -> u32 {
+    let prob: f64 = slots
+        .and_then(|slots| slots.first())
+        .and_then(|slot| slot.trim().parse().ok())
+        .unwrap_or(0.0);
+    (prob.clamp(0.0, 1.0) * f64::from(RELATED_TAG_PROB_SCALE)).round() as u32
 }
 
 /// `"10106,10107,10204,21700"`; a piece that is not a number is dropped.
@@ -255,11 +273,18 @@ fn generate_tasks(world: &mut World, player: Entity) -> bool {
     let (refresh_times, filter) = (held.refresh_times, held.filter_city);
     let finished = |quest| is_quest_finished(world, player, quest);
     let cities = open_cities(&daily.cities, filter, &finished);
-    // 7.2 strips the task weights, so the common pool has nothing to draw by.
-    let common: Option<CommonPool> = None;
+    let satisfied = satisfied_tasks(world, player, &daily.pool);
+    let common = (!daily.pool.is_empty()).then(|| CommonPool {
+        cities: &cities,
+        pool: &daily.pool,
+        satisfied: &satisfied,
+        related_tag_prob: consts.related_tag_prob,
+    });
     debug!(
-        "{player}: {} open cities, common pool blocked",
-        cities.len()
+        "{player}: {} open cities, {} of {} pool tasks satisfied",
+        cities.len(),
+        satisfied.len(),
+        daily.pool.len()
     );
     let input = GenerateInput {
         count: consts.count,
@@ -288,6 +313,41 @@ fn generate_tasks(world: &mut World, player: Entity) -> bool {
     held.score_level = player_level;
     held.score_taken = false;
     !held.tasks.is_empty()
+}
+
+fn satisfied_tasks(world: &World, player: Entity, pool: &Table<DailyTaskPoolRow>) -> BTreeSet<u32> {
+    let holds = |cond: &DailyTaskSatisfiedCond| cond_holds(world, player, cond);
+    let rows = pool.iter().filter(|row| conds_hold(row, &holds));
+    rows.map(|row| row.id).collect()
+}
+
+/// Official `isDailyTaskSatisfiedCondition`; the activity and achievement conds are not built.
+fn cond_holds(world: &World, player: Entity, cond: &DailyTaskSatisfiedCond) -> bool {
+    let (param1, param2, param3) = (cond.param1, cond.param2, cond.param3);
+    // Official compares both vars unsigned, so a negative one reads huge.
+    let var = || var(world, player, param1, param2).cast_unsigned();
+    let global = || quest_global_var(world, player, param1).cast_unsigned();
+    match cond.cond_type {
+        DailyTaskConditionType::None => true,
+        DailyTaskConditionType::Quest => is_quest_finished(world, player, QuestId(param1)),
+        DailyTaskConditionType::PlayerLevel | DailyTaskConditionType::PlayerLevelGtEq => {
+            level(world, player) >= param1
+        }
+        DailyTaskConditionType::PlayerLevelLt => level(world, player) < param1,
+        DailyTaskConditionType::VarEq => var() == param3,
+        DailyTaskConditionType::VarNe => var() != param3,
+        DailyTaskConditionType::VarGt => var() > param3,
+        DailyTaskConditionType::VarLt => var() < param3,
+        DailyTaskConditionType::UnlockPoint => {
+            is_point_unlocked(world, player, SceneId(param1), PointId(param2))
+        }
+        DailyTaskConditionType::QuestGlobalVarEqual => global() == param2,
+        DailyTaskConditionType::QuestGlobalVarGreater => global() > param2,
+        DailyTaskConditionType::QuestGlobalVarLess => global() < param2,
+        DailyTaskConditionType::SpecificActivityOpen
+        | DailyTaskConditionType::ActivityTypeOpen
+        | DailyTaskConditionType::FinishAchievement => false,
+    }
 }
 
 /// Official `startDailyTask`: unfinished scene tasks register, quest tasks accept by cond.
@@ -1299,15 +1359,14 @@ mod tests {
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
     use open_shen_player_core::item::count;
     use open_shen_resources::TypeName;
-    use open_shen_types::SceneId;
 
     use super::*;
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::testing::{
-        DAILY_CITY_QUEST, DAILY_GROUP, DAILY_MAIN, DAILY_PREVIEW, DAILY_QUEST, DAILY_QUEST_STEP,
-        DAILY_REVISE_LEVEL, DAILY_SCENE, DAILY_SCORE_TALK, Harness, MAIN, MATERIAL, QUEST,
-        SCORE_PREVIEW, UID, kinds, of, run_exec,
+        DAILY_CITY_QUEST, DAILY_COMMON, DAILY_GROUP, DAILY_MAIN, DAILY_PREVIEW, DAILY_QUEST,
+        DAILY_QUEST_STEP, DAILY_REVISE_LEVEL, DAILY_SCENE, DAILY_SCORE_TALK, Harness, MAIN,
+        MATERIAL, QUEST, SCORE_PREVIEW, UID, kinds, of, run_exec,
     };
 
     /// The groups in scene 3, the city quest live.
@@ -1462,9 +1521,23 @@ mod tests {
             "{intents:?}"
         );
         assert!(harness.book().quest(DAILY_QUEST_STEP).is_none());
-        // The second custom list is absent and 7.2 has no weights, so the day stays empty.
-        assert!(tasks(&harness).tasks.is_empty());
-        assert_eq!(tasks(&harness).last_refresh.0 + 86_400_000, tomorrow.0);
+    }
+
+    #[test]
+    fn a_refresh_past_the_custom_lists_draws_the_common_pool_of_the_open_city() {
+        let mut harness = refreshed();
+        let tomorrow = UnixMillis(harness.world.resource::<WallClock>().now().0 + 86_400_000);
+        harness.world.resource_mut::<WallClock>().set(tomorrow);
+
+        try_refresh(&mut harness.world, harness.player, Tell::Client);
+        harness.settle();
+
+        let held: Vec<u32> = tasks(&harness).tasks.keys().copied().collect();
+        assert_eq!(held, [DAILY_COMMON]);
+        assert_eq!(tasks(&harness).random_city, 1);
+        assert_eq!(tasks(&harness).last_refresh, tomorrow);
+        let owner = of::<wire::WorldOwnerDailyTaskNotify>(&harness.sent());
+        assert_eq!(owner[0].task_list.len(), 1);
     }
 
     #[test]
