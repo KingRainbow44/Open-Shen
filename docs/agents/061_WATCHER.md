@@ -964,7 +964,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
 - [ ] Recover the post-3.4 types in the work list order: evidence note, test, `Recovered` entry and
   in-game item for each; list every type found ambiguous in this plan, with why.
-- [ ] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
+- [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
   `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened`,
   `VehicleEntered` and `VehicleExited` routes are built.
@@ -1405,3 +1405,8 @@ None.
   `wood_adds_its_count_and_sets_the_types_obtained` and
   `wood_types_obtained_before_the_add_count`, seen failing on a `todo!()` first. The talent extra
   drop (3.4 `talentExtraDropId`) is not built: the 7.2 tree drop rows carry no such column.
+- [11-23-2026] (23:58:00) On `feat/m8-small-leftovers`: the 018 box is done in the pack
+  repository: Open-Shen-Resources `tool/src/validate.rs` reports only bare watcher ids shared by
+  client-mode rows of different watcher tables (`watcher_id_clashes`, 018's validate section and
+  its tests `validate_reports_a_bare_watcher_id_shared_by_two_client_mode_rows_of_different_kinds`
+  and `validate_ignores_a_watcher_id_shared_with_a_server_mode_row`); ticked on that evidence.
