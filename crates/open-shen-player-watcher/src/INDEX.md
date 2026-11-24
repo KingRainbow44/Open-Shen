@@ -165,7 +165,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   player-core's passed dungeons) and `MP_DUNGEON_TIMES` (co-op runs), on `DungeonFinished`, and
   `WEEKLY_BOSS_KILL` (any weekly boss domain run, or an open-world kill whose `group:config` p0
   lists).
-  - [ ] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain;
+  - [x] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain;
     the mission's count rises by one.
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
