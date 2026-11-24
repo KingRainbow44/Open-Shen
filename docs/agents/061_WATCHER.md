@@ -979,9 +979,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
 - [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner: the
   three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051, scene play battle
-  requests missing), `HOME_DO_PLANT` and `OBTAIN_WOOD_*` (052 and 075), the custom dungeon
+  requests missing), `HOME_DO_PLANT` (052 and 075), the custom dungeon
   and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
   vehicle kinds, the two blossom kinds 069 lists, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`.
+- [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
+  075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
   entries 075 reports on 052's `HomePlantGathered`; tests first.
 - [x] M8 fishing entries: `FISHING_SUCC_NUM`, `EMPTY_FISH_POOL`, `FISHING_FAIL_NUM` and
@@ -1396,3 +1398,10 @@ None.
 - [11-23-2026] (21:11:08) On `feat/world-home-garden-and-ponds`: `HOME_GATHER_COUNT` and
   `HOME_FIELD_GATHER_COUNT` are `Leaf` entries, reported by 075's `watchers::plant_gathered` on
   052's `HomePlantGathered` when param 0 lists the crop's gather id or the field's furniture id.
+- [11-23-2026] (23:58:00) On `feat/m8-small-leftovers`: `OBTAIN_WOOD_TYPE` and
+  `OBTAIN_WOOD_COUNT` are `Leaf` entries, reported by 075's `watchers::wood_obtained` after 032's
+  `seam/tree.rs` drops wood (official `triggerObtainWood`: the drop's `MATERIAL_WOOD` count, then
+  the obtained tree types as the type watcher's progress, also refreshed on add). Tests
+  `wood_adds_its_count_and_sets_the_types_obtained` and
+  `wood_types_obtained_before_the_add_count`, seen failing on a `todo!()` first. The talent extra
+  drop (3.4 `talentExtraDropId`) is not built: the 7.2 tree drop rows carry no such column.
