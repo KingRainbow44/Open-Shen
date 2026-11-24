@@ -109,9 +109,9 @@ and fireworks.
   ability trigger's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
   off with its widget), `on_spawned` (official `onLogin`: each slot's group again in each world),
   `slot_list`.
-  - [ ] **In-game:** slot the feather in quick use; its ability applies to the team, and clearing
+  - [x] **In-game:** slot the feather in quick use; its ability applies to the team, and clearing
     the slot removes it.
-  - [ ] **In-game:** slot the feather in quick use and relog; its ability is on the team again.
+  - [x] **In-game:** slot the feather in quick use and relog; its ability is on the team again.
   - [x] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
     shows it after a relog.
   - [x] **In-game:** `give 220014 1`, equip the seelie into the attach-avatar slot, then relog;

@@ -1008,7 +1008,7 @@ and info hooks, and the moderation callout.
     of dying.
   - [x] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack;
     when the character enters combat the bonfire vanishes.
-  - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
+  - [x] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
   - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the
     teapot vanishes.
