@@ -237,4 +237,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     its challenges is done; the weekly guest list marks it finished at once and after a relog,
     and the `GCG_FINISH_WEEK_CHALLENGE` achievement moves.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
-  face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.
+  face type of its card (gold 1, platinum 2), the 20 deck slots' unlock rules, and the duel
+  dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons.

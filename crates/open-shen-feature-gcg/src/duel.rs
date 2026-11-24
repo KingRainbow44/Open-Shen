@@ -35,7 +35,7 @@ use crate::model::{
 use crate::week::{self, WeekFinish};
 use crate::{tavern, unlock, watchers};
 
-/// The first `CONST_VALUE_GCG_DUNGEON_ID` entry, which 3.4 loaded for every duel.
+/// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry; 2163 and 2164 are replay and watch.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
 const PROFICIENCY_LIMIT: &str = "CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT";
 const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
