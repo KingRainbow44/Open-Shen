@@ -120,27 +120,29 @@ fn cd_minus_ratio(world: &World, avatar: Entity) -> f32 {
 
 /// Official `getMaxChargeCount`: the row plus each granted `ModifySkillPoint` for the skill.
 fn max_charge_count(world: &World, avatar: Entity, row: &AvatarSkillRow) -> usize {
-    let data = &world.resource::<GameData>().0;
-    let open_configs = &data.avatar().open_configs;
     let mut delta = 0;
-    for (_, talent) in world
-        .get::<GrantedTalents>(avatar)
-        .into_iter()
-        .flat_map(GrantedTalents::iter)
-    {
-        for mixin in open_configs.get(&talent.open_config) {
-            if let TalentMixin::ModifySkillPoint {
-                skill_id,
-                point_delta,
-            } = mixin
-                && *skill_id == row.id
-            {
-                delta += point_delta;
-            }
+    for mixin in granted_talent_mixins(world, avatar) {
+        if let TalentMixin::ModifySkillPoint {
+            skill_id,
+            point_delta,
+        } = mixin
+            && *skill_id == row.id
+        {
+            delta += point_delta;
         }
     }
 
     row.max_charge_num.saturating_add_signed(delta) as usize
+}
+
+/// The open config mixins of every talent granted to `avatar`, in grant order.
+fn granted_talent_mixins(world: &World, avatar: Entity) -> impl Iterator<Item = &TalentMixin> {
+    let open_configs = &world.resource::<GameData>().0.avatar().open_configs;
+    world
+        .get::<GrantedTalents>(avatar)
+        .into_iter()
+        .flat_map(GrantedTalents::iter)
+        .flat_map(move |(_, talent)| open_configs.get(&talent.open_config))
 }
 
 fn player_now(world: &World, avatar: Entity) -> Option<u64> {
