@@ -770,6 +770,50 @@ source is named; the 3.4 server has neither charged attacks nor prepared skills)
 `todo!()` stub; `tests/pack_decks.rs` adds one game per wave 3 guest deck. A charged attack's cost
 and bonus, a prepared skill's skipped turn and Lightfall Sword's Zeal are in-game checks.
 
+### Wave 4 vocabulary (stage 3)
+
+Tartaglia (weekly guest 231), then the weekly guests from 232 on, need (agent, unless an official
+source is named):
+
+- `Target::DamageTarget`: the character the event's damage goes to, so `TargetHolds` can ask
+  whether the hit's target holds a card (Melee Stance's bonus against Riptide).
+- `Target::OpponentNext`: the opponent's next living character after its active one.
+- `Target::ActiveOrChosen`: the owner's active character; a status created on it while it is
+  defeated waits for the character its side chooses next and goes there (Riptide moving on).
+- `Condition::InPlayVar { card, token }`: a token of the owner's first card in play of that id,
+  0 when there is none (Flowing Cicin Ward reading Cryo Cicins' usages).
+- `Condition::HitReacted`: the event's damage set off a reaction; `DealDamage` and `TakeDamage`
+  now carry the reaction (Cryo Cicins losing a usage).
+- `Effect::ForEach { target, then }`: `then` once per living character of `target`, that
+  character as `Selected` (foods for all your characters, each skipping a Satiated one).
+- `Effect::TransferToOpponent`: the support moves to the opponent's support zone, keeping its
+  guid and round uses, unless that zone is full (Kid Kujirai).
+- `CardDef.targets_defeated`, from `chooseTargetList` 105: the card's target is one of its owner's
+  defeated characters, and only such a one (Teyvat Fried Egg).
+- `Target::MostHurt`: the owner's living character missing the most HP (Herald of Frost);
+  `Condition::Hurt { target }`; `Value::Count { count }`, a `Count` of the owner as a number
+  (Sumeru City: no more dice than hand cards).
+- `Condition::PlungingAttack` (keyword 52): a Normal Attack by a character switched in this round
+  that has finished no skill since; `RoundVars.switched_in` gains a character on every switch,
+  forced or chosen, and drops it at its skill's end. `SkillUseCostRevise.scope`, `OwnSide` for
+  any own character's skill (Descent of Divinity).
+- `Condition::CurCardCost` (the played card's row dice), `Condition::CharactersHolding { tag }`
+  (living characters holding a card so tagged), `Condition::CharacterHp { target }` and
+  `Condition::Active { target }` (Golden House, Master Zhang, Yayoi Nanatsuki, Fiery Sanctum
+  Field); `Count::Plays` (Lyresong).
+- `SwitchTo::Selected` and `Effect::UseNormalAttack { by }` (Plunging Strike);
+  `Effect::ReturnToHand { target }`, an attached card back to its owner's hand with no tokens
+  (Where Is the Unseen Razor?, Lyresong).
+- `AbsorbUnusedDice` keeps the faces it takes on the card (`CardState.absorbed`), and
+  `Effect::ReclaimDice { token }` gives them back (Vanarana).
+- `TriggerPoint::Healed`: a heal that gave HP, about the healed character, with the HP gained as
+  the event's `amount`; `Value::Event { event: Amount }` reads it (Crown of Watatsumi).
+
+`RULES_REVISION` is 7. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub; `tests/pack_decks.rs` adds one game per wave 4 guest deck. Riptide moving to the
+chosen character, Kid Kujirai changing sides, a revive by Teyvat Fried Egg, a plunging attack's
+bonus and a returned weapon are in-game checks.
+
 ### Catalog
 
 ```rust
@@ -1341,7 +1385,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  230 done, Tartaglia (231) next.
+  242 done but 234 and 236 (wave 4: 231 to 242), Yae Miko (234) next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1493,3 +1537,16 @@ None.
   effects (Favonius Sword, Amos' Bow, Icy Quill's talent) count in `COUNTER`, reset at round
   start. Tartaglia (231) needs Riptide's vocabulary next; the guests after it and the NPC guests
   stay refused (`SetupError::Unplayable`).
+- [11-24-2026] (07:59:50) Stage 3 wave 4 (`feat/gcg-engine-wave4-vocabulary`): 452 scripts in
+  the pack's `Server/Gcg/Skill/` make the decks of weekly guests 231 to 233, 235 and 237 to 242
+  playable as well; the vocabulary is under
+  "Wave 4 vocabulary (stage 3)", `RULES_REVISION` 7. Agent picks: Riptide has no duration (its
+  7.2 row shows no round count) and moves on whenever it leaves play; Ranged Stance's charged
+  attack Riptide lives in Tartaglia's passive 12045, as the stance card has no skill; Melee
+  Stance's piercing hit counts in `COUNTER`, twice a round; Dehya's passive 13096 is empty and
+  Fiery Sanctum Field's once-a-round guard and piercing hit run as two scripts; Crown of
+  Watatsumi keeps the healing itself in `COUNTER` (3 per Sea-Dyed Foam, at most 6), so the
+  client shows healing points rather than foam; Yuegui and Jinni remember a talent at creation
+  in `COUNTER`. Yae Miko (234) and Kazuha (236), Nilou (243) and the guests after her, and the
+  NPC guests stay refused (`SetupError::Unplayable`); 234 needs triggers on declaring the round's
+  end, before choosing an action and on any summon leaving play, 236 a swirl-converted element.
