@@ -923,6 +923,7 @@ mod tests {
             &mut stage.harness.world,
             monster,
             AbilityState::ElementFrozen,
+            0,
         );
         let state = |state| {
             predicate(
