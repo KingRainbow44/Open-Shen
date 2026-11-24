@@ -127,11 +127,11 @@ free behind `[game.shop] free_recharge` or granted by admin.
     crystal top-up page and press a Genesis Crystal pack; the waiting overlay closes, nothing is
     charged or granted, and the page answers clicks again (661 skips the client's purchase state
     reset). Record the message shown for 661.
-  - [ ] **In-game:** with `sdk.pack_path` set and `free_recharge` on, buy the 60 Genesis Crystal
+  - [x] **In-game:** with `sdk.pack_path` set and `free_recharge` on, buy the 60 Genesis Crystal
     pack twice; the first purchase adds 120 crystals and the second 60, the purchase page closes
     each time, and the reopened Crystal Top-Up tab no longer shows that pack's first-purchase
     bonus. Record whether the client opens a payment page or calls the sdk after the reply.
-  - [ ] **In-game:** with `sdk.pack_path` set and `free_recharge` on, buy the Blessing of the
+  - [x] **In-game:** with `sdk.pack_path` set and `free_recharge` on, buy the Blessing of the
     Welkin Moon; 300 Genesis Crystals and the day's 90 primogems arrive, the purchase page
     closes, and the Welkin page shows its days left.
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
