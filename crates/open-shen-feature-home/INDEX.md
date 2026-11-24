@@ -93,7 +93,7 @@ is 052's.
     (`ENTER_SELF_HOME`) completes.
   - [ ] **In-game:** place a companion in the realm and save; achievement 81079
     (`HOME_AVATAR_IN_COUNT`) completes.
-  - [ ] **In-game:** place 50 furnishings in the current realm and save; achievement 81071
+  - [x] **In-game:** place 50 furnishings in the current realm and save; achievement 81071
     (`ARRANGEMENT_FURNITURE_COUNT`, type 0) completes, and its progress before that matches the
     placed count.
   - [x] **In-game:** place furnishing 373501 and save; achievement 81086

@@ -1684,3 +1684,19 @@ None.
   `the_asked_start_allows_each_player_seat_still_loading` and
   `the_asked_start_never_allows_the_ai_seat`, each seen failing first. In-game checks on this
   crate's `INDEX.md` (`src/duel.rs`) and protocol v72, not run.
+- [11-24-2026] (15:58:42) On `fix/gcg-duel-message-pack`: in a duel loaded through the back
+  prompt every step stalled about 15 s until the client asked for the duel again, and skills
+  were refused. Nothing sent `GCGOperationRsp` (step 8 was never built), and the 7.2 request's
+  op seq at 15 was unmapped, so every operation arrived as seq 0. Static, 7.2 client: the
+  operation reply clears the duel's pending operation only when its op seq matches; the message
+  pack layout (packs at 10, server seq at 14, messages at 12, action type at 2, controller at
+  13, every message case) matches v72, and the server seq checks (a pack must be the last seq
+  plus one, the ask and heartbeat equal to it) pass on the logged runs. Protocol maps
+  `GCGOperationReq.op_seq` at 15 and `GCGMessagePack.action_trans_id` at 10; `on_push` now
+  replies to the request with multi's answer, as official `onGCGOperationRsp` (test seen
+  failing first). Still open: a fresh duel's table stays empty because the client never leaves
+  its post-838 wait although the opening pack reaches it; static work cannot tell whether the
+  client applies packs during that wait, so a runtime trace is requested and nothing about the
+  start order changed. The 7.2 cmds 9469, 1419, 7253 and 5863 come at every login and are not
+  part of the duel. In-game checks on this crate's `INDEX.md` (`src/duel.rs`) and protocol
+  v72, not run.

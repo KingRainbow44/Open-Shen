@@ -22,7 +22,7 @@ records, `StopFishing`, and the death zone and regional play functions.
     and kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
     375006)` and the chest appears at config 375006 with its resin prompt, as the script's
     gadget 70210106.
-  - [ ] **In-game:** with a Mondstadt ley line blossom on the map (`BlossomBriefInfoNotify`),
+  - [x] **In-game:** with a Mondstadt ley line blossom on the map (`BlossomBriefInfoNotify`),
     teleport straight to its camp (for camp 101002003, `tp 1798 245 -718 3`, group 133002369); the
     outcrop (gadget 70360056 for Wealth, 70360057 for Revelation) stands at the camp and the
     server log shows no `settle guard tripped`. Touch it, clear the monsters, and the blossom chest

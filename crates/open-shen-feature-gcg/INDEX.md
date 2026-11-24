@@ -49,7 +49,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   runs, a character start needs the tavern invite, a const start its seated regular),
   `enter_deck`, `on_created` (answers the start request with its own reply; any duel but a
   tavern one dismisses the invite), `on_match_formed`
-  (a formed random match's duel, game 10), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
+  (a formed random match's duel, game 10), `GCGOperationReq` forwarding, `on_push` (the pushed
+  packets, then multi's answer as the request's `GCGOperationRsp`, as official), `apply_settle`
   (a week duel settles through its guest; notifies the challenges forbidden at the start, which
   multi carries back, and the winner's controller and ends only the matching duel, then reports
   the settle to the watchers and quests). A start forbids the unfinished challenges whose reward
@@ -106,6 +107,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     duel, and confirming it starts the duel.
   - [ ] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722,
     `GCGSettleOptionReq` 27669); the player leaves the duel table.
+  - [ ] **In-game:** in a world NPC duel confirm the redraw, pick the starting character, reroll
+    and use a character skill; each step shows at once, no step waits 15 s for a
+    `GCGAskDuelReq`, and the skill is not refused with "This character cannot use this Skill
+    now" (7.2: `GCGOperationRsp` 27313 right after each operation's packs).
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi), `LeaveDungeon`, and the tavern's `RefreshTavernCats` and
