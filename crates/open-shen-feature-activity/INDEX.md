@@ -356,7 +356,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   cond over every stage it names; settle closes the content and unloads the rest at once;
   `opening_vintage` for 053. The camp challenges are `vintage_camp.rs`; hunting and the market
   are not built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
     <end>`, with `<begin>` two 04:00 resets before now and `<end>` a month later (both like
     `2026-11-20T05:00:00Z`), log in, then `tp 2006 208 -831 3`; group 133002168 (scene 3) has
     loaded its present chest beside you. Once that present is taken, `tp 1953 215 -907 3` shows
@@ -389,7 +389,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `opening_winter_camp` for 053, and each started stage's group link bundle registered with 069
   (official `registerGroupBundle`). Battles, races, snowmen, gifts and the detail info are not
   built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 2009.
 - `tests/pack.rs`: Real-pack test of the 7.2 activity tables, run with `OPEN_SHEN_TEST_PACK`.
