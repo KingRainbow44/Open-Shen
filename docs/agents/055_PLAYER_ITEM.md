@@ -1740,3 +1740,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   without the send first. R03.28 (no pickup popup for a GM Mora grant): reason 38 is not
   filtered by the 7.2 hint handler; a per-item skip check drops the Mora line for a reason not
   read statically, so it is left for a runtime trace. Nothing built for it.
+- [11-23-2026] (23:47:43) `fix/game-ingame-t2-r14-fails`: a city's reputation exp item
+  (`ReputationCityExcelConfigData.virtualItemId`, 314 to 318 in 7.2, `ITEM_VIRTUAL`) classifies as
+  `AppliedVirtual::CityReputationExp(id)`, read from the pack's city rows (none without them), and
+  emits `ItemsObtained` only, as official `addVirtualItem` cases 314 to 317 hand the count to
+  `PlayerReputationComp::addExpItem`; 069 applies it. So `give 315` and any reward granting it pay
+  Mondstadt's exp instead of failing `check_grant`. The `TribeExp` class described above is not in
+  the code (319 still classifies as `None`); left as is.

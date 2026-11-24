@@ -2106,3 +2106,8 @@ None.
   tests (the camp group's own load creates the outcrop, a 900-gadget group loading in the same
   settle) failed first and pass on that exemption. In-game check on
   `open-shen-script-feature-exploration`'s `blossom.rs` entry, unticked, not run.
+- [11-23-2026] (23:47:43) `fix/game-ingame-t2-r14-fails`: `reputation::on_player_event` adds a
+  city's exp for every city exp item in `ItemsObtained` (official `addExpItem`), so `add_exp` runs
+  for an item grant outside this crate's rewards too (055 now classifies the items). Test
+  `granting_a_city_s_virtual_item_adds_that_city_s_exp` seen failing first. In-game check on
+  `reputation.rs`, not run.

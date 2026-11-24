@@ -1484,3 +1484,7 @@ None.
   `the_home_and_the_menu_outside_it_roll_the_same_merchant_spot` failed on a `todo!()` seed and
   on the kept spot before the drop; the outside roll test now walks weeks instead of seeds.
   In-game check on the crate's `INDEX.md`, not run.
+- [11-23-2026] (23:25:14) `HomeSceneInitFinishReq` is recovered as 7.2 9118 (009), so the seam's
+  `on_scene_init_finish` runs on a 7.2 client and `notify_after_init` sends `HomePlantInfoNotify`,
+  the custom furniture and the picture frames after home scene init, as official does. In-game
+  check recorded in the v72 `INDEX.md`, not run.
