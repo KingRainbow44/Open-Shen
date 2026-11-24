@@ -343,9 +343,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`, reduced): the
   explore and battle stages started by priority on their open day (at start, login and each
   daily refresh), `explore_bundle`, `battle_bundle`, `snow_drift` (a drop picked among the
-  stage group's unused ones, granted, the stage finished at its last drift) and
-  `opening_winter_camp` for 053. Bundle registration with 069, battles, races, snowmen, gifts
-  and the detail info are not built.
+  stage group's unused ones, granted, the stage finished at its last drift),
+  `opening_winter_camp` for 053, and each started stage's group link bundle registered with 069
+  (official `registerGroupBundle`). Battles, races, snowmen, gifts and the detail info are not
+  built.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 2009.

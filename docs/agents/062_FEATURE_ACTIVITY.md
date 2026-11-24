@@ -2803,3 +2803,11 @@ None.
   the 6.7 `FungusCultivateReq` shape (eight uint32s) has no command class in 7.2, and no rename,
   plot or select request was found. The console runtime stays the only route. In-game check for
   the cond lists recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (23:58:00) On `feat/m8-small-leftovers`: the winter camp kind registers each
+  started explore and battle stage's `groupLinkID` bundle through `group_bundle::register`
+  (official `tryStartNextExplore` and `tryStartNextBattle` call `registerGroupBundle`); test
+  `each_started_stage_registers_its_group_link_bundle`, seen failing first. The 2385 box stays
+  open for the treasure map and find hilichurl kinds and the winter camp's unbuilt stages. The
+  2400 callers stay unbuilt: gear (`onGearActivityFinishPlayPictureReq`), gacha (the robot
+  gacha's `calcWeightAndProduct` and `getCanRecvRobotNum`) and vintage hunting
+  (`onPostEnterSceneEvent`'s gallery start) each need their kind first, none of which is built.
