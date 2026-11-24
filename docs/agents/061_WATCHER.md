@@ -378,12 +378,12 @@ time (`PausableClock`, official `getPlayerTimeMs`), so a paused game expires not
 
 ```rust
 /// Official `SkillStatCollector`: the casts of the last 15 s, newest last.
-pub(crate) struct SkillStats { entries: VecDeque<(u64, bool)>, last_fired: BTreeMap<WatcherId, u64> }
+pub(crate) struct SkillStats { casts: VecDeque<(u64, bool)>, last_stepped: BTreeMap<WatcherId, u64> }
 pub fn skill_used(world: &mut World, player: Entity, is_energy: bool);
 /// Official `RecordValue`, saved; each only ever rises.
 pub struct Records { pub max_dash_ms: f32, pub max_fly_ms: f32, pub max_fly_distance: f32 }
 /// Official `is_*_in_last_time_interval_` and the state set, emptied by the 1 s timer.
-pub(crate) struct Interval { last_ms: u64, fly, dash, climb, hurt: bool, states: BTreeSet<u32> }
+pub(crate) struct Interval { last_tick_ms: u64, marks: BTreeSet<Activity>, states: BTreeSet<u32>, .. }
 pub enum Activity { Fly, Dash, Climb, Hurt }
 pub fn mark(world: &mut World, player: Entity, activity: Activity);
 pub fn mark_ability_state(world: &mut World, player: Entity, state: AbilityState);
@@ -398,9 +398,8 @@ pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: M
   most that count, by 1. The per-watcher last step is runtime only, as official `last_time_ms_`.
   The entry is a `Leaf` this module moves itself, since a step function cannot write it.
 - `Interval` (official `triggerAndResetStatusInLastTimeInterval`): a repeating 1 s game-time
-  timer per player, started on `Login`, feeds `IntervalFly`, `IntervalDash`, `IntervalClimb`,
-  `IntervalHurt` for each flag set since the last tick, then `IntervalAbilityStates` with the set,
-  and clears them. `FLY`, `DASH`, `CLIMB` and `CUR_AVATAR_HURT` add 1 on theirs;
+  timer per player, started on `Login`, feeds `Interval(activity)` for each activity marked since
+  the last tick, then `IntervalAbilityStates` with the set, and clears them. `FLY`, `DASH`, `CLIMB` and `CUR_AVATAR_HURT` add 1 on theirs;
   `CUR_AVATAR_ABILITY_STATE` adds 1 when p0, a 3.4 `AbilityState` bit, is in the set.
 - Records (official `tryUpdateDashRecord`, `tryUpdateFlyRecord`): a strictly larger value is kept
   and feeds `RecordRaised`; the fly ones are skipped while the player is in a transfer.
@@ -976,7 +975,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [ ] `WatcherEventStageNotify` (reads the undecompiled parser).
 - [x] `global.rs`, `push_tips.rs`: tests, then code, the burst hook and `GetPushTipsRewardReq`.
 - [ ] `PushTipsReadFinishReq` (no command id in the base schema or the 7.2 client).
-- [ ] `stats.rs`: window tests, then collectors and records.
+- [x] `stats.rs`: window tests, then collectors and records.
 - [x] `persist.rs`: round-trip tests, then the entry.
 - [x] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
 - [ ] Recover the post-3.4 types in the work list order: evidence note, test, `Recovered` entry and
@@ -1472,3 +1471,18 @@ None.
     record rises and the motion bookkeeping as plain functions, the records' save round trip, the
     login times rotation, the seam's weekly boss event order and energy skill read. In-game
     checks go on `stats.rs`, `table/stats.rs` and the seam.
+- [11-24-2026] (00:25:19) Built as designed above on `feat/player-watcher-stat-windows`. Every
+  test was written before its code, but only player-core's login tests were seen failing on their
+  `todo!()` stub; the rest first ran against the code. Tests: `stats.rs`
+  (`the_skill_window_keeps_15_s_behind_the_newest_cast`,
+  `the_energy_watcher_steps_once_per_15_s_while_the_window_holds_its_count`,
+  `the_interval_reports_each_mark_a_second_after_the_last_report_then_clears`,
+  `only_the_ability_states_official_code_names_have_a_bit`,
+  `a_record_keeps_only_a_strictly_larger_value`, the three motion tests and
+  `a_glide_ending_in_a_transfer_keeps_the_fly_records`), `table/stats.rs`, `table/player.rs`, the
+  two weekly boss tests, `the_records_round_trip_and_an_old_save_loads_none`, player-core's
+  `each_login_keeps_the_one_before_as_the_last_and_tells_the_watchers`, world-combat's
+  `an_accepted_motion_change_tells_the_watchers_and_a_repeat_does_not` and
+  `only_a_landing_that_hurts_marks_the_owner_hurt`, and the seam's weekly boss order and
+  `the_energy_skill_is_the_current_depot_s`. In-game items on `stats.rs`, `table/stats.rs`,
+  `table/player.rs` and the seam's `watcher.rs`, all unrun.
