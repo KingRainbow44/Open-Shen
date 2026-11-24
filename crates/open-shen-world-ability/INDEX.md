@@ -333,7 +333,7 @@ authorities read.
   `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team
   entity its scene's level config `teamAbilities` (dungeons too), then its owner's team ability
   groups (`server_entity_wanted`).
-  - [ ] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
+  - [x] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
   - [ ] **In-game:** with mist trial schedule 5114001 open, enter the Howling Trial (dungeon 8301,
     scene 47201) through the activity page; the `PlayerEnterSceneNotify` team ability info lists
