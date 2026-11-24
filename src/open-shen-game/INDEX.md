@@ -102,7 +102,7 @@ The game server: world tasks, login and save, offline operations.
   task that runs each push in its world before the next, the `GcgSettle` offline op, the
   `LeaveDungeon` quit, the random match seat and formed duel, and 071's `CardGameCheck` so a
   refused card game start is answered with its punishment end).
-  - [ ] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run
+  - [x] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run
     `time shift` past the next daily reset and log back in (the world unloaded); the login's
     `BattlePassAllDataNotify` already lists 72001 at 1/1 for the new day, no update right after.
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
