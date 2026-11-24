@@ -223,7 +223,9 @@ and info hooks, and the moderation callout.
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
-  unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
+  unregistering the settled activity's group link bundles; with feature-activity also the
+  blossom activity cond read (official `isActivityCondMeet`) and 062's `ActivityCondChanged` to
+  the player's own blossoms; `PlayerJoinedWorld` sends the guest
   the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`,
   `GroupLinkAllNotify` and `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` the first
   two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s wall timer per
