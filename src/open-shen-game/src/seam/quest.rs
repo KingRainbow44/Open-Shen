@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-gcg")]
 use open_shen_feature_gcg::progress::{self, GcgExpOverflowed};
 use open_shen_player_core::avatar::AvatarDepots;
-use open_shen_player_quest::daily::{self, DailyEvent};
+use open_shen_player_quest::daily::{self, DailyEvent, PointSource};
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
 use open_shen_resources::{AvatarTables, SceneTables};
@@ -325,12 +325,16 @@ fn daily_to_owner(world: &mut World, event: DailyEvent) {
     daily::on_event(world, player, event);
 }
 
+/// The owner's commissions count the chest; the opener earns its encounter points.
 fn chest_opened(world: &mut World, event: &ChestOpened) {
     let daily = DailyEvent::Chest {
         config_id: event.config_id,
         group_id: event.group_id,
     };
     daily_to_owner(world, daily);
+    if let Some(opener) = world.resource::<PlayerIndex>().get(event.uid) {
+        daily::earn_attendance(world, opener, PointSource::Chest(event.gadget_id));
+    }
 }
 
 fn challenge_finished(world: &mut World, event: &ChallengeFinished) {

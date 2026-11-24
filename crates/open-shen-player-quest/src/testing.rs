@@ -14,15 +14,15 @@ use open_shen_resources::{
     AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow,
     AvatarSkillRow, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
-    DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
-    DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
-    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
-    LevelLockRow, LogicType, MainCoopRow, MainQuestRow, MapAreaRow, MapAreaState, MaterialRow,
-    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
-    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
-    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TribalChapterRow,
-    TypeName, WeaponTables,
+    DailyAttendanceConfig, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
+    DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, GadgetTables, InferenceAction,
+    InferenceActionType, InferenceConclusionRow, InferencePageRow, InferenceTables,
+    InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopRow, MainQuestRow,
+    MainQuestType, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow, OverlaySource,
+    PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType, QuestCond,
+    QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow,
+    QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+    SceneTables, SubQuestRow, Table, TribalChapterRow, TypeName, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
@@ -250,7 +250,7 @@ pub(crate) const DAILY_QUEST: u32 = 9102;
 pub(crate) const DAILY_GROUP: GroupId = GroupId(133000101);
 /// Accepted by `DAILY_TASK_START` of `DAILY_QUEST`.
 pub(crate) const DAILY_QUEST_STEP: QuestId = QuestId(93601);
-const DAILY_MAIN: MainQuestId = MainQuestId(936);
+pub(crate) const DAILY_MAIN: MainQuestId = MainQuestId(936);
 pub(crate) const DAILY_CITY_QUEST: QuestId = QuestId(93701);
 const DAILY_CITY_MAIN: MainQuestId = MainQuestId(937);
 /// In `CHAPTER`, waits on `QUEST`; unlocking it accepts `LINE_QUEST`.
@@ -559,7 +559,10 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(LUA_MAIN, PlayMode::All),
         main_row(ROLLBACK_MAIN, PlayMode::All),
         main_row(TIME_MAIN, PlayMode::All),
-        main_row(DAILY_MAIN, PlayMode::All),
+        MainQuestRow {
+            kind: MainQuestType::Daily,
+            ..main_row(DAILY_MAIN, PlayMode::All)
+        },
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),
         main_row(CITY_MAIN, PlayMode::All),
@@ -723,8 +726,8 @@ fn test_daily() -> DailyTaskTables {
         drop_id: DropId(MATERIAL.0),
         preview_reward_id: DAILY_PREVIEW,
     };
-    let reward = DailyTaskRewardRow {
-        id: 1,
+    let reward = |id| DailyTaskRewardRow {
+        id,
         drop_vec: vec![drop],
     };
     let level = DailyTaskLevelRow {
@@ -743,8 +746,9 @@ fn test_daily() -> DailyTaskTables {
     DailyTaskTables {
         tasks: Table::from_rows("daily tasks", tasks).unwrap(),
         levels: Table::from_rows("daily levels", vec![level]).unwrap(),
-        rewards: Table::from_rows("daily rewards", vec![reward]).unwrap(),
+        rewards: Table::from_rows("daily rewards", vec![reward(1), reward(2)]).unwrap(),
         cities: vec![city],
+        attendance: DailyAttendanceConfig::default(),
     }
 }
 
@@ -970,10 +974,11 @@ fn trial_tables() -> (Vec<AvatarRow>, AvatarSkillDepotRow, Vec<TrialAvatarRow>) 
 
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let personal_line = OpenStateRow {
-        id: 57,
+    let open_state = |id| OpenStateRow {
+        id,
         ..OpenStateRow::default()
     };
+    let open_states = vec![open_state(57), open_state(4104), open_state(4105)];
     let level_lock = LevelLockRow {
         world_level: 0,
         player_level_upper_limit: 60,
@@ -994,7 +999,7 @@ fn test_pack() -> ResourcePack {
         ..TrialAvatarTemplateRow::default()
     };
     pack.set_avatar(AvatarTables {
-        open_states: Table::from_rows("open states", vec![personal_line]).unwrap(),
+        open_states: Table::from_rows("open states", open_states).unwrap(),
         level_locks: Table::from_rows("level locks", vec![level_lock]).unwrap(),
         avatars: Table::from_rows("avatars", avatars).unwrap(),
         skill_depots: Table::from_rows("depots", depots).unwrap(),
@@ -1059,6 +1064,7 @@ fn test_pack() -> ResourcePack {
     });
     pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
+    pack.set_gadget(GadgetTables::default());
     pack
 }
 

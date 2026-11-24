@@ -1,6 +1,7 @@
 use open_shen_types::{DropId, GroupId, QuestId, RewardId};
 use serde::Deserialize;
 
+use crate::server::daily_attendance::DailyAttendanceConfig;
 use crate::table::{Row, Table};
 
 /// `DailyTaskExcelConfigData`: what official `PlayerDailyTaskComp` reads that 7.2 still ships.
@@ -140,13 +141,19 @@ pub struct DailyTaskTables {
     pub rewards: Table<DailyTaskRewardRow>,
     /// In file order, which official's city checks walk.
     pub cities: Vec<CityTaskOpenRow>,
+    pub attendance: DailyAttendanceConfig,
 }
 
 impl DailyTaskTables {
     /// Official `findTaskReward`: the drop of the player's five-level band, the last past the end.
     pub fn task_reward(&self, task: u32, level: u32) -> Option<DailyTaskDrop> {
         let row = self.tasks.get(task)?;
-        let drops = &self.rewards.get(row.task_reward_id)?.drop_vec;
+        self.reward_drop(row.task_reward_id, level)
+    }
+
+    /// `task_reward`'s band walk over one `DailyTaskRewardExcelConfigData` row.
+    pub fn reward_drop(&self, reward: u32, level: u32) -> Option<DailyTaskDrop> {
+        let drops = &self.rewards.get(reward)?.drop_vec;
         let band = (level.max(1) - 1) / 5;
         drops.get(band as usize).or(drops.last()).copied()
     }
@@ -207,6 +214,7 @@ mod tests {
             levels: Table::from_rows("levels", vec![level(2, 6, 10), level(1, 1, 5)]).unwrap(),
             rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
             cities: Vec::new(),
+            ..DailyTaskTables::default()
         }
     }
 

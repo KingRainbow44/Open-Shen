@@ -170,8 +170,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CompoundType`, `RecipeType`.
 - `excel/daily_task.rs`: `DailyTaskRow` (quest tasks finish on one notify), `DailyTaskType`,
   `DailyFinishType`, `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (its scrambled
-  backup list) and `DailyTaskTables` with official `findTaskReward`, `findScoreConfig` and
-  `findGroupReviseLevel`.
+  backup list) and `DailyTaskTables` with official `findTaskReward` (and `reward_drop`, its band
+  walk over one reward row), `findScoreConfig` and `findGroupReviseLevel`, plus the encounter
+  point `attendance` config.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
@@ -411,6 +412,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/chest_drop_fix.rs`: `ChestDropFixRow` and `ChestDropFixes`, the optional
   `Server/ChestDropFix.json` community chest drops by scene, group and config id; a chest listed
   twice, or a row with neither `chestDropId` nor `dropTag`, fails the load.
+- `server/daily_attendance.rs`: `DailyAttendanceConfig`, the optional
+  `Server/DailyAttendanceConfig.json`: one object of encounter point amounts, each absent key a
+  built-in default, an unknown key failing the load; read as `DailyTaskTables::attendance`.
 - `server/death_zone.rs`: `DeathZoneConfig`, the optional `Server/ConfigDeathZone.json` (official
   `death_zone/ConfigDeathZone.json` rows: `id`, `isDefaultOpen`, optional `level`, `groupList`,
   `polygonList`), read as `ExplorationTables::death_zones`; a zone listed twice, or a group two

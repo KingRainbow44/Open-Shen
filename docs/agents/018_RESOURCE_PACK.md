@@ -523,6 +523,7 @@ Initial tables:
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
 | `ActivitySchedule` | `scheduleId` | none | blocked | 062, read by multi (036) |
 | `TowerScheduleOverride` | `id` | operator-written, optional | optional | 070 |
+| `DailyAttendanceConfig` | none: one object, not rows, an exception to rule 2 (human) | none: hand-authored; the built-in defaults are guesses (`079#encounter-point-amounts`) | optional; an absent file or key keeps its default | 017, 060 |
 | `BattlePassRewardPlan` | `scheduleId` | none: hand-authored (`079#battle-pass-reward-plans`) | optional | 017, 064 |
 | `ConfigDeathZone` | `id` | none: hand-authored in official `death_zone/ConfigDeathZone.json` shape (`079#death-zone-and-regional-play-configs`); keeps the official name | optional | 017, 053, 069 |
 | `HomeworldGroup/` (rule 6 shape, one level) | file name, the furniture row's `jsonName` | none: official `ConfigHomeworldGroup` per group furniture (`079#home-furniture-group-configs`); config, not script-like content, an exception to rule 6 | optional; a piece without a file has no group config | 017, 052 |
@@ -562,6 +563,13 @@ only as operator entries in multi's calendar (063, 064, 036), since no data carr
 `MaterialDelete` rows carry the 3.4 columns, `id`, `expireType`, `expireTimeParam` (three
 values), `returnItems` and `roundType`, plus `"source": "Recovered"`; 055 reads them into its
 `MaterialDeleteRow`, and its recovery fixes the value forms.
+
+`DailyAttendanceConfig` is one object of the encounter point amounts 060 reads, every key
+optional: `dailyMaxPoint` (1600; the 7.2 client splits it evenly into the stages, so it also sets
+one stage's points), `commonChestPoint` and `exquisiteChestPoint` (100, a quarter stage),
+`preciousChestPoint` and `luxuriousChestPoint` (200, half a stage), `questPoint` (200) and
+`resinPerStage` (30, so 120 resin moves a full day out of the long-term store):
+`{ "dailyMaxPoint": 1600, "resinPerStage": 30 }`.
 
 `GachaProbRule` carries an optional `radiance` object, present only on the character event
 banners' rules: `{ "chanceByStreak": [<u32 per ten thousand>, ...], "source": "Recovered" }`, the
@@ -1140,3 +1148,5 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `specialEnergyCostStart` (AstaPS-Resource's rows 11065, 11145 and 11147 match on every value);
   `AvatarSkillStart`'s `NKOFINBNOOK` is a candidate energy cost ratio (1 on 841 sites, 0 on the two
   of Skirk's free `SkirkNew_ElementalBurst_Special`), name not recovered.
+- [11-23-2026] (18:24:03) `DailyAttendanceConfig` added to the overlay table for 060's encounter
+  points: one optional object with built-in defaults, an exception to rule 2 (human).

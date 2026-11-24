@@ -1,5 +1,6 @@
 //! Daily commissions after official `PlayerDailyTaskComp`: refresh, progress, rewards and vars.
 
+mod attendance;
 mod refresh;
 
 use std::collections::BTreeMap;
@@ -7,35 +8,40 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
-use open_shen_player_core::basic::props::level;
-use open_shen_player_core::item::{ActionReason, check_grant, grant};
+use open_shen_player_core::basic::open_state::OpenStateId;
+use open_shen_player_core::basic::props::{is_open as is_state_open, level};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::{ActionReason, Currency, check_grant, grant};
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::formula::drop;
 use open_shen_resources::{
-    DailyFinishType, DailyTaskRow, DailyTaskType, QuestCond, QuestCondType, QuestExec,
-    ResourcePack, TalkExec,
+    DailyFinishType, DailyTaskRow, DailyTaskType, MainQuestType, QuestCond, QuestCondType,
+    QuestExec, ResourcePack, TalkExec,
 };
 use open_shen_types::{
-    ConfigId, DropId, GadgetId, GroupId, MonsterId, QuestId, Retcode, RewardId, TalkId, Uid,
-    UnixMillis,
+    ConfigId, DropId, GadgetId, GroupId, ItemCount, MonsterId, QuestId, Retcode, RewardId, TalkId,
+    Uid, UnixMillis,
 };
 use tracing::{debug, warn};
 
 use crate::api::{is_quest_finished, state};
 use crate::cond::CondCx;
-use crate::event::{DailyTaskFinished, DailyTaskVarChanged, TalkFinished};
+use crate::event::{DailyTaskFinished, DailyTaskVarChanged, ParentQuestStateChanged, TalkFinished};
 use crate::exec::{ExecCx, ExecError, ExecParams};
 use crate::intent::{RegisterDailyTaskGroups, UnregisterDailyTaskGroups};
 use crate::lifecycle::start_all;
 use crate::notify::{Refreshing, audience, uid};
 use crate::ops::{QuestOp, push};
 use crate::reads::WorldReads;
-use crate::state::QuestState;
+use crate::state::{ParentQuestState, QuestState};
 use crate::tables;
 use crate::talk::TalkCx;
 use crate::trigger::accept_by_cond;
 
+pub(crate) use attendance::Attendance;
+pub use attendance::PointSource;
+use attendance::{Rules, chest_points};
 use refresh::{CommonPool, GenerateInput, generate, open_cities};
 
 const DAILY_TASK_PARAM: &str = "CONST_VALUE_DAILY_TASK_PARAM";
@@ -43,6 +49,12 @@ const DAILY_TASK_PARAM2: &str = "CONST_VALUE_DAILY_TASK_PARAM2";
 const OPEN_CUSTOM_POOL: &str = "CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL";
 /// Official `clearGroupOnFinish`: a finished task's monsters stay this long for the loot.
 const UNREGISTER_DELAY: Duration = Duration::from_secs(1800);
+/// The 7.2 client opens the encounter point page on either of these.
+const ATTENDANCE_OPEN_STATES: [OpenStateId; 2] = [OpenStateId(4104), OpenStateId(4105)];
+/// The `DailyTaskRewardExcelConfigData` row most commissions carry; the client names none.
+const ATTENDANCE_REWARD: u32 = 2;
+/// 7.2's `ACTION_REASON_DAILY_ATTENDANCE`, which the base schema lacks.
+const DAILY_ATTENDANCE: ActionReasonType = ActionReasonType(116);
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct DailyTasks {
@@ -58,6 +70,7 @@ pub struct DailyTasks {
     pub(crate) finished_num: u32,
     pub(crate) filter_city: u32,
     pub(crate) random_city: u32,
+    pub(crate) attendance: Attendance,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -511,7 +524,7 @@ fn take_task_reward(world: &mut World, player: Entity, task: u32, drop_id: DropI
     }
 }
 
-/// Official's grant lambda: counted even when the reward is withheld.
+/// Official's grant lambda, counted even when withheld; claimed encounter stages share the cap.
 fn reward_one(
     world: &mut World,
     player: Entity,
@@ -520,12 +533,13 @@ fn reward_one(
     reason: ActionReasonType,
 ) {
     let reward_max = DailyConsts::of(&tables(world)).reward_max;
+    roll_attendance(world, player);
     let Some(mut tasks) = world.get_mut::<DailyTasks>(player) else {
         return;
     };
     tasks.finished_num += 1;
     tasks.total_reward_num += 1;
-    let under_max = tasks.finished_num <= reward_max;
+    let under_max = tasks.finished_num + tasks.attendance.taken <= reward_max;
     let Some(uid) = uid(world, player) else {
         return;
     };
@@ -551,19 +565,21 @@ fn reward_one(
 }
 
 /// Official `grantDropItems`, unchecked; a failed roll gives nothing.
-fn grant_drop(world: &mut World, player: Entity, drop_id: DropId, reason: ActionReasonType) {
-    let Some(items) = roll(world, player, drop_id) else {
-        return;
-    };
-
-    grant(world, player, &items, ActionReason::new(reason));
-}
-
-fn roll(
+fn grant_drop(
     world: &mut World,
     player: Entity,
     drop_id: DropId,
-) -> Option<Vec<open_shen_types::ItemCount>> {
+    reason: ActionReasonType,
+) -> Vec<ItemCount> {
+    let Some(items) = roll(world, player, drop_id) else {
+        return Vec::new();
+    };
+    grant(world, player, &items, ActionReason::new(reason));
+
+    items
+}
+
+fn roll(world: &mut World, player: Entity, drop_id: DropId) -> Option<Vec<ItemCount>> {
     let data = world.resource::<GameData>().0.clone();
     let player_level = level(world, player);
     let mut rng = world.resource_mut::<WorldRng>();
@@ -681,14 +697,41 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     }
 }
 
-/// Official `takeScoreReward`: marked taken before the bag check, as official.
-pub(crate) fn take_score_reward(world: &mut World, player: Entity) -> Result<(), Retcode> {
+/// The 7.2 page's score claim; with the flag set, open encounter stages are claimed first.
+pub fn on_take_score_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::TakeDailyTaskScoreRewardReq,
+) -> wire::TakeDailyTaskScoreRewardRsp {
+    try_refresh(world, ctx.player, Tell::Client);
+    let mut items = Vec::new();
+    if req.is_claim_daily_attendance {
+        items.extend(take_attendance_reward(world, ctx.player).unwrap_or_default());
+    }
+    let taken = take_score_reward(world, ctx.player);
+    let retcode = taken.as_ref().err().copied().unwrap_or(Retcode::SUCC);
+    items.extend(taken.unwrap_or_default());
+
+    wire::TakeDailyTaskScoreRewardRsp {
+        retcode: retcode.0,
+        item_list: item_params(&items),
+        is_claim_daily_attendance: req.is_claim_daily_attendance,
+        ..Default::default()
+    }
+}
+
+/// Official `takeScoreReward`, marked taken before the bag check; claimed stages count as done.
+pub(crate) fn take_score_reward(
+    world: &mut World,
+    player: Entity,
+) -> Result<Vec<ItemCount>, Retcode> {
     if !WorldFacts::of(world, player).in_own_world {
         return Err(Retcode::FAIL);
     }
     let finish_num = DailyConsts::of(&tables(world)).finish_num;
+    roll_attendance(world, player);
     let mut tasks = world.get_mut::<DailyTasks>(player).ok_or(Retcode::FAIL)?;
-    if tasks.finished_num < finish_num {
+    if tasks.finished_num + tasks.attendance.taken < finish_num {
         return Err(Retcode::DAILY_TASK_NOT_FINISH);
     }
     if tasks.score_taken {
@@ -702,8 +745,9 @@ pub(crate) fn take_score_reward(world: &mut World, player: Entity) -> Result<(),
     let (drop_id, preview) = row.map_or((DropId(0), RewardId(0)), |row| {
         (row.score_drop_id, row.score_preview_reward_id)
     });
+    let mut items = Vec::new();
     if drop_id.0 != 0 {
-        let items = roll(world, player, drop_id).unwrap_or_default();
+        items = roll(world, player, drop_id).unwrap_or_default();
         let reason = ActionReason::new(ActionReasonType::DAILY_TASK_SCORE);
         check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
         grant(world, player, &items, reason);
@@ -715,7 +759,198 @@ pub(crate) fn take_score_reward(world: &mut World, player: Entity) -> Result<(),
     if let Some(uid) = uid(world, player) {
         send(world, Recipient::Player(uid), notify);
     }
-    Ok(())
+    Ok(items)
+}
+
+/// Encounter points for `source`, only in the player's own world with the page open.
+pub fn earn_attendance(world: &mut World, player: Entity, source: PointSource) {
+    if !WorldFacts::of(world, player).in_own_world || !attendance_open(world, player) {
+        return;
+    }
+    let data = tables(world);
+    let rules = attendance_rules(&data);
+    let points = source_points(&data, source);
+    roll_attendance(world, player);
+
+    if let Some(mut tasks) = world.get_mut::<DailyTasks>(player) {
+        tasks.attendance.earn(rules, points);
+    }
+    send_attendance(world, player);
+}
+
+fn source_points(data: &ResourcePack, source: PointSource) -> u32 {
+    let config = &data.quest().daily.attendance;
+    match source {
+        PointSource::Quest => config.quest_point,
+        PointSource::Chest(gadget) => {
+            let row = data.gadget().gadgets.get(gadget);
+            chest_points(config, row.map_or("", |row| row.json_name.as_str()))
+        }
+    }
+}
+
+/// Resin the player spent draws stored encounter points onto today's bar.
+pub(crate) fn on_items_lost(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::ItemsLost { items, .. } = &event.kind else {
+        return;
+    };
+    let resin = items
+        .iter()
+        .filter(|line| line.item == Currency::Resin.item_id());
+    let spent: u32 = resin.map(|line| line.count).sum();
+    if spent == 0 || !attendance_open(world, event.player) {
+        return;
+    }
+    let rules = attendance_rules(&tables(world));
+    roll_attendance(world, event.player);
+
+    if let Some(mut tasks) = world.get_mut::<DailyTasks>(event.player) {
+        tasks.attendance.spend_resin(rules, spent);
+    }
+    send_attendance(world, event.player);
+}
+
+/// The 7.2 claim on the commission page's encounter bar.
+pub fn on_take_attendance_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _req: wire::DailyAttendanceTakeRewardReq,
+) -> wire::DailyAttendanceTakeRewardRsp {
+    let taken = take_attendance_reward(world, ctx.player);
+    let retcode = taken.as_ref().err().copied().unwrap_or(Retcode::SUCC);
+
+    wire::DailyAttendanceTakeRewardRsp {
+        retcode: retcode.0,
+        item_list: item_params(&taken.unwrap_or_default()),
+        ..Default::default()
+    }
+}
+
+/// Claims every claimable encounter stage, one commission drop each.
+pub fn take_attendance_reward(
+    world: &mut World,
+    player: Entity,
+) -> Result<Vec<ItemCount>, Retcode> {
+    if !WorldFacts::of(world, player).in_own_world {
+        return Err(Retcode::FAIL);
+    }
+    if !attendance_open(world, player) {
+        return Err(Retcode::DAILY_ATTENDANCE_NOT_OPEN);
+    }
+    let data = tables(world);
+    let rules = attendance_rules(&data);
+    let reward = data
+        .quest()
+        .daily
+        .reward_drop(ATTENDANCE_REWARD, level(world, player));
+    let drop_id = reward.ok_or(Retcode::NOT_FOUND_CONFIG)?.drop_id;
+    roll_attendance(world, player);
+
+    let mut tasks = world.get_mut::<DailyTasks>(player).ok_or(Retcode::FAIL)?;
+    let finished_num = tasks.finished_num;
+    let count = tasks.attendance.take(rules, finished_num)?;
+    tasks.total_reward_num += count;
+    let mut items = Vec::new();
+    for _ in 0..count {
+        items.extend(grant_drop(world, player, drop_id, DAILY_ATTENDANCE));
+    }
+    send_attendance(world, player);
+
+    Ok(items)
+}
+
+/// A finished parent quest earns encounter points unless it is a commission's.
+pub(crate) fn on_parent_quest_changed(world: &mut World, event: &ParentQuestStateChanged) {
+    if event.state != ParentQuestState::Finished {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let data = tables(world);
+    let kind = data.quest().mains.get(event.main_id).map(|row| row.kind);
+    if matches!(kind, None | Some(MainQuestType::Daily)) {
+        return;
+    }
+
+    earn_attendance(world, player, PointSource::Quest);
+}
+
+fn attendance_open(world: &World, player: Entity) -> bool {
+    let states = ATTENDANCE_OPEN_STATES.iter();
+    states.copied().any(|id| is_state_open(world, player, id))
+}
+
+/// Stages are the commission reward cap: the 7.2 client text caps rewards by any means at it.
+fn attendance_rules(data: &ResourcePack) -> Rules {
+    let config = &data.quest().daily.attendance;
+    Rules {
+        daily_max: config.daily_max_point,
+        stages: DailyConsts::of(data).reward_max,
+        resin_per_stage: config.resin_per_stage,
+    }
+}
+
+/// Tells the client only when the reset ended a day the bar had started.
+pub(crate) fn on_daily_reset(world: &mut World, player: Entity) {
+    if roll_attendance(world, player) {
+        send_attendance(world, player);
+    }
+}
+
+/// Only with the page open; the reset time stays 0, as the store's expiry is server-only.
+fn send_attendance(world: &mut World, player: Entity) {
+    let Some(uid) = uid(world, player) else {
+        return;
+    };
+    if !attendance_open(world, player) {
+        return;
+    }
+    let rules = attendance_rules(&tables(world));
+    let Some(tasks) = world.get::<DailyTasks>(player) else {
+        return;
+    };
+    let notify = wire::DailyAttendanceDataNotify {
+        max_point: rules.daily_max,
+        point: tasks.attendance.points,
+        taken_reward_num: tasks.attendance.taken,
+        long_term_point: tasks.attendance.long_term,
+        ..Default::default()
+    };
+
+    send(world, Recipient::Player(uid), notify);
+}
+
+fn item_params(items: &[ItemCount]) -> Vec<wire::ItemParam> {
+    let params = items.iter().map(|line| wire::ItemParam {
+        item_id: line.item.0,
+        count: line.count,
+        ..Default::default()
+    });
+
+    params.collect()
+}
+
+/// Its own day, not the commission refresh, which reruns all day when it issued nothing.
+fn roll_attendance(world: &mut World, player: Entity) -> bool {
+    let now = world.resource::<WallClock>().now();
+    let rules = world
+        .get_resource::<DailyRules>()
+        .copied()
+        .unwrap_or_default();
+
+    let Some(mut tasks) = world.get_mut::<DailyTasks>(player) else {
+        return false;
+    };
+    let day = tasks.attendance.day;
+    let started = day != UnixMillis(0);
+    if started && boundaries_crossed(day, now, rules) == 0 {
+        return false;
+    }
+
+    tasks.attendance.new_day(now);
+
+    started
 }
 
 /// Official `getDailyTaskVar`: a task or index never set reads 0.
@@ -837,6 +1072,8 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     if let Some(owner) = owner_notify(world, player) {
         send(world, Recipient::Player(uid), owner);
     }
+    roll_attendance(world, player);
+    send_attendance(world, player);
 }
 
 /// Official `broadcastDailyTask`: the owner's data, then the task list to the whole world.
@@ -1058,6 +1295,7 @@ fn change_var(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::open_state;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
     use open_shen_player_core::item::count;
     use open_shen_resources::TypeName;
@@ -1067,7 +1305,7 @@ mod tests {
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::testing::{
-        DAILY_CITY_QUEST, DAILY_GROUP, DAILY_PREVIEW, DAILY_QUEST, DAILY_QUEST_STEP,
+        DAILY_CITY_QUEST, DAILY_GROUP, DAILY_MAIN, DAILY_PREVIEW, DAILY_QUEST, DAILY_QUEST_STEP,
         DAILY_REVISE_LEVEL, DAILY_SCENE, DAILY_SCORE_TALK, Harness, MAIN, MATERIAL, QUEST,
         SCORE_PREVIEW, UID, kinds, of, run_exec,
     };
@@ -1272,14 +1510,15 @@ mod tests {
         assert!(pending.unwrap().0.contains_key(&DAILY_SCENE));
     }
 
-    /// The scene task finished after `before` others; whether its reward landed.
-    fn rewarded_after(before: u32) -> bool {
+    /// The scene task finished after `before` others and `taken` stages; whether its reward landed.
+    fn rewarded_after(before: u32, taken: u32) -> bool {
         let mut harness = refreshed();
         harness
             .world
             .get_mut::<DailyTasks>(harness.player)
             .unwrap()
             .finished_num = before;
+        attendance_today(&mut harness, taken);
 
         kill(&mut harness, DAILY_GROUP);
         kill(&mut harness, DAILY_GROUP);
@@ -1296,8 +1535,183 @@ mod tests {
 
     #[test]
     fn a_reward_past_the_daily_max_is_withheld_with_a_message() {
-        assert!(rewarded_after(3));
-        assert!(!rewarded_after(4));
+        assert!(rewarded_after(3, 0));
+        assert!(!rewarded_after(4, 0));
+    }
+
+    fn open_page(harness: &mut Harness) {
+        open_state::set(&mut harness.world, harness.player, OpenStateId(4105), 1);
+        harness.sent();
+    }
+
+    /// Today's claimed stages, dated now so the next use does not start a new day.
+    fn attendance_today(harness: &mut Harness, taken: u32) {
+        let now = harness.world.resource::<WallClock>().now();
+        let mut tasks = harness.world.get_mut::<DailyTasks>(harness.player).unwrap();
+        tasks.attendance.taken = taken;
+        tasks.attendance.day = now;
+    }
+
+    fn earn(harness: &mut Harness, source: PointSource, times: u32) {
+        for _ in 0..times {
+            earn_attendance(&mut harness.world, harness.player, source);
+        }
+    }
+
+    #[test]
+    fn encounter_points_need_the_page_open() {
+        let mut harness = refreshed();
+
+        earn(&mut harness, PointSource::Quest, 1);
+        let refused = take_attendance_reward(&mut harness.world, harness.player);
+
+        assert_eq!(tasks(&harness).attendance.points, 0);
+        assert_eq!(refused, Err(Retcode::DAILY_ATTENDANCE_NOT_OPEN));
+    }
+
+    #[test]
+    fn a_claim_grants_one_commission_drop_per_stage() {
+        let mut harness = refreshed();
+        open_page(&mut harness);
+        earn(&mut harness, PointSource::Quest, 4);
+
+        let taken = take_attendance_reward(&mut harness.world, harness.player);
+
+        assert_eq!(taken.map(|items| items.len()), Ok(2));
+        assert_eq!(count(&harness.world, harness.player, MATERIAL), 2);
+        let held = tasks(&harness);
+        assert_eq!((held.attendance.taken, held.total_reward_num), (2, 2));
+    }
+
+    #[test]
+    fn claimed_stages_count_toward_the_commission_reward_cap() {
+        assert!(rewarded_after(0, 3));
+        assert!(!rewarded_after(0, 4));
+    }
+
+    #[test]
+    fn claimed_stages_count_toward_the_score_reward() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        harness
+            .world
+            .get_mut::<DailyTasks>(player)
+            .unwrap()
+            .finished_num = 1;
+
+        attendance_today(&mut harness, 1);
+        let early = take_score_reward(&mut harness.world, player);
+        attendance_today(&mut harness, 2);
+        let taken = take_score_reward(&mut harness.world, player);
+
+        assert_eq!(early, Err(Retcode::DAILY_TASK_NOT_FINISH));
+        assert!(taken.is_ok());
+    }
+
+    #[test]
+    fn points_reset_on_the_next_day() {
+        let mut harness = refreshed();
+        open_page(&mut harness);
+        earn(&mut harness, PointSource::Quest, 9);
+        attendance_today(&mut harness, 1);
+        let tomorrow = UnixMillis(harness.world.resource::<WallClock>().now().0 + 86_400_000);
+        harness.world.resource_mut::<WallClock>().set(tomorrow);
+
+        earn(&mut harness, PointSource::Chest(GadgetId(70210011)), 1);
+
+        let attendance = tasks(&harness).attendance;
+        assert_eq!((attendance.points, attendance.taken), (100, 0));
+        assert_eq!((attendance.long_term, attendance.day), (200, tomorrow));
+    }
+
+    #[test]
+    fn a_finished_parent_quest_earns_points_but_a_commission_quest_does_not() {
+        let mut harness = refreshed();
+        open_page(&mut harness);
+        let finished = |main_id| ParentQuestStateChanged {
+            uid: UID,
+            main_id,
+            state: ParentQuestState::Finished,
+        };
+
+        on_parent_quest_changed(&mut harness.world, &finished(DAILY_MAIN));
+        let after_commission = tasks(&harness).attendance.points;
+        on_parent_quest_changed(&mut harness.world, &finished(MAIN));
+
+        assert_eq!(after_commission, 0);
+        assert_eq!(tasks(&harness).attendance.points, 200);
+    }
+
+    #[test]
+    fn spent_resin_draws_stored_points_onto_the_bar_and_tells_the_client() {
+        let mut harness = refreshed();
+        open_page(&mut harness);
+        earn(&mut harness, PointSource::Quest, 10);
+        harness.sent();
+        let lost = PlayerEvent {
+            uid: UID,
+            player: harness.player,
+            kind: PlayerEventKind::ItemsLost {
+                items: vec![ItemCount {
+                    item: Currency::Resin.item_id(),
+                    count: 30,
+                }],
+                reason: ActionReasonType::DUNGEON_STATUE_DROP,
+            },
+        };
+        let mut drained = tasks(&harness).attendance;
+        drained.points = 1000;
+        harness
+            .world
+            .get_mut::<DailyTasks>(harness.player)
+            .unwrap()
+            .attendance = drained;
+
+        on_items_lost(&mut harness.world, &lost);
+
+        let attendance = tasks(&harness).attendance;
+        assert_eq!((attendance.points, attendance.long_term), (1400, 0));
+        let notify = harness.last_sent::<wire::DailyAttendanceDataNotify>();
+        assert_eq!((notify.max_point, notify.point), (1600, 1400));
+    }
+
+    #[test]
+    fn the_claim_request_answers_with_the_items_and_the_new_bar() {
+        let mut harness = refreshed();
+        open_page(&mut harness);
+        earn(&mut harness, PointSource::Quest, 2);
+        let ctx = harness.ctx();
+
+        let rsp = on_take_attendance_reward(&mut harness.world, &ctx, Default::default());
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.item_list.len(), 1);
+        let notify = harness.last_sent::<wire::DailyAttendanceDataNotify>();
+        assert_eq!((notify.point, notify.taken_reward_num), (400, 1));
+    }
+
+    #[test]
+    fn the_flagged_score_claim_takes_open_stages_before_the_score_reward() {
+        let mut harness = refreshed();
+        open_page(&mut harness);
+        harness
+            .world
+            .get_mut::<DailyTasks>(harness.player)
+            .unwrap()
+            .finished_num = 2;
+        earn(&mut harness, PointSource::Quest, 2);
+        let ctx = harness.ctx();
+        let req = wire::TakeDailyTaskScoreRewardReq {
+            is_claim_daily_attendance: true,
+            ..Default::default()
+        };
+
+        let rsp = on_take_score_reward(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert!(rsp.is_claim_daily_attendance);
+        assert_eq!(rsp.item_list.len(), 2);
+        assert_eq!(tasks(&harness).attendance.taken, 1);
     }
 
     #[test]
@@ -1335,7 +1749,7 @@ mod tests {
         let again = take_score_reward(&mut harness.world, player);
 
         assert_eq!(early, Err(Retcode::DAILY_TASK_NOT_FINISH));
-        assert_eq!(taken, Ok(()));
+        assert!(taken.is_ok());
         assert_eq!(again, Err(Retcode::DAILY_TAKS_HAS_TAKEN));
         assert_eq!(count(&harness.world, player, MATERIAL), 1);
         let notify = harness.last_sent::<wire::DailyTaskScoreRewardNotify>();
@@ -1567,8 +1981,9 @@ mod tests {
     }
 
     #[test]
-    fn the_burst_sends_cities_data_vars_then_the_task_list() {
+    fn the_burst_sends_cities_data_vars_the_task_list_then_the_encounter_bar() {
         let mut harness = refreshed();
+        open_page(&mut harness);
 
         notify_all(&mut harness.world, harness.player);
 
@@ -1576,7 +1991,9 @@ mod tests {
         let cities = of::<wire::DailyTaskUnlockedCitiesNotify>(&sent);
         assert_eq!(cities[0].unlocked_city_list, [1]);
         let kinds = kinds(&sent);
-        assert_eq!(kinds.len(), 4, "{kinds:?}");
+        assert_eq!(kinds.len(), 5, "{kinds:?}");
         assert!(wire::WorldOwnerDailyTaskNotify::try_from(sent[3].clone()).is_ok());
+        let bar = wire::DailyAttendanceDataNotify::try_from(sent[4].clone()).unwrap();
+        assert_eq!(bar.max_point, 1600);
     }
 }

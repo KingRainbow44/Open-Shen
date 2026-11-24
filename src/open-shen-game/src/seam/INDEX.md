@@ -560,8 +560,8 @@ and info hooks, and the moderation callout.
   `register_gcg` routes `GcgExpOverflowed` as `GcgExpOverflow` and installs the
   `gcg_exp_overflow` read;
   `MonsterDied`, `GadgetDied`, `ChestOpened` and a successful `ChallengeFinished` as daily task
-  events to the owner, the scene range intents to world-scene, and `raise` for the other seam
-  files.
+  events to the owner, `ChestOpened` as encounter points to the opener, the scene range intents
+  to world-scene, and `raise` for the other seam files.
   - [ ] **In-game:** accept a quest that asks to enter a region and walk into it; the objective
     ticks and the next step starts.
   - [ ] **In-game:** on a quest step that asks to teleport, teleport from the map to any waypoint;
