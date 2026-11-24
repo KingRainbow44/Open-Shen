@@ -214,6 +214,10 @@ pub struct Duel {
     pub(crate) outcome: Option<Outcome>,
     pub(crate) now: DuelTime,
     pub(crate) log: Vec<Pack>,
+    /// Each side's deck cards as the duel began, indexed by `Controller::index`.
+    pub(crate) starting_decks: [Vec<CardId>; 2],
+    /// The last skill a character used dealt elemental damage.
+    pub(crate) skill_dealt_elemental: bool,
 }
 
 impl Duel {
@@ -260,6 +264,8 @@ impl Duel {
             outcome: None,
             now: DuelTime::default(),
             log: Vec::new(),
+            starting_decks: setup.seats.clone().map(|seat| seat.deck.cards),
+            skill_dealt_elemental: false,
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);

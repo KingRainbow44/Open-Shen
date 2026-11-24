@@ -65,6 +65,9 @@ impl Duel {
             left
         };
 
+        if matches!(damage.element, DamageElement::Of(_)) {
+            self.skill_dealt_elemental = true;
+        }
         let character = self
             .character_mut(damage.target)
             .expect("checked alive above");

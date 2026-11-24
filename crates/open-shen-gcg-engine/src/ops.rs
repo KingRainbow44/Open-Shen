@@ -733,7 +733,7 @@ impl Duel {
         if self.fields[who.index()].active == Some(slot) {
             return Err(OpError::BadCard(character));
         }
-        let (revised, quick) = self.switch_cost(catalog, who);
+        let (revised, quick) = self.switch_cost(catalog, who, Some(character));
         let payment = self.check_payment(who, dice, &revised.cost, 0)?;
 
         self.open_pack(ActionKind::SelectOnStage, Some(who));

@@ -2,9 +2,9 @@ use tracing::debug;
 
 use crate::catalog::{CardCatalog, CardKind};
 use crate::damage::DamageElement;
-use crate::ids::{CardGuid, Controller, SkillId};
+use crate::ids::{CardGuid, CardId, Controller, SkillId};
 use crate::resolve::Action;
-use crate::script::{Condition, Count, Parity, Side, TriggerPoint, Value};
+use crate::script::{CardTag, Condition, Count, Parity, Side, TriggerPoint, Value};
 use crate::state::{Duel, Life, Zone};
 
 /// Something that happened, as the cards of `side` hear it.
@@ -141,7 +141,7 @@ impl Duel {
             let fresh = event
                 .created_before
                 .is_some_and(|before| card.get() >= before);
-            if fresh || !self.hears(card, event) {
+            if fresh {
                 continue;
             }
             for skill in self.scripted_skills(catalog, card) {
@@ -149,7 +149,8 @@ impl Duel {
                     .script(skill)
                     .expect("scripted skills have a script");
                 for (index, trigger) in script.triggers.iter().enumerate() {
-                    if trigger.point == event.point {
+                    if trigger.point == event.point && self.hears(card, event, trigger.either_side)
+                    {
                         actions.push(Action::Trigger {
                             card,
                             skill,
@@ -164,7 +165,8 @@ impl Duel {
         actions
     }
 
-    fn hears(&self, card: CardGuid, event: &Event) -> bool {
+    /// Whether `card` hears `event`; `either_side` also lets it hear the other side's.
+    fn hears(&self, card: CardGuid, event: &Event, either_side: bool) -> bool {
         if matches!(
             event.point,
             TriggerPoint::EnterPlay | TriggerPoint::LeavePlay
@@ -172,7 +174,7 @@ impl Duel {
             return event.card == Some(card);
         }
         let state = &self.cards[&card];
-        if state.owner != event.side {
+        if state.owner != event.side && !either_side {
             return false;
         }
 
@@ -353,6 +355,43 @@ impl Duel {
             Condition::CurCharacterActive => self
                 .cur_character(ctx.this)
                 .is_some_and(|character| self.active(self.owner(character)) == Some(character)),
+            Condition::TargetHp { cmp, value } => {
+                let hp = event
+                    .and_then(|event| event.target)
+                    .and_then(|target| self.character(target))
+                    .map(|state| state.hp);
+                hp.is_some_and(|hp| cmp.holds(number(hp), self.value(catalog, ctx, *value)))
+            }
+            Condition::TargetDefeated => event
+                .and_then(|event| event.target)
+                .is_some_and(|target| self.life(target) == Some(Life::Defeated)),
+            Condition::DeckTagKinds { tags, cmp, value } => {
+                let deck = &self.starting_decks[owner.index()];
+                let kinds = tags
+                    .iter()
+                    .filter(|tag| deck.iter().any(|id| card_has(catalog, *id, tag)))
+                    .count();
+                cmp.holds(count(kinds), self.value(catalog, ctx, *value))
+            }
+            Condition::DeckTagCards { tag, cmp, value } => {
+                let deck = &self.starting_decks[owner.index()];
+                let cards = deck
+                    .iter()
+                    .filter(|id| card_has(catalog, **id, tag))
+                    .count();
+                cmp.holds(count(cards), self.value(catalog, ctx, *value))
+            }
+            Condition::SkillDealtElementalDamage => self.skill_dealt_elemental,
+            Condition::EventCharacterIs { card } => event
+                .and_then(|event| event.character)
+                .is_some_and(|character| self.cards[&character].id == *card),
+            Condition::EventByCharacter => event
+                .and_then(|event| event.character)
+                .is_some_and(|character| self.cards[&character].character.is_some()),
+            Condition::CardInHand { card } => self.fields[owner.index()]
+                .hand
+                .iter()
+                .any(|guid| self.cards[guid].id == *card),
             Condition::TargetHolds { target, card } => {
                 let holder = self.targets(ctx, *target).into_iter().next();
                 holder
@@ -420,6 +459,14 @@ impl Duel {
 
 fn number(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+fn count(value: usize) -> i32 {
+    i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+fn card_has(catalog: &CardCatalog, card: CardId, tag: &CardTag) -> bool {
+    catalog.card(card).is_some_and(|def| def.tags.contains(tag))
 }
 
 #[cfg(test)]
@@ -1250,5 +1297,133 @@ mod tests {
 
         assert!(duel.holds(&catalog, &ctx, &exists(Target::Active)));
         assert!(!duel.holds(&catalog, &ctx, &exists(Target::Summons)));
+    }
+
+    #[test]
+    fn target_hp_and_target_defeated_read_the_damages_target() {
+        let (catalog, mut duel, _) = ctx_on_status(any_event());
+        let foes = duel.field(Controller::B).characters.clone();
+        let status = duel.field(Controller::A).combat_statuses[0];
+        set_hp(&mut duel, foes[0], 6);
+        set_hp(&mut duel, foes[1], 0);
+        let to = |target| ScriptCtx {
+            event: Some(Event {
+                target: Some(target),
+                ..any_event()
+            }),
+            ..ScriptCtx::new(status, SkillId(0))
+        };
+        let at_most_six = r#"{"type": "TargetHp", "cmp": "Le", "value": 6}"#;
+        let defeated = r#"{"type": "TargetDefeated"}"#;
+
+        assert!(holds_on(&duel, &catalog, &to(foes[0]), at_most_six));
+        assert!(!holds_on(&duel, &catalog, &to(foes[2]), at_most_six));
+        assert!(holds_on(&duel, &catalog, &to(foes[1]), defeated));
+        assert!(!holds_on(&duel, &catalog, &to(foes[0]), defeated));
+    }
+
+    #[test]
+    fn deck_tag_kinds_and_cards_count_the_owners_starting_deck() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let food = CardId(TestCatalog::EVENT.0 + 4);
+        let starting = duel.starting_decks[0]
+            .iter()
+            .filter(|id| **id == food)
+            .count();
+        duel.fields[0].deck.clear();
+        let kinds = r#"{"type": "DeckTagKinds", "tags": ["GCG_TAG_FOOD", "GCG_TAG_WEAPON"],
+            "cmp": "Eq", "value": 1}"#;
+        let cards = format!(
+            r#"{{"type": "DeckTagCards", "tag": "GCG_TAG_FOOD", "cmp": "Eq", "value": {starting}}}"#
+        );
+
+        assert_eq!(starting, 2);
+        assert!(holds_on(&duel, &catalog, &ctx, kinds));
+        assert!(holds_on(&duel, &catalog, &ctx, &cards));
+    }
+
+    #[test]
+    fn skill_dealt_elemental_damage_is_set_by_an_elemental_hit_and_cleared_by_the_next_skill() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        give_omni(&mut duel, Controller::A, 8);
+        give_omni(&mut duel, Controller::B, 8);
+        let dealt = r#"{"type": "SkillDealtElementalDamage"}"#;
+        let attack = |skill, dice: Vec<u32>| Operation::Attack {
+            skill: SkillId(skill),
+            dice,
+        };
+
+        duel.apply(&catalog, Controller::A, attack(11012, vec![0, 1, 2]), T0)
+            .unwrap();
+        let after_elemental = holds_on(&duel, &catalog, &ctx, dealt);
+        duel.apply(&catalog, Controller::B, attack(11011, vec![0, 1, 2]), T0)
+            .unwrap();
+
+        assert!(after_elemental);
+        assert!(!holds_on(&duel, &catalog, &ctx, dealt));
+    }
+
+    #[test]
+    fn event_character_is_and_event_by_character_read_the_events_character() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        let a = duel.active(Controller::A).unwrap();
+        let status = duel.field(Controller::A).combat_statuses[0];
+        let is_cryo = r#"{"type": "EventCharacterIs", "card": 1101}"#;
+        let is_pyro = r#"{"type": "EventCharacterIs", "card": 1301}"#;
+        let by_character = r#"{"type": "EventByCharacter"}"#;
+
+        ctx.event = Some(Event {
+            character: Some(a),
+            ..any_event()
+        });
+        let about_a =
+            [is_cryo, is_pyro, by_character].map(|json| holds_on(&duel, &catalog, &ctx, json));
+        ctx.event = Some(Event {
+            character: Some(status),
+            ..any_event()
+        });
+
+        assert_eq!(about_a, [true, false, true]);
+        assert!(!holds_on(&duel, &catalog, &ctx, by_character));
+    }
+
+    #[test]
+    fn card_in_hand_looks_for_the_id_in_the_owners_hand() {
+        let (catalog, duel, ctx) = ctx_on_status(any_event());
+        let held = duel.cards[&duel.field(Controller::A).hand[0]].id;
+        let json = |id: CardId| format!(r#"{{"type": "CardInHand", "card": {}}}"#, id.0);
+
+        assert!(holds_on(&duel, &catalog, &ctx, &json(held)));
+        assert!(!holds_on(&duel, &catalog, &ctx, &json(CardId(CARD))));
+    }
+
+    #[test]
+    fn an_either_side_trigger_hears_the_other_sides_events_and_a_plain_one_does_not() {
+        let body = r#""triggers": [
+            {"point": "AfterSkill", "either_side": true, "then": [{"type": "ChangeCardVar",
+                "token": 100, "op": "Add", "value": 1}]},
+            {"point": "AfterSkill", "then": [{"type": "ChangeCardVar", "token": 101,
+                "op": "Add", "value": 1}]}]"#;
+        let catalog = holding(GcgCardType::Assist, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::B, 8);
+        let support = create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            CARD,
+            Place::Support { side: Side::Own },
+        );
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::B, normal, T0).unwrap();
+
+        assert_eq!(count(&duel, support), 1);
+        assert_eq!(duel.cards[&support].tokens.get(&TokenKey(101)), None);
     }
 }
