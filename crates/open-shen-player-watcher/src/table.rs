@@ -79,6 +79,15 @@ const fn client(kind: WatcherTriggerType) -> TriggerHandler {
     }
 }
 
+/// A post-3.4 type the 7.2 client runs itself, reporting it by its 7.2 code.
+const fn recovered_client(kind: WatcherTriggerType) -> TriggerHandler {
+    TriggerHandler {
+        kind,
+        provenance: Provenance::Recovered,
+        mode: TriggerMode::Client,
+    }
+}
+
 const fn leaf(kind: WatcherTriggerType) -> TriggerHandler {
     TriggerHandler {
         kind,
@@ -544,6 +553,23 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::enter_scene_not_dungeon,
         Some(scene::enter_scene_not_dungeon_refresh),
     ),
+    recovered_client(T::NatlanRelationComplete),
+    recovered_client(T::MusicGameBookOpen),
+    recovered_client(T::MusicGameBookBeatOpen),
+    recovered_client(T::MusicGameBookAlbumOpen),
+    recovered_client(T::MusicGameBookFirstPlay),
+    recovered_client(T::RelicDustPage),
+    recovered_client(T::OpenInstrumentWidgetPage),
+    recovered_client(T::MusicGameBookOfficialDetailOpen),
+    recovered_client(T::MusicGameBookModPageOpen),
+    recovered_client(T::DungeonRewindHint),
+    recovered_client(T::AdventureGlossaryUnlock),
+    recovered_client(T::RoleCombatOpenShop),
+    recovered_client(T::RoleCombatOpenBuildEventDetail),
+    recovered_client(T::CharMasterOpenDetailPage),
+    recovered_client(T::OpenTeamSideSelectDialog),
+    recovered_client(T::ClientSubscribeBeyondLevel),
+    recovered_client(T::ClientOpenEditBeyondPersonal),
 ];
 
 /// Binary search; `None` means watchers of `kind` never progress.
@@ -582,11 +608,32 @@ mod tests {
     }
 
     #[test]
-    fn every_entry_is_an_official_3_4_type() {
+    fn official_entries_are_3_4_types_and_recovered_ones_later_types() {
         for entry in HANDLERS {
-            assert!(entry.kind.is_official(), "{:?}", entry.kind);
-            assert_eq!(entry.provenance, Provenance::Official);
+            let official = entry.provenance == Provenance::Official;
+            assert_eq!(entry.kind.is_official(), official, "{:?}", entry.kind);
         }
+    }
+
+    #[test]
+    fn every_recovered_client_type_has_a_7_2_code() {
+        let codes = open_shen_proto::client_codes(crate::client::CLIENT_VERSION);
+        let coded: Vec<&str> = codes
+            .iter()
+            .filter(|code| code.family == crate::client::TRIGGER_FAMILY)
+            .map(|code| code.name)
+            .collect();
+        let recovered: Vec<&str> = HANDLERS
+            .iter()
+            .filter(|entry| entry.provenance == Provenance::Recovered)
+            .map(|entry| entry.kind.excel_name())
+            .collect();
+
+        assert_eq!(recovered.len(), 17);
+        for name in &recovered {
+            assert!(coded.contains(name), "{name}");
+        }
+        assert_eq!(coded.len(), recovered.len());
     }
 
     #[test]
@@ -599,6 +646,7 @@ mod tests {
     fn the_3_4_client_watchers_are_the_thirteen_client_entries() {
         let clients = HANDLERS
             .iter()
+            .filter(|entry| entry.provenance == Provenance::Official)
             .filter(|entry| matches!(entry.mode, TriggerMode::Client))
             .count();
 
