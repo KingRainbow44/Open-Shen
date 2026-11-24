@@ -655,13 +655,25 @@ so a co-op player never gets another's). Official sends it after a successful
 scene entry, relogin or new scene (`Scene::notifySceneAndHostData`), only the new ones on a
 same-scene entry (`Scene::playerEnter`'s old team check) or a team change
 (`setSceneTeamAndAddToScene`). The 7.2 client showed no cooldown after a relog although the login
-`AvatarDataNotify` carried it, and no notify was sent then. player-core's `notify_skill_info` is the send; the game seam runs it
-from world-scene's `InfoHooks::avatar_entered`, which fires for exactly the avatars that join a
-field (an avatar kept across a same-scene entry keeps its `InScene`). Agent pick: it goes out at
-the avatar's add, ahead of the scene init burst, where official sends it after
-`PlayerGameTimeNotify`; both sit in the `SceneInitFinishReq` answer, before any avatar appears.
-Test: the seam, an avatar with a cooling skill entering a scene sends its own player the notify,
-one without sends nothing. In-game: the relog and domain checks on world-ability's cooldown entry.
+`AvatarDataNotify` carried it, and no notify was sent then. player-core's `notify_skill_info` is
+the send. On a full entry or relogin it sits where official puts it: world-scene's
+`InfoHooks::entry_avatar_rows`, asked for each field avatar right after `PlayerGameTimeNotify`
+in the scene init rows (sent at the avatar's add instead, a relog still lost it on the 7.2
+client while a scene change kept it). For a team change or same-scene entry the game seam runs
+it from `InfoHooks::avatar_entered`, which fires for exactly the avatars that join a field (an
+avatar kept across a same-scene entry keeps its `InScene`) and skips a full entry. Tests: the
+seam, an avatar with a cooling skill joining a field sends its own player the notify, one without
+sends nothing, a full entry leaves it to the rows; world-scene, the rows sit between the game
+time and `PlayerEnterSceneInfoNotify`, one per field avatar, none on a same-scene entry.
+In-game: the relog and domain checks on world-ability's cooldown entry and the seam's.
+
+The costume change follows official `onAvatarChangeCostumeReq` order: `avatarChangeCostume` (whose
+`AvatarChangeCostumeNotify` world-scene's look sync sends), the response, then `notifySkillInfo`.
+The 7.2 client drops the cooldown when the notify comes first (the costume notify rebuilds the
+avatar). player-core's handler raises `PlayerEventKind::CostumeChanged { guid }` on success
+instead of sending; the game seam defers `notify_skill_info` past the flush that carries the
+response. Test: the seam, through a game, a costume change with a cooling skill answers the costume
+notify, the response, then the skill info notify.
 
 Not built: the share cooldown's client sync (`AllShareCDDataNotify`, which official
 `updateShareCD` sends; 7.2 keeps no field of it recovered, 043's); `ModifySkillCD` (no 7.2 use);
@@ -2542,3 +2554,13 @@ relog and on a scene change although `AvatarInfo.skill_map` carried it. Official
 Shen sent it only after a costume change. Now sent from world-scene's `avatar_entered` hook, to
 the avatar's own player ("Skill cooldowns", Sync). The v72 mapping (guid 1, skill_map 15) is
 complete. Test seen failing on a `todo!()` first. In-game checks on the seam's `avatar.rs`, unticked.
+
+[11-24-2026] (10:22:11) On `fix/player-core-skill-charges-and-costume`: the costume change sends
+the skill info after the costume notify and the response (official order; the 7.2 client lost
+the cooldown when it came first), through player-core's new `CostumeChanged` event and a deferred
+send in the game seam. A full entry or relogin sends it in the scene init rows after
+`PlayerGameTimeNotify`, its official place (a relog still lost the cooldown when it came at the
+avatar's add). Sucrose's second charge (L4-14): the server's values match official
+`Skill::toClient` and `modifyMaxChargeCount`; the off-team constellation unlock left the client
+with one charge because nothing was sent when she joined the team, which `avatar_entered` now
+covers; to be re-run. Tests seen failing on stubs first. In-game checks unticked.
