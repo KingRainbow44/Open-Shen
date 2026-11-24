@@ -58,7 +58,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [x] **In-game:** run `open-shen-cli activity calendar set banner 1280 280 <now> <in a year>`
     and the same for `1308 308`, then open the wish menu; Skirk's banner is titled Void Star's
     Advent and Vodyanitsa's Surging Ballad.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1019 19 <now> <in a year>`
+  - [x] **In-game:** run `open-shen-cli activity calendar set banner 1019 19 <now> <in a year>`
     with a payload whose `up4_items` names three other four-star characters of the pool, then
     relog; `GetGachaInfoRsp` for 1019 lists those three as its four-star up items and
     `display_up4_item_list`, and Ballad in Goblets' Details page lists them as its 4-Star
@@ -121,7 +121,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save request; a
   refusal still carries the moved-on random, a locked wish state a bare 141. With `GachaRules`'
   `general_restrict`, a wish past its type's daily limit answers 1410.
-  - [ ] **In-game:** with `[game.gacha] general_restrict = true` and both character event
+  - [x] **In-game:** with `[game.gacha] general_restrict = true` and both character event
     banners open, make a ten-pull on each; both go through and the wish screens behave as with
     the switch off.
   - [x] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through

@@ -1540,6 +1540,34 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
   `a_general_reward_drop_goes_to_the_bag_when_auto_picked`. Whether the client shows and
   removes the gadget is an in-game check.
 
+### Multiple claims (`claim_times`, 7.2)
+
+The 7.2 client claims a ley line chest or a domain's reward tree twice for twice the original
+resin ("Use 40 Original Resin to claim 2 times"): `GadgetInteractReq.claim_times` (7.2 field 1,
+recovered, 009) is 2 with `resin_cost_type` `NORMAL`. Official 3.4 has no such field; its only
+multiple claim is condensed resin, which pays one item for `CONDENSED_ROLLS` rolls. The 7.2 one
+pays the cost `times` times and rolls the drop `times` times, so a double claim is two single
+claims at once (agent).
+
+```rust
+// reward.rs
+/// Claims one 7.2 request pays for at once; the client offers no more than two.
+pub const MAX_CLAIM_TIMES: u32 = 2;
+
+/// 0 and 1 are one claim; more only with original resin, up to `MAX_CLAIM_TIMES`.
+pub fn claim_times(cost_type: ResinCostType, times: u32) -> Result<u32, Retcode>;
+```
+
+- `claim_times` refuses more than one claim with any other cost type, and more than
+  `MAX_CLAIM_TIMES`, with `GADGET_INTERACT_PARAM_ERROR` (official's answer to a bad cost type).
+- `blossom_chest::plan` and 050's `statue::plan` take the requested times: the original resin
+  cost is multiplied by it and `drop_count` is it. A free chest stays free. General rewards keep
+  one claim (no 7.2 page offers a double take on them; the seam ignores the field there).
+- Tests (`reward.rs`): `one_claim_is_the_default_and_original_resin_allows_two`,
+  `more_claims_than_two_or_with_another_cost_type_are_refused`; (`blossom_chest.rs`):
+  `a_double_claim_pays_twice_the_row_resin_for_two_rolls`. The paid resin and the doubled drop
+  are an in-game check.
+
 ### Death (`death.rs`)
 
 A gadget with HP dies through 042: a hit takes its HP to zero, or a script kill
@@ -2226,6 +2254,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   forged rod id spares the rest, tested); an angler with no current avatar is skipped for the
   tick; `AnglerExited` carries the pool; the live fish are `PoolFish`, not a tuple;
   `CONDENSED_ROLLS` has one home in `reward.rs`, shared with 050's statue.
+
+- [x] Multiple claims, as designed under "Multiple claims": `claim_times` in `reward.rs`, the
+  times in `blossom_chest::plan` and 050's `statue::plan`, the seam passing the request's field;
+  tests first.
 
 ## Open questions
 
@@ -3209,6 +3241,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `a_viewpoint_without_one_off_stays_gone_after_a_reload_but_not_a_suite_refresh`, which pins the
   re-read and passed from the start. The 7.2.0 pack does not carry the overlay yet: its generator
   is the pack repository's (018). In-game check on the crate's `INDEX.md`, not run.
+- [11-24-2026] (00:30:00) Multiple claims (in-game R16-1: a ley line chest's 40 resin double
+  claim charged 20 and paid once). 009 mapped the 7.2 `GadgetInteractReq` field 1 as base
+  `claim_times`; `reward::claim_times` passes 0 to 2 with original resin and refuses the rest
+  with 830, and `blossom_chest::plan` and 050's `statue::plan` multiply the resin and roll the
+  drop that many times. Tests seen failing on a `todo!()` stub first, then passing; the seam's
+  `a_double_blossom_chest_claim_pays_twice_the_resin_and_grants_two_rolls` pays 40 and grants
+  two rolls. In-game checks on the gadget and dungeon indexes, not run.
 - [11-24-2026] (02:27:35) In-game L3-4 (summoned Waverider never drawn) on
   `fix/game-ingame-lead3-fails`, static read of the 7.2 client, no code change:
   `SceneGadgetInfo.vehicle_info` is oneof field 46 and `VehicleInfo` reads `member_list` 1,

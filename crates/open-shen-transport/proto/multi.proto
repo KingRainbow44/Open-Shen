@@ -348,6 +348,7 @@ message GcgPlayerData {
   uint32 field_id = 9;
   bool fixed_deck = 10;            // the game row's cardGroupId deck, played without the deck limits
   uint32 game = 11;                // the game server the player is on; 0: the request's sender
+  repeated uint32 forbid_finish_challenges = 12;  // level challenges the player's bag cannot take
 }
 message CreateGcgDuelReq {
   uint32 business_type = 1;        // GCGGameBusinessType

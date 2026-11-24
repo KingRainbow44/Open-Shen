@@ -20,10 +20,11 @@ pub enum JsonClimateType {
     TsurumiMist = 11,
     TsurumiThunder = 12,
     TsurumiRegionalMist = 13,
+    ColdHideAndSeek = 14,
 }
 
 impl JsonClimateType {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Normal,
         Self::Cold,
         Self::Hot,
@@ -38,6 +39,7 @@ impl JsonClimateType {
         Self::TsurumiMist,
         Self::TsurumiThunder,
         Self::TsurumiRegionalMist,
+        Self::ColdHideAndSeek,
     ];
 
     pub const fn code(self) -> u32 {

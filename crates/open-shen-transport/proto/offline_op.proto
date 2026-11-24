@@ -36,6 +36,7 @@ message GcgSettle {
   GcgDuelStats stats = 9;          // the settled player's own counters
   repeated uint32 character_cards = 10;
   uint32 winner_controller = 11;   // GCGControllerValue; 0: nobody won
+  repeated uint32 forbid_finish_challenges = 12;  // the seat's GcgPlayerData set, returned
 }
 
 // GCGStatisticSpecifyItemType counters of one side.

@@ -24,7 +24,7 @@ use crate::consts::GadgetState;
 use crate::error::BlossomChestError;
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, now_s, report_death};
 use crate::interact::is_guest;
-use crate::reward::CONDENSED_ROLLS;
+use crate::reward::{CONDENSED_ROLLS, claim_times};
 use crate::reward_point::RewardPoints;
 use crate::state::{set_state, write_interactable};
 
@@ -166,8 +166,10 @@ pub fn plan(
     player: Entity,
     gadget: Entity,
     cost_type: ResinCostType,
+    times: u32,
 ) -> Result<BlossomChestPlan, Retcode> {
     check(world, player, gadget)?;
+    let times = claim_times(cost_type, times)?;
 
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let chest = world.get::<BlossomChest>(gadget).ok_or(Retcode::FAIL)?;
@@ -184,7 +186,7 @@ pub fn plan(
         ResinCostType::REUNION_PRIVILEGE | ResinCostType::OP_ACTIVITY => {
             return Err(Retcode::FAIL);
         }
-        _ => (original_cost(row), 1),
+        _ => (original_cost(row, times), times),
     };
 
     Ok(BlossomChestPlan {
@@ -210,11 +212,11 @@ fn guest_below_host(world: &World, guest: Entity) -> bool {
     level(Some(guest)) < level(host)
 }
 
-/// Official `getCostItemParam` for original resin: the item with a zero count costs nothing.
-fn original_cost(row: &BlossomChestRow) -> Option<ItemCount> {
+/// Official `getCostItemParam` for original resin, once per claim; a zero count costs nothing.
+fn original_cost(row: &BlossomChestRow, times: u32) -> Option<ItemCount> {
     (row.resin != 0).then_some(ItemCount {
         item: ORIGINAL_RESIN,
-        count: row.resin,
+        count: row.resin.saturating_mul(times),
     })
 }
 
@@ -493,7 +495,7 @@ mod tests {
         gadget: Entity,
         cost: ResinCostType,
     ) -> Result<BlossomChestPlan, Retcode> {
-        plan(&harness.world, harness.player(uid), gadget, cost)
+        plan(&harness.world, harness.player(uid), gadget, cost, 1)
     }
 
     fn edit(harness: &mut Harness, gadget: Entity, change: impl FnOnce(&mut BlossomChest)) {
@@ -614,6 +616,22 @@ mod tests {
         assert_eq!((condensed.cost, condensed.drop_count), (Some(one), 3));
         let reunion = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
         assert_eq!(reunion, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_double_claim_pays_twice_the_row_resin_for_two_rolls() {
+        let (harness, gadget) = created(&[OWNER], BLOSSOM_CHEST);
+        let player = harness.player(OWNER);
+
+        let double = plan(&harness.world, player, gadget, ResinCostType::NORMAL, 2).unwrap();
+        let triple = plan(&harness.world, player, gadget, ResinCostType::NORMAL, 3);
+
+        let resin = ItemCount {
+            item: ItemId(106),
+            count: 40,
+        };
+        assert_eq!((double.cost, double.drop_count), (Some(resin), 2));
+        assert_eq!(triple, Err(Retcode::GADGET_INTERACT_PARAM_ERROR));
     }
 
     #[test]

@@ -43,7 +43,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
     only once every page was shown), then leave the Archive; Primogems rise by one for each such
     tutorial (reward 300001) and the dot is gone. Open the same tutorial again and leave; no more
     Primogems. Relog; it still shows read and pays nothing.
-  - [ ] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the
+  - [x] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the
     defeated count shows and the new-entry dot clears and stays cleared after a relog.
   - [x] **In-game:** read a tutorial in the Archive, relog and open the tutorials page; the last
     read tutorial is selected.
@@ -71,7 +71,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   - [x] **In-game:** pick up a material never held before; it appears in the Archive's materials
     page with the new-entry dot.
   - [ ] **In-game:** finish a main quest chapter; its entry appears in the Archive's story page.
-  - [ ] **In-game:** kill a monster type never killed before; the Archive's living beings page
+  - [x] **In-game:** kill a monster type never killed before; the Archive's living beings page
     shows it with a kill count of 1.
   - [ ] **In-game:** in co-op, let one player hit a monster and another land the kill; both
     players' Archive pages show the kill.

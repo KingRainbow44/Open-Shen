@@ -2454,4 +2454,38 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for `preQuestId` of characters unlocked while recording; partial for
   `condQuestList` (quests never running during an invite stay unknown).
 - **Recorded:** `[11-23-2026]` plan 074, `feat/feature-gcg-tavern-matching`.
-||||||| 99560f1c3
+
+### Snezhnaya frigid
+
+- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("Snezhnaya cold"; a future
+  `open-shen-world-ability` `exec/mixins/frigid.rs` and the zone attach on 039's or 046's side).
+- **Missing:** where the frigid team abilities (`SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_*`,
+  `_SnezBookAvailable`) are attached and removed, and the rules by which the server moves
+  `SGV_SnezhnayaFrigid` (0 to 100) and `SGV_SnezhnayaEnergy` (0 to 500) on each
+  `ChangeSnezhnayaFrigidVarMixin` tick: speed per tick or per second, the resist sum, what the
+  `Cost`, `Add` and `Set` modes act on, whether energy absorbs a rise, the clamps, the start
+  values, and what `SnezhnayaFrigidDisableResistMixin` and `SnezhnayaFrigidMuteMixin` change.
+  Today none is attached, no tick changes anything, and Snezhnaya is never cold.
+- **Why server-side:** no client file names the zones or attaches the abilities, and the tick's
+  payload is empty (7.0 client), so the arithmetic exists only on the official server.
+- **Packets:**
+  - `AbilityChangeNotify` (down, 3232) or `AbilityInvocationsNotify` (down, 4433) carrying
+    `ABILITY_META_ADD_NEW_ABILITY` on the team entity: walking into a frigid zone, between zones
+    of each level, into a warm area and out again; removal on leaving.
+  - `CombatInvocationsNotify` (up, 5791): the player's position at each of those moments.
+  - `AbilityInvocationsNotify` (up, 4433) entries with argument 161
+    (`ABILITY_MIXIN_CHANGE_SNEZHNAYA_FRIGID_VAR`): their head (`instanced_ability_id`,
+    `instanced_modifier_id`, `local_id`) names the ticking mixin site; their send times.
+  - `ServerGlobalValueChangeNotify` (down, 21972) on the team entity for the key hashes of
+    `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`, with receive times.
+  - `AbilityInvocationsNotify` (up, 4433) `ABILITY_META_MODIFIER_CHANGE` entries adding and
+    removing the resist modifiers (`SnezhnayaFrigid_Accelerator_*_Avatar`, the warm buff, item
+    buffs) on the avatars, so each tick is known with its active resists.
+- **Derivation:** each zone crossing gives a zone bound and its ability. Each pair of a tick and
+  the next value change gives one delta for a known site config (`speed`, `priority`, interval
+  `NCLCCLKGFMH`, mode `MEMACNMBBDG`) and resist set; a few minutes per level standing still, then
+  swimming, then burning and wet, then near a warm point and a crystal, then with an energy
+  item used, separate each rule. One recording per zone level and mode.
+- **Recoverable:** full for the meter rules once each case is recorded; partial for the zones
+  (bounded by the crossing points).
+- **Recorded:** `[11-24-2026]` plan 045, `feat/world-ability-snezhnaya-cold`.

@@ -6,8 +6,8 @@ use serde::Deserialize;
 use crate::binout::world_area::AreaPolygon;
 use crate::environment_zone::PlanePoint;
 
-/// Official `JsonClimateType` names, each at its code.
-const CLIMATE_TYPES: [&str; 14] = [
+/// Official `JsonClimateType` names, each at its code; the last is the 7.0 client's addition.
+const CLIMATE_TYPES: [&str; 15] = [
     "Normal",
     "Cold",
     "Hot",
@@ -22,12 +22,13 @@ const CLIMATE_TYPES: [&str; 14] = [
     "TsurumiMist",
     "TsurumiThunder",
     "TsurumiRegionalMist",
+    "ColdHideAndSeek",
 ];
 
 /// Official `JsonClimateType`'s code for one of its names.
 pub fn json_climate_type_code(name: &str) -> Option<u32> {
     let code = CLIMATE_TYPES.iter().position(|known| *known == name)?;
-    Some(u32::try_from(code).expect("14 names"))
+    Some(u32::try_from(code).expect("15 names"))
 }
 
 /// `Scripts/Scene/<N>/scene<N>_climate_areas.json`: each `area_id`'s `JsonClimateType` code.
@@ -103,12 +104,13 @@ mod tests {
         let json = r#"[
             {"area_id": 1, "climateType": "ColdMonster", "points": [], "top": 50.0},
             {"area_id": 7, "climateType": "Normal"},
-            {"area_id": 2, "climateType": "TsurumiRegionalMist"}
+            {"area_id": 2, "climateType": "TsurumiRegionalMist"},
+            {"area_id": 3, "climateType": "ColdHideAndSeek"}
         ]"#;
 
         let types: ClimateAreaTypes = serde_json::from_str(json).unwrap();
 
-        assert_eq!(types.areas, [(1, 3), (2, 13), (7, 0)].into());
+        assert_eq!(types.areas, [(1, 3), (2, 13), (3, 14), (7, 0)].into());
     }
 
     #[test]
