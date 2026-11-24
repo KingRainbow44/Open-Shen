@@ -76,6 +76,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     Pyro without damage; the client shows Melt on that character and the reaction's damage.
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its
     usages run out; the status appears on that character and disappears when its count reaches 0.
+  - [ ] **In-game:** play Lepine-Pauline or Mystique Soup; the Select offer opens, and the
+    picked card's effect runs at once and leaves no card behind.
+  - [ ] **In-game:** with Collective of Plenty in play, switch characters twice; the new active
+    character's Workout shows 2, then 4, with 1 HP healed as it reaches 3.
   - [ ] **In-game:** with Keqing, use Stellar Restoration with no Lightning Stiletto in hand; the card
     appears in your hand, and playing it switches to Keqing and she uses the skill.
   - [ ] **In-game:** play Lithic Spear on a Polearm character with two Liyue party members; the weapon
@@ -114,7 +118,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached, or while the skill's
   `play_when` fails; a Technique of an attached card too), play card, tune (any die, Omni and
   own element included, as official), switch, pass, die select, surrender. A refused operation
-  changes nothing.
+  changes nothing; an Untunable hand card is refused for tuning and an Empowered one tunes to Omni.
+  - [ ] **In-game:** with Tideseal Stone on the opponent's side, start an Action Phase; one of
+    your hand cards costs one die more when played and the client cannot tune it.
+  - [ ] **In-game:** with Nasha Town in play, end a round; a hand card costing 2 or more can then
+    be paid with dice of any element, and tuning it gives an Omni die.
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use
     Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows
     one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
