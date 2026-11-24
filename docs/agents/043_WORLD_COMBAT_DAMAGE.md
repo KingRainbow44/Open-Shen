@@ -573,8 +573,10 @@ pub fn reaction_by_attack_tag(tag: &str) -> Option<ReactionType>;
    `Shock`, the attacker for the two overgrow mushroom reactions, else the hit's applier. A source
    in the target's scene with an `original_player` emits `WatchedReaction` with `site: Hit`; the
    seam drops it for an animal (`MONSTER_ENV_ANIMAL` or feature tag 9001), as official's checks.
-4. The amplify half (`Melt`, `Stream` from the hit's `amplify_reaction_type`) is not built: 7.2
-   maps no `amplify_reaction_type` (client recovery, as `element_reaction_type` above).
+4. The amplify half, as official's first branch: `HitSource.amplify_reaction` carries the hit's
+   `amplify_reaction_type` (7.2 field 1612, recovered in R7; every hit, an anim event one too).
+   On a monster target, `Melt` (7) or `Stream` (2) counts for the attacker's original player
+   with that reaction and skips the attack tag; any other value leaves the hit to its tag.
 5. `HpChange.ability`, `CreatureDamaged.ability` and `AvatarDied.ability`: the hit's ability,
    official `ChangeHpContext::ability_wtr`, for 061's `KILLED_BY_SPECIFIC_ABILITY` and
    `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`; 045's `LoseHP` and `AttackByEnergy` fill it too.
@@ -1172,6 +1174,8 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [x] M8 `reaction.rs` (design above): tests on `todo!()` stubs seen failing, then `HitSource`,
   `ShockSource`, `WatchedReaction` and the ability on `HpChange`, `CreatureDamaged` and
   `AvatarDied`; the amplify half waits on `amplify_reaction_type`.
+- [x] R7 amplify half (design item 4 above): tests on the unchanged `resolve` seen failing, then
+  `HitSource.amplify_reaction` and the `Melt`/`Stream` branch.
 - [x] Route the four other official `Avatar::changeStamina` callers through
   `change_avatar_stamina`: world-ability's `deductStaminaHandler` action and its
   `AbilityCostStaminaMixin` cost (`cost_stamina`), each with its `is_swim` as `force_zero_die`;
@@ -1372,18 +1376,18 @@ None.
     keeps the client number (row 10) with a `debug!` per ability; a weapon or massive entity
     defender keeps it too (official). The attack config comes from 044's site through
     `DamageHooks.attack`, which world-ability fills; world-combat cannot read abilities.
-  - `None`, so the client number, also for every attack 7.2 hides an input of: an anim event
-    attack (7.2 does not map `hashed_anim_event_id`), a gadget damage action
-    (`use_gadget_damage_action`), `TriggerAttackTargetMapEvent` (`target_type`), a `canHitHead`
-    attack (`hit_pos_type`), a Fire, Water, Ice, Grass or Electric attack (their amplify and
-    overdose reactions read `amplify_reaction_type` and `addhurt_reaction_type`, unmapped in
-    7.2; the amplify elements are read from `ConfigGlobalCombat.elemAmplifyDamage`, overdose is
-    official's Grass and Electric), a level element ability (its reaction critical reads server
+  - `None`, so the client number, also for every attack 7.2 hides an input of: an anim event attack
+    (7.2 does not map `hashed_anim_event_id`), a gadget damage action (`use_gadget_damage_action`),
+    `TriggerAttackTargetMapEvent` (`target_type`), a `canHitHead` attack (`hit_pos_type`), a Fire,
+    Water, Ice, Grass or Electric attack (their amplify and overdose reactions read
+    `amplify_reaction_type` and `addhurt_reaction_type`, mapped at 1612 and 592 since R7 but not yet
+    read here; the amplify elements are read from `ConfigGlobalCombat.elemAmplifyDamage`, overdose
+    is official's Grass and Electric), a level element ability (its reaction critical reads server
     dynamic values, not modelled), an `ignoreAttackerProperty` attack whose `attackTag` is a
     reaction (`attacktagToElementreactionDictionary`, same reason), and an attacker or defender
-    without a level, and a `bulletWane` attack (its wane reads `bullet_fly_time_ms`, unmapped
-    in 7.2). `create_count` is unmapped too and reads 0, so a mixin's modification applies to the
-    hit that ran it.
+    without a level, and a `bulletWane` attack (its wane reads `bullet_fly_time_ms`, unmapped in
+    7.2). `create_count` is unmapped too and reads 0, so a mixin's modification applies to the hit
+    that ran it.
   - The formula, step by step as official: owner (`canBeModifiedBy` `Owner` or `OriginOwner`)
     then attacker `onHittingOther` mixins and their `ModifiedAttack` merge, defender
     `onBeHittingOther`; `calcElementRatio` (attacker `X_ADD_HURT`, defender `X_SUB_HURT` through
@@ -1643,3 +1647,12 @@ None.
   `CreatureDamaged`, `HpChange` and `AvatarDied`. Not built: the Melt and Vaporize amplify half
   (7.2 maps no `amplify_reaction_type`, client recovery). Tests seen failing on `todo!()` first;
   in-game checks on the `reaction.rs` entry, unticked.
+- [11-24-2026] (14:40:03) M8 recovery batch R7 (`feat/m8-recovery-r7`): 7.2 maps
+  `amplify_reaction_type` at 1612 and `addhurt_reaction_type` at 592. The 7.2 client's hit to
+  proto copy writes them as a pair right after the hit effect result and before
+  `bullet_fly_time_ms`, the place the 5.8 client's copy writes the two named fields, in that
+  order; official 3.4 `fromClient` reads them in the same order. Built: the protocol mapping with
+  its golden test, `HitSource.amplify_reaction` and the Melt and Vaporize branch of
+  `reaction::resolve` (design item 4). Tests seen failing first. In-game check on the
+  `reaction.rs` entry (achievement 82034), unticked. `server_damage` still keeps the client
+  number for elemental attacks; reading the two fields there is a follow-up.
