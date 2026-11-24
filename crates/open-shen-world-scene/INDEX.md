@@ -48,8 +48,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     in the room is present at once, and leaving restores the outside world.
 - `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (one
   `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `move_room`,
-  `room_of`, spawn placement (taking the entity's `SpawnRoom`) and despawn, `AoiStats`, the
-  `EntityMoveRoomNotify` handler (room 0 ignored).
+  `room_of`, spawn placement (taking the entity's `SpawnRoom`; an unheld entity claims its
+  authority before its first appear) and despawn, `AoiStats`, the `EntityMoveRoomNotify` handler
+  (room 0 ignored).
   - [ ] **In-game:** teleport away from a spawned investigate point and back; only one Investigate
     prompt shows and F opens it.
   - [ ] **In-game:** walk from Mondstadt city gate to Windrise and back; trees, chests and
@@ -86,10 +87,15 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     1's airflow appears on both clients at once (`SceneForceUnlockNotify` to the scene).
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host), `refresh_authority`
   with one `EntityAuthorityChangeNotify` per scene, `force_authority` (a `Viewer` entity to a
-  given peer, for script calls, kept while that player is in the scene until it first sees it).
+  given peer, for script calls, kept while that player is in the scene until it first sees it),
+  `claim_authority` (official `beforeEnterPlayerView`: an unheld entity's holder, set before its
+  first appear so the appear carries it).
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
-  - [x] **In-game:** two clients in co-op at a hilichurl camp, both fighting for ten minutes,
+  - [ ] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
+    host, then on the guest; both clients see every hilichurl, and each batch chases and hits
+    both players' avatars on both screens, none standing frozen or idle on either client.
+  - [ ] **In-game:** two clients in co-op at a hilichurl camp, both fighting for ten minutes,
     then `time shift +8h`, 20 s, `time reset` and five more minutes; the host world's
     `world stats` lines keep near 600 ticks a minute and the host's ping stays under a second.
 - `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
