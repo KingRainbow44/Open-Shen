@@ -1092,8 +1092,14 @@ pub fn climate_rates() -> ClimateRates;
 - 032 also refreshes the buffs on `EnteredScene` (official `onPostEnterSceneEvent`) and, at
   login, restores the component from the saved props (official saves the type and the meter
   in `PlayerBasicCompBin`; the props here keep hundredths).
-- Not built: `ClimateMeterFullEvent`'s transfer out of a full `TransClimate` area
-  (`checkTransferPlayerOnTransClimateFull`, over the areas' `transPoints`), the watcher's
+- A full meter whose type and area type are both trans climates (official `isTransClimate`:
+  `TransClimate`, `TsurumiMist`, `TsurumiRegionalMist`) resets (official
+  `resetCurClimateMeter`: meter 0, type `Normal`) and emits `ClimateMeterFull` (official
+  `ClimateMeterFullEvent`). 032 then runs official `checkTransferPlayerOnTransClimateFull`: the
+  area's `transPoints` (017) with a point config, the unlocked one nearest on the plane, else the
+  first, through `begin_transfer` with `ENTER_REASON_TRANS_CLIMATE` (73),
+  `TSURUMI_MIST_CLIMATE` (75) or `TSURUMI_REGIONAL_MIST_CLIMATE` (76) by the area type.
+- Not built: the watcher's
   `triggerEnterClimateAreaEvent`, `ChangeClimateTypeEvent` and `ChangeClimateAreaEvent`
   listeners, official's skip while the client locks game time (`ClientLockGameTimeNotify`,
   unhandled), 045's `AddClimateMeter` and `ResetClimateMeter` (official `changeCurClimateMeter`,
@@ -1652,7 +1658,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [ ] Client recovery: the pack carries `BinOutput/Climate/ConfigClimate.json` (resource pack
   builder, 018), 017 reads its `common` and each template's type and speed, and
   `climate_rates()` is removed.
-- [ ] A full `TransClimate` meter moves the player to the area's nearest `transPoints` entry
+- [x] A full `TransClimate` meter moves the player to the area's nearest `transPoints` entry
   (official `checkTransferPlayerOnTransClimateFull`); 017 reads `transPoints` first.
 - [ ] 059's `SetClimateArea` carries the exec's scene id so its executor can call
   `modify_climate_area` with a ratio of 0, as official `MODIFY_CLIMATE_AREA` does.

@@ -312,7 +312,7 @@ fn death_zone_configs(
         let matched = match_zones(polygons, &listeners);
         let unmatched = &matched.unmatched;
         if !unmatched.is_empty() {
-            tracing::info!("scene {scene_id}: death field groups {unmatched:?} in no single zone");
+            tracing::debug!("scene {scene_id}: death field groups {unmatched:?} in no single zone");
         }
         zones.extend(matched.zones);
     }

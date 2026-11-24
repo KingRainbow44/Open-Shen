@@ -67,6 +67,9 @@ pub enum TransferReason {
     TalkExec,
     HideAndSeek,
     DraftTransfer,
+    TransClimate,
+    TsurumiMistClimate,
+    TsurumiRegionalMistClimate,
 }
 
 impl TransferReason {
@@ -97,6 +100,9 @@ impl TransferReason {
             Self::TalkExec => EnterReason::TALK_EXEC_TRANSFER,
             Self::HideAndSeek => EnterReason::HIDE_AND_SEEK,
             Self::DraftTransfer => EnterReason::DRAFT_TRANSFER,
+            Self::TransClimate => EnterReason::TRANS_CLIMATE,
+            Self::TsurumiMistClimate => EnterReason::TSURUMI_MIST_CLIMATE,
+            Self::TsurumiRegionalMistClimate => EnterReason::TSURUMI_REGIONAL_MIST_CLIMATE,
         };
         reason.0 as u32
     }

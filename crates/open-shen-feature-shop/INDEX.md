@@ -22,12 +22,14 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every tier the
   schedule offers, an option's 1-based position; the reply listing them, then the schedule
   notify),
-  `GetBattlePassProductReq` (the play type's product id and price tier, official 3.4's play
-  type codes), the schedule's `product_info`,
+  `GetBattlePassProductReq` (official `checkCanBuyBattlePass` first, a refusal's retcode with no
+  product; then the play type's product id and price tier, official 3.4's play type codes), the
+  schedule's `product_info`,
   `BuyBattlePassLevelReq` (`buy_levels`, official `tryBuyBattlePassLevel` retcodes: no schedule or
   no schedule row 1541, a level past the last or past `u32` 1543, zero levels `FAIL`),
-  `unlock_paid` for the admin grant and the Gnostic Hymn order, and the schedule's
-  `is_extra_paid_reward_taken`;
+  `unlock_paid` for the admin grant and the Gnostic Hymn order (official
+  `normalUnlockPaidBattlePass`: the schedule notify, then the purchase notify with play type 1),
+  and the schedule's `is_extra_paid_reward_taken`;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
@@ -65,6 +67,12 @@ free behind `[game.shop] free_recharge` or granted by admin.
     and choosing plan 1 redraws every band with plan 1's rewards and keeps them after a relog.
   - [ ] **In-game:** with a `battle-pass` calendar entry and `sdk.pack_path` set, open the
     "Unlock Gnostic Hymn" page; it shows the pass's USD price ($9.99, `Tier_10`) instead of none.
+  - [ ] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" if the client still
+    offers it; `GetBattlePassProductRsp` answers 1542 with no product id, and no payment page or
+    `RechargeReq` follows. Record what the client shows for 1542.
+  - [ ] **In-game:** with a `battle-pass` calendar entry and `free_recharge` on, buy the Gnostic
+    Hymn; the gate trace shows `BattlePassCurScheduleUpdateNotify`, then `BattlePassBuySuccNotify`
+    with `product_play_type` 1, and the client's purchase popup names the Gnostic Hymn.
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
     claim its points; the pass level bar moves.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
@@ -144,7 +152,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
-  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
+  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
     battle-pass @<uid>` on the console; the Battle Pass shows the paid track unlocked without a
     relog, and a reached level's paid reward can be claimed.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`
