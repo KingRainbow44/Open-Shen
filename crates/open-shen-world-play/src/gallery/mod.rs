@@ -17,6 +17,7 @@ pub(crate) mod revive;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
@@ -559,8 +560,10 @@ pub fn mark_info(world: &mut World, gallery: Entity) {
 }
 
 /// React schedule, `Phase::World`: one info notify per changed gallery, as Lua scores in bursts.
-pub(crate) fn send_info_notifies(world: &mut World) {
-    let mut pending = world.query_filtered::<Entity, With<InfoPending>>();
+pub(crate) fn send_info_notifies(
+    world: &mut World,
+    pending: &mut QueryState<Entity, With<InfoPending>>,
+) {
     let galleries: Vec<Entity> = pending.iter(world).collect();
     for gallery in galleries {
         world.entity_mut(gallery).remove::<InfoPending>();
@@ -627,7 +630,7 @@ pub(crate) fn running_with(world: &World, scene: Entity, uid: Uid) -> Vec<Entity
 }
 
 #[derive(Component)]
-struct InfoPending;
+pub(crate) struct InfoPending;
 
 /// Official `gallery_uid_set_`: a player plays one gallery of a scene at a time.
 fn in_running_gallery(world: &World, scene: Entity, uid: Uid) -> bool {

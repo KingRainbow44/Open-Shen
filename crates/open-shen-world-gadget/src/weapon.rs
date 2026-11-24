@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityCategory, EntityId, GadgetId, Uid};
 use open_shen_world_scene::aoi::Visibility;
@@ -34,8 +35,11 @@ struct Wanted {
 }
 
 /// React system: spawns, respawns or despawns field weapons to match `OnField` and `Equipment`.
-pub(crate) fn sync_field_weapons(world: &mut World) {
-    let mut held = world.query::<(Entity, &WeaponGadget)>();
+pub(crate) fn sync_field_weapons(
+    world: &mut World,
+    held: &mut QueryState<(Entity, &WeaponGadget)>,
+    fielded: &mut QueryState<Entity, With<OnField>>,
+) {
     let held: Vec<(Entity, WeaponGadget)> = held
         .iter(world)
         .map(|(entity, weapon)| (entity, *weapon))
@@ -49,7 +53,6 @@ pub(crate) fn sync_field_weapons(world: &mut World) {
         }
     }
 
-    let mut fielded = world.query_filtered::<Entity, With<OnField>>();
     let fielded: Vec<Entity> = fielded.iter(world).collect();
     for avatar in fielded {
         if kept.contains(&avatar) {

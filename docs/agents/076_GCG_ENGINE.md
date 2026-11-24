@@ -869,9 +869,23 @@ The weekly guests from 255 on need (agent):
   `Condition::CurSkillDice`, energy left out (Stormterror's Lair); `DeckTagCards.distinct`;
   `EventOnSide` reads the event's side when it names no character.
 
-`RULES_REVISION` is 9. Fortress of Meropide (321018) needs Invalidation, whose keyword (3008) has a
-title but no rule text in the 7.2 client: a 7.2 client value gap. Every deck holding it, or Mamere
-(whose random pool holds it), stays refused: weekly guests 246, 248, 254, 256, 260, 261, 268 and 296.
+`RULES_REVISION` is 9.
+
+### Wave 7 vocabulary (stage 3)
+
+The NPC guests 101 to 115 and Fortress of Meropide need (agent):
+
+- `Effect::Invalidate { side }`: Invalidation is card 208 (keyword 3008 names it), "This card will
+  be rendered ineffective when played". A random hand card of `side` gains it
+  (`CardState.invalidated`); played, it is paid and counted but places nothing and runs no skill.
+- `TriggerPoint::WouldBeDefeated`: a hit that leaves 0 HP first looks for an attachment's trigger
+  of this point that holds and has a round use left; the holder stays alive at 0 HP for its
+  effects (Kuki Shinobu's talent, and later Fiery Rebirth and Electro Crystal Core).
+- `Effect::ConvertDice { face, count }`: the owner's dice, or that many, the non-Omni ones first.
+- `Charge.tag`: only the targets whose character rows carry the tag (the other Fatui characters).
+
+`RULES_REVISION` is 10. Mamere's 104 card pool still holds unscripted cards, so 246, 248, 261 and
+296 stay refused until all of them are scripted.
 
 ### Catalog
 
@@ -1444,7 +1458,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  262 done but those Fortress of Meropide blocks (246, 248, 254, 256, 260, 261); 263 Freminet next.
+  262 done but 246, 248, 261 (Mamere's pool), 256 and 260; NPC guests 101 to 115 done, 116 next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1631,3 +1645,12 @@ None.
   reactions only. Fortress of Meropide's Invalidation blocks 246, 248 (Mamere's pool), 254, 256,
   260, 261, 268 and 296; 263 Freminet is next, needing draw, deck-bottom, starting deck name and
   control immunity vocabulary, then the NPC guests.
+- [11-24-2026] (10:25:18) Stage 3 wave 7 (`feat/gcg-engine-wave5-vocabulary`): 755 scripts make
+  every game of NPC guests 101 to 115 and the decks of weekly guest 254 playable; the vocabulary is
+  under "Wave 7 vocabulary (stage 3)", `RULES_REVISION` 10. Agent picks: Invalidation shows on no
+  card (the engine keeps it as a flag); the Wards keep their element and block its damage as Hydro
+  Ward already did, so they never break and Broken Ward's Stun never comes; an Iai: Sheathed status
+  prepares the Iai strike itself, Iai: Breathing doing nothing; Kamuna Talismans and Flowfire
+  Edges spend a usage per skill that dealt their element; Craggy Greatshield takes 2 off a hit and
+  one more usage for Geo; Xiao's talent discount acts twice per round; Final Frenzy hears the other
+  Kairagi characters by id. NPC guests 116 to 120 and weekly guests 256, 260 and 263 on are next.
