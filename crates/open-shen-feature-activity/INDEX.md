@@ -171,7 +171,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
   client's `ActivityPlayOpenAnimNotify`.
-  - [ ] **In-game:** schedule one `GENERAL_BANNER` activity open now and log in; the events menu
+  - [x] **In-game:** schedule one `GENERAL_BANNER` activity open now and log in; the events menu
     lists it with its begin and end dates and opens without hanging.
   - [ ] **In-game:** finish two watchers of one scheduled activity and claim them with the page's
     claim-all button, where it has one; both rewards arrive together and both turn claimed.
