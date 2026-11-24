@@ -153,8 +153,8 @@ pub enum TriggerPoint {
     DeclareEnd,
     /// `side`'s turn opens in Main (official `GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`).
     BeforeAction,
-    /// A summon of `side` left play; the event's card is the summon.
-    SummonLeavePlay,
+    /// A card of `side` left play, as every one does (official `GCG_TRIGGER_ON_CARD_DIE`).
+    CardLeavePlay,
 }
 
 /// Official `GCGExecEffect*`.
@@ -677,6 +677,14 @@ pub enum Condition {
     },
     /// The last skill a character used set off a reaction.
     SkillReacted,
+    /// The cur card is of this kind.
+    CurCardKind {
+        kind: CardKind,
+    },
+    /// The cur card has id `card`.
+    CurCardIs {
+        card: CardId,
+    },
     /// The last skill a character used set off one of these reaction skills (a Swirl's element).
     SkillReactionIn {
         skills: Vec<SkillId>,
@@ -815,6 +823,8 @@ impl Condition {
             | Self::SkillDealt { .. }
             | Self::SkillReacted
             | Self::SkillReactionIn { .. }
+            | Self::CurCardKind { .. }
+            | Self::CurCardIs { .. }
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }
@@ -880,6 +890,8 @@ pub enum Target {
     SelectedSecond,
     Summons,
     OpponentSummons,
+    /// The owner's combat statuses.
+    CombatStatuses,
     /// The owner's standby character missing the most HP, the first of a tie; none unhurt.
     StandbyMostHurt,
     /// The owner's living characters below their maximum energy, the active one then the next.

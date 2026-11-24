@@ -356,6 +356,10 @@ impl Duel {
                 ..Event::at(TriggerPoint::LeavePlay, owner)
             };
             left.extend(self.collect(catalog, &event));
+            left.push(Action::Fire(Event {
+                point: TriggerPoint::CardLeavePlay,
+                ..event
+            }));
             let state = self.cards.get_mut(card).expect("attachments exist");
             state.zone = Zone::Removed;
             state.attached_to = None;

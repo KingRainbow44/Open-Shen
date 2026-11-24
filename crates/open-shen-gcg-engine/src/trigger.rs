@@ -395,6 +395,13 @@ impl Duel {
             }
             Condition::SkillDealt { of } => self.skill_hits.iter().any(|hit| of.contains(hit)),
             Condition::SkillReacted => !self.skill_reactions.is_empty(),
+            Condition::CurCardKind { kind } => event
+                .and_then(|event| event.card)
+                .and_then(|card| catalog.card(self.cards[&card].id))
+                .is_some_and(|def| def.kind == *kind),
+            Condition::CurCardIs { card } => event
+                .and_then(|event| event.card)
+                .is_some_and(|guid| self.cards[&guid].id == *card),
             Condition::SkillReactionIn { skills } => self
                 .skill_reactions
                 .iter()
@@ -1965,15 +1972,15 @@ mod tests {
     }
 
     #[test]
-    fn summon_leave_play_is_heard_by_the_owners_cards_and_either_side_ones_hear_both() {
+    fn card_leave_play_is_heard_by_the_owners_cards_and_either_side_ones_hear_both() {
         let summon_id = 900_003;
-        let either = r#""triggers": [{"point": "SummonLeavePlay", "either_side": true,
+        let either = r#""triggers": [{"point": "CardLeavePlay", "either_side": true,
             "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
         let catalog = with_card(
             CardCatalog::for_tests(),
             CARD,
             GcgCardType::Assist,
-            &counting("SummonLeavePlay"),
+            &counting("CardLeavePlay"),
         );
         let catalog = with_card(catalog, OTHER, GcgCardType::Assist, either);
         let catalog = with_card(catalog, summon_id, GcgCardType::Summon, "").build();
@@ -1991,9 +1998,34 @@ mod tests {
         run(&mut duel, &catalog, own, destroy());
         let theirs = create(&mut duel, &catalog, Controller::B, summon_id, summon);
         run(&mut duel, &catalog, theirs, destroy());
+        let a = duel.active(Controller::A).unwrap();
+        create(&mut duel, &catalog, Controller::A, summon_id, ON_CHARACTER);
+        let lethal = Effect::Damage {
+            element: DamageElement::Piercing,
+            amount: Value::Const(10),
+            target: Target::Active,
+        };
+        run(&mut duel, &catalog, a, lethal);
 
-        assert_eq!(count(&duel, plain), 1);
-        assert_eq!(count(&duel, both), 2);
+        assert_eq!(count(&duel, plain), 2);
+        assert_eq!(count(&duel, both), 3);
+    }
+
+    #[test]
+    fn cur_card_kind_and_cur_card_is_read_the_events_card() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        ctx.event = Some(Event {
+            card: Some(ctx.this),
+            ..any_event()
+        });
+
+        let kind = |kind| format!(r#"{{"type": "CurCardKind", "kind": "{kind}"}}"#);
+        let is = |card| format!(r#"{{"type": "CurCardIs", "card": {card}}}"#);
+
+        assert!(holds_on(&duel, &catalog, &ctx, &kind("OnStage")));
+        assert!(!holds_on(&duel, &catalog, &ctx, &kind("Summon")));
+        assert!(holds_on(&duel, &catalog, &ctx, &is(CARD)));
+        assert!(!holds_on(&duel, &catalog, &ctx, &is(OTHER)));
     }
 
     #[test]

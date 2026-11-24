@@ -480,6 +480,7 @@ impl Duel {
                 self.most_hurt(own).into_iter().collect()
             }
             Target::OpponentSummons => self.fields[owner.other().index()].summons.clone(),
+            Target::CombatStatuses => self.fields[owner.index()].combat_statuses.clone(),
             Target::OwnCharacter(id) => self.fields[owner.index()]
                 .characters
                 .iter()
@@ -1341,6 +1342,10 @@ impl Duel {
             ..Event::at(TriggerPoint::LeavePlay, owner)
         };
         let mut actions = self.collect(catalog, &event);
+        actions.push(Action::Fire(Event {
+            point: TriggerPoint::CardLeavePlay,
+            ..event
+        }));
 
         let state = self.cards.get_mut(&card).expect("in play");
         let zone = state.zone;
@@ -1374,12 +1379,6 @@ impl Duel {
             cards: vec![card],
             reason,
         });
-        if zone == Zone::Summon {
-            actions.push(Action::Fire(Event {
-                card: Some(card),
-                ..Event::at(TriggerPoint::SummonLeavePlay, owner)
-            }));
-        }
 
         actions
     }
@@ -2294,6 +2293,22 @@ mod tests {
 
         assert_eq!(own_left, 0);
         assert!(duel.field(Controller::B).summons.is_empty());
+    }
+
+    #[test]
+    fn combat_statuses_names_the_owners_combat_statuses_only() {
+        let catalog = with_card(CardCatalog::for_tests(), SUMMON, GcgCardType::OnStage, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, SUMMON, combat);
+        create(&mut duel, &catalog, Controller::B, SUMMON, combat);
+        let a = duel.active(Controller::A).unwrap();
+
+        let destroy = r#"{"type": "DestroyCard", "target": "CombatStatuses"}"#;
+        run(&mut duel, &catalog, a, effect(destroy));
+
+        assert!(duel.field(Controller::A).combat_statuses.is_empty());
+        assert_eq!(duel.field(Controller::B).combat_statuses.len(), 1);
     }
 
     #[test]
