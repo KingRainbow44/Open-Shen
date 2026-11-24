@@ -49,7 +49,8 @@ use crate::excel::exploration::{
 };
 use crate::excel::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow};
 use crate::excel::gacha::{
-    GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaRuleRow, GachaTokenDropRow, GachaWishRow,
+    GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaRestrictRow, GachaRuleRow,
+    GachaTokenDropRow, GachaWishRow,
 };
 use crate::excel::gadget::{
     GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherBundleRow,
@@ -370,6 +371,7 @@ const GACHA_POOL_OVERLAY: &str = "Server/GachaPool.json";
 const GACHA_PROB_RULE_OVERLAY: &str = "Server/GachaProbRuleConfig.json";
 const GACHA_RULE_OVERLAY: &str = "Server/GachaRuleConfig.json";
 const GACHA_WISH_OVERLAY: &str = "Server/GachaWishConfig.json";
+const GACHA_RESTRICT_EXCEL: &str = "ExcelBinOutput/GachaRestrictConfigData.json";
 const GACHA_TOKEN_DROP_OVERLAY: &str = "Server/GachaTokenDrop.json";
 const GROUP_LINK_DEFAULT_OVERLAY: &str = "Server/GroupLinksBundleDefault.json";
 const DEATH_ZONE_OVERLAY: &str = "Server/ConfigDeathZone.json";
@@ -580,6 +582,8 @@ pub struct GachaTables {
     /// Keyed by gacha type code.
     pub wishes: Table<GachaWishRow>,
     pub token_drops: Table<GachaTokenDropRow>,
+    /// The excel's general limits by gacha type, read only with the restriction switch on.
+    pub restricts: Table<GachaRestrictRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1342,6 +1346,7 @@ impl GachaTables {
             rules: load.table(GACHA_RULE_OVERLAY, rules),
             wishes: load.table(GACHA_WISH_OVERLAY, wishes),
             token_drops: load.table(GACHA_TOKEN_DROP_OVERLAY, token_drops),
+            restricts: load.optional_table(GACHA_RESTRICT_EXCEL),
         };
         load.finish(tables)
     }
@@ -1354,6 +1359,7 @@ impl GachaTables {
             self.rules.len(),
             self.wishes.len(),
             self.token_drops.len(),
+            self.restricts.len(),
         ]
     }
 }

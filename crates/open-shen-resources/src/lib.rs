@@ -159,9 +159,9 @@ pub use excel::fungus_fighter::{
 };
 pub use excel::gacha::{
     GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
-    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRuleRow, GachaRuleWeight,
-    GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind, GuaranteeReset,
-    TokenOutcome,
+    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRestrictRow, GachaRuleRow,
+    GachaRuleWeight, GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind,
+    GuaranteeReset, TokenOutcome,
 };
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
