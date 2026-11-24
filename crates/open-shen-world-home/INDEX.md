@@ -112,7 +112,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   - [ ] **In-game:** in a Floating Abode realm (house 3750102), walk into the main house door;
     `HomeBasicInfoNotify` names room 2202, the client sends `HomeSceneJumpReq` and the house's
     interior (scene 2202) loads.
-  - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
+  - [x] **In-game:** change the realm layout and change back; the first layout's companions,
     animals and teapot spirit each appear once, nothing doubled.
 - `src/persist.rs`: The seven `world-home/*` save entries and their bin conversions; a sown sub
   field saved without `gathers_left` loads with its crop's fresh set.

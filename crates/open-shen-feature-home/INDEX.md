@@ -91,7 +91,7 @@ is 052's.
     harvest ripe crops from a field furnishing 372501; its progress moves by one per pick.
   - [x] **In-game:** enter your own realm from the pot; achievement 81049
     (`ENTER_SELF_HOME`) completes.
-  - [ ] **In-game:** place a companion in the realm and save; achievement 81079
+  - [x] **In-game:** place a companion in the realm and save; achievement 81079
     (`HOME_AVATAR_IN_COUNT`) completes.
   - [x] **In-game:** place 50 furnishings in the current realm and save; achievement 81071
     (`ARRANGEMENT_FURNITURE_COUNT`, type 0) completes, and its progress before that matches the

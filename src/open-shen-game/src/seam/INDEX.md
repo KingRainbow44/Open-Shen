@@ -454,7 +454,7 @@ and info hooks, and the moderation callout.
     interior's walls, floor and default furniture draw (no starfield) and the gate trace shows
     `HomeGetArrangementInfoReq` for 2202 after the jump; leave through the entrance (doors and
     stairs are still unmapped, see 052) and the exterior keeps its furniture.
-  - [ ] **In-game:** in your realm, place a companion and save, then change the realm layout
+  - [x] **In-game:** in your realm, place a companion and save, then change the realm layout
     from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and
     the change is answered with the new realm loading.
   - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and
@@ -464,7 +464,7 @@ and info hooks, and the moderation callout.
     the save succeeds, and placing one more than owned is refused.
   - [ ] **In-game:** enter the realm; the trust rank, realm and
     adeptal energy on the realm screen match the server's.
-  - [ ] **In-game:** in your realm, change the realm layout from the Tubby menu; the
+  - [x] **In-game:** in your realm, change the realm layout from the Tubby menu; the
     new realm loads.
   - [ ] **In-game:** visit a friend's home on a Saturday and buy from
     the merchant; the goods arrive and the count drops for the owner too.
