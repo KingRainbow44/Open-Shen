@@ -990,6 +990,34 @@ official source is named):
 `RULES_REVISION` is 14. Tests first, one per item in its module, each watched failing against a
 `todo!()` stub; `tests/pack_decks.rs` adds one game per deck of guest 267.
 
+### Wave 14 vocabulary (stage 3)
+
+Mamere's pool cards need (agent, unless an official source is named):
+
+- `CardMark` (`CostIncrease`, `CostReduction`, `Empowerment`, `Untunable`: the 7.2 attachment cards
+  201, 202, 206 and 207, keywords 3004 to 3007), a count of each in `CardState.marks` on a hand or
+  deck card, shown on no card, as Invalidation is. `Effect::MarkCards { marks, pick, side, count }`
+  gives `count` cards of `side` one of every mark, picked by `MarkPick`: `Random` hand cards,
+  `Highest` current cost hand cards (ties at random), `AtLeast(n)` random hand cards of current
+  cost `n` or more, `DeckTop`, `DeckRandom`. Each card and mark raises `TriggerPoint::Marked` on
+  the card owner's side, the card the cur card, read with `Condition::MarkIn { marks }`.
+- A card's current dice cost (keyword 3002) is its row's cost after its marks: each Cost Increase
+  adds a die to its first dice item (unaligned when it has none), each Cost Reduction takes one as
+  a `PlayCardCostRevise` does, Empowerment makes its element and matching dice unaligned. Play
+  cost revises apply on top when it is played and are no longer part of the current cost that
+  `DiscardHand`, `CycleHand`, `StealHand` and `DiscardDeckTop` read.
+- Tuning an Untunable card is refused (`OpError::BadCard`) and the AI plans no such tune; tuning
+  an Empowered card gives an Omni die. `CardFilter.mark`: `Draw` takes only cards holding it.
+- `TriggerPoint::Prepare`: a newly entered card that prepares a skill, about its holder, the card
+  the cur card (a refreshed one raises nothing).
+- `TriggerPoint::Select`: the side picked a Discover offer, after the pick is created, the picked
+  card the cur card. `DiscardHand.random`: that many random hand cards.
+- `TriggerPoint::AddHandCard`: a card joined its owner's hand, drawn (beside `Draw`), created or
+  returned, the card the cur card.
+
+`RULES_REVISION` is 15. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub or the old behaviour. No new deck is playable: Mamere's pool still lacks 6 cards.
+
 ### Catalog
 
 ```rust
@@ -1561,8 +1589,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  262 done but 246, 248, 256, 260, 261, 264 (Mamere's pool); NPC guests 101 to 120, 263, 265,
-  266 and 270 done; 267, 268 (also Mamere) and 269 next.
+  262 done but 246, 248, 256, 260, 261, 264 (Mamere's pool); NPC guests 101 to 120, 263, 265
+  to 267 and 270 done; 268 (also Mamere) and 269 (Iktomisaurus' pool) next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1888,4 +1916,26 @@ None.
      Vigil's damage and heal capped at 4, Furina's Arkhe state switching her summons, the character
      with the least damage taken, Revelry stacks.
   3. Guests after 270, then rule 3's reaction skills 121 to 137 (game 26), as above.
+  Known gaps left: Discover refresh is refused and the offer's other fields are unset (wave 11).
+- [11-24-2026] (16:57:55) Stage 3 wave 14 (`feat/gcg-engine-wave5-vocabulary`): 1036 scripts; 13
+  more of Mamere's pool cards are scripted (98 of 104, 6 left), with the vocabulary under "Wave 14
+  vocabulary (stage 3)", `RULES_REVISION` 15. No new deck is playable. Agent picks: Battle Plan
+  (card 172, `Reaction_1721`) is a status cutting the next skill by one die per usage; a Workout's
+  heal at 3 stacks rides on Collective of Plenty's gain that reaches 3, as no trigger hears a token
+  rising; a Select's offered event card (Mystique Soup's options, Lepine-Pauline's investments)
+  is created as a status on the target or a combat status, runs and leaves; each investment makes
+  one of its three plans at random, and Lepine-Pauline stays in play doing nothing more; the
+  Energy investment removes a die by absorbing it into a scratch token; Nasha Town's 2 Physical
+  DMG comes on leaving play at 0 usages, to the opposing active character; Netochka hears Lunar
+  reactions 141 to 143, which no 7.2 rule enables, so it never acts.
+- [11-24-2026] (16:57:55) Stage 3 hand-off after wave 14 (`feat/gcg-engine-wave5-vocabulary`), for
+  the next agent, in order:
+  1. Mamere's pool: 6 cards left (321031 Adventurers' Guild, 322031 Seymour, 322032 Bona and
+     Cocouik and 333029 Chenyu Brew need Adventure: `Reaction_1711` and the five adventure spots
+     321032, 321033, 321034, 321040 and 321042 with what they create; 322027 Serene needs the ten
+     Melusine Supports 302206 to 302215 and their pools; 333030 Roulette Special needs a pick of
+     random effects and has no status card of its own for its next-skill and next-damage buffs).
+     Finishing it unblocks 246, 248, 256, 260, 261, 264, 268, 269 and 296.
+  2. Weekly guest 268 Clorinde, as in the wave 12 hand-off.
+  3. Guests after 270, then rule 3's reaction skills 121 to 137 (game 26).
   Known gaps left: Discover refresh is refused and the offer's other fields are unset (wave 11).

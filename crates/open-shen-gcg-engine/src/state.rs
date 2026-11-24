@@ -10,7 +10,7 @@ use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::{Awaiting, Phase};
 use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
-use crate::script::Place;
+use crate::script::{CardMark, Place};
 use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
 use crate::trigger::ScriptCtx;
 
@@ -82,6 +82,8 @@ pub struct CardState {
     pub prepares: Option<SkillId>,
     /// A hand card with Invalidation (card 208): played, it does nothing.
     pub invalidated: bool,
+    /// Cost Increase, Cost Reduction, Empowerment and Untunable held, a count of each.
+    pub marks: BTreeMap<CardMark, u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -396,6 +398,7 @@ impl Duel {
             absorbed: Vec::new(),
             prepares: None,
             invalidated: false,
+            marks: BTreeMap::new(),
         };
         self.cards.insert(guid, card);
 

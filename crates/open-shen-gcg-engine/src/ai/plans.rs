@@ -554,7 +554,10 @@ impl<'a> Tick<'a> {
         let dice = dice_counts(field.dice.faces());
         let mut plans = Vec::new();
         for card in &field.hand {
-            if has_any(self.card_tags(*card), &params.exclude_tags) {
+            let untunable = self.duel.cards[card]
+                .marks
+                .contains_key(&crate::script::CardMark::Untunable);
+            if untunable || has_any(self.card_tags(*card), &params.exclude_tags) {
                 continue;
             }
             let Some(chosen) = CostCounts::unaligned(1).pay(&dice, &living) else {
@@ -808,6 +811,25 @@ mod tests {
             die: 0,
         };
         assert_eq!(tick.board.chosen, Some(first));
+    }
+
+    #[test]
+    fn no_tune_plan_names_an_untunable_card() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = main_with(&catalog, vec![DieFace::Of(Element::Geo); 2]);
+        let hand = duel.field(Controller::A).hand.clone();
+        duel.cards
+            .get_mut(&hand[0])
+            .unwrap()
+            .marks
+            .insert(crate::script::CardMark::Untunable, 1);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+        let plans = tick.tune_plans(&RebootParams::default());
+
+        assert_eq!(plans.len(), hand.len() - 1);
+        let untuned = PlanAction::Tune { card: hand[0] };
+        assert!(plans.iter().all(|plan| plan.action != untuned));
     }
 
     #[test]
