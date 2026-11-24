@@ -340,6 +340,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::HomeAvatarFetterGet),
     leaf(T::HomeAvatarInCount),
     leaf(T::ArrangementFurniture),
+    leaf(T::HomeGatherCount),
+    leaf(T::HomeFieldGatherCount),
     leaf(T::HomeUnlockBgmCount),
     leaf(T::FishingSuccNum),
     client(T::FishingKeepBonus),
