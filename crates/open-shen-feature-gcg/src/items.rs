@@ -3,7 +3,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::claim_use_op;
-use open_shen_proto::game::{GCGDSCardFaceUnlockNotify, GCGDSCardNumChangeNotify};
+use open_shen_proto::game::{
+    GCGDSCardBackUnlockNotify, GCGDSCardFaceUnlockNotify, GCGDSCardNumChangeNotify,
+    GCGDSFieldUnlockNotify,
+};
 use open_shen_resources::{GcgTables, ItemUseOp};
 use open_shen_types::{ItemId, Uid};
 use tracing::warn;
@@ -149,8 +152,20 @@ fn send_gained(world: &mut World, uid: Uid, gained: Gained) {
             };
             send(world, to, notify);
         }
-        // The 7.2 client has no back or field unlock notify to send.
-        Gained::Back(_) | Gained::Field(_) => {}
+        Gained::Back(card_back_id) => {
+            let notify = GCGDSCardBackUnlockNotify {
+                card_back_id,
+                ..GCGDSCardBackUnlockNotify::default()
+            };
+            send(world, to, notify);
+        }
+        Gained::Field(field_id) => {
+            let notify = GCGDSFieldUnlockNotify {
+                field_id,
+                ..GCGDSFieldUnlockNotify::default()
+            };
+            send(world, to, notify);
+        }
     }
 }
 
@@ -300,12 +315,24 @@ mod tests {
     }
 
     #[test]
-    fn granted_back_and_field_items_unlock_them() {
+    fn granted_back_and_field_items_unlock_them_with_their_unlock_notifies() {
         let mut harness = Harness::new();
 
         harness.give(BACK_ITEM, 1);
+        let backs = harness.sent_of::<GCGDSCardBackUnlockNotify>();
         harness.give(FIELD_ITEM, 1);
+        let fields = harness.sent_of::<GCGDSFieldUnlockNotify>();
 
+        let back = GCGDSCardBackUnlockNotify {
+            card_back_id: 2,
+            ..GCGDSCardBackUnlockNotify::default()
+        };
+        let field = GCGDSFieldUnlockNotify {
+            field_id: 3,
+            ..GCGDSFieldUnlockNotify::default()
+        };
+        assert_eq!(backs, [back]);
+        assert_eq!(fields, [field]);
         let sys = deck_system(&harness);
         assert!(sys.card_backs.contains(&2));
         assert!(sys.fields.contains(&3));
