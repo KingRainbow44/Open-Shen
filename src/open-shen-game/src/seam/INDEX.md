@@ -858,7 +858,9 @@ and info hooks, and the moderation callout.
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
   and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
-  gallery's scene. Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
+  gallery's scene, and a balloon or fall gallery's settle, to its owner alone and only when it
+  launched single player, as the `GALLERY_BALLOON_REACH_SCORE` or `GALLERY_FALL_REACH_SCORE`
+  report of the owner's score (p0 the gallery, p1 the least score). Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
   watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
   monster without feature tag 9001 (the attacker's critical record), `AbilityStateChanged` adding a
@@ -891,6 +893,14 @@ and info hooks, and the moderation callout.
     (`BOUNCE_CONJURING_FINISH_COUNT` on gallery 7006; no 7.2 activity lists them): with it
     scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the
     watcher counts one. Interrupt a second run instead; it counts nothing.
+  - [ ] **In-game:** waits on the `FleurFair_BalloonShoot` common module body and
+    activity-loaded dynamic groups (051's Stage A kinds): with activity 2003 scheduled and alone
+    in the world, start balloon gallery 1001 of group 133003788 (scene 3, `tp 2887 260 -1841 3`)
+    and score at least 1000 before it ends; watcher 1200311 shows finished on the event page, and
+    a co-op run scores nothing toward it.
+  - [ ] **In-game:** waits on the `FleurFair_Parachute` common module body, as above: with
+    activity 2003 scheduled, glide through fall gallery 2001 of group 133001591 (scene 3,
+    `tp 1813 200 -1549 3`) and land with at least 1000; watcher 1200323 shows finished.
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003,
     vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,

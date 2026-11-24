@@ -1,7 +1,10 @@
 //! Official `FindHilichurlActivity`, reduced to its daily levels and their conds.
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ActivityCondItem, NewActivityCondType, NewActivityType, TypeName};
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
+use open_shen_resources::{
+    ActivityCondItem, NewActivityCondType, NewActivityType, TypeName, WatcherTriggerType,
+};
 use open_shen_types::GroupId;
 
 use crate::cond::{Notify, update_record_conds};
@@ -52,10 +55,21 @@ pub fn finish_level(
 
     detail.finished_day_index += 1;
     write_detail(world, player, activity, &detail);
+
+    let kind = WatcherTriggerType::FinishFindHilichurlLevel;
+    let day_index = detail.finished_day_index;
+    watcher::report_with(world, player, kind, &day_index, finish_level_step);
+
     update_record_conds(world, player, activity, Notify::Send);
     send_info(world, player, activity);
 
     Ok(())
+}
+
+/// Official `FindHilichurlFinishLevelWatcher`: `param[0]` the day index, 0 or empty for any.
+fn finish_level_step(config: &WatcherConfig, day_index: &u32) -> Option<Step> {
+    let day = config.param(0).unwrap_or(0);
+    (day == 0 || day == *day_index).then_some(Step::Add(1))
 }
 
 /// Official `findLevelInfoByActivityIdAndDayIndex`.
@@ -105,6 +119,8 @@ fn cond(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
+
     use super::*;
     use crate::record::CondState;
     use crate::testing::*;
@@ -114,6 +130,32 @@ mod tests {
         let finished = finish_level(&mut harness.world, player, activity, group);
         harness.settle();
         finished
+    }
+
+    fn cur(harness: &Harness, watcher_id: u32) -> u32 {
+        let id = WatcherId::new(WatcherKind::Activity, watcher_id);
+        let progress = watcher::progress(&harness.world, harness.player, id);
+        progress.map_or(0, |progress| progress.cur)
+    }
+
+    #[test]
+    fn a_finished_level_moves_the_watchers_of_its_day_and_of_any_day() {
+        let mut harness = Harness::open(HILICHURL);
+        let [first, second] = HILICHURL_GROUPS;
+
+        finish(&mut harness, first).unwrap();
+        let after_first = (
+            cur(&harness, HILICHURL_DAY_WATCHER),
+            cur(&harness, HILICHURL_ANY_WATCHER),
+        );
+        assert_eq!(after_first, (0, 1));
+        finish(&mut harness, second).unwrap();
+
+        let after_second = (
+            cur(&harness, HILICHURL_DAY_WATCHER),
+            cur(&harness, HILICHURL_ANY_WATCHER),
+        );
+        assert_eq!(after_second, (1, 2));
     }
 
     #[test]
