@@ -38,7 +38,7 @@ list).
   - [ ] **In-game:** with activity 2005 open and its cond 2005041 met, finish island
     blossom 17 standing at its camp; its drop goes straight into the bag, and a co-op player far
     from the camp gets nothing.
-  - [ ] **In-game:** open activity 2005 (`open-shen-cli activity calendar set activity
+  - [x] **In-game:** open activity 2005 (`open-shen-cli activity calendar set activity
     <schedule> 2005 <start> <end>`) and log in before its cond 2005041 is met; once it is met, island blossom 17 appears on the
     map at its camp without a relog (`BlossomBriefInfoNotify`), and when the cond lapses it goes.
 - `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions,

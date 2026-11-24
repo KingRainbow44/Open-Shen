@@ -94,7 +94,7 @@ the avatar save part and the avatar login notifies.
   its fill of the world-owned fields).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
-  - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
+  - [x] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
     traveler's level 1 base HP, ATK and DEF.
 - `level.rs`: `add_exp` (official `FormalAvatar::addExp`: zeroed at the cap, held at the last
   level row), `check_upgrade` and `upgrade` for exp books (official `checkAvatarUpgrade`: Mora
@@ -157,7 +157,7 @@ the avatar save part and the avatar login notifies.
     Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
   - [x] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
     item is added and the card screen shows no transfer item.
-  - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
+  - [x] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
   - [x] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna",
     `MATERIAL_AVATAR_TALENT_MATERIAL`); one Kamisato Ayaka's Stella Fortuna 1102, her
