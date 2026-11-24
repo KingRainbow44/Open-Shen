@@ -860,7 +860,10 @@ marked blocked in the crate's `INDEX.md`.
 
 ## Open questions
 
-None.
+1. `HomeSaveBlueprintToSlotReq` (7.2 2900, base 1793) carries only a share code and has no 3.4
+   counterpart: which slot the saved layout fills (the first free slot id of
+   `HomeWorldBlueprintSlotExcelConfigData`, or another rule), and what a full set of slots
+   answers, are not decided. The client checks the capacity before sending (009).
 
 ## Progress
 

@@ -2169,3 +2169,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `on_exchange`) now reaches the 7.2 client. None of the others has a handler yet.
   - Gap summary not regenerated: v72/proto was edited with the overrides by hand, as the
     generator stops on the sorted dump.
+- [11-24-2026] (09:45:00) `feat/m8-recovered-request-handlers`: base `SelectAvatarIndex` gains
+  the oneof `detail` (`mist_trial_avatar_id` 1, `formal_avatar_guid` 2, Starlight's declaration
+  order), so the 7.2 choices at 6 and 1 reach base; lock blessed, golden test
+  `v72_mist_trial_enter_reads_each_slot_s_trial_avatar_at_6_or_formal_guid_at_1` (fails to
+  compile without the base fields). Protocol main `e534683`.

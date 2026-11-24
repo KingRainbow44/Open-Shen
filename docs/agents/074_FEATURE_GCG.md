@@ -551,10 +551,23 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
 
 PvP guest invite (`invite.rs`), inside one co-op world, so no multi relay:
 
-1. Host sends `GCGInviteGuestBattleReq { uid }` while both are in the tavern scene
-   (`CONST_VALUE_GCG_TAVERN_SCENE_ID` 1076). Both must have a valid deck and no duel.
-2. The guest gets `GCGInviteBattleNotify { confirm_end_time: now + 30 s }`
-   (`CONST_VALUE_GCG_INVITE_TIME_EXPIRE`); a wall timer (020) expires the invite.
+1. Host sends `GCGInviteGuestBattleReq { uid }` (official `GCGBasic::invite`, which reads no
+   scene: no tavern check). In official order: the host's `OPEN_STATE_GCG_PVP` (3303,
+   `OPEN_STATE_NOT_OPEN`); the guest is the host (`GCG_INVITE_TARGET_IS_SELF`); the host's enter
+   checks; the guest is a player of the host's own big world (`GCG_INVITE_TARGET_NOT_IN_WORLD`,
+   also when the host is a guest elsewhere, as official's `getMyPlayerWorld` holds no one else
+   then); the guest's 3303 (`GCG_INVITE_TARGET_STATE_NOT_OPEN`); the guest's enter checks, a
+   refusal reworded by official `transTargetRetcode` (`GCG_CUR_DECK_INVALID` becomes
+   `GCG_INVITE_TARGET_CUR_DECK_INVALID`; the other rewordings name checks `enter_deck` does not
+   run). The enter checks are `duel::enter_deck` with no level (duel and deck), as for every
+   other start in this crate.
+2. The host keeps `GcgGuestInvite { guest, invited_at }` (official `invite_uid_`, `invite_time_`;
+   runtime only, replaced by the next invite) and the guest gets
+   `GCGInviteBattleNotify { confirm_end_time }`, `invited_at` plus
+   `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` (30 in 7.2) in seconds; the reply echoes `uid` and carries
+   the same `confirm_end_time`. No timer: official's apply checks the time itself.
+   Not built: the feature switch (142, off by default) and the invite bans (12148, 12149), which
+   only `inviteApply`'s refusal sets, so nothing can hold one until step 3 is built.
 3. `GCGApplyInviteBattleReq { is_agree }` from the guest; the host gets
    `GCGApplyInviteBattleNotify`. Agreed: `CreateDuel` with both players, `BusinessType::Pvp`,
    game `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` (10); both follow steps 4 to 10.
@@ -865,6 +878,11 @@ Unit tests:
 - `an_unmatched_operation_rsp_is_dropped`
 - `only_the_settle_matching_the_active_duel_notifies_and_ends_it`
 - `an_expired_invite_cannot_be_accepted`
+- `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`
+- `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`
+- `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`
+- `a_host_without_a_valid_deck_is_refused_before_the_guest_is_looked_up`
+- `a_host_visiting_another_world_reaches_no_guest`
 - `every_gcg_save_message_encoding_matches_the_golden_bytes`
 - `a_player_without_saved_card_game_parts_loads_none_of_them`
 - `renaming_inside_the_cooldown_fails_with_change_name_cd`
@@ -1333,3 +1351,9 @@ None.
   grant's own `stackLimit` cut still applies per grant. Harness tests grant card, face, back and field items through the bag; the card,
   back and field ones were seen failing against the old `classify`, the face notify one against
   the old `items.rs`.
+- [11-24-2026] (09:40:00) `invite.rs`, the host's half of the PvP guest invite, on
+  `feat/m8-recovered-request-handlers`: `GCGInviteGuestBattleReq` (7.2 8032) as official
+  `GCGBasic::invite`, written under "PvP guest invite" step 1 and 2 (no tavern check, official
+  reads no scene; the bans and feature switch not built). Tests seen failing on a `todo!()` stub
+  first. The guest's `GCGApplyInviteBattleReq` still has no 7.2 id, so the invite cannot be
+  accepted. In-game check on the crate's `INDEX.md`, not run.
