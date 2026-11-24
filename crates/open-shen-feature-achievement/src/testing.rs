@@ -208,6 +208,7 @@ fn test_pack() -> ResourcePack {
         push_tips_id,
         watcher_id,
         reward_id,
+        ..PushTipsRow::default()
     };
     let tips = vec![
         tip(TIP, TIP, TIP_REWARD.0),
