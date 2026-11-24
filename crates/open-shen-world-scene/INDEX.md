@@ -152,7 +152,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** more than five minutes after server start, open char amusement 5099 and run
     `actdungeon amusement 1`; after the stage intro the avatar lands in the football room near
     (200, 0, 199) of scene 51008 and its goals appear, instead of falling from (400, 400).
-  - [ ] **In-game:** log in with an existing account; the loading screen clears, the avatar stands
+  - [x] **In-game:** log in with an existing account; the loading screen clears, the avatar stands
     at its saved position with the party bar showing the team, and the time of day matches the
     clock menu.
   - [x] **In-game:** log in with a fresh account after the born flow; the avatar appears at the
