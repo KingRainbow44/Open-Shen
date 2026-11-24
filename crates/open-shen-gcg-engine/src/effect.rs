@@ -240,6 +240,13 @@ impl Duel {
 
                 actions
             }
+            Effect::ConvertDice { face, count } => {
+                let held = self.fields[owner.index()].dice.len();
+                let count = count.map_or(held, |count| amount(self, count).unsigned_abs() as usize);
+                let faces = self.dice_faces(ctx, *face, count.min(held));
+                self.convert_dice(owner, faces);
+                Vec::new()
+            }
             Effect::Invalidate { side } => {
                 let whose = match side {
                     Side::Own => owner,
@@ -931,9 +938,39 @@ impl Duel {
     /// Gives the owner up to `count` dice of `face` and returns how many it got.
     fn gen_dice(&mut self, ctx: &ScriptCtx, face: DiceGen, count: usize) -> usize {
         let owner = self.owner(ctx.this);
+        let held = self.fields[owner.index()].dice.len();
+        let faces = self.dice_faces(ctx, face, DICE_MAX.saturating_sub(held).min(count));
+        let gained = faces.len();
+        self.add_dice(owner, faces);
+
+        gained
+    }
+
+    /// Turns the last of `owner`'s dice not already Omni into `faces`, then sorts and announces them.
+    fn convert_dice(&mut self, owner: Controller, faces: Vec<DieFace>) {
         let before = self.fields[owner.index()].dice.faces().to_vec();
-        let room = DICE_MAX.saturating_sub(before.len()).min(count);
-        let faces = match face {
+        let mut after = before.clone();
+        let mut slots: Vec<usize> = (0..after.len()).rev().collect();
+        slots.sort_by_key(|slot| after[*slot] == DieFace::Omni);
+        for (slot, face) in slots.into_iter().zip(faces) {
+            after[slot] = face;
+        }
+        let mut dice = Dice::new(after);
+        dice.sort(&self.dice_priority(owner));
+        let after = dice.faces().to_vec();
+        self.fields[owner.index()].dice = dice;
+        self.emit(Msg::AddDice {
+            controller: owner,
+            before,
+            after,
+            reason: Reason::Effect,
+        });
+    }
+
+    /// `room` dice of `face` for the owner of `ctx`'s card, fewer when the face has no element.
+    fn dice_faces(&mut self, ctx: &ScriptCtx, face: DiceGen, room: usize) -> Vec<DieFace> {
+        let owner = self.owner(ctx.this);
+        match face {
             DiceGen::Omni => vec![DieFace::Omni; room],
             DiceGen::Of(element) => vec![DieFace::Of(element); room],
             DiceGen::ActiveElement | DiceGen::CharacterElement | DiceGen::NextElement => {
@@ -951,11 +988,7 @@ impl Duel {
                 elements.truncate(room);
                 elements.into_iter().map(DieFace::Of).collect()
             }
-        };
-        let gained = faces.len();
-        self.add_dice(owner, faces);
-
-        gained
+        }
     }
 
     /// Adds `faces` to `owner`'s dice up to the limit, sorted, and announces them.
@@ -2932,6 +2965,35 @@ mod tests {
             .map(|guid| duel.character(*guid).unwrap().energy)
             .collect();
         assert_eq!(energy, [0, 1, 0]);
+    }
+
+    #[test]
+    fn convert_dice_turns_that_many_dice_or_all_of_them_to_the_face() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        duel.fields[0].dice = Dice::new(vec![DieFace::Of(Element::Pyro); 4]);
+        let omni = |dice: &Duel| {
+            let faces = dice.field(Controller::A).dice.faces();
+            faces.iter().filter(|face| **face == DieFace::Omni).count()
+        };
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "ConvertDice", "face": "Omni", "count": 1}"#),
+        );
+        let one = omni(&duel);
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "ConvertDice", "face": "Omni"}"#),
+        );
+
+        assert_eq!(one, 1);
+        assert_eq!(omni(&duel), 4);
     }
 
     #[test]

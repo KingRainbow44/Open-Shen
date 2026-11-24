@@ -350,6 +350,12 @@ pub enum Effect {
     Invalidate {
         side: Side,
     },
+    /// The owner's dice, or that many of them, become `face`.
+    ConvertDice {
+        face: DiceGen,
+        #[serde(default)]
+        count: Option<Value>,
+    },
 }
 
 const fn one() -> u8 {
@@ -418,7 +424,9 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
-            Self::DiscardHand { highest } => out.extend(highest.iter().copied()),
+            Self::DiscardHand { highest } | Self::ConvertDice { count: highest, .. } => {
+                out.extend(highest.iter().copied());
+            }
             Self::Conditional { when, .. } => {
                 when.values(out);
                 for effect in self.inner() {
