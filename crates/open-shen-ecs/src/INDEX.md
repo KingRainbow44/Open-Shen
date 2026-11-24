@@ -26,8 +26,9 @@ are for the tick and react schedules only.
 - `seam.rs`: Shared seam components: `PlayerLevel`, `WorldLevel`, `ProtocolVersion`, `PlayerCard`,
   `Avatar`, `AvatarSceneInfo`, `ActiveTeam`, `Equipment`, `EquippedBy`, `EquipSummary`,
   `PropSources`, `GrantedAbilities`, `GrantedTalents`, `Stamina`.
-- `signal.rs`: `Event`, `Intent`, `SignalQueue`, `emit`, `request`, `Routes`, `settle` with its
-  800 signal and round guards, `SettleLimits`, `SettleReport`, `GuardTrip`.
+- `signal.rs`: `Event` (`COUNTS_TOWARD_CAP`), `Intent`, `SignalQueue`, `emit`, `request`,
+  `Routes`, `settle` with its 800 signal and round guards, `SettleLimits`, `SettleReport`,
+  `GuardTrip`.
 - `timer.rs`: `Timers`, `TimerSpec`, `Clock`, `Repeat`, `Fired`, `schedule`, `cancel`,
   `next_deadline`, `fire_due`, `TimerError`.
 - `world.rs`: `WorldKind`, `WorldOwner`, `GameData`, `RegistryRef`, `WorldInit`, `WorldParts`.
