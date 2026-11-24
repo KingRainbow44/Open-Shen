@@ -203,7 +203,7 @@ unbound name.
     z -664); it calls `UnhideScenePoint` for points 34 and 36 and both show on the map. Waits on
     058 raising `EVENT_QUEST_START` for its `QUEST_START_1001` trigger.
 - `src/fns/region.rs`: `GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`.
-  - [ ] **In-game:** walk into region 350004 of group 133002350 (scene 3, near x 1900, z -316);
+  - [x] **In-game:** walk into region 350004 of group 133002350 (scene 3, near x 1900, z -316);
     its condition counts the avatars with `GetRegionEntityCount`, its action adds suite 2 and
     the four suite 2 hilichurls appear.
 - `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`, `GetSceneOwnerUid`, `GetGameHour`,
