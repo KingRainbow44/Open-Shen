@@ -95,7 +95,7 @@ list).
     @<uid>` (scene 3) and relog again; the Vintage camp mark near `tp 2031 230 -686 3` still
     shows on the map. The mark shown at register is unverified: it reads the 7.2
     `isDefaultShowMark`, which AstaPS-Resource names `showAreaOnMap` (017).
-  - [ ] **In-game:** with bundle 20160112 registered as above, run `open-shen-cli activity
+  - [x] **In-game:** with bundle 20160112 registered as above, run `open-shen-cli activity
     calendar remove activity 2016001`; the camp mark goes (`GroupLinkDeleteNotify`). Teleport
     out of the camp's range (`tp 1291 300 -1049 3`), then back to `tp 2031 230 -686 3`; group
     133001184 no longer loads and challenge 2010070 does not start. Standing at the camp, or

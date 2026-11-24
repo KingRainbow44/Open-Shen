@@ -206,7 +206,7 @@ authorities read.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, walk up to a group gadget with config
     abilities (a wind current or a puzzle gadget) and let it act; the server log has no
     `AbilityInvocationFailNotify` "no instance" line for it.
-  - [ ] **In-game:** log in fresh and swap through the team; each avatar's normal attack combo
+  - [x] **In-game:** log in fresh and swap through the team; each avatar's normal attack combo
     plays and hits, with no `AbilityInvocationFailNotify` in the server log.
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, unlock Bennett's second
     constellation through admin commands and drop him below 70% HP; Energy Recharge on the
@@ -254,7 +254,7 @@ authorities read.
   - [ ] **In-game:** with `open_shen_world_ability=trace`, log in and enter the big world; the
     log shows "scene ability invoke ... dispatched" and no "unknown entity 0x98100001" or
     "unknown entity 2551185409" line.
-  - [ ] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the
+  - [x] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the
     server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's
     effects (a shield, a summon) appear on the host's avatar.
@@ -310,7 +310,7 @@ authorities read.
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
   `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team
   entity its owner's team ability groups (`server_entity_wanted`).
-  - [ ] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
+  - [x] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
 - `src/testing.rs`: Test harness with a small ability pack.
 - `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
