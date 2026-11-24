@@ -982,6 +982,22 @@ mod tests {
     }
 
     #[test]
+    fn a_battle_pass_order_finish_carries_the_welkin_days_left_as_official() {
+        let mut harness = in_season();
+        grant_card(&mut harness).unwrap();
+        harness.sent();
+        let hymn = client_play(BP_NORMAL_PRODUCT, "Tier_10", SCHEDULE);
+
+        let (_, sent) = top_up(&mut harness, hymn);
+
+        let finish = sent
+            .into_iter()
+            .find_map(|packet| OrderFinishNotify::try_from(packet).ok())
+            .expect("an order finish notify");
+        assert_eq!(finish.card_product_remain_days, 29);
+    }
+
+    #[test]
     fn granting_the_paid_pass_needs_a_season() {
         let mut harness = Harness::new();
         let player = harness.player;
