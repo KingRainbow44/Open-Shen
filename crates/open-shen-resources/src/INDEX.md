@@ -464,6 +464,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/video_key.rs`: The optional `Server/QuestVideoKey.json` overlay (`parentQuestId`, the
   `videoKey` u64 as a decimal string), written onto `MainQuestRow::video_key`; a main the excel
   lacks, or one keyed twice, fails the load.
+- `server/viewpoint_oneoff.rs`: `ViewpointOneoffRow` and `ViewpointOneoffs`, the optional
+  `Server/ViewpointOneoff.json` overlay (048: viewpoints one-off against their script) by group
+  and config id, read into `SceneTables::viewpoint_oneoffs`; one listed twice fails the load.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.

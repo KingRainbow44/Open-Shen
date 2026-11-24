@@ -489,6 +489,25 @@ mod tests {
     }
 
     #[test]
+    fn the_worn_skin_rides_on_the_scene_weapon_until_taken_off() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let player = harness.player;
+        unlock_weapon_skins(&mut harness.world, player, &[SWORD_SKIN]);
+        let plan = check_wear_skin(&harness.world, player, &[guid], Some(SWORD_SKIN)).unwrap();
+        wear_skin(&mut harness.world, plan);
+
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.weapon.as_ref().unwrap().weapon_skin_id, SWORD_SKIN.0);
+        let weapon = info::scene_weapon(&harness.world, avatar).unwrap();
+        assert_eq!(weapon.weapon_skin_id, SWORD_SKIN.0);
+
+        let plan = check_wear_skin(&harness.world, player, &[guid], None).unwrap();
+        wear_skin(&mut harness.world, plan);
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.weapon.as_ref().unwrap().weapon_skin_id, 0);
+    }
+
+    #[test]
     fn a_skin_the_player_lacks_is_fail() {
         let (harness, _, guid) = with_avatar();
         let world = &harness.world;

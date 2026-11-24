@@ -295,6 +295,17 @@ pub fn on_refreshed(world: &mut World, owner: Entity, refresh: UnixMillis, djinn
 `on_refreshed` is 032's route of 052's `HomeShopRefreshed`; it stores both and sends the owner's
 shop info in `PlayerHomeCompInfoNotify`'s shop part when online.
 
+Outside a home, 032's login burst hands 052's `owner_shop_info` the copy's spot for the current
+realm, its `last_refresh` and the snapshot's trust rank; when 052 rolls a spot (missing, or
+dropped as a newer week opened), the seam stores it with `on_spot_rolled` (human decision to roll
+as official `LimitedShop::getWeekendDjinnInfo` does):
+
+```rust
+/// A roll in a newer week replaces every realm's spot, as official `checkRefreshTime` clears
+/// them; in the same week it replaces only that realm's.
+pub fn on_spot_rolled(world: &mut World, owner: Entity, refresh: UnixMillis, spot: DjinnSpot);
+```
+
 ### Companions (`companion.rs`)
 
 ```rust
@@ -657,7 +668,9 @@ Unit tests:
   `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`.
 - `return_share.rs`: `the_talent_reads_probability_categories_and_ratio`,
   `a_share_below_one_unit_still_returns_one`.
-- `shop.rs`: `a_refresh_stores_the_merchant_spots_for_the_owner`.
+- `shop.rs`: `a_refresh_stores_the_merchant_spots_for_the_owner`,
+  `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot`,
+  `a_spot_rolled_in_the_same_week_replaces_only_its_realms_spot`.
 - `companion.rs`: `a_talk_of_an_undeployed_avatar_is_refused`,
   `a_reward_event_appears_when_its_suite_holds_the_avatar`, `a_reward_event_pays_once`,
   `only_the_head_event_pays`, `a_pending_event_follows_its_suite_to_a_new_guid`,
@@ -802,6 +815,8 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
 - [x] The layout, entry and room watcher reports (Events and intents above): tests, then
   `snapshot::on_layout`, the arrangement and companion watchers, the 061 leaves and 032's
   routes; in-game items; full gate.
+- [x] `shop::on_spot_rolled` for 052's roll outside the home, tests first, and the seam storing
+  it after `owner_shop_info` (human decision to roll the merchant spot as official).
 
 ## Client recovery
 
@@ -971,3 +986,8 @@ None.
   `is_transfer_to_main_house` at 14 and `is_transfer_to_safe_point` at 2 (the obfuscated names of
   `HomeTransferReq`'s pair), so `check_enter` now sees a 7.2 main house or safe point entry. In-game
   check recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (19:20:37) `shop::on_spot_rolled` stores 052's roll outside the home (a newer week replaces every
+  realm's spot, else only that realm's), called by the seam's login burst after `owner_shop_info`.
+  Tests `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot` and
+  `a_spot_rolled_in_the_same_week_replaces_only_its_realms_spot`, seen failing on a `todo!()`
+  first. In-game check on 052's `shop.rs` entry, not run.

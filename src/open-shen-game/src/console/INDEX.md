@@ -42,7 +42,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [x] **In-game:** use every team member's burst so all four burst icons are empty, then type
     `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is
     full, the current avatar's burst castable at once.
-  - [ ] **In-game:** with Skirk and Mavuika on the field team and both gauges empty, type
+  - [x] **In-game:** with Skirk and Mavuika on the field team and both gauges empty, type
     `energy @<uid>`; Skirk's Serpent's Subtlety shows 100 and Mavuika's Fighting Spirit 200, and
     the current one's burst is castable at once.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,

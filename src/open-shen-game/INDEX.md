@@ -77,7 +77,8 @@ The game server: world tasks, login and save, offline operations.
   `StatusVersion`'s count from `begin_session`), removed by any leave), the mail
   executors, durable
   append and offline op relay
-  (`mail.rs`), the mailbox executors (`mailbox.rs`), with feature-match registered the match
+  (`mail.rs`), the mailbox executors (`mailbox.rs`, mailed equipment shown at the levels its
+  grant gives), with feature-match registered the match
   intent executors on the region partition (a card game start refused until 074's
   `check_can_match` and `on_match_formed` exist),
   `match.result` into `on_match_event` in push order through one forwarding task, `wants_host`
@@ -109,6 +110,9 @@ The game server: world tasks, login and save, offline operations.
     within a minute the overflow mail arrives once, carrying the weapon.
   - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
     mail still shows claimed.
+  - [ ] **In-game:** mail a weapon by console (`mail` with item 11101); the mail attachment and
+    the Obtained screen on claim show Lv. 1, and the bag holds it at level 1. Mail an artifact
+    the same way; it shows +0 and level 1 in the bag.
   - [x] **In-game:** waits on 035's mail command. With the mailbox closed, send a mail to the
     online player; a `MailChangeNotify` carrying it arrives before the refetch's `GetAllMailRsp`,
     the badge shows without a relog and the mailbox lists it.

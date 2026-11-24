@@ -30,6 +30,25 @@ pub fn on_refreshed(world: &mut World, owner: Entity, refresh: UnixMillis, djinn
     world.entity_mut(owner).insert(info);
 }
 
+/// 052's roll outside the home: a newer week drops every realm's spot, as `checkRefreshTime`.
+pub fn on_spot_rolled(world: &mut World, owner: Entity, refresh: UnixMillis, spot: DjinnSpot) {
+    let mut info = shop_info(world, owner);
+    if refresh != info.last_refresh {
+        info.djinn.clear();
+    }
+    info.last_refresh = refresh;
+    let same_realm = info
+        .djinn
+        .iter_mut()
+        .find(|held| held.module == spot.module);
+    match same_realm {
+        Some(held) => *held = spot,
+        None => info.djinn.push(spot),
+    }
+
+    world.entity_mut(owner).insert(info);
+}
+
 pub fn shop_info(world: &World, owner: Entity) -> LimitedShopInfo {
     world
         .get::<LimitedShopInfo>(owner)
@@ -61,6 +80,46 @@ mod tests {
                 last_refresh: NOW,
                 djinn: vec![spot]
             }
+        );
+    }
+
+    fn realm_spot(module: u32, block: u32) -> DjinnSpot {
+        DjinnSpot {
+            module: HomeModuleId(module),
+            scene: SceneId(2000 + module),
+            block,
+            index: 0,
+        }
+    }
+
+    #[test]
+    fn a_spot_rolled_in_a_newer_week_replaces_every_realms_spot() {
+        let mut harness = Harness::new();
+        let old = vec![realm_spot(1, 1), realm_spot(2, 1)];
+        on_refreshed(&mut harness.world, harness.player, NOW, old);
+        let later = UnixMillis(NOW.0 + 1);
+
+        on_spot_rolled(&mut harness.world, harness.player, later, realm_spot(1, 2));
+
+        let info = shop_info(&harness.world, harness.player);
+        assert_eq!(info.last_refresh, later);
+        assert_eq!(info.djinn, [realm_spot(1, 2)]);
+    }
+
+    #[test]
+    fn a_spot_rolled_in_the_same_week_replaces_only_its_realms_spot() {
+        let mut harness = Harness::new();
+        let old = vec![realm_spot(1, 1), realm_spot(2, 1)];
+        on_refreshed(&mut harness.world, harness.player, NOW, old);
+
+        on_spot_rolled(&mut harness.world, harness.player, NOW, realm_spot(2, 3));
+        on_spot_rolled(&mut harness.world, harness.player, NOW, realm_spot(3, 1));
+
+        let info = shop_info(&harness.world, harness.player);
+        assert_eq!(info.last_refresh, NOW);
+        assert_eq!(
+            info.djinn,
+            [realm_spot(1, 1), realm_spot(2, 3), realm_spot(3, 1)]
         );
     }
 }
