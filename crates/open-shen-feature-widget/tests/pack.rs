@@ -36,7 +36,7 @@ fn the_7_2_widgets_load_with_every_cooldown_group() {
 }
 
 #[test]
-fn the_legacy_names_and_the_teapot_resolve_26_of_the_7_2_widgets() {
+fn the_recovered_and_legacy_names_resolve_72_of_the_7_2_widgets() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -44,7 +44,7 @@ fn the_legacy_names_and_the_teapot_resolve_26_of_the_7_2_widgets() {
 
     let unresolved = kind::unresolved(tables);
 
-    assert_eq!(unresolved.len(), 104 - 26);
+    assert_eq!(unresolved.len(), 104 - 72);
     assert!(
         unresolved.contains(&ItemId(220019)),
         "the blessing camera has no kind"
@@ -54,6 +54,9 @@ fn the_legacy_names_and_the_teapot_resolve_26_of_the_7_2_widgets() {
     assert_eq!(kind_of(220014), Some(WidgetKind::AbilityGroupGenerator));
     assert_eq!(kind_of(220021), Some(WidgetKind::Activity));
     assert_eq!(kind_of(220029), Some(WidgetKind::AttachAbilityGroup));
+    assert_eq!(kind_of(220005), Some(WidgetKind::AnchorPoint));
+    assert_eq!(kind_of(220006), Some(WidgetKind::Bonfire));
+    assert_eq!(kind_of(220043), Some(WidgetKind::CaptureAnimal));
 }
 
 #[test]
@@ -104,7 +107,7 @@ fn the_7_2_gadget_builder_reads_its_new_config() {
 }
 
 #[test]
-fn the_7_2_sumeru_detector_and_capture_nets_wait_on_the_type_recovery() {
+fn the_7_2_sumeru_detector_and_capture_nets_read_their_recovered_kind() {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
@@ -113,15 +116,15 @@ fn the_7_2_sumeru_detector_and_capture_nets_wait_on_the_type_recovery() {
     let data = ResourcePack::load(&config, &[Area::Widget, Area::Monster]).unwrap();
     let kind_of = |material| WidgetConfig::find(&data, ItemId(material)).unwrap().kind;
 
-    for detector in [220003, 220009, 220034] {
+    for detector in [220003, 220009, 220034, 220058] {
         assert_eq!(kind_of(detector), Some(WidgetKind::ClientDetector));
     }
-    assert_eq!(kind_of(220058), None);
     let net = data.widget().widget(ItemId(220043)).unwrap();
     assert_eq!(net.capture_tag_array, [1001, 1002, 1003]);
-    assert_eq!(kind_of(220043), None);
+    assert_eq!(kind_of(220043), Some(WidgetKind::CaptureAnimal));
     let crab = MonsterId(28030301);
-    assert!(capture::match_tags(&data, ItemId(220043), crab).is_empty());
+    let tags = capture::match_tags(&data, ItemId(220043), crab);
+    assert_eq!(tags, [1001, 1002, 1003].into());
 }
 
 #[test]

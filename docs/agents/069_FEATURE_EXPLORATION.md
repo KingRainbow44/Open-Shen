@@ -1786,10 +1786,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   which retire the `tribal_open_when_unresolved` fallback once resolved, and which requests the
   7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL` (7210) and
   `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203). Verify the fallback in-game until then.
-- [ ] Recovery: `BlossomChest`'s `chestGadgetId`. `KDINCOCNHKF` matches AstaPS-Resource's values
-  by row (70210109 Mora, 70210110 EXP, 70210113 the free ones) but is unverified, so
-  `BlossomChestRow` does not read it; confirm it from the 7.2 client's reader for the table, then
-  map it there and point the blossom chest in-game checks at the row's gadget.
+- [x] Recovery: `BlossomChest`'s `chestGadgetId` is `KDINCOCNHKF` (Progress 11-24-2026
+  06:30:00); `BlossomChestRow` reads it. Pointing the blossom chest in-game checks at the row's
+  gadget is left to the blossom owner.
 - [ ] Recovery: confirm a zone id equals its polygon id against the `deathZoneId` of the
   client's sector volumes (scene assets the pack does not extract); the matched zones assume it.
 - [x] `persist.rs` for explore, reputation and investigation; their login notifies at 2200 and
@@ -2183,3 +2182,17 @@ None.
   `level_route_id`, world-group's `SpawnSource::ScriptMonster` field, and world-gadget's
   `LevelRoute` sent as `SceneMonsterInfo.level_route_id`. Tests seen failing first. In-game check
   on the script binding's `hunting.rs`, not run (no 7.2 command id takes a bounty).
+- [11-24-2026] (06:30:00) Exploration column recovery (`feat/m8-recovery-r3`):
+  - `KDINCOCNHKF` is `chestGadgetId`. The 7.2 chest row class holds four plain uints and two enums
+    in 3.4's order of kinds (`id`, `chest_gadget_id`, `world_resin`, `resin`, then
+    `refresh_type`, `client_show_type`); the client's resin reader takes `resin` from offset
+    0x1C and matches the refresh type at 0x14, `id` shares its identifier with every other
+    table's id, and of the two uints left only `KDINCOCNHKF` holds gadget ids (70210109 Mora,
+    70210110 EXP, 70210113 the free ones; the other is 1). Test
+    `a_blossom_chest_row_reads_resin_and_the_chest_gadget_at_its_7_2_keys` and the real pack
+    load test, seen failing first.
+  - Not settled statically, left to a runtime read: `isDefaultShowMark`, `RoutineType`'s
+    `AGOEELJPFGM` and `JBCBBJKPJNC`, `ReputationLevel`'s `LBPGCPBMBBK` and `OOHICIKJAHN`, the
+    unused `TribalReputation` fields and `LLJPGFLHBBJ`. The paired columns hold the same value on
+    every 7.2 row and the client's readers copy them in file order without a use that tells
+    them apart.

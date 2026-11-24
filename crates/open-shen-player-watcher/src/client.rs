@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, trial};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_proto::ClientCode;
 use open_shen_proto::game::{
     WatcherAllDataNotify, WatcherChangeNotify, WatcherEventNotify, WatcherEventTypeNotify,
 };
@@ -15,6 +16,9 @@ use tracing::debug;
 use crate::api::{Step, apply, is_announced};
 use crate::state::{WatcherConfig, WatcherId, Watchers};
 use crate::table::{TriggerMode, handler};
+
+pub(crate) const CLIENT_VERSION: &str = "v72";
+pub(crate) const TRIGGER_FAMILY: &str = "watcher_trigger_type";
 
 /// An ability group a live watcher grants, and the feature tag an avatar needs for it.
 struct CombatGrant {
@@ -43,9 +47,10 @@ pub(crate) fn on_event_type_notify(
     ctx: &HandlerCtx,
     notify: WatcherEventTypeNotify,
 ) {
-    let Some(kind) = WatcherTriggerType::from_code(notify.watcher_trigger_type) else {
+    let codes = open_shen_proto::client_codes(CLIENT_VERSION);
+    let Some(kind) = trigger_of(notify.watcher_trigger_type, codes) else {
         debug!(
-            "watcher trigger type {} is not a 3.4 code",
+            "watcher trigger type {} is neither a 3.4 nor a recovered code",
             notify.watcher_trigger_type
         );
         return;
@@ -65,6 +70,17 @@ pub(crate) fn on_event_type_notify(
     for id in ids {
         apply(world, ctx.player, id, Step::Add(notify.add_progress));
     }
+}
+
+/// The 3.4 code's type, else the post-3.4 type a recovered 7.2 client code names.
+fn trigger_of(code: u32, codes: &[ClientCode]) -> Option<WatcherTriggerType> {
+    if let Some(kind) = WatcherTriggerType::from_code(code) {
+        return Some(kind);
+    }
+    let mut recovered = codes.iter();
+    let named = recovered.find(|known| known.family == TRIGGER_FAMILY && known.code == code)?;
+
+    WatcherTriggerType::from_excel_name(named.name)
 }
 
 /// The non-empty params as numbers in slot order; `None` when one is not a number.
@@ -395,14 +411,52 @@ mod tests {
     const INPUT_DEVICE: WatcherId = WatcherId::new(WatcherKind::Global, 3010);
 
     fn report_type(harness: &mut Harness, kind: WatcherTriggerType, param_list: Vec<u32>) {
+        let code = kind.code().expect("a 3.4 trigger type");
+        report_code(harness, code, param_list);
+    }
+
+    fn report_code(harness: &mut Harness, code: u32, param_list: Vec<u32>) {
         let notify = WatcherEventTypeNotify {
-            watcher_trigger_type: kind.code().expect("a 3.4 trigger type"),
+            watcher_trigger_type: code,
             param_list,
             add_progress: 1,
             ..Default::default()
         };
         let ctx = harness.ctx();
         harness.run(|world, _| on_event_type_notify(world, &ctx, notify));
+    }
+
+    #[test]
+    fn a_recovered_code_names_its_post_3_4_type() {
+        let shop = ClientCode {
+            family: TRIGGER_FAMILY,
+            name: "TRIGGER_ROLE_COMBAT_OPEN_SHOP",
+            code: 4711,
+        };
+
+        let device = Some(WatcherTriggerType::ChangeInputDeviceType);
+        assert_eq!(trigger_of(9, &[]), device);
+        assert_eq!(trigger_of(4711, &[]), None);
+        assert_eq!(
+            trigger_of(4711, &[shop]),
+            Some(WatcherTriggerType::RoleCombatOpenShop)
+        );
+    }
+
+    #[test]
+    fn a_type_report_by_its_7_2_code_steps_a_recovered_client_watcher() {
+        let mut harness = Harness::new();
+        let theater_shop = WatcherId::new(WatcherKind::Global, 10223);
+        let shop = config(
+            WatcherTriggerType::RoleCombatOpenShop,
+            ["", "", "", "", ""],
+            2,
+        );
+        harness.add(theater_shop, &shop);
+
+        report_code(&mut harness, 4711, Vec::new());
+
+        assert_eq!(harness.progress(theater_shop).unwrap().cur, 1);
     }
 
     #[test]

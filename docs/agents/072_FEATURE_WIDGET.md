@@ -602,8 +602,8 @@ Widget gadget lifetime, each rule a timer or hook on the gadget entity, so a des
 drops its own timer:
 
 - Lasting time (official `refreshGadgetBuilders` on the `refreshAllWidgets` timer): a placed
-  gadget with a lasting time dies (vision `DIE`) at its end. Official's bonfire leaves with `MISS`
-  instead; 7.2 has no bonfire row, so the bonfire shares the builder's `DIE` until one exists.
+  gadget with a lasting time dies (vision `DIE`) at its end. Official's bonfire
+  (`refreshBonfires`) leaves with `MISS` instead.
   Anchor gadgets follow their anchor point (above), not this timer.
 - Distance (official `tryStartTimer`, every 5 s, and `destroyGadgetFarAway`): a creator's gadget
   whose `gadgetConfigMap` row has `isDistanceDestroy` goes (`DIE`, with the creator notifies) when
@@ -613,8 +613,8 @@ drops its own timer:
   avatar starts fighting (world-combat's `InCombat` added), each of their creator gadgets with
   `isCombatDestroy` in the same scene within `combatDestroyDistance` of the avatar goes. Official
   also removes the world owner's bonfires near the fighters (`removeNearbyBonfiresOnEnterCombat`)
-  from the bonfire row's `combatDestroyDistance`, which `WidgetRow` does not read and no 7.2 row
-  has: not built.
+  closer than the bonfire row's `combatDestroyDistance`, with `MISS`; here only the fighting
+  avatar's position counts, as `InCombat` does not name the monster.
 - Login: the seam sends `WidgetGadgetAllDataNotify` at `RANK_WIDGET`, after
   `AllWidgetDataNotify` (official `WidgetGadgetMgr::notifyAllData`): the player's creator gadgets
   grouped by gadget id.
@@ -937,6 +937,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `open-shen-resources` (`binout/widget.rs`) with the fallback kind map and tests.
 - [ ] Recover every `ConfigWidgetNew` `$type` name from the 7.2 client, record how each was
   obtained, and hand them to 018's name map (report to 018's owner); list what stays unresolved.
+  - [x] 25 of 45 recovered (Progress 11-24-2026 06:30:00), read through `kind.rs`'s
+    `RECOVERED_TYPES` until 018's map names them; the 20 left need the client's type registry
+    read at runtime.
 - [x] `config.rs`, `kind.rs`: tests, then implementation.
 - [x] `cooldown.rs`, `slot.rs`: tests, then implementation and their handlers (slots, the 7.2
   quick slot list, group cooldowns).
@@ -959,7 +962,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Widget gadgets: lasting time, distance and combat destruction (official
   `destroyGadgetFarAway`, `destroyGadgetCombatNearBy`), the login `WidgetGadgetAllDataNotify` and
   the anchor gadget respawn on scene entry.
-  - [ ] The bonfire's `MISS` on expiry and its combat removal, once a bonfire row exists.
+  - [x] The bonfire's `MISS` on expiry and its combat removal, now that 220006 is named.
 - [x] The detector and scan effects in the seam: `FindGatherPoint` with the Rsp's detector data
   (045's one-off gather point index), `DetectNearby`, `ScanEntity` with 017's camera scans, the
   treasure map detector's `ACTIVITY_CLOSE`, the owner's hint cleared on gather or death; tests
@@ -1159,3 +1162,35 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [11-23-2026] (23:30:00) `cooldown::clear` for 034's new `widget clearcd`: every group, the
   anchor and the bonfire use dropped, each group sent with time 0. Test
   `clearing_drops_every_cooldown_and_sends_each_group_ready`, seen failing on a `todo!()` first.
+- [11-24-2026] (06:30:00) `$type` recovery and the bonfire (`feat/m8-recovery-r3`):
+  - Named by a legacy `ConfigWidget.json` name on one of the type's rows (one `$type` is one class,
+    so the name holds for its other rows): `AGAMNLEIMPF` `ToyClintCollector`, `BNPBPADCCIP`
+    `AddBuff`, `BPNGHEGFPJL` `ToyOpenPage`, `CBPCAHKFPNL` `ToyWaterSprite`, `DBDDDDGMNND`
+    `ToyAbilityGroupGenerator`, `GIKIBABBIPO` `ToyClintDetector`, `HIPJMEDMBNO`
+    `ToyMiracleRing`, `HNCFFPEJDPL` `ToyGadgetBuilder`, `LAGGOAJNAML` `UseAttachAbilityGroup`,
+    `LHBECPIOJCM` `ToyTreasureMapDetector`, `MDFBMCJMCFI` `ToyOneoffGatherPointDetector`,
+    `MIHPFGFBMEC` `ToyTakePhoto`.
+  - Named by fields only one 3.4 class (hk4e-sources' `ConfigWidgetNew` readers) has:
+    `AAOGPILGKKL` `ScanCamera` (`scanType`), `BJDIOFNCDCA` `CaptureAnimal` (`captureTagArray`),
+    `DDECJCBIBNB` `ToyCamera` (`cameraID`), `DIKGGOAFEFN` `ToyAdeptiAbode` (already read),
+    `DLLBAMHDDOL` `CoinCollect` (`energyLimit`, `skillEnergyCost`), `FBLCMELPKCG` `ToyCrystal`
+    (`energyCost`, `meterType`), `GDHOBMCFAHB` `WeatherWizard` (`shieldMax`, `levelSGVKey`),
+    `GJKILFFOEKN` `ToyHitTree` (`hitNumLimit`), `LMLHEICPNOG` `ToyFeather` (`showHint`),
+    `MFHKLODLEDM` `ToyBonfire` (`combatDestroyDistance` with `coolDown`), `MJDPJJBINAD`
+    `ToyAnchorPoint` (`invalidSceneIds`), `OPDOKGCHLGG` `ToyLunchBox` (`healMaterials`),
+    `PJONBJIKAPC` `LightStone` (`skyCrystalDetectorOpenLevel`).
+  - Unresolved: `JPOOPJPKPOC` (legacy `ConfigWidgetBlessingCamera`, which has no `WidgetKind`);
+    `ACCDEIOPFLP`, `CGFHBPBIJEB`, `DIIICBCIHNK`, `FAJAABMDEJF`, `NECAEHECONI` (each fits
+    `UseAttachAbilityTrigger` and the six classes under it); `CAFNKBOKIPM`, `CEGMHLEJAOJ`,
+    `CPCPHFGKGMP`, `GBOKAEILIOK`, `HFCFOMFPEFM`, `LAPLOKJKPAB`, `OGGDFHPOGDO` (each fits
+    `ToyCreateGadgetBase` and the four classes under it); `PMAMJFPOLLE` (`ToyOpenPage` or
+    `ToyInstrument`; `BPNGHEGFPJL` is the first, which does not prove this one the second);
+    `IJBCBPNOOIB` (only base fields); `DGKFGMOOFAJ`, `FLKLMICONBL`, `GHHMNCEOPPN`,
+    `MGNMPOBMBOD`, `PIFIPONNLFD` (fields no 3.4 class has).
+  - The 7.2 pack resolves 72 of its 104 widgets (26 before). Bonfire: `WidgetRow` reads
+    `combatDestroyDistance`; the seam's placed bonfire (`Source::Bonfire`) leaves with `MISS` at
+    its lasting time, and a fight starting closer than the bonfire row's `combatDestroyDistance`
+    (strictly, as official) to the fighting avatar takes every bonfire of the world in that scene
+    with `MISS`. Official also measures from the monster that started the fight; world-combat's
+    `InCombat` does not name it, so only the avatar counts. Tests seen failing first. In-game
+    checks on the crate's and the seam's `INDEX.md`, not run.

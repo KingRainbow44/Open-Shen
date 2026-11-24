@@ -23,8 +23,8 @@ and fireworks.
   - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
     walk away and teleport to it from the map; the waypoint gadget stands where the character
     stood and the teleport lands there.
-  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one and stay online
-    past its lasting time; the waypoint leaves the map and its gadget vanishes.
+  - [ ] **In-game:** `give 220005 1` (the portable waypoint, `$type` `MJDPJJBINAD`), place one and
+    stay online past its lasting time; the waypoint leaves the map and its gadget vanishes.
 - `src/attach_group.rs`: Attach ability group widgets (official
   `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
   second group (`WidgetUseAttachAbilityGroupChangeNotify`), leaving quick use takes it off
@@ -36,8 +36,8 @@ and fireworks.
     serve ability is off after the teleport.
   - [x] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on,
     a second use takes it off, and switching character while it is on takes it off.
-  - [ ] **In-game:** once a capture net's kind is recovered, slot it and use its skill; the shared
-    cooldown ring starts and a second use inside it is refused.
+  - [ ] **In-game:** `give 220043 1` (a capture net, `$type` `BJDIOFNCDCA`), slot it and use its
+    skill; the shared cooldown ring starts and a second use inside it is refused.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
   (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
@@ -75,10 +75,14 @@ and fireworks.
     answered and the burst stops short of the rate limit.
   - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect
     appears on the active character and survives a character switch.
-- `src/kind.rs`: `WidgetKind`, `kind_of_type` (3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*`
-  class names; legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot
-  `$type` `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the
-  legacy name; a disagreement has no kind), `unresolved`.
+- `src/kind.rs`: `WidgetKind`, `kind_of_type` (the 25 recovered 7.2 `$type`s in
+  `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names; legacy
+  `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot `$type`
+  `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name;
+  a disagreement has no kind), `bonfire` (the bonfire row, official
+  `findWidgetConfig<ConfigWidgetToyBonfire>`), `unresolved`.
+  - [ ] **In-game:** `give 220008 1` (the lunch box, `$type` `OPDOKGCHLGG`, no legacy row), slot
+    it and set a heal food; quick use is accepted instead of refused as an invalid material.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
   the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
 - `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.

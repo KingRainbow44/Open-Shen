@@ -27,6 +27,12 @@ pub enum Step {
         key: u32,
         then: Option<u32>,
     },
+    /// Official `var_map_[key] = value`, then `cur` set to `then` when given.
+    Var {
+        key: u32,
+        value: i32,
+        then: Option<u32>,
+    },
 }
 
 impl Step {
@@ -35,7 +41,7 @@ impl Step {
             Self::Add(delta) => cur.saturating_add(delta),
             Self::Set(value) => value,
             Self::Max(value) => cur.max(value),
-            Self::Mark { then, .. } => then.unwrap_or(cur),
+            Self::Mark { then, .. } | Self::Var { then, .. } => then.unwrap_or(cur),
         }
     }
 }
@@ -282,8 +288,14 @@ pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step
     let Some(state) = watchers.active.get_mut(&id) else {
         return;
     };
-    if let Step::Mark { key, .. } = step {
-        state.vars.entry(key).or_insert(0);
+    match step {
+        Step::Mark { key, .. } => {
+            state.vars.entry(key).or_insert(0);
+        }
+        Step::Var { key, value, .. } => {
+            state.vars.insert(key, value);
+        }
+        _ => {}
     }
     let cur = step.apply(state.cur);
     if cur == state.cur {

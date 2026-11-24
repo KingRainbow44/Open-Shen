@@ -901,7 +901,9 @@ and info hooks, and the moderation callout.
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
   `detector_data`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget dies at
-  its lasting time, a creator gadget goes when its owner's scene differs or the avatar is past
+  its lasting time (a bonfire leaves with `MISS`), a fight starting closer than the bonfire row's
+  `combatDestroyDistance` to the fighter's avatar takes this world's bonfires (`MISS`), a
+  creator gadget goes when its owner's scene differs or the avatar is past
   `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
@@ -921,8 +923,10 @@ and info hooks, and the moderation callout.
     cooldown and use it again; the first gadget is gone and the second stands where aimed.
   - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
     then remove it from the map; the waypoint gadget vanishes with it.
-  - [ ] **In-game:** once a bonfire widget's kind is recovered, place a bonfire; it stands where
-    aimed and burns.
+  - [ ] **In-game:** `give 220006 1`, slot the bonfire in quick use and use it; it stands where
+    aimed and burns, and after its 300 s lasting time it fades out (`MISS`) instead of dying.
+  - [ ] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack;
+    when the character enters combat the bonfire vanishes.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
   - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the

@@ -19,8 +19,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [x] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
     note its count in the achievements menu, then relog; it shows the same count.
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
-  `WatcherEventTypeNotify` (client watchers of the 3.4 type code whose filled params, as numbers,
-  equal the list), `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every
+  `WatcherEventTypeNotify` (client watchers of the 3.4 type code, or of a post-3.4 type by its
+  7.2 code from the protocol's client codes, whose filled params, as numbers, equal the list),
+  `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every
   live watcher, and the `COMBAT_CONFIG_COMMON` ability grant (official
   `processAbilityGroupOnAddWatcher`): each live watcher's `params[1]` ability group, limited to
   avatars holding the `params[2]` feature tag when set, written to every formal and trial
@@ -29,6 +30,29 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001,
     a `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips
     list.
+  - [ ] **In-game:** open the role combat shop (global row 10223, `ROLE_COMBAT_OPEN_SHOP`, 7.2
+    code 4711); the gate trace shows `WatcherEventTypeNotify` with type 4711 answered by
+    `WatcherChangeNotify` removing 10223.
+  - [ ] **In-game:** open the role combat build event detail (global row 10258,
+    `ROLE_COMBAT_OPEN_BUILD_EVENT_DETAIL`, code 4714); 10258 is removed the same way.
+  - [ ] **In-game:** open a character mastery detail page (global row 10225,
+    `CHAR_MASTER_OPEN_DETAIL_PAGE`, code 4807); 10225 is removed the same way.
+  - [ ] **In-game:** open the music game book, a beatmap, an album, play one for the first time,
+    open an official detail and the mod page (global rows 10292, 10293, 10294, 10295, 10403 and
+    10422, codes 19, 20, 21, 22, 27 and 28); each row is removed the same way.
+  - [ ] **In-game:** open the relic dust page (global row 5003, `RELIC_DUST_PAGE`, code 23);
+    5003 is removed the same way.
+  - [ ] **In-game:** get the dungeon rewind hint (global row 10508, `DUNGEON_REWIND_HINT`, code
+    29); 10508 is removed the same way.
+  - [ ] **In-game:** unlock an adventure glossary entry (global row 10561,
+    `ADVENTURE_GLOSSARY_UNLOCK`, code 30); 10561 is removed the same way.
+  - [ ] **In-game:** finish a Natlan relation (achievement 84328, `NATLAN_RELATION_COMPLETE`, code
+    18); 84328 completes.
+  - [ ] **In-game:** once a Beyond handbook owner adds its watchers, open the handbook's
+    subscribe and personal edit pages (`CLIENT_SUBSCRIBE_BEYOND_LEVEL` and
+    `CLIENT_OPEN_EDIT_BEYOND_PERSONAL`, codes 6111 and 6113); each watcher finishes.
+  - [ ] **In-game:** `OPEN_INSTRUMENT_WIDGET_PAGE` (code 24) and `OPEN_TEAM_SIDE_SELECT_DIALOG`
+    (code 5031) have no 7.2 pack row; once one is listed, open that page and the row finishes.
   - [ ] **In-game:** once 067 adds achievements, log in with a team holding an avatar whose
     feature tags include 1055 and one without; achievement 82003's watcher (group
     `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's
@@ -104,6 +128,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     then open the tip and close it; its new mark clears, and after a relog it stays read.
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
+- `stage.rs`: `COMBAT_MULTICOND_CONFIG_COMMON` (official `CombatMulticondConfigCommonWatcher`):
+  `WatcherEventStageNotify` adds to the stage's var when the stage is in `params[1]`, then sets
+  progress to the lowest (`params[2]` 1, AND) or highest (2, OR) stage count; another logic code
+  keeps the count only.
+  - [ ] **In-game:** with achievement 82276 (`LevelAbility_Combat_Achievement_Watcher_4`, stages
+    1, 2 and 3, AND) open, meet all three stages its level ability reports; the gate trace shows
+    three `WatcherEventStageNotify` and 82276 completes only after the third.
 - `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
   progress and vars), `WatcherIndex`; a live watcher keeps, runtime only, when an add made it new.
@@ -128,8 +159,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     get the current avatar hit by Cryo, Pyro, Hydro and Electro in turn; watchers 5006005,
     5006006, 5006007 and 5006008 each finish within a second of their element.
 - `table.rs`: `TriggerHandler`, `TriggerMode` (`Server` with an optional refresh, `Client`,
-  `Leaf`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`, `id_set` (a `;` or `,`
-  separated param, public for leaf owners); `table/` holds the handlers.
+  `Leaf`, `Stage`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`, `id_set` (a `;` or
+  `,` separated param, public for leaf owners); `table/` holds the handlers. The 17 post-3.4
+  client types the 7.2 client reports by code are `Recovered` client entries.
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,

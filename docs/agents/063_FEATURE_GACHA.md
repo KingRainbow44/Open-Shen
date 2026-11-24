@@ -1284,3 +1284,7 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   without "etc.". Official sends the row's `displayUp4ItemList` as is, so the fix is pack data:
   row `306` (and any weapon row inferred the same way) lists only the weapon its panel names
   (079 "Gacha banners and pools"). The 1306 check is reworded for the pack change, not run.
+- [11-24-2026] (06:30:00) The chronicled wish's gacha type is 500 (`GACHA_TYPE_ACTIVITY_CITY` in
+  the 7.2 client's enum), written in `v72/client_codes.toml` under `gacha_type`
+  (`feat/m8-recovery-r3`). No `GachaType` variant yet: the pack has no banner rows of the type
+  and its pool and pity rules are server-only.

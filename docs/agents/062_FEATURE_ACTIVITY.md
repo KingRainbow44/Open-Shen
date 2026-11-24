@@ -2482,11 +2482,11 @@ entry, set through admin):
   cond `param` key, the `Server/ActivitySchedule` overlay table for 018 and 036, the `Activity`
   entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`. Each is in its
   owner's plan; building the 032 rows is 032's open `activity.rs` task.
-- [ ] Recover the 128 missing activity type codes from the 7.2 client; write them in
+- [x] Recover the 128 missing activity type codes from the 7.2 client; write them in
   Open-Shen-Protocol's `v72/client_codes.toml`, family `"activity_type"`, with how each was read
   (009).
-- [ ] Recover the 7.2 codes of the post-3.4 cond types `eval_item` answers
-  (`REGISTER_DAYS_LESS_EQUAL`) the same way; write them in `v72/client_codes.toml`, family
+- [x] Recover the 7.2 codes of the post-3.4 cond types `eval_item` answers
+  (`REGISTER_DAYS_LESS_EQUAL`, 137) the same way; write them in `v72/client_codes.toml`, family
   `"activity_cond_type"` (009).
 - [x] 017 rows: `NewActivityRow`, `ActivityCondRow`, `ActivityCondItem`, `ActivityWatcherRow`,
   `ScoreRewardRow`, `NewActivityType` (codes from the 3.4 file) in `Area::Activity`.
@@ -3036,3 +3036,8 @@ None.
   vintage hunting callers stay open on requests with no 7.2 command id; cultivation's runtime
   path stays open. Tests seen failing on `todo!()` stubs, then passing; in-game check unticked
   (`feat/m8-small-leftovers-2`).
+- [11-24-2026] (06:30:00) The 128 activity type codes and `REGISTER_DAYS_LESS_EQUAL` (137) are
+  in `v72/client_codes.toml`, each read from the member's constant in the 7.2 client's enum (the
+  names are in the client metadata); every 3.4 code agrees with its 7.2 member. `calendar.rs`
+  and `info.rs` read them as designed (`feat/m8-recovery-r3`). The per-type in-game check stays
+  unticked, not run.

@@ -2378,3 +2378,20 @@ the design above, official is built:
   resolved, only the site was missing. Test
   `a_revive_energy_fire_effect_dict_is_one_list_after_the_revive_action` (seen failing first).
   In-game check on `crates/open-shen-resources/src/INDEX.md` (`binout/ability/site.rs`), not run.
+- [11-24-2026] (06:30:00) Skill cooldown recovery (`feat/m8-recovery-r3`):
+  - `shareCDID` is `MGHCOOIHKFA`: the same identifier is the skill row's and `ClearShareCD`'s
+    field (one source name is one identifier in the 7.2 client), and every value is a
+    `ShareCDExcelConfigData` id. `cdTime` and `ignoreCDMinusRatio` are named in the 7.2 pack (641
+    and 324 rows); only 017's `AvatarSkillRow` lacks them.
+  - `ModifySkillCD` has no use in the 7.2 pack. `ModifyAvatarSkillCD` (145 uses) names `cdDelta`,
+    `cdRatio`, `skillID`, `skillSlot`, `doOffStage`, `target` and `predicates`, plus 7.2's
+    `LJGDCEHKPDC` (a dynamic float, 12 uses) and `NHNGMHMKHFE` (a bool, 6); neither is a 3.4
+    field.
+  - The shields' `max_shield` and shield are recovered into the v72 protocol (the global shield,
+    element shield and shield bar invokes); `attackee_hit_force_angle` is not, so the shield
+    damage side and `ShieldAbsorbed` stay refused.
+  - The damage mixin's hidden `elementTypeModifier` is `BHKOMONNCEE` on shape only (the one
+    field of its own class type, at the 3.4 field's place among the floats); unconfirmed, so the
+    mixins carrying it stay inert.
+  - Nothing built: skill cooldown tracking still has no plan holding its saved state, so
+    `AvatarShareCDSkillStart`, `ModifySkillCD` and `ModifyAvatarSkillCD` stay unbuilt.
