@@ -125,8 +125,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `flush_store` react system (`StoreItemChangeNotify` with equipment, material and furniture
   stacks, `StoreItemDelNotify` with the guids of stacks paid to zero, then one `ItemAddHintNotify`
   per grant, overflow transform results in their own list too), `flush_item_notifies` (one
-  player's props and batch sent at once), and `send_exceed_limit`, the immediate
-  `CheckAddItemExceedLimitNotify` with the full stacks and stores.
+  player's props and batch sent at once), `send_exceed_limit`, the immediate
+  `CheckAddItemExceedLimitNotify` with the full stacks and stores, and `auto_pick_drop_info`
+  (official `triggerItemAddEvent`'s `GadgetAutoPickDropInfoNotify`: equipment and stacks by guid,
+  the rest summed per id).
   - [ ] **In-game:** pick a Windwheel Aster, open the materials tab; it is listed with its count.
     Log out, wait for the save, log in; the tab lists the same count.
   - [ ] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon

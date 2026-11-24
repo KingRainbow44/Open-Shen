@@ -776,6 +776,10 @@ pub struct ResinRules {
 pub fn regen(value: u32, next_add_at: Option<UnixMillis>, now: UnixMillis, rules: &ResinRules)
     -> (u32, Option<UnixMillis>);
 pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode>;
+/// The next purchase's Primogems; `RESIN_BOUGHT_COUNT_EXCEEDED` past the day's list.
+pub fn purchase_price(world: &World, player: Entity) -> Result<ItemCount, Retcode>;
+/// One more purchase today, told to the client; `buy` and a 7.2 Primogem claim (050).
+pub fn count_purchase(world: &mut World, player: Entity);
 ```
 
 The resin count is the material map entry for item 106 (055); this module owns only the regen
@@ -1923,3 +1927,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: the four climate props are
   written by 032's climate seam (`CUR_CLIMATE_METER` as 100 times the meter) and restore 039's meter
   at spawn.
+- [11-24-2026] (03:50:00) On `fix/world-dungeon-claim-and-rechallenge`: `resin.rs` gains
+  `purchase_price` and `count_purchase`, which `buy` now uses, so 050's Primogem claim (the 7.2
+  `HCOIN` cost type) pays the day's purchase price and counts as a purchase (agent pick). Tests
+  `a_counted_purchase_moves_the_price_on_and_tells_the_client` and
+  `no_purchase_is_priced_past_the_daily_limit`, seen failing first.

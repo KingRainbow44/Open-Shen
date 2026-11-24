@@ -553,6 +553,11 @@ same order, for a caller whose next packets must follow the items, as official `
 sends them before it returns: the 032 seam calls it after the interact grant, so a gathered
 point's drop hint and death come after the item notifies.
 
+`auto_pick_drop_info(world, player, &obtained)` builds the `GadgetAutoPickDropInfoNotify` official
+`triggerItemAddEvent` sends for a reason with `is_show_gadget_auto_pick_drop_info_notify` (050's
+statue claim): equipment as its full item, a stack as its item with the added count, the rest
+summed per item id as materials, last. The caller sends it after the flush.
+
 `CheckAddItemExceedLimitNotify` is not batched: a refused check sends it at once, and the refusal
 grants nothing, so no store notify of the same batch follows it.
 
@@ -1757,3 +1762,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `every_card_game_gain_op_is_used_on_gain` and
   `a_card_game_card_passes_both_bag_checks_and_is_used_on_gain`, seen failing first; the pack
   test `every_7_2_card_game_gain_item_is_used_on_gain`.
+- [11-24-2026] (03:50:00) On `fix/world-dungeon-claim-and-rechallenge`: `notify.rs` gains
+  `auto_pick_drop_info` for 050's statue claim. Test
+  `an_auto_pick_list_carries_equipment_and_stacks_by_guid_and_sums_the_rest_per_id`, seen failing
+  first. Whether the 7.2 reward panel opens on it is an in-game check on the seam's `interact.rs`.

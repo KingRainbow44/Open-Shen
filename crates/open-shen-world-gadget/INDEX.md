@@ -46,9 +46,9 @@ monster weapons and the monster death pipeline.
   script's gadget, the first appear carrying `blossom_chest`), the claim `check` (804, 815, 814,
   816 and 817 in official order, after which the seam opens resin) and `plan` (`check`, then
   original resin times the row's `resin` once per claim (`claim_times`, up to two) with one roll
-  each, none on a free chest, one condensed resin
-  for three (7.2's recipe, official 3.4 rolled two) only where it replaces that resin, else
-  681) and `apply` (the claim, state 102,
+  each, none on a free chest, a stand-in (`reward::stand_in_cost`: one Condensed, Fragile or
+  Transient Resin, or the day's resin purchase in Primogems) for three (7.2's recipe, official
+  3.4 rolled two) only where it replaces that resin, else 681) and `apply` (the claim, state 102,
   `BlossomChestOpened`, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
   `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with `BlossomChestInfoNotify`), and `start`,
   the life timer of a chest back from its save. The seam pays and grants. `create` records the
@@ -57,8 +57,15 @@ monster weapons and the monster death pipeline.
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears
     as the script's gadget 70210106. Open it with at least 20 Original Resin; the
     resin drops by 20, the rewards reach the bag once and the chest fades.
-  - [x] **In-game:** as above, but `give 220007 1` first and pick Condensed Resin; one condensed
+  - [ ] **In-game:** as above, but `give 220007 1` first and pick Condensed Resin; one condensed
     resin goes, the rewards come three times and the chest fades.
+  - [ ] **In-game:** as above, but `give 107012 1` first and pick Transient Resin; one Transient
+    Resin goes, the rewards come three times and the chest fades.
+  - [ ] **In-game:** as above, but pick Primogems; the day's resin price (50 for the first)
+    goes, the resin purchase count in the resin panel rises by one, and the rewards come three
+    times.
+  - [ ] **In-game:** as above, but `give 107009 1` first and pick Fragile Resin if the dialog
+    offers it; one Fragile Resin goes and the rewards come three times.
   - [ ] **In-game:** as above, with at least 40 Original Resin, and pick "Use 40 Original Resin
     to claim 2 times"; the resin drops by 40, the rewards reach the bag twice and the chest fades.
   - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the same blossom;
@@ -486,6 +493,8 @@ monster weapons and the monster death pipeline.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/reward.rs`: `CONDENSED_ROLLS`, `MAX_CLAIM_TIMES` and `claim_times` (the 7.2 multiple
   claim: one by default, two only with original resin, else 830), shared with 050's statue.
+  `ClaimCost` and `stand_in_cost` (the 7.2 Condensed, Fragile, Transient Resin and Primogem
+  claims, three rolls where the cost is 20 original resin, else 681).
   `GeneralReward` (official `GroupGadgetGeneralRewardParam`: reward or its
   `RewardDrop` drop form, qualified and remaining uids, resin, dead time, destroy cd), inserted on
   a spawned gadget; appear notifies carry it as `general_reward`. The take (official
