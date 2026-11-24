@@ -130,14 +130,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
   (refreshes read the bag).
-  - [ ] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
+  - [x] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
     `give 104013 100`, `give 114001 1`, `give 114002 1`, `give 112014 5`, `give 112011 3`; level
     the new Dull Blade to 20, ascend it, level it to 40 and ascend it again; achievement 80017
     (`WEAPON_PROMOTE` 2) completes.
-  - [ ] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
+  - [x] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
     4-star ring to +16; achievement 80027 (`RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` 17, rank 4)
     completes.
-  - [ ] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
+  - [x] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
     (`WEAPON_UPGRADE` 10) shows done, and still does after a relog.
   - [ ] **In-game:** `give 11406`, `give 104013 100`, `give 202 1000000`; level the new
     sword 11406 to 20; handbook row 62029 (`SPECIFIED_WEAPON_UPGRADE` 11406, 20) shows
