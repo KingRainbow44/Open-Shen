@@ -469,6 +469,16 @@ pub fn hurt_by_ability(world: &mut World, player: Entity, ability: &str);
 `ELEMENT_REACTION` (29 7.2 rows) is no 3.4 type and no watcher row: all 29 are
 `RoleCombatExtraLevelTargetExcelConfigData` targets, outside this crate.
 
+### World boss chest takes (M8)
+
+Official `WorldBossRewardWatcher`, a `RefreshableServerWatcher` on `BossChestTakeEvent`, which
+`PlayerSceneComp::addBossChestTakeNum` raises for an open-world boss chest take (048's "World boss
+chests", 057's `count_boss_chest_take`). The step adds 1. The refresh, with p0
+(`is_trace_back`) nonzero, raises progress to the saved total of takes once it is above
+(`Step::Max`; the 3.4 decompile reads `addProgress(progress - total)`, an unsigned wrap that only
+makes sense as the other way round). `WatcherEvent::BossChestTaken` translates 057's
+`PlayerEventKind::BossChestTaken`. Tests: the step and the refresh with p0 on and off.
+
 ### Orderings
 
 Within one settle: the owner's notify for a watcher (for example 067's achievement update) comes
@@ -563,7 +573,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `WeeklyBossKillEvent` | 9 | `WEEKLY_BOSS_KILL` 9 | 054 `DungeonFinished` (built); the open-world kill needs the config id on 049 `BossKilledByHate` | M7 |
 | `DoneTowerUnhurtEvent` | 3 | `DONE_TOWER_UNHURT` 3 | 070 `report` | M7 |
 | `MpDungeonSucceedEvent` | 3 | `MP_DUNGEON_TIMES` 3 | 054 `DungeonFinished` of a co-op run; built | M7 |
-| `BossChestTakeEvent` | 2 | `WORLD_BOSS_REWARD` 2 | 048 `ChestOpened` boss chest (route) | M7 |
+| `BossChestTakeEvent` | 2 | `WORLD_BOSS_REWARD` 2 | 057 `BossChestTaken`, an open-world boss chest take (M8, see "World boss chest takes") | M7 |
 | `DoneDungeonWithSameElementAvatarsEvent` | 1 | `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 1 | 050 `DungeonSettled` (route) | M7 |
 | `DoneTowerGadgetUnhurtEvent` | 1 | `DONE_TOWER_GADGET_UNHURT` 1 | 070 `report` | M7 |
 | `DungeonEntryChangeToBeExploredEvent` | 1 | `DUNGEON_ENTRY_TO_BE_EXPLORED` 1 | 050 entry state (route) | M7 |
@@ -1083,6 +1093,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` and `KILLED_BY_SPECIFIC_ABILITY` as `Server` entries, and
   the seam's routes from 043's `WatchedReaction`, `CreatureDamaged` and `AvatarDied`; tests on
   `todo!()` stubs seen failing first.
+- [ ] M8 `WORLD_BOSS_REWARD` ("World boss chest takes"): `WatcherEvent::BossChestTaken` from
+  057's player event, the `Server` entry with its refresh; tests first.
 
 ## Open questions
 

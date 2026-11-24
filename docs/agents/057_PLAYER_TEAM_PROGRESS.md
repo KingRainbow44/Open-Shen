@@ -576,6 +576,15 @@ pub fn roster_dungeons(data: &ResourcePack, roster_id: u32, now: UnixMillis, rul
   world owner, as official fills from the scene's owner. Unit tests on fixture rows: a passed and
   an unpassed dungeon, a boss dungeon's refresh time, a weekly boss's discount after one claim,
   a boss row without a serial row and a non-boss row (neither refreshes).
+- World boss chest takes (M8, for 048's "World boss chests"; official `PlayerSceneComp`
+  `scene_boss_chest_map_` and `total_boss_chest_take_num_`): `DungeonRecords::boss_chests`, per
+  scene the time of its last take and the takes of each `(group, config)` chest, plus the total.
+  `boss_chest_takes(world, player, scene, group, config)` is 0 once the scene's last take is in
+  an earlier week (official `refreshAndGetBossChestTakeNum`, `isSameWeek` at the daily reset);
+  `count_boss_chest_take` clears a stale week, adds one, raises the total and emits
+  `PlayerEventKind::BossChestTaken` (official `BossChestTakeEvent`, the open world's only). Saved
+  in `DungeonRecordsCompBin` fields 5 and 6. Tests: the week reset, the total and event, the
+  golden bytes and round trip.
 
 ### Collection hooks
 
@@ -832,6 +841,8 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [ ] Gadget chains: send `SceneOwnerGadgetChainLevelNotify` to a guest entering the world, once
   its 7.2 cmd id and fields are recovered from the client binary.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
+- [ ] M8 world boss chest takes ("Dungeon records"): `boss_chests`, its two functions, the event
+  and fields 5 and 6; tests first.
 - [x] `scene_progress/mod.rs`: `unlock_all` leaves plot doors out; `relock_points` for 034's
   `lockpoint`.
 - [x] `scene_progress/mod.rs`: `unlock_all` leaves every quest door out (a step locks it, or each
