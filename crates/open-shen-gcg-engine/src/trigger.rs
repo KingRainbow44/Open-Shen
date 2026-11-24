@@ -1098,7 +1098,10 @@ mod tests {
         let (catalog, duel, ctx) = ctx_on_status(any_event());
         let a = duel.active(Controller::A).unwrap();
         let own = duel.character_element(a).unwrap();
-        let other = Element::ALL.into_iter().find(|element| *element != own).unwrap();
+        let other = Element::ALL
+            .into_iter()
+            .find(|element| *element != own)
+            .unwrap();
         let of = |element| Condition::CurCharacterElement { element };
 
         assert!(duel.holds(&catalog, &ctx, &of(own)));

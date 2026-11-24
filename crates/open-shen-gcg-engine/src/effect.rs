@@ -3801,7 +3801,12 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         let a = duel.active(Controller::A).unwrap();
         let theirs = duel.field(Controller::B).deck.clone();
-        let tops: Vec<CardId> = theirs.iter().rev().take(3).map(|guid| duel.cards[guid].id).collect();
+        let tops: Vec<CardId> = theirs
+            .iter()
+            .rev()
+            .take(3)
+            .map(|guid| duel.cards[guid].id)
+            .collect();
         let before = duel.field(Controller::A).hand.len();
 
         run(
@@ -3812,7 +3817,10 @@ mod tests {
         );
 
         let hand = &duel.field(Controller::A).hand;
-        let copies: Vec<CardId> = hand[before..].iter().map(|guid| duel.cards[guid].id).collect();
+        let copies: Vec<CardId> = hand[before..]
+            .iter()
+            .map(|guid| duel.cards[guid].id)
+            .collect();
         assert_eq!(copies, tops);
         assert_eq!(duel.field(Controller::B).deck, theirs);
     }
@@ -3887,7 +3895,12 @@ mod tests {
         duel.fields[0].used_legend = true;
         duel.fields[1].used_legend = true;
 
-        run(&mut duel, &catalog, a, effect(r#"{"type": "RestoreLegend"}"#));
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "RestoreLegend"}"#),
+        );
 
         assert!(!duel.field(Controller::A).used_legend);
         assert!(!duel.field(Controller::B).used_legend);
@@ -3901,7 +3914,12 @@ mod tests {
             "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
         let counts = r#""triggers": [{"point": "Adventure", "then": [{"type": "ChangeCardVar",
             "token": 100, "op": "Add", "value": 1}]}]"#;
-        let catalog = with_card(CardCatalog::for_tests(), spot, GcgCardType::Assist, spot_body);
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            spot,
+            GcgCardType::Assist,
+            spot_body,
+        );
         let catalog = with_card(catalog, other_spot, GcgCardType::Assist, "");
         let catalog = with_card(catalog, listener, GcgCardType::OnStage, counts).build();
         let mut duel = in_main(&catalog, [0, 0]);
