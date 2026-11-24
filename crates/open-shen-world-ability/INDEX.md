@@ -34,8 +34,12 @@ authorities read.
   `UseItem` into the `UseItemFromAbility` intent for an avatar using it on itself (`item.rs`),
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
   top owner avatar (`cook.rs`), skill cooldowns (`cooldown.rs`): the cooldown
-  `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, `ModifyAvatarSkillCD`, and
-  `AvatarShareCDSkillStart` and `ClearShareCD` over world-combat's share cooldowns.
+  `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, changed by the granted talents'
+  `ModifySkillCD`, `ModifyAvatarSkillCD`, and `AvatarShareCDSkillStart` and `ClearShareCD` over
+  world-combat's share cooldowns.
+  - [ ] **In-game:** with Yun Jin at constellation 1 (an 18% shorter skill cooldown, her
+    `ModifySkillCD`), use her elemental skill, note when the client's countdown would end, then
+    relog at once; after the relog the cooldown ends at that same moment, not later.
   - [ ] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
     than 5 s left, and log back in; the skill button shows the cooldown still running from where
     it was, and the skill cannot be used again until it ends.
