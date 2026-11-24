@@ -1657,3 +1657,9 @@ None.
   player briefs kept in `GcgActiveDuel`. A duel never initialised still ends by multi's init
   timeout (official `onInitTimeout`). In-game checks on this crate's `INDEX.md` (`src/duel.rs`)
   and protocol v72, not run.
+- [11-24-2026] (11:49:06) On `feat/feature-gcg-tavern-scene`, task 1149: the tavern scene builder
+  (`scene.rs`) reseats regulars and unlocked week guests on a lone entry, picks the next seating
+  weighed by its id, fires `EVENT_GCG_TAVERN_SCENE_REFRESH` for the cats and sends
+  `GCGTavernNpcInfoNotify` on entry; a const start needs its regular seated. The game-time
+  refresh gate (`079#gcg-tavern-refresh-interval`), `character_npc` and the GM refresh are not
+  built. In-game checks on this crate's `INDEX.md` and the seam's, not run.
