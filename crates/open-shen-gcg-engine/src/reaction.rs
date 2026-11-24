@@ -19,6 +19,13 @@ impl Aura {
         self.0.clear();
     }
 
+    /// An `ElementShell`'s element stays applied whatever reacted with it.
+    pub(crate) fn keep(&mut self, element: Element) {
+        if !self.0.contains(&element) {
+            self.0 = vec![element];
+        }
+    }
+
     /// Lets the aura react with `incoming`, or applies it; the reaction found, if any.
     pub(crate) fn apply(
         &mut self,

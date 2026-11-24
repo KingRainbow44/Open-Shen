@@ -15,7 +15,7 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::DeckList;
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 3;
+pub const RULES_REVISION: u32 = 4;
 
 /// Official `GCGRule` `first_hand_card_num` and `second_hand_card_num`.
 const DEFAULT_OPENING_HAND: u32 = 4;
@@ -997,7 +997,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x8b3b_5a44_b5b7_b5d4;
+    const GOLDEN_FINGERPRINT: u64 = 0x0137_1a86_d151_1d75;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

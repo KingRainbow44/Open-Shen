@@ -2194,3 +2194,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   order), so the 7.2 choices at 6 and 1 reach base; lock blessed, golden test
   `v72_mist_trial_enter_reads_each_slot_s_trial_avatar_at_6_or_formal_guid_at_1` (fails to
   compile without the base fields). Protocol main `e534683`.
+- [11-24-2026] (09:12:11) `fix/proto-v72-gcg-deck-slots`, from static analysis of the 7.2 client (card game, 074):
+  `GCGDSDataNotify` `unlock_deck_id_list` 6, `unlock_field_id_list` 15 and
+  `unlock_card_back_id_list` 14 (the reader's tags, and the deck, field and card back unlock
+  handlers appending to the same model lists), `GCGDSCardBackUnlockNotify` 8953 with
+  `card_back_id` 2 and `GCGDSFieldUnlockNotify` 8809 with `field_id` 9 (dispatch case, handler
+  and reader), which the 13:30:42 entry of 11-21-2026 left unmapped for want of a client handler.
+  Evidence in `overrides.json`, golden tests seen failing first. Regenerating still reorders
+  fields in unrelated files with no number change; left out.

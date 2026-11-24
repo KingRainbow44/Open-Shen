@@ -527,7 +527,7 @@ impl<'a> Tick<'a> {
             return None;
         }
         let fits = match def.kind {
-            CardKind::Event => true,
+            CardKind::Event => self.duel.may_play(self.catalog, card, &[]),
             CardKind::Assist => self.field().supports.len() < SUPPORTS_MAX,
             _ => false,
         };
