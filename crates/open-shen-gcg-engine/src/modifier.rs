@@ -2,7 +2,7 @@ use crate::catalog::CardCatalog;
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{Cost, CostItem, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, Controller, SkillId, TokenKey};
-use crate::script::{CostDelta, CostSlot, HitScope, Modifier, ReviseScope, TriggerPoint};
+use crate::script::{CostDelta, CostSlot, DiceGen, HitScope, Modifier, ReviseScope, TriggerPoint};
 use crate::state::{Duel, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
@@ -117,8 +117,9 @@ impl Duel {
                 continue;
             }
             let element = match &held.modifier {
-                Modifier::AttachPhysicDamageToElement { element }
-                    if damage.element == DamageElement::Physical =>
+                Modifier::AttachPhysicDamageToElement { element, when }
+                    if damage.element == DamageElement::Physical
+                        && self.holds(catalog, &self.ctx(&held, event.clone()), when) =>
                 {
                     *element
                 }
@@ -153,19 +154,26 @@ impl Duel {
     }
 
     /// `DamageRevise` of cards covering the source, then the target's being-hit modifiers.
-    pub(crate) fn revise_damage(&self, catalog: &CardCatalog, damage: &mut Damage) -> Vec<Used> {
+    pub(crate) fn revise_damage(
+        &self,
+        catalog: &CardCatalog,
+        damage: &mut Damage,
+        reaction: Option<SkillId>,
+    ) -> Vec<Used> {
         let mut used = Vec::new();
         let source_side = self.owner(damage.source);
-        let event = Event {
+        let at = |damage: &Damage| Event {
             character: Some(damage.source),
             skill: Some(damage.skill),
             element: Some(damage.element),
             target: Some(damage.target),
+            amount: Some(damage.amount),
+            reaction,
             ..Event::at(TriggerPoint::DealDamage, source_side)
         };
         let mut multiplies = Vec::new();
         for held in self.held(catalog, source_side) {
-            let ctx = self.ctx(&held, event.clone());
+            let ctx = self.ctx(&held, at(damage));
             let (delta, when, scope, keep_usage) = match &held.modifier {
                 Modifier::DamageRevise {
                     delta,
@@ -226,7 +234,7 @@ impl Duel {
                         HitScope::Covered => self.covers(held.card, damage.target),
                         HitScope::OwnActive => self.active(target_side) == Some(damage.target),
                     };
-                    let ctx = self.ctx(&held, event.clone());
+                    let ctx = self.ctx(&held, at(damage));
                     if !covered || !self.holds(catalog, &ctx, when) {
                         continue;
                     }
@@ -237,7 +245,10 @@ impl Duel {
                         ..Used::of(&held)
                     });
                 }
-                Modifier::BeingHitDamageReduceToHalf if self.covers(held.card, damage.target) => {
+                Modifier::BeingHitDamageReduceToHalf { when }
+                    if self.covers(held.card, damage.target)
+                        && self.holds(catalog, &self.ctx(&held, at(damage)), when) =>
+                {
                     halves.push(Used::of(&held));
                 }
                 _ => {}
@@ -407,13 +418,29 @@ impl Duel {
 
     /// One fixed face per `FixRerollDice` of `side`, for its Dice phase roll.
     pub(crate) fn fixed_faces(&self, catalog: &CardCatalog, side: Controller) -> Vec<DieFace> {
-        self.held(catalog, side)
-            .into_iter()
-            .filter_map(|held| match held.modifier {
-                Modifier::FixRerollDice { face } => Some(face),
-                _ => None,
-            })
-            .collect()
+        let mut faces = Vec::new();
+        for held in self.held(catalog, side) {
+            let Modifier::FixRerollDice { face } = held.modifier else {
+                continue;
+            };
+            let character = match face {
+                DiceGen::Omni => {
+                    faces.push(DieFace::Omni);
+                    continue;
+                }
+                DiceGen::Of(element) => {
+                    faces.push(DieFace::Of(element));
+                    continue;
+                }
+                DiceGen::ActiveElement => self.active(side),
+                DiceGen::CharacterElement => self.cur_character(held.card),
+                DiceGen::DifferentBasic => None,
+            };
+            let element = character.and_then(|guid| self.character_element(guid));
+            faces.extend(element.map(DieFace::Of));
+        }
+
+        faces
     }
 }
 
@@ -1197,5 +1224,75 @@ mod tests {
         assert_eq!(other_cost.cost.dice_count(), 1);
         assert_eq!(duel.cards[&support].tokens[&TokenKey::COUNTER], 0);
         assert!(duel.in_play(support));
+    }
+
+    #[test]
+    fn being_hit_modifiers_read_the_amount_so_far_and_halving_takes_its_condition() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "BeingHitDamageRevise", "delta": -1,
+                "when": {"type": "DamageAmount", "cmp": "Ge", "value": 3}},
+                {"type": "BeingHitDamageReduceToHalf",
+                "when": {"type": "CurDamageElement", "of": ["Physical"]}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+
+        hit_from_b(&mut duel, &catalog, Target::OpponentActive, 2);
+        let after_two = hp(&duel, a);
+        hit_from_b(&mut duel, &catalog, Target::OpponentActive, 5);
+
+        assert_eq!(after_two, 10 - 1);
+        assert_eq!(hp(&duel, a), 9 - 2);
+    }
+
+    #[test]
+    fn a_revise_reads_the_reaction_its_hit_sets_off_and_an_infusion_its_condition() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "DamageRevise", "delta": 3,
+                "when": {"type": "HitReactionIn", "skills": [101]}},
+                {"type": "AttachPhysicDamageToElement", "element": "Cryo",
+                "when": {"type": "CardVar", "token": 100, "cmp": "Eq", "value": 1}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let b = duel.active(Controller::B).unwrap();
+        let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+
+        physical_from_a(&mut duel, &catalog, 1);
+        let still_physical = duel.character(b).unwrap().aura.is_empty();
+        let aura = &mut duel.character_mut(b).unwrap().aura;
+        aura.apply(Element::Pyro, catalog.reactions(), &[101]);
+        duel.cards
+            .get_mut(&status)
+            .unwrap()
+            .tokens
+            .insert(TokenKey(100), 1);
+        physical_from_a(&mut duel, &catalog, 1);
+
+        assert!(still_physical);
+        assert_eq!(hp(&duel, b), 10 - 1 - (1 + 3) - 1);
+    }
+
+    #[test]
+    fn fix_reroll_dice_can_fix_the_active_characters_element() {
+        let catalog = holding(
+            GcgCardType::Assist,
+            r#""modifiers": [{"type": "FixRerollDice", "face": "ActiveElement"}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            CARD,
+            Place::Support { side: Side::Own },
+        );
+
+        assert_eq!(
+            duel.fixed_faces(&catalog, Controller::A),
+            [DieFace::Of(Element::Cryo)]
+        );
     }
 }

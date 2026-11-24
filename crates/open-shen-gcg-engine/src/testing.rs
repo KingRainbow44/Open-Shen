@@ -430,6 +430,7 @@ mod duels {
                 counter: None,
                 one_per_side: false,
                 usage: None,
+                shield: None,
             },
         );
 

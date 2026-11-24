@@ -200,7 +200,9 @@ impl Duel {
             let owner = self.owner(source).index();
             let uses = &mut self.fields[owner].round_vars.skill_uses;
             *uses.entry((source, skill)).or_default() += 1;
-            self.skill_dealt_elemental = false;
+            *self.match_skill_uses.entry((source, skill)).or_default() += 1;
+            self.skill_hits.clear();
+            self.skill_reacted = false;
         }
 
         let owner = self.owner(source);

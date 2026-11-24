@@ -76,6 +76,7 @@ impl Duel {
                         continue;
                     };
                     self.stats[owner.index()].reactions += 1;
+                    self.skill_reacted = true;
                     self.result_seq += 1;
                     let seq = self.result_seq;
                     self.emit(Msg::NoDamageSkillResult {
@@ -124,6 +125,7 @@ impl Duel {
                 counter,
                 one_per_side,
                 usage,
+                shield,
             } => {
                 let created = Created {
                     id: *card,
@@ -133,6 +135,7 @@ impl Duel {
                     counter: *counter,
                     one_per_side: *one_per_side,
                     usage: *usage,
+                    shield: *shield,
                 };
                 self.create_card(catalog, ctx, created)
             }
@@ -154,6 +157,7 @@ impl Duel {
                         counter: None,
                         one_per_side: false,
                         usage: None,
+                        shield: None,
                     };
                     actions.extend(self.create_card(catalog, ctx, created));
                 }
@@ -405,12 +409,10 @@ impl Duel {
                     .collect()
             }
             Target::OpponentSummons => self.fields[owner.other().index()].summons.clone(),
-            Target::MissingEnergy => {
-                let mut characters: Vec<CardGuid> = self.active(owner).into_iter().collect();
-                for guid in &self.fields[owner.index()].characters {
-                    if !characters.contains(guid) {
-                        characters.push(*guid);
-                    }
+            Target::MissingEnergy | Target::StandbyMissingEnergy => {
+                let mut characters = self.switch_order_from_active(owner);
+                if target == Target::StandbyMissingEnergy {
+                    characters.retain(|guid| Some(*guid) != self.active(owner));
                 }
                 characters.retain(|guid| {
                     self.character(*guid).is_some_and(|state| {
@@ -420,6 +422,17 @@ impl Duel {
                 characters
             }
         }
+    }
+
+    /// `owner`'s characters from the active one on, in switch order.
+    fn switch_order_from_active(&self, owner: Controller) -> Vec<CardGuid> {
+        let field = &self.fields[owner.index()];
+        let start = field.active.unwrap_or(0);
+        let count = field.characters.len();
+
+        (0..count)
+            .map(|step| field.characters[(start + step) % count])
+            .collect()
     }
 
     /// The attachments of id `card` on the characters among `holders`.
@@ -891,13 +904,17 @@ impl Duel {
             counter,
             one_per_side,
             usage,
+            shield,
         } = created;
         let duration =
             duration.map(|rounds| (TokenKey::ROUND_COUNT, self.value(catalog, ctx, rounds)));
         let counter = counter.map(|start| (TokenKey::COUNTER, self.value(catalog, ctx, start)));
         let usage = usage.map(|count| (TokenKey::LIFE, self.value(catalog, ctx, count)));
-        let overrides: Vec<(TokenKey, i32)> =
-            duration.into_iter().chain(counter).chain(usage).collect();
+        let shield = shield.map(|points| (TokenKey::SHIELD, self.value(catalog, ctx, points)));
+        let overrides: Vec<(TokenKey, i32)> = [duration, counter, usage, shield]
+            .into_iter()
+            .flatten()
+            .collect();
         let owner = self.owner(ctx.this);
         let side = |side: Side| match side {
             Side::Own => owner,
@@ -1180,6 +1197,7 @@ struct Created {
     counter: Option<Value>,
     one_per_side: bool,
     usage: Option<Value>,
+    shield: Option<Value>,
 }
 
 /// A refreshed token: reset to `start`, or with a cap, `start` added up to it (never lowered).
@@ -1446,6 +1464,7 @@ mod tests {
                 counter: None,
                 one_per_side: false,
                 usage: None,
+                shield: None,
             },
         );
         assert_eq!(duel.next_guid, full);
@@ -1838,6 +1857,7 @@ mod tests {
             counter: None,
             one_per_side: false,
             usage: None,
+            shield: None,
         };
 
         let mut usages = Vec::new();
@@ -2348,5 +2368,36 @@ mod tests {
         assert_eq!(duel.field(Controller::A).hand.len(), before + 1);
         assert_eq!(duel.cards[&added].zone, Zone::Hand);
         assert_eq!(duel.cards[&added].id, CardId(330_001));
+    }
+
+    #[test]
+    fn create_card_shield_starts_its_points_over_the_scripts_own() {
+        let catalog = status(r#""modifiers": [{"type": "AddShield", "points": 1}]"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let shielded = r#"{"type": "CreateCard", "card": 900001,
+            "place": {"type": "CombatStatus", "side": "Own"}, "shield": 3}"#;
+
+        run(&mut duel, &catalog, a, effect(shielded));
+        let card = duel.field(Controller::A).combat_statuses[0];
+
+        assert_eq!(token(&duel, card, TokenKey::SHIELD), Some(3));
+    }
+
+    #[test]
+    fn standby_missing_energy_takes_the_characters_after_the_active_one_in_switch_order() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [1, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[1], SkillId(0));
+
+        assert_eq!(
+            duel.targets(&ctx, Target::MissingEnergy),
+            [own[1], own[2], own[0]]
+        );
+        assert_eq!(
+            duel.targets(&ctx, Target::StandbyMissingEnergy),
+            [own[2], own[0]]
+        );
     }
 }

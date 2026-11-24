@@ -30,6 +30,7 @@ pub struct CharacterDef {
     /// From its `GCG_TAG_ELEMENT_*` tag; sorts its owner's dice.
     pub element: Option<Element>,
     pub skills: Vec<SkillId>,
+    pub tags: Vec<CardTag>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -365,6 +366,10 @@ impl CardCatalog {
             put_all(&mut out, &[def.id.0, def.hp, def.max_energy]);
             put(&mut out, def.element.map_or(0, Element::die_side));
             put_ids(&mut out, def.skills.iter().map(|id| id.0));
+            put_len(&mut out, def.tags.len());
+            for tag in &def.tags {
+                put_bytes(&mut out, tag.0.as_bytes());
+            }
         }
         put_len(&mut out, self.cards.len());
         for def in self.cards.values() {
@@ -505,6 +510,7 @@ fn character_def(row: &GcgCharRow) -> (CardId, CharacterDef) {
         max_energy: row.max_energy,
         element,
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
+        tags: row.tag_list.iter().cloned().map(CardTag).collect(),
     };
 
     (def.id, def)
@@ -997,7 +1003,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0xc98c_870e_61bd_4c2e;
+    const GOLDEN_FINGERPRINT: u64 = 0x1a2e_67bc_fde9_47d6;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

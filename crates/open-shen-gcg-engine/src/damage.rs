@@ -48,6 +48,7 @@ impl Duel {
         };
         if let Some(reaction) = reaction {
             self.stats[source_side].reactions += 1;
+            self.skill_reacted = true;
             let bonus = self.reaction_revise(catalog, &damage, reaction.skill);
             damage.amount = damage.amount.saturating_add_signed(bonus);
         }
@@ -55,7 +56,8 @@ impl Duel {
         let amount = if piercing {
             damage.amount
         } else {
-            used.extend(self.revise_damage(catalog, &mut damage));
+            let reacted = reaction.map(|reaction| reaction.skill);
+            used.extend(self.revise_damage(catalog, &mut damage, reacted));
             let (left, emptied) = self.absorb(damage.target, damage.amount);
             for shield in emptied {
                 if self.adds_shield(catalog, shield) {
@@ -65,9 +67,7 @@ impl Duel {
             left
         };
 
-        if matches!(damage.element, DamageElement::Of(_)) {
-            self.skill_dealt_elemental = true;
-        }
+        self.skill_hits.push(damage.element);
         let character = self
             .character_mut(damage.target)
             .expect("checked alive above");

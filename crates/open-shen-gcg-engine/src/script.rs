@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use crate::catalog::{CardKind, SkillTag};
 use crate::damage::DamageElement;
-use crate::dice::{DieFace, Element};
+use crate::dice::Element;
 use crate::ids::{CardId, SkillId, TokenKey};
 
 /// One `Server/Gcg/Skill/<skillJson>.json` file; the names follow the official config classes.
@@ -129,7 +129,7 @@ pub struct Trigger {
     /// Usages taken each time it fires.
     #[serde(default)]
     pub consume: u8,
-    /// Also hears the other side's events.
+    /// Hears every event of both sides, whatever character it is about.
     #[serde(default)]
     pub either_side: bool,
 }
@@ -191,6 +191,9 @@ pub enum Effect {
         /// Starts its `GCG_TOKEN_LIFE` at this, over its scripts'.
         #[serde(default)]
         usage: Option<Value>,
+        /// Starts its `GCG_TOKEN_SHIELD` at this, over its scripts'.
+        #[serde(default)]
+        shield: Option<Value>,
     },
     /// `count` picks of `cards`; `prefer_absent` first picks ids not in `place` nor picked yet.
     CreateRandomCard {
@@ -344,8 +347,12 @@ impl Effect {
                 duration,
                 counter,
                 usage,
+                shield,
                 ..
-            } => out.extend(max_stack.iter().chain(duration).chain(counter).chain(usage)),
+            } => {
+                let starts = [max_stack, duration, counter, usage, shield];
+                out.extend(starts.into_iter().flatten());
+            }
             Self::CreateRandomCard { count, .. } => out.push(*count),
             Self::Conditional {
                 when,
@@ -386,7 +393,10 @@ pub enum Modifier {
         #[serde(default)]
         spend: Option<TokenKey>,
     },
-    BeingHitDamageReduceToHalf,
+    BeingHitDamageReduceToHalf {
+        #[serde(default)]
+        when: Condition,
+    },
     DamageRevise {
         delta: Value,
         #[serde(default)]
@@ -405,6 +415,8 @@ pub enum Modifier {
     },
     AttachPhysicDamageToElement {
         element: Element,
+        #[serde(default)]
+        when: Condition,
     },
     /// Any non-piercing damage of what the card covers becomes `element`.
     SetDamageElement {
@@ -450,7 +462,7 @@ pub enum Modifier {
         when: Condition,
     },
     FixRerollDice {
-        face: DieFace,
+        face: DiceGen,
     },
 }
 
@@ -472,14 +484,12 @@ impl Modifier {
             | Self::ChangeCharacterReviseCost { when, .. }
             | Self::PlayCardCostFromToken { when, .. }
             | Self::ChangeCharacterSetQuick { when }
+            | Self::BeingHitDamageReduceToHalf { when }
+            | Self::AttachPhysicDamageToElement { when, .. }
             | Self::SetDamageElement { when, .. } => {
                 when.values(out);
             }
-            Self::BeingHitDamageReduceToHalf
-            | Self::ElementShell { .. }
-            | Self::AttachPhysicDamageToElement { .. }
-            | Self::ExtraReroll { .. }
-            | Self::FixRerollDice { .. } => {}
+            Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::FixRerollDice { .. } => {}
         }
     }
 }
@@ -606,8 +616,47 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
-    /// The last skill a character used dealt elemental damage.
-    SkillDealtElementalDamage,
+    /// The last skill a character used dealt damage of one of `of`, reactions' hits included.
+    SkillDealt {
+        of: Vec<DamageElement>,
+    },
+    /// The last skill a character used set off a reaction.
+    SkillReacted,
+    /// Uses this duel of the cur skill by the cur character, the running one included.
+    SkillUsesThisMatch {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The event's character belongs to `side`, from this card's owner.
+    EventOnSide {
+        side: Side,
+    },
+    /// The damage being revised, as revised so far.
+    DamageAmount {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The damage being revised sets off one of these reaction skills.
+    HitReactionIn {
+        skills: Vec<SkillId>,
+    },
+    /// The cur character's row carries `tag`.
+    CurCharacterHasTag {
+        tag: CardTag,
+    },
+    /// The owner's characters, defeated ones included, whose rows carry `tag`.
+    CharactersWithTag {
+        tag: CardTag,
+        cmp: Cmp,
+        value: Value,
+    },
+    /// A token of the cur character's first attachment of id `card`, 0 when it has none.
+    AttachmentVar {
+        card: CardId,
+        token: TokenKey,
+        cmp: Cmp,
+        value: Value,
+    },
     /// The event's character has id `card`.
     EventCharacterIs {
         card: CardId,
@@ -636,7 +685,11 @@ impl Condition {
             | Self::CardVar { value, .. }
             | Self::TargetHp { value, .. }
             | Self::DeckTagKinds { value, .. }
-            | Self::DeckTagCards { value, .. } => {
+            | Self::DeckTagCards { value, .. }
+            | Self::SkillUsesThisMatch { value, .. }
+            | Self::DamageAmount { value, .. }
+            | Self::CharactersWithTag { value, .. }
+            | Self::AttachmentVar { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -652,7 +705,11 @@ impl Condition {
             | Self::CurCharacterActive
             | Self::TargetExists { .. }
             | Self::TargetDefeated
-            | Self::SkillDealtElementalDamage
+            | Self::SkillDealt { .. }
+            | Self::SkillReacted
+            | Self::EventOnSide { .. }
+            | Self::HitReactionIn { .. }
+            | Self::CurCharacterHasTag { .. }
             | Self::EventCharacterIs { .. }
             | Self::EventByCharacter
             | Self::CardInHand { .. } => {}
@@ -698,8 +755,10 @@ pub enum Target {
     OpponentSummons,
     /// The owner's standby character missing the most HP, the first of a tie; none unhurt.
     StandbyMostHurt,
-    /// The owner's living characters below their maximum energy, the active one first.
+    /// The owner's living characters below their maximum energy, the active one then the next.
     MissingEnergy,
+    /// `MissingEnergy` but the active character.
+    StandbyMissingEnergy,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
