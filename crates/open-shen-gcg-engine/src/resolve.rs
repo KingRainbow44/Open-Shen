@@ -268,6 +268,9 @@ impl Duel {
     }
 
     fn end_skill(&mut self, catalog: &CardCatalog, source: CardGuid, skill: SkillId) {
+        let owner = self.owner(source).index();
+        self.fields[owner].round_vars.switched_in.remove(&source);
+
         let recharge = match self.energy_blocked(catalog, source, skill) {
             true => 0,
             false => catalog.skill(skill).map_or(0, |def| def.energy_recharge),

@@ -303,9 +303,14 @@ impl Duel {
                 when,
                 on,
                 keep_usage,
+                scope,
             } => {
                 let ctx = duel.ctx(held, event.clone());
-                let applies = duel.covers(held.card, character) && duel.holds(catalog, &ctx, when);
+                let covered = match scope {
+                    ReviseScope::Covered => duel.covers(held.card, character),
+                    ReviseScope::OwnSide => true,
+                };
+                let applies = covered && duel.holds(catalog, &ctx, when);
                 let spend = match keep_usage {
                     true => Spend::Nothing,
                     false => Spend::Usage,
@@ -1410,5 +1415,24 @@ mod tests {
 
         assert_eq!(after_elemental, 0);
         assert_eq!(duel.character(a).unwrap().energy, 1);
+    }
+
+    #[test]
+    fn a_skill_cost_cut_scoped_to_its_side_covers_every_own_character() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "SkillUseCostRevise", "delta": -1, "scope": "OwnSide"}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let standby = Place::Status {
+            on: Target::Standby,
+        };
+        create(&mut duel, &catalog, Controller::A, CARD, standby);
+        let normal = catalog.skill(SkillId(11011)).unwrap().cost.clone().unwrap();
+
+        let revised = duel.skill_cost(&catalog, Controller::A, a, SkillId(11011), &normal);
+
+        assert_eq!(revised.cost.dice_count(), normal.dice_count() - 1);
     }
 }

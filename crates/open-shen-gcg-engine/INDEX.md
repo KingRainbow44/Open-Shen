@@ -70,6 +70,14 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     appears in your hand, and playing it switches to Keqing and she uses the skill.
   - [ ] **In-game:** play Lithic Spear on a Polearm character with two Liyue party members; the weapon
     shows 2 Shield points and absorbs the next hit without leaving.
+  - [ ] **In-game:** challenge weekly guest Tartaglia (game 2311) and defeat the active character
+    he put Riptide on; once you pick your next character, Riptide shows on it.
+  - [ ] **In-game:** play Kid Kujirai; at the next round's start you gain an Omni die and the card
+    moves to the opponent's support zone on both clients.
+  - [ ] **In-game:** with a character defeated, play Teyvat Fried Egg on it; it comes back with
+    1 HP and Satiated, and a second Fried Egg is refused that round.
+  - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is
+    back in your hand and the next weapon you play costs 2 dice less.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
@@ -84,6 +92,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     deals 4 plus its Zeal and leaves.
   - [ ] **In-game:** with Wagner holding a material, equip a weapon; it costs no dice and Wagner shows one
     material less.
+  - [ ] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters
+    and use a Normal Attack; it costs one unaligned die less and deals 1 more.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
   by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached), play card, tune (any
   die, Omni and own element included, as official), switch, pass, die select, surrender. A
@@ -138,6 +148,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   (tests and the `test-catalog` feature).
 - `src/trigger.rs`: `Event`, `ScriptCtx`, board order, trigger collection and runs, `Condition`
   checks and `Value` reads.
+  - [ ] **In-game:** with Crown of Watatsumi equipped, heal your characters for 3 HP, then deal
+    damage with its holder; the hit deals 1 more and the card's counter drops back.
   - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client
     shows the reactions in the order the engine resolved them, with no desync.
   - [ ] **In-game:** with Parametric Transformer in play, let either side use skills that deal
@@ -148,8 +160,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
-  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 230) set up with
-  no unplayable card, and the starter deck plays four rounds against each, and against itself,
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 233, 235 and
+  237 to 242) set up with no unplayable card, and the starter deck plays four rounds against each, and against itself,
   over three seeds.
   - [ ] **In-game:** challenge weekly guest Klee (game 2221); her Sparks 'n' Splash appears on
     your side and deals 2 Pyro to your active character after each of your skills, twice.

@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::catalog::{CardCatalog, RuleConfig};
 use crate::damage::DamageElement;
-use crate::dice::{Dice, Element};
+use crate::dice::{Dice, DieFace, Element};
+use crate::effect::Created;
 use crate::error::SetupError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
@@ -10,6 +11,7 @@ use crate::phase::{Awaiting, Phase};
 use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+use crate::trigger::ScriptCtx;
 
 /// Official `character_zone_max_size`.
 const FIXED_CHARACTERS_MAX: usize = 4;
@@ -73,6 +75,8 @@ pub struct CardState {
     pub attached_to: Option<CardGuid>,
     /// Times each script with a `per_round` limit acted this round.
     pub round_uses: BTreeMap<SkillId, u8>,
+    /// Dice an `AbsorbUnusedDice` took into this card, for a `ReclaimDice`.
+    pub absorbed: Vec<DieFace>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -86,6 +90,8 @@ pub struct RoundVars {
     pub skills: u32,
     /// Uses of each skill by each character, effects and talents included.
     pub skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
+    /// Characters switched in this round that have finished no skill since.
+    pub switched_in: BTreeSet<CardGuid>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -225,6 +231,8 @@ pub struct Duel {
     pub(crate) match_skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
     /// The attacking side's dice before paying, while its attack resolves.
     pub(crate) attack_dice: Option<usize>,
+    /// Statuses for a defeated active character, held until its side picks the next one.
+    pub(crate) chosen_statuses: Vec<(ScriptCtx, Created)>,
 }
 
 impl Duel {
@@ -276,6 +284,7 @@ impl Duel {
             skill_reacted: false,
             match_skill_uses: BTreeMap::new(),
             attack_dice: None,
+            chosen_statuses: Vec::new(),
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
@@ -362,6 +371,7 @@ impl Duel {
             character: None,
             attached_to: None,
             round_uses: BTreeMap::new(),
+            absorbed: Vec::new(),
         };
         self.cards.insert(guid, card);
 
