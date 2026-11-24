@@ -142,7 +142,8 @@ pub struct StartView<'a> {
     pub progress: &'a GcgProgress,
     pub challenges: &'a GcgChallenges,
     pub is_open: &'a dyn Fn(OpenStateId) -> bool,
-    pub in_duel: bool,
+    /// A duel still being created; an active one is given up instead, as official.
+    pub creating_duel: bool,
     pub invite: Option<GcgTavernInvite>,
     pub quest_running: &'a dyn Fn(QuestId) -> bool,
     pub week: &'a WeekState,
@@ -166,7 +167,7 @@ pub fn plan_start(
         }
         _ => Vec::new(),
     };
-    if view.in_duel {
+    if view.creating_duel {
         return Err(StartError::InDuel);
     }
 
@@ -414,7 +415,7 @@ fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
         progress: &progress,
         challenges: &challenges,
         is_open: &open,
-        in_duel: player.contains::<GcgActiveDuel>() || player.contains::<GcgDuelLink>(),
+        creating_duel: player.contains::<GcgDuelLink>() && !player.contains::<GcgActiveDuel>(),
         invite: player.get::<GcgTavernInvite>().copied(),
         quest_running: &quest_running,
         week: &week,
@@ -431,6 +432,7 @@ fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
 
     match planned {
         Ok(mut plan) => {
+            give_up_active(world, ctx.player, ctx.uid);
             plan.forbid_finish_challenges =
                 forbidden_challenges(world, ctx.player, &challenges, plan.game_id);
             let link = GcgDuelLink::new(LinkState::Creating, Some((*ctx, start)));
@@ -447,6 +449,23 @@ fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
             answer_start(world, ctx, &start, error.retcode());
         }
     }
+}
+
+/// Official `tryGiveUpGame` at `startSingleGame`: the active duel is given up and forgotten.
+fn give_up_active(world: &mut World, player: Entity, uid: Uid) {
+    let Some(active) = world.get::<GcgActiveDuel>(player).cloned() else {
+        return;
+    };
+
+    let give_up = GiveUpDuel {
+        uid,
+        duel_id: active.duel_id,
+        verify_code: active.verify_code,
+    };
+    request(world, give_up);
+    world
+        .entity_mut(player)
+        .remove::<(GcgActiveDuel, GcgDuelLink)>();
 }
 
 /// Either reply echoes the request's level type, level and config.
@@ -1095,7 +1114,7 @@ mod tests {
             progress: &progress,
             challenges: &challenges,
             is_open: &all_open,
-            in_duel: false,
+            creating_duel: false,
             invite: None,
             quest_running: &never,
             week: &week,
@@ -1132,7 +1151,7 @@ mod tests {
                 progress: &progress,
                 challenges: &challenges,
                 is_open: &all_open,
-                in_duel: false,
+                creating_duel: false,
                 invite: None,
                 quest_running: &never,
                 week: &WeekState::default(),
@@ -1159,7 +1178,7 @@ mod tests {
                 progress: &progress,
                 challenges,
                 is_open,
-                in_duel: false,
+                creating_duel: false,
                 invite: None,
                 quest_running: &never,
                 week: &WeekState::default(),
@@ -1198,7 +1217,7 @@ mod tests {
                 progress: &progress,
                 challenges: &challenges,
                 is_open,
-                in_duel: false,
+                creating_duel: false,
                 invite: None,
                 quest_running: &never,
                 week: &WeekState::default(),
@@ -1235,7 +1254,7 @@ mod tests {
             progress: &GcgProgress::default(),
             challenges: &GcgChallenges::default(),
             is_open: &all_open,
-            in_duel: true,
+            creating_duel: true,
             invite: None,
             quest_running: &never,
             week: &WeekState::default(),
@@ -1249,14 +1268,14 @@ mod tests {
     }
 
     #[test]
-    fn a_duel_while_another_is_active_is_refused() {
+    fn a_duel_while_another_is_still_being_created_is_refused() {
         let challenges = unlocked();
         let view = StartView {
             sys: &owner(),
             progress: &GcgProgress::default(),
             challenges: &challenges,
             is_open: &all_open,
-            in_duel: true,
+            creating_duel: true,
             invite: None,
             quest_running: &never,
             week: &WeekState::default(),
@@ -1281,7 +1300,7 @@ mod tests {
             progress: &GcgProgress::default(),
             challenges: &challenges,
             is_open: &all_open,
-            in_duel: false,
+            creating_duel: false,
             invite: Some(invite),
             quest_running: &|_| true,
             week: &WeekState::default(),
@@ -1317,7 +1336,7 @@ mod tests {
                 progress: &progress,
                 challenges: &challenges,
                 is_open: &all_open,
-                in_duel: false,
+                creating_duel: false,
                 invite: None,
                 quest_running: &quest_running,
                 week: &WeekState::default(),
@@ -1367,7 +1386,7 @@ mod tests {
                 progress: &progress,
                 challenges: &challenges,
                 is_open: &all_open,
-                in_duel: false,
+                creating_duel: false,
                 invite,
                 quest_running: &never,
                 week: &WeekState::default(),
@@ -1653,6 +1672,55 @@ mod tests {
         let link = harness.world.get::<GcgDuelLink>(player).unwrap();
         let start = StartRequest::Challenge(req);
         assert_eq!(link.start.as_ref().map(|(_, start)| start), Some(&start));
+    }
+
+    #[test]
+    fn starting_a_duel_while_one_is_active_gives_the_old_one_up_first() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        with_valid_deck(&mut harness);
+        let old_link = GcgDuelLink::new(LinkState::Running, None);
+        harness
+            .world
+            .entity_mut(player)
+            .insert((active(5), old_link));
+        let req = GCGStartChallengeReq {
+            level_type: GCGLevelType::WORLD,
+            level_id: 1,
+            config_id: 33,
+            ..GCGStartChallengeReq::default()
+        };
+
+        let ctx = harness.ctx(9);
+        on_start(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        let give_ups = std::mem::take(&mut harness.captured().give_ups);
+        let given_up: Vec<u32> = give_ups.iter().map(|give_up| give_up.duel_id).collect();
+        assert_eq!(given_up, [5]);
+        assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
+        assert_eq!(harness.captured().creates.len(), 1);
+        assert_eq!(link_state(&harness), Some(LinkState::Creating));
+    }
+
+    #[test]
+    fn a_refused_start_keeps_the_active_duel() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(active(5));
+        let req = GCGStartChallengeReq {
+            level_type: GCGLevelType::WORLD,
+            level_id: 1,
+            config_id: 33,
+            ..GCGStartChallengeReq::default()
+        };
+
+        let ctx = harness.ctx(9);
+        on_start(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert!(harness.captured().give_ups.is_empty());
+        assert!(harness.world.get::<GcgActiveDuel>(player).is_some());
     }
 
     #[test]
