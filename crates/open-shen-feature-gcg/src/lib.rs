@@ -68,6 +68,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(duel::on_start);
     r.on_notify(duel::on_start_by_check_reward);
     r.on_request(duel::on_init_finish);
+    r.on_request(duel::on_prepare);
     r.on_notify(duel::on_ask);
     r.on_notify(duel::on_back);
     r.on_notify::<GCGOperationReq>(duel::on_operation);

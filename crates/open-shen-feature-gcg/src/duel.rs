@@ -13,10 +13,11 @@ use open_shen_player_quest::state::QuestState;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
     ActionReasonType, GCGAskDuelReq, GCGAskDuelRsp, GCGBackToDuelReq, GCGBackToDuelRsp,
-    GCGDSCardProficiencyNotify, GCGEndReason, GCGGameBriefData, GCGGameBriefDataNotify,
-    GCGInitFinishReq, GCGInitFinishRsp, GCGLevelType, GCGOperationReq, GCGSettleNotify,
-    GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp, GCGStartChallengeByCheckRewardReq,
-    GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
+    GCGDSCardProficiencyNotify, GCGDuelPrepareReq, GCGDuelPrepareRsp, GCGEndReason,
+    GCGGameBriefData, GCGGameBriefDataNotify, GCGInitFinishReq, GCGInitFinishRsp, GCGLevelType,
+    GCGOperationReq, GCGSettleNotify, GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp,
+    GCGStartChallengeByCheckRewardReq, GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq,
+    GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgGameRow, GcgTables, reward};
 use open_shen_types::{DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
@@ -628,6 +629,17 @@ pub fn on_init_finish(
     };
     request(world, init);
     GCGInitFinishRsp::default()
+}
+
+/// The 7.2 client holds the VS screen until this answers; 3.4 has no such step.
+pub fn on_prepare(world: &mut World, ctx: &HandlerCtx, _: GCGDuelPrepareReq) -> GCGDuelPrepareRsp {
+    if world.get::<GcgActiveDuel>(ctx.player).is_none() {
+        return GCGDuelPrepareRsp {
+            retcode: Retcode::GCG_GAME_NOT_RUNNING.0,
+            ..GCGDuelPrepareRsp::default()
+        };
+    }
+    GCGDuelPrepareRsp::default()
 }
 
 /// Official `onGCGAskDuelReq`: `FAIL` when there is nothing to ask, else multi answers.
@@ -1733,6 +1745,28 @@ mod tests {
         let answered = harness.sent_of::<GCGAskDuelRsp>();
         let retcodes: Vec<Retcode> = answered.iter().map(|rsp| Retcode(rsp.retcode)).collect();
         assert_eq!(retcodes, [Retcode::FAIL]);
+    }
+
+    #[test]
+    fn preparing_outside_a_duel_answers_game_not_running() {
+        let mut harness = Harness::new();
+
+        let ctx = harness.ctx(3);
+        let rsp = on_prepare(&mut harness.world, &ctx, GCGDuelPrepareReq::default());
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::GCG_GAME_NOT_RUNNING);
+    }
+
+    #[test]
+    fn preparing_an_active_duel_answers_success() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(active(5));
+
+        let ctx = harness.ctx(3);
+        let rsp = on_prepare(&mut harness.world, &ctx, GCGDuelPrepareReq::default());
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
     }
 
     #[test]
