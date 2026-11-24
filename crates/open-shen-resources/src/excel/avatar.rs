@@ -101,6 +101,25 @@ pub struct AvatarSkillDepotRow {
     pub skill_depot_ability_group: String,
 }
 
+/// Official `initSkillDepot` puts the energy skill at slot 5 and sub skills at slot 0.
+const ENERGY_SKILL_SLOT: u32 = 5;
+const SUB_SKILL_SLOT: u32 = 0;
+
+impl AvatarSkillDepotRow {
+    /// Official `initSkillDepot`: each skill and its slot, `skills[i]` at `i + 1`; zeros skipped.
+    pub fn skill_slots(&self) -> Vec<(SkillId, u32)> {
+        let energy = [(self.energy_skill, ENERGY_SKILL_SLOT)];
+        let skills = (1..).zip(&self.skills).map(|(slot, skill)| (*skill, slot));
+        let subs = self.sub_skills.iter().map(|skill| (*skill, SUB_SKILL_SLOT));
+        energy
+            .into_iter()
+            .chain(skills)
+            .chain(subs)
+            .filter(|(skill, _)| skill.0 != 0)
+            .collect()
+    }
+}
+
 /// `{"proudSkillGroupId": 222, "needAvatarPromoteLevel": 4}`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -134,6 +153,15 @@ pub struct AvatarSkillRow {
     pub cost_elem_val: f32,
     pub max_charge_num: u32,
     pub cost_stamina: f32,
+    #[serde(rename = "cdTime")]
+    pub cd_time_s: f32,
+    #[serde(rename = "ignoreCDMinusRatio")]
+    pub ignore_cd_minus_ratio: bool,
+    /// Skills sharing a non-zero slot take one `ModifyAvatarSkillCD` together.
+    pub cd_slot: u32,
+    /// A `ShareCDExcelConfigData` id; 7.2 scrambles the key, located by its values.
+    #[serde(rename = "shareCDID", alias = "MGHCOOIHKFA")]
+    pub share_cd_id: u32,
     /// 7.2 scrambles the three special energy keys; matched by value to AstaPS-Resource's names.
     #[serde(alias = "DLHLHKFPKDI")]
     pub special_energy_cost_type: SpecialEnergyType,
@@ -669,6 +697,51 @@ mod tests {
         let skill: AvatarSkillRow =
             serde_json::from_str(r#"{"id": 10111, "costStamina": 10.0}"#).unwrap();
         assert_eq!(skill.cost_stamina, 10.0);
+    }
+
+    #[test]
+    fn a_skill_row_reads_its_cooldown_columns_and_the_scrambled_share_cd_id() {
+        let skill: AvatarSkillRow = serde_json::from_str(
+            r#"{"id": 10263, "cdTime": 10.0, "ignoreCDMinusRatio": true, "cdSlot": 2,
+                "maxChargeNum": 2, "MGHCOOIHKFA": 20050}"#,
+        )
+        .unwrap();
+        let plain: AvatarSkillRow = serde_json::from_str(r#"{"id": 10032}"#).unwrap();
+
+        assert_eq!(skill.cd_time_s, 10.0);
+        assert!(skill.ignore_cd_minus_ratio);
+        assert_eq!((skill.cd_slot, skill.max_charge_num), (2, 2));
+        assert_eq!(skill.share_cd_id, 20050);
+        assert_eq!((plain.cd_time_s, plain.share_cd_id), (0.0, 0));
+        assert!(!plain.ignore_cd_minus_ratio);
+    }
+
+    #[test]
+    fn depot_skill_slots_follow_the_official_init_order() {
+        let row: AvatarSkillDepotRow = serde_json::from_str(
+            r#"{"id": 10501, "skills": [30501, 30502, 0, 30506], "energySkill": 30505,
+                "subSkills": [30503, 0, 30504]}"#,
+        )
+        .unwrap();
+        let bare: AvatarSkillDepotRow = serde_json::from_str(r#"{"id": 1}"#).unwrap();
+
+        let slots: Vec<(u32, u32)> = row
+            .skill_slots()
+            .into_iter()
+            .map(|(skill, slot)| (skill.0, slot))
+            .collect();
+        assert_eq!(
+            slots,
+            [
+                (30505, 5),
+                (30501, 1),
+                (30502, 2),
+                (30506, 4),
+                (30503, 0),
+                (30504, 0)
+            ]
+        );
+        assert!(bare.skill_slots().is_empty());
     }
 
     #[test]
