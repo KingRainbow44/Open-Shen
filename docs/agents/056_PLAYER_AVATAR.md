@@ -634,7 +634,12 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   since the 7.2 client maps only `item_data_list`, one
   `AvatarExpeditionItemData { item_list, basic_info { avatar_guid, exp_id, hour_time,
   shorten_ratio } }` per avatar taken (without the guid the 7.2 result row shows `?`);
-  `extra_item_list` stays empty until the extra output proud skills are built.
+  `extra_item_list` (the 3.4 one and each entry's 7.2 one) carries the extra output proud skills'
+  share: official `takeReward` takes the best ratio in (0, 1) among the avatar's inherent proud
+  skills of `PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT` (params city, hours, chance per 10000, ratio;
+  7.2's nine rows keep 3.4's layout) whose city and hours match and whose chance hits, then
+  official `randomExtraItemsForLifeEffectTalent` for one batch with the fraction rolled; the drop
+  and the share are granted together.
   `AvatarExpeditionAllDataReq` answers the whole map.
 
 ### Mirror avatars (`mirror.rs`)
@@ -1290,9 +1295,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] The 7.2 start list: `requested_starts` and `start_all`, several expeditions per request.
   - [x] The expedition shorten ratio (`shorten_ratio`, `expedition_duration`, saved) and the
     avatar guid in the 7.2 reward entries.
+  - [x] The expedition extra output proud skills (`extra_ratio`, `extra_share`, `Taken`).
   - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
-    owned list, blocked on 018's name map); the expedition extra output proud skills and the
-    dead avatar (152) check; the friendship refresh on quest, point and promote
+    owned list, blocked on 018's name map); the dead avatar (152) check; the friendship refresh on quest, point and promote
     changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
     `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
 - [x] `trial.rs`: tests, then grants and removal. Built:

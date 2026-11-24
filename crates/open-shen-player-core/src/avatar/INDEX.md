@@ -29,7 +29,8 @@ the avatar save part and the avatar login notifies.
   saved), `requested_starts` (the 7.2 `basic_info_list`, else the single fields) and `start_all`
   (each entry checked and started in turn, a refused one skipped; the answer lists the started
   ones), `call_back` (a running one ends with no reward), `take_reward` (one roll of the hours'
-  drop, reason `EXPEDITION`), `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all`
+  drop, reason `EXPEDITION`, plus the extra output passives' share: official `takeReward`'s best
+  hit ratio for the city and hours, then `randomExtraItemsForLifeEffectTalent`), `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all`
   every one waiting for its reward, in guid order), the four expedition handlers (the reward
   answer fills the 3.4 `item_list` and the 7.2 `item_data_list`, one entry per avatar taken with
   its guid; a refused avatar keeps its reward and its retcode goes into `retcode_list`) and the
@@ -48,6 +49,10 @@ the avatar save part and the avatar login notifies.
     avatar sent at the same time still takes four.
   - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
     both avatars come back free and the reward screen lists both rewards.
+  - [ ] **In-game:** send an avatar whose passive raises expedition output (7.2 proud skill
+    602301 or another `PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT` row) on a 20 hour expedition in that
+    passive's city and collect it; the reward screen shows the extra items (about a quarter of
+    the drop) apart from the drop, and the bag gains both.
   - [ ] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour
     expedition, wait a minute and set the offset back to 0; the avatar shows as done when the
     page's countdown ends, and its reward can be collected without a relog.

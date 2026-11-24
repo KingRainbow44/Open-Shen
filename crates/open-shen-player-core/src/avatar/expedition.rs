@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     AvatarExpeditionStartRsp, AvatarExpeditionState, ItemParam, Retcode,
 };
 use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, ProudSkillRow, drop};
-use open_shen_types::{Guid, ItemCount, PointId, SceneId, UnixMillis};
+use open_shen_types::{Guid, ItemCount, ItemId, PointId, SceneId, UnixMillis};
 use tracing::{debug, error, warn};
 
 use super::{avatars, by_guid, choose_avatar, is_formal};
@@ -24,6 +24,12 @@ const OPEN_STATE_EXPEDITION: OpenStateId = OpenStateId(39);
 const INIT_LIMIT: &str = "CONST_VALUE_EXPEDITION_INIT_LIMIT";
 const HOUR: Duration = Duration::from_secs(3600);
 const SHORTEN_TIME: &str = "PROUD_EFFECT_EXPEDITION_SHORTEN_TIME";
+const EXTRA_OUTPUT: &str = "PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT";
+/// Official `randomExtraItemsForLifeEffectTalent` pads the share by one `f32` epsilon.
+const SHARE_EPSILON: f32 = f32::EPSILON;
+/// Official rolls the share's fraction only above this.
+const FRACTION_FLOOR: f32 = 1e-4;
+const FRACTION_SCALE: u32 = 1_000_000;
 
 /// Formal avatars away or back from one; absent is the client's `NONE`.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -149,6 +155,107 @@ fn shorten_effect(row: &ProudSkillRow) -> Option<(u32, f32)> {
     let city = params.first()?.trim().parse().ok()?;
     let ratio = params.get(1)?.trim().parse().ok()?;
     Some((city, ratio))
+}
+
+/// Official `LifeEffectExpeditionExtraOutput` from its params: city, hours, chance, ratio.
+struct ExtraOutput {
+    city_id: u32,
+    hours: u32,
+    chance_per_10000: u32,
+    ratio: f32,
+}
+
+/// A malformed row is skipped, as official load drops it.
+fn extra_output(row: &ProudSkillRow) -> Option<ExtraOutput> {
+    if row.life_effect_type != EXTRA_OUTPUT {
+        return None;
+    }
+    let [city_id, hours, chance, ratio, ..] = &row.life_effect_params[..] else {
+        return None;
+    };
+
+    Some(ExtraOutput {
+        city_id: city_id.trim().parse().ok()?,
+        hours: hours.trim().parse().ok()?,
+        chance_per_10000: chance.trim().parse().ok()?,
+        ratio: ratio.trim().parse().ok()?,
+    })
+}
+
+/// Official `takeReward`: the best ratio in (0, 1) among the city's skills for the hours that hit.
+fn extra_ratio<'a>(
+    city_id: u32,
+    hours: u32,
+    skills: impl IntoIterator<Item = &'a ProudSkillRow>,
+    rng: &mut WorldRng,
+) -> f32 {
+    let mut best: f32 = 0.0;
+    for extra in skills.into_iter().filter_map(extra_output) {
+        if extra.city_id != city_id || extra.hours != hours {
+            continue;
+        }
+        if !rng.chance(extra.chance_per_10000, 10_000) {
+            continue;
+        }
+        if extra.ratio > 0.0 && extra.ratio < 1.0 {
+            best = best.max(extra.ratio);
+        } else {
+            warn!("expedition extra output ratio {} is outside (0, 1)", extra.ratio);
+        }
+    }
+
+    best
+}
+
+/// Official `randomExtraItemsForLifeEffectTalent` for one batch, its fraction rolled.
+fn extra_share(
+    reward: &BTreeMap<ItemId, u32>,
+    ratio: f32,
+    rng: &mut WorldRng,
+) -> BTreeMap<ItemId, u32> {
+    let total = reward.values().fold(0u32, |sum, count| sum.saturating_add(*count));
+    if total == 0 {
+        return BTreeMap::new();
+    }
+
+    let share = ratio * total as f32 + SHARE_EPSILON;
+    let mut to_return = 1;
+    if share >= 1.0 {
+        let fraction = share - share.trunc();
+        let rolled = fraction > FRACTION_FLOOR
+            && rng.chance((fraction * FRACTION_SCALE as f32) as u32, FRACTION_SCALE);
+        to_return = share as u32 + u32::from(rolled);
+    }
+
+    let mut back = BTreeMap::new();
+    let mut weights = Vec::new();
+    let mut given: u64 = 0;
+    for (&item, &count) in reward {
+        let scaled = u64::from(to_return) * u64::from(count);
+        let whole = (scaled / u64::from(total)) as u32;
+        back.insert(item, whole);
+        weights.push((item, (scaled % u64::from(total)) as u32));
+        given += u64::from(whole);
+    }
+    for _ in 0..reward.len() {
+        let total_weight: u32 = weights.iter().map(|(_, weight)| weight).sum();
+        if given >= u64::from(to_return) || total_weight == 0 {
+            break;
+        }
+        let mut pick = rng.range(1..=total_weight);
+        for (item, weight) in &mut weights {
+            if pick <= *weight {
+                *back.entry(*item).or_default() += 1;
+                *weight = 0;
+                given += 1;
+                break;
+            }
+            pick -= *weight;
+        }
+    }
+    back.retain(|_, count| *count > 0);
+
+    back
 }
 
 /// Official `isExpeditionOpened`: every cond with a non-zero `para` holds.
@@ -412,12 +519,15 @@ pub fn call_back(world: &mut World, player: Entity, guids: &[Guid]) {
     }
 }
 
-/// Official `takeReward`: one roll of the hours' drop, then the avatar is free.
-pub fn take_reward(
-    world: &mut World,
-    player: Entity,
-    guid: Guid,
-) -> Result<Vec<ItemCount>, Retcode> {
+/// The hours' drop and what an extra output passive added to it; both are granted.
+#[derive(Debug, PartialEq)]
+pub struct Taken {
+    pub items: Vec<ItemCount>,
+    pub extra: Vec<ItemCount>,
+}
+
+/// Official `takeReward`: one roll of the hours' drop and its extra share, then the avatar is free.
+pub fn take_reward(world: &mut World, player: Entity, guid: Guid) -> Result<Taken, Retcode> {
     let avatar = by_guid(world, player, guid)
         .filter(|avatar| is_formal(world, *avatar))
         .ok_or(Retcode::FAIL)?;
@@ -449,9 +559,41 @@ pub fn take_reward(
     })?;
     let reason = ActionReason::new(ActionReasonType::EXPEDITION);
     check_loose(world, player, &items, reason)?;
-    grant(world, player, &items, reason);
+    let extra = extra_items(world, avatar, row.city_id, expedition.hours, &items);
+    let mut granted = items.clone();
+    granted.extend(extra.iter().copied());
+    grant(world, player, &granted, reason);
     world.entity_mut(avatar).remove::<AvatarExpedition>();
-    Ok(items)
+    Ok(Taken { items, extra })
+}
+
+fn extra_items(
+    world: &mut World,
+    avatar: Entity,
+    city_id: u32,
+    hours: u32,
+    items: &[ItemCount],
+) -> Vec<ItemCount> {
+    let data = world.resource::<GameData>().0.clone();
+    let rows = &data.avatar().proud_skills;
+    let skills = super::level::inherent_proud(world, avatar);
+    let mut rng = world.resource_mut::<WorldRng>();
+    let skills = skills.iter().filter_map(|skill| rows.get(*skill));
+    let ratio = extra_ratio(city_id, hours, skills, &mut rng);
+    if ratio <= 0.0 {
+        return Vec::new();
+    }
+
+    let mut reward = BTreeMap::new();
+    for line in items {
+        *reward.entry(line.item).or_insert(0u32) += line.count;
+    }
+    let share = extra_share(&reward, ratio, &mut rng);
+
+    share
+        .into_iter()
+        .map(|(item, count)| ItemCount { item, count })
+        .collect()
 }
 
 /// The asked avatar, or with the 7.2 claim-all flag every one waiting for its reward.
@@ -577,6 +719,7 @@ pub(crate) fn on_get_reward(
     let targets = reward_targets(Guid(req.avatar_guid), req.is_claim_all, states);
 
     let mut item_list = Vec::new();
+    let mut extra_item_list = Vec::new();
     let mut item_data_list = Vec::new();
     let mut retcode_list = Vec::new();
     for guid in targets {
@@ -584,8 +727,8 @@ pub(crate) fn on_get_reward(
             .iter()
             .find(|(away_guid, _)| *away_guid == guid)
             .map(|(_, expedition)| *expedition);
-        let items = match take_reward(world, player, guid) {
-            Ok(items) => items,
+        let taken = match take_reward(world, player, guid) {
+            Ok(taken) => taken,
             Err(retcode) => {
                 warn!(
                     "expedition reward of avatar {guid} refused with {}",
@@ -595,17 +738,13 @@ pub(crate) fn on_get_reward(
                 continue;
             }
         };
-        let taken: Vec<ItemParam> = items
-            .into_iter()
-            .map(|line| ItemParam {
-                item_id: line.item.0,
-                count: line.count,
-                ..Default::default()
-            })
-            .collect();
-        item_list.extend(taken.iter().cloned());
+        let items = item_params(&taken.items);
+        let extra = item_params(&taken.extra);
+        item_list.extend(items.iter().cloned());
+        extra_item_list.extend(extra.iter().cloned());
         item_data_list.push(AvatarExpeditionItemData {
-            item_list: taken,
+            item_list: items,
+            extra_item_list: extra,
             basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
                 avatar_guid: guid.0,
                 exp_id: expedition.id,
@@ -625,6 +764,7 @@ pub(crate) fn on_get_reward(
 
     AvatarExpeditionGetRewardRsp {
         item_list,
+        extra_item_list,
         item_data_list,
         retcode_list,
         expedition_info_map: busy_map(world, player),
@@ -632,10 +772,19 @@ pub(crate) fn on_get_reward(
     }
 }
 
+fn item_params(lines: &[ItemCount]) -> Vec<ItemParam> {
+    let params = lines.iter().map(|line| ItemParam {
+        item_id: line.item.0,
+        count: line.count,
+        ..Default::default()
+    });
+    params.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::avatar::{AddNotify, ObtainOutcome, by_id, obtain};
+    use crate::avatar::{AddNotify, AvatarDepots, ObtainOutcome, ProudSkillId, by_id, obtain};
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
         AETHER, EXPEDITION, Harness, LUMINE, NOW, ORE, OTHER_AVATAR, WAYPOINT_EXPEDITION,
@@ -734,6 +883,73 @@ mod tests {
         assert_eq!(shorten_ratio(3, [&fischl, &liyue]), 0.0);
         assert_eq!(shorten_ratio(1, [&malformed, &output]), 0.0);
         assert_eq!(shorten_ratio(1, [&whole]), 1.0);
+    }
+
+    fn extra(params: [&str; 4]) -> ProudSkillRow {
+        ProudSkillRow {
+            life_effect_type: EXTRA_OUTPUT.to_owned(),
+            life_effect_params: params.iter().map(|param| (*param).to_owned()).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_extra_ratio_is_the_best_hit_for_the_city_and_the_hours() {
+        let mondstadt = extra(["1", "20", "10000", "0.25"]);
+        let stronger = extra(["1", "20", "10000", "0.4"]);
+        let liyue = extra(["2", "20", "10000", "0.5"]);
+        let shorter = extra(["1", "4", "10000", "0.5"]);
+        let never = extra(["1", "20", "0", "0.9"]);
+        let whole = extra(["1", "20", "10000", "1"]);
+        let malformed = extra(["1", "20", "", "0.5"]);
+        let shorten = life_effect(SHORTEN_TIME, ["1", "0.5"]);
+        let mut rng = WorldRng::from_seed(1);
+        let mut ratio = |hours, skills: &[&ProudSkillRow]| {
+            extra_ratio(1, hours, skills.iter().copied(), &mut rng)
+        };
+
+        assert_eq!(ratio(20, &[&mondstadt, &liyue, &shorter, &shorten]), 0.25);
+        assert_eq!(ratio(20, &[&mondstadt, &stronger]), 0.4);
+        assert_eq!(ratio(20, &[&never, &whole, &malformed]), 0.0);
+        assert_eq!(ratio(4, &[&mondstadt]), 0.0);
+    }
+
+    #[test]
+    fn the_extra_share_takes_the_ratio_of_each_item() {
+        let reward = BTreeMap::from([(ItemId(1), 16), (ItemId(2), 4)]);
+        let mut rng = WorldRng::from_seed(1);
+
+        let share = extra_share(&reward, 0.25, &mut rng);
+
+        assert_eq!(share, BTreeMap::from([(ItemId(1), 4), (ItemId(2), 1)]));
+    }
+
+    #[test]
+    fn an_extra_share_under_one_unit_still_gives_one() {
+        let reward = BTreeMap::from([(ItemId(1), 1)]);
+        let mut rng = WorldRng::from_seed(1);
+
+        let share = extra_share(&reward, 0.25, &mut rng);
+
+        assert_eq!(share, BTreeMap::from([(ItemId(1), 1)]));
+    }
+
+    #[test]
+    fn the_extra_share_rolls_its_fraction_and_hands_leftovers_out_one_each() {
+        let ten = BTreeMap::from([(ItemId(1), 10)]);
+        let split = BTreeMap::from([(ItemId(1), 3), (ItemId(2), 1)]);
+        let mut counts = std::collections::BTreeSet::new();
+        let mut split_totals = std::collections::BTreeSet::new();
+
+        for seed in 0..64 {
+            let mut rng = WorldRng::from_seed(seed);
+            counts.insert(extra_share(&ten, 0.25, &mut rng)[&ItemId(1)]);
+            let share = extra_share(&split, 0.25, &mut rng);
+            split_totals.insert(share.values().sum::<u32>());
+        }
+
+        assert_eq!(counts, std::collections::BTreeSet::from([2, 3]));
+        assert_eq!(split_totals, std::collections::BTreeSet::from([1]));
     }
 
     #[test]
@@ -932,7 +1148,7 @@ mod tests {
             Some(ExpeditionState::CallbackWaitReward)
         );
         assert_eq!(
-            take_reward(&mut harness.world, player, guid).unwrap().len(),
+            take_reward(&mut harness.world, player, guid).unwrap().items.len(),
             1
         );
     }
@@ -951,7 +1167,7 @@ mod tests {
         harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
         fire_due(&mut harness.world, &mut |_| {});
 
-        let items = take_reward(&mut harness.world, player, guid).unwrap();
+        let items = take_reward(&mut harness.world, player, guid).unwrap().items;
 
         assert_eq!(
             items,
@@ -963,6 +1179,27 @@ mod tests {
         assert_eq!(count(&harness.world, player, ORE), 2);
         assert!(harness.world.get::<AvatarExpedition>(avatar).is_none());
         assert!(check_start(&harness.world, player, guid, EXPEDITION, 4).is_ok());
+    }
+
+    #[test]
+    fn an_extra_output_passive_adds_its_share_of_the_reward() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let player = harness.player;
+        let (avatar, guid) = obtained(&mut harness, OTHER_AVATAR);
+        let mut depots = harness.world.get_mut::<AvatarDepots>(avatar).unwrap();
+        let current = depots.current;
+        let state = depots.depots.get_mut(&current).unwrap();
+        state.inherent_proud.insert(ProudSkillId(903_201));
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+        harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+        let ore = |count| ItemCount { item: ORE, count };
+
+        let taken = take_reward(&mut harness.world, player, guid).unwrap();
+
+        assert_eq!((taken.items, taken.extra), (vec![ore(2)], vec![ore(1)]));
+        assert_eq!(count(&harness.world, player, ORE), 3);
     }
 
     #[test]
