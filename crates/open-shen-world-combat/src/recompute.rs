@@ -11,13 +11,14 @@ use open_shen_types::{ElementType, EntityCategory, FightProp};
 use open_shen_world_scene::entity::EntityKind;
 use tracing::debug;
 
+use crate::element::ReactionType;
 use crate::hit::{AcceptedHit, HitSourceFn};
 use crate::kill::gadget_owner;
 use crate::props::init::CreatureLevel;
 use crate::props::{FightProps, Layer};
 
 /// The ability props only `onBeingHit` reads; world-ability keeps their piles.
-pub const DAMAGE_PROPS: [&str; 10] = [
+pub const DAMAGE_PROPS: [&str; 27] = [
     "Actor_PhysicalMuteHurtDelta",
     "Actor_FireMuteHurtDelta",
     "Actor_WaterMuteHurtDelta",
@@ -28,12 +29,30 @@ pub const DAMAGE_PROPS: [&str; 10] = [
     "Actor_RockMuteHurtDelta",
     ATTACK_BY_ROCK,
     DEFENSE_BY_ROCK,
+    "Actor_ElemReactExplodeDelta",
+    "Actor_ElemReactSteamDelta",
+    "Actor_ElemReactBurnDelta",
+    "Actor_ElemReactOvergrowDelta",
+    "Actor_ElemReactMeltDelta",
+    "Actor_ElemReactFreezeDelta",
+    "Actor_ElemReactElectricDelta",
+    "Actor_ElemReactSConductDelta",
+    "Actor_ElemReactSwirlFireDelta",
+    "Actor_ElemReactSwirlWaterDelta",
+    "Actor_ElemReactSwirlElectricDelta",
+    "Actor_ElemReactSwirlIceDelta",
+    "Actor_ElemReactFrozenBrokenDelta",
+    "Actor_ElemReactOverdoseElectricDelta",
+    "Actor_ElemReactOverdoseGrassDelta",
+    "Actor_ElemReactOvergrowFireDelta",
+    "Actor_ElemReactOvergrowElectricDelta",
 ];
 
 const ATTACK_BY_ROCK: &str = "Actor_ElemAttackByRockRatio";
 const DEFENSE_BY_ROCK: &str = "Actor_ElemDefenseByRockRatio";
 const DEFENSE_RESIST: &str = "CONST_VALUE_DEFENSE_RESIST_RATIO";
 const CRITICAL_LIMIT: &str = "CONST_VALUE_CRITICAL_LIMIT";
+const ELEMENT_MASTERY: &str = "CONST_VALUE_ELEMENT_MASTERY_PARAM";
 const MAX_DAMAGE: f32 = 9_999_999.0;
 const MAX_LEVEL: u32 = 80;
 
@@ -204,7 +223,9 @@ pub fn server_damage(
     let ability = config.ability.clone();
     let data = world.resource::<GameData>().0.clone();
     let tables = data.ability();
-    let Some(consts) = DamageConsts::from_consts(&data.item().const_values) else {
+    let reactions = &tables.reactions;
+    let const_values = &data.item().const_values;
+    let Some(consts) = DamageConsts::from_consts(const_values) else {
         return kept(&ability, "the pack lacks the damage consts");
     };
     let Some(element) = ElementType::from_code(attack.element_type) else {
@@ -213,14 +234,22 @@ pub fn server_damage(
     let Some((add, sub, mute)) = element_props(element) else {
         return kept(&ability, "an element official reads no props for");
     };
-    if !resolvable(element, &config, &tables.reactions) {
-        return kept(&ability, "a reaction input 7.2 does not map");
+    let amplify_reaction = ReactionType(attack.amplify_reaction_type);
+    if !resolvable(element, amplify_reaction, &config, reactions) {
+        return kept(
+            &ability,
+            "an overdose or reaction tag input is not modelled",
+        );
     }
     let (Some(attacker_level), Some(defender_level)) = (
         level(world, &hooks, attacker),
         level(world, &hooks, defender),
     ) else {
         return kept(&ability, "a side without a level");
+    };
+    let amplify = match amplify(world, attack, attacker, element, reactions, const_values) {
+        Ok(ratio) => ratio,
+        Err(reason) => return kept(&ability, reason),
     };
 
     let mut calc = HitCalc {
@@ -303,7 +332,8 @@ pub fn server_damage(
     }
     let props = world.get::<FightProps>(defender);
     let (cur_hp, max_hp) = props.map_or((0.0, 0.0), |props| (props.cur_hp(), props.max_hp()));
-    result.damage = clamp_received(calc.damage.min(MAX_DAMAGE), calc.clamp, cur_hp, max_hp);
+    let amplified = (calc.damage * (1.0 + amplify)).min(MAX_DAMAGE);
+    result.damage = clamp_received(amplified, calc.clamp, cur_hp, max_hp);
     Some(result)
 }
 
@@ -312,13 +342,21 @@ fn kept(ability: &str, reason: &str) -> Option<Recomputed> {
     None
 }
 
-/// The attacks 7.2 leaves an input of unmapped; their reactions read fields it hides.
-fn resolvable(element: ElementType, attack: &AttackConfig, reactions: &ElementReactions) -> bool {
-    let overdose = matches!(element, ElementType::Grass | ElementType::Electric);
+/// Overdose reads a level coefficient, a reaction tag a server dynamic value; neither modelled.
+fn resolvable(
+    element: ElementType,
+    amplify: ReactionType,
+    attack: &AttackConfig,
+    reactions: &ElementReactions,
+) -> bool {
+    let overdose_element = matches!(element, ElementType::Grass | ElementType::Electric);
+    let overdose = matches!(
+        amplify,
+        ReactionType::OVERDOSE_ELECTRIC | ReactionType::OVERDOSE_GRASS
+    );
     let reaction_tag = reactions.by_attack_tag.contains_key(&attack.attack_tag);
-    !overdose
-        && !reactions.amplifies(element.excel_name())
-        && !(attack.ignore_attacker_property && reaction_tag)
+
+    !(overdose_element && overdose) && !(attack.ignore_attacker_property && reaction_tag)
 }
 
 /// Official `calcElementRatio`'s props for the hit element; others are not modelled.
@@ -336,6 +374,108 @@ fn element_props(element: ElementType) -> Option<(FightProp, FightProp, &'static
         _ => return None,
     };
     Some(props)
+}
+
+/// The hit's amplify ratio, or the input that keeps the client number.
+fn amplify(
+    world: &World,
+    attack: &AttackResult,
+    attacker: Entity,
+    element: ElementType,
+    reactions: &ElementReactions,
+    consts: &ConstValues,
+) -> Result<f32, &'static str> {
+    let rate = amplify_rate(
+        reactions,
+        ReactionType(attack.amplify_reaction_type),
+        element,
+    );
+    if rate <= 0.0 {
+        return Ok(rate);
+    }
+    // Official copies the owner's reaction bonuses onto a gadget at creation; not modelled.
+    if category(world, attacker) == Some(EntityCategory::Gadget) {
+        return Err("a gadget's inherited reaction bonus is not modelled");
+    }
+    let params = mastery_params(consts).ok_or("the pack lacks the element mastery params")?;
+
+    let reaction = reaction_add_hurt_prop(ReactionType(attack.addhurt_reaction_type));
+    let reaction_bonus = reaction.map_or(0.0, |name| {
+        world
+            .get::<DamageProps>(attacker)
+            .map_or(0.0, |props| props.get(name))
+    });
+    let mastery = mastery_add_hurt(prop(world, attacker, FightProp::ElementMastery), params);
+
+    Ok(amplify_ratio(rate, reaction_bonus + mastery))
+}
+
+fn mastery_params(consts: &ConstValues) -> Option<(f32, f32)> {
+    let slot = |index: usize| consts.get(ELEMENT_MASTERY)?.get(index)?.parse().ok();
+    Some((slot(2)?, slot(3)?))
+}
+
+/// Official `getElementAmplifyDamage`: the amplify reaction's rate for the hit element, else 0.
+pub(crate) fn amplify_rate(
+    reactions: &ElementReactions,
+    reaction: ReactionType,
+    element: ElementType,
+) -> f32 {
+    let name = match reaction {
+        ReactionType::MELT => "Melt",
+        ReactionType::STREAM => "Stream",
+        _ => return 0.0,
+    };
+    reactions
+        .amplify
+        .get(name)
+        .and_then(|rates| rates.get(element.excel_name()))
+        .copied()
+        .unwrap_or(0.0)
+}
+
+/// Official `getElementReactionAddHurt`'s ability prop for the reaction; others read none.
+pub(crate) fn reaction_add_hurt_prop(reaction: ReactionType) -> Option<&'static str> {
+    let prop = match reaction {
+        ReactionType::EXPLODE => "Actor_ElemReactExplodeDelta",
+        ReactionType::STREAM => "Actor_ElemReactSteamDelta",
+        ReactionType::BURNING => "Actor_ElemReactBurnDelta",
+        ReactionType::OVERGROW => "Actor_ElemReactOvergrowDelta",
+        ReactionType::MELT => "Actor_ElemReactMeltDelta",
+        ReactionType::FREEZE => "Actor_ElemReactFreezeDelta",
+        ReactionType::SHOCK => "Actor_ElemReactElectricDelta",
+        ReactionType::SUPERCONDUCTOR => "Actor_ElemReactSConductDelta",
+        ReactionType::SWIRL_FIRE => "Actor_ElemReactSwirlFireDelta",
+        ReactionType::SWIRL_WATER => "Actor_ElemReactSwirlWaterDelta",
+        ReactionType::SWIRL_ELECTRIC => "Actor_ElemReactSwirlElectricDelta",
+        ReactionType::SWIRL_ICE => "Actor_ElemReactSwirlIceDelta",
+        ReactionType::FROZEN_BROKEN => "Actor_ElemReactFrozenBrokenDelta",
+        ReactionType::OVERDOSE_ELECTRIC => "Actor_ElemReactOverdoseElectricDelta",
+        ReactionType::OVERDOSE_GRASS => "Actor_ElemReactOverdoseGrassDelta",
+        ReactionType::OVERGROW_MUSHROOM_FIRE => "Actor_ElemReactOvergrowFireDelta",
+        ReactionType::OVERGROW_MUSHROOM_ELECTRIC => "Actor_ElemReactOvergrowElectricDelta",
+        _ => return None,
+    };
+    Some(prop)
+}
+
+/// Official `calcElemMasteryAddHurt`; `params` are slots 2 and 3 of the mastery const.
+pub(crate) fn mastery_add_hurt(mastery: f32, (scale, offset): (f32, f32)) -> f32 {
+    let denominator = (offset + mastery).abs();
+    if denominator <= f32::EPSILON {
+        return 0.0;
+    }
+
+    (scale * mastery / denominator).max(0.0)
+}
+
+/// Official `getElementAmplifyRatio`, given the rate and the attacker's reaction bonus.
+pub(crate) fn amplify_ratio(rate: f32, bonus: f32) -> f32 {
+    if rate <= 0.0 {
+        return rate;
+    }
+
+    bonus * rate + rate + bonus
 }
 
 fn prop(world: &World, entity: Entity, prop: FightProp) -> f32 {
@@ -694,27 +834,153 @@ mod tests {
         assert_eq!(formula(&true_damage, &muted, &CONSTS).damage, 0.0);
     }
 
-    #[test]
-    fn an_elemental_hit_keeps_the_client_damage() {
+    fn reactions() -> ElementReactions {
         let melt = HashMap::from([("Fire".to_owned(), 1.0), ("Ice".to_owned(), 0.5)]);
-        let reactions = ElementReactions {
+        let stream = HashMap::from([("Fire".to_owned(), 0.5), ("Water".to_owned(), 1.0)]);
+        ElementReactions {
             by_attack_tag: HashMap::from([("BurningDamage".to_owned(), "Burning".to_owned())]),
-            amplify: HashMap::from([("Melt".to_owned(), melt)]),
-        };
+            amplify: HashMap::from([("Melt".to_owned(), melt), ("Stream".to_owned(), stream)]),
+        }
+    }
+
+    #[test]
+    fn only_an_overdose_or_a_reaction_tag_keeps_the_client_damage() {
+        let reactions = reactions();
         let attack = AttackConfig::default();
 
         for element in [ElementType::Fire, ElementType::Ice, ElementType::Grass] {
-            assert!(!resolvable(element, &attack, &reactions), "{element:?}");
+            let resolves = resolvable(element, ReactionType::MELT, &attack, &reactions);
+            assert!(resolves, "{element:?}");
         }
-        assert!(resolvable(ElementType::None, &attack, &reactions));
-        assert!(resolvable(ElementType::Wind, &attack, &reactions));
+        assert!(resolvable(
+            ElementType::Electric,
+            ReactionType::default(),
+            &attack,
+            &reactions
+        ));
+        for overdose in [
+            ReactionType::OVERDOSE_ELECTRIC,
+            ReactionType::OVERDOSE_GRASS,
+        ] {
+            assert!(!resolvable(
+                ElementType::Grass,
+                overdose,
+                &attack,
+                &reactions
+            ));
+            assert!(!resolvable(
+                ElementType::Electric,
+                overdose,
+                &attack,
+                &reactions
+            ));
+            assert!(resolvable(ElementType::Fire, overdose, &attack, &reactions));
+        }
         let reaction = AttackConfig {
             ignore_attacker_property: true,
             attack_tag: "BurningDamage".to_owned(),
             ..attack
         };
-        assert!(!resolvable(ElementType::Wind, &reaction, &reactions));
+        let none = ReactionType::default();
+        assert!(!resolvable(ElementType::Wind, none, &reaction, &reactions));
         assert!(element_props(ElementType::Frozen).is_none());
+    }
+
+    #[test]
+    fn the_amplify_rate_is_the_table_rate_of_the_reaction_and_element() {
+        let reactions = reactions();
+
+        assert_eq!(
+            amplify_rate(&reactions, ReactionType::MELT, ElementType::Fire),
+            1.0
+        );
+        assert_eq!(
+            amplify_rate(&reactions, ReactionType::MELT, ElementType::Ice),
+            0.5
+        );
+        assert_eq!(
+            amplify_rate(&reactions, ReactionType::STREAM, ElementType::Water),
+            1.0
+        );
+        assert_eq!(
+            amplify_rate(&reactions, ReactionType::MELT, ElementType::Water),
+            0.0
+        );
+        assert_eq!(
+            amplify_rate(&reactions, ReactionType::SHOCK, ElementType::Fire),
+            0.0
+        );
+        assert_eq!(
+            amplify_rate(&reactions, ReactionType::default(), ElementType::Fire),
+            0.0
+        );
+    }
+
+    #[test]
+    fn each_reaction_reads_its_official_add_hurt_prop() {
+        let pairs = [
+            (ReactionType::EXPLODE, "Actor_ElemReactExplodeDelta"),
+            (ReactionType::STREAM, "Actor_ElemReactSteamDelta"),
+            (ReactionType::BURNING, "Actor_ElemReactBurnDelta"),
+            (ReactionType::OVERGROW, "Actor_ElemReactOvergrowDelta"),
+            (ReactionType::MELT, "Actor_ElemReactMeltDelta"),
+            (ReactionType::FREEZE, "Actor_ElemReactFreezeDelta"),
+            (ReactionType::SHOCK, "Actor_ElemReactElectricDelta"),
+            (ReactionType::SUPERCONDUCTOR, "Actor_ElemReactSConductDelta"),
+            (ReactionType::SWIRL_FIRE, "Actor_ElemReactSwirlFireDelta"),
+            (ReactionType::SWIRL_WATER, "Actor_ElemReactSwirlWaterDelta"),
+            (
+                ReactionType::SWIRL_ELECTRIC,
+                "Actor_ElemReactSwirlElectricDelta",
+            ),
+            (ReactionType::SWIRL_ICE, "Actor_ElemReactSwirlIceDelta"),
+            (
+                ReactionType::FROZEN_BROKEN,
+                "Actor_ElemReactFrozenBrokenDelta",
+            ),
+            (
+                ReactionType::OVERDOSE_ELECTRIC,
+                "Actor_ElemReactOverdoseElectricDelta",
+            ),
+            (
+                ReactionType::OVERDOSE_GRASS,
+                "Actor_ElemReactOverdoseGrassDelta",
+            ),
+            (
+                ReactionType::OVERGROW_MUSHROOM_FIRE,
+                "Actor_ElemReactOvergrowFireDelta",
+            ),
+            (
+                ReactionType::OVERGROW_MUSHROOM_ELECTRIC,
+                "Actor_ElemReactOvergrowElectricDelta",
+            ),
+        ];
+
+        for (reaction, prop) in pairs {
+            assert_eq!(reaction_add_hurt_prop(reaction), Some(prop), "{reaction:?}");
+            assert!(DAMAGE_PROPS.contains(&prop), "{prop}");
+        }
+        assert_eq!(reaction_add_hurt_prop(ReactionType::WET), None);
+        assert_eq!(reaction_add_hurt_prop(ReactionType::default()), None);
+    }
+
+    #[test]
+    fn mastery_adds_the_official_curve() {
+        // The 7.2 pack's `CONST_VALUE_ELEMENT_MASTERY_PARAM` slots 2 and 3.
+        let params = (2.78, 1400.0);
+
+        close(mastery_add_hurt(100.0, params) * 1000.0, 185.33);
+        assert_eq!(mastery_add_hurt(0.0, params), 0.0);
+        assert_eq!(mastery_add_hurt(1400.0, (2.78, -1400.0)), 0.0);
+        assert_eq!(mastery_add_hurt(-100.0, params), 0.0);
+    }
+
+    #[test]
+    fn an_amplify_ratio_scales_by_the_attacker_bonus() {
+        assert_eq!(amplify_ratio(1.0, 0.0), 1.0);
+        close(amplify_ratio(1.0, 0.5) * 100.0, 200.0);
+        close(amplify_ratio(0.5, 0.2) * 100.0, 80.0);
+        assert_eq!(amplify_ratio(0.0, 0.5), 0.0);
     }
 
     #[test]

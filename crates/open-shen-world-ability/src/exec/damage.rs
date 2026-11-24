@@ -379,17 +379,19 @@ fn holds_unread(predicates: &[ConfigPredicate]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, HashMap};
     use std::sync::Arc;
 
     use open_shen_proto::game::HitCollision;
     use open_shen_resources::{
-        ActionKind, AttackInfo, AttackProperty, ClampDamageParams, ConfigTypeName, ConstValueRow,
-        ConstValues, DamageClampType, ElementShieldParams, ItemTables, LocalId, key_hash,
+        AbilityTables, ActionKind, AttackInfo, AttackProperty, ClampDamageParams, ConfigTypeName,
+        ConstValueRow, ConstValues, DamageClampType, ElementReactions, ElementShieldParams,
+        ItemTables, LocalId, key_hash,
     };
     use open_shen_types::{ElementType, FightProp};
     use open_shen_world_combat::hp::HpReason;
     use open_shen_world_combat::props::init::CreatureLevel;
-    use open_shen_world_combat::{AcceptedHit, server_damage};
+    use open_shen_world_combat::{AcceptedHit, DamageProps, server_damage};
 
     use super::*;
     use crate::exec::testing::{Stage, action, mixin, on_added};
@@ -412,13 +414,28 @@ mod tests {
             name: name.to_owned(),
             value: value.map(str::to_owned).to_vec(),
         };
+        let mastery = ConstValueRow {
+            name: "CONST_VALUE_ELEMENT_MASTERY_PARAM".to_owned(),
+            value: ["16.00", "2000", "2.78", "1400"]
+                .map(str::to_owned)
+                .to_vec(),
+        };
         let rows = vec![
             row("CONST_VALUE_DEFENSE_RESIST_RATIO", ["5", "500", "99999999"]),
             row("CONST_VALUE_CRITICAL_LIMIT", ["0", "1", ""]),
+            mastery,
         ];
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("consts", rows).unwrap(),
             ..ItemTables::default()
+        });
+        let melt = HashMap::from([("Fire".to_owned(), 1.0), ("Ice".to_owned(), 0.5)]);
+        pack.set_ability(AbilityTables {
+            reactions: ElementReactions {
+                amplify: HashMap::from([("Melt".to_owned(), melt)]),
+                ..ElementReactions::default()
+            },
+            ..AbilityTables::default()
         });
         let world = &mut stage.harness.world;
         world.insert_resource(GameData(Arc::new(pack)));
@@ -895,6 +912,50 @@ mod tests {
         };
 
         assert_eq!(recompute_attack(&mut stage, &unknown), None);
+    }
+
+    /// An `element` hit whose amplify and addhurt reactions are `reaction`.
+    fn reacting(stage: &mut Stage, element: ElementType, reaction: u32) -> Option<f32> {
+        let ability = abilities(stage, Vec::new(), Vec::new());
+        let hit = AttackResult {
+            element_type: element.code(),
+            amplify_reaction_type: reaction,
+            addhurt_reaction_type: reaction,
+            ..attack(stage, ability, SITE)
+        };
+
+        recompute_attack(stage, &hit)
+    }
+
+    #[test]
+    fn a_melt_hit_scales_by_its_amplify_rate_and_the_attacker_bonus() {
+        const MELT: u32 = 7;
+        assert_eq!(reacting(&mut stage(), ElementType::Fire, MELT), Some(200.0));
+        assert_eq!(reacting(&mut stage(), ElementType::Ice, MELT), Some(150.0));
+        assert_eq!(reacting(&mut stage(), ElementType::Fire, 0), Some(100.0));
+
+        let mut stage = stage();
+        let bonus = BTreeMap::from([("Actor_ElemReactMeltDelta", 0.5)]);
+        let avatar = stage.avatar;
+        stage
+            .harness
+            .world
+            .entity_mut(avatar)
+            .insert(DamageProps(bonus));
+        assert_eq!(reacting(&mut stage, ElementType::Fire, MELT), Some(300.0));
+    }
+
+    #[test]
+    fn an_overdose_hit_keeps_the_client_damage() {
+        const OVERDOSE_ELECTRIC: u32 = 34;
+        assert_eq!(
+            reacting(&mut stage(), ElementType::Electric, OVERDOSE_ELECTRIC),
+            None
+        );
+        assert_eq!(
+            reacting(&mut stage(), ElementType::Electric, 0),
+            Some(100.0)
+        );
     }
 
     #[test]

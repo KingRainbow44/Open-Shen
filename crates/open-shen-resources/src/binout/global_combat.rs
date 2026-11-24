@@ -36,15 +36,6 @@ pub struct ElementReactions {
     pub amplify: HashMap<String, HashMap<String, f32>>,
 }
 
-impl ElementReactions {
-    /// An element some amplify reaction scales.
-    pub fn amplifies(&self, element: &str) -> bool {
-        self.amplify
-            .values()
-            .any(|rates| rates.contains_key(element))
-    }
-}
-
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct GlobalCombatFile {
@@ -97,8 +88,8 @@ mod tests {
         let reactions = file.reactions;
 
         assert_eq!(reactions.by_attack_tag["BurningDamage"], "Burning");
-        assert!(reactions.amplifies("Ice"));
-        assert!(!reactions.amplifies("Rock"));
+        assert_eq!(reactions.amplify["Melt"]["Ice"], 0.5);
+        assert!(!reactions.amplify["Melt"].contains_key("Rock"));
     }
 
     #[test]

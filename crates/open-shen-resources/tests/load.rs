@@ -1896,7 +1896,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     );
     assert_eq!(ability.attenuations.damage("Hutao_ExtraAttack", 1), 0.0);
     assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
-    assert!(ability.reactions.amplifies("Fire") && !ability.reactions.amplifies("Rock"));
+    assert_eq!(ability.reactions.amplify["Melt"]["Fire"], 1.0);
 }
 
 /// The source of each `CopyGlobalValue` into a reaction damage key, the only copies official runs.
