@@ -18,7 +18,7 @@ API.
 - `src/widget.rs`: `IsWidgetEquipped` (the quick-use slot of a player standing in the scene),
   `SetWidgetClientDetectorCoolDown` (feature-widget's `set_detector_result` on the scene owner; 5
   for no client detector) and `IsInWidgetCaptureMonsterMatchTags` (`capture::match_tags`).
-  - [ ] **In-game:** once a group-link bundle loads photograph group 133003101 (scene 3,
+  - [x] **In-game:** once a group-link bundle loads photograph group 133003101 (scene 3,
     dynamic, calendar), `give 220018 1`, put the Kamera in the quick-use slot and
     `tp 2404 313 -1688 3`; picking the worktop option on gadget 101001 starts the photo gallery.
     With the Kamera only in the bag, the "not equipped" reminder shows instead.
