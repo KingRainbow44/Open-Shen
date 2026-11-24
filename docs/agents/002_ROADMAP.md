@@ -174,6 +174,8 @@ listed in `079_SERVER_DATA` before a plan is written:
 - Imaginarium Theater: the season's rules, the cast and support characters, the acts and the
   `RoleCombatCoin` prop (sent as 0 today).
 - Stygian Onslaught: its stages, difficulties, scoring and rewards.
+- Stellar Reunion as 7.2 has it (reworked since 3.4): eligibility, sign-in, missions and their
+  watchers, privileges such as the resin discount, built from the 7.2 messages and client.
 
 ## Progress
 
