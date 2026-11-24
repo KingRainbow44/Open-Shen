@@ -105,4 +105,20 @@ mod tests {
         let sent = notifies.iter().find(|notify| notify.activity_id == VINTAGE);
         assert!(sent.is_some_and(|notify| notify.meet_cond_list.contains(&COND_CAMP_BUNDLE)));
     }
+
+    #[test]
+    fn a_cond_resolved_through_its_group_meets_on_the_bundle_finish() {
+        let mut harness = Harness::open(GROUPED_DIG);
+        let met = |harness: &Harness| harness.record(GROUPED_DIG).conds_in(CondState::Met);
+        assert!(!met(&harness).contains(&COND_DIG_BUNDLE));
+
+        harness.finish_bundle(GROUPED_DIG, DIG_BUNDLE);
+
+        assert_eq!(met(&harness), [COND_DIG_BUNDLE]);
+        let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
+        let sent = notifies
+            .iter()
+            .find(|notify| notify.activity_id == GROUPED_DIG);
+        assert!(sent.is_some_and(|notify| notify.meet_cond_list == [COND_DIG_BUNDLE]));
+    }
 }

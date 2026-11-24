@@ -783,6 +783,7 @@ fn group_link_reads() -> GroupLinkReads {
             let (x, y, z) = LINK_GROUP_PLACE;
             (group == LINK_GROUP).then(|| (SceneId(3), Vec3::new(x, y, z)))
         },
+        ..GroupLinkReads::default()
     }
 }
 

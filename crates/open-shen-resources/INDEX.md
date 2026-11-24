@@ -22,7 +22,8 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,
   `Server/DropMaterial.json` and the main and sub stat weight overlays, two rows in
-  `Server/DailyTaskPool.json`, two band rows in
+  `Server/DailyTaskPool.json`, one cond group in `Server/NewActivityCondGroupExcelConfigData.json`,
+  two band rows in
   `Server/DropSubfield.json` and one ore row in `Server/EntityDropSubfield.json`, three in
   `Server/ReliquaryPowerupWeight.json`, two in `Server/ChestDrop.json`, two main quests with three
   sub quests, made-up daily task, city, rand task, coop and personal line rows, a chapter with its tribal chapter row, two quest global vars and two rows in `Server/QuestAccept.json` and one row per craft
@@ -37,7 +38,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   camps, its open, section order, chest and revise level rows; no copied game
   data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
-  of broken copies, the daily task pool absent or with an unknown column, the ability area, home group configs, day execs, fleur fair sections and the
+  of broken copies, the daily task pool and the activity cond group table absent or with an unknown column, the ability area, home group configs, day execs, fleur fair sections and the
   encounter point config from written files, and the real pack tests (load, 7.2
   ability tables, the Stormterror scene's level avatar ability and specified avatars, player,
   scene (weather and climate areas

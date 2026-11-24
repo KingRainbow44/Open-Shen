@@ -14,25 +14,26 @@ use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    ActivityCondItem, ActivityCondRow, ActivityDayExec, ActivityMistTrialLevelRow,
-    ActivityPushTipsRow, ActivityTables, ActivityWatcherRow, AvatarTables, BlossomRefreshCond,
-    BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty,
-    CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
-    ConstValueRow, ConstValues, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
-    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables,
-    FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow,
-    FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
-    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
-    MultiTable, NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivityType,
-    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
-    SalvageTables, ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
-    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
-    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
-    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TriggerConfig, TypeName, VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
+    ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
+    AvatarTables, BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow,
+    BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow,
+    CharAmusementStageRow, CharAmusementTables, ConstValueRow, ConstValues, DropTables, DungeonRow,
+    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
+    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow,
+    FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    ItemTables, LogicType, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
+    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
+    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
+    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
+    TreasureMapTables, TreasureSeelieRegionRow, TriggerConfig, TypeName, VintageCampRow,
+    VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
+    WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode,
@@ -142,6 +143,12 @@ pub(crate) const VINTAGE_CAMP_BUNDLES: [u32; 3] = [20_160_107, 20_160_108, 20_16
 pub(crate) const NO_CAMP_BUNDLE: u32 = 20_160_101;
 /// The vintage's: camp 1's bundle finished.
 pub(crate) const COND_CAMP_BUNDLE: u32 = 2_016_002;
+/// A `DIG` whose `condGroupId` names `DIG_COND_GROUP`, as 7.2's 5049 does.
+pub(crate) const GROUPED_DIG: u32 = 5049;
+pub(crate) const DIG_COND_GROUP: u32 = 504_901;
+pub(crate) const DIG_BUNDLE: u32 = 50_490_401;
+/// In `DIG_COND_GROUP` only: `DIG_BUNDLE` finished.
+pub(crate) const COND_DIG_BUNDLE: u32 = 50_490_402;
 /// A `LUMINANCE_STONE_CHALLENGE` with stages 1 to 3, one bundle each.
 pub(crate) const LUMINANCE: u32 = 5079;
 pub(crate) const STAGE_BUNDLES: [u32; 3] = [50_790_101, 50_790_102, 50_790_103];
@@ -426,6 +433,13 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )],
         ),
         cond(
+            COND_DIG_BUNDLE,
+            vec![cond_item(
+                NewActivityCondType::GroupBundleFinished,
+                &[&DIG_BUNDLE.to_string()],
+            )],
+        ),
+        cond(
             SALVAGE_UNLOCK_CONDS[0],
             vec![cond_item(
                 NewActivityCondType::QuestGlobalVarEqual,
@@ -568,6 +582,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(LANTERN, NewActivityType::SeaLamp24),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
+        with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
         with_conds(
             VINTAGE,
             NewActivityType::Vintage,
@@ -617,10 +632,16 @@ pub(crate) fn activity_tables() -> ActivityTables {
         hilichurl_level(2, second_group),
     ];
 
+    let dig_cond_group = ActivityCondGroupRow {
+        cond_group_id: DIG_COND_GROUP,
+        cond_ids: vec![COND_DIG_BUNDLE],
+    };
+
     ActivityTables {
         activities: Table::from_rows("activities", activities).unwrap(),
         mist_trial_levels: Table::from_rows("mist trial levels", levels).unwrap(),
         conds: Table::from_rows("conds", conds).unwrap(),
+        cond_groups: Table::from_rows("cond groups", vec![dig_cond_group]).unwrap(),
         watchers: Table::from_rows("watchers", watchers).unwrap(),
         score_rewards: Table::from_rows(
             "score rewards",

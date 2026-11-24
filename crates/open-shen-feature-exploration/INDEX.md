@@ -87,7 +87,8 @@ list).
   world owner: `register`, `unregister`, `activate`, `deactivate`, `finish` (its `FINISH` drop
   under `GROUP_LINK_BUNDLE_FINISH`, a refused one as `DropBundleReward`, then
   `GroupBundleFinished`), `is_finished`, `set_mark_shown`, `on_activity_settled`, `clear`,
-  `bundle_of_group`, the login drop of closed activities' bundles, `GroupLinkReads` and
+  `bundle_of_group`, the login drop of closed activities' bundles (skipped on a relogin, as
+  official), `GroupLinkReads` and
   `GroupLinkAllNotify` (rank 5800, `world_notify` for a guest entering the owner's world).
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016
@@ -95,8 +96,10 @@ list).
     shows on the map. The mark shown at register is unverified: it reads the 7.2
     `isDefaultShowMark`, which AstaPS-Resource names `showAreaOnMap` (017).
   - [ ] **In-game:** with bundle 20160112 registered as above, run `open-shen-cli activity
-    calendar remove activity 2016001` and relog; the camp mark is gone and group 133001184 no
-    longer loads at `tp 2031 230 -686 3`.
+    calendar remove activity 2016001`; the camp mark goes (`GroupLinkDeleteNotify`). Teleport
+    out of the camp's range (`tp 1291 300 -1049 3`), then back to `tp 2031 230 -686 3`; group
+    133001184 no longer loads and challenge 2010070 does not start. Standing at the camp, or
+    relogging there, keeps it loaded: official unloads an unregistered group only out of range.
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
 - `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
   offers, the take, claim and give up requests, the clue chase on `HuntingReads` (refresh conds

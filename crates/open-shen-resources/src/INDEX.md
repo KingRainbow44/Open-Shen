@@ -148,7 +148,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityMistTrialLevelRow`, `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`,
   `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`, the
-  `Server/NewActivityExec.json` `day_execs` and the `fleur_fair_dungeons`), every file optional.
+  `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
+  `cond_groups` and the `fleur_fair_dungeons`), every file optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
@@ -408,6 +409,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, `locks_point` (a step's
   `LOCK_POINT` exec) and `enters_dungeon` (a step's `ENTER_DUNGEON` goal), the inference tables, and
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables.
+- `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
+  `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_exec.rs`: `ActivityDayExec` and `NewActivityActionType`, the optional
   `Server/NewActivityExec.json` (`activityId`, `openDay`, `type`, `param`: official
   `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a

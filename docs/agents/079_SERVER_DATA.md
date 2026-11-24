@@ -1105,6 +1105,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   activity's group held it. The group table itself is still missing; an
   `ActivityCondStateChangeNotify` (down) of a recorded 2005 schedule that lists 2005041 confirms
   the pairing.
+- `[11-24-2026]` The cond group table's resource is the optional
+  `Server/NewActivityCondGroupExcelConfigData.json`: one row per group, `{"condGroupId": u32,
+  "condIds": [u32]}` (official `NewActivityCondGroupExcelConfig`), an unknown field failing the
+  load. 062's `ActivityIndex` resolves each `condGroupId` through it into the activity's
+  evaluated conds, members without a cond row dropped; a group the file lacks reads as a cond id,
+  so a pack without the file behaves as before. 5049's `GROUP_BUNDLE_FINISHED` cond 50490402 is
+  evaluated only once the file carries group 504901 with it. The blossom stand-in above applies
+  only to an activity none of whose groups the file holds.
 
 ### Sign-in, bonus and op activity schedules
 

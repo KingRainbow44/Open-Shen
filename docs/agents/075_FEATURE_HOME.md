@@ -612,7 +612,10 @@ time when it is 0), and accelerates from the apply time, as official
 `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`, `HomeGetBlueprintSlotInfoReq`,
 `HomeSetBlueprintSlotOptionReq`, `HomeSetBlueprintFriendOptionReq`,
 `PlayerApplyCreateBlueprintResultReq`. `on_notify`: `TryEnterHomeReq` (`Outbox::respond` only for
-a player-side refusal; 033 sends every other `TryEnterHomeRsp`). `on_notify` with
+a player-side refusal; 033 sends every other `TryEnterHomeRsp`) and
+`GetFurnitureCurModuleArrangeCountReq` (no response type; official
+`onGetFurnitureCurModuleArrangeCountReq` only sends `FurnitureCurModuleArrangeCountNotify`, here
+from the snapshot; the 7.2 client sends it on realm entry). `on_notify` with
 `Outbox::respond`: `HomeCreateBlueprintReq`, `HomeDeleteBlueprintReq`, `HomeSearchBlueprintReq`,
 `HomePreviewBlueprintReq`, `HomeSaveBlueprintToSlotReq`. The limited shop requests are 052's
 home world crossings (above).
@@ -1029,3 +1032,8 @@ marked blocked in the crate's `INDEX.md`.
   sender sets the flag the 9551 reply clears. `unlock.rs` and `make.rs` already answer the first
   and third; `GetFurnitureCurModuleArrangeCountReq` and `HomeGetBlueprintSlotInfoReq` have no
   handler yet (the latter is `blueprint.rs` stage 2). In-game check in the v72 `INDEX.md`, not run.
+- [11-24-2026] (03:26:00) On `fix/game-ingame-lead3-fails-2`: `snapshot::on_get_arrange_count`
+  answers `GetFurnitureCurModuleArrangeCountReq` (7.2 498, mapped by the protocol repository's
+  realm entry recovery; the submodule is bumped to it) with the snapshot's
+  `FurnitureCurModuleArrangeCountNotify`, as official 3.4. A one-line handler, so no unit test;
+  in-game check on the crate's `snapshot.rs` entry, not run.
