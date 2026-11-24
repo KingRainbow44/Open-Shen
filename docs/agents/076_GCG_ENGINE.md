@@ -847,6 +847,32 @@ of Meropide's Invalidation (keyword 3008, no rule text in 7.2) holds back Kuki S
 `RULES_REVISION` is 8. Tests first, one per item in its module, each watched failing against a
 `todo!()` stub; `tests/pack_decks.rs` adds one game per wave 5 guest deck.
 
+### Wave 6 vocabulary (stage 3)
+
+The weekly guests from 255 on need (agent):
+
+- `Place::Deck { side, at }` with `DeckSpot::Random`, `Top` or `Spread { part, parts }` (Taroumaru,
+  Underwater Treasure Hunt); `Effect::CopyDeckTop { side }` (Sir Arthur).
+- `Effect::DiscardHand { highest }`: the whole hand, or that many of its highest current cost cards,
+  ties at random; `Effect::DiscardDeckTop { then }` runs `then` on the discarded card, its current
+  cost as the event's amount (Burst Scan); `Effect::CopyEventCard` (The Art of Budgeting).
+- `TriggerPoint::Discard`, one per card a discard effect or a tune takes, the discarded card itself
+  hearing it too; `Count::Discards` (`RoundVars.discards`) counts both.
+- `Count::Supports`; `CountOf.side` reads the opponent's count; `DestroyCard.card` also matches
+  targets that are not characters (a combat status of that id).
+- Techniques: a skill tagged `Vehicle` of a card attached to the active character is used through
+  `Operation::Attack`, its card the skill's source (`SkillUse::Technique`, framed as a prepared
+  skill, raising no skill triggers); entering play never runs it (`CardCatalog::entry_skills`);
+  `GCG_TAG_VEHICLE` is an equip slot.
+- `PlungingAttack` also holds for a holder of a `GCG_TAG_FALL_ATTACK` card (Soaring on the Wind).
+- `TriggerPoint::GainDice`, once per die an effect gives; `Condition::Passed { side }`;
+  `Condition::CurSkillDice`, energy left out (Stormterror's Lair); `DeckTagCards.distinct`;
+  `EventOnSide` reads the event's side when it names no character.
+
+`RULES_REVISION` is 9. Fortress of Meropide (321018) needs Invalidation, whose keyword (3008) has a
+title but no rule text in the 7.2 client: a 7.2 client value gap. Every deck holding it, or Mamere
+(whose random pool holds it), stays refused: weekly guests 246, 248, 254, 256, 260, 261, 268 and 296.
+
 ### Catalog
 
 ```rust
@@ -1418,7 +1444,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  253 done but 246, 248 (Mamere's random pool) and 254 (Invalidation); 255 Faruzan next.
+  262 done but those Fortress of Meropide blocks (246, 248, 254, 256, 260, 261); 263 Freminet next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1594,3 +1620,14 @@ None.
   row lists one script twice, so its counting trigger lives in its second script. Yelan (246) and
   Lynette (248) wait on Mamere's pool, Kuki Shinobu (254) on Invalidation, and 255 on, then the NPC
   guests, stay refused (`SetupError::Unplayable`).
+- [11-24-2026] (09:55:53) Stage 3 wave 6 (`feat/gcg-engine-wave5-vocabulary`): 663 scripts make
+  the decks of weekly guests 255, 257 to 259 and 262 playable; the vocabulary is under "Wave 6
+  vocabulary (stage 3)", `RULES_REVISION` 9. Agent picks: Dazzling Polyhedron's +1 Anemo is a
+  revise of its owner's Anemo damage, so its opposing combat status is never created; Impetuous
+  Winds' Swirl bonus revises the Swirl skills' spread hits and leaves after the skill that swirled;
+  Taroumaru spreads its Savings over fifths of the deck; Undersea Treasure and Taroumaru's Savings
+  are played from the hand; a tune is heard as a discard; Kusava counts the cards in hand before it
+  discards; Yun Jin's shield leaves with Spear Flourish; Flower of Paradise Lost hears its holder's
+  reactions only. Fortress of Meropide's Invalidation blocks 246, 248 (Mamere's pool), 254, 256,
+  260, 261, 268 and 296; 263 Freminet is next, needing draw, deck-bottom, starting deck name and
+  control immunity vocabulary, then the NPC guests.
