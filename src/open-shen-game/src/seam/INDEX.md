@@ -88,7 +88,7 @@ and info hooks, and the moderation callout.
   props on spawn, all behind `[game.world] climate_meter`. `ClimateMeterFull` moves the player
   to `trans_target` among the area's trans points (unlocks of the world owner, as official
   `Scene::isPointUnlocked`) through `begin_transfer`.
-  - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
+  - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
