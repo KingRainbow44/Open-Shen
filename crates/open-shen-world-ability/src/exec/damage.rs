@@ -81,6 +81,7 @@ fn hit_source(world: &World, scene: Entity, id: &AbilityIdentifier) -> HitSource
         ability: Some(config),
         local_id: id.local_id,
         applier: modifier_applier(world, scene, id),
+        ..HitSource::default()
     }
 }
 
