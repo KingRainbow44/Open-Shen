@@ -26,13 +26,14 @@ use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, SkillId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, AvatarSkillStarted, StateChange};
 use open_shen_world_combat::{
     AvatarDied, AvatarFellHurt, AvatarMotionChanged, CreatureDamaged, ElementEnergyItemUsed,
+    ReactionSite, WatchedReaction,
 };
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::interact::GadgetInteracted;
 use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExitHooks, VehicleExited};
 use open_shen_world_gadget::{
-    BossKilledByHate, Gadget, Monster, MonsterDied, WatcherProgressAdded,
+    BossKilledByHate, Gadget, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
 };
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
@@ -88,6 +89,7 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(player_action_marked);
     r.on_event(avatar_skill_started);
     r.on_event(creature_damaged);
+    r.on_event(watched_reaction);
     r.on_event(avatar_fell_hurt);
     r.on_event(ability_state_changed);
     r.on_event(avatar_motion_changed);
@@ -225,10 +227,17 @@ pub(crate) fn scene_entered(kind: SceneKind) -> WatcherEvent {
     WatcherEvent::SceneEntered { scene }
 }
 
-/// Official `triggerKilledByCertainMonster` names the killer's describe id, monsters only.
+/// Official `Avatar::onDie`: the killer monster's describe id, then the killing ability's name.
 fn avatar_died(world: &mut World, event: &AvatarDied) {
-    let Some(input) = killed_by(world, event.killer) else {
+    if let Some(input) = killed_by(world, event.killer) {
+        feed_uid(world, event.uid, &input);
+    }
+
+    let Some(ability) = &event.ability else {
         return;
+    };
+    let input = WatcherEvent::KilledByAbility {
+        ability: ability.name.clone(),
     };
     feed_uid(world, event.uid, &input);
 }
@@ -520,6 +529,9 @@ fn creature_damaged(world: &mut World, event: &CreatureDamaged) {
     }
     if let Some(player) = avatar_owner(world, event.target) {
         stats::mark(world, player, Activity::Hurt);
+        if let Some(ability) = &event.ability {
+            stats::hurt_by_ability(world, player, &ability.name);
+        }
     }
 
     if event.critical && is_non_animal_monster(world, event.target) {
@@ -546,6 +558,27 @@ fn is_non_animal_monster(world: &World, entity: Entity) -> bool {
     };
 
     !stats::is_animal(&data.ability().feature_tags, row.feature_tag_group_id)
+}
+
+/// Official `triggerElementReaction`, after `tryTriggerElementReactionByHurt`'s target check.
+fn watched_reaction(world: &mut World, event: &WatchedReaction) {
+    if event.site == ReactionSite::Hit && !is_reaction_target(world, event.target) {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    let (reaction, drop_hp) = (event.reaction.0, event.drop_hp);
+    stats::element_reaction(world, player, reaction, event.target, drop_hp, event.is_die);
+}
+
+/// Official `tryTriggerElementReactionByHurt` also skips `MONSTER_ENV_ANIMAL` monsters.
+fn is_reaction_target(world: &World, entity: Entity) -> bool {
+    let env_animal = world
+        .get::<Monster>(entity)
+        .is_some_and(|monster| monster.kind == MonsterKind::EnvAnimal);
+    !env_animal && is_non_animal_monster(world, entity)
 }
 
 fn avatar_fell_hurt(world: &mut World, event: &AvatarFellHurt) {
@@ -605,7 +638,7 @@ mod tests {
         MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack, Table,
     };
     use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, SkillDepotId};
-    use open_shen_world_gadget::{Gadget, GadgetType, MonsterKind};
+    use open_shen_world_gadget::{Gadget, GadgetType};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex};
 
     use super::*;
@@ -646,7 +679,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_monster_without_the_animal_tag_keeps_a_critical_record() {
+    fn only_a_monster_without_the_animal_tag_keeps_a_critical_record_or_a_reaction() {
         const BOAR: MonsterId = MonsterId(28020101);
         let (mut world, hilichurl) = world_with_hilichurl();
 
@@ -677,6 +710,13 @@ mod tests {
         assert!(is_non_animal_monster(&world, hilichurl));
         assert!(!is_non_animal_monster(&world, boar));
         assert!(!is_non_animal_monster(&world, stone));
+
+        let mut env_animal = world.get::<Monster>(hilichurl).unwrap().clone();
+        env_animal.kind = MonsterKind::EnvAnimal;
+        let env_animal = world.spawn(env_animal).id();
+        assert!(is_reaction_target(&world, hilichurl));
+        assert!(!is_reaction_target(&world, boar));
+        assert!(!is_reaction_target(&world, env_animal));
     }
 
     fn spawn_gadget(world: &mut World, owner: Option<Entity>) -> Entity {
