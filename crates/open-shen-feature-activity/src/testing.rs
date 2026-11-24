@@ -248,6 +248,8 @@ pub(crate) const FUNGUS: u32 = 2017;
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
 /// Fungus 1's cultivate `taskId`; fungus 2's cultivate row has none.
 pub(crate) const FUNGUS_CULTIVATE_TASK: u32 = 4_008_120;
+/// The fungus fighter's capture watcher on fungus 1, two steps long.
+pub(crate) const FUNGUS_CAPTURE_WATCHER: u32 = 1_201_701;
 /// A `TREASURE_MAP`: one region of one spot group, one bonus spot with one solution.
 pub(crate) const TREASURE_MAP: u32 = 5011;
 pub(crate) const TREASURE_SPOT_GROUP: GroupId = GroupId(133_220_219);
@@ -494,6 +496,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let stage = WatcherTriggerType::CharAmusementFinishStageId;
     let room = WatcherTriggerType::EffigyChallengeV2FinishRoom;
     let finish_level = WatcherTriggerType::FinishFindHilichurlLevel;
+    let capture = WatcherTriggerType::FungusFighterCaptureFungus;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -508,6 +511,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(V2_HARD_ROOM_WATCHER, room, [V2_ROOM_GALLERY, HARD], 1),
         exhibition_watcher(HILICHURL_DAY_WATCHER, finish_level, [2, 0], 1),
         exhibition_watcher(HILICHURL_ANY_WATCHER, finish_level, [0, 0], 3),
+        exhibition_watcher(FUNGUS_CAPTURE_WATCHER, capture, [1, 0], 2),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -620,7 +624,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![COND_STAGE_TWO, COND_STAGE_TWO_UP, COND_FINAL_GALLERY],
         ),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
-        kind(FUNGUS, NewActivityType::FungusFighter),
+        with_watchers(
+            FUNGUS,
+            NewActivityType::FungusFighter,
+            vec![FUNGUS_CAPTURE_WATCHER],
+        ),
         kind(SEELIE, NewActivityType::TreasureSeelie),
         kind(SUMMER_TIME, NewActivityType::SummerTime),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
