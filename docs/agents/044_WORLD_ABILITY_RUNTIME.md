@@ -424,10 +424,22 @@ Side effects of apply, in order, undone in reverse by remove:
    `HpGuards` piles (`invincible`, `lock_hp`, `lock_heal`, `limbo`), as the official
    `addAbilityState`. A state whose pile goes from 0 to 1 emits `AbilityStateChanged { change:
    Added }`, and from 1 to 0 on remove `Removed`.
+   M8, official `state_first_source_entity_id_map_` and `state_start_player_time_ms_map_`: at 0
+   to 1 the state keeps its first source, the modifier's `apply_entity_id` (0 is the holder), and,
+   on a holder `StateTimerHooks::timed` accepts (the game installs official's non-animal monster
+   test) whose source is in the scene with an `original_player`, that uid and its player clock in
+   ms. At 1 to 0 a timed state emits `AbilityStatePassed { uid, state, pass_time_ms }` (start at or
+   past now is 0) while that player is still online; both entries go. `first_source` (official
+   `findAbilityStateFirstSource`) finds the source in the holder's scene.
 
 ```rust
 #[derive(Component, Clone, Debug, Default)]
 pub struct AbilityStates(pub BTreeMap<AbilityState, Pile>);
+/// M8: per state, the first source and, when timed, the player and start ms; runtime only.
+#[derive(Component)] pub(crate) struct StateSources(BTreeMap<AbilityState, StateSource>);
+#[derive(Resource, Default)] pub struct StateTimerHooks { pub timed: Option<fn(&World, Entity) -> bool> }
+pub struct AbilityStatePassed { pub uid: Uid, pub state: AbilityState, pub pass_time_ms: u64 }
+pub fn first_source(world: &World, holder: Entity, state: AbilityState) -> Option<Entity>;
 ```
 3. `element` with durability: `ElementAura::attach` (043).
 4. `properties`: recompute this entity's `PropSource::Ability` (`props.rs`) and its
@@ -448,9 +460,10 @@ After an added modifier, `meta.rs` runs official `recordElementReactionModifierS
 `ShockSource` to the applier (`apply_entity_id`, else the target); on `ElementAbility_Freeze`,
 `FreezeModifier` or `Freeze_Alter_Modifier` emits 043's `WatchedReaction` (`Freeze`, drop 0, no
 death, `site: Modifier`) for the applier's `original_player`, any target. The names compare as
-`AbilityHash`es. The `ConductShock` branch is not built: it reads the applier's first source of
-`ElementShock`, which `AbilityStates` does not keep. Tests on both modifiers, a non-scene caster
-and the conduct branch left alone.
+`AbilityHash`es. M8 adds the `ConductShock` branch: on `ElementAbility_Electric`,
+`ConductShock` or `ConductShock_Alter` sets the target's `ShockSource` to the applier's
+`first_source` of `ElementShock`, and leaves it as it was when the applier or that source is not in
+the scene. Tests on both modifiers, a non-scene caster and the conduct branch.
 
 ### Ability props (`props.rs`)
 
@@ -1058,6 +1071,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on. Done:
   `docs/agents/056_PLAYER_AVATAR.md` follows official `foreachMyTalent` order (11-20).
 - [ ] `crates/open-shen-world-ability/INDEX.md` with the in-game items; run the full gate.
+- [ ] M8 state first source and start time ("Modifiers" step 2): `StateSources`,
+  `StateTimerHooks`, `AbilityStatePassed`, `first_source`, and the `ConductShock` branch; tests on
+  `todo!()` stubs seen failing first.
 - [x] M8 `reaction_source.rs` (Modifiers design): tests on a `todo!()` stub seen failing, then
   the shock source and the freeze reaction; `ConductShock` waits on a state's first source.
 
