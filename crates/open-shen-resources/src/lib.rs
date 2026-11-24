@@ -97,7 +97,8 @@ pub use excel::activity::{
     AsterMidDifficultyRow, CoinCollectSkillRow, ExpeditionChallengeRow, FindHilichurlLevelRow,
     FindHilichurlRow, InstableSprayBuffRow, LuminanceOverallRow, LuminanceStageRow,
     MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow,
-    SummerTimeFloatSignalRow, TreasureSeelieRegionRow, VintageCampRow, VintagePresentRow,
+    SummerTimeFloatSignalRow, TreasureSeelieRegionRow, VintageCampRow, VintageDecoRow,
+    VintagePresentRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{
