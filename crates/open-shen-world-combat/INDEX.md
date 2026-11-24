@@ -273,11 +273,11 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     avatar revives at a statue/waypoint.
   - [x] **In-game:** let the whole team die to monsters and press revive; after the loading screen
     every avatar stands with about a third of its max HP.
-  - [ ] **In-game:** drown with a full-HP team; after the loading screen the team stands back at
+  - [x] **In-game:** drown with a full-HP team; after the loading screen the team stands back at
     the shore, each avatar a tenth of its max HP down.
   - [ ] **In-game:** drown with the current avatar at or below a tenth of its max HP and another
     above; the living one loads in as the current avatar.
-  - [ ] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina
+  - [x] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina
     wheel is about a third full, not empty.
 - `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
@@ -309,7 +309,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [x] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
     logging back in the wheel starts at or above the logout value and below full, never reset to
     full.
-  - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
+  - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
     plays and the team loads back in at the shore.
 - `src/statistic.rs`: `DungeonFightStatistic` on a scene entity (official `DungeonFightStatistic`):
   avatar and monster hits from `apply_pending_hits`, monster kills from `on_killed` and skills from
