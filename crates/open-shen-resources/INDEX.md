@@ -17,7 +17,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   up, equip affix, avatar level, extra level, trace effect, weapon skin, trial avatar, trial template, trial reliquary,
   friendship level, card and entry (one row per file), expedition,
   weapon level and furniture tables, the monster, monster special name, env animal
-  gather, env animal weight (one firefly row), npc, dungeon, dungeon pass, dungeon roster, general match, mp play match, match punish, draft, gallery and world level tables, two map area rows, two scene trigger rows, two refresh policy rows, scene 3's points, level 1 area polygon,
+  gather, env animal weight (one firefly row), npc, dungeon, dungeon pass, dungeon roster, general match, mp play match, match punish, match new rule, draft, gallery and world level tables, two map area rows, two scene trigger rows, two refresh policy rows, scene 3's points, level 1 area polygon,
   weather areas, one climate area and one ambush environment zone, a level tag series,
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,

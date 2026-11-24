@@ -213,7 +213,9 @@ pub use excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ServerBuffType, ShareCdRow, SpecialFurnitureType, SpeedLimits,
 };
-pub use excel::matching::{DraftPosition, DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
+pub use excel::matching::{
+    DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow,
+};
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, EnvAnimalGatherRow, EnvAnimalWeight,
     EnvAnimalWeightRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
