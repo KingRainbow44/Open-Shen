@@ -659,6 +659,47 @@ load errors, the declared value load from inline JSON and the 7.2 pack, and the 
 change. The in-game checks below (created statuses, a granted reroll, triggers on both sides)
 wait for authored scripts.
 
+### Wave 1 vocabulary (stage 3)
+
+The pack's first `Server/Gcg/Skill/` scripts cover the starter deck
+(`CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK`), The Oceanid (game 220101) and tavern game 40003. The
+schema grew what their rule text needs (agent, unless an official source is named):
+
+- `SkillScript.duration { rounds }` sets `GCG_TOKEN_ROUND_COUNT` (6) as the card enters play; the
+  End phase takes one after the round advances and the card leaves at 0, as official
+  `onRoundChange`. `CreateCard.duration` does the same for a created card with no script.
+- `SkillScript.per_round`: uses per round of all the card's triggers and modifiers together,
+  cleared in PreMain as official resets skill trigger vars. `play_when` refuses a hand card while
+  it fails (`OpError::BadCard`).
+- `Usage.token`: the count lives in that token (`SHIELD`, `COUNTER`) and the card stays at 0.
+- `TriggerPoint::AddCharacter`: each character as round 1's Main begins, first side then the
+  other (official `GCG_TRIGGER_ON_ADD_CHARACTER`); passives that start with a status use it.
+- Effects: `CreateCard.counter` (`GCG_TOKEN_COUNTER`, 16) and `one_per_side`; `CreateRandomCard`
+  with `prefer_absent`; `TransferModifyCard.from`, `tag` and `reset_round_uses`;
+  `TransferEnergy.givers`; `ChangeCardVar.target`; `UseSkill` (the holder uses that skill as its
+  own action, talents that "use" a skill); `Conditional { when, then, otherwise }`.
+- Modifiers: `BeingHitDamageRevise.scope` (`OwnActive` for combat statuses and summons that
+  shield the active character) and `spend` (takes a token instead of a usage);
+  `SetDamageElement` (token `SET_DAMAGE_ELEMENT`, 17); `ElementShell` (keeps an element applied,
+  takes no damage of it); `on: CostSlot` for cost revisions; `ChangeCharacterReviseCost.when`;
+  `ExtraReroll`.
+- Conditions: `SkillUsesThisRound`, `CountOf`, `CardVar`, `CurSkillIn`, `CardInPlay`,
+  `TargetHolds`, `CurCharacterActive`, `TargetExists`. Targets: `Selected`, `SelectedSecond`,
+  `Summons`, `OpponentSummons`, `StandbyMostHurt`. `Count::Summons`.
+- An event card takes targets that are in play. Equipping a weapon, artifact or talent replaces
+  the one in that slot; a talent's energy comes from the character it equips; a card tagged
+  `GCG_TAG_SLOWLY` is a combat action.
+- `AfterSkill` is not heard by a card the same skill created (Pyronado's first hit).
+- `SET_DAMAGE_ELEMENT` values: Cryo 1, Hydro 2, Pyro 3, Electro 4, Anemo 5, Geo 6, Dendro 7.
+
+Not checked: weapon type and "active character must be X" for talents and weapons (the client
+refuses those), and the AI plays no targeted card. Streaming Surge's extra usage adds `LIFE`
+even to a summon that counts in `SHIELD`. `RULES_REVISION` is 4.
+
+Tests: one unit test per item in its module, and `tests/pack_decks.rs` under
+`OPEN_SHEN_TEST_PACK`: every wave 1 deck sets up with no unplayable card and the starter deck
+plays four rounds against each over three seeds, plus a starter mirror.
+
 ### Catalog
 
 ```rust
@@ -1225,8 +1266,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
   one variant per test.
 - [x] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
-- [ ] Stage 3 (pack repository): request the `Server/Gcg/Skill/` overlay in 018's format; author
+- [x] Stage 3 (pack repository): request the `Server/Gcg/Skill/` overlay in 018's format; author
   the starter deck's scripts; report which decks become playable.
+- [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
+  weekly guests' decks.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1358,3 +1401,8 @@ None.
   hit uses it up, and leaves by an End phase trigger. `RULES_REVISION` stays 3: the built-ins
   enter the fingerprint as scripts. A rule 2 duel now passes the reaction gate and stops at the
   next one, decks with unwritten card skills (`SetupError::Unplayable`).
+- [11-24-2026] (03:39:27) Stage 3 wave 1 (`feat/gcg-engine-wave1-vocabulary`, pack format 2.9):
+  67 scripts in the pack's `Server/Gcg/Skill/` make the starter deck, The Oceanid (220101) and
+  tavern game 40003 playable; the vocabulary they need is under "Wave 1 vocabulary (stage 3)".
+  `RULES_REVISION` 4. Tavern games 40001, 40002, 40004, 40005 and the weekly guests stay refused
+  (`SetupError::Unplayable`) until wave 2.

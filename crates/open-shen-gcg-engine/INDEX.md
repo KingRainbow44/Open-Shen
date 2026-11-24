@@ -71,7 +71,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
 - `src/lib.rs`: Re-exports only.
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
-  modifiers, skill, card and switch cost revisions with `apply_delta`, quick switches, fixed dice.
+  modifiers, element shells, skill, card and switch cost revisions with `apply_delta`, quick
+  switches, fixed dice and extra rerolls.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
   by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached), play card, tune (any
   die, Omni and own element included, as official), switch, pass, die select, surrender. A
@@ -82,6 +83,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     the dice roll.
   - [ ] **In-game:** play an event card while the opponent watches; its face shows on their
     client before it leaves the hand.
+  - [ ] **In-game:** equip a second weapon on a character holding one; the old weapon leaves
+    and the new one shows. Equip a talent card; its energy comes off that character and the
+    character uses the talent's skill.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
   that reacted), `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
@@ -97,14 +101,16 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** pass every round of a duel until the round limit; the duel ends with no
     winner right after round 14's End phase, the client shows the round limit result, and no
     15th round starts.
+  - [ ] **In-game:** use a skill or card that adds a status lasting rounds; the status shows
+    its round count, which drops each End phase, and it leaves after its last round.
 - `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their
   `CharacterDefeated` triggers, the win check and the die queue.
 - `src/rng.rs`: `DuelRng`, xoshiro256** seeded through SplitMix64, with `below` and `shuffle`.
 - `src/script.rs`: The `Server/Gcg/Skill/` script schema: `SkillScript` (with the declared keys
-  it reads), `Trigger`, `TriggerPoint`, `Effect`, `Modifier`, `ReviseScope`, `Condition`,
-  `Value`, and `DeclaredValues`.
+  it reads), `Duration`, `Trigger`, `TriggerPoint`, `Effect`, `Modifier`, `ReviseScope`,
+  `HitScope`, `CostSlot`, `Condition`, `Value`, and `DeclaredValues`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
@@ -124,3 +130,15 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.
+- `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the wave 1 NPC decks
+  (220101, 40003) set up with no unplayable card, and the starter deck plays four rounds against
+  each, and against itself, over three seeds.
+  - [ ] **In-game:** challenge The Oceanid (220101) with the starter deck; the duel loads, its
+    Elemental Skills summon Oceanid Mimics of different kinds with the usages the client shows,
+    and play reaches round 3 without a desync.
+  - [ ] **In-game:** challenge tavern game 40003 with the starter deck; Mirror Maiden's Elemental
+    Skill puts Refraction on the target, and Xiangling's Guoba acts at the End phase.
+  - [ ] **In-game:** with the starter deck, use Diluc's Elemental Skill three times in one round;
+    the third deals 5 (2 more than the first two).
+  - [ ] **In-game:** with the starter deck, play a food card on a character, then another; the
+    second is refused while Satiated shows on that character.
