@@ -130,6 +130,7 @@ message SceneProgressCompBin
   field 2 map_areas map<uint32,bool> repeated
   field 3 marks MapMarkBin repeated
   field 4 gadget_chains map<uint32,uint32> repeated
+  field 5 obtained_wood_types uint32 repeated
 message StackBin
   field 1 item_id uint32 implicit
   field 2 guid fixed64 implicit

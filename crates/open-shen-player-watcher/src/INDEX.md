@@ -102,6 +102,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_CITY_REPUTATION_LEVEL`,
   `TRIGGER_HUNTING_FINISH_NUM`, `TRIGGER_HUNTING_FAIL_NUM` and `TRIGGER_OFFERING_LEVEL`, reported
   by feature-exploration, which installs the city, reputation and offering refreshes;
+  `TRIGGER_OBTAIN_WOOD_TYPE` and `TRIGGER_OBTAIN_WOOD_COUNT`, reported by feature-home, which
+  installs the type refresh;
   `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX`, reported by feature-achievement's codex;
   `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`,
   reported by feature-activity, which installs the first's refresh;

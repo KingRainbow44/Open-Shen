@@ -55,6 +55,7 @@ mod shop;
 mod team;
 #[cfg(feature = "feature-tower")]
 mod tower;
+mod tree;
 // Only the home glue calls it yet: the equip, item and interact handlers move onto it later.
 #[cfg_attr(
     not(any(test, all(feature = "world-home", feature = "feature-home"))),
@@ -111,6 +112,7 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
         monster_drop::register(r);
+        tree::register(r);
         routes::register_gadget(r);
         scene::register_vehicle(r);
     }

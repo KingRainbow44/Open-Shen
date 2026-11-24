@@ -1,7 +1,7 @@
 # Index of `scene_progress/`
 
 The `player-core/scene-progress` part: the teleport points, areas, world scene locks, forces,
-map pins and gadget chain levels a player owns.
+map pins, gadget chain levels and tree hits a player owns.
 
 ## Notes
 
@@ -40,5 +40,9 @@ map pins and gadget chain levels a player owns.
   - [x] **In-game:** on an account that has not finished quest 500103, run `unlockmap @<uid>`,
     then `tp -1875 55 9072 3 @<uid>`; mirror door 1307 offers no F option for dungeon 1213.
 - `persist.rs`: `SCENE_PROGRESS`, the `player-core/scene-progress` entry with the changed map
-  areas, the world scene lock, the unlocked forces, the map pins and the gadget chains; a
-  transient dungeon's points are never saved.
+  areas, the world scene lock, the unlocked forces, the map pins, the gadget chains and the
+  obtained wood types; a transient dungeon's points are never saved.
+- `trees.rs`: Official `hitTree` past its scene and type checks: `HitTrees` (runtime, the last
+  drop and the remembered trees), `HitTreeRules` (`CONST_VALUE_HIT_TREE_DROP_PARAM` and
+  `_PROB`), `hit` (cooldown, spot match, least recently hit eviction, chance by drops) and the
+  saved `ObtainedWoodTypes`.

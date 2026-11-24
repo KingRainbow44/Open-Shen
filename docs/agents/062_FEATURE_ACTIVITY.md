@@ -2824,3 +2824,11 @@ None.
 - [11-23-2026] (22:52:33) On `fix/game-ingame-r12-fails`: the effigy V2 level list, as designed
   under "Effigy V2 level list"; test seen failing on `todo!()` first. Fungus plot 8111's partners
   wait on quest 4008206's begin exec (079#quest-accept-data).
+- [11-23-2026] (23:58:00) On `feat/m8-small-leftovers`: the winter camp kind registers each
+  started explore and battle stage's `groupLinkID` bundle through `group_bundle::register`
+  (official `tryStartNextExplore` and `tryStartNextBattle` call `registerGroupBundle`); test
+  `each_started_stage_registers_its_group_link_bundle`, seen failing first. The 2385 box stays
+  open for the treasure map and find hilichurl kinds and the winter camp's unbuilt stages. The
+  2400 callers stay unbuilt: gear (`onGearActivityFinishPlayPictureReq`), gacha (the robot
+  gacha's `calcWeightAndProduct` and `getCanRecvRobotNum`) and vintage hunting
+  (`onPostEnterSceneEvent`'s gallery start) each need their kind first, none of which is built.

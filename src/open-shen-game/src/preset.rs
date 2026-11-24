@@ -73,6 +73,8 @@ pub struct WorldPreset {
     mail: MailSettings,
     coop: CoopTimes,
     auto_born: AutoBorn,
+    #[cfg(feature = "feature-gacha")]
+    gacha: open_shen_feature_gacha::GachaRules,
     #[cfg(feature = "feature-gcg")]
     gcg_match: open_shen_feature_gcg::matching::MatchRules,
     #[cfg(feature = "feature-activity")]
@@ -173,6 +175,10 @@ impl WorldPreset {
             mail: crate::multi::mail::settings(&game.mail),
             coop: CoopTimes::from(&game.coop),
             auto_born: AutoBorn(game.debug.auto_born.then_some(AUTO_BORN_AVATAR)),
+            #[cfg(feature = "feature-gacha")]
+            gacha: open_shen_feature_gacha::GachaRules {
+                general_restrict: game.gacha.general_restrict,
+            },
             #[cfg(feature = "feature-gcg")]
             gcg_match: open_shen_feature_gcg::matching::MatchRules {
                 punish: game
@@ -281,6 +287,8 @@ impl WorldPreset {
         world.insert_resource(self.mail.clone());
         world.insert_resource(self.coop);
         world.insert_resource(self.auto_born);
+        #[cfg(feature = "feature-gacha")]
+        world.insert_resource(self.gacha);
         #[cfg(feature = "feature-gcg")]
         world.insert_resource(self.gcg_match.clone());
         #[cfg(feature = "feature-activity")]

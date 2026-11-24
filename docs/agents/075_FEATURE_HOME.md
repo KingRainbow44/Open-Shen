@@ -594,9 +594,13 @@ time when it is 0), and accelerates from the apply time, as official
     Each adds 1 when param 0 lists the crop's `home_gather_id` or the field's furniture id.
     Official also reads an `is_check_all` flag whose parse is unrecovered; no 7.2 row leaves the
     list empty, so only listed ids count (agent).
-  - Not built: `OBTAIN_WOOD_COUNT` and `OBTAIN_WOOD_TYPE`
-    (official `PlayerSceneComp::hitTree` and the quick hit tree widget; no tree hitting is
-    built), `HOME_DO_PLANT` (no 7.2 row).
+  - `watchers::wood_obtained` (official `triggerObtainWood` from `PlayerSceneComp::hitTree`):
+    032's `seam/tree.rs` calls it with the drop's `MATERIAL_WOOD` count after a hit drops wood;
+    nothing at 0. `OBTAIN_WOOD_COUNT` adds the count (official `ObtainWoodWatcher`);
+    `OBTAIN_WOOD_TYPE` takes the number of tree types that ever dropped wood (player-core's saved
+    `ObtainedWoodTypes`, official `ObtainWoodTypeWatcher`), also as its refresh on add. The quick
+    hit tree widget's call is not built (072).
+  - Not built: `HOME_DO_PLANT` (no 7.2 row).
 
 ## Packets
 
@@ -708,7 +712,8 @@ Unit tests:
   `a_realm_change_reports_the_companions_only`,
   `a_comfort_level_reached_before_the_add_counts_once`, `suites_saved_before_the_add_count`,
   `pieces_placed_before_the_add_count_by_type`, `realm_comfort_reached_before_the_add_counts`,
-  `listed_furniture_placed_before_the_add_counts`.
+  `listed_furniture_placed_before_the_add_counts`,
+  `wood_adds_its_count_and_sets_the_types_obtained`, `wood_types_obtained_before_the_add_count`.
 - `blueprint.rs` (stage 2): `creating_into_a_filled_slot_is_refused`,
   `a_slot_id_outside_the_slot_table_is_refused`,
   `a_publish_reply_fills_the_slot_with_its_share_code`,
@@ -1006,3 +1011,8 @@ None.
 - [11-23-2026] (21:11:08) On `feat/world-home-garden-and-ponds`: `watchers::plant_gathered`
   reports `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` on 052's harvest; test
   `a_harvest_counts_for_the_watchers_listing_its_gather_or_field`, seen failing first.
+- [11-23-2026] (23:58:00) On `feat/m8-small-leftovers`: `watchers::wood_obtained` reports
+  `OBTAIN_WOOD_COUNT` and `OBTAIN_WOOD_TYPE` (with the type refresh on add) for 032's open-world
+  tree drops; tests `wood_adds_its_count_and_sets_the_types_obtained` and
+  `wood_types_obtained_before_the_add_count`, seen failing on a `todo!()` first. In-game check on
+  032's `tree.rs` entry, not run.

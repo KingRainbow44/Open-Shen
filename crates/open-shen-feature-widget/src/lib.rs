@@ -66,6 +66,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::WIDGET);
     r.persist(persist::FIREWORKS);
+    r.on_player(PlayerPhase::Spawned, cooldown::settle_player);
     r.on_player(PlayerPhase::Spawned, anchor::on_spawned);
     r.on_player(PlayerPhase::Spawned, slot::on_spawned);
     r.on_player(PlayerPhase::Login, anchor::on_login);

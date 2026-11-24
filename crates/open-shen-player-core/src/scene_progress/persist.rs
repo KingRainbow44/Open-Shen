@@ -5,7 +5,9 @@ use open_shen_protobuf::Message;
 use open_shen_resources::SceneRow;
 use open_shen_types::{PointId, SceneId, Vec3};
 
-use super::{GadgetChains, MapAreas, MapMark, MapMarks, ScenePoints, SceneProgress};
+use super::{
+    GadgetChains, MapAreas, MapMark, MapMarks, ObtainedWoodTypes, ScenePoints, SceneProgress,
+};
 use crate::proto::{MapMarkBin, ScenePointsBin, SceneProgressCompBin};
 
 pub const SCENE_PROGRESS: PersistEntry = PersistEntry {
@@ -23,6 +25,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<MapAreas>(cx)
         || changed_on_root::<MapMarks>(cx)
         || changed_on_root::<GadgetChains>(cx)
+        || changed_on_root::<ObtainedWoodTypes>(cx)
 }
 
 /// A transient dungeon's points stay out: official keeps them on the instance.
@@ -32,7 +35,9 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let map_areas = root.get::<MapAreas>();
     let marks = root.get::<MapMarks>();
     let chains = root.get::<GadgetChains>();
-    if progress.is_none() && map_areas.is_none() && marks.is_none() && chains.is_none() {
+    let woods = root.get::<ObtainedWoodTypes>();
+    let empty = progress.is_none() && map_areas.is_none() && marks.is_none();
+    if empty && chains.is_none() && woods.is_none() {
         return Ok(());
     }
     let data = &cx.world().resource::<GameData>().0;
@@ -55,6 +60,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .map(mark_to_bin)
             .collect(),
         gadget_chains: chains.map(|chains| chains.0.clone()).unwrap_or_default(),
+        obtained_wood_types: woods
+            .iter()
+            .flat_map(|woods| woods.0.iter().copied())
+            .collect(),
         ..Default::default()
     }
     .encode(out);
@@ -80,6 +89,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     if !bin.gadget_chains.is_empty() {
         entity.insert(GadgetChains(bin.gadget_chains));
+    }
+    if !bin.obtained_wood_types.is_empty() {
+        let woods = bin.obtained_wood_types.into_iter().collect();
+        entity.insert(ObtainedWoodTypes(woods));
     }
     Ok(())
 }
@@ -231,6 +244,23 @@ mod tests {
         let restored = Harness::restored(&envelope, NOW, false);
         let world = &restored.world;
         assert_eq!(world.get::<GadgetChains>(restored.player), Some(&chains));
+    }
+
+    #[test]
+    fn obtained_wood_types_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let woods = ObtainedWoodTypes(BTreeSet::from([1, 17, 34]));
+        harness.world.entity_mut(player).insert(woods.clone());
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        assert_eq!(
+            world.get::<ObtainedWoodTypes>(restored.player),
+            Some(&woods)
+        );
     }
 
     #[test]

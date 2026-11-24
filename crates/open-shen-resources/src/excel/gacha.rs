@@ -359,6 +359,24 @@ impl Row for GachaProbRuleRow {
     }
 }
 
+/// `GachaRestrictConfigData`, keyed by gacha type code.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GachaRestrictRow {
+    pub gacha_type: u32,
+    /// 7.2 scrambles both limits; the other key is 2000 on every 7.2 row too.
+    #[serde(rename = "GGFNIEKPCJJ")]
+    pub general_limit_count: u32,
+}
+
+impl Row for GachaRestrictRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.gacha_type
+    }
+}
+
 /// Official `GachaWishConfig`: the Epitomized Path of one gacha type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -408,6 +426,17 @@ impl Row for GachaTokenDropRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_restrict_row_reads_its_type_and_the_scrambled_general_limit() {
+        let row: GachaRestrictRow = serde_json::from_str(
+            r#"{"GGFNIEKPCJJ": 2000, "HILHKNLLKLD": 1500, "gachaType": 301,
+                "generalDisplayCount": 100}"#,
+        )
+        .unwrap();
+
+        assert_eq!((row.key(), row.general_limit_count), (301, 2000));
+    }
 
     const BANNER: &str = r#"{ "id": 19, "gachaType": "GACHA_TYPE_ACTIVITY_AVATAR",
         "gachaSortId": 10000, "costItemId": 223, "costItemNum": 1, "gachaPoolId": 19,

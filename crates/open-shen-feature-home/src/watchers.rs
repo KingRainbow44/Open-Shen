@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::scene_progress::ObtainedWoodTypes;
 use open_shen_player_watcher::table::{Cx, id_set};
 use open_shen_player_watcher::{Step, WatcherConfig, report_with, set_leaf_refresh};
 use open_shen_resources::{HomeTables, WatcherTriggerType};
@@ -75,6 +76,7 @@ pub(crate) fn install_refreshes(world: &mut World) {
     set_leaf_refresh(world, T::ArrangementFurnitureCount, most_of_types_now);
     set_leaf_refresh(world, T::HomeModuleComfortValue, realms_at_comfort_now);
     set_leaf_refresh(world, T::ArrangementFurniture, placed_of_items_now);
+    set_leaf_refresh(world, T::ObtainWoodType, wood_types_now);
 }
 
 /// Official `triggerArrangementFurniture`, after a save; each watcher recounts the snapshot.
@@ -191,6 +193,22 @@ pub fn plant_gathered(world: &mut World, player: Entity, field: ItemId, home_gat
     report_with(world, player, T::HomeFieldGatherCount, &field.0, listed);
 }
 
+/// Official `triggerObtainWood` after a tree drop, which only fires for some wood.
+pub fn wood_obtained(world: &mut World, player: Entity, count: u32) {
+    if count == 0 {
+        return;
+    }
+
+    report_with(world, player, T::ObtainWoodCount, &count, add);
+    let types = wood_types(world, player);
+    report_with(world, player, T::ObtainWoodType, &types, at_least);
+}
+
+fn wood_types(world: &World, player: Entity) -> u32 {
+    let types = world.get::<ObtainedWoodTypes>(player);
+    types.map_or(0, |types| u32::try_from(types.0.len()).unwrap_or(u32::MAX))
+}
+
 fn add(_: &WatcherConfig, &delta: &u32) -> Option<Step> {
     Some(Step::Add(delta))
 }
@@ -275,6 +293,11 @@ fn realms_at_comfort_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
 
 fn placed_of_items_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     placed_of_items(config, &Layout::of(cx.world, cx.player))
+}
+
+/// Official `ObtainWoodTypeWatcher`: the tree types that ever dropped wood.
+fn wood_types_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    at_least(config, &wood_types(cx.world, cx.player))
 }
 
 #[cfg(test)]
@@ -606,5 +629,31 @@ mod tests {
         let id = watch(&mut harness, 1, T::ArrangementFurniture, &listed);
 
         assert_eq!(cur(&harness, id), 5);
+    }
+
+    #[test]
+    fn wood_adds_its_count_and_sets_the_types_obtained() {
+        let mut harness = Harness::new();
+        let count = watch(&mut harness, 1, T::ObtainWoodCount, "");
+        let types = watch(&mut harness, 2, T::ObtainWoodType, "");
+        let woods = ObtainedWoodTypes([1, 2].into());
+        harness.world.entity_mut(harness.player).insert(woods);
+
+        wood_obtained(&mut harness.world, harness.player, 3);
+        wood_obtained(&mut harness.world, harness.player, 0);
+        wood_obtained(&mut harness.world, harness.player, 2);
+
+        assert_eq!((cur(&harness, count), cur(&harness, types)), (5, 2));
+    }
+
+    #[test]
+    fn wood_types_obtained_before_the_add_count() {
+        let mut harness = Harness::new();
+        let woods = ObtainedWoodTypes([1, 5, 9].into());
+        harness.world.entity_mut(harness.player).insert(woods);
+
+        let id = watch(&mut harness, 1, T::ObtainWoodType, "");
+
+        assert_eq!(cur(&harness, id), 3);
     }
 }

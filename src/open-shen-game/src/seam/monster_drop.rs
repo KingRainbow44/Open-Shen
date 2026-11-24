@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::{ResourcePack, drop};
-use open_shen_types::{DropId, Uid};
+use open_shen_types::{DropId, ItemCount, Uid};
 use open_shen_world_gadget::trifle::{
     DropConfig, DropOrigin, bag_items, spawn_world_drops, split_drops,
 };
@@ -100,7 +100,7 @@ fn on_gadget_died(world: &mut World, died: &GadgetDied) {
     }
 }
 
-fn player_level(world: &World, uid: Uid) -> u32 {
+pub(super) fn player_level(world: &World, uid: Uid) -> u32 {
     world
         .resource::<PlayerIndex>()
         .get(uid)
@@ -108,10 +108,16 @@ fn player_level(world: &World, uid: Uid) -> u32 {
         .map_or(1, |level| level.0)
 }
 
-/// Official `dropItemsForPlayers` for one owner: a full bag refuses the roll, as world pickups do.
-fn drop_for(world: &mut World, origin: &DropOrigin, drop: DropId, count: u32, level: u32) {
+/// Official `dropItemsForPlayers` for one owner, returning the roll; a full bag refuses it.
+pub(super) fn drop_for(
+    world: &mut World,
+    origin: &DropOrigin,
+    drop: DropId,
+    count: u32,
+    level: u32,
+) -> Vec<ItemCount> {
     let Some(player) = world.resource::<PlayerIndex>().get(origin.owner) else {
-        return;
+        return Vec::new();
     };
     let data = world.resource::<GameData>().0.clone();
     let mut rng = world.resource_mut::<WorldRng>();
@@ -120,7 +126,7 @@ fn drop_for(world: &mut World, origin: &DropOrigin, drop: DropId, count: u32, le
         Ok(items) => items,
         Err(error) => {
             warn!("entity {} drops nothing: {error}", origin.source.raw());
-            return;
+            return Vec::new();
         }
     };
 
@@ -128,7 +134,7 @@ fn drop_for(world: &mut World, origin: &DropOrigin, drop: DropId, count: u32, le
     let drops = split_drops(&data, &items, max_split_count);
     let reason = ActionReason::new(origin.reason);
     if check_loose(world, player, &bag_checked(&data, &drops), reason).is_err() {
-        return;
+        return Vec::new();
     }
     let bag = bag_items(&drops);
     if !bag.is_empty() {
@@ -137,6 +143,7 @@ fn drop_for(world: &mut World, origin: &DropOrigin, drop: DropId, count: u32, le
     }
 
     spawn_world_drops(world, origin, &drops);
+    items
 }
 
 #[cfg(test)]

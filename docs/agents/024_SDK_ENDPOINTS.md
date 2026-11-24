@@ -765,10 +765,11 @@ the direct card flow (dialog type 3): it posts `{P}/mdk/luckycat/luckycat/create
 - `createOrder` answers `{ "retcode": 0, "message": "OK", "data": { "order_no": "freetopup<unix
   ms>", "session_token": "<the same>", "cluster": "default" } }`. The client refuses an empty
   `session_token` and falls back to `default` for a missing `cluster`.
-- The client then opens its payment page in its web view. The page url is a format string from
-  the client's own sdk config (not in the reply, not recovered), filled with the order number;
-  the patched client sends every web view url to us, keeping the path. The router's fallback
-  answers any `GET` whose path or query holds `freetopup` with `static/free_pay.html`, which sets a
+- The client then opens its payment page in its web view; the patched client sends every web
+  view url to us, keeping the path. The live 7.2 client asks for
+  `GET /default/payment/global-platform/checkout/index.html` (`CHECKOUT_PATH`, routed to
+  `pay_page`). The router's fallback still answers any other `GET` whose path or query holds
+  `freetopup` with the same page, `static/free_pay.html`, which sets a
   hidden iframe to `uniwebview://pay_ready` and then `uniwebview://pay_success`, the way the
   client's own injected script reports `close_by_joypad`. Without `pay_ready` the client gives
   up after 32 s; `pay_success` closes the window and reports success to the game. Nothing else is
@@ -780,6 +781,7 @@ fn order_no(now: UnixMillis) -> String;
 fn create_order_body(order_no: &str) -> Value;
 fn is_pay_page(method: &Method, uri: &Uri) -> bool;
 pub(crate) async fn create_order() -> Json<Value>;
+pub(crate) async fn pay_page() -> Response;
 pub(crate) async fn pay_page_or_unknown(method: Method, uri: Uri) -> Response;
 ```
 
@@ -1059,6 +1061,8 @@ files:
 - [x] Full gate from `rust.md`.
 - [x] In-game fixes (11-23-2026): `luckycat.rs` (`createOrder` and the free pay page fallback) and
   `getAlertAnn` under `/common/hk4eugc_global/`, tests first.
+- [x] The free pay page's checkout path routed explicitly, the fallback kept; test
+  `the_checkout_path_is_the_pay_page_without_an_order_marker`.
 
 ## Open questions
 
@@ -1157,3 +1161,7 @@ files:
   ordered by price, then id; before, the second id of a price was dropped. Tests
   `a_battle_pass_discount_tier_follows_the_same_ladder` and
   `two_tiers_of_one_price_are_both_listed`.
+- [11-23-2026] (22:28:00) The live 7.2 client opened the free pay page at
+  `/default/payment/global-platform/checkout/index.html`; `luckycat::CHECKOUT_PATH` routes it to
+  `pay_page`, the `freetopup` fallback stays for any other path. Test
+  `the_checkout_path_is_the_pay_page_without_an_order_marker`.

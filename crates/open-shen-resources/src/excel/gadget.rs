@@ -1,4 +1,4 @@
-use open_shen_types::{GadgetId, ItemCount, ItemId, Vec3};
+use open_shen_types::{DropId, GadgetId, ItemCount, ItemId, Vec3};
 use serde::{Deserialize, Deserializer};
 
 use crate::excel::item_counts;
@@ -162,6 +162,60 @@ fn interact_conds<'de, D: Deserializer<'de>>(
     Ok(conds)
 }
 
+/// The 7.2 client's `TreeType` names; a tree type code is its place here plus one.
+pub const TREE_TYPES: [&str; 34] = [
+    "TREE_TYPE_BIRCH",
+    "TREE_TYPE_MAPLE",
+    "TREE_TYPE_PINE",
+    "TREE_TYPE_POPULUS_EUPHRATICA",
+    "TREE_TYPE_BAMBOO",
+    "TREE_TYPE_ENERGY_WOOD",
+    "TREE_TYPE_CYPRESS",
+    "TREE_TYPE_FIRTREE",
+    "TREE_TYPE_CERASUS",
+    "TREE_TYPE_ACER",
+    "TREE_TYPE_CRYPTOMERIA",
+    "TREE_TYPE_OTOGI",
+    "TREE_TYPE_FICUS",
+    "TREE_TYPE_MELIA",
+    "TREE_TYPE_MARATTIA",
+    "TREE_TYPE_TAMARIX",
+    "TREE_TYPE_SYLVESTRIS",
+    "TREE_TYPE_PLATANUS_ACERIFOLIA",
+    "TREE_TYPE_TILIA_CORDATA",
+    "TREE_TYPE_FRAXINUS_EXCELSIOR",
+    "TREE_TYPE_CUPRESSUS_SEMPERVIRENS",
+    "TREE_TYPE_COTINUS",
+    "TREE_TYPE_QUERCUS",
+    "TREE_TYPE_DELICIOSA",
+    "TREE_TYPE_COUROUPITA",
+    "TREE_TYPE_BACTRIS",
+    "TREE_TYPE_YINLENGSHANSHU",
+    "TREE_TYPE_ZHENSHU",
+    "TREE_TYPE_XIALISHU",
+    "TREE_TYPE_KAISHU",
+    "TREE_TYPE_XUEYANG",
+    "TREE_TYPE_BAIHUA",
+    "TREE_TYPE_QINGJU",
+    "TREE_TYPE_LUOYESONG",
+];
+
+/// `TreeDropExcelConfigData`, keyed by tree type code; 3.4's `talentExtraDropId` is gone in 7.2.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TreeDropRow {
+    /// 0 for a name outside `TREE_TYPES`, which the table drops.
+    #[serde(deserialize_with = "tree_type_code")]
+    pub tree_type: u32,
+    pub drop_id: DropId,
+}
+
+fn tree_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    let index = TREE_TYPES.iter().position(|known| *known == name);
+    Ok(index.map_or(0, |index| index as u32 + 1))
+}
+
 impl Row for GadgetRow {
     type Key = GadgetId;
     fn key(&self) -> GadgetId {
@@ -204,6 +258,13 @@ impl Row for GatherBundleRow {
     }
 }
 
+impl Row for TreeDropRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.tree_type
+    }
+}
+
 impl Row for GadgetInteractRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -214,6 +275,26 @@ impl Row for GadgetInteractRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tree_drop_row_is_keyed_by_its_tree_type_code() {
+        let rows: Vec<TreeDropRow> = serde_json::from_str(
+            r#"[{"dropId": 21300001, "treeType": "TREE_TYPE_BIRCH"},
+                {"dropId": 21300034, "treeType": "TREE_TYPE_LUOYESONG"},
+                {"dropId": 21300099, "treeType": "TREE_TYPE_UNKNOWN"}]"#,
+        )
+        .unwrap();
+
+        let keys: Vec<(u32, DropId)> = rows.iter().map(|row| (row.key(), row.drop_id)).collect();
+        assert_eq!(
+            keys,
+            [
+                (1, DropId(21300001)),
+                (34, DropId(21300034)),
+                (0, DropId(21300099))
+            ]
+        );
+    }
 
     #[test]
     fn a_gadget_row_reads_its_type_and_vision_level() {

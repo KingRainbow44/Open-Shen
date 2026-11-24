@@ -14,6 +14,9 @@ const FREE_ORDER: &str = "freetopup";
 /// Tells the client's pay window it is ready, then that the payment went through.
 const PAY_PAGE: &str = include_str!("../../static/free_pay.html");
 
+/// Where the 7.2 client opens its payment page for cluster `default`.
+pub(crate) const CHECKOUT_PATH: &str = "/default/payment/global-platform/checkout/index.html";
+
 /// `freetopup<unix ms>`.
 fn order_no(now: UnixMillis) -> String {
     format!("{FREE_ORDER}{}", now.0)
@@ -45,17 +48,21 @@ pub(crate) async fn create_order() -> Json<Value> {
     Json(create_order_body(&order_no(UnixMillis::now())))
 }
 
-/// The router's fallback: the payment page, or `unknown`'s 404.
-pub(crate) async fn pay_page_or_unknown(method: Method, uri: Uri) -> Response {
-    if !is_pay_page(&method, &uri) {
-        return unknown(method, uri).await.into_response();
-    }
-
+/// `GET CHECKOUT_PATH`.
+pub(crate) async fn pay_page() -> Response {
     (
         [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
         PAY_PAGE,
     )
         .into_response()
+}
+
+/// The router's fallback: the payment page under any other path, or `unknown`'s 404.
+pub(crate) async fn pay_page_or_unknown(method: Method, uri: Uri) -> Response {
+    if !is_pay_page(&method, &uri) {
+        return unknown(method, uri).await.into_response();
+    }
+    pay_page().await
 }
 
 #[cfg(test)]

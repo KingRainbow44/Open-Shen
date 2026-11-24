@@ -12,6 +12,7 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
 use tracing::debug;
 
+use crate::GachaRules;
 use crate::banner::{Banner, BannerCond, BannerSet, BannerWindows};
 use crate::card::client_item;
 use crate::roll::{GuaranteeRule, Wish};
@@ -106,10 +107,65 @@ pub(crate) fn store_record(
     banner: &Banner,
     record: GachaRecord,
 ) {
-    let key = PityKey::of(banner.gacha_type());
+    store(world, player, PityKey::of(banner.gacha_type()), record);
+}
+
+/// Official `getGachaRecord` of a wish-2 banner, which counts its own pulls; `None` for the rest.
+pub(crate) fn own_record(world: &World, player: Entity, banner: &Banner) -> Option<GachaRecord> {
+    if banner.gacha_type() != GachaType::SpecialActivityAvatar {
+        return None;
+    }
+
+    let key = PityKey(banner.gacha_type());
+    let state = world.get::<GachaState>(player);
+    let mut record = state
+        .and_then(|state| state.records.get(&key))
+        .cloned()
+        .unwrap_or_default();
+    record.switch_schedule(banner.schedule_id, &banner.rules, banner.wish);
+    Some(record)
+}
+
+pub(crate) fn store_own_record(
+    world: &mut World,
+    player: Entity,
+    banner: &Banner,
+    record: GachaRecord,
+) {
+    store(world, player, PityKey(banner.gacha_type()), record);
+}
+
+fn store(world: &mut World, player: Entity, key: PityKey, record: GachaRecord) {
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<GachaState>().or_default().into_mut();
     state.records.insert(key, record);
+}
+
+/// Official `isUnderGeneralRestrict`; a type with no `GachaRestrictConfigData` row is not limited.
+pub(crate) fn check_restrict(
+    world: &World,
+    banner: &Banner,
+    counted: &GachaRecord,
+    times: u32,
+) -> Result<(), Retcode> {
+    if !general_restrict(world) || banner.gacha_type() == GachaType::Newbie {
+        return Ok(());
+    }
+
+    let data = &world.resource::<GameData>().0;
+    let Some(row) = data.gacha().restricts.get(banner.gacha_type().code()) else {
+        return Ok(());
+    };
+    if counted.schedule_daily.saturating_add(times) > row.general_limit_count {
+        return Err(Retcode::GACHA_GENERAL_TIMES_LIMIT);
+    }
+    Ok(())
+}
+
+pub(crate) fn general_restrict(world: &World) -> bool {
+    world
+        .get_resource::<GachaRules>()
+        .is_some_and(|rules| rules.general_restrict)
 }
 
 /// Official `getGachaTimesLimit` and `getLeftGachaTimes`: only the beginner's wish has a limit.
@@ -168,7 +224,13 @@ fn ids(data: &ResourcePack, items: &[ItemId]) -> Vec<u32> {
         .collect()
 }
 
-fn gacha_info(data: &ResourcePack, banner: &Banner, record: &GachaRecord) -> GachaInfo {
+/// `counted` is the record whose counters the banner shows, wish-2's own or `record`.
+fn gacha_info(
+    data: &ResourcePack,
+    banner: &Banner,
+    record: &GachaRecord,
+    counted: &GachaRecord,
+) -> GachaInfo {
     let row = banner.row;
     let up_infos = banner.up.iter().map(|config| GachaUpInfo {
         item_id_list: ids(data, &config.items),
@@ -177,9 +239,9 @@ fn gacha_info(data: &ResourcePack, banner: &Banner, record: &GachaRecord) -> Gac
     });
     let record_url = url(&row.record_url, banner);
     let prob_url = url(&row.prob_url, banner);
-    let (limit, left) = times_limit(banner, record);
-    let single = cost_of(banner, record, SINGLE_PULL);
-    let ten = cost_of(banner, record, TEN_PULL);
+    let (limit, left) = times_limit(banner, counted);
+    let single = cost_of(banner, counted, SINGLE_PULL);
+    let ten = cost_of(banner, counted, TEN_PULL);
 
     let mut info = GachaInfo {
         gacha_record_url_oversea: record_url.clone(),
@@ -203,7 +265,7 @@ fn gacha_info(data: &ResourcePack, banner: &Banner, record: &GachaRecord) -> Gac
         cost_item_num: single.count,
         ten_cost_item_num: ten.count,
         gacha_sort_id: banner.sort_id,
-        cur_schedule_daily_gacha_times: record.schedule_daily,
+        cur_schedule_daily_gacha_times: counted.schedule_daily,
         ..GachaInfo::default()
     };
     if let Some(config) = banner.wish {
@@ -220,12 +282,14 @@ fn gacha_info(data: &ResourcePack, banner: &Banner, record: &GachaRecord) -> Gac
 /// A banner whose times limit the player has used up is left out, so the beginner's wish closes.
 fn listed_info(world: &World, player: Entity, banner: &Banner) -> Option<GachaInfo> {
     let (record, _) = record_for(world, player, banner);
-    let (_, left) = times_limit(banner, &record);
+    let own = own_record(world, player, banner);
+    let counted = own.as_ref().unwrap_or(&record);
+    let (_, left) = times_limit(banner, counted);
     let data = &world.resource::<GameData>().0;
-    (left > 0).then(|| gacha_info(data, banner, &record))
+    (left > 0).then(|| gacha_info(data, banner, &record, counted))
 }
 
-/// Open banners, restrictions always off; a bare 141 while locked, a bare 1401 with none open.
+/// Open banners and the general restriction switch; a bare 141 while locked, a bare 1401 with none.
 pub(crate) fn on_get_gacha_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -254,6 +318,7 @@ pub(crate) fn on_get_gacha_info(
         };
     }
 
+    let restrict = general_restrict(world);
     let mut entity = world.entity_mut(ctx.player);
     let mut state = entity.entry::<GachaState>().or_default().into_mut();
     state.random = state.random.wrapping_add(1);
@@ -262,6 +327,7 @@ pub(crate) fn on_get_gacha_info(
         gacha_info_list: infos,
         daily_gacha_times: state.daily.times,
         gacha_random: state.random,
+        is_under_general_restrict: restrict,
         ..GetGachaInfoRsp::default()
     }
 }
