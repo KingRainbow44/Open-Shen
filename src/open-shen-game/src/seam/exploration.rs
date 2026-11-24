@@ -385,6 +385,9 @@ fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     send(world, Recipient::Player(owner.uid), routines);
     let blossoms = blossom::world_notify(world, player);
     send(world, Recipient::Player(owner.uid), blossoms);
+    // The 7.2 client drops the marks of bundles it hears before it knows the world's owner.
+    let bundles = group_link::world_notify(world, player);
+    send(world, Recipient::Player(owner.uid), bundles);
 }
 
 fn hunting_reads() -> HuntingReads {
@@ -1774,6 +1777,23 @@ suites = {
         let second = harness.routine_notifies_after_init_finish(OWNER);
 
         assert_eq!((guest, first, second), (0, 1, 0));
+    }
+
+    #[test]
+    fn the_owner_hears_its_bundles_after_the_blossoms_on_the_first_scene_init() {
+        let mut harness = Harness::new();
+        harness.world.resource_mut::<Outbox>().take();
+        let finished = SceneInitFinished {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+        };
+
+        owner_scene_init_finished(&mut harness.world, &finished);
+
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let third = sent.get(2).unwrap();
+        assert_eq!(third.to, Recipient::Player(OWNER));
+        assert!(GroupLinkAllNotify::try_from(third.packet.clone()).is_ok());
     }
 
     #[test]
