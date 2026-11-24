@@ -924,6 +924,7 @@ impl Duel {
         };
 
         let card = field.characters[slot];
+        let left = field.characters[from];
         self.fields[side.index()].active = Some(slot);
         self.fields[side.index()]
             .round_vars
@@ -936,6 +937,7 @@ impl Duel {
         });
         let event = Event {
             character: Some(card),
+            from: Some(left),
             ..Event::at(TriggerPoint::AfterSwitch, side)
         };
 

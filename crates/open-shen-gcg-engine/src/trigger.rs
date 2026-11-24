@@ -33,6 +33,8 @@ pub(crate) struct Event {
     pub(crate) reaction: Option<SkillId>,
     /// The elements on the damage's target before the hit.
     pub(crate) aura: Vec<Element>,
+    /// The character a switch left.
+    pub(crate) from: Option<CardGuid>,
 }
 
 impl Event {
@@ -49,6 +51,7 @@ impl Event {
             amount: None,
             reaction: None,
             aura: Vec::new(),
+            from: None,
         }
     }
 }
@@ -412,6 +415,9 @@ impl Duel {
                 .first()
                 .and_then(|guid| self.character(*guid))
                 .is_some_and(|state| state.aura.elements().contains(element)),
+            Condition::SwitchedFrom { card } => event
+                .and_then(|event| event.from)
+                .is_some_and(|from| self.cards[&from].id == *card),
             Condition::TargetAura { element } => {
                 event.is_some_and(|event| event.aura.contains(element))
             }
@@ -2197,5 +2203,30 @@ mod tests {
 
         assert!(holds_on(&duel, &catalog, &ctx, &has("Cryo")));
         assert!(!holds_on(&duel, &catalog, &ctx, &has("Pyro")));
+    }
+
+    #[test]
+    fn switched_from_reads_the_character_a_switch_left() {
+        let body = r#""triggers": [{"point": "AfterSwitch",
+            "when": {"type": "SwitchedFrom", "card": 1101},
+            "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = holding(GcgCardType::OnStage, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        give_omni(&mut duel, Controller::B, 8);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let to = |duel: &Duel, slot: usize| Operation::SelectOnStage {
+            character: duel.field(Controller::A).characters[slot],
+            dice: vec![0],
+        };
+        let pass_b = Operation::Pass;
+
+        duel.apply(&catalog, Controller::A, to(&duel, 1), T0)
+            .unwrap();
+        duel.apply(&catalog, Controller::B, pass_b, T0).unwrap();
+        duel.apply(&catalog, Controller::A, to(&duel, 0), T0)
+            .unwrap();
+
+        assert_eq!(count(&duel, status), 1);
     }
 }

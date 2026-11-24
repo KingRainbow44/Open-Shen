@@ -312,6 +312,7 @@ impl Duel {
                 on,
                 keep_usage,
                 scope,
+                spend,
             } => {
                 let ctx = duel.ctx(held, event.clone());
                 let covered = match scope {
@@ -319,9 +320,10 @@ impl Duel {
                     ReviseScope::OwnSide => true,
                 };
                 let applies = covered && duel.holds(catalog, &ctx, when);
-                let spend = match keep_usage {
-                    true => Spend::Nothing,
-                    false => Spend::Usage,
+                let spend = match (keep_usage, spend) {
+                    (true, _) => Spend::Nothing,
+                    (false, None) => Spend::Usage,
+                    (false, Some(token)) => Spend::Token(*token, 1),
                 };
                 applies.then_some(CostChange {
                     delta: *delta,
@@ -348,15 +350,24 @@ impl Duel {
 
         let mut revised = self.revise_cost(catalog, who, cost, |duel, held, so_far| {
             match &held.modifier {
-                Modifier::PlayCardCostRevise { delta, when, on } => {
+                Modifier::PlayCardCostRevise {
+                    delta,
+                    when,
+                    on,
+                    spend,
+                } => {
                     let dice = u32::try_from(so_far.dice_count()).unwrap_or(u32::MAX);
                     let event = Event {
                         amount: Some(dice),
                         ..event.clone()
                     };
                     let ctx = duel.ctx(held, event);
-                    duel.holds(catalog, &ctx, when)
-                        .then_some(CostChange::of(*delta, *on))
+                    let spend = spend.map_or(Spend::Usage, |token| Spend::Token(token, 1));
+                    duel.holds(catalog, &ctx, when).then_some(CostChange {
+                        delta: *delta,
+                        on: *on,
+                        spend,
+                    })
                 }
                 _ => None,
             }
@@ -1327,6 +1338,30 @@ mod tests {
         assert_eq!((to_hydro.cost.dice_count(), slow), (1, false));
         assert_eq!(to_pyro.cost.dice_count(), 0);
         assert!(quick);
+    }
+
+    #[test]
+    fn a_cost_revise_with_spend_takes_one_of_its_token_per_use() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""usage": {"count": 2, "token": 16}, "modifiers": [
+                {"type": "SkillUseCostRevise", "delta": -1, "spend": 16,
+                    "when": {"type": "CardVar", "token": 16, "cmp": "Ge", "value": 1}},
+                {"type": "SkillUseCostRevise", "delta": -1, "spend": 16,
+                    "when": {"type": "CardVar", "token": 16, "cmp": "Ge", "value": 2}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+
+        let elemental = Operation::Attack {
+            skill: SkillId(11012),
+            dice: vec![0],
+        };
+        duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
+
+        assert_eq!(duel.cards[&status].tokens[&TokenKey::COUNTER], 0);
+        assert_eq!(duel.cards[&status].zone, Zone::Modify);
     }
 
     #[test]

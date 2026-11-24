@@ -484,6 +484,9 @@ pub enum Modifier {
         keep_usage: bool,
         #[serde(default)]
         scope: ReviseScope,
+        /// Takes one of this token per use instead of a usage.
+        #[serde(default)]
+        spend: Option<TokenKey>,
     },
     PlayCardCostRevise {
         delta: CostDelta,
@@ -491,6 +494,9 @@ pub enum Modifier {
         when: Condition,
         #[serde(default)]
         on: Option<CostSlot>,
+        /// Takes one of this token per use instead of a usage.
+        #[serde(default)]
+        spend: Option<TokenKey>,
     },
     ChangeCharacterReviseCost {
         delta: CostDelta,
@@ -697,6 +703,10 @@ pub enum Condition {
         target: Target,
         element: Element,
     },
+    /// The event's switch left a character of id `card`.
+    SwitchedFrom {
+        card: CardId,
+    },
     /// The damage's target had `element` applied before the hit.
     TargetAura {
         element: Element,
@@ -851,6 +861,7 @@ impl Condition {
             | Self::CurCardPlayedBefore
             | Self::TargetAura { .. }
             | Self::HasAura { .. }
+            | Self::SwitchedFrom { .. }
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }
@@ -1162,6 +1173,7 @@ mod tests {
                 on: None,
                 keep_usage: false,
                 scope: ReviseScope::Covered,
+                spend: None,
             }
         );
         let Modifier::DamageRevise { when, .. } = &script.modifiers[0] else {
@@ -1281,6 +1293,7 @@ mod tests {
                 on: None,
                 keep_usage: true,
                 scope: ReviseScope::Covered,
+                spend: None,
             }
         );
         assert_eq!(

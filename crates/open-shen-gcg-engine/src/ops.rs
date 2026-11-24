@@ -755,6 +755,7 @@ impl Duel {
 
         self.open_pack(ActionKind::SelectOnStage, Some(who));
         self.spend(who, &payment, character);
+        let from = self.active(who);
         let field = &mut self.fields[who.index()];
         field.active = Some(slot);
         field.round_vars.switches += 1;
@@ -767,6 +768,7 @@ impl Duel {
         let mut actions = consumed(revised.used);
         actions.push(Action::Fire(Event {
             character: Some(character),
+            from,
             ..Event::at(TriggerPoint::AfterSwitch, who)
         }));
         self.resolve(catalog, actions);
