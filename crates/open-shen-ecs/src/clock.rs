@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use bevy_ecs::query::QueryState;
 use open_shen_types::UnixMillis;
 
 use crate::prelude::*;
@@ -86,13 +87,23 @@ impl PausableClock {
     }
 }
 
+/// Kept across wakes: building the query on every wake cost more than the clocks it moves.
+#[derive(Resource)]
+struct ClockQuery(QueryState<&'static mut PausableClock>);
+
 /// Brings every running clock up to `WallClock::now`.
 pub fn advance_clocks(world: &mut World) {
     let now = world.resource::<WallClock>().now();
-    let mut clocks = world.query::<&mut PausableClock>();
-    for mut clock in clocks.iter_mut(world) {
-        clock.advance(now);
+    if !world.contains_resource::<ClockQuery>() {
+        let query = world.query::<&mut PausableClock>();
+        world.insert_resource(ClockQuery(query));
     }
+
+    world.resource_scope(|world, mut clocks: Mut<ClockQuery>| {
+        for mut clock in clocks.0.iter_mut(world) {
+            clock.advance(now);
+        }
+    });
 }
 
 /// Moves the wall clock back to `now`, wall timers and clock anchors with it; returns how far.

@@ -32,6 +32,10 @@ packets to it, dispatch, settle and the flush back to the gates.
   session.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`,
   `settle`), `defer` and the `Deferred` queue.
+- `input_cost.rs`: Test-only, ignored unless run by name with `OPEN_SHEN_TEST_PACK`: two players
+  born on the real pack, joined in the host's world at a hilichurl camp, fed a co-op input mix
+  (moves, animator changes, ability invokes, AI sync, path queries, pings); prints the cost per
+  input, mixed and per kind, and one authority refresh over the loaded entities.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`, `end_transfer`), `SessionRef`,
   `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.

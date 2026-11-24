@@ -1217,3 +1217,14 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `LastSave` and `LastPing` stamps) instead of freezing until real time caught up; the follower
   moved to transport (011). Tests written before the code; failed first and passed the gate. In-game
   check recorded in `runtime/INDEX.md`, not run.
+- [11-24-2026] (10:18:43) Input cost on `fix/game-world-input-cost`: `runtime/input_cost.rs`, an
+  ignored bench on the real pack (two players joined at a camp, a co-op input mix), sampled with
+  stack snapshots. The tick's `refresh_authority` built two player queries per ruled entity, so a
+  tick grew with every loaded entity; it now reads the players once per refresh. Exclusive react
+  systems that built a query on every settle (`publish_changed`, `publish_changed_briefs`,
+  `send_prop_notifies`, `flush_store`, both `despawn_removed`, `send_info_notifies`,
+  `sync_field_weapons`) take a cached `QueryState`, and `advance_clocks` keeps its query in a
+  resource. No behaviour change, so no new unit test; the existing authority, mp and clock tests
+  cover it. No clock loop was found behind the slowdown after a time shift: timers fired at the
+  same rate before and after it, in the server log and in the bench. In-game check in
+  world-scene's `INDEX.md`, not run.

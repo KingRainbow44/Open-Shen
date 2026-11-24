@@ -3,6 +3,7 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use bevy_ecs::query::QueryState;
 use open_shen_common::proto::{PlayerBrief, ShowAvatarBlobs};
 use open_shen_ecs::prelude::{
     Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
@@ -423,8 +424,7 @@ fn mark_changed(world: &mut World, player: Entity) {
 }
 
 /// Once per react pass, so a level-up and its new world level go out in one brief.
-fn publish_changed_briefs(world: &mut World) {
-    let mut changed = world.query_filtered::<Entity, With<BriefChanged>>();
+fn publish_changed_briefs(world: &mut World, changed: &mut QueryState<Entity, With<BriefChanged>>) {
     let players: Vec<Entity> = changed.iter(world).collect();
     for player in players {
         publish_brief(world, player);

@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Furniture,
@@ -23,7 +24,7 @@ pub(super) enum BagCheck {
 
 /// Runtime only: what one settle round changed, flushed by `flush_store`.
 #[derive(Component, Default)]
-pub(super) struct StoreBatch {
+pub(crate) struct StoreBatch {
     changed: Vec<StoreChange>,
     deleted: Vec<Guid>,
     hints: Vec<ItemAddHintNotify>,
@@ -320,8 +321,7 @@ fn item_hint(item: &ObtainedItem) -> ItemHint {
 }
 
 /// React system, after the prop flush: per player and round a store change, a delete, the hints.
-pub(crate) fn flush_store(world: &mut World) {
-    let mut batches = world.query::<(Entity, &StoreBatch)>();
+pub(crate) fn flush_store(world: &mut World, batches: &mut QueryState<(Entity, &StoreBatch)>) {
     let players: Vec<Entity> = batches
         .iter(world)
         .filter(|(_, batch)| {
