@@ -27,6 +27,8 @@ pub(crate) struct SeatShow {
     pub(crate) nickname: String,
     pub(crate) head_avatar_id: u32,
     pub(crate) head_costume_id: u32,
+    /// The player's level challenges its bag cannot take; multi only carries them.
+    pub(crate) forbid_finish_challenges: Vec<u32>,
 }
 
 /// What `GCGGameBriefData` and `GCGDuel` say about the room rather than the board.
@@ -420,6 +422,7 @@ pub(crate) fn duel_snapshot(
         cur_controller_id: view.current.wire(),
         controller_id: viewer.wire(),
         business_type: GCGGameBusinessType(enum_value(meta.business)),
+        forbid_finish_challenge_list: meta.seats[viewer.index()].forbid_finish_challenges.clone(),
         ..GCGDuel::default()
     }
 }
@@ -885,6 +888,7 @@ mod tests {
                     nickname: "Traveler".to_owned(),
                     head_avatar_id: 10000007,
                     head_costume_id: 0,
+                    forbid_finish_challenges: Vec::new(),
                 },
                 SeatShow::default(),
             ],

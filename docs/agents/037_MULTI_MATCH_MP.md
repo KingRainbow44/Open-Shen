@@ -582,11 +582,15 @@ Room life:
 1. **Create** (`gcg.duel.create`, rpc, to the partition of the first player's uid; or internal,
    when a card game team forms): `CreateGcgDuelReq { business_type (uint32), game_id,
    custom_params, players }` with one or two `GcgPlayerData { uid, nickname, head_avatar_id,
-   head_costume_id, characters, cards, card_faces, card_back_id, field_id }`. One player: the
+   head_costume_id, characters, cards, card_faces, card_back_id, field_id,
+   forbid_finish_challenges }`. One player: the
    other seat is AI with the deck `GCGGameExcelConfigData.enemyCardGroupId` names. Two players:
    both seats are players (PvP invite). The engine validates both decks (076 `SetupError`): a
    table deck (the AI's, or the game row's `cardGroupId` deck a player is given) goes in as 076's
-   `SeatKind::Fixed`, a player's own deck as `SeatKind::Built`.
+   `SeatKind::Fixed`, a player's own deck as `SeatKind::Built`. A player seat keeps its
+   `forbid_finish_challenges` (074's level challenges the bag cannot take, official
+   `GCGDuelExtra.forbid_finish_challenge_list`) in its `SeatShow`, shows them to that seat as
+   `GCGDuel.forbid_finish_challenge_list` and returns them in its `GcgSettle`.
    Allocate a `DuelId` (a counter in steps of the partition count, starting at the partition's
    number, wrapping, skipping live ids), a random `VerifyCode`, a seed from `rand`. Reply
    `{ retcode, duel_id, verify_code, brief }` where `brief` is a `GamePayload` of
@@ -669,7 +673,8 @@ message RoomBin {               // store.proto, BlobKind::GcgRoom
   uint64 rules_fingerprint = 12; // 076's CardCatalog::fingerprint when the room was created
   repeated SettleBin pending_settles = 13; // a finished room: only these and duel_id are set
 }
-message SeatBin { uint32 uid = 1; uint32 game = 2; uint32 ai_deck = 3; }
+message SeatBin { uint32 uid = 1; uint32 game = 2; uint32 ai_deck = 3;
+                  repeated uint32 forbid_finish_challenges = 7; }  // 4 to 6: the show
 message OpBin { uint32 controller = 1; bytes op = 2; }   // op: OperationBin, Operation::to_bin
 message SettleBin { uint32 uid = 1; bytes settle = 2; } // settle: transport's GcgSettle
 ```
