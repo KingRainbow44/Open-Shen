@@ -74,7 +74,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
     command and open the profile picture page; its picture is listed and can be worn.
   - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
     menu show the chosen traveler as the head image.
-  - [ ] **In-game:** start the client fresh and log in with a fresh account; the name card page
+  - [x] **In-game:** start the client fresh and log in with a fresh account; the name card page
     marks the default name card as current and lists it as unlocked.
   - [x] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
