@@ -358,12 +358,15 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     present 2's chest (group 133002167) instead.
 - `src/vintage_camp.rs`: The `VINTAGE` kind's camp challenges, cut to their group link bundles:
   a stage opens on its camps' `openDay` (079) with its first camp registered, a camp's
-  `GroupBundleFinished` in turn finishes it and opens and registers the next of its stage, and
-  the detail's `camp_stage_map`. Camp rewards and the camp notifies are not built.
+  `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
+  a repeat, as official) and opens and registers the next of its stage, and the detail's
+  `camp_stage_map`. Camp rewards and the camp notifies are not built.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
     <end>` with `<begin>` four 04:00 resets before now and `<end>` a month later, and log in;
     the map marks the camps of bundles 20160107 and 20160112. Clear camp 20160107; the next
     camp of its stage is marked instead.
+  - [ ] **In-game:** with the same entry, clear camp 20160107 (camp 1); the event page shows
+    watcher 12016018 finished without a relog.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write.

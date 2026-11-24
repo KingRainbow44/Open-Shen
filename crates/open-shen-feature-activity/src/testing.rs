@@ -155,6 +155,8 @@ pub(crate) const VINTAGE_CAMP_BUNDLES: [u32; 3] = [20_160_107, 20_160_108, 20_16
 pub(crate) const NO_CAMP_BUNDLE: u32 = 20_160_101;
 /// The vintage's: camp 1's bundle finished.
 pub(crate) const COND_CAMP_BUNDLE: u32 = 2_016_002;
+/// The vintage's finish camp watcher on camp 2, two steps long.
+pub(crate) const VINTAGE_CAMP_WATCHER: u32 = 12_016_019;
 /// A `DIG` whose `condGroupId` names `DIG_COND_GROUP`, as 7.2's 5049 does.
 pub(crate) const GROUPED_DIG: u32 = 5049;
 pub(crate) const DIG_COND_GROUP: u32 = 504_901;
@@ -497,6 +499,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let room = WatcherTriggerType::EffigyChallengeV2FinishRoom;
     let finish_level = WatcherTriggerType::FinishFindHilichurlLevel;
     let capture = WatcherTriggerType::FungusFighterCaptureFungus;
+    let finish_camp = WatcherTriggerType::VintageFinishCamp;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -512,6 +515,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(HILICHURL_DAY_WATCHER, finish_level, [2, 0], 1),
         exhibition_watcher(HILICHURL_ANY_WATCHER, finish_level, [0, 0], 3),
         exhibition_watcher(FUNGUS_CAPTURE_WATCHER, capture, [1, 0], 2),
+        exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -613,11 +617,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
         with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
-        with_conds(
-            VINTAGE,
-            NewActivityType::Vintage,
-            vec![COND_SEEK, COND_CAMP_BUNDLE],
-        ),
+        NewActivityRow {
+            watchers: vec![VINTAGE_CAMP_WATCHER],
+            ..with_conds(
+                VINTAGE,
+                NewActivityType::Vintage,
+                vec![COND_SEEK, COND_CAMP_BUNDLE],
+            )
+        },
         with_conds(
             LUMINANCE,
             NewActivityType::LuminanceStoneChallenge,

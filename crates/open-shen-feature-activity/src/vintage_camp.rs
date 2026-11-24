@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::{VintageCampChallengeLevelData, VintageCampChallengeStageData};
-use open_shen_resources::{ResourcePack, VintageCampRow};
+use open_shen_resources::{ResourcePack, VintageCampRow, WatcherTriggerType};
 use open_shen_types::UnixMillis;
 use tracing::debug;
 
@@ -84,12 +85,20 @@ pub(crate) fn on_bundle_finished(
         insert_sorted(&mut detail.open_camps, next.id);
     }
     write_detail(world, player, activity, &detail);
+
+    let kind = WatcherTriggerType::VintageFinishCamp;
+    watcher::report_with(world, player, kind, &camp.id, finish_camp_step);
     if let Some(next) = next {
         group_bundle::register(world, player, activity, next.group_bundle_id);
     }
 
     // Official's camp register and stage finish notifies have no 7.2 command.
     send_info(world, player, activity);
+}
+
+/// Official `VintageFinishCampWatcher`: `param[0]` the camp row id.
+fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step> {
+    (config.param(0) == Some(*camp_id)).then_some(Step::Add(1))
 }
 
 /// Official `VintageCampChallengeStageData::toClient` of every stage of the rows.
@@ -152,6 +161,7 @@ fn highest_finished(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) 
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
 
@@ -202,6 +212,26 @@ mod tests {
         assert_eq!(state(&harness).open_camps, [1, 2]);
         assert_eq!(harness.registered_bundles(), [first, second]);
         assert!(info_sent(&mut harness));
+    }
+
+    #[test]
+    fn a_finished_camp_moves_its_finish_camp_watcher() {
+        let mut harness = Harness::open(VINTAGE);
+        let [first, second, _] = VINTAGE_CAMP_BUNDLES;
+        let watcher_id = WatcherId::new(WatcherKind::Activity, VINTAGE_CAMP_WATCHER);
+        let cur = |harness: &Harness| {
+            let progress = watcher::progress(&harness.world, harness.player, watcher_id);
+            progress.map_or(0, |progress| progress.cur)
+        };
+
+        harness.finish_bundle(VINTAGE, second);
+        harness.finish_bundle(VINTAGE, first);
+        assert_eq!(cur(&harness), 0);
+        harness.finish_bundle(VINTAGE, second);
+        assert_eq!(cur(&harness), 1);
+        harness.finish_bundle(VINTAGE, second);
+
+        assert_eq!(cur(&harness), 2);
     }
 
     #[test]
