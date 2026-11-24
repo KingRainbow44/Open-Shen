@@ -20,10 +20,10 @@ and fireworks.
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
   timer (official `refreshAllWidgets`): `next_expiry`, `arm_expiry` on spawn, placing and each op,
   its firing notifying and emitting `AnchorPointsExpired`.
-  - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
+  - [x] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
     walk away and teleport to it from the map; the waypoint gadget stands where the character
     stood and the teleport lands there.
-  - [ ] **In-game:** `give 220005 1` (the portable waypoint, `$type` `MJDPJJBINAD`), place one and
+  - [x] **In-game:** `give 220005 1` (the portable waypoint, `$type` `MJDPJJBINAD`), place one and
     stay online past its lasting time; the waypoint leaves the map and its gadget vanishes.
 - `src/attach_group.rs`: Attach ability group widgets (official
   `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
