@@ -73,7 +73,8 @@ authorities read.
   - [ ] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
     effects play as before on both clients while the server sends `ServerUpdateGlobalValueNotify`
     for each `SetGlobalValueV2` without `randomInRange` (a random one stays relayed), and the
-    server log has no `AbilityInvocationFailNotify`.
+    server log has no `AbilityInvocationFailNotify` other than `invoke target ... is not in the
+    scene` for a monster that died a moment before (official 3.4 fails those the same way).
   - [ ] **In-game:** with Qiqi at constellation 6 in the team, let another avatar fall, then use
     Qiqi's burst; the fallen avatar returns to the party with half its max HP.
   - [x] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the

@@ -48,6 +48,8 @@ pub(super) struct WorldTask {
     stop_reason: CloseReason,
     panics: PanicWindow,
     last_summary: Instant,
+    /// The admin offset at the last wake, so a raised one can carry the ping stamps with it.
+    offset_seen: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +76,12 @@ impl WorldTask {
             world.insert_resource(Commands(env.commands.clone()));
             let calls = ServerCalls::new(env.broker.clone(), handle.clone(), env.login.tasks());
             world.insert_resource(calls);
+            #[cfg(any(
+                feature = "feature-activity",
+                feature = "feature-gacha",
+                feature = "feature-shop"
+            ))]
+            world.insert_resource(env.calendar.clone());
         });
         let config = &env.config;
         let panics = PanicWindow::new(config.panic_limit, config.panic_window());
@@ -90,6 +98,7 @@ impl WorldTask {
             stop_reason: CloseReason::ServerKick,
             panics,
             last_summary: now,
+            offset_seen: env.clock.offset_ms(),
             env,
         }
     }
@@ -222,6 +231,15 @@ impl WorldTask {
         let back = rewind_wall_clock(world, now);
         if !back.is_zero() {
             rewind_stamps(world, back);
+        }
+
+        let offset = self.env.clock.offset_ms();
+        let raised = offset.saturating_sub(self.offset_seen);
+        self.offset_seen = offset;
+        if let Ok(raised) = u64::try_from(raised)
+            && raised > 0
+        {
+            advance_pings(world, Duration::from_millis(raised));
         }
 
         world.resource_mut::<WallClock>().set(now);
@@ -494,6 +512,14 @@ fn rewind_stamps(world: &mut World, back: Duration) {
     }
 }
 
+/// The ping timeout reads the game clock, so a raised offset would time out every session.
+fn advance_pings(world: &mut World, by: Duration) {
+    let mut pings = world.query::<&mut LastPing>();
+    for mut last in pings.iter_mut(world) {
+        last.0 = last.0.saturating_add(by);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
@@ -701,6 +727,33 @@ mod tests {
             .unwrap();
 
         assert!(saved <= now && pinged <= now);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_raised_offset_leaves_the_ping_stamp_as_fresh_as_it_was() {
+        let env = env(registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        add_player(&world, 1).await;
+        world
+            .run(|cx| {
+                let now = cx.world.resource::<WallClock>().now();
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(1)).unwrap();
+                cx.world.entity_mut(player).insert(LastPing(now));
+            })
+            .await
+            .unwrap();
+
+        env.clock.set_offset_ms(169 * HOUR_MS);
+        let (now, pinged) = world
+            .run(|cx| {
+                let now = cx.world.resource::<WallClock>().now();
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(1)).unwrap();
+                (now, cx.world.get::<LastPing>(player).unwrap().0)
+            })
+            .await
+            .unwrap();
+
+        assert!(now.saturating_since(pinged) < Duration::from_secs(1));
     }
 
     #[tokio::test(start_paused = true)]

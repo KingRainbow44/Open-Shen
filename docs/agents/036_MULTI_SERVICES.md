@@ -1378,7 +1378,10 @@ impl ServerCalls {
   only built owner. A new world and each player's `PlayerPhase::Spawned` (the seam's world init
   and spawn hook, through the world's `ServerCalls`) fetch `activity.global.get` on partition 0
   as the world owner's context and apply the reply to that world; `activity.changed` (`push.rs`)
-  fetches once per game process and applies the reply in each world of a player here. The spawn
+  fetches once per game process and applies the reply in each world of a player here; the game
+  also fetches once at start. Every landed fetch is offered to the game's `LatestCalendar`, which
+  keeps the newest revision, and a world's refresh applies that copy at once when the world's
+  own is older, so a new world's first login burst sees the running seasons. The spawn
   refetch covers a sleeping world reused for a returning player and a world whose player
   attached after the push listed the worlds. The kind code is a constant pinned by a test to
   multi's `CalendarKind`, not a game-side kind enum, since only one kind is split. Each

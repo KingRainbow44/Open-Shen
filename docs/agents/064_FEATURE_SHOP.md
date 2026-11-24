@@ -295,8 +295,9 @@ pub fn apply_battle_pass_windows(world: &mut World, revision: u64,
 The current season is the entry open now; an entry naming a schedule row with no excel row, or
 carrying conditions or a payload (a season is region-wide, agent), is skipped with `warn!`;
 overlapping entries keep the one that begins later. A season id is new per run, so an operator can
-rerun one schedule row as a fresh season. Nothing refreshes until the first calendar is applied
-(world start fetches it off-task), so a login before it changes no pass. On `Login`,
+rerun one schedule row as a fresh season. Nothing refreshes until the first calendar is applied;
+a new world applies the game's newest fetched copy at once (036 glue) and fetches its own
+off-task, so only a login before the game's first fetch lands changes no pass. On `Login`,
 `DailyRefresh`, open state 1300 opening and every `apply_battle_pass_windows`, as official
 `tryRefreshSchedule` and `tryRefreshMission`:
 
@@ -325,8 +326,8 @@ The daily refresh and open state 1300 end with `BattlePassCurScheduleUpdateNotif
 changed or not (official `tryRefreshSchedule(true)` notifies an unchanged one too); the login's
 sends nothing, the login burst does. A calendar fetch has no official counterpart: it notifies
 every pass it changed, and an unchanged pass only when the fetch moved the running season (the
-first calendar, or an entry opened, closed or moved). The login burst can run before the world's
-first calendar lands, and a season removed and set again under the same id changes no pass, so
+first calendar, or an entry opened, closed or moved). The login burst can still run before the
+game's first calendar lands (right after a start), and a season removed and set again under the same id changes no pass, so
 without that the client keeps the schedule it last saw until a relog; every other fetch (each
 spawn refetches the calendar) leaves unchanged passes alone, as official notifies per player.
 
@@ -1297,3 +1298,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
     products; the paid flag follows the track; the recharge data lists the discount products;
     017 parses the discount types; 024 prices `Tier_bp_5` and lists it beside `Tier_5`; a play
     order carries the Welkin's days. In-game checks reworded on this crate's index.
+- [11-24-2026] (08:40:00) In-game L4-5 on `fix/game-ingame-lead4-fails-2`: the first login after
+  the daily reset sent yesterday's missions in `BattlePassAllDataNotify`, then the new day in an
+  update. The player's world had unloaded, so the login started a new one whose off-task calendar
+  fetch landed after the burst, and the `Login` refresh ran against no windows. Official
+  `onLogin` refreshes before `notifyAllData` against a region-wide schedule. The game now keeps
+  its newest fetched calendar (`LatestCalendar`, also fetched once at start) and a world applies
+  it at once when its own is older, so the login refresh sees the season. Tests seen failing on
+  `todo!()` stubs first. In-game check on the game crate's `INDEX.md`, not run.

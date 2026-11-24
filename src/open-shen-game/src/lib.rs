@@ -174,6 +174,12 @@ impl GameServer {
             shutdown: worlds.clone(),
             home_pending: Arc::default(),
             homes: Arc::default(),
+            #[cfg(any(
+                feature = "feature-activity",
+                feature = "feature-gacha",
+                feature = "feature-shop"
+            ))]
+            calendar: Default::default(),
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
         let setting_changes = broker.topic(&sdk::SETTING_CHANGED);
