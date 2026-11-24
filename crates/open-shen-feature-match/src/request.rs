@@ -82,8 +82,11 @@ impl From<Retcode> for MatchRefusal {
 /// Set by the game, so 074's checks answer a card game start without this crate naming 074.
 #[derive(Resource, Clone, Copy, Default)]
 pub struct CardGameCheck {
-    pub check: Option<fn(&World, Entity, u32) -> Result<(), MatchRefusal>>,
+    pub check: Option<CardGameCheckFn>,
 }
+
+/// The player and the match id; `Err` refuses the start.
+pub type CardGameCheckFn = fn(&World, Entity, u32) -> Result<(), MatchRefusal>;
 
 /// Profile fields from `PlayerCard`, enough to rebuild an `OnlinePlayerInfo` for the prompts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

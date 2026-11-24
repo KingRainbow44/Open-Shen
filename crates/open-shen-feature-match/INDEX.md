@@ -67,7 +67,7 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
   `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (answered empty while hide and seek
   is stub-only).
-- `src/request.rs`: `check_start` (a card game start through the game's `CardGameCheck` hook),
+- `src/request.rs`: `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`),
   `MatchRefusal` (retcode and `punish_end_time`), `PlayerStartMatchReq` (answered before multi
   is called), `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,
   `ConfirmMatch`, `ReportMatchMember`, `SyncMatchUnit`, `MatchPlayer`, `MultiReply` and
