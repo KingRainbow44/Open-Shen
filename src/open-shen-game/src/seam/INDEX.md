@@ -225,8 +225,8 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
-  items obtained in an owned domain, `GetInvestigationMonsterReq` (with a loaded group's next
-  refresh), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
+  items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
+  loaded or saved), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
@@ -284,6 +284,8 @@ and info hooks, and the moderation callout.
     `tp 2031 230 -686 3` goes away.
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks
     it on the map.
+  - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away
+    until the group unloads, then open its Enemies tab entry; the respawn time still shows.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
   - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
