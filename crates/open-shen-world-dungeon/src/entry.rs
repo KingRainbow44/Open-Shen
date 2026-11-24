@@ -16,6 +16,8 @@ pub struct DailyEntrance {
     pub recommend: Option<DungeonId>,
     /// The 7.2 Domains page lists an entrance as open only with this or `isDefaultOpen`.
     pub explorable: bool,
+    /// The 7.2 Domains row merges these dungeons' reward previews into its reward icons.
+    pub dungeons: Vec<DungeonId>,
 }
 
 /// What an entrance panel lists, and the dungeon it opens on.
@@ -193,6 +195,7 @@ pub fn daily_entrances(
             point_id,
             recommend: recommend(data, &dungeons, player_level),
             explorable: is_explorable(row, player_level, &finished),
+            dungeons,
         });
     }
 
@@ -585,6 +588,33 @@ mod tests {
     }
 
     #[test]
+    fn each_entrance_lists_the_days_dungeons_for_its_reward_previews() {
+        let data = handbook(vec![
+            entrance(2, ENTRANCE, true),
+            entrance(11, DAILY_DOMAIN, true),
+        ]);
+        let listed = |week_day| {
+            daily_entrances(
+                &data,
+                SCENE,
+                week_day,
+                35,
+                everywhere,
+                nothing_finished,
+                closed,
+            )
+            .unwrap()
+            .into_iter()
+            .map(|daily| daily.dungeons)
+            .collect::<Vec<_>>()
+        };
+
+        let monday = vec![DungeonId(1), DungeonId(2), DungeonId(3)];
+        assert_eq!(listed(MONDAY), [Vec::new(), monday]);
+        assert_eq!(listed(2), [Vec::<DungeonId>::new(), Vec::new()]);
+    }
+
+    #[test]
     fn an_unlocked_entrance_that_is_no_entrance_point_of_the_scene_is_an_error() {
         let data = handbook(vec![
             entrance(11, DAILY_DOMAIN, true),
@@ -643,6 +673,7 @@ mod tests {
                 point_id: DAILY_DOMAIN,
                 recommend: Some(DungeonId(2)),
                 explorable: false,
+                dungeons: vec![DungeonId(1), DungeonId(2), DungeonId(3)],
             }])
         );
     }
