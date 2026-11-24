@@ -1,8 +1,9 @@
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::{self, AvatarCore, AvatarDepots};
+use open_shen_player_core::avatar::{self, AvatarCore, AvatarDepots, DepotState};
 use open_shen_resources::AvatarIdentityType;
 use open_shen_types::ElementType;
 
+use super::equip::raise_to;
 use super::{Cx, crossed, id_set};
 use crate::api::Step;
 use crate::input::WatcherEvent;
@@ -115,9 +116,35 @@ pub(super) fn avatar_expedition(
     (cities.is_empty() || cities.contains(&city_id)).then_some(Step::Add(1))
 }
 
-/// Official `UpgradeTalentWatcher`'s step; its refresh is not built (plan 061, 11-24).
+/// Official `UpgradeTalentWatcher`: each skill or proud skill level-up.
 pub(super) fn upgrade_talent(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::SkillUpgraded).then_some(Step::Add(1))
+}
+
+/// Every level past the first of the formal avatars' skills and core proud skills.
+pub(super) fn upgrade_talent_refresh(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    let mut query = cx.world.try_query::<(Entity, &Avatar, &AvatarDepots)>()?;
+    let mut total = 0u32;
+    for (entity, avatar, depots) in query.iter(cx.world) {
+        if avatar::by_id(cx.world, cx.player, avatar.avatar_id) != Some(entity) {
+            continue;
+        }
+        let levels = depots.depots.values().map(levels_past_first);
+        total = levels.fold(total, u32::saturating_add);
+    }
+
+    raise_to(cx, total)
+}
+
+/// Official `SkillComp` and `SkillDepot` totals; the core proud skill's level is the talent count.
+fn levels_past_first(depot: &DepotState) -> u32 {
+    let talents = u32::try_from(depot.talents.len()).unwrap_or(u32::MAX);
+    let skills = depot
+        .skill_levels
+        .values()
+        .map(|level| level.saturating_sub(1));
+
+    skills.fold(talents.saturating_sub(1), u32::saturating_add)
 }
 
 /// Formal avatars only: the roster hides trial and other players' avatars.
@@ -138,10 +165,10 @@ fn count_avatars(cx: &Cx, holds: impl Fn(Entity, &AvatarCore) -> bool) -> u32 {
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::*;
-    use open_shen_player_core::avatar::{self, AvatarCore};
+    use open_shen_player_core::avatar::{self, AvatarCore, AvatarDepots, DepotState, TalentId};
     use open_shen_player_core::event::PlayerEventKind;
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::{AvatarId, Guid};
+    use open_shen_types::{AvatarId, Guid, SkillDepotId, SkillId};
 
     use crate::input::WatcherEvent;
     use crate::state::{WatcherId, WatcherKind};
@@ -289,5 +316,42 @@ mod tests {
         harness.feed(WatcherEvent::SkillUpgraded);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    fn depot(skill_levels: &[u32], talents: u32) -> DepotState {
+        DepotState {
+            skill_levels: (1..)
+                .map(SkillId)
+                .zip(skill_levels.iter().copied())
+                .collect(),
+            talents: (1..=talents).map(TalentId).collect(),
+            ..DepotState::default()
+        }
+    }
+
+    fn set_depots(harness: &mut Harness, avatar_id: AvatarId, depots: Vec<DepotState>) {
+        let (entity, _) = avatar(harness, avatar_id);
+        let mut held = harness.world.get_mut::<AvatarDepots>(entity).unwrap();
+        held.depots = (1..).map(SkillDepotId).zip(depots).collect();
+    }
+
+    #[test]
+    fn upgrade_talent_refresh_counts_every_level_past_the_first() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        harness.obtain_avatar(SWORDSMAN);
+        set_depots(
+            &mut harness,
+            BOWMAN,
+            vec![depot(&[3, 1, 2], 2), depot(&[4, 0], 0)],
+        );
+        set_depots(&mut harness, SWORDSMAN, vec![depot(&[10], 6)]);
+
+        harness.add(
+            ID,
+            &config(WatcherTriggerType::UpgradeTalent, ["", "", "", "", ""], 50),
+        );
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 21);
     }
 }

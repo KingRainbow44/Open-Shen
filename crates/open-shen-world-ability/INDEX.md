@@ -301,7 +301,7 @@ authorities read.
   world-combat's `add_special_energy`).
   - [x] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
-  - [ ] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
+  - [x] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
     avatar die to a monster and revive the team at a Statue or with a revive dish or `heal`;
     E, Q and normal attacks work on every avatar without a relog.
   - [x] **In-game:** log in, `tp` within the same scene, let monsters wipe the team and press

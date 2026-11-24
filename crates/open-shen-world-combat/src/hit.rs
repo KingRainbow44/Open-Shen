@@ -20,6 +20,7 @@ use crate::guard::HpGuards;
 use crate::hp::{HpChange, HpOutcome, HpReason, change_hp};
 use crate::kill::{DieRecord, DieRecords, attacker_reason, is_die_invincible, original_player};
 use crate::life::{Life, is_alive};
+use crate::mist_trial;
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 use crate::reaction;
@@ -404,6 +405,7 @@ pub(crate) fn apply_pending_hits(world: &mut World) {
             reaction::report(world, found, hit.damage, outcome);
         }
         statistic::on_hurt(world, &hit);
+        mist_trial::on_hurt(world, &hit);
 
         let hurt = CreatureHurt {
             target: hit.defender,
@@ -439,6 +441,7 @@ fn take_damage(world: &mut World, hit: &AcceptedHit) -> HpOutcome {
 
     let change = HpChange {
         source: hit.attacker,
+        attack_tag: hit.source.attack_tag().map(str::to_owned),
         ability: hit.source.ability.clone(),
         ..HpChange::new(-hit.damage, hit.reason)
     };

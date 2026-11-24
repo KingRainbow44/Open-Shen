@@ -110,7 +110,8 @@ settle and its countdown.
     `PlayerQuitDungeonReq` again or sets `is_quit_immediately`; the player should not wait out
     the whole countdown.
 - `src/instance.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
-  `team`, `reset_ban` and `TowerTime`), `DungeonPhase`, `create` (world-gadget's
+  `team`, `reset_ban`, `TowerTime` and `ChallengeLeftTimes`, each timed challenge's seconds left
+  at its finish, `least` over the groups for an index), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
   a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`
   and world-scene's `reset_instance_forces`, as official's restart builds a new scene), the start on

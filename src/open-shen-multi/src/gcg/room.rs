@@ -279,12 +279,28 @@ impl Room {
     pub(crate) fn ask(&self, uid: Uid, catalog: &CardCatalog) -> Option<GCGAskDuelRsp> {
         let viewer = self.controller_of(uid)?;
         let server_seq = self.server_seq[viewer.index()];
-        let duel = wire::duel_snapshot(&self.duel, catalog, viewer, &self.meta, server_seq);
+        let allowed = self.allowed();
+        let duel = wire::duel_snapshot(
+            &self.duel, catalog, viewer, &self.meta, server_seq, &allowed,
+        );
 
         Some(GCGAskDuelRsp {
             duel: Some(duel),
             ..GCGAskDuelRsp::default()
         })
+    }
+
+    /// Official `GCGPhaseStart` allows each seat until it is ready, the AI at once; then the waits.
+    fn allowed(&self) -> Vec<Controller> {
+        let starting = matches!(self.state, RoomState::WaitingInit { .. });
+        Controller::ALL
+            .into_iter()
+            .filter(|controller| match &self.seats[controller.index()] {
+                Seat::Player { link, .. } if starting => *link != Link::Ready,
+                Seat::Ai { .. } if starting => false,
+                _ => self.duel.awaiting().waits_for(*controller),
+            })
+            .collect()
     }
 
     /// A reconnect, maybe through another game server; false for a uid not seated here.
@@ -635,7 +651,9 @@ pub(crate) fn seat_decks(setup: &DuelSetup) -> [Vec<u32>; 2] {
 #[cfg(test)]
 pub(crate) mod tests {
     use open_shen_gcg_engine::{DeckList, FirstHand, Phase, SeatKind, SeatSetup, TestCatalog};
-    use open_shen_proto::game::{GCGOperationPass, GCGOperationRedraw, gcg_operation};
+    use open_shen_proto::game::{
+        GCGOperationPass, GCGOperationRedraw, GCGPhaseType, gcg_operation,
+    };
 
     use super::*;
     use crate::gcg::wire::SeatShow;
@@ -756,6 +774,61 @@ pub(crate) mod tests {
         assert_eq!(room.duel.phase(), Phase::Redraw);
         let viewers: Vec<Uid> = started.iter().map(|delivery| delivery.uid).collect();
         assert_eq!(viewers, [Uid(1), Uid(2)]);
+    }
+
+    #[test]
+    fn the_asked_start_allows_each_player_seat_still_loading() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        let allowed = |room: &Room| {
+            let phase = room
+                .ask(Uid(1), &catalog)
+                .unwrap()
+                .duel
+                .unwrap()
+                .phase
+                .unwrap();
+            (phase.phase_type, phase.allow_controller_map)
+        };
+
+        assert_eq!(
+            allowed(&room),
+            (GCGPhaseType::START, BTreeMap::from([(1, 1), (2, 1)]))
+        );
+        room.init_finished(Uid(1), &catalog, now);
+        assert_eq!(
+            allowed(&room),
+            (GCGPhaseType::START, BTreeMap::from([(2, 1)]))
+        );
+        room.init_finished(Uid(2), &catalog, now);
+
+        assert_eq!(
+            allowed(&room),
+            (GCGPhaseType::REDRAW, BTreeMap::from([(1, 1), (2, 1)]))
+        );
+    }
+
+    #[test]
+    fn the_asked_start_never_allows_the_ai_seat() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let room = Room::create(
+            new_room([player(1), Seat::Ai { deck: DeckId(7) }]),
+            &catalog,
+            now,
+        )
+        .unwrap();
+
+        let phase = room
+            .ask(Uid(1), &catalog)
+            .unwrap()
+            .duel
+            .unwrap()
+            .phase
+            .unwrap();
+
+        assert_eq!(phase.allow_controller_map, BTreeMap::from([(1, 1)]));
     }
 
     #[test]

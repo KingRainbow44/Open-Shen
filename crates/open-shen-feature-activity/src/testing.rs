@@ -26,15 +26,16 @@ use open_shen_resources::{
     FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
     FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
     GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
-    MultiTable, NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivityType,
-    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
-    SalvageTables, ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
-    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
-    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
-    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarRow, TriggerConfig, TypeName, VintageCampRow, VintagePresentRow, WatcherTriggerType,
-    WeaponTables, WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceOverallRow,
+    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
+    NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
+    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow, SlabCampRow, SlabChapterRow,
+    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
+    Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig, TypeName, VintageCampRow,
+    VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
+    WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId,
@@ -170,6 +171,8 @@ pub(crate) const STAGE_BUNDLES: [u32; 3] = [50_790_101, 50_790_102, 50_790_103];
 pub(crate) const COND_STAGE_TWO: u32 = 5_079_001;
 pub(crate) const COND_STAGE_TWO_UP: u32 = 5_079_002;
 pub(crate) const COND_FINAL_GALLERY: u32 = 5_079_003;
+/// The luminance's overall row's `finalGalleryId`.
+pub(crate) const LUMINANCE_FINAL_GALLERY: u32 = 19_001;
 
 pub(crate) const EFFIGY: u32 = 5014;
 pub(crate) const EFFIGY_V2: u32 = 5107;
@@ -658,6 +661,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             server_global_value_key: "SGV_ABILITY_Mist_Level".to_owned(),
             open_day,
             trial_avatar_id_list,
+            statistics_id_list: Vec::new(),
         };
     let [first_pick, second_pick] = MIST_TRIAL_PICKS;
     let level_picks = vec![
@@ -736,6 +740,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         vintage_presents: Table::from_rows("presents", presents).unwrap(),
         vintage_camps: Table::from_rows("vintage camps", camps).unwrap(),
         luminance_stages: Table::from_rows("stages", stages).unwrap(),
+        luminance_overalls: Table::from_rows("overalls", vec![luminance_overall()]).unwrap(),
         treasure_seelie_regions: Table::from_rows("regions", regions).unwrap(),
         summer_time_float_signals: Table::from_rows("float signals", signals).unwrap(),
         effigy: effigy_tables(),
@@ -752,6 +757,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         salvage: salvage_tables(),
         delivery: delivery_tables(),
         ..ActivityTables::default()
+    }
+}
+
+fn luminance_overall() -> LuminanceOverallRow {
+    LuminanceOverallRow {
+        id: 1,
+        activity_id: LUMINANCE,
+        final_gallery_id: LUMINANCE_FINAL_GALLERY,
     }
 }
 

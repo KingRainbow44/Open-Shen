@@ -17,6 +17,7 @@ use tracing::debug;
 use crate::energy::zero_energy;
 use crate::hp::{HpChange, HpOutcome, HpReason, change_hp, die_info, forced_die_type};
 use crate::life::{is_alive, set_dead_keeping_hp};
+use crate::mist_trial;
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 use crate::satiation::reset_satiation;
@@ -181,6 +182,8 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
     };
     emit(world, died);
     statistic::on_killed(world, in_scene.scene, entity, change.source);
+    let tag = change.attack_tag.as_deref();
+    mist_trial::on_killed(world, in_scene.scene, entity, change.source, tag);
 
     if let Some((guid, uid)) = avatar_owner(world, entity) {
         let die_type = world

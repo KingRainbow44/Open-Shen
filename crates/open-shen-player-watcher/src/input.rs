@@ -153,6 +153,10 @@ pub enum WatcherEvent {
         area_id: Option<u32>,
         describe_id: u32,
     },
+    /// Official `MpAreaGatherTimesEvent`: a gather in another player's world or scene.
+    MpAreaGathered {
+        area_id: u32,
+    },
     /// Official `MpKillMonsterNumEvent`, raised only for a monster several players fought.
     MpMonsterKilled {
         describe_id: u32,
@@ -250,6 +254,7 @@ pub enum EventKind {
     DungeonFinished,
     DailyTaskFinished,
     MonsterDied,
+    MpAreaGathered,
     MpMonsterKilled,
     WeeklyBossKilled,
     LoggedIn,
@@ -296,6 +301,7 @@ impl WatcherEvent {
             Self::DungeonFinished { .. } => EventKind::DungeonFinished,
             Self::DailyTaskFinished => EventKind::DailyTaskFinished,
             Self::MonsterDied { .. } => EventKind::MonsterDied,
+            Self::MpAreaGathered { .. } => EventKind::MpAreaGathered,
             Self::MpMonsterKilled { .. } => EventKind::MpMonsterKilled,
             Self::WeeklyBossKilled(_) => EventKind::WeeklyBossKilled,
             Self::LoggedIn { .. } => EventKind::LoggedIn,

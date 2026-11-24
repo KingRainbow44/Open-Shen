@@ -1267,10 +1267,25 @@ mod tests {
             replace: None,
         };
 
-        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let packs = duel.apply(&catalog, Controller::A, play, T0).unwrap();
         let Awaiting::Discover { who, offered } = duel.awaiting().clone() else {
             panic!("no discover wait: {:?}", duel.awaiting());
         };
+        let offer = Msg::PhaseChange {
+            before: Phase::Main,
+            after: Phase::Discover,
+            allowed: vec![Controller::A],
+            offered: offered.clone(),
+        };
+        let shown: Vec<CardGuid> = msgs(&packs)
+            .iter()
+            .filter_map(|msg| match msg {
+                Msg::NewCard { card } => Some(card.guid),
+                _ => None,
+            })
+            .collect();
+        assert!(msgs(&packs).contains(&&offer));
+        assert!(offered.iter().all(|guid| shown.contains(guid)));
         let not_offered = Operation::Discover { card };
         let refused = duel.apply(&catalog, Controller::A, not_offered, T0);
         let chosen = offered[1];

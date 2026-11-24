@@ -51,7 +51,8 @@ game's chat commands talk through.
   (`DealAddFriendRsp` alone), `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
   `GetPlayerBlacklistReq` (`SVR_ERROR` until the cache is filled), `SetFriendRemarkNameReq`
   (`MAX_REMARK_CHARS`), the friend pushes, `GetRecentMpPlayerListReq`, `PlayerReportReq` and
-  the 7.2 `GetBeyondPlayerInfoReq` (`reason` echoed, no player info) answered empty.
+  the 7.2 `GetBeyondPlayerInfoReq` (`reason` echoed, no player info) answered empty, as is
+  `GetBeyondPlayerSocialInfoReq` (`param` echoed).
   - [x] **In-game:** open the friend list; the server contact is first, online, with the
     `[game.console]` nickname, head icon and name card.
   - [ ] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq`

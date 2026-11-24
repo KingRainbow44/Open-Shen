@@ -6,7 +6,8 @@ use open_shen_proto::game::{
     AddBlacklistReq, AddBlacklistRsp, AddFriendNotify, AskAddFriendNotify, AskAddFriendReq,
     AskAddFriendRsp, DealAddFriendReq, DealAddFriendResultType, DealAddFriendRsp,
     DeleteFriendNotify, DeleteFriendReq, DeleteFriendRsp, FriendBrief, FriendOnlineState,
-    GetBeyondPlayerInfoReq, GetBeyondPlayerInfoRsp, GetPlayerBlacklistReq, GetPlayerBlacklistRsp,
+    GetBeyondPlayerInfoReq, GetBeyondPlayerInfoRsp, GetBeyondPlayerSocialInfoReq,
+    GetBeyondPlayerSocialInfoRsp, GetPlayerBlacklistReq, GetPlayerBlacklistRsp,
     GetPlayerFriendListReq, GetPlayerFriendListRsp, GetRecentMpPlayerListReq,
     GetRecentMpPlayerListRsp, PlayerReportReq, PlayerReportRsp, ProfilePicture, RemoveBlacklistReq,
     RemoveBlacklistRsp, SetFriendRemarkNameReq, SetFriendRemarkNameRsp,
@@ -493,6 +494,18 @@ pub(crate) fn on_get_beyond_player_info(
     }
 }
 
+/// Miliastra Wonderland social data, which no player has; the client pairs the reply by `param`.
+pub(crate) fn on_get_beyond_player_social_info(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: GetBeyondPlayerSocialInfoReq,
+) -> GetBeyondPlayerSocialInfoRsp {
+    GetBeyondPlayerSocialInfoRsp {
+        param: req.param,
+        ..Default::default()
+    }
+}
+
 /// Reports go nowhere yet; the log keeps them.
 pub(crate) fn on_player_report(
     _: &mut World,
@@ -573,6 +586,25 @@ mod tests {
             target_uid: other.0,
             ..AddBlacklistReq::default()
         }
+    }
+
+    #[test]
+    fn beyond_social_info_echoes_the_param_with_no_player() {
+        let mut world = World::new();
+        let player = world.spawn_empty().id();
+        let req = GetBeyondPlayerSocialInfoReq {
+            player_uid_list: vec![SERVER_CONTACT_UID.0],
+            param: 0xFFFF_FFFE,
+            ..GetBeyondPlayerSocialInfoReq::default()
+        };
+
+        let rsp = on_get_beyond_player_social_info(&mut world, &ctx(player), req);
+
+        let expected = GetBeyondPlayerSocialInfoRsp {
+            param: 0xFFFF_FFFE,
+            ..GetBeyondPlayerSocialInfoRsp::default()
+        };
+        assert_eq!(rsp, expected);
     }
 
     fn kinds(packets: &[Packet]) -> Vec<open_shen_proto::MessageKind> {

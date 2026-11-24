@@ -359,7 +359,18 @@ impl Duel {
         if let Some(next) = self.discovers.first() {
             let offered = next.offered.clone();
             let who = self.owner(offered[0]);
-            self.change_phase_in_pack(Phase::Discover, vec![who]);
+            for card in &offered {
+                let card = self.snapshot(*card);
+                self.emit(Msg::NewCard { card });
+            }
+            let before = self.phase;
+            self.phase = Phase::Discover;
+            self.emit(Msg::PhaseChange {
+                before,
+                after: Phase::Discover,
+                allowed: vec![who],
+                offered: offered.clone(),
+            });
             self.wait(Awaiting::Discover { who, offered });
             return;
         }
@@ -559,6 +570,7 @@ impl Duel {
             before,
             after,
             allowed,
+            offered: Vec::new(),
         });
     }
 }

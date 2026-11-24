@@ -11,13 +11,14 @@ use open_shen_resources::{
     DailyTaskConditionType, DestroyRule, DropEntry, DungeonEntryRow, DynamicFloat,
     ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty,
     HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
-    LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op,
-    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
-    PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
-    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
-    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
-    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind,
+    NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError,
+    PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
+    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
+    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
+    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
+    ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -2411,6 +2412,7 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
     let flower = gadget.gathers.get(1001).unwrap();
     assert_eq!(flower.gadget_id, GadgetId(70520001));
     assert!(flower.init_disable_interact);
+    assert_eq!(flower.area_id, 998);
     assert_eq!(gadget.interacts.len(), 370);
     assert_eq!(
         gadget.interacts.get(1).unwrap().action_list[0].param,
@@ -3454,6 +3456,8 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
         tables.investigation_monsters.len(),
     );
     assert_eq!(handbook, (22, 254, 105));
+    let fatui = tables.monster_category(MonsterId(23040101));
+    assert_eq!(fatui.map(MonsterCategory::code), Some(2));
     assert_eq!(tables.explore_totals.get(1).unwrap().total_exp, 273);
     assert_eq!(
         tables.explore_totals.get(11).unwrap().reputation_ratio,
@@ -3933,6 +3937,11 @@ fn the_real_pack_vintage_presents_and_luminance_stages_match_the_7_2_data() {
     );
     let stage = tables.luminance_stages.get(1).unwrap();
     assert_eq!((stage.bundle_id, stage.day_index), (50790101, 1));
+    let overall = tables.luminance_overalls.get(1).unwrap();
+    assert_eq!(
+        (overall.activity_id, overall.final_gallery_id),
+        (5079, 19001)
+    );
 }
 
 #[test]
@@ -4046,6 +4055,15 @@ fn the_real_pack_gallery_ability_lists_and_mist_trial_levels_match_the_7_2_data(
     );
     let avatar = resources.activity().mist_trial_avatars.get(62).unwrap();
     assert_eq!(avatar.schedule_id, 5_167_001);
+    assert_eq!(level.statistics_id_list, [27]);
+    let stats = &resources.activity().mist_trial_stats;
+    assert_eq!(stats.len(), 38);
+    let reaction = stats.get(29).unwrap();
+    assert_eq!(
+        reaction.stat_name.known(),
+        Some(MistTrialStatType::ElementReactionCount)
+    );
+    assert_eq!(reaction.param[0], "33,34,35,6,36,37");
 }
 
 #[test]

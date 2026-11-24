@@ -26,6 +26,8 @@ pub struct Gather {
     pub forbid_guest: bool,
     /// Official `GatherComp::toClient` sends this in place of the gadget's own born type.
     pub born: GadgetBornType,
+    /// The gather row's area, 0 for most.
+    pub area_id: u32,
 }
 
 impl Gather {
@@ -34,6 +36,7 @@ impl Gather {
             point_type: row.point_type,
             item: row.item_id,
             forbid_guest: row.is_forbid_guest,
+            area_id: row.area_id,
             born: if row.point_location == POINT_AIR {
                 GadgetBornType::IN_AIR
             } else {
@@ -70,6 +73,8 @@ pub struct Gathered {
     pub group_id: GroupId,
     pub config_id: ConfigId,
     pub item: ItemId,
+    /// The gather row's area, official `triggerMpAreaGatherTimes`'s.
+    pub area_id: u32,
 }
 
 impl Event for Gathered {}
@@ -116,8 +121,10 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
 
 /// Official `GatherComp` order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
 pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
-    let (Some(item), Some(gadget_id)) = (
-        world.get::<Gather>(gadget).map(|gather| gather.item),
+    let (Some((item, area_id)), Some(gadget_id)) = (
+        world
+            .get::<Gather>(gadget)
+            .map(|gather| (gather.item, gather.area_id)),
         world.get::<Gadget>(gadget).map(|held| held.gadget_id),
     ) else {
         return;
@@ -150,6 +157,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
         item,
+        area_id,
     };
     emit(world, gathered);
 }

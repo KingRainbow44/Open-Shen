@@ -181,7 +181,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate
     of the old avatar stays behind (ids kept, short burst).
-  - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
+  - [x] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
     afterwards (`SceneAreaWeatherNotify` at done, empty while no weather area is set).
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joining` hooks run
   before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
@@ -339,7 +339,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     hideout (dungeon 1009, scene 20023); Diluc joins as a fifth, trial slot and no one leaves.
   - [ ] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
     see each other's avatars and names, and switching on either side shows on the other.
-  - [ ] **In-game:** in co-op, the host changes the party in the party setup screen so a different
+  - [x] **In-game:** in co-op, the host changes the party in the party setup screen so a different
     character leads; on the guest's client the host's old avatar disappears and the new lead
     stands in its place.
   - [x] **In-game:** with B alone in its still-multiplayer world after a guest left, A joins
