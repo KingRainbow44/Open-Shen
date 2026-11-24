@@ -518,7 +518,14 @@ and info hooks, and the moderation callout.
   `blossom_chest::plan`, `check_cost` (any item refusal `RESIN_NOT_ENOUGH`, as official;
   Primogems as the statue's), the drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
-  `GADGET_NOT_INTERACTIVE`. A general reward gadget takes world-gadget's `reward` path
+  `GADGET_NOT_INTERACTIVE`. A boss chest outside dungeons takes world-gadget's `boss_chest` path
+  (`OPEN_CHEST`): `reachable`, `boss_chest::check`, the week's takes from player-core at or above
+  the script's `take_num` `BOSS_CHEST_WEEK_NUM_LIMIT`, open state 45, original resin only (the
+  script's `resin`, halved by the weekly boss discount on a listed world boss), `check_cost`
+  (`RESIN_NOT_ENOUGH`), then the drop at the boss's level, `FAIL` on an empty roll, `check_loose`,
+  the take counted, `pay`, `grant` under `OPEN_WORLD_BOSS_CHEST`, the discount counted and
+  `boss_chest::apply`. Its appear carries each qualified player's weekly discount in the scene. A
+  general reward gadget takes world-gadget's `reward` path
   (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal
   `RESIN_NOT_ENOUGH`), then under `TAKE_GENERAL_REWARD` the reward id's items through
   `check_grant` and `grant`, or the `drop_id` rolls to the bag when auto-picked and they fit,
@@ -542,6 +549,12 @@ and info hooks, and the moderation callout.
     Return after `respawn_after`; it is back.
   - [ ] **In-game:** clear a domain and claim its reward tree; the reward panel lists what reached
     the bag, with Exit and Continue challenge, and leaving warns of no unclaimed rewards.
+  - [ ] **In-game:** defeat Andrius (scene 3, group 133002259) with at least 60 Original Resin;
+    his chest's dialog shows the weekly discount (30 resin, discounts left), claiming takes 30
+    resin and grants once, and a second claim after his next defeat that week is refused with the
+    weekly limit message, charging nothing.
+  - [ ] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
+    3, group 133001313); the resin shortage message shows and the chest stays.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
