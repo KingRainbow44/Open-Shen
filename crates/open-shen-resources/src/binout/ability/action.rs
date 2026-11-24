@@ -1070,6 +1070,7 @@ pub enum MixinParams {
     Invalid,
     CostStamina(CostStaminaParams),
     ReviveElemEnergy(ReviveElemEnergyParams),
+    ElementShield(ElementShieldParams),
     /// `EliteShieldMixin` and `GlobalMainShieldMixin`.
     Shield(Box<ShieldParams>),
     Steer(SteerParams),
@@ -1105,6 +1106,13 @@ impl Default for ReviveElemEnergyParams {
             ratio: DynamicFloat::Const(1.0),
         }
     }
+}
+
+/// `ElementShieldMixin`'s damage side: a hit inside `shieldAngle` does no HP damage.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ElementShieldParams {
+    pub shield_angle: DynamicFloat,
 }
 
 /// The shield's start value: `shieldHPRatio` of a max HP, plus `shieldHP`.
@@ -1203,6 +1211,7 @@ impl MixinParams {
         let parsed = match kind {
             MixinKind::CostStamina => typed(object).map(Self::CostStamina),
             MixinKind::ReviveElemEnergy => typed(object).map(Self::ReviveElemEnergy),
+            MixinKind::ElementShield => typed(object).map(Self::ElementShield),
             MixinKind::EliteShield | MixinKind::GlobalMainShield => {
                 typed(object).map(|params| Self::Shield(Box::new(params)))
             }
@@ -1218,7 +1227,6 @@ impl MixinParams {
             MixinKind::ResistClimate => typed(object).map(Self::ResistClimate),
             MixinKind::AvatarCombat
             | MixinKind::Debug
-            | MixinKind::ElementShield
             | MixinKind::FieldEntityCountChange
             | MixinKind::GlobalSubShield
             | MixinKind::ModifyDamageCount
@@ -1240,6 +1248,19 @@ mod tests {
 
     fn object(json: &str) -> Value {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn element_shield_mixin_reads_its_shield_angle() {
+        let json = r#"{ "$type": "ElementShieldMixin", "elementType": "Fire",
+                        "shieldAngle": 360.0, "shieldHPRatio": 1.0 }"#;
+
+        let parsed = MixinParams::parse(MixinKind::ElementShield, &object(json));
+
+        let expected = ElementShieldParams {
+            shield_angle: DynamicFloat::Const(360.0),
+        };
+        assert_eq!(parsed, MixinParams::ElementShield(expected));
     }
 
     #[test]

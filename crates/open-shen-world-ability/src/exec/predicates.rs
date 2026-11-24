@@ -599,6 +599,7 @@ mod tests {
             clamp: None,
             client_damage: 0.0,
             damage: 0.0,
+            force_angle: 0.0,
             unresolved: None,
         };
         let ctx = PredicateCtx {
