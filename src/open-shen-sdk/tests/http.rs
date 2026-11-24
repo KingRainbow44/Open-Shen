@@ -174,6 +174,20 @@ async fn create_order_issues_an_order_whose_pay_page_reports_success() {
 }
 
 #[tokio::test]
+async fn the_checkout_path_is_the_pay_page_without_an_order_marker() {
+    let harness = harness("").await;
+    let (status, page) = harness
+        .get("/default/payment/global-platform/checkout/index.html")
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        String::from_utf8(page)
+            .unwrap()
+            .contains("uniwebview://pay_success")
+    );
+}
+
+#[tokio::test]
 async fn a_known_path_with_an_unregistered_method_answers_404() {
     let harness = harness("").await;
     let (status, body) = harness.get("/hk4e_global/combo/red_dot/list").await;

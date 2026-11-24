@@ -11,7 +11,7 @@ use open_shen_proto::game::{
     PlayerCancelMatchRsp, PlayerConfirmMatchReq, PlayerConfirmMatchRsp, PlayerStartMatchReq,
     PlayerStartMatchRsp, ProfilePicture,
 };
-use open_shen_types::{DungeonId, Retcode, Uid};
+use open_shen_types::{DungeonId, Retcode, Uid, UnixMillis};
 use tracing::debug;
 
 use crate::facts::MatchFacts;
@@ -62,6 +62,31 @@ impl Intent for CancelMatch {}
 impl Intent for ConfirmMatch {}
 impl Intent for ReportMatchMember {}
 impl Intent for SyncMatchUnit {}
+
+/// A refused start: the retcode and, for a ban or a punishment, when it ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchRefusal {
+    pub retcode: Retcode,
+    pub punish_end: Option<UnixMillis>,
+}
+
+impl From<Retcode> for MatchRefusal {
+    fn from(retcode: Retcode) -> Self {
+        Self {
+            retcode,
+            punish_end: None,
+        }
+    }
+}
+
+/// Set by the game, so 074's checks answer a card game start without this crate naming 074.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct CardGameCheck {
+    pub check: Option<CardGameCheckFn>,
+}
+
+/// The player and the match id; `Err` refuses the start.
+pub type CardGameCheckFn = fn(&World, Entity, u32) -> Result<(), MatchRefusal>;
 
 /// Profile fields from `PlayerCard`, enough to rebuild an `OnlinePlayerInfo` for the prompts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -150,23 +175,23 @@ pub fn check_start(
     world: &World,
     player: Entity,
     req: &PlayerStartMatchReq,
-) -> Result<MatchTarget, Retcode> {
+) -> Result<MatchTarget, MatchRefusal> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
     if !facts.hosts(uid) || facts.in_dungeon {
-        return Err(Retcode::MATCH_INCORRECT_SCENE);
+        return Err(Retcode::MATCH_INCORRECT_SCENE.into());
     }
     let idle = world
         .get::<MatchState>(player)
         .is_none_or(MatchState::is_idle);
     if !idle {
-        return Err(Retcode::MATCH_ALREADY_IN_MATCH);
+        return Err(Retcode::MATCH_ALREADY_IN_MATCH.into());
     }
     if !is_open(world, player, OPEN_STATE_MULTIPLAYER) {
-        return Err(Retcode::MP_OPEN_STATE_FAIL);
+        return Err(Retcode::MP_OPEN_STATE_FAIL.into());
     }
     if facts.world_members.len() >= MAX_WORLD_PLAYERS {
-        return Err(Retcode::MP_WORLD_IS_FULL);
+        return Err(Retcode::MP_WORLD_IS_FULL.into());
     }
 
     match req.match_type {
@@ -183,12 +208,23 @@ pub fn check_start(
                 param,
             })
         }
-        MatchType::GCG => Ok(MatchTarget::Gcg {
-            match_id: req.match_id,
-        }),
-        MatchType::MECHANICUS => Err(Retcode::MP_MATCH_PLAY_NOT_OPEN),
-        _ => Err(Retcode::FAIL),
+        MatchType::GCG => {
+            check_card_game(world, player, req.match_id)?;
+            Ok(MatchTarget::Gcg {
+                match_id: req.match_id,
+            })
+        }
+        MatchType::MECHANICUS => Err(Retcode::MP_MATCH_PLAY_NOT_OPEN.into()),
+        _ => Err(Retcode::FAIL.into()),
     }
+}
+
+/// Official `PlayerGCGComp::checkCanMatch` through the game's hook; none lets the start through.
+fn check_card_game(world: &World, player: Entity, match_id: u32) -> Result<(), MatchRefusal> {
+    let hook = world
+        .get_resource::<CardGameCheck>()
+        .and_then(|hook| hook.check);
+    hook.map_or(Ok(()), |check| check(world, player, match_id))
 }
 
 /// Official `PlayerDungeonComp::isCanMulEnter`, the row's `limitLevel` and the activity types.
@@ -228,7 +264,7 @@ fn check_general(
     player: Entity,
     facts: &MatchFacts,
     match_id: u32,
-) -> Result<(), Retcode> {
+) -> Result<(), MatchRefusal> {
     let data = &world.resource::<GameData>().0;
     let row = data
         .dungeon()
@@ -236,21 +272,24 @@ fn check_general(
         .get(match_id)
         .ok_or(Retcode::MP_MATCH_PLAY_NOT_OPEN)?;
     if !matches!(row.match_sub_type.as_str(), "" | "MATCH_SUB_TYPE_NONE") {
-        return Err(Retcode::ACTIVITY_CLOSE);
+        return Err(Retcode::ACTIVITY_CLOSE.into());
     }
     let now = world.resource::<WallClock>().now();
     let banned = world
         .get::<MatchPunish>(player)
         .and_then(|punishes| punish::ban_end(punishes, match_id, now));
     if banned.is_some() {
-        return Err(Retcode::MP_MATCH_IN_PUNISH);
+        return Err(MatchRefusal {
+            retcode: Retcode::MP_MATCH_IN_PUNISH,
+            punish_end: banned,
+        });
     }
     let players = facts.world_members.len();
     if players > 1 {
-        return Err(Retcode::MP_IN_MP_MODE);
+        return Err(Retcode::MP_IN_MP_MODE.into());
     }
     if players > row.max_player_num as usize {
-        return Err(Retcode::MP_MATCH_FULL);
+        return Err(Retcode::MP_MATCH_FULL.into());
     }
     Ok(())
 }
@@ -258,10 +297,10 @@ fn check_general(
 /// Official `onPlayerStartMatchReq`: answered before multi is called, multi's reply follows.
 pub(crate) fn on_start(world: &mut World, ctx: &HandlerCtx, req: PlayerStartMatchReq) {
     let checked = check_start(world, ctx.player, &req);
-    let retcode = checked.err().unwrap_or(Retcode::SUCC);
+    let refusal = checked.err().unwrap_or(Retcode::SUCC.into());
     let rsp = PlayerStartMatchRsp {
-        retcode: retcode.0,
-        punish_end_time: punish_end(world, ctx.player, &req, retcode),
+        retcode: refusal.retcode.0,
+        punish_end_time: refusal.punish_end.map_or(0, secs),
         match_type: req.match_type,
         dungeon_id: req.dungeon_id,
         mp_play_id: req.mp_play_id,
@@ -274,17 +313,6 @@ pub(crate) fn on_start(world: &mut World, ctx: &HandlerCtx, req: PlayerStartMatc
     if let Ok(target) = checked {
         begin(world, ctx, target);
     }
-}
-
-fn punish_end(world: &World, player: Entity, req: &PlayerStartMatchReq, retcode: Retcode) -> u32 {
-    if retcode != Retcode::MP_MATCH_IN_PUNISH {
-        return 0;
-    }
-    let now = world.resource::<WallClock>().now();
-    world
-        .get::<MatchPunish>(player)
-        .and_then(|punishes| punish::ban_end(punishes, req.match_id, now))
-        .map_or(0, secs)
 }
 
 /// Official `startMatch`: every type but a card game opens the world to matched guests.
@@ -571,9 +599,9 @@ mod tests {
         req.dungeon_id = CHESS_DUNGEON.0;
         let chess = check_start(&harness.world, harness.host, &req);
 
-        assert_eq!(single, Err(Retcode::FAIL));
-        assert_eq!(high, Err(Retcode::DUNGEON_ENTER_LEVEL_LIMIT));
-        assert_eq!(chess, Err(Retcode::ACTIVITY_CLOSE));
+        assert_eq!(single, Err(Retcode::FAIL.into()));
+        assert_eq!(high, Err(Retcode::DUNGEON_ENTER_LEVEL_LIMIT.into()));
+        assert_eq!(chess, Err(Retcode::ACTIVITY_CLOSE.into()));
         harness.pass_dungeon(DYNAMIC_DUNGEON);
         req.dungeon_id = DYNAMIC_DUNGEON.0;
         assert!(check_start(&harness.world, harness.host, &req).is_ok());
@@ -598,8 +626,8 @@ mod tests {
         harness.facts_mut(harness.host).world_members = vec![HOST];
         let unknown = check_start(&harness.world, harness.host, &req);
 
-        assert_eq!(crowded, Err(Retcode::MP_IN_MP_MODE));
-        assert_eq!(unknown, Err(Retcode::MP_MATCH_PLAY_NOT_OPEN));
+        assert_eq!(crowded, Err(Retcode::MP_IN_MP_MODE.into()));
+        assert_eq!(unknown, Err(Retcode::MP_MATCH_PLAY_NOT_OPEN.into()));
     }
 
     #[test]
@@ -613,7 +641,7 @@ mod tests {
 
         let checked = check_start(&harness.world, harness.host, &req);
 
-        assert_eq!(checked, Err(Retcode::ACTIVITY_CLOSE));
+        assert_eq!(checked, Err(Retcode::ACTIVITY_CLOSE.into()));
     }
 
     #[test]
@@ -625,6 +653,45 @@ mod tests {
         assert_eq!(starts[0].target, MatchTarget::Gcg { match_id: GENERAL });
         let uids: Vec<_> = starts[0].players.iter().map(|player| player.uid).collect();
         assert_eq!(uids, [HOST]);
+    }
+
+    fn refuse_card_game(_: &World, _: Entity, _: u32) -> Result<(), MatchRefusal> {
+        Err(MatchRefusal {
+            retcode: Retcode::GCG_MATCH_IN_PUNISH,
+            punish_end: Some(UnixMillis(NOW.0 + 600_000)),
+        })
+    }
+
+    fn pass_card_game(_: &World, _: Entity, _: u32) -> Result<(), MatchRefusal> {
+        Ok(())
+    }
+
+    #[test]
+    fn a_card_game_refusal_answers_the_start_with_its_retcode_and_punish_end() {
+        let mut harness = Harness::alone();
+        harness.world.insert_resource(CardGameCheck {
+            check: Some(refuse_card_game),
+        });
+
+        let rsp = refused(&mut harness, MatchType::GCG);
+
+        assert_eq!(rsp.retcode, Retcode::GCG_MATCH_IN_PUNISH.0);
+        assert_eq!(rsp.punish_end_time, (NOW.0 / 1000) as u32 + 600);
+        assert!(harness.state().is_idle());
+    }
+
+    #[test]
+    fn a_card_game_start_the_check_passes_is_answered_and_sent_to_multi() {
+        let mut harness = Harness::alone();
+        harness.world.insert_resource(CardGameCheck {
+            check: Some(pass_card_game),
+        });
+
+        let starts = start(&mut harness, MatchType::GCG);
+
+        assert_eq!(starts.len(), 1);
+        let rsp = harness.sent_of::<PlayerStartMatchRsp>();
+        assert_eq!((rsp[0].retcode, rsp[0].punish_end_time), (0, 0));
     }
 
     #[test]

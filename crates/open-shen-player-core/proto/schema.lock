@@ -47,6 +47,8 @@ message BasicCompBin
   field 15 tick_pivot_client_secs double implicit
   field 16 tick_pivot_unix_secs double implicit
   field 17 client_total_tick_secs double implicit
+  field 18 last_login_time_ms fixed64 implicit
+  field 19 cur_login_time_ms fixed64 implicit
 message ContentAuditBin
   field 1 content string implicit
   field 2 submit_time_ms fixed64 implicit
@@ -130,6 +132,7 @@ message SceneProgressCompBin
   field 2 map_areas map<uint32,bool> repeated
   field 3 marks MapMarkBin repeated
   field 4 gadget_chains map<uint32,uint32> repeated
+  field 5 obtained_wood_types uint32 repeated
 message StackBin
   field 1 item_id uint32 implicit
   field 2 guid fixed64 implicit

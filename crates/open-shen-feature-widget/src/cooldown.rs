@@ -12,6 +12,7 @@ use tracing::debug;
 use crate::config::{CdGroupId, WidgetConfig};
 use crate::kind::WidgetKind;
 use crate::send_to;
+use crate::state::WidgetState;
 
 /// Lets `is_force_ignore_cd` skip the cooldown check.
 pub const IGNORE_CD_NODE: &str = "testing.widget.ignore_cd";
@@ -75,6 +76,30 @@ pub fn check(
     }
 }
 
+/// A use stamped after `now` (an admin rewound the clock) restarts at `now`.
+pub fn settle(cd: &mut Cooldowns, state: &mut WidgetState, now: UnixMillis) {
+    for entry in cd.groups.values_mut() {
+        entry.last_use = entry.last_use.min(now);
+    }
+    for last_use in [&mut state.last_anchor_use, &mut state.last_bonfire_use] {
+        *last_use = last_use.map(|at| at.min(now));
+    }
+}
+
+/// `settle` on the world's clock, which never runs back, so a world's first spawn is enough.
+pub fn settle_player(world: &mut World, player: Entity) {
+    let now = world.resource::<WallClock>().now();
+    let mut entity = world.entity_mut(player);
+    let cd = entity.get::<Cooldowns>().cloned().unwrap_or_default();
+    let state = entity.get::<WidgetState>().cloned().unwrap_or_default();
+
+    let (mut settled_cd, mut settled_state) = (cd.clone(), state.clone());
+    settle(&mut settled_cd, &mut settled_state, now);
+    if (&settled_cd, &settled_state) != (&cd, &state) {
+        entity.insert((settled_cd, settled_state));
+    }
+}
+
 pub fn start(cd: &mut Cooldowns, group: CdGroupId, now: UnixMillis, outcome: UseOutcome) {
     let entry = CooldownEntry {
         last_use: now,
@@ -135,6 +160,37 @@ pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, out
         ..WidgetCoolDownNotify::default()
     };
     send_to(world, player, notify);
+}
+
+/// Drops every group, anchor and bonfire cooldown; returns how many groups were cooling.
+pub fn clear(world: &mut World, player: Entity) -> usize {
+    let mut entity = world.entity_mut(player);
+    let groups = entity
+        .get_mut::<Cooldowns>()
+        .map(|mut cd| std::mem::take(&mut cd.groups))
+        .unwrap_or_default();
+    if let Some(mut state) = entity.get_mut::<WidgetState>() {
+        state.last_anchor_use = None;
+        state.last_bonfire_use = None;
+    }
+
+    // Time 0 is ready, as official's ignore-cd notify sends it.
+    let ready = groups.iter().map(|(group, entry)| WidgetCoolDownData {
+        id: group.0,
+        cool_down_time: 0,
+        is_success: entry.outcome == UseOutcome::Success,
+        ..WidgetCoolDownData::default()
+    });
+    let notify = WidgetCoolDownNotify {
+        group_cool_down_data_list: ready.collect(),
+        ..WidgetCoolDownNotify::default()
+    };
+    if !notify.group_cool_down_data_list.is_empty() {
+        send_to(world, player, notify);
+    }
+    crate::anchor::notify(world, player);
+
+    groups.len()
 }
 
 /// Official `setClientDetectorCoolDownResult`: `NOT_FOUND_CONFIG` unless the widget detects.
@@ -207,6 +263,92 @@ mod tests {
         let data = to_client(&cd, &tables, GROUP).unwrap();
         assert_eq!((data.id, data.cool_down_time), (1, NOW.0 + 5000));
         assert!(!data.is_success);
+    }
+
+    #[test]
+    fn a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group() {
+        let tables = tables();
+        let mut cd = Cooldowns::default();
+        let mut state = WidgetState::default();
+        let moved = at(Duration::from_secs(8 * 3600));
+        start(&mut cd, GROUP, moved, UseOutcome::Success);
+        state.last_anchor_use = Some(moved);
+        state.last_bonfire_use = Some(moved);
+
+        settle(&mut cd, &mut state, NOW);
+
+        let ready = at(Duration::from_secs(300));
+        assert_eq!(ready_at(&cd, &tables, GROUP), Some(ready));
+        let blocked = check(&cd, &tables, GROUP, at(Duration::from_secs(299)));
+        assert_eq!(blocked, Err(Retcode::ITEM_IN_COOLDOWN));
+        assert_eq!(check(&cd, &tables, GROUP, ready), Ok(()));
+        let uses = (state.last_anchor_use, state.last_bonfire_use);
+        assert_eq!(uses, (Some(NOW), Some(NOW)));
+    }
+
+    #[test]
+    fn settling_keeps_a_use_stamped_before_now() {
+        let mut cd = Cooldowns::default();
+        let mut state = WidgetState {
+            last_anchor_use: Some(NOW),
+            ..WidgetState::default()
+        };
+        start(&mut cd, GROUP, NOW, UseOutcome::Fail);
+        let before = (cd.clone(), state.clone());
+
+        settle(&mut cd, &mut state, at(Duration::from_secs(60)));
+
+        assert_eq!((cd, state), before);
+    }
+
+    #[test]
+    fn settling_a_player_keeps_the_clamped_uses() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let group = CdGroupId(CLIENT_DETECTOR_GROUP);
+        let moved = UnixMillis(LOGIN.0 + 8 * 3_600_000);
+        let mut cd = Cooldowns::default();
+        start(&mut cd, group, moved, UseOutcome::Fail);
+        harness.world.entity_mut(player).insert(cd);
+
+        settle_player(&mut harness.world, player);
+
+        let cd = harness.world.get::<Cooldowns>(player).unwrap();
+        assert_eq!(cd.groups[&group].last_use, LOGIN);
+    }
+
+    #[test]
+    fn clearing_drops_every_cooldown_and_sends_each_group_ready() {
+        let mut harness = Harness::new();
+        let group = CdGroupId(CLIENT_DETECTOR_GROUP);
+        let player = harness.player;
+        let detected = set_detector_result(
+            &mut harness.world,
+            player,
+            CLIENT_DETECTOR,
+            UseOutcome::Success,
+        );
+        detected.unwrap();
+        let mut entity = harness.world.entity_mut(player);
+        let mut state = entity.entry::<WidgetState>().or_default().into_mut();
+        state.last_anchor_use = Some(LOGIN);
+        state.last_bonfire_use = Some(LOGIN);
+        harness.sent_of::<WidgetCoolDownNotify>();
+
+        let cleared = clear(&mut harness.world, player);
+
+        assert_eq!(cleared, 1);
+        let cd = harness.world.get::<Cooldowns>(player).unwrap();
+        assert!(cd.groups.is_empty());
+        let state = harness.world.get::<WidgetState>(player).unwrap();
+        let uses = (state.last_anchor_use, state.last_bonfire_use);
+        assert_eq!(uses, (None, None));
+        let [notify] = harness
+            .sent_of::<WidgetCoolDownNotify>()
+            .try_into()
+            .unwrap();
+        let [data] = notify.group_cool_down_data_list.try_into().unwrap();
+        assert_eq!((data.id, data.cool_down_time), (group.0, 0));
     }
 
     #[test]

@@ -13,6 +13,13 @@ pub struct Registration {
     pub at: UnixMillis,
 }
 
+/// Official `last_login_time_` and `cur_login_time_`; both 0 before the first login.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LoginTimes {
+    pub last: UnixMillis,
+    pub cur: UnixMillis,
+}
+
 /// Official `pivot_client_time_`, `pivot_unix_time_`, `client_total_tick_time_`; all saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct TickPivot {
@@ -41,6 +48,23 @@ pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     for lock in [PlayerProp::IsGameTimeLocked, PlayerProp::IsWeatherLocked] {
         write_prop(world, player, lock, 1, PropNotify::Silent);
     }
+}
+
+/// Official `onLogin`: the previous login becomes the last one, unless there was none.
+pub(crate) fn stamp_login(world: &mut World, player: Entity) {
+    let now = world.resource::<WallClock>().now();
+    let mut times = world.get::<LoginTimes>(player).copied().unwrap_or_default();
+    if times.cur != UnixMillis::default() {
+        times.last = times.cur;
+    }
+    times.cur = now;
+    world.entity_mut(player).insert(times);
+
+    let kind = PlayerEventKind::LoggedIn {
+        last: times.last,
+        now,
+    };
+    emit_player(world, player, kind);
 }
 
 /// The official `setIsPaused`: always accepted, but the clock stops only out of co-op.
@@ -158,6 +182,36 @@ mod tests {
         let rsp = on_set_pause(&mut harness.world, &ctx, req);
         harness.settle();
         rsp
+    }
+
+    fn logins(harness: &Harness) -> Vec<(UnixMillis, UnixMillis)> {
+        harness
+            .events()
+            .into_iter()
+            .filter_map(|kind| match kind {
+                PlayerEventKind::LoggedIn { last, now } => Some((last, now)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn each_login_keeps_the_one_before_as_the_last_and_tells_the_watchers() {
+        let mut harness = Harness::spawned();
+        harness.login();
+        let later = NOW.saturating_add(std::time::Duration::from_secs(3_600));
+        harness.set_now(later);
+        harness.login();
+
+        let times = harness.world.get::<LoginTimes>(harness.player).copied();
+        assert_eq!(
+            times,
+            Some(LoginTimes {
+                last: NOW,
+                cur: later
+            })
+        );
+        assert_eq!(logins(&harness), [(UnixMillis(0), NOW), (NOW, later)]);
     }
 
     #[test]

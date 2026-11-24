@@ -512,7 +512,7 @@ Initial tables:
 | `GadgetController` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` (fan-made, rows as they are: `{"gadgetId", "serverController"}`) | seeded (pack format 2.3); official `server_script`, which no 7.2 excel or config carries; it holds no drop tag, so `ChestDrop` carries the chest tags | 048, 053, M2 |
 | `MonsterDropTag` | `dropTag`, `minLevel` | AstaPS `src/main/resources/defaults/data/MonsterDrop.json` (fan-made; `index` written as `dropTag`), the official `findMonsterDropConfig` shape; AstaPS-Resource `MonsterMapping.json` holds no tag | seeded | 049, M3 |
 | `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` and `BinOutput/Quest/` (fan-made accept conds, begin execs and combs, written by `seed-quest-accept`, which 058's Data section details; quest 0 placeholders left out) | seeded | 058, 059, M5 |
-| `DailyTaskPool` | `id` | none | optional; blocked, seedable | 060 |
+| `DailyTaskPool` | `id` | none: server-only 3.4 `DailyTaskExcelConfigData` columns, `{"id", "weight", "tagVec", "relatedTag", "statisfiedCondComb", "statisfiedCond"}` (`079#daily-commission-pools`) | optional; read (absent is empty, the common pool then draws nothing) | 060 |
 | `TeamCounterAvatars` | `counter` | AstaPS moon phase and hexenzirkel avatar id lists (fan-made) | seed available | 057, M4 |
 | `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client; `id` written as `affixId`) | seeded | 055, M2 |
 | `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seeded (pack format 2.3) | 055, M4 |

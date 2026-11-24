@@ -12,6 +12,7 @@ use open_shen_types::{DropId, GroupId};
 use tracing::warn;
 
 use crate::dungeon_context::opening_of_type;
+use crate::group_bundle;
 use crate::ids::ActivityId;
 use crate::kind::ActivityKind;
 use crate::proto::{WinterCampBattleBin, WinterCampDetailBin, WinterCampExploreBin};
@@ -106,10 +107,11 @@ pub fn snow_drift(
     let finished = explore.drop_records.len() >= drift_count as usize;
     explore.is_finished = finished;
     detail.explore = Some(explore);
-    if finished {
-        start_next_explore(world, player, activity, &mut detail);
-    }
+    let started = finished
+        .then(|| start_next_explore(world, player, activity, &mut detail))
+        .flatten();
     write_detail(world, player, activity, &detail);
+    register_bundles(world, player, activity, [started]);
 
     if let Some(drop_id) = drop_id {
         grant_drop(world, player, drop_id);
@@ -156,10 +158,11 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
         drop_gen_index,
         ..WinterCampDetailBin::default()
     };
-    start_next_explore(world, player, activity, &mut detail);
-    start_next_battle(world, player, activity, &mut detail);
+    let explore = start_next_explore(world, player, activity, &mut detail);
+    let battle = start_next_battle(world, player, activity, &mut detail);
 
     write_detail(world, player, activity, &detail);
+    register_bundles(world, player, activity, [explore, battle]);
 }
 
 /// Official `onDailyRefresh`'s `tryStartNextExplore` and `tryStartNextBattle`; login runs them too.
@@ -167,10 +170,23 @@ fn start_due_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<WinterCampDetailBin>(world, player, activity) else {
         return;
     };
-    start_next_explore(world, player, activity, &mut detail);
-    start_next_battle(world, player, activity, &mut detail);
+    let explore = start_next_explore(world, player, activity, &mut detail);
+    let battle = start_next_battle(world, player, activity, &mut detail);
 
     write_detail(world, player, activity, &detail);
+    register_bundles(world, player, activity, [explore, battle]);
+}
+
+/// Official `registerGroupBundle` after each started stage; a stage with no bundle registers none.
+fn register_bundles<const N: usize>(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    started: [Option<u32>; N],
+) {
+    for bundle in started.into_iter().flatten().filter(|&bundle| bundle != 0) {
+        group_bundle::register(world, player, activity, bundle);
+    }
 }
 
 fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
@@ -182,24 +198,22 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `tryStartNextExplore`; a stage with no drop group does not start.
+/// Official `tryStartNextExplore`, answering its bundle; a stage with no drop group never starts.
 fn start_next_explore(
     world: &World,
     player: Entity,
     activity: ActivityId,
     detail: &mut WinterCampDetailBin,
-) {
+) -> Option<u32> {
     let current = detail.explore.clone().unwrap_or_default();
     if detail.is_content_closed || !stage_done(current.id, current.is_finished) {
-        return;
+        return None;
     }
     let data = world.resource::<GameData>().0.clone();
-    let Some(next) = next_explore(&data.activity().winter_camp, current.id) else {
-        return;
-    };
+    let next = next_explore(&data.activity().winter_camp, current.id)?;
     let (next_id, open_day, drop_groups) = (next.id, next.open_day, next.drop_groups.len());
     if day_index(world, player, activity) < open_day || drop_groups == 0 {
-        return;
+        return None;
     }
 
     let drop_groups = u32::try_from(drop_groups).unwrap_or(u32::MAX);
@@ -208,31 +222,31 @@ fn start_next_explore(
         drop_group_index: detail.drop_gen_index % drop_groups,
         ..WinterCampExploreBin::default()
     });
+    Some(next.group_link_id)
 }
 
-/// Official `tryStartNextBattle`.
+/// Official `tryStartNextBattle`, answering the started stage's bundle.
 fn start_next_battle(
     world: &World,
     player: Entity,
     activity: ActivityId,
     detail: &mut WinterCampDetailBin,
-) {
+) -> Option<u32> {
     let current = detail.battle.clone().unwrap_or_default();
     if detail.is_content_closed || !stage_done(current.id, current.is_finished) {
-        return;
+        return None;
     }
     let data = world.resource::<GameData>().0.clone();
-    let Some(next) = next_battle(&data.activity().winter_camp, current.id) else {
-        return;
-    };
+    let next = next_battle(&data.activity().winter_camp, current.id)?;
     if day_index(world, player, activity) < next.open_day {
-        return;
+        return None;
     }
 
     detail.battle = Some(WinterCampBattleBin {
         id: next.id,
         ..WinterCampBattleBin::default()
     });
+    Some(next.group_link_id)
 }
 
 /// Stage 0, before the first, counts as finished.
@@ -329,6 +343,20 @@ mod tests {
             explore_bundle(&harness.world, player, activity),
             WINTER_EXPLORE_BUNDLES[1]
         );
+    }
+
+    #[test]
+    fn each_started_stage_registers_its_group_link_bundle() {
+        let mut harness = Harness::open(WINTER_CAMP);
+        let [first, second] = WINTER_EXPLORE_BUNDLES;
+        assert_eq!(harness.registered_bundles(), [first, WINTER_BATTLE_BUNDLE]);
+
+        drift(&mut harness, 1).unwrap();
+        drift(&mut harness, 2).unwrap();
+        harness.settle();
+
+        let bundles = [first, WINTER_BATTLE_BUNDLE, second];
+        assert_eq!(harness.registered_bundles(), bundles);
     }
 
     #[test]

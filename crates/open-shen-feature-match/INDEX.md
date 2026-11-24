@@ -37,8 +37,7 @@ pushes, general match bans, drafts and the mp play and scene play records.
     entrance and both enter together.
   - [ ] **In-game:** as the guest, decline the confirm prompt; the prompt closes and the host's
     banner keeps matching.
-  - [ ] **In-game:** blocked until the game calls 074's `check_can_match` (it refuses a card game
-    start until then): two accounts with valid decks start card game matching; both see the confirm
+  - [ ] **In-game:** two accounts with valid decks start card game matching; both see the confirm
     prompt, both accept, and both load into one duel table.
 - `src/facts.rs`: `MatchFacts`, the world facts the checks read; written by the seam only.
 - `src/invite.rs`: `InviteFlow`, `InviteOutcome`, `ActiveInvite`, `Stage`, the deadline timer and
@@ -68,8 +67,9 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
   `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (answered empty while hide and seek
   is stub-only).
-- `src/request.rs`: `check_start`, `PlayerStartMatchReq` (answered before multi is called),
-  `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,
+- `src/request.rs`: `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`),
+  `MatchRefusal` (retcode and `punish_end_time`), `PlayerStartMatchReq` (answered before multi
+  is called), `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,
   `ConfirmMatch`, `ReportMatchMember`, `SyncMatchUnit`, `MatchPlayer`, `MultiReply` and
   `on_match_reply`.
   - [ ] **In-game:** at a domain entrance choose co-op matching; the matching banner with an

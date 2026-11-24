@@ -191,7 +191,12 @@ it; this crate never reads a world component.
 
 ```rust
 pub fn check_start(world: &World, player: Entity, req: &PlayerStartMatchReq)
-    -> Result<MatchTarget, Retcode>;
+    -> Result<MatchTarget, MatchRefusal>;
+/// A refused start: the retcode and, for a ban or a punishment, its end (`punish_end_time`).
+pub struct MatchRefusal { pub retcode: Retcode, pub punish_end: Option<UnixMillis> }
+/// Set by the game when 074 is built; none lets a card game start through to the executor.
+#[derive(Resource)] pub struct CardGameCheck {
+    pub check: Option<fn(&World, Entity, u32) -> Result<(), MatchRefusal>> }
 
 #[derive(Debug)] pub struct StartMatch { pub uid: Uid, pub target: MatchTarget,
                                          pub players: Vec<MatchPlayer> }
@@ -232,9 +237,12 @@ carries one: agent for the sub types newer than 3.4), a ban on the match id
 types answer `FAIL`, as official, which only matches mp plays from their invite. Not built for
 want of a fact: the mp block end (1226), mp availability (1204), an apply in flight (1564), the
 allowed-guest count (1213) and other players pre-entering (1216). A `Gcg` target's own checks (open state, bans, the match row, a valid
-deck) are 074's `check_can_match(match_id)`, which the game's `StartMatch` executor calls before
-it calls multi, since this crate may not name another leaf; a refusal answers
-`PlayerStartMatchRsp` with 074's retcode. `MATCH_TYPE_GCG` is accepted and never answered
+deck) are 074's `check_can_match(match_id)`, run inside `check_start` through the game's
+`CardGameCheck` hook, since this crate may not name another leaf, as official
+`onPlayerStartMatchReq` calls `checkCanMatch` before its answer: a refusal answers
+`PlayerStartMatchRsp` with 074's retcode and, for `GCG_BAN_MATCH` and `GCG_MATCH_IN_PUNISH`, the
+ban or punishment end as `punish_end_time`, and no unit is added. The executor still runs
+`check_can_match` for the seat it sends multi. `MATCH_TYPE_GCG` is accepted and never answered
 `MP_MATCH_PLAY_NOT_OPEN`: once `check_can_match` passes, the player alone is added as a one-player
 unit to 037's card game pool. `MATCH_TYPE_MECHANICUS` answers `MP_MATCH_PLAY_NOT_OPEN`: it starts
 an activity, and activities are stub-only.
@@ -536,8 +544,9 @@ fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)>;
   `startMatch`'s `MATCH_IDENTITY_HOST`: set when, for any kind but `General`, the world is
   multiplayer, for `General` when it holds more than one player, or for any kind when a guest's
   pre-enter slot is open (033's `has_pre_entered`, official `isHasOtherPlayerPreEnter`). A refusal is `Failed(retcode)`, a broker error `Failed(FAIL)`, success
-  `Started` with `estimate_ms`. A `Gcg` target is answered `Failed(FAIL)` without a call: 074's
-  `check_can_match` and the duel deck multi needs are not in the game (agent).
+  `Started` with `estimate_ms`. A `Gcg` target runs 074's `check_can_match` again for the seat
+  (`GcgMatchDeck`); its refusal, which `check_start` already answered, is `Failed(retcode)`. A game
+  built without `feature-gcg` sets no `CardGameCheck` and answers a `Gcg` target `Failed(FAIL)`.
 - `CancelMatch`: `match.unit.remove` with the reason, `Cancelled`; `ConfirmMatch`:
   `match.unit.confirm` with `agree`, `Confirmed`; `SyncMatchUnit`: `match.unit.sync`, its
   players' blacklists refilled first, as official `updateMatchPlayer` does, since multi replaces
@@ -743,9 +752,11 @@ In-game checks (need 037, 033 and 050):
 - [ ] **In-game:** start co-op matching for a domain with the world set to "enter after apply"; the
   co-op setting shows "enter freely" while matching and "enter after apply" after cancelling. Start
   card game matching; the setting does not change.
-- [ ] **In-game:** blocked until the game calls 074's `check_can_match` (it refuses a card game
-  start until then): two accounts with valid decks start card game matching; both see the confirm
+- [ ] **In-game:** two accounts with valid decks start card game matching; both see the confirm
   prompt, both accept, and both load into one duel table.
+- [ ] **In-game:** with `game.gcg.match_punish_secs = [60]`, refuse a card game match's confirm,
+  then start card game matching again; the start is refused with the punishment's end shown, and
+  no matching banner appears.
 - [ ] **In-game:** as host with a guest in the world, start a draft-based event at its NPC; the
   guest gets the invite, both confirm twice, and the result shows (a failure notice while the
   minigame is stub-only).
@@ -807,7 +818,9 @@ In-game checks (need 037, 033 and 050):
 - [x] Game glue: register the plugin, the `MatchFacts` writer, the match intent executors over
   `ServerCalls`, the `match.result` subscription and the member and candidate team routes.
 - [ ] Executors for `StartMatchedPlay` and `RunDraftExec`'s `AutostartGallery`, with 051 and 062
-  in the game; a card game start through 074's `check_can_match` and deck.
+  in the game. (The card game start through 074's `check_can_match` and deck is built.)
+- [x] `CardGameCheck` and `MatchRefusal`: a card game refusal answers `PlayerStartMatchRsp` with
+  its retcode and `punish_end_time`, as official; tests first.
 - [x] Integration O review fixes: `RunDraftExec`'s `Gallery` exec starts the gallery, the draft
   move sets the location before the jump, the login scene play list follows the saved phase, and
   the burst rank test compares the crate's constant with the game table.
@@ -865,8 +878,9 @@ In-game checks (need 037, 033 and 050):
 - [11-22-2026] (17:08:17) On `feat/game-match-button`: the game glue, test-first: the plugin in
   `stock_plugins`, `MatchFacts` from the seam's fact refresh, the five match intents over
   `ServerCalls` on the region partition, `match.result` into `on_match_event` and the member and
-  candidate team routes. A card game start is refused until 074 is in the game. The match
-  in-game checks are no longer blocked, the card game one excepted.
+  candidate team routes. A card game start was refused until 074 was in the game (built on
+  `feat/feature-gcg-tavern-matching`; its refusal reaches the start answer since
+  `feat/m8-small-leftovers`). The match in-game checks are no longer blocked.
 - [11-22-2026] (17:47:03) Review fixes on `fix/game-match-review`, against official 3.4:
   `wants_host` as `startMatch`'s host identity, blacklists refilled on each unit sync, the
   `match.result` pushes run in order by one forwarding task, a `Host` or `GuestOffered` push that
@@ -941,3 +955,12 @@ In-game checks (need 037, 033 and 050):
   repeats `StartMatchedPlay` only for a joiner it was hosting as a matched guest, not for a friend
   joining through a co-op apply; nothing executes `StartMatchedPlay` yet, so no mp play starts
   in-game (no executor added here). Tests written before the code; failed first and passed the gate.
+- [11-23-2026] (23:45:00) On `feat/m8-small-leftovers` (from 074's stage 2 report): a card game
+  start's refusal answered `PlayerStartMatchRsp` SUCC first and then stopped the match, without
+  `punish_end_time`. `check_start` now runs 074's `check_can_match` through the game's
+  `CardGameCheck` hook before the answer, as official `onPlayerStartMatchReq` does, and returns a
+  `MatchRefusal` whose `punish_end` fills `punish_end_time` (the general ban's end too, replacing
+  the separate lookup). Tests `a_card_game_refusal_answers_the_start_with_its_retcode_and_punish_end`
+  and `a_card_game_start_the_check_passes_is_answered_and_sent_to_multi`, seen failing on a
+  `todo!()` first. The card game in-game check is no longer blocked; a refusal check is added, not
+  run.

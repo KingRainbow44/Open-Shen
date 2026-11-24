@@ -1,0 +1,620 @@
+//! Official `PlayerWatcherComp`'s collectors: the skill window, the 1 s interval flags, records.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::MotionState;
+use open_shen_resources::{AbilityState, WatcherTriggerType};
+use open_shen_types::Vec3;
+use tracing::warn;
+
+use crate::api::{Step, apply};
+use crate::input::{WatcherEvent, feed};
+use crate::state::{WatcherId, WatcherIndex, Watchers};
+
+/// Official `SkillStatCollector::refreshQueue` keeps this much behind the newest cast.
+const SKILL_WINDOW_MS: u64 = 15_000;
+/// Official `isNeedTriggerWatcher`: the watchers hear only of a window holding more than this.
+const SKILL_TRIGGER_ABOVE: u32 = 2;
+/// Official `UseEnergySkillNumTimeLimitWatcher` steps at most once per this.
+const SKILL_STEP_EVERY_MS: u64 = 15_000;
+const INTERVAL_MS: u64 = 1_000;
+const INTERVAL: Duration = Duration::from_millis(INTERVAL_MS);
+/// Official `tryTriggerFlyAndDashWatcher` raises a running dash or fly record at most this often.
+const MOTION_RECORD_EVERY_MS: u64 = 2_000;
+
+/// Official `SkillStatCollector`; runtime only, as are the watchers' last steps.
+#[derive(Component, Debug, Default)]
+pub(crate) struct SkillStats {
+    casts: VecDeque<(u64, bool)>,
+    last_stepped: BTreeMap<WatcherId, u64>,
+}
+
+impl SkillStats {
+    /// Official `addEntry`: drops casts more than 15 s older than this one; the energy count.
+    fn add(&mut self, at_ms: u64, is_energy: bool) -> u32 {
+        self.casts.push_back((at_ms, is_energy));
+        let oldest = at_ms.saturating_sub(SKILL_WINDOW_MS);
+        self.casts.retain(|&(cast_ms, _)| cast_ms >= oldest);
+
+        let energy = self
+            .casts
+            .iter()
+            .filter(|&&(_, is_energy)| is_energy)
+            .count();
+        u32::try_from(energy).unwrap_or(u32::MAX)
+    }
+}
+
+/// Official `triggerSkill`, then `UseEnergySkillNumTimeLimitWatcher`: p0 the energy skills.
+pub fn skill_used(world: &mut World, player: Entity, is_energy: bool) {
+    let now = game_ms(world, player);
+    let mut entity = world.entity_mut(player);
+    let count = entity
+        .entry::<SkillStats>()
+        .or_default()
+        .into_mut()
+        .add(now, is_energy);
+    if count <= SKILL_TRIGGER_ABOVE {
+        return;
+    }
+
+    let kind = WatcherTriggerType::UseEnergySkillNumTimelimit;
+    let ids = world
+        .get::<WatcherIndex>(player)
+        .map(|index| index.ids(kind))
+        .unwrap_or_default();
+    for id in ids {
+        let need = world
+            .get::<Watchers>(player)
+            .and_then(|watchers| watchers.active.get(&id))
+            .and_then(|state| state.config.param(0));
+        if need.is_none_or(|need| need > count) {
+            continue;
+        }
+
+        let Some(mut stats) = world.get_mut::<SkillStats>(player) else {
+            return;
+        };
+        let last = stats.last_stepped.get(&id).copied().unwrap_or(0);
+        if now.saturating_sub(last) < SKILL_STEP_EVERY_MS {
+            continue;
+        }
+        stats.last_stepped.insert(id, now);
+        apply(world, player, id, Step::Add(1));
+    }
+}
+
+/// Official `is_*_in_last_time_interval_`, in the order the timer reports them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Activity {
+    Fly,
+    Dash,
+    Climb,
+    Hurt,
+}
+
+/// What happened since the last 1 s tick; runtime only.
+#[derive(Component, Debug, Default)]
+pub(crate) struct Interval {
+    last_tick_ms: u64,
+    marks: BTreeSet<Activity>,
+    /// 3.4 `AbilityState` bits, official `cur_avatar_ability_state_in_last_time_interval_set_`.
+    states: BTreeSet<u32>,
+    timer: Option<TimerId>,
+}
+
+impl Interval {
+    /// Official `triggerAndResetStatusInLastTimeInterval`: nothing until 1 s since the last.
+    fn take(&mut self, now_ms: u64) -> Vec<WatcherEvent> {
+        if now_ms < self.last_tick_ms.saturating_add(INTERVAL_MS) {
+            return Vec::new();
+        }
+        self.last_tick_ms = now_ms;
+
+        let marks = std::mem::take(&mut self.marks);
+        let mut events: Vec<_> = marks.into_iter().map(WatcherEvent::Interval).collect();
+        if !self.states.is_empty() {
+            let codes = std::mem::take(&mut self.states).into_iter().collect();
+            events.push(WatcherEvent::IntervalAbilityStates { codes });
+        }
+        events
+    }
+}
+
+pub fn mark(world: &mut World, player: Entity, activity: Activity) {
+    let mut entity = world.entity_mut(player);
+    let mut interval = entity.entry::<Interval>().or_default().into_mut();
+    interval.marks.insert(activity);
+}
+
+/// Official `recordCurAvatarAbilityState`; a state with no known 3.4 bit reaches no watcher.
+pub fn mark_ability_state(world: &mut World, player: Entity, state: AbilityState) {
+    let Some(code) = state_code(state) else {
+        return;
+    };
+    let mut entity = world.entity_mut(player);
+    let mut interval = entity.entry::<Interval>().or_default().into_mut();
+    interval.states.insert(code);
+}
+
+/// The 3.4 `data::AbilityState` bits official code names; the rest are unrecovered.
+pub fn state_code(state: AbilityState) -> Option<u32> {
+    let code = match state {
+        AbilityState::Invincible => 0x1,
+        AbilityState::LockHP => 0x200,
+        AbilityState::ElementFrozen => 0x1_0000,
+        AbilityState::ElementWind => 0x40_0000,
+        AbilityState::NoHeal => 0x200_0000,
+        _ => return None,
+    };
+    Some(code)
+}
+
+/// Official `onLogin` starts the 1 s player timer, once.
+pub(crate) fn start_interval(world: &mut World, player: Entity) {
+    let running = world
+        .get::<Interval>(player)
+        .is_some_and(|interval| interval.timer.is_some());
+    if running {
+        return;
+    }
+
+    let spec = TimerSpec {
+        clock: Clock::Game(player),
+        delay: INTERVAL,
+        repeat: Repeat::Every(INTERVAL),
+        owner: player,
+        callback: interval_tick,
+        payload: 0,
+    };
+    let timer = match schedule(world, spec) {
+        Ok(timer) => timer,
+        Err(error) => {
+            warn!("watcher interval timer of {player} not started: {error}");
+            return;
+        }
+    };
+    let mut entity = world.entity_mut(player);
+    entity.entry::<Interval>().or_default().into_mut().timer = Some(timer);
+}
+
+fn interval_tick(world: &mut World, fired: Fired) {
+    let player = fired.owner;
+    let now = game_ms(world, player);
+    let events = match world.get_mut::<Interval>(player) {
+        Some(mut interval) => interval.take(now),
+        None => return,
+    };
+    for event in events {
+        feed(world, player, &event);
+    }
+}
+
+/// Official `RecordValue`; saved, and each only ever rises.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Records {
+    pub max_dash_ms: f32,
+    pub max_fly_ms: f32,
+    pub max_fly_distance: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Record {
+    DashTime,
+    FlyTime,
+    FlyDistance,
+}
+
+impl Records {
+    pub fn get(&self, record: Record) -> f32 {
+        match record {
+            Record::DashTime => self.max_dash_ms,
+            Record::FlyTime => self.max_fly_ms,
+            Record::FlyDistance => self.max_fly_distance,
+        }
+    }
+
+    fn slot(&mut self, record: Record) -> &mut f32 {
+        match record {
+            Record::DashTime => &mut self.max_dash_ms,
+            Record::FlyTime => &mut self.max_fly_ms,
+            Record::FlyDistance => &mut self.max_fly_distance,
+        }
+    }
+}
+
+/// Official `tryUpdateDashRecord`.
+pub fn raise_dash(world: &mut World, player: Entity, dash_ms: u32) {
+    raise(world, player, Record::DashTime, dash_ms as f32);
+}
+
+/// Official `tryUpdateFlyRecord`; callers skip it while the player is in a transfer.
+pub fn raise_fly(world: &mut World, player: Entity, fly_ms: u32, distance: f32) {
+    raise(world, player, Record::FlyTime, fly_ms as f32);
+    raise(world, player, Record::FlyDistance, distance);
+}
+
+/// Only a strictly larger value is kept and told to the watchers.
+fn raise(world: &mut World, player: Entity, record: Record, value: f32) {
+    let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
+        return;
+    };
+    let slot = watchers.records.slot(record);
+    if value <= *slot {
+        return;
+    }
+    *slot = value;
+    feed(world, player, &WatcherEvent::RecordRaised(record));
+}
+
+/// One accepted motion change of an avatar, as world-combat saw it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MotionStep {
+    /// The state the client sent.
+    pub sent: MotionState,
+    /// The kept state before and after; equal for a state official never keeps.
+    pub from: MotionState,
+    pub to: MotionState,
+    /// World-combat's dash flag after this move, official `setIsInDash`.
+    pub in_dash: bool,
+    pub pos: Vec3,
+    pub now_ms: u64,
+    pub in_transfer: bool,
+}
+
+/// Official `Avatar`'s dash and fly bookkeeping, on the avatar entity; runtime only.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct MotionTimes {
+    in_dash: bool,
+    in_fly: bool,
+    dash_start_ms: u64,
+    fly_start_ms: u64,
+    fly_start: Vec3,
+    dash_recorded_ms: u64,
+    fly_recorded_ms: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum MotionEffect {
+    Mark(Activity),
+    Dash { ms: u32 },
+    Fly { ms: u32, distance: f32 },
+}
+
+impl MotionTimes {
+    /// Official `setMotionState`'s watcher half, `setIsInDash`, `setIsInFly`, then the 2 s raise.
+    fn step(&mut self, step: &MotionStep) -> Vec<MotionEffect> {
+        let now = step.now_ms;
+        let mut effects = Vec::new();
+        if step.sent == MotionState::DASH_BEFORE_SHAKE {
+            effects.push(MotionEffect::Mark(Activity::Dash));
+        }
+        let climbing = matches!(step.to, MotionState::CLIMB | MotionState::CLIMB_JUMP);
+        if step.from != step.to && climbing {
+            effects.push(MotionEffect::Mark(Activity::Climb));
+        }
+
+        if step.in_dash != self.in_dash {
+            self.in_dash = step.in_dash;
+            if step.in_dash {
+                self.dash_start_ms = now;
+                self.dash_recorded_ms = now;
+                effects.push(MotionEffect::Mark(Activity::Dash));
+            } else {
+                let ms = elapsed_ms(now, self.dash_start_ms);
+                effects.push(MotionEffect::Dash { ms });
+            }
+        }
+
+        let in_fly = if step.from == step.to {
+            self.in_fly
+        } else {
+            step.to == MotionState::FLY
+        };
+        if in_fly != self.in_fly {
+            self.in_fly = in_fly;
+            if in_fly {
+                self.fly_start_ms = now;
+                self.fly_recorded_ms = now;
+                self.fly_start = step.pos;
+                effects.push(MotionEffect::Mark(Activity::Fly));
+            } else {
+                effects.push(self.fly_so_far(step));
+            }
+        }
+
+        if self.in_dash && now > self.dash_recorded_ms.saturating_add(MOTION_RECORD_EVERY_MS) {
+            self.dash_recorded_ms = now;
+            let ms = elapsed_ms(now, self.dash_start_ms);
+            effects.push(MotionEffect::Dash { ms });
+        }
+        if self.in_fly && now > self.fly_recorded_ms.saturating_add(MOTION_RECORD_EVERY_MS) {
+            self.fly_recorded_ms = now;
+            effects.push(self.fly_so_far(step));
+        }
+        effects
+    }
+
+    fn fly_so_far(&self, step: &MotionStep) -> MotionEffect {
+        MotionEffect::Fly {
+            ms: elapsed_ms(step.now_ms, self.fly_start_ms),
+            distance: distance(self.fly_start, step.pos),
+        }
+    }
+}
+
+/// Official `Avatar::setMotionState` past its accept check, for the avatar's owner.
+pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: MotionStep) {
+    let mut times = world
+        .get::<MotionTimes>(avatar)
+        .copied()
+        .unwrap_or_default();
+    let effects = times.step(&step);
+    world.entity_mut(avatar).insert(times);
+
+    for effect in effects {
+        match effect {
+            MotionEffect::Mark(activity) => mark(world, player, activity),
+            MotionEffect::Dash { ms } => raise_dash(world, player, ms),
+            MotionEffect::Fly { .. } if step.in_transfer => {}
+            MotionEffect::Fly { ms, distance } => raise_fly(world, player, ms, distance),
+        }
+    }
+}
+
+/// Official `getPlayerTimeMs`.
+fn game_ms(world: &World, player: Entity) -> u64 {
+    world
+        .get::<PausableClock>(player)
+        .map_or(0, PausableClock::now_ms)
+}
+
+fn elapsed_ms(now_ms: u64, since_ms: u64) -> u32 {
+    u32::try_from(now_ms.saturating_sub(since_ms)).unwrap_or(u32::MAX)
+}
+
+fn distance(from: Vec3, to: Vec3) -> f32 {
+    let (x, y, z) = (to.x - from.x, to.y - from.y, to.z - from.z);
+    (x * x + y * y + z * z).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::UnixMillis;
+
+    use super::*;
+    use crate::state::WatcherKind;
+    use crate::testing::{Harness, config};
+
+    const ENERGY: WatcherId = WatcherId::new(WatcherKind::Achievement, 82061);
+    const DASH: WatcherId = WatcherId::new(WatcherKind::Achievement, 81022);
+    const FLY: WatcherId = WatcherId::new(WatcherKind::Achievement, 81021);
+
+    fn at_game_ms(harness: &mut Harness, game_ms: u64) {
+        let clock = PausableClock::new(game_ms, UnixMillis(0));
+        harness.world.entity_mut(harness.player).insert(clock);
+    }
+
+    fn cast_at(harness: &mut Harness, game_ms: u64, is_energy: bool) {
+        at_game_ms(harness, game_ms);
+        harness.run(|world, player| skill_used(world, player, is_energy));
+    }
+
+    fn step(sent: MotionState, from: MotionState, to: MotionState, now_ms: u64) -> MotionStep {
+        MotionStep {
+            sent,
+            from,
+            to,
+            in_dash: false,
+            pos: Vec3::default(),
+            now_ms,
+            in_transfer: false,
+        }
+    }
+
+    #[test]
+    fn the_skill_window_keeps_15_s_behind_the_newest_cast() {
+        let mut stats = SkillStats::default();
+
+        assert_eq!(stats.add(0, true), 1);
+        assert_eq!(stats.add(10_000, true), 2);
+        assert_eq!(stats.add(15_000, false), 2);
+        assert_eq!(stats.add(15_001, true), 2);
+    }
+
+    #[test]
+    fn the_energy_watcher_steps_once_per_15_s_while_the_window_holds_its_count() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::UseEnergySkillNumTimelimit,
+            ["3", "", "", "", ""],
+            9,
+        );
+        let greedy = WatcherId::new(WatcherKind::Achievement, 82062);
+        harness.add(ENERGY, &watcher);
+        harness.add(
+            greedy,
+            &config(
+                WatcherTriggerType::UseEnergySkillNumTimelimit,
+                ["5", "", "", "", ""],
+                9,
+            ),
+        );
+
+        cast_at(&mut harness, 20_000, true);
+        cast_at(&mut harness, 20_000, false);
+        cast_at(&mut harness, 20_000, true);
+        cast_at(&mut harness, 20_000, true);
+        assert_eq!(harness.progress(ENERGY).unwrap().cur, 1);
+        cast_at(&mut harness, 21_000, true);
+        assert_eq!(harness.progress(ENERGY).unwrap().cur, 1);
+        cast_at(&mut harness, 36_000, true);
+        cast_at(&mut harness, 36_000, true);
+
+        assert_eq!(harness.progress(ENERGY).unwrap().cur, 2);
+        assert_eq!(harness.progress(greedy).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn the_interval_reports_each_mark_a_second_after_the_last_report_then_clears() {
+        let mut interval = Interval::default();
+        interval.marks.extend([Activity::Hurt, Activity::Fly]);
+        interval.states.insert(0x1_0000);
+
+        assert!(interval.take(999).is_empty());
+        assert_eq!(
+            interval.take(1_000),
+            [
+                WatcherEvent::Interval(Activity::Fly),
+                WatcherEvent::Interval(Activity::Hurt),
+                WatcherEvent::IntervalAbilityStates {
+                    codes: vec![0x1_0000]
+                },
+            ]
+        );
+        interval.marks.insert(Activity::Climb);
+        assert!(interval.take(1_999).is_empty());
+        assert_eq!(
+            interval.take(2_000),
+            [WatcherEvent::Interval(Activity::Climb)]
+        );
+    }
+
+    #[test]
+    fn only_the_ability_states_official_code_names_have_a_bit() {
+        assert_eq!(state_code(AbilityState::Invincible), Some(1));
+        assert_eq!(state_code(AbilityState::LockHP), Some(0x200));
+        assert_eq!(state_code(AbilityState::ElementFrozen), Some(0x1_0000));
+        assert_eq!(state_code(AbilityState::ElementWind), Some(0x40_0000));
+        assert_eq!(state_code(AbilityState::NoHeal), Some(0x200_0000));
+        assert_eq!(state_code(AbilityState::ElementWet), None);
+    }
+
+    #[test]
+    fn a_record_keeps_only_a_strictly_larger_value() {
+        let mut harness = Harness::new();
+        harness.add(
+            DASH,
+            &config(
+                WatcherTriggerType::MaxDashTime,
+                ["", "", "", "", ""],
+                15_000,
+            ),
+        );
+
+        harness.run(|world, player| raise_dash(world, player, 5_000));
+        harness.run(|world, player| raise_dash(world, player, 3_000));
+
+        assert_eq!(harness.progress(DASH).unwrap().cur, 5_000);
+        let records = harness
+            .world
+            .get::<Watchers>(harness.player)
+            .unwrap()
+            .records;
+        assert_eq!(records.max_dash_ms, 5_000.0);
+    }
+
+    #[test]
+    fn a_dash_raises_its_record_when_it_stops_and_every_2_s_while_it_runs() {
+        let mut times = MotionTimes::default();
+        let dash = MotionStep {
+            in_dash: true,
+            ..step(
+                MotionState::DASH,
+                MotionState::RUN,
+                MotionState::DASH,
+                1_000,
+            )
+        };
+        let jump = MotionStep {
+            in_dash: true,
+            ..step(
+                MotionState::JUMP,
+                MotionState::DASH,
+                MotionState::JUMP,
+                3_500,
+            )
+        };
+        let run = step(MotionState::RUN, MotionState::JUMP, MotionState::RUN, 4_000);
+
+        assert_eq!(times.step(&dash), [MotionEffect::Mark(Activity::Dash)]);
+        assert_eq!(times.step(&jump), [MotionEffect::Dash { ms: 2_500 }]);
+        assert_eq!(times.step(&run), [MotionEffect::Dash { ms: 3_000 }]);
+    }
+
+    #[test]
+    fn climbing_and_a_dash_start_shake_mark_their_activity() {
+        let mut times = MotionTimes::default();
+        let climb = step(
+            MotionState::CLIMB,
+            MotionState::RUN,
+            MotionState::CLIMB,
+            500,
+        );
+        let shake = step(
+            MotionState::DASH_BEFORE_SHAKE,
+            MotionState::RUN,
+            MotionState::DASH_BEFORE_SHAKE,
+            600,
+        );
+        let notify = step(MotionState::NOTIFY, MotionState::RUN, MotionState::RUN, 700);
+
+        assert_eq!(times.step(&climb), [MotionEffect::Mark(Activity::Climb)]);
+        assert_eq!(times.step(&shake), [MotionEffect::Mark(Activity::Dash)]);
+        assert!(times.step(&notify).is_empty());
+    }
+
+    #[test]
+    fn a_glide_raises_the_fly_records_by_its_time_and_straight_distance() {
+        let mut times = MotionTimes::default();
+        let take_off = MotionStep {
+            pos: Vec3::new(0.0, 300.0, 0.0),
+            ..step(MotionState::FLY, MotionState::DROP, MotionState::FLY, 1_000)
+        };
+        let land = MotionStep {
+            pos: Vec3::new(30.0, 300.0, 40.0),
+            ..step(
+                MotionState::DROP,
+                MotionState::FLY,
+                MotionState::DROP,
+                2_500,
+            )
+        };
+
+        assert_eq!(times.step(&take_off), [MotionEffect::Mark(Activity::Fly)]);
+        assert_eq!(
+            times.step(&land),
+            [MotionEffect::Fly {
+                ms: 1_500,
+                distance: 50.0
+            }]
+        );
+    }
+
+    #[test]
+    fn a_glide_ending_in_a_transfer_keeps_the_fly_records() {
+        let mut harness = Harness::new();
+        harness.add(
+            FLY,
+            &config(WatcherTriggerType::MaxFlyTime, ["", "", "", "", ""], 80_000),
+        );
+        let avatar = harness.world.spawn_empty().id();
+        let take_off = step(MotionState::FLY, MotionState::DROP, MotionState::FLY, 1_000);
+        let land = MotionStep {
+            in_transfer: true,
+            ..step(
+                MotionState::DROP,
+                MotionState::FLY,
+                MotionState::DROP,
+                9_000,
+            )
+        };
+
+        harness.run(|world, player| motion_changed(world, player, avatar, take_off));
+        harness.run(|world, player| motion_changed(world, player, avatar, land));
+
+        assert_eq!(harness.progress(FLY).unwrap().cur, 0);
+    }
+}

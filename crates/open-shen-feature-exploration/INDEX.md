@@ -144,10 +144,12 @@ list).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/region_search.rs`: `plays_of_region`, official `findPlaySetByRegion`: a region's region
   search plays through their search groups. The plays are not built; none is ever open (079).
-- `src/reputation.rs`: `Reputation`, `add_exp` and level ups, entrances, `GetCityReputationInfoReq`,
-  `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
-  `CityReputationDataNotify` (rank 3900).
+- `src/reputation.rs`: `Reputation`, `add_exp` and level ups (also from a granted city exp item,
+  official `addExpItem`), entrances, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`,
+  the level, explore and parent quest claims and `CityReputationDataNotify` (rank 3900).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
+  - [ ] **In-game:** with Mondstadt's reputation open, run `give 315 400`; the console reports
+    no refusal and the Mondstadt reputation page shows the higher level and exp.
 - `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`, also
   past `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4's forced time), the accept and cancel
   requests, the parent quest finish feed (`ReputationRequestFinished` after the reward) and

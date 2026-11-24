@@ -237,7 +237,8 @@ and info hooks, and the moderation callout.
   the player's own blossoms; `PlayerJoinedWorld` sends the guest
   the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`,
   `GroupLinkAllNotify` and `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` the first
-  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s player-clock timer per
+  three (the 7.2 client drops the marks of bundles it hears before it knows the world's owner),
+  and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s player-clock timer per
   player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
   sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
@@ -423,9 +424,8 @@ and info hooks, and the moderation callout.
     new realm loads.
   - [ ] **In-game:** visit a friend's home on a Saturday and buy from
     the merchant; the goods arrive and the count drops for the owner too.
-  - [ ] **In-game:** blocked on recovering the 7.2 ids of `HomeSceneInitFinishReq`,
-    `HomePlantSeedReq` and `HomeLimitedShopGoodsListReq`: enter the realm, sow a field and open
-    the merchant's goods; the loading finishes, the seeds are taken and the goods list.
+  - [ ] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading
+    finishes, the Plant page lists the fields, the seeds are taken and the goods list.
 - `hunting.rs`: With feature-exploration and world-gadget, the bounty glue: the
   `HuntingAbilityGroup` executor (world-ability's none filter), `NotifyHuntingFinal` as
   `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, `PlayerJoinedWorld` to
@@ -536,7 +536,7 @@ and info hooks, and the moderation callout.
   `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber, official `Gadget::dropDie`: the script
   `drop_id` once at each owner's level under `GADGET_DIE`, the same way. The `SubfieldDropped`
   subscriber, official `subfieldDropItem`: the subfield's drop once per owner under
-  `SUBFIELD_DROP`, the same way.
+  `SUBFIELD_DROP`, the same way. `drop_for` returns the roll, which `tree.rs` reads.
   - [ ] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
@@ -789,6 +789,13 @@ and info hooks, and the moderation callout.
     field, and quitting the Abyss gives back the normal party.
   - [x] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once,
     and finishing it still records its stars and opens the next chamber.
+- `tree.rs`: With world-gadget, `HitTreeNotify` (official `PlayerSceneComp::hitTree`): a valid
+  tree type in a big world scene, player-core's `scene_progress::hit` with the hit tree consts,
+  then the type's `TreeDropExcelConfigData` drop rolled once by `monster_drop.rs` at `drop_pos`
+  under `HIT_TREE_DROP`; landed items add the type to `ObtainedWoodTypes` and, with
+  feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count.
+  - [ ] **In-game:** attack a birch or pine tree near Mondstadt in the open world; one wood log
+    drops at the tree and goes to the bag, and a second hit within half a second drops nothing.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
@@ -803,7 +810,19 @@ and info hooks, and the moderation callout.
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
   and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
-  gallery's scene.
+  gallery's scene. Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
+  watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
+  `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), `AbilityStateChanged` adding a
+  state to an avatar, and `AvatarMotionChanged` (with game time, position and whether the player
+  is entering a scene) reach the owner's `stats`. `QUEST_GLOBAL_VAR_EQUAL` and
+  `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
+  `DailyTaskVarChanged`.
+  - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play
+    until quest global var 40001 reaches 3; 84506 completes with no relog.
+  - [ ] **In-game:** with achievement 84519 (`DAILY_TASK_VAR_EQUAL` task 24800, var 1 at 1) open,
+    take commission 24800 and reach its var; 84519 completes.
+  - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259
+    (config 954) with battle pass mission 73020 open on both players; each mission counts one.
   - [ ] **In-game:** in co-op, the guest runs `tp -3815 336 -3096 3` in the host's world and
     defeats monster 25100101 of group 133213151 within 30 seconds; the host's achievement 81120
     completes and the guest's does not.

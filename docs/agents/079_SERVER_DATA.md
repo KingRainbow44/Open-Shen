@@ -411,6 +411,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `HomeWorldPlantExcelConfigData`'s gathers, 25 are missing from `Server/DropTable.json`; the 33
   present each drop the gather point's own item once, so 052 harvests through the gather row's
   item and never rolls them.
+- [11-23-2026] Open-world trees (`032_GAME_SEAM.md`, `seam/tree.rs`): `TreeDropExcelConfigData`
+  names drop ids 21300001 to 21300034, one per 7.2 tree type, but `Server/DropTable.json` has
+  only 21300001 to 21300017 (each one wood, 101301 to 101317), so trees of types 18 to 34 drop
+  nothing. To record: hit each newer tree type (`HitTreeNotify`, up, 27250, gives `tree_type`)
+  and read the wood its `DropHintNotify` (down, 24196) and `ItemAddHintNotify` (down, 5662) name;
+  the item and count fill that type's drop row.
 
 ### Chest drop tags
 
@@ -882,6 +888,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-20-2026] No allowed source carries the stripped columns (AstaPS-Resource in any commit,
   AstaPS, Grasscutter, AGS-GC, CustomGCResources); the overlay stays unseeded and open-shen has no
   `Server/DailyTaskPool.json` reader yet.
+- [11-24-2026] The resource is `Server/DailyTaskPool.json`, read by `open-shen-resources`
+  (`DailyTaskPoolRow`) and drawn by the common pool (060, `feat/player-quest-daily-task-weights`);
+  absent or empty, every refresh past the first custom list issues nothing. One row per daily
+  task id, 3.4's column names and spelling, unknown fields refused:
+  `{"id": 10100, "weight": 30, "tagVec": [{"value": 3}], "relatedTag": 2,
+  "statisfiedCondComb": "LOGIC_AND", "statisfiedCond": [{"type": "CONDITION_QUEST", "param1":
+  35104, "param2": 0, "param3": 0}]}`. `type` is a 3.4 `CONDITION_*` name, the comb a `LOGIC_*`
+  one; a row left out, or with weight 0, is never drawn. `taskCycleRefreshTimes` and the finish
+  actions are not in it.
 
 ### Challenge settle and counting
 

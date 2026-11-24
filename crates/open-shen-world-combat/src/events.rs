@@ -1,6 +1,7 @@
 //! Facts this crate publishes; world-side subscribers register directly.
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::MotionState;
 use open_shen_types::{Guid, LifeState, SkillId, Uid};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,3 +46,26 @@ pub struct SkillSucceeded {
 }
 
 impl Event for SkillSucceeded {}
+
+/// Official `Avatar::setMotionState` past its accept check, on an avatar its sender owns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvatarMotionChanged {
+    pub player: Entity,
+    pub avatar: Entity,
+    /// What the client sent; `from` and `to` are the kept states, equal for a transient one.
+    pub sent: MotionState,
+    pub from: MotionState,
+    pub to: MotionState,
+    pub in_dash: bool,
+}
+
+impl Event for AvatarMotionChanged {}
+
+/// A landing that took HP from an avatar its sender owns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvatarFellHurt {
+    pub player: Entity,
+    pub avatar: Entity,
+}
+
+impl Event for AvatarFellHurt {}

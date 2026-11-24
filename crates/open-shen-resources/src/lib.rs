@@ -161,13 +161,14 @@ pub use excel::fungus_fighter::{
 };
 pub use excel::gacha::{
     GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
-    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRuleRow, GachaRuleWeight,
-    GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind, GuaranteeReset,
-    TokenOutcome,
+    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRestrictRow, GachaRuleRow,
+    GachaRuleWeight, GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind,
+    GuaranteeReset, TokenOutcome,
 };
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GatherBundlePoint, GatherBundleRow, GatherRow, InteractAction, InteractCond,
+    GatherBundlePoint, GatherBundleRow, GatherRow, InteractAction, InteractCond, TREE_TYPES,
+    TreeDropRow,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
@@ -279,6 +280,9 @@ pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::daily_attendance::DailyAttendanceConfig;
+pub use server::daily_task_pool::{
+    DailyTaskConditionType, DailyTaskPoolRow, DailyTaskSatisfiedCond, DailyTaskTag,
+};
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;

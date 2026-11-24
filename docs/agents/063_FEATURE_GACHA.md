@@ -418,8 +418,27 @@ A wish whose item left the up list stays set, as official, and is never granted.
 as a `WorldRng` value on `PlayerPhase::Spawned`; every `GetGachaInfoReq` and `DoGachaReq` moves it
 on by one (official `++gacha_random_`), and a `DoGachaReq` must echo the value before its own
 move. `schedule_daily` (official `cur_schedule_daily_gacha_times`) is reset with the daily count
-on 054's `DailyRefresh`. Official keeps a 400 record of its own for its totals and daily count;
-here 400 shares the 301 record (see Progress).
+on 054's `DailyRefresh`.
+
+The 400 record. A wish-2 banner also keeps a record of its own, under its own type, refreshed
+against its own schedule (official `getGachaRecord` before `findAvatarGachaRecordBySpecial`). The
+pity, the wish and the guarantees are the shared 301 record's; each wish-2 pull bumps the total,
+`schedule_total` and `total_ten` of both records (official `doGacha` bumps the special record's
+three counters beside the real one's), and `schedule_daily` only on its own record. The wish-2
+banner's times left, costs, `cur_schedule_daily_gacha_times` and general restriction read its own
+record; `handlers::own_record` returns it (`None` for every other type, whose own record is the
+pity record).
+
+Restrictions (official `isUnderGeneralRestrict`): `GachaRules { general_restrict }`, a resource
+the game inserts from `[game.gacha] general_restrict` (off by default: official's feature switch
+is server config). On, `GachaRestrictConfigData`'s row for the banner type
+(`GachaRestrictRow { gacha_type, general_limit_count }`; 7.2 scrambles both limit keys and both
+are 2000 on every row, so `GGFNIEKPCJJ` is read as the general one, agent) refuses a non-beginner
+wish whose own record's `schedule_daily` plus `times` passes `general_limit_count` with
+`GACHA_GENERAL_TIMES_LIMIT` (1410), after the times-left check; a type with no row is not
+limited. `is_under_general_restrict` in `GetGachaInfoRsp` and `DoGachaRsp` is the switch. The
+minors restriction is not built: it needs official's `Player::isMinor`, which no account
+carries.
 
 ### The wish transaction
 
@@ -435,7 +454,8 @@ handler:
    single, ten or first-ten cost by `total_ten`) is not empty (`FAIL`) and is held
    (`check_cost(.., GACHA)`, `GACHA_COST_ITEM_NOT_ENOUGH`); the times left
    (`GACHA_TIMES_LIMIT`, official `getLeftGachaTimes`: the beginner's `gachaTimesLimit` less the
-   record's total, every other banner `u32::MAX`); weapon room for `times` copies of the pool's
+   record's total, every other banner `u32::MAX`); with `general_restrict` on, the general limit
+   (`GACHA_GENERAL_TIMES_LIMIT`, above); weapon room for `times` copies of the pool's
    first weapon with `check_grant` (`ITEM_EXCEED_LIMIT`; official checks the bag's weapon and
    material counts before the schedule instead).
 2. Roll `times` pulls on a clone of the record's pity, with
@@ -506,7 +526,7 @@ entry overrides it), the wish fields only when the banner type has a wish config
 `cur_schedule_daily_gacha_times`, left times
 and limit, the record and details URLs (from the overlay, with `{schedule}`, `{type}` and
 `{banner}` substituted, written to both the plain and the `_oversea` fields), sort id; plus `daily_gacha_times` and `gacha_random`, moved on by one. Restrictions
-(`is_under_general_restrict`, `is_under_minors_restrict`) are always false (agent). With no
+(`is_under_general_restrict` is the `general_restrict` switch, `is_under_minors_restrict` false). With no
 banner open it answers only `GACHA_INAVAILABLE` (1401), no list and no random, as official
 `onGetGachaInfoReq`.
 
@@ -672,7 +692,7 @@ last (020's request rule gives this).
 | `ConstValueExcelConfigData` `CONST_VALUE_GACHA_GUARANTEE_START_COEFFICIENT`, `_INCREASE_COEFFICIENT`, `CONST_VALUE_GACHA_DYNAMIC_UP_BASE` | excel, present: `0.44`, `10`, `3` | client recovery: read at world creation; no banner loads without them |
 | `ConstValueExcelConfigData` `CONST_VALUE_RARE_GROWTH_PARAM` | excel, present: `["5", "225", "104300", "7016", "6", ""]` | 056 reads quality 5, item 104300 and six constellations from it; 225 and 7016 unread |
 | `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | seeded, Curated from Grasscutter's amounts |
-| `GachaRestrictConfigData` | excel, present | not read (restrictions off) |
+| `GachaRestrictConfigData` | excel, present | `restricts`, the general limit by type |
 | `MaterialExcelConfigData`, `WeaponExcelConfigData`, `AvatarExcelConfigData` | excel, present | rarity of pool items; the `MATERIAL_AVATAR` card of each avatar |
 
 Rates, pity values and token amounts are seeded in the pack repository, with provenance marked, as
@@ -866,6 +886,9 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_beginner_ten_pull_hands_out_its_specified_avatar_and_leaves_the_daily_count`,
   `alternating_character_event_and_wish_2_pulls_keep_the_shared_schedule`,
   `a_wish_2_pull_is_recorded_under_its_own_type`,
+  `a_wish_2_pull_counts_on_its_own_record_and_on_the_shared_pity`,
+  `the_general_restriction_refuses_a_wish_past_its_types_daily_limit`,
+  `with_the_restriction_off_a_wish_passes_its_types_limit`,
   `a_wish_without_enough_fates_charges_nothing`, `a_wish_on_a_schedule_that_is_not_open_is_refused`,
   `a_ten_pull_charges_ten_fates_and_hands_out_a_new_random`,
   `copies_of_one_avatar_in_a_ten_pull_give_one_avatar_then_constellation_items`,
@@ -942,7 +965,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [ ] **In-game:** on a fresh account before quest 2010001, the Paimon menu's wish entry is
   locked; run `openstate 31 1` and it opens the wish menu.
 - [ ] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
-  the account never wished on, then relog; the Paimon menu's wish entry shows the new mark.
+  the account never wished on, then relog; the login `GachaSimpleInfoNotify` carries `is_new` and
+  the HUD's wish icon shows its red dot (the 7.2 Paimon menu's wish tile has none).
 
 ## References
 
@@ -1028,7 +1052,7 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   the new overlay keys, merged only after the server change above.
 - [x] Epitomized Path on weapon event rows: the pack repository's `GachaWishConfig` row (two Fate
   Points, Curated from Grasscutter); 079's capture of `wish_max_progress` replaces it.
-- [ ] The 400 record's own totals and daily count (official keeps one; 400 shares the 301 record
+- [x] The 400 record's own totals and daily count (official keeps one; 400 shares the 301 record
   here) and the `GachaRestrictConfigData` restrictions, which the design answers as always false
   today; design both against `player_gacha_comp.cpp` first.
 
@@ -1227,3 +1251,29 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   the six five-star weapons (two swords, two catalysts, a claymore, a bow), on none of `A302` to
   `A308`; a task above says what to open in the client. In-game check unticked on the crate's
   `INDEX.md`.
+- [11-23-2026] (23:58:00) On `feat/m8-small-leftovers`: designed and built as "The 400 record" and
+  "Restrictions" above. A wish-2 banner keeps its own record (totals, `schedule_total`,
+  `total_ten`, `schedule_daily`) beside the shared 301 pity record, which still takes every pull's
+  totals but no longer its daily count; `[game.gacha] general_restrict` (off by default) turns on
+  the `GachaRestrictConfigData` general daily limit (1410) and `is_under_general_restrict`. Tests
+  `a_wish_2_pull_counts_on_its_own_record_and_on_the_shared_pity`,
+  `the_general_restriction_refuses_a_wish_past_its_types_daily_limit` and
+  `with_the_restriction_off_a_wish_passes_its_types_limit` (seen failing on `todo!()` stubs
+  first) and resources' `a_restrict_row_reads_its_type_and_the_scrambled_general_limit`. Agent
+  pick: `GGFNIEKPCJJ` read as the general limit (both scrambled limits are 2000 on every 7.2 row).
+  Not built: the minors restriction (official `Player::isMinor`, which no account carries).
+- [11-24-2026] (00:02:18) In-game T2 fails on `fix/game-ingame-t2-gacha-face-fails`:
+  - Capturing Radiance (T2-6): `DoGachaRsp.make_win_50_50` is 462 in 7.2, recovered statically
+    (the class's reader stores the bool on tag 3696, its only unnamed bool, and the DoGachaRsp
+    handler hands it to the gacha module beside the pulled items); mapped in the protocol
+    repository with a golden test. The Capturing Radiance check can now run.
+  - Details page up lists (T2-7): the pack's `gachaProbUrl` templates carry only `{banner}`, so
+    the page never saw an override. `GachaInfo`'s details url now gets `up5` and `up4` appended,
+    after overrides, when its template lacks the placeholders; the sdk still reads them from the
+    url, so it shows the banner's live calendar entry without a calendar of its own. The banner
+    panel art is a baked prefab; the up4 check now names `GetGachaInfoRsp` and the details page.
+  - New wish mark: the 7.2 client stores `GachaSimpleInfoNotify.is_new` (8) in its gacha module
+    and raises red point 1061 from it, the dot on the HUD's wish icon; its Paimon menu wish tile
+    has no red point. Seen on client 2: the dot showed after the 04:25Z relog with `is_new` true
+    and was gone after the 04:35Z and 04:51Z logins with `{}`. No server change; the check names
+    the HUD icon.

@@ -602,6 +602,8 @@ pub fn on_match_refused(progress: &mut GcgProgress, punish: &[Duration], match_i
     now: UnixMillis);
 /// The world wrapper: the row (as official `getMatchData`), the rules and the clock.
 pub fn refuse_match(world: &mut World, uid: Uid, match_id: u32);
+/// The ban or punishment end `checkCanMatch` writes into the start answer for `retcode`.
+pub fn refusal_end(progress: &GcgProgress, match_id: u32, retcode: Retcode) -> Option<UnixMillis>;
 /// Multi's duel for a formed team: as `on_created` with `BusinessType::Match` and game 10.
 pub fn duel::on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel);
 ```
@@ -609,10 +611,12 @@ pub fn duel::on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel);
 - The deck check runs with no level (official `GCGEnterCheckOption` zeroed), so the valid
   current deck, dressed as a duel deck, is the seat. The game's `StartMatch` executor runs
   `check_can_match` before `match.unit.add` and sends the seat as `GcgMatchDeck.deck` (an
-  encoded `GcgPlayerData`, `ai_deck_id` 0); a refusal is `MultiReply::Failed(retcode)`. 071
-  answers `PlayerStartMatchRsp` before the executor runs, so the refusal reaches the client as
-  the match stop, without `punish_end_time` (reported to 071's owner). A game built without
-  `feature-gcg` still answers every card game start `FAIL`.
+  encoded `GcgPlayerData`, `ai_deck_id` 0); a refusal is `MultiReply::Failed(retcode)`. Before
+  that, the game's 071 `CardGameCheck` hook runs `check_can_match` inside 071's `check_start`, so
+  a refusal answers `PlayerStartMatchRsp` itself, with `refusal_end`'s ban end
+  (`GCG_BAN_MATCH`) or the match's punishment end (`GCG_MATCH_IN_PUNISH`) as `punish_end_time`,
+  as official `checkCanMatch` sets them. A game built without `feature-gcg` still answers every
+  card game start `FAIL`.
 - A `Dismissed` naming the player, or a `Removed`, with `Refused` or `ConfirmTimeout`, while the
   player's match is a card game one, calls `refuse_match` with its match id after 071's own
   handling. A `Formed` push carrying a duel calls `duel::on_match_formed` after 071's handling;
@@ -841,6 +845,7 @@ Unit tests:
 - `obtaining_item_146_adds_its_count_as_exp`
 - `a_duel_kind_without_a_recovered_dungeon_loads_2162`
 - `check_can_match_refuses_a_ban_a_punishment_and_an_unknown_match_id`
+- `a_ban_or_a_punishment_refusal_names_its_end`
 - `refusing_a_match_punishes_by_the_refuse_count_capped_at_the_list_end`
 - `an_empty_punish_list_never_punishes`
 - `an_arena_or_activity_duel_answers_feature_closed`
@@ -1309,3 +1314,8 @@ None.
   `check_can_match`, so a refusal is a match stop without `punish_end_time`. Every new test was
   seen failing against `todo!()` stubs first. Gate: fmt, workspace clippy with `-D warnings`
   and the workspace tests pass. The new in-game checks are unticked, not run.
+- [11-23-2026] (23:45:00) On `feat/m8-small-leftovers`: `refusal_end` names the ban or
+  punishment end of a `check_can_match` refusal, and the game installs 071's `CardGameCheck`
+  with it, so a refused card game start is answered with its retcode and `punish_end_time` as
+  official, instead of a SUCC then a match stop. Test `a_ban_or_a_punishment_refusal_names_its_end`
+  seen failing on a `todo!()` first.

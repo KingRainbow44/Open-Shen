@@ -56,20 +56,23 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     and the same for `1308 308`, then open the wish menu; Skirk's banner is titled Void Star's
     Advent and Vodyanitsa's Surging Ballad.
   - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1019 19 <now> <in a year>`
-    with a payload whose `up4_items` names three other four-star characters of the pool, then open
-    the wish menu; Ballad in Goblets features those three as its four-stars.
+    with a payload whose `up4_items` names three other four-star characters of the pool, then
+    relog; `GetGachaInfoRsp` for 1019 lists those three as its four-star up items and
+    `display_up4_item_list`, and Ballad in Goblets' Details page lists them as its 4-Star
+    promotional items (the panel art is a baked prefab and keeps its own).
 - `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
   `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
   avatar granted.
   - [x] **In-game:** on an event banner, make a ten-pull; every character it gives shows on its
     result card, none as a blank card, and the history page lists the pulls.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}`, `{banner}`,
-  `{up5}` and `{up4}` url placeholders filled in, the up lists after overrides; it moves the random
-  on), `GachaWishReq` (official retcodes, item 0 clears, a save requested), `GachaOpenWishNotify`
+  `{up5}` and `{up4}` url placeholders filled in, the up lists after overrides, appended as `up5`
+  and `up4` to a details url whose template lacks them; it moves the random on), `GachaWishReq` (official retcodes, item 0 clears, a save requested), `GachaOpenWishNotify`
   (the path no longer new), `SINGLE_PULL` and `TEN_PULL`, the open banner lookup, the official times limit and cost (`cost_of`) and `record_for`
   (a wish-2 banner refreshes the shared record against the open 301 schedule; every banner rolls
-  with the rules its record counts); a banner whose times limit is spent is left out of the info
-  list. `OPEN_STATE_GACHA` (31) is checked first: while locked the three requests answer a bare
+  with the rules its record counts), `own_record` (a wish-2 banner's own record, whose counters
+  it shows) and `check_restrict` (the general daily limit, behind `GachaRules`); a banner whose
+  times limit is spent is left out of the info list. `OPEN_STATE_GACHA` (31) is checked first: while locked the three requests answer a bare
   141 and the notify does nothing. `notify_simple_info`: the login `GachaSimpleInfoNotify`.
   - [x] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog;
     reopening the dialog shows the chosen item and its fate points.
@@ -85,14 +88,17 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [x] **In-game:** on a fresh account before quest 2010001, the Paimon menu's wish entry is
     locked; run `openstate 31 1` and it opens the wish menu.
   - [ ] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
-    the account never wished on, then relog; the Paimon menu's wish entry shows the new mark.
+    the account never wished on, then relog; the login `GachaSimpleInfoNotify` carries `is_new`
+    and the HUD's wish icon shows its red dot (the 7.2 Paimon menu's wish tile has none). On an
+    account with no new schedule the icon shows no dot.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
   `on_authkey_issued`.
   - [x] **In-game:** after a ten-pull on Wanderlust Invocation, open History from the wish menu;
     the Standard Wish tab lists the ten pulls newest first with their time, each weapon as Weapon
     and each avatar as Character, both by name (not id), four-stars marked (4-Star) in purple.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the
-  daily counts reset, the login burst's `GachaSimpleInfoNotify` at the game's `RANK_GACHA`.
+  daily counts reset, the login burst's `GachaSimpleInfoNotify` at the game's `RANK_GACHA`, and
+  `GachaRules` (the game's `general_restrict` switch).
 - `src/proto.rs`: The generated save and store messages and the schema lock test.
 - `src/roll.rs`: `roll_one` over `RollTables` and `PityState`, ported from official 3.4: parent
   rows from the client constants, guarantee rules, wish, dynamic up chance, Capturing Radiance,
@@ -107,9 +113,14 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   pull on the newbie banner), rolls, every pull's grant planned and its bag room checked
   (`ITEM_EXCEED_LIMIT` before paying), pay, grants with duplicate conversion (unlocked
   constellations, those held in the bag and those earlier pulls gave count toward six) and token
-  items, the record, the append intent under the banner's own type (a wish-2 pull as 400, as
-  official logs it), the `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and
-  the save request; a refusal still carries the moved-on random, a locked wish state a bare 141.
+  items, the records (a wish-2 pull counts on its own record and on the shared pity record),
+  the append intent under the banner's own type (a wish-2 pull as 400, as official logs it), the
+  `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save request; a
+  refusal still carries the moved-on random, a locked wish state a bare 141. With `GachaRules`'
+  `general_restrict`, a wish past its type's daily limit answers 1410.
+  - [ ] **In-game:** with `[game.gacha] general_restrict = true` and both character event
+    banners open, make a ten-pull on each; both go through and the wish screens behave as with
+    the switch off.
   - [x] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
     and the bag holds none left.
   - [x] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the

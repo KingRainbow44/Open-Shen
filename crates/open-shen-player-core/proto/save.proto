@@ -27,6 +27,9 @@ message BasicCompBin {
   double tick_pivot_unix_secs = 16;
   // The highest `PingReq.total_tick_time` seen, official `client_total_tick_time`.
   double client_total_tick_secs = 17;
+  // Official `last_login_time_` and `cur_login_time_`, Unix ms.
+  fixed64 last_login_time_ms = 18;
+  fixed64 cur_login_time_ms = 19;
 }
 
 message ContentAuditBin {
@@ -212,6 +215,8 @@ message SceneProgressCompBin {
   repeated MapMarkBin marks = 3;
   // Gadget chain id to level.
   map<uint32, uint32> gadget_chains = 4;
+  // Official `obtained_wood_type_list`: tree types that dropped wood.
+  repeated uint32 obtained_wood_types = 5;
 }
 
 message ScenePointsBin {

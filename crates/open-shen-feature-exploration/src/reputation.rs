@@ -79,10 +79,19 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     request::refresh_all(world, player);
 }
 
-/// Official `onDailyRefresh`: the weekly request draw is checked each day.
+/// Official `onDailyRefresh` draws the weekly requests; `addExpItem` takes a city's exp item.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
-    if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
-        request::refresh_all(world, event.player);
+    match &event.kind {
+        PlayerEventKind::DailyRefresh { .. } => request::refresh_all(world, event.player),
+        PlayerEventKind::ItemsObtained { items, .. } => {
+            let data = world.resource::<GameData>().0.clone();
+            for item in items {
+                if let Some(city) = city_of_exp_item(&data, item.item_id) {
+                    add_exp(world, event.player, city, item.count);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -631,6 +640,8 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::item::{self, ActionReason};
+
     use super::*;
     use crate::testing::*;
 
@@ -743,6 +754,26 @@ mod tests {
         assert_eq!(harness.count(GEM), EXPLORE_GEMS);
         let shown: Vec<_> = rsp.item_list.iter().map(|line| line.item_id).collect();
         assert_eq!(shown, [CITY_EXP_ITEM.0, GEM.0]);
+    }
+
+    #[test]
+    fn granting_a_city_s_virtual_item_adds_that_city_s_exp() {
+        let mut harness = Harness::new();
+        let exp = [ItemCount {
+            item: CITY_EXP_ITEM,
+            count: 150,
+        }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+
+        assert_eq!(
+            item::check_grant(&mut harness.world, harness.player, &exp, reason),
+            Ok(())
+        );
+        item::grant(&mut harness.world, harness.player, &exp, reason);
+        harness.settle();
+
+        let record = &harness.world.get::<Reputation>(harness.player).unwrap().0[&city()];
+        assert_eq!((record.level, record.exp), (2, 50));
     }
 
     #[test]

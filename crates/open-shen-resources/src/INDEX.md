@@ -14,9 +14,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, the optional rename and inappropriate name rows with
   `is_inappropriate_name` (official `isIpValidAvatarName`), `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
-  `GadgetTables` (with the optional `gather_bundles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
+  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
-  overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
+  overlays and the optional `GachaRestrictConfigData`), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::type_describe` (official `getMonsterTypeId` and its describe row),
   `creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags` (official
@@ -173,7 +173,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `DailyFinishType`, `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (its scrambled
   backup list) and `DailyTaskTables` with official `findTaskReward` (and `reward_drop`, its band
   walk over one reward row), `findScoreConfig` and `findGroupReviseLevel`, plus the encounter
-  point `attendance` config.
+  point `attendance` config and the common pool's `pool` rows.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
@@ -226,13 +226,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   optional permanent schedule id), `GachaPoolRow` (with `flashCardProb`), `GachaProbRuleRow` of
   per item type `GachaProbRow`s with the optional Capturing Radiance `GachaRadianceRow`,
   `GachaRuleRow` (`GuaranteeKind`, `GuaranteeReset`, `GachaRuleWeight`), `GachaWishRow`,
-  `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
+  `GachaTokenDropRow`, the excel's `GachaRestrictRow` (the general limit by type code), and the
+  3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
   `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by chain id, and
   `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's base gadget and point offsets,
-  padding points kept so indexes match official).
+  padding points kept so indexes match official), and `TreeDropRow` keyed by the tree type code
+  `TREE_TYPES` gives each 7.2 `TreeType` name.
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   client interrupt, duration, single prepare, revive point, `param`, the four ability group
   lists); named fields only, as 7.2's
@@ -420,6 +422,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/daily_attendance.rs`: `DailyAttendanceConfig`, the optional
   `Server/DailyAttendanceConfig.json`: one object of encounter point amounts, each absent key a
   built-in default, an unknown key failing the load; read as `DailyTaskTables::attendance`.
+- `server/daily_task_pool.rs`: `DailyTaskPoolRow` (`weight`, `tagVec` of `DailyTaskTag`,
+  `relatedTag`, `statisfiedCondComb`, `statisfiedCond` of `DailyTaskSatisfiedCond` with
+  `DailyTaskConditionType`), the optional `Server/DailyTaskPool.json` keyed by daily task id:
+  3.4's server-only `DailyTaskExcelConfigData` columns, an absent file an empty table, an
+  unknown field failing the load; read as `DailyTaskTables::pool`.
 - `server/death_zone.rs`: `DeathZoneConfig`, the optional `Server/ConfigDeathZone.json` (official
   `death_zone/ConfigDeathZone.json` rows: `id`, `isDefaultOpen`, optional `level`, `groupList`,
   `polygonList`), read as `ExplorationTables::death_zones`; a zone listed twice, or a group two

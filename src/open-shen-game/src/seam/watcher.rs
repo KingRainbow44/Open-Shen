@@ -1,15 +1,28 @@
 //! Routes from quest and world events into player-watcher's `feed` and `add_raw`.
 
-use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, Registrar, World, WorldOwner};
+use open_shen_ecs::prelude::{
+    Avatar, Entity, GameData, PausableClock, PlayerIndex, Registrar, World, WorldOwner, owner_of,
+};
+use open_shen_player_core::avatar::AvatarDepots;
 use open_shen_player_core::dungeon_records::RunMode;
 use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_player_quest::daily;
 use open_shen_player_quest::event::{
-    DailyTaskFinished, ParentQuestStateChanged, QuestStateChanged,
+    DailyTaskFinished, DailyTaskVarChanged, ParentQuestStateChanged, QuestGlobalVarChanged,
+    QuestStateChanged,
 };
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
-use open_shen_player_watcher::{ChallengeSuccess, SceneClass, WatcherEvent, add_raw, feed};
-use open_shen_types::{DungeonId, MonsterId, SceneId, Uid};
-use open_shen_world_combat::AvatarDied;
+use open_shen_player_quest::vars::quest_global_var;
+use open_shen_player_watcher::stats::{self, Activity, MotionStep};
+use open_shen_player_watcher::table::{Cx, RefreshFn};
+use open_shen_player_watcher::{
+    ChallengeSuccess, SceneClass, Step, WatcherConfig, WatcherEvent, WeeklyBoss, add_raw, feed,
+    report_with_cx, set_leaf_refresh,
+};
+use open_shen_resources::{AvatarTables, WatcherTriggerType};
+use open_shen_types::{DungeonId, SceneId, SkillId, Uid};
+use open_shen_world_ability::{AbilityStateChanged, AvatarSkillStarted, StateChange};
+use open_shen_world_combat::{AvatarDied, AvatarFellHurt, AvatarMotionChanged, CreatureDamaged};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExitHooks, VehicleExited};
@@ -24,6 +37,8 @@ use open_shen_world_group::group::Group;
 use open_shen_world_play::{GalleryId, GallerySettled, StopReason};
 #[cfg(feature = "world-play")]
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::enter::is_entering;
+use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
@@ -37,6 +52,21 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_state_changed);
     r.on_event(parent_quest_state_changed);
     r.on_event(daily_task_finished);
+    r.on_event(quest_global_var_changed);
+    r.on_event(daily_task_var_changed);
+
+    r.init_world(|world, _| {
+        set_leaf_refresh(
+            world,
+            WatcherTriggerType::QuestGlobalVarEqual,
+            quest_var_equal,
+        );
+        set_leaf_refresh(
+            world,
+            WatcherTriggerType::DailyTaskVarEqual,
+            daily_var_equal,
+        );
+    });
 }
 
 pub(super) fn register_world(r: &mut Registrar) {
@@ -49,6 +79,11 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(vehicle_entered);
     r.on_event(watcher_progress_added);
     r.on_event(player_action_marked);
+    r.on_event(avatar_skill_started);
+    r.on_event(creature_damaged);
+    r.on_event(avatar_fell_hurt);
+    r.on_event(ability_state_changed);
+    r.on_event(avatar_motion_changed);
 
     r.init_world(|world, _| {
         let mut hooks = world.resource_mut::<VehicleExitHooks>();
@@ -98,7 +133,7 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
         .monster()
         .creature_describe_id(event.monster_id)
         .unwrap_or(0);
-    let per_hater = hater_events(event.monster_id, event.uids.len(), describe_id);
+    let per_hater = hater_events(event, describe_id);
     for &uid in &event.uids {
         for input in &per_hater {
             feed_uid(world, uid, input);
@@ -116,18 +151,19 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
 }
 
 /// Official `triggerMpKillMonsterNum` comes only when more than one player fought the monster.
-pub(crate) fn hater_events(
-    monster_id: MonsterId,
-    haters: usize,
-    describe_id: u32,
-) -> Vec<WatcherEvent> {
+pub(crate) fn hater_events(event: &BossKilledByHate, describe_id: u32) -> Vec<WatcherEvent> {
+    let monster_id = event.monster_id;
     let mut events = vec![WatcherEvent::BossKilledByHate { monster_id }];
-    if haters > 1 {
+    if event.uids.len() > 1 {
         events.push(WatcherEvent::MpMonsterKilled {
             describe_id,
             monster_id,
         });
     }
+    events.push(WatcherEvent::WeeklyBossKilled(WeeklyBoss::World {
+        group_id: event.group_id,
+        config_id: event.config_id,
+    }));
     events
 }
 
@@ -312,6 +348,117 @@ fn vehicle_exited(world: &mut World, event: &VehicleExited) {
     feed_uid(world, event.uid, &input);
 }
 
+fn quest_global_var_changed(world: &mut World, event: &QuestGlobalVarChanged) {
+    let kind = WatcherTriggerType::QuestGlobalVarEqual;
+    recheck(world, event.uid, kind, quest_var_equal);
+}
+
+fn daily_task_var_changed(world: &mut World, event: &DailyTaskVarChanged) {
+    recheck(
+        world,
+        event.uid,
+        WatcherTriggerType::DailyTaskVarEqual,
+        daily_var_equal,
+    );
+}
+
+/// Official's step for both var kinds is the refresh itself.
+fn recheck(world: &mut World, uid: Uid, kind: WatcherTriggerType, refresh: RefreshFn) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    report_with_cx(world, player, kind, &refresh, |cx, config, refresh| {
+        refresh(cx, config)
+    });
+}
+
+/// Official `QuestGlobalVarEqualWatcher`: p0 the var, p1 the value.
+fn quest_var_equal(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let key = config.param(0)?;
+    let value = signed_param(config, 1)?;
+    let equal = quest_global_var(cx.world, cx.player, key) == value;
+    equal.then_some(Step::Set(1))
+}
+
+/// Official `DailyTaskVarEqualWatcher`: p0 the task, p1 the var index, p2 the value.
+fn daily_var_equal(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let task = config.param(0)?;
+    let index = config.param(1)?;
+    let value = signed_param(config, 2)?;
+    let equal = daily::var(cx.world, cx.player, task, index) == value;
+    equal.then_some(Step::Set(1))
+}
+
+fn signed_param(config: &WatcherConfig, slot: usize) -> Option<i32> {
+    config.params.get(slot)?.trim().parse().ok()
+}
+
+/// Official `SkillComp::onSkillStart` tells the owner, energy when it is the depot's burst.
+fn avatar_skill_started(world: &mut World, event: &AvatarSkillStarted) {
+    let Some((player, _)) = owner_of(world, event.avatar) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let depots = world.get::<AvatarDepots>(event.avatar);
+    let is_energy = energy_skill(data.avatar(), depots) == Some(event.skill_id);
+    stats::skill_used(world, player, is_energy);
+}
+
+/// Official `Avatar::getEnergySkill`: the current depot's `energySkill`.
+fn energy_skill(tables: &AvatarTables, depots: Option<&AvatarDepots>) -> Option<SkillId> {
+    let depot = tables.skill_depots.get(depots?.current)?;
+    Some(depot.energy_skill)
+}
+
+/// Official `Avatar::doHurt` marks the owner hurt for damage above 0.
+fn creature_damaged(world: &mut World, event: &CreatureDamaged) {
+    if event.amount <= 0.0 {
+        return;
+    }
+    if let Some(player) = avatar_owner(world, event.target) {
+        stats::mark(world, player, Activity::Hurt);
+    }
+}
+
+fn avatar_fell_hurt(world: &mut World, event: &AvatarFellHurt) {
+    stats::mark(world, event.player, Activity::Hurt);
+}
+
+/// Official `addAbilityState` on an avatar, when it gains its first holder.
+fn ability_state_changed(world: &mut World, event: &AbilityStateChanged) {
+    if event.change != StateChange::Added {
+        return;
+    }
+    if let Some(player) = avatar_owner(world, event.entity) {
+        stats::mark_ability_state(world, player, event.state);
+    }
+}
+
+fn avatar_motion_changed(world: &mut World, event: &AvatarMotionChanged) {
+    let pos = world
+        .get::<Transform>(event.avatar)
+        .map(|transform| transform.pos)
+        .unwrap_or_default();
+    let now_ms = world
+        .get::<PausableClock>(event.player)
+        .map_or(0, PausableClock::now_ms);
+    let step = MotionStep {
+        sent: event.sent,
+        from: event.from,
+        to: event.to,
+        in_dash: event.in_dash,
+        pos,
+        now_ms,
+        in_transfer: is_entering(world, event.player),
+    };
+    stats::motion_changed(world, event.player, event.avatar, step);
+}
+
+fn avatar_owner(world: &World, entity: Entity) -> Option<Entity> {
+    world.get::<Avatar>(entity)?;
+    owner_of(world, entity).map(|(player, _)| player)
+}
+
 fn feed_uid(world: &mut World, uid: Uid, input: &WatcherEvent) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         trace!("watcher route for {uid}, who is not in this world, skipped");
@@ -325,8 +472,10 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_proto::game::{GadgetBornType, MonsterBornType};
-    use open_shen_resources::{MonsterDescribeRow, MonsterTables, ResourcePack, Table};
-    use open_shen_types::{GadgetId, GroupId, MonsterId, SceneId};
+    use open_shen_resources::{
+        AvatarSkillDepotRow, MonsterDescribeRow, MonsterTables, ResourcePack, Table,
+    };
+    use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, SkillDepotId};
     use open_shen_world_gadget::{Gadget, GadgetType, MonsterKind};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex};
 
@@ -406,7 +555,13 @@ mod tests {
     }
 
     #[test]
-    fn a_co_op_kill_follows_the_hate_kill_only_when_several_fought() {
+    fn a_co_op_kill_follows_the_hate_kill_only_when_several_fought_then_the_weekly_boss() {
+        let killed = |uids| BossKilledByHate {
+            monster_id: HILICHURL,
+            group_id: GroupId(133_002_259),
+            config_id: ConfigId(954),
+            uids,
+        };
         let hated = WatcherEvent::BossKilledByHate {
             monster_id: HILICHURL,
         };
@@ -414,12 +569,40 @@ mod tests {
             describe_id: 10101,
             monster_id: HILICHURL,
         };
+        let weekly = WatcherEvent::WeeklyBossKilled(WeeklyBoss::World {
+            group_id: GroupId(133_002_259),
+            config_id: ConfigId(954),
+        });
 
         assert_eq!(
-            hater_events(HILICHURL, 1, 10101),
-            std::slice::from_ref(&hated)
+            hater_events(&killed(vec![Uid(1)]), 10101),
+            [hated.clone(), weekly.clone()]
         );
-        assert_eq!(hater_events(HILICHURL, 2, 10101), [hated, co_op]);
+        assert_eq!(
+            hater_events(&killed(vec![Uid(1), Uid(2)]), 10101),
+            [hated, co_op, weekly]
+        );
+    }
+
+    #[test]
+    fn the_energy_skill_is_the_current_depot_s() {
+        let depot = |id, energy_skill| AvatarSkillDepotRow {
+            id: SkillDepotId(id),
+            energy_skill: SkillId(energy_skill),
+            ..AvatarSkillDepotRow::default()
+        };
+        let tables = AvatarTables {
+            skill_depots: Table::from_rows("depots", vec![depot(101, 10019), depot(102, 10029)])
+                .unwrap(),
+            ..AvatarTables::default()
+        };
+        let depots = AvatarDepots {
+            current: SkillDepotId(102),
+            depots: Default::default(),
+        };
+
+        assert_eq!(energy_skill(&tables, Some(&depots)), Some(SkillId(10029)));
+        assert_eq!(energy_skill(&tables, None), None);
     }
 
     #[test]

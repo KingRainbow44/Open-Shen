@@ -232,6 +232,9 @@ pub fn duration(tables: &WidgetTables, group: CdGroupId, outcome: UseOutcome) ->
 pub fn check(cd: &Cooldowns, tables: &WidgetTables, group: CdGroupId, now: UnixMillis)
     -> Result<(), Retcode>;
 pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, outcome: UseOutcome);
+pub fn settle(cd: &mut Cooldowns, state: &mut WidgetState, now: UnixMillis);   // pure
+pub fn settle_player(world: &mut World, player: Entity);
+pub fn clear(world: &mut World, player: Entity) -> usize;
 ```
 
 Official 3.4 keeps cooldowns per group only (`checkWidgetGroupCoolDown`,
@@ -244,6 +247,16 @@ wall clock. `is_force_ignore_cd` skips the check only for a holder of `testing.w
 seam (`UseContext`), since no `AccountPermissions` component exists (034 keeps them on the
 locator). The cooldown still starts after the use. `WidgetCoolDownNotify` carries the one group
 that changed, its end time in ms, as official.
+
+Official stores each group's `last_use_time` (ms) and the end is `last_use + length`, read
+against the clock; the anchor point keeps its own last use the same way. Official's clock never
+runs back, ours can (034's `time` command): a use stamped on a clock later rewound would leave
+a cooldown longer than its group. `settle` brings every group's `last_use` and the anchor and
+bonfire last uses down to `now`, so no cooldown outlasts its own length; a world's
+`WallClock` never runs back, so `settle_player` runs once per world on `PlayerPhase::Spawned`
+and the clamped values are what the save keeps. `clear` (034's `widget clearcd`) drops every
+group and the anchor and bonfire uses and sends each dropped group with time 0, as official's
+ignore-cd notify does, then the anchor point notify.
 
 ### Script reads (`cooldown.rs`, `capture.rs`)
 
@@ -775,7 +788,10 @@ Unit tests:
   `a_failed_detection_uses_the_fail_cooldown`, `a_group_without_a_config_row_is_not_found`,
   `force_ignore_cd_is_ignored_without_the_testing_node`,
   `force_ignore_cd_skips_the_cooldown_for_a_holder_of_the_testing_node`,
-  `a_negated_testing_node_withholds_force_ignore_cd`.
+  `a_negated_testing_node_withholds_force_ignore_cd`,
+  `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`,
+  `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`,
+  `clearing_drops_every_cooldown_and_sends_each_group_ready`.
 - `cooldown.rs` (script reads): `a_detector_result_starts_the_detector_group_with_its_outcome`,
   `a_detector_result_for_a_widget_that_is_no_detector_is_not_found`.
 - `capture.rs`: `the_match_tags_are_the_widget_tags_the_monster_also_has`,
@@ -924,6 +940,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `config.rs`, `kind.rs`: tests, then implementation.
 - [x] `cooldown.rs`, `slot.rs`: tests, then implementation and their handlers (slots, the 7.2
   quick slot list, group cooldowns).
+- [x] A cooldown stamped on a clock later rewound clamped to its own length on spawn; tests
+  first.
+- [x] `clear` for 034's `widget clearcd`; test first.
 - [x] `WidgetUpdateExtraCDReq`: official needs the `ConfigWidgetUseAttachAbilityGroup` row's
   `sharedCdGroup` and the capture widget's skill flag, so it waits on the kind recovery and
   capture.
@@ -1131,3 +1150,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
   C# string switch hash), so static analysis of the binary cannot tie a value to its class. The
   recovery task stays open for runtime inspection. The `CAPTURE_ANIMAL` param layout found in the
   7.2 data is recorded under Open questions.
+- [11-23-2026] (23:20:00) On `feat/m8-small-leftovers` (rewind follow-up): after `time reset`
+  from +8 h, the quick-use widget 220027 and the Serenitea Pot kept cooldowns stamped on the
+  moved clock. Official stores `last_use_time` and reads `last_use + length`, as we do; its clock
+  never runs back. `settle` clamps every group's last use and the anchor and bonfire last uses
+  to the world's clock on spawn, so a cooldown lasts at most its own length. Tests written first
+  and seen failing on `todo!()` stubs. In-game check on the crate's `INDEX.md`, not run.
+- [11-23-2026] (23:30:00) `cooldown::clear` for 034's new `widget clearcd`: every group, the
+  anchor and the bonfire use dropped, each group sent with time 0. Test
+  `clearing_drops_every_cooldown_and_sends_each_group_ready`, seen failing on a `todo!()` first.
