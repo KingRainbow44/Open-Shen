@@ -281,8 +281,8 @@ count }`:
 |---|---|
 | `ITEM_USE_GAIN_GCG_CARD` | `cards[param0].count += count`, `GCGDSCardNumChangeNotify`, report `GCG_OBTAIN_CARD` (or `GCG_OBTAIN_CHARACTER_CARD`) |
 | `ITEM_USE_GAIN_GCG_CARD_FACE` | the `GCGCardFaceExcelConfigData` row whose `itemId` is the item names the card and its `cardFaceType`; as official `unlockCardFace`, the card is created if missing, the face type unlocked and worn; `GCGDSCardFaceUnlockNotify` |
-| `ITEM_USE_GAIN_GCG_CARD_BACK` | unlock the back whose `itemId` is the item; official sends `GCGDSCardBackUnlockNotify`, which 7.2 lacks |
-| `ITEM_USE_GAIN_GCG_CARD_FIELD` | unlock the field whose `itemId` is the item; official sends `GCGDSFieldUnlockNotify`, which 7.2 lacks |
+| `ITEM_USE_GAIN_GCG_CARD_BACK` | unlock the back whose `itemId` is the item; `GCGDSCardBackUnlockNotify` (7.2 8953), as official `unlockCardBack` |
+| `ITEM_USE_GAIN_GCG_CARD_FIELD` | unlock the field whose `itemId` is the item; `GCGDSFieldUnlockNotify` (7.2 8809), as official `unlockField` |
 
 Shops (064) sell these items; nothing here knows about shops.
 
@@ -1459,3 +1459,13 @@ None.
   reads no scene; the bans and feature switch not built). Tests seen failing on a `todo!()` stub
   first. The guest's `GCGApplyInviteBattleReq` still has no 7.2 id, so the invite cannot be
   accepted. In-game check on the crate's `INDEX.md`, not run.
+- [11-24-2026] (09:12:11) `fix/proto-v72-gcg-deck-slots`: the 7.2 Deck List showed every slot locked because
+  `GCGDSDataNotify`'s three unlock lists had no 7.2 numbers, so login's `unlock_deck_id_list`
+  never reached the client. Recovered statically from the 7.2 client: unlocked decks 6, fields
+  15, card backs 14 (each the list its unlock notify's handler appends to), and the back and
+  field unlock notifies `GCGDSCardBackUnlockNotify` 8953 (`card_back_id` 2) and
+  `GCGDSFieldUnlockNotify` 8809 (`field_id` 9). `GCGDSDeckData`'s mapping was checked against
+  the client reader and is right. `items.rs` now sends both notifies on a gained back or field,
+  as official `unlockCardBack` and `unlockField`; harness test seen failing first. Protocol
+  golden tests seen failing first. In-game checks on the protocol's `v72/INDEX.md` and this
+  crate's `INDEX.md`, not run.

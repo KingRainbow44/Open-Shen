@@ -103,9 +103,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     sends the guest a card game duel invite; the guest gets the duel prompt with a 30 s countdown
     and the host sees no error toast.
 - `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts, faces (as face
-  types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify` and
-  `GCGDSCardFaceUnlockNotify` (7.2 has no back or field one); gained cards and faces report to
-  the watchers.
+  types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`,
+  `GCGDSCardFaceUnlockNotify`, `GCGDSCardBackUnlockNotify` and `GCGDSFieldUnlockNotify`; gained
+  cards and faces report to the watchers.
   - [ ] **In-game:** run `give 330019 1` from the console; the reply is not a refusal, and the
     Oceanid character card shows in the card collection without a relog.
   - [ ] **In-game:** `give` a card face item of an owned card; the collection lists the face as
@@ -113,6 +113,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
   - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.
+  - [ ] **In-game:** `give` a card back item and a field item, then open a deck's appearance
+    page without a relog; both show unlocked (7.2: `GCGDSCardBackUnlockNotify` 8953,
+    `GCGDSFieldUnlockNotify` 8809).
 - `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants
   (reported to the card watchers), the level's (3300) with level 1, the deck slot unlocks, a
   finished level lock quest letting the held level go up, the weekly guests' open state (3308)
