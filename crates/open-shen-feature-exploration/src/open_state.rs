@@ -6,7 +6,7 @@ use open_shen_player_core::basic::open_state::OpenStateId;
 use tracing::warn;
 
 /// Official 3.4 values; Sumeru's and Fontaine's match the 7.2 rows that open on their city quests.
-const NAMES: [(&str, u32); 12] = [
+const NAMES: [(&str, u32); 24] = [
     ("OPEN_STATE_CITY_REPUATION_MENGDE", 800),
     ("OPEN_STATE_CITY_REPUATION_LIYUE", 801),
     ("OPEN_STATE_CITY_REPUATION_INAZUMA", 803),
@@ -19,6 +19,19 @@ const NAMES: [(&str, u32); 12] = [
     ("OPEN_STATE_CITY_REPUATION_SUMERU", 3000),
     ("OPEN_STATE_VANASARA", 3001),
     ("OPEN_STATE_CITY_REPUATION_FONTAINE", 4000),
+    // The 7.2 client's own constants: 3.4 has no tribes.
+    ("OPEN_STATE_TRIBAL_REPUTATION_HOOKWALKER", 5006),
+    ("OPEN_STATE_TRIBAL_REPUTATION_MOSASAURUS", 5007),
+    ("OPEN_STATE_TRIBAL_REPUTATION_DRILLHEAD", 5008),
+    ("OPEN_STATE_TRIBAL_REPUTATION_FLAMINGO", 5208),
+    ("OPEN_STATE_TRIBAL_REPUTATION_SHAMANSAURUS", 5209),
+    ("OPEN_STATE_TRIBAL_REPUTATION_FLAMINGO_02", 5210),
+    ("OPEN_STATE_TRIBAL_REPUTATION_SHAMANSAURUS_02", 5211),
+    ("OPEN_STATE_TRIBAL_REPUTATION_HOOKWALKER_02", 5213),
+    ("OPEN_STATE_TRIBAL_REPUTATION_MOSASAURUS_02", 5214),
+    ("OPEN_STATE_TRIBAL_REPUTATION_DRILLHEAD_02", 5215),
+    ("OPEN_STATE_TRIBAL_REPUTATION_BISONSAURUS", 5502),
+    ("OPEN_STATE_TRIBAL_REPUTATION_BISONSAURUS_02", 5503),
 ];
 
 /// True for no state at all, an empty or `OPEN_STATE_NONE` name, and a `defaultState` row.
@@ -57,6 +70,25 @@ mod tests {
             Some(OpenStateId(4000))
         );
         assert_eq!(by_name("OPEN_STATE_FROM_8_0"), None);
+    }
+
+    #[test]
+    fn tribal_reputation_names_resolve_to_their_7_2_ids() {
+        let tribes = [
+            ("HOOKWALKER", 5006, 5213),
+            ("MOSASAURUS", 5007, 5214),
+            ("DRILLHEAD", 5008, 5215),
+            ("FLAMINGO", 5208, 5210),
+            ("SHAMANSAURUS", 5209, 5211),
+            ("BISONSAURUS", 5502, 5503),
+        ];
+
+        for (tribe, id, second) in tribes {
+            let name = format!("OPEN_STATE_TRIBAL_REPUTATION_{tribe}");
+            assert_eq!(by_name(&name), Some(OpenStateId(id)), "{name}");
+            let name = format!("{name}_02");
+            assert_eq!(by_name(&name), Some(OpenStateId(second)), "{name}");
+        }
     }
 
     #[test]

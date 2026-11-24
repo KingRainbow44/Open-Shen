@@ -38,7 +38,7 @@ use crate::instance::{Abilities, AbilityInstance};
 use crate::invoke::resolve;
 use crate::meta::{has_unseen_adds, missing_instance, missing_modifier, modifier_key, parent_of};
 use crate::modifier::{AbilityConfig, AbilitySwitches, ModifierKey, Modifiers};
-use crate::values::{GlobalValues, ServerGlobalValues};
+use crate::values::{GlobalValues, ServerDynamicValues, ServerGlobalValues};
 
 pub type ActionFn = fn(&mut World, &ExecCtx, &ConfigAction) -> Result<(), ExecError>;
 /// `slot` names the mixin's state in the actor's `MixinStates`.
@@ -430,6 +430,9 @@ pub(crate) fn eval_with(
     let server_dynamic = world
         .get_resource::<AbilitySwitches>()
         .is_some_and(|switches| switches.use_server_dynamic_value);
+    let server_copies = world
+        .get::<ServerDynamicValues>(caster)
+        .filter(|_| server_dynamic);
     let server_first = world
         .get_resource::<AbilityConfig>()
         .is_some_and(|config| config.use_server_override_map);
@@ -443,6 +446,9 @@ pub(crate) fn eval_with(
         }
         if let Some(value) = specials.and_then(|specials| specials.get(&key)) {
             return *value;
+        }
+        if let Some(value) = server_copies.and_then(|values| values.get(key)) {
+            return value;
         }
         let client = globals.and_then(|globals| globals.get(key));
         let server = server_globals.and_then(|values| values.get(key));
@@ -710,7 +716,9 @@ mod tests {
     use super::*;
     use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::testing::modifier;
-    use crate::values::{set_global_value, set_server_global_value};
+    use crate::values::{
+        set_dynamic_value, set_global_value, set_server_dynamic_value, set_server_global_value,
+    };
 
     const BASE: [(FightProp, f32); 2] =
         [(FightProp::BaseHp, 1000.0), (FightProp::BaseAttack, 100.0)];
@@ -899,6 +907,22 @@ mod tests {
             ..AbilitySwitches::default()
         });
         assert_eq!(eval_out(&mut stage, "SGV_Level"), Some(3.0));
+    }
+
+    #[test]
+    fn a_server_dynamic_value_overrides_the_client_value_only_under_the_switch() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let world = &mut stage.harness.world;
+        set_dynamic_value(world, avatar, key_hash("_Damage"), 3.0);
+        set_server_dynamic_value(world, avatar, key_hash("_Damage"), 7.0);
+
+        assert_eq!(eval_out(&mut stage, "_Damage"), Some(3.0));
+        stage.harness.world.insert_resource(AbilitySwitches {
+            use_server_dynamic_value: true,
+            ..AbilitySwitches::default()
+        });
+        assert_eq!(eval_out(&mut stage, "_Damage"), Some(7.0));
     }
 
     #[test]

@@ -174,9 +174,9 @@ list).
   - [ ] **In-game:** once the tribal messages are recovered, in Natlan, open an unlocked tribe's
     reputation page; its level and exp show. Claim an explore reward once the tribe's area
     percent is met; the reward arrives once and the tribe's exp rises.
-  - [ ] **In-game:** once the tribal messages are recovered, with `tribal_open_when_unresolved` at
-    its default, open a tribe page the client shows as unlocked and claim a reached level reward;
-    it arrives once. With it `false`, the same claim is refused as not open.
+  - [ ] **In-game:** once the tribal messages are recovered, claim a reached tribe level reward
+    before finishing quest 500119 (the 7.2 open state rows' cond); it is refused as not open.
+    Finish the quest and claim again; it arrives once.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
   `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`

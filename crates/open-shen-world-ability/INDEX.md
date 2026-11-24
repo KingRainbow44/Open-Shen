@@ -19,7 +19,7 @@ authorities read.
   (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
   `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
   `SetTeamFightPropertyToOverrideMapKey`, `ResetAbilitySpecial`, `SetCrashDamage`,
-  `GetFightProperty`, `SetGlobalValueV2`, in `values.rs`), `EquipAffixStart` with the runtime
+  `GetFightProperty`, `SetGlobalValueV2`, `CopyGlobalValue`, in `values.rs`), `EquipAffixStart` with the runtime
   `AffixCooldowns` (`affix.rs`), `DebugLog` and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and
   `ReduceHPDebts` through `HpDebtHooks`, which init fills with world-combat's debt calls
   (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
@@ -348,6 +348,8 @@ authorities read.
   keys on an entity not yet shown, no notify), `add_server_global_value`,
   `dynamic_value` (client values, then server ones, official's single map),
   `send_global_value_update` (a `ServerUpdateGlobalValueNotify` add or set the server does not
-  keep) and the server-side global value writes the value actions share.
+  keep), `ServerDynamicValues` with `set_server_dynamic_value` and `read_dynamic_float`
+  (official `server_dynamic_value_map_`, never synced) and the server-side global value writes
+  the value actions share.
 - `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,
   then its config abilities).
