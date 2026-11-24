@@ -238,6 +238,13 @@ pub fn change_module(world: &mut World, module_id: u32) -> Result<(), HomeError>
   searches every scene of the module and moves the player to the scene it is found in) or to the
   main house. The safe point answers `HOME_NOT_SUPPORT`: it needs the client's per-scene safe
   points.
+- Every home scene entry after the first of a world, the room jump and the way back included, is
+  sent `HomeBasicInfoNotify` again (client recovery, 7.2): the 7.2 client asks for the scene's
+  arrangement (`HomeGetArrangementInfoReq` with the current scene and the room) only from its
+  `HomeBasicInfoNotify` handler, once per loaded home scene, and draws only the arrangement
+  answered for the scene it stands in. Official 3.4 sends the notify on world entry only
+  (`HomeWorld::playerEnter`, `Home::notifyAllDataToPlayer`); without the resend a 7.2 room loads
+  as an empty starfield and the exterior comes back empty from it.
 
 ### Arrangements (`arrangement.rs`)
 
@@ -926,7 +933,7 @@ home transfer falls back. Sent here: `HomeComfortInfoNotify`,
 (`root::notify_basic_info`, official `Home::notifyHomeBasicInfo`: module, room, edit mode, level
 and exp, owner card, limited shop info, every input a home world component). `add_home_exp` sends
 it to everyone in the home when the exp or level changes, as official `HomeBasicComp::addExp` and
-`levelUp`; the seam sends it on entry and after a room change.
+`levelUp`; the seam sends it on every home scene entry and after a room change.
 
 Orderings (official `Home::notifyAllDataToPlayer` then `notifyHomeDataAftereSceneInitFinish`): on
 entering a home scene, `HomeBasicInfoNotify`, `HomeComfortInfoNotify`, the limited shop info
@@ -1492,3 +1499,14 @@ None.
   `HomePlantSubFieldData` carries `home_gather_id` at 5 and `seed_id` at 15 (the client looks 15
   up in the plant table, keyed by seed id), so `plant.rs`'s fields now reach a 7.2 client.
   In-game check in the v72 `INDEX.md`, not run.
+- [11-24-2026] (10:40:00) In-game lead's L3-15 on `fix/world-home-room-interior`: entering the
+  Floating Abode mansion (2202) loaded an empty starfield. The arrangement for 2202 was sent once at
+  realm entry and was right; the 7.2 client caches the room's copy but draws only an arrangement
+  answered while it stands in that scene, and asks again only from its `HomeBasicInfoNotify`
+  handler, once per loaded home scene. The seam now resends `HomeBasicInfoNotify` on every later
+  home scene entry (see "Modules and scenes"). Test
+  `a_move_between_home_scenes_resends_only_the_basic_info` replaces the old no-resend test and was
+  seen failing first. Also read: the 7.2 reader puts field 8 in the model's list at +0x18 and field
+  10 at +0x20, but which is doors and which stairs was not reached, so `stair_list` and
+  `door_list` stay unmapped and a room still reaches the client without its doors and stairs. The
+  in-game check is on the game seam's `INDEX.md`, not run.
