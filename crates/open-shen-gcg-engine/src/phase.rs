@@ -275,12 +275,6 @@ impl Duel {
         }
     }
 
-    /// A `NextPhase` pack holding the change.
-    pub(crate) fn change_phase(&mut self, after: Phase, allowed: Vec<Controller>) {
-        self.open_pack(ActionKind::NextPhase, None);
-        self.change_phase_in_pack(after, allowed);
-    }
-
     /// Both opening hands are kept; every opening choice is in.
     pub(crate) fn finish_redraw(&mut self) {
         self.open_pack(ActionKind::NextPhase, None);
