@@ -1458,7 +1458,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  262 done but 246, 248, 261 (Mamere's pool), 256 and 260; NPC guests 101 to 115 done, 116 next.
+  262 done but 246, 248, 256, 260, 261 (Mamere's pool); NPC guests 101 to 120 done; 263 next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1654,3 +1654,17 @@ None.
   Edges spend a usage per skill that dealt their element; Craggy Greatshield takes 2 off a hit and
   one more usage for Geo; Xiao's talent discount acts twice per round; Final Frenzy hears the other
   Kairagi characters by id. NPC guests 116 to 120 and weekly guests 256, 260 and 263 on are next.
+- [11-24-2026] (10:47:08) Stage 3 wave 8 (`feat/gcg-engine-wave5-vocabulary`): 832 scripts make
+  every game of NPC guests 116 to 120 playable, with no new vocabulary (`RULES_REVISION` stays 10).
+  Wave 7 picks undone: a Ward now loses a usage to each hit its shell element reacts with and
+  blocks all damage while held, so it breaks after two and Broken Ward's Stun follows; Xiao's talent
+  discount spends one Yaksha's Mask point per use. Kept: Iai: Sheathed still prepares the strike
+  itself, since each Iai character has one prepare status card and Breathing re-creating it would
+  refresh the card the strike then removes. Agent picks: Eremite "once per match" is a `COUNTER` on
+  the character; Pyro Scorpion's negation and its Blessing count as two acts of a four-per-round
+  limit; Stone Drake's Guardian Stance takes 2 off once per round, refreshed each Round Start, and
+  costs the summon one usage, never the extra one for Geo; Beacon of the Reed Sea's two bonuses share
+  one twice-per-round limit; Arkhe Deactivation is unscripted (no condition reads the attacker's
+  tags); Aegis of Abyssal Flame has no piercing on depletion and Chains of Warding Thunder no switch
+  tax. Mamere's pool (54 cards left) still blocks 246, 248, 256, 260, 261 and 296; 263 Freminet is
+  next, needing draw, starting deck name, control immunity and select-from-N vocabulary.

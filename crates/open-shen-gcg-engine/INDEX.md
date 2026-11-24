@@ -167,7 +167,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     no card face is revealed until played.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
   (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 245, 247,
-  249 to 255, 257 to 259 and 262, every game of NPC guests 101 to 115) set up with no unplayable
+  249 to 255, 257 to 259 and 262, every game of NPC guests 101 to 120) set up with no unplayable
   card, and the starter deck plays four rounds against each, and against itself, over three seeds.
   - [ ] **In-game:** challenge weekly guest Kuki Shinobu (game 2541) with Fortress of Meropide in
     her support zone; after her active character takes damage or heals six times, one card in your
@@ -177,6 +177,18 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** challenge NPC guest Patton (game 1013); the Cryo Abyss Mage starts with Cryo
     Ward and Cryo applied, and the Anemoboxer's Stormwind Barrier shields 2 while it prepares
     Avenging Squall.
+  - [ ] **In-game:** against Patton (game 1013), hit the Cryo Abyss Mage twice with reactions on
+    its Cryo; Cryo Ward takes all damage until then, breaks on the second, and the Mage is Stunned.
+  - [ ] **In-game:** with Xiao and his talent, use the Burst, then the Elemental Skill twice; each
+    costs one Anemo die less and Yaksha's Mask loses a point each time.
+  - [ ] **In-game:** challenge NPC guest Maruf (game 1165); bring the Abyss Lector to 0 HP, it heals
+    to 4 and Aegis of Abyssal Flame appears, and Electro Crystal Core saves the Electro Hypostasis.
+  - [ ] **In-game:** challenge NPC guest Eugene (game 1175); the Eremite Sunfrost's Burst prepares
+    for two actions, the second dealing 6; below 8 HP it gains Spirit of Omen's Awakening once.
+  - [ ] **In-game:** challenge NPC guest Lectoure (game 1195); after Pyro Scorpion is equipped,
+    Burning Assault deals 2 plus 1 per Scorpion Blessing stack, and the stacks leave.
+  - [ ] **In-game:** challenge NPC guest Vienne (game 1205); Ruin Drake absorbs the first element
+    that hits it, halves that element, and its Burst deals 6 of it once.
   - [ ] **In-game:** with Faruzan, use her Elemental Skill, then a Charged Attack; it costs one die
     less, deals Anemo, and the target shows Pressurized Collapse, which switches it back to active
     at the End Phase.
