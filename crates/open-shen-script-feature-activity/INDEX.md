@@ -40,7 +40,7 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     `tp 55 252 2790 3` and collect the energy orbs of group 133315072 (scene 3); the trace log's
     `MarkGroupLuaAction` `ActivityTreasureSeelie1` carries `region_order` 1, that region's
     `openDay`.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`SUMMER_TIME`, whose kind loads the group), then
     `tp -264 202 -641 4` into region 71003 of group 144004071 (scene 4); the server log shows
     `ScriptLib.UnlockFloatSignal in group 144004071: bad argument group_id: the float signal
@@ -119,7 +119,7 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   challenge or gallery run in `ExhibitionPlays` (-1 past 1000 uids). A run's `ChallengeFinished`
   lands its writes on success for its players standing in the play's scene; each successful
   `GallerySettled` lands the settled player's alone; a run's start drops what earlier runs left.
-  - [ ] **In-game:** `tp -1232 226 3796 3` into the init region of the Sumeru nursery puzzle,
+  - [x] **In-game:** `tp -1232 226 3796 3` into the init region of the Sumeru nursery puzzle,
     group 133301110 (scene 3); its enter action picks a level and the debug log reads
     `## TD_SOLD : LF_Exhibition_GetLevelData |levelDataDec = 0`. Run `quest accept 7310607
     --force` and `quest finish 7310607`; the log reads `LF_Exhibition_SetLevelData` with a

@@ -5,14 +5,13 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     GCGBossChallengeData, GCGDSCardData, GCGDSDataNotify, GCGDSDeckData, GCGGameBriefData,
-    GCGGameBriefDataNotify, GCGLevelChallengeNotify, GCGLevelData, GCGTCTavernChallengeData,
-    GCGTCTavernChallengeDataNotify,
+    GCGGameBriefDataNotify, GCGLevelChallengeNotify, GCGLevelData, GCGTCTavernChallengeDataNotify,
 };
 use open_shen_resources::GcgTables;
 
 use crate::deck::{self, DeckLimits};
 use crate::model::{GameId, GcgActiveDuel, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern};
-use crate::{progress, unlock};
+use crate::{progress, tavern, unlock};
 
 /// The official GCG component's slot, after the open state notify.
 pub const RANK: LoginRank = LoginRank(6800);
@@ -21,6 +20,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     crate::open_level_if_due(world, player);
     crate::open_if_due(world, player);
     crate::unlock_slots(world, player);
+    tavern::on_login(world, player);
     unlock::on_login(world, player);
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -113,11 +113,7 @@ fn tavern_notify(tavern: &GcgTavern) -> GCGTCTavernChallengeDataNotify {
     let characters = tavern
         .characters
         .iter()
-        .map(|(id, levels)| GCGTCTavernChallengeData {
-            unlock_level_id_list: levels.iter().map(|level| level.0).collect(),
-            character_id: *id,
-            ..GCGTCTavernChallengeData::default()
-        });
+        .map(|(id, levels)| tavern::challenge_data(*id, levels));
 
     GCGTCTavernChallengeDataNotify {
         tavern_challenge_list: characters.collect(),

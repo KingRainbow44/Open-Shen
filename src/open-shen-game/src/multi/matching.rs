@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::{PlayerIndex, Registrar, World};
 use open_shen_feature_match::events::{MatchEvent, on_match_event};
+#[cfg(feature = "feature-gcg")]
+use open_shen_feature_match::match_state::MatchState;
 use open_shen_feature_match::match_state::{
     MatchTarget, RemoveReason, on_member_joined, on_member_left, on_team_started,
 };
@@ -16,9 +18,10 @@ use open_shen_protobuf::Message;
 use open_shen_transport::PartitionRpc;
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::proto::{
-    AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, MatchKindBin,
-    MatchMemberNotify, MatchPlayerInfo, MatchRemoveReason, MatchResultNotify, RemoveMatchUnitReq,
-    RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp, match_result_notify::Event,
+    AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, CreateGcgDuelRsp,
+    GcgMatchDeck, MatchKindBin, MatchMemberNotify, MatchPlayerInfo, MatchRemoveReason,
+    MatchResultNotify, RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
+    match_result_notify::Event,
 };
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::CandidateTeamStarted;
@@ -27,6 +30,8 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::{debug, warn};
 
 use super::calls;
+#[cfg(feature = "feature-gcg")]
+use super::gcg::match_deck as card_game_deck;
 use super::mp::blacklist;
 use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld, has_pre_entered};
 use crate::runtime::RuntimeEnv;
@@ -57,21 +62,33 @@ fn team_started(world: &mut World, event: &CandidateTeamStarted) {
     on_team_started(world, event.host);
 }
 
-/// A card game match needs 074's `check_can_match` and `on_match_formed`, not built yet.
+/// A card game start runs 074's `check_can_match` first; its seat rides as the unit's deck.
 fn start_match(world: &mut World, intent: StartMatch) {
     let StartMatch {
         uid,
         target,
         mut players,
     } = intent;
-    if let MatchTarget::Gcg { .. } = target {
-        debug!("{uid}'s card game match refused: 074 has no card game matching yet");
-        return on_match_reply(world, uid, MultiReply::Failed(Retcode::FAIL));
-    }
+    let gcg = match target {
+        MatchTarget::Gcg { match_id } => match card_game_deck(world, uid, match_id) {
+            Ok(deck) => Some(deck),
+            Err(retcode) => {
+                debug!("{uid}'s card game match {match_id} refused: {retcode:?}");
+                return on_match_reply(world, uid, MultiReply::Failed(retcode));
+            }
+        },
+        _ => None,
+    };
 
     fill_blacklists(world, &mut players);
-    let request = add_request(target, wants_host(world, target), &players);
+    let request = add_request(target, wants_host(world, target), &players, gcg);
     call(world, uid, &multi::MATCH_UNIT_ADD, request, added);
+}
+
+/// Without feature-gcg nothing can seat a card game player.
+#[cfg(not(feature = "feature-gcg"))]
+fn card_game_deck(_: &World, _: Uid, _: u32) -> Result<GcgMatchDeck, Retcode> {
+    Err(Retcode::FAIL)
 }
 
 /// Official `startMatch`'s `MATCH_IDENTITY_HOST`: a multiplayer world or a guest on its way in.
@@ -183,7 +200,12 @@ fn failed(what: &str, error: &str) {
     }
 }
 
-fn add_request(target: MatchTarget, wants_host: bool, players: &[MatchPlayer]) -> AddMatchUnitReq {
+fn add_request(
+    target: MatchTarget,
+    wants_host: bool,
+    players: &[MatchPlayer],
+    gcg: Option<GcgMatchDeck>,
+) -> AddMatchUnitReq {
     let (kind, target_id) = match target {
         MatchTarget::Dungeon(dungeon) => (MatchKindBin::DUNGEON, dungeon.0),
         MatchTarget::MpPlay(id) => (MatchKindBin::MP_PLAY, id),
@@ -195,6 +217,7 @@ fn add_request(target: MatchTarget, wants_host: bool, players: &[MatchPlayer]) -
         target_id,
         players: players.iter().map(player_info).collect(),
         wants_host,
+        gcg,
         ..AddMatchUnitReq::default()
     }
 }
@@ -300,6 +323,7 @@ pub(crate) async fn forward_results(
 
 async fn on_match_result(env: &RuntimeEnv, notify: MatchResultNotify) {
     let pushed = notify.uid;
+    let duel = formed_duel(&notify);
     let Some((uid, event)) = match_event(notify) else {
         return debug!("match result for {pushed} carries no event 071 handles, dropped");
     };
@@ -308,10 +332,53 @@ async fn on_match_result(env: &RuntimeEnv, notify: MatchResultNotify) {
     };
 
     let ran = world
-        .run(move |cx| on_match_event(cx.world, uid, event))
+        .run(move |cx| match_result(cx.world, uid, event, duel))
         .await;
     if let Err(error) = ran {
         debug!("match result for {uid} skipped: {error}");
+    }
+}
+
+/// 071 first; then a card game refusal punishes and a formed team's duel takes the player.
+#[cfg(feature = "feature-gcg")]
+fn match_result(world: &mut World, uid: Uid, event: MatchEvent, duel: Option<CreateGcgDuelRsp>) {
+    let refused = refused_card_game(world, uid, &event);
+    on_match_event(world, uid, event);
+    super::gcg::on_match_result(world, uid, refused, duel.as_ref());
+}
+
+/// Without feature-gcg no card game match starts, so none is refused or forms.
+#[cfg(not(feature = "feature-gcg"))]
+fn match_result(world: &mut World, uid: Uid, event: MatchEvent, _: Option<CreateGcgDuelRsp>) {
+    on_match_event(world, uid, event);
+}
+
+/// The card game match `uid` refused or let time out, read before 071 drops its state.
+#[cfg(feature = "feature-gcg")]
+fn refused_card_game(world: &World, uid: Uid, event: &MatchEvent) -> Option<u32> {
+    let refusal = |reason: RemoveReason| {
+        matches!(reason, RemoveReason::Refused | RemoveReason::ConfirmTimeout)
+    };
+    let refused = match event {
+        MatchEvent::Dismissed { reason, uids, .. } => uids.contains(&uid) && refusal(*reason),
+        MatchEvent::Removed { reason } => refusal(*reason),
+        _ => false,
+    };
+    if !refused {
+        return None;
+    }
+
+    let player = world.resource::<PlayerIndex>().get(uid)?;
+    match world.get::<MatchState>(player)?.target()? {
+        MatchTarget::Gcg { match_id } => Some(match_id),
+        _ => None,
+    }
+}
+
+fn formed_duel(notify: &MatchResultNotify) -> Option<CreateGcgDuelRsp> {
+    match &notify.event {
+        Some(Event::Formed(formed)) => formed.duel.clone(),
+        _ => None,
     }
 }
 
@@ -427,7 +494,7 @@ mod tests {
     #[test]
     fn a_start_becomes_a_unit_of_its_target_with_the_host_first() {
         let target = MatchTarget::Dungeon(DungeonId(5008));
-        let request = add_request(target, true, &[player(HOST), player(GUEST)]);
+        let request = add_request(target, true, &[player(HOST), player(GUEST)], None);
 
         assert_eq!(request.kind, MatchKindBin::DUNGEON);
         assert_eq!(request.target_id, 5008);
@@ -541,7 +608,7 @@ mod tests {
             },
         ];
         for case in cases {
-            let request = add_request(case.target, false, &[player(HOST)]);
+            let request = add_request(case.target, false, &[player(HOST)], None);
             assert_eq!(request.kind, case.kind, "{:?}", case.target);
             assert_eq!(request.target_id, case.target_id, "{:?}", case.target);
         }
@@ -714,6 +781,67 @@ mod tests {
             let expected = MatchEvent::Removed { reason };
             assert_eq!(converted(Event::Removed(removed)), Some(expected));
         }
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    fn queued_for(world: &mut World, target: MatchTarget) {
+        let player = world.resource::<PlayerIndex>().get(coop::HOST).unwrap();
+        let queued = MatchState::Queued {
+            target,
+            begin: UnixMillis(0),
+            estimate: Duration::ZERO,
+        };
+        world.entity_mut(player).insert(queued);
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    fn dismissed(reason: RemoveReason, uids: Vec<Uid>) -> MatchEvent {
+        MatchEvent::Dismissed {
+            reason,
+            uids,
+            requeued: false,
+        }
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    #[test]
+    fn only_a_refusal_or_a_timeout_of_a_card_game_match_names_its_match() {
+        let (_, mut world) = host_world();
+        queued_for(&mut world, MatchTarget::Gcg { match_id: 101 });
+        let refused = |world: &World, event| refused_card_game(world, coop::HOST, &event);
+
+        let mine = dismissed(RemoveReason::Refused, vec![coop::HOST]);
+        assert_eq!(refused(&world, mine.clone()), Some(101));
+        let other = dismissed(RemoveReason::Refused, vec![coop::GUEST]);
+        assert_eq!(refused(&world, other), None);
+        let cancelled = dismissed(RemoveReason::Cancelled, vec![coop::HOST]);
+        assert_eq!(refused(&world, cancelled), None);
+        let timed_out = MatchEvent::Removed {
+            reason: RemoveReason::ConfirmTimeout,
+        };
+        assert_eq!(refused(&world, timed_out), Some(101));
+        queued_for(&mut world, MatchTarget::Dungeon(DungeonId(5008)));
+        assert_eq!(refused(&world, mine), None);
+    }
+
+    #[test]
+    fn a_formed_push_carries_the_teams_duel_and_no_other_push_does() {
+        let formed = MatchTeamFormed {
+            team_id: 1,
+            members: vec![HOST.0, GUEST.0],
+            duel: Some(CreateGcgDuelRsp {
+                duel_id: 9,
+                verify_code: 4,
+                ..CreateGcgDuelRsp::default()
+            }),
+            ..MatchTeamFormed::default()
+        };
+
+        let duel = formed_duel(&notify(GUEST, Event::Formed(formed))).unwrap();
+
+        assert_eq!((duel.duel_id, duel.verify_code), (9, 4));
+        let requeued = notify(GUEST, Event::Requeued(MatchRequeued::default()));
+        assert!(formed_duel(&requeued).is_none());
     }
 
     #[test]

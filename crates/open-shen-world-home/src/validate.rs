@@ -28,6 +28,8 @@ pub struct ArrangementFacts {
     pub home_level: u32,
     /// 054: `OPEN_STATE_HOME_AVATAR`.
     pub home_avatar_open: bool,
+    /// 075: the module's scenes the owner entered, with the blocks granted to the owner.
+    pub entered_scenes: BTreeMap<SceneId, BTreeSet<u32>>,
 }
 
 pub fn validate(
@@ -45,7 +47,7 @@ pub fn validate(
     check_main_house(tables, scenes, module, proposed)?;
     check_each_block(tables, proposed)?;
     check_ids(tables, proposed)?;
-    check_counts(tables, module, current, proposed, facts)?;
+    check_counts(tables, module, proposed, facts)?;
     check_npcs(tables, module, proposed, facts)?;
     check_suites_unlocked(proposed, facts)
 }
@@ -54,24 +56,25 @@ pub fn validate(
 pub fn furniture_needed(
     tables: &HomeTables,
     module: &ModuleState,
-    current: &SceneArrangement,
     proposed: &SceneArrangement,
+    entered: &BTreeMap<SceneId, BTreeSet<u32>>,
 ) -> BTreeMap<ItemId, u32> {
-    let mut counts = live_counts(module, current, proposed);
+    let mut counts = live_counts(module, proposed, entered);
     counts.retain(|id, _| !is_special(tables, *id, &NOT_OWNED));
     counts
 }
 
-/// Every piece of the unlocked blocks of `proposed` and of the module's other live scene.
+/// Every piece of `proposed` and of the module's other live scene in the owner's granted blocks.
 fn live_counts(
     module: &ModuleState,
-    current: &SceneArrangement,
     proposed: &SceneArrangement,
+    entered: &BTreeMap<SceneId, BTreeSet<u32>>,
 ) -> BTreeMap<ItemId, u32> {
     let mut counts = BTreeMap::new();
-    count_unlocked_pieces(proposed, current, &mut counts);
-    if let Some(other) = other_live_scene(module, proposed.scene_id) {
-        count_unlocked_pieces(other, other, &mut counts);
+    for scene in live_pair(module, proposed) {
+        if let Some(granted) = entered.get(&scene.scene_id) {
+            count_granted_pieces(scene, granted, &mut counts);
+        }
     }
     counts
 }
@@ -386,14 +389,14 @@ fn live_pair<'a>(
     std::iter::once(proposed).chain(other_live_scene(module, proposed.scene_id))
 }
 
-/// Persistent and deployed pieces of `scene`'s blocks that `flags` has unlocked.
-fn count_unlocked_pieces(
+/// Persistent and deployed pieces of `scene`'s `granted` blocks.
+fn count_granted_pieces(
     scene: &SceneArrangement,
-    flags: &SceneArrangement,
+    granted: &BTreeSet<u32>,
     counts: &mut BTreeMap<ItemId, u32>,
 ) {
     for (id, block) in &scene.blocks {
-        if !flags.blocks.get(id).is_some_and(|block| block.unlocked) {
+        if !granted.contains(id) {
             continue;
         }
         for piece in block.persistent.iter().chain(&block.deployed) {
@@ -405,13 +408,15 @@ fn count_unlocked_pieces(
 fn check_counts(
     tables: &HomeTables,
     module: &ModuleState,
-    current: &SceneArrangement,
     proposed: &SceneArrangement,
     facts: &ArrangementFacts,
 ) -> Result<(), ArrangementError> {
+    let entered = &facts.entered_scenes;
     if let Some(house) = proposed.main_house {
         let mut scene = BTreeMap::new();
-        count_unlocked_pieces(proposed, current, &mut scene);
+        if let Some(granted) = entered.get(&proposed.scene_id) {
+            count_granted_pieces(proposed, granted, &mut scene);
+        }
         if scene.get(&house.furniture_id) != Some(&1) {
             return Err(ArrangementError::scene(
                 Retcode::HOME_INVALID_ARRANGE_MAIN_HOUSE_PARAM,
@@ -420,7 +425,7 @@ fn check_counts(
     }
 
     // Official runs `checkArrangeLimit` then `checkFurnitureItemCount` id by id.
-    for (id, count) in live_counts(module, current, proposed) {
+    for (id, count) in live_counts(module, proposed, entered) {
         if is_special(tables, id, &NOT_ARRANGED) {
             return Err(ArrangementError::scene(
                 Retcode::HOME_FURNITURE_CANNOT_ARRANGE,
@@ -583,7 +588,7 @@ mod tests {
     use crate::testing::{
         CAT, CHAIR, COMPANION, COMPANION_FURNITURE, CUSTOM_NODE, DOOR, EXTERIOR, FIELD, FISH,
         FLOOR, GROUP_HEIGHT, GROUP_PIECE, GROUP_RADIUS, MAIN_HOUSE, OTHER_HOUSE, OTHER_ROOM, ROOM,
-        SECOND_COMPANION, STAIR, TABLE, UNIT, WALL, piece, scene_tables, tables,
+        SECOND_COMPANION, STAIR, TABLE, UNIT, WALL, every_block, piece, scene_tables, tables,
     };
 
     struct Case {
@@ -617,6 +622,7 @@ mod tests {
                 unlocked_suites: BTreeSet::from([1001]),
                 home_level: 1,
                 home_avatar_open: true,
+                entered_scenes: every_block(&module),
             };
             Self {
                 tables,
@@ -1187,7 +1193,12 @@ mod tests {
         let case = Case::new();
         let exterior = case.scene(EXTERIOR);
 
-        let needed = furniture_needed(&case.tables, &case.module, &exterior, &exterior);
+        let needed = furniture_needed(
+            &case.tables,
+            &case.module,
+            &exterior,
+            &case.facts.entered_scenes,
+        );
 
         assert_eq!(needed[&MAIN_HOUSE], 1);
         assert_eq!(needed.get(&DOOR), None);
@@ -1205,6 +1216,30 @@ mod tests {
             case.code(&proposed),
             Retcode::HOME_FURNITURE_COUNT_NOT_ENOUGH
         );
+    }
+
+    #[test]
+    fn the_other_scene_counts_only_once_the_owner_entered_it() {
+        let mut case = Case::new();
+        let room = case.module.scenes.get_mut(&ROOM).unwrap();
+        deploy(room, 1, vec![piece(TABLE, 40), piece(TABLE, 41)]);
+        case.facts.entered_scenes.remove(&ROOM);
+        let mut proposed = case.scene(EXTERIOR);
+        deploy_beside_the_house(&mut proposed, vec![piece(TABLE, 50), piece(TABLE, 51)]);
+
+        assert_eq!(case.check(&proposed), Ok(()));
+    }
+
+    #[test]
+    fn a_block_not_granted_to_the_owner_does_not_count() {
+        let mut case = Case::new();
+        case.facts.owned_furniture.remove(&FLOOR);
+        case.facts.entered_scenes.insert(ROOM, BTreeSet::new());
+        let room = case.scene(ROOM);
+
+        assert_eq!(case.check(&room), Ok(()));
+        case.facts.entered_scenes.insert(ROOM, BTreeSet::from([1]));
+        assert_eq!(case.code(&room), Retcode::HOME_FURNITURE_COUNT_NOT_ENOUGH);
     }
 
     #[test]
