@@ -100,7 +100,7 @@ authorities read.
   - [ ] **In-game:** with Mavuika on the field and Fighting Spirit filled to 200 by the `energy`
     command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties
     when it starts.
-  - [ ] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
+  - [x] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
   - [x] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
     there after swapping avatars.
   - [x] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
