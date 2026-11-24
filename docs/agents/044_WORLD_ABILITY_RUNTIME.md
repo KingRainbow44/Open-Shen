@@ -1618,3 +1618,14 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   unrecoverable; the captured local id bring-up; the 7.2 dungeon ability key (`DGMMHCBBEJK` is still
   only a candidate); `entityTags.initTags`, which `binout/entity.rs` does not read; the `INDEX.md`
   task, since the full gate was not run for this sync. Docs only.
+- [11-24-2026] (06:32:20) Design for the mist trial's missing team ability (dungeon 8301, scene
+  47201): official `getAllDynamicConfigAbilities` gives a `PROT_ENTITY_TEAM` entity the
+  `teamAbilities` of every level entity config of its scene, dungeons included, after the default
+  team list and before the team ability groups (`initTeamEntityAbility`).
+  `LevelEntity_Activity_V3_3_LostCity_47201` lists `ActivityAbility_MistTrialV3_Team_47201` there,
+  whose think interval calls `SLC_MistTrial_TryStartChallenge` on group 247201001; without it the
+  challenge and gallery 31001 never start. 017's `LevelEntity` gains `team_abilities`
+  (`teamAbilities`, 7.2 `GAKBFMMJCNM` per 018, confirmed against AstaPS-Resource's readable
+  `TestLevel_Cold`), and `server_entity_wanted` puts the team entity's scene list between the
+  defaults and the groups. Unit tests: the reader by plain and 7.2 keys, and a team entity in a
+  level dungeon holding the default then the level team ability. In-game check on `team.rs`.
