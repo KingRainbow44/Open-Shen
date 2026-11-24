@@ -942,7 +942,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [ ] **In-game:** on a fresh account before quest 2010001, the Paimon menu's wish entry is
   locked; run `openstate 31 1` and it opens the wish menu.
 - [ ] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
-  the account never wished on, then relog; the Paimon menu's wish entry shows the new mark.
+  the account never wished on, then relog; the login `GachaSimpleInfoNotify` carries `is_new` and
+  the HUD's wish icon shows its red dot (the 7.2 Paimon menu's wish tile has none).
 
 ## References
 
@@ -1227,3 +1228,18 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   the six five-star weapons (two swords, two catalysts, a claymore, a bow), on none of `A302` to
   `A308`; a task above says what to open in the client. In-game check unticked on the crate's
   `INDEX.md`.
+- [11-24-2026] (00:02:18) In-game T2 fails on `fix/game-ingame-t2-gacha-face-fails`:
+  - Capturing Radiance (T2-6): `DoGachaRsp.make_win_50_50` is 462 in 7.2, recovered statically
+    (the class's reader stores the bool on tag 3696, its only unnamed bool, and the DoGachaRsp
+    handler hands it to the gacha module beside the pulled items); mapped in the protocol
+    repository with a golden test. The Capturing Radiance check can now run.
+  - Details page up lists (T2-7): the pack's `gachaProbUrl` templates carry only `{banner}`, so
+    the page never saw an override. `GachaInfo`'s details url now gets `up5` and `up4` appended,
+    after overrides, when its template lacks the placeholders; the sdk still reads them from the
+    url, so it shows the banner's live calendar entry without a calendar of its own. The banner
+    panel art is a baked prefab; the up4 check now names `GetGachaInfoRsp` and the details page.
+  - New wish mark: the 7.2 client stores `GachaSimpleInfoNotify.is_new` (8) in its gacha module
+    and raises red point 1061 from it, the dot on the HUD's wish icon; its Paimon menu wish tile
+    has no red point. Seen on client 2: the dot showed after the 04:25Z relog with `is_new` true
+    and was gone after the 04:35Z and 04:51Z logins with `{}`. No server change; the check names
+    the HUD icon.

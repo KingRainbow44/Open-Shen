@@ -2052,3 +2052,12 @@ None.
   group load calls `ChangeDeathZone(330111, {is_open = true})` when `GetDeathZoneStatus` reads 0),
   which the official server runs the same way; the matched zones still start closed. No code
   change; the seam's in-game check is reworded to expect the reopen, not run.
+- [11-24-2026] (00:02:18) In-game R14-4 on `fix/game-ingame-t2-gacha-face-fails`: the owner got
+  `GroupLinkAllNotify` only in the login burst, before the world's owner is known, and the 7.2
+  client then treats every bundle as another world's: its bundle reader adds a map mark only for
+  a row with an icon (or a mark id) when the row is `guestShow` or the world is the player's own,
+  so luminance bundle 50790101 never got its mark. The seam now sends the owner's
+  `GroupLinkAllNotify` after the routines and blossoms on the owner's first `SceneInitFinished`,
+  as official `notifyWorldAndOwnerData` does at every world enter (the login one stays, as
+  official's `notifyAllData`); the client's notify handler clears its bundles and re-adds them,
+  marks included. `is_activated` plays no part in the mark.
