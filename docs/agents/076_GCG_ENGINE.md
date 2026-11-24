@@ -1740,3 +1740,19 @@ None.
   `Discover` at 6 lists the offered guids at 4); the engine shows the offered cards and
   `open-shen-multi` sends the offer and the allowed side list. No new scripts (881); Bond of Life
   and guest 270, guests 266 to 269 and Mamere's pool systems are next.
+- [11-24-2026] (13:36:25) Stage 3 hand-off after wave 11 (`feat/gcg-engine-wave5-vocabulary`), for
+  the next agent, in order:
+  1. Bond of Life (card 122, `Reaction_1221` to `Reaction_1223`): read rule 3's reaction rule
+     text (121 to 137) from the 7.2 client and add them as built-ins in `builtin.rs`, tests first;
+     then guest 270 Arlecchino (skills 13141 to 13147, Blood-Debt Directive 113141, her talent
+     213141, Heart of Khvarena's Brilliance 312021).
+  2. Weekly guests 266 to 269, not yet surveyed (268 also holds Mamere).
+  3. Mamere's pool: 38 of the 104 obtainable Food, Location, Companion and Item cards lack
+     scripts; it blocks 246, 248, 256, 260, 261, 264 (Eremite Teatime's pools) and 296. Systems
+     it needs, roughly by cards: Adventure (keyword 66, `Reaction_1711`), Cost Increase and Cost
+     Reduction on cards (3004, 3005), Empowerment and Untunable (3006, 3007), Simulanka, Lunar
+     reactions, Battle Plan, Forbidden Knowledge, Distant Storm, Workout, Investment Plan.
+  Known gaps left: Discover refresh (`GCGOperationDiscoverRefresh`) is refused, the offer's other
+  five fields are unset, and a Discover reached in the End Phase waits for the next turn; the 7.2
+  phase change mapping in the protocol submodule was written by hand to match its overrides and
+  wants a regeneration once the 7.2 dump is at hand.
