@@ -38,7 +38,9 @@ pub(crate) fn check_purchase(
         ProductPlayType::BattlePassExtra | ProductPlayType::BattlePassUpgrade => {
             extra_reward(world, player, schedule).map(|_| ())
         }
-        ProductPlayType::Other => Err(Retcode::FAIL),
+        ProductPlayType::BattlePassNormalDiscount
+        | ProductPlayType::BattlePassExtraDiscount
+        | ProductPlayType::Other => Err(Retcode::FAIL),
     }
 }
 
@@ -55,7 +57,9 @@ pub(crate) fn buy(
         ProductPlayType::BattlePassExtra | ProductPlayType::BattlePassUpgrade => {
             take_extra(world, player, play_type)
         }
-        ProductPlayType::Other => Err(Retcode::FAIL),
+        ProductPlayType::BattlePassNormalDiscount
+        | ProductPlayType::BattlePassExtraDiscount
+        | ProductPlayType::Other => Err(Retcode::FAIL),
     }
 }
 

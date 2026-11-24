@@ -29,7 +29,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   no schedule row 1541, a level past the last or past `u32` 1543, zero levels `FAIL`),
   `unlock_paid` for the admin grant and the Gnostic Hymn order (official
   `normalUnlockPaidBattlePass`: the schedule notify, then the purchase notify with play type 1),
-  and the schedule's `is_extra_paid_reward_taken`;
+  the schedule's `is_extra_paid_reward_taken`, and `paid_platform_flags` 2 on a paid track;
   every schedule offers each tier's plan, the schedule row's `levelRewardIndexId` until one is
   chosen, or a `Server/BattlePassRewardPlan.json` row's options and plan (both notifies'
   `battle_pass_plan`), claims following that row's plans until one is chosen.
@@ -66,7 +66,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
     (5, f, 2)`, open the level page; levels 1 to 20 show plan 1's rewards and 21 to 50 plan 2's,
     and choosing plan 1 redraws every band with plan 1's rewards and keeps them after a relog.
   - [ ] **In-game:** with a `battle-pass` calendar entry and `sdk.pack_path` set, open the
-    "Unlock Gnostic Hymn" page; it shows the pass's USD price ($9.99, `Tier_10`) instead of none.
+    "Unlock Gnostic Hymn" page; the Gnostic Hymn card shows $9.99 (`Tier_10`) and the Gnostic
+    Chorus card $19.99 (`Tier_20`) instead of hourglasses, which needs all five products of the
+    schedule's `product_info` priced.
   - [ ] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" if the client still
     offers it; `GetBattlePassProductRsp` answers 1542 with no product id, and no payment page or
     `RechargeReq` follows. Record what the client shows for 1542.
@@ -89,14 +91,16 @@ free behind `[game.shop] free_recharge` or granted by admin.
   Gnostic Hymn's paid track; the Chorus and the upgrade add the extra points and reward).
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin and `[game.shop]
     free_recharge` on, buy the Gnostic Hymn on the purchase page; the gate trace shows
-    `RechargeReq` on 7780 with the product at 2, the purchase page closes, the paid track shows
-    unlocked without a relog, and a reached level's paid reward can be claimed.
+    `BattlePassBuySuccNotify` on 23496 with play type 1 at 2, the purchase page closes, the level
+    page no longer offers "Unlock Gnostic Hymn" (the schedule's `paid_platform_flags` 2 at 7)
+    without a relog, and a reached level's paid reward can be claimed.
   - [x] **In-game:** on a fresh `battle-pass` season with `free_recharge` on, buy the Gnostic
     Chorus; the paid track unlocks, the pass rises 10 levels and the season's Chorus reward
     (schedule 7200: reward 1000072) arrives.
-  - [ ] **In-game:** with the Gnostic Hymn bought and `free_recharge` on, buy the upgrade to the
-    Gnostic Chorus; the pass rises 10 levels, the Chorus reward arrives, and the purchase page no
-    longer offers the upgrade.
+  - [ ] **In-game:** with the Gnostic Hymn bought and `free_recharge` on, open the purchase page
+    and buy the upgrade to the Gnostic Chorus; the Chorus card first shows the upgrade's $11.99
+    (`Tier_12`), the pass rises 10 levels, the Chorus reward arrives, and the redrawn page shows
+    both cards as bought with no price to pay.
 - `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
   `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
   refresh, open state 1300 opening and every window change, none before the first calendar;

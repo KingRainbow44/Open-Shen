@@ -87,6 +87,7 @@ crates/open-shen-world-home/src/
   scenes.rs        spawning the exterior and room scenes, jump, home transfer points
   arrangement.rs   SceneArrangement and its parts, from_client(), to_client()
   validate.rs      validate(), ArrangementFacts, ArrangementError (pure)
+  defaults.rs      default_grant(): the default furniture an entered scene gives its owner (pure)
   comfort.rs       comfort per block and module (pure)
   spawn.rs         entities implied by an arrangement: companions, animals, djinn, server gadgets
   groups.rs        home block groups from arrangement and scene scripts
@@ -215,6 +216,13 @@ pub fn change_module(world: &mut World, module_id: u32) -> Result<(), HomeError>
   for its exterior and default room the first time it is used. The default saves carry no guids
   (official leaves them to the client); this crate numbers them across the module's scenes, so a
   guid names one piece module wide.
+- The room is the one the exterior's main house opens (its furniture row's `roomSceneID`, when
+  that room has a default save), else the module row's `defaultRoomSceneId`. Official 3.4 takes
+  `defaultRoomSceneId` and keeps the room equal to the house's after every save
+  (`changeRoomScene`); the 7.2 rows of realms 1 and 2 name 2201 while their default house 3750102
+  opens 2202, so the house wins (agent pick; `HomeBasicInfo.cur_room_scene_id` said 2201 and the
+  main house door stayed inert). A realm stored with another room moves to the house's room on
+  restore (`follow_house`).
 - Only the current module's two scenes are live entities; the others are data. The exterior and
   room are spawned on restore when `current` is set; their groups start fresh (`groups.rs`).
   `spawn_live` runs the shop's `check_refresh` first, as official `HomeLimitedShopComp::start`,
@@ -290,6 +298,7 @@ pub struct ArrangementFacts {
     pub unlocked_suites: BTreeSet<u32>,           // 075
     pub home_level: u32,                          // HomeLevel, for block and npc limits
     pub home_avatar_open: bool,                   // 054: OPEN_STATE_HOME_AVATAR (1503)
+    pub entered_scenes: BTreeMap<SceneId, BTreeSet<u32>>, // 075: granted blocks per entered scene
 }
 
 pub fn validate(
@@ -355,7 +364,9 @@ Checks, in this order, the first failure wins (retcodes are the base names):
    fail a range check.
 7. Counts: the main house id appears exactly once among the scene's persistent and deployed
    pieces (`HOME_INVALID_ARRANGE_MAIN_HOUSE_PARAM`); then each furniture id among the persistent
-   and deployed pieces of the unlocked blocks of `proposed` and of the module's other live scene,
+   and deployed pieces of `proposed` and of the module's other live scene, each counted only in
+   the blocks `entered_scenes` lists for it (official counts the blocks its `PlayerHomeBlock`
+   marks unlocked, and the other scene only once its `PlayerHomeScene` is unlocked),
    id by id as official, first passes `checkArrangeLimit` (the special types `Fish` and
    `CustomNodeFurnitrue`: `HOME_FURNITURE_CANNOT_ARRANGE`; more than a nonzero `arrangeLimit`:
    `HOME_FURNITURE_ARRANGE_LIMIT`), then is at most `owned_furniture`, except the special types
@@ -375,6 +386,35 @@ Checks, in this order, the first failure wins (retcodes are the base names):
     is, positions are accepted as the client sends them, relying on the client's own limits.
 
 The client's `comfort_value` fields are ignored; comfort is recomputed (`comfort.rs`).
+
+### Default furniture (`defaults.rs`)
+
+Official `PlayerHomeComp::onEnterSelfHomeScene`, `addHomeBlockDefaultFurniture` and
+`HomeSceneComp::onHomeLevelChange`: the owner owns, as furniture items, every piece a home scene
+starts with. 075 keeps, per module and scene, the scenes the owner entered and the blocks whose
+pieces were granted (official `PlayerHomeModule`, `PlayerHomeScene`, `PlayerHomeBlock`); the
+count check (step 7) reads them through `ArrangementFacts::entered_scenes`.
+
+```rust
+pub struct DefaultGrant {
+    pub items: BTreeMap<ItemId, u32>,   // one item per piece
+    pub blocks: BTreeSet<u32>,          // blocks granted now
+}
+
+/// `granted` is `None` for a scene the owner never entered.
+pub fn default_grant(scene: &SceneArrangement, granted: Option<&BTreeSet<u32>>) -> DefaultGrant;
+```
+
+- Every unlocked block of `scene` not in `granted` gives one item per persistent and deployed
+  piece of its current arrangement (the main house is a deployed piece) and is granted.
+- A scene never entered also gives one item per door and stair.
+- The seam calls it on each owner entry into a scene of the owner's home, and for each entered
+  scene of every module on `HomeLevelChanged` (the blocks a new trust rank unlocks), grants the
+  items with `ACTION_REASON_HOME_DEFAULT_FURNITURE` and records the scene and blocks in 075.
+- Official also unlocks the block's suites; no 7.2 default save holds a suite and a block is
+  granted before the owner can save into it, so no suite is unlocked here.
+- Agent pick: an owner whose realm was entered before this rule existed has no record, so the
+  next entry grants the current arrangement's pieces once.
 
 Apply (`arrangement::apply(world, proposed)`): replace the stored arrangement, keeping the
 client's `tmp_version` as official `fromClient` does. When the exterior's main house furniture id
@@ -1414,3 +1454,19 @@ None.
   `gathers_left`; an older save refills them. The group record requests answer no record. Tests
   written first and seen failing on `todo!()` stubs. `fish.rs` stays unbuilt (box above). In-game
   checks on the crate's `INDEX.md`, not run.
+- [11-23-2026] (22:10:00) In-game R11-1 and R11-2 on `fix/game-ingame-t2-findings`. R11-1: every
+  save was 9721 because the owner never owned the main house piece (3750102) or a room's fixed
+  pieces: official grants a scene's default pieces as items on the owner's first entry and on
+  each block a trust rank unlocks (`defaults.rs`, 075's entered scenes), and counts only granted
+  blocks and an entered other scene; both are built. The 7.2 request's unknown scene fields 3
+  and 512 and the block place info's block id at 3 were already known (batch 7) and play no part
+  in the count. R11-2: the realm's room now follows its main house (see "Modules and scenes").
+  Tests `a_first_entry_grants_the_unlocked_blocks_pieces_doors_and_stairs`,
+  `a_scene_entered_before_grants_no_doors_stairs_or_granted_blocks`,
+  `a_block_unlocked_after_the_entry_grants_its_pieces_once`,
+  `the_other_scene_counts_only_once_the_owner_entered_it`,
+  `a_block_not_granted_to_the_owner_does_not_count`,
+  `a_new_module_starts_in_the_room_its_main_house_opens`,
+  `a_stored_room_other_than_the_main_houses_follows_the_house` and the seam's
+  `the_owners_first_entry_grants_the_realms_default_furniture_once` seen failing on `todo!()`
+  stubs first. In-game checks recorded in `INDEX.md`, not run.

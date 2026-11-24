@@ -93,6 +93,7 @@ crates/open-shen-feature-gcg/
   src/challenge.rs     unlock rules, finished challenges, settle application (pure core)
   src/duel.rs          GcgDuelLink, start, forward, push handling, settle entry point
   src/invite.rs        PvP guest battle invites inside one world
+  src/matching.rs      random PvP matching: check_can_match, refusals and their punishment
   src/tavern.rs        tavern characters (stage 2); tavern scene NPCs (stage 3)
   src/week.rs          weekly guests (stage 3)
   src/items.rs         on-gain item ops
@@ -499,6 +500,55 @@ also removes `GcgActiveDuel` and `GcgDuelLink`, or every later start fails with 
 `Running` and `EnterDungeon` is pushed again (agent). Not built: official's 12129 inside the duel
 dungeon, and any `GCGBackToDuelRsp` after a forward, since multi's reply only updates the state.
 
+Quest levels, as official `GCGLevelChallenge::startQuestLevel`: the request's `config_id` is the
+quest. Without a `GCGQuestLevelExcelConfigData` row for it the start answers `GCG_QUEST_ID_ERROR`
+(12132); otherwise the duel plays that row's level, whatever `level_id` the request names, after
+the enter checks (no duel, a valid deck unless the game has its own), and only while the quest is
+`Unfinished` (`GCG_QUEST_NEED_UNFINISHED`, 12133). No reward condition is read, as official.
+
+Tavern characters (`tavern.rs`), official `GCGTavernChallenge`:
+
+```rust
+/// Runtime only: official `GCGTavernInfo` without the sit point and states, which stage 3 owns.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcgTavernInvite { pub character_id: u32, pub level_id: GameId }
+/// Official `tryUnlockLevel`: normal levels at their `gcgLevel`, then the hard level, each only
+/// once `isLevelCanStart` holds; true when the set grew.
+pub fn unlock_levels(levels: &mut BTreeSet<GameId>, row: &GcgCharacterLevelRow, gcg_level: u32,
+    can_start: &dyn Fn(GameId) -> bool) -> bool;
+/// Official `tryUnlockAllCharacter`: every row without `isNeedUnlock` joins with its levels.
+pub fn unlock_free(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: u32,
+    can_start: &dyn Fn(GameId) -> bool) -> Vec<u32>;
+/// Official `tryUnlockAllLevel`: the held characters whose level set grew.
+pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: u32,
+    can_start: &dyn Fn(GameId) -> bool) -> Vec<u32>;
+```
+
+- Login runs `unlock_free` and `unlock_all_levels` before the burst, which carries the result
+  (official `onLogin`, before the level challenges'). A level-up (after the world and boss
+  unlocks, before the week) and a win of a level a character level's `FINISH_LEVEL_CHALLENGE`
+  names (official `isTavernChallengeUnlockLevel`, before the world and boss check) run
+  `unlock_all_levels` and send `GCGTCTavernChallengeUpdateNotify` per grown character.
+- `GCGTCInviteReq { character_id, level_id }` (7.2 8457, reply 5308), official `invite`, in its
+  order: open states 3309 (`OPEN_STATE_GCG_TAVERN_SCENE_BUILDER`) and 3301
+  (`OPEN_STATE_GCG_INVITE`), each `OPEN_STATE_NOT_OPEN`; the character row (`NOT_FOUND_CONFIG`);
+  the condition quests (`GCG_TC_COND_QUEST`); the character unlock: a held one only reruns its
+  levels with a notify, a new one with `isNeedUnlock` pays `costItemId` x `costCount`
+  (`ITEM_COUNT_NOT_ENOUGH` short, reason `GCG_TAVERN_CHALLENGE_UNLOCK_CHARACTER`) and then joins
+  with its levels and a `GCGTCTavernChallengeUpdateNotify`; the level in its set
+  (`GCG_TC_LEVEL_LOCKED`); the enter checks for that level. Then `GcgTavernInvite` is set and the
+  reply echoes `character_id`. The unlock pays before the last two checks, as official.
+- A `CHARACTER` start (official `GCGTavernChallenge::startLevel`) needs the invite with
+  `config_id` its character and `level_id` its level (`GCG_TC_NO_INVITE_DATA`), then the enter
+  checks; no reward condition is read. Any other duel created clears the invite (official
+  `afterSetGameInfo` calling `onEnterOtherGame`). The invite is not saved: official clears it at
+  a fresh login anyway.
+- 7.2 rows carry no `preQuestId` or `condQuestList`: read as official reads absent values, no
+  character waits on a quest and none is busy (`079#gcg-tavern-character-quests`).
+- Not built here: `GCGTCTavernInfoNotify` and the sit and stand points (the scene builder's
+  distribution, stage 3, and the chosen avatar's element), the owner leaving the tavern, and the
+  tavern scene's NPC hand-over to stage 3's `GCGTavernNpcInfoNotify.character_npc`.
+
 PvP guest invite (`invite.rs`), inside one co-op world, so no multi relay:
 
 1. Host sends `GCGInviteGuestBattleReq { uid }` while both are in the tavern scene
@@ -538,6 +588,35 @@ pub fn on_match_refused(progress: &mut GcgProgress, punish: &[Duration], match_i
    row's `punishTimeList`; the 7.2 rows carry only `id`, so it is recovered from the 7.2 client,
    with `game.gcg.match_punish_secs` as the fallback (default empty: no punishment, which is what
    the official code does for an empty list).
+
+Built in `matching.rs` and the game's `multi/matching.rs`:
+
+```rust
+/// Official `checkCanMatch`; the seat multi keeps for the duel it creates once a team forms.
+pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<MatchSeat, Retcode>;
+pub struct MatchSeat { pub deck: GcgDeck, pub player: DuelProfile }
+/// `game.gcg.match_punish_secs`, inserted by the game's world preset.
+#[derive(Resource, Clone, Debug, Default)] pub struct MatchRules { pub punish: Vec<Duration> }
+/// Official `onMatchConfirmRefuse` on one record; the caller checks the match row exists.
+pub fn on_match_refused(progress: &mut GcgProgress, punish: &[Duration], match_id: u32,
+    now: UnixMillis);
+/// The world wrapper: the row (as official `getMatchData`), the rules and the clock.
+pub fn refuse_match(world: &mut World, uid: Uid, match_id: u32);
+/// Multi's duel for a formed team: as `on_created` with `BusinessType::Match` and game 10.
+pub fn duel::on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel);
+```
+
+- The deck check runs with no level (official `GCGEnterCheckOption` zeroed), so the valid
+  current deck, dressed as a duel deck, is the seat. The game's `StartMatch` executor runs
+  `check_can_match` before `match.unit.add` and sends the seat as `GcgMatchDeck.deck` (an
+  encoded `GcgPlayerData`, `ai_deck_id` 0); a refusal is `MultiReply::Failed(retcode)`. 071
+  answers `PlayerStartMatchRsp` before the executor runs, so the refusal reaches the client as
+  the match stop, without `punish_end_time` (reported to 071's owner). A game built without
+  `feature-gcg` still answers every card game start `FAIL`.
+- A `Dismissed` naming the player, or a `Removed`, with `Refused` or `ConfirmTimeout`, while the
+  player's match is a card game one, calls `refuse_match` with its match id after 071's own
+  handling. A `Formed` push carrying a duel calls `duel::on_match_formed` after 071's handling;
+  a duel multi failed to create (non-zero retcode) is logged and dropped.
 
 ```proto
 // added to crates/open-shen-transport/proto/offline_op.proto as oneof field 2 (015)
@@ -814,6 +893,22 @@ Unit tests:
 - `the_week_refreshes_once_per_monday_reset`
 - `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`
 - `the_week_notify_lists_unlock_times_and_next_mondays_reset`
+- `a_match_needs_a_valid_current_deck_and_no_duel`
+- `refusing_a_match_without_a_row_records_nothing`
+- `a_formed_match_duel_is_active_and_briefs_the_client`
+- `a_match_duel_multi_failed_to_create_starts_nothing`
+- `a_quest_start_plays_its_quest_level_only_while_the_quest_runs`
+- `a_character_start_needs_the_invite_of_its_character_and_level`
+- `any_other_duel_dismisses_the_invited_character`
+- `levels_unlock_at_their_gcg_level_and_the_hard_level_once_it_can_start`
+- `only_free_characters_join_and_each_once`
+- `a_level_up_grows_the_held_characters_only`
+- `an_invite_needs_both_open_states_and_a_known_character`
+- `inviting_a_paid_character_pays_once_and_announces_it`
+- `an_invite_without_a_valid_deck_is_refused_after_the_unlock`
+- `a_win_named_by_a_characters_finish_cond_grows_its_levels`
+- `only_a_refusal_or_a_timeout_of_a_card_game_match_names_its_match` (game)
+- `a_formed_push_carries_the_teams_duel_and_no_other_push_does` (game)
 
 In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 
@@ -922,9 +1017,11 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [x] Integration M review fixes: a world or boss start checks its open state and unlock, the
   boss and hard character watchers need level data, the level-up hooks run before the growth
   notify in official order, `unlock` is crate-private.
-- [ ] Stage 2: `invite.rs`, tavern characters, random matching (`check_can_match`,
-  `on_match_refused`, `on_match_formed`), boss and quest levels, level rewards; report the
-  `MATCH_TYPE_GCG` routing to 071's owner and the GCG match pool to 037's.
+- [x] Stage 2: tavern characters, random matching (`check_can_match`, `on_match_refused`,
+  `on_match_formed`), boss and quest levels, level rewards; report the `MATCH_TYPE_GCG` routing
+  to 071's owner and the GCG match pool to 037's.
+- [ ] Stage 2: `invite.rs`, once `GCGInviteGuestBattleReq`, `GCGApplyInviteBattleReq` and their
+  replies and notifies have 7.2 ids (none in the maintainer-supplied 7.2 version dump).
 - [x] Stage 3: locate the week refresh and scene distribution fields through their 3.4 names
   (reported to 018's owner), then `week.rs`.
 - [ ] Stage 3: the week duel start and settle (official `startWeekLevel`, `onSettle`, dropping a
@@ -1200,3 +1297,15 @@ None.
   The three level reward tests were seen failing against a `todo!()` stub of `level_reward`
   first. Gate: fmt, workspace clippy with `-D warnings` and the workspace tests pass. The claim's
   in-game check is unticked, not run.
+- [11-23-2026] (22:10:36) Stage 2 on `feat/feature-gcg-tavern-matching`: tavern characters
+  (`tavern.rs`: login, level-up and win unlocks, `GCGTCInviteReq` 8457 with the paid unlock, the
+  invite a `CHARACTER` start needs), quest level starts (official `startQuestLevel`), and random
+  matching (`matching.rs`: `check_can_match`, `on_match_refused`, `refuse_match`;
+  `duel::on_match_formed`), with the game's start executor sending the seat to multi's card game
+  pool and the match pushes punishing refusals and taking formed teams into their duel. Not
+  built: `invite.rs`, since the guest battle invite messages have no 7.2 ids; the tavern's sit
+  point and `GCGTCTavernInfoNotify` (stage 3); the cond and pre quests, which 7.2 rows lack
+  (`079#gcg-tavern-character-quests`). Reported to 071's owner: the start reply goes out before
+  `check_can_match`, so a refusal is a match stop without `punish_end_time`. Every new test was
+  seen failing against `todo!()` stubs first. Gate: fmt, workspace clippy with `-D warnings`
+  and the workspace tests pass. The new in-game checks are unticked, not run.

@@ -172,7 +172,7 @@ and info hooks, and the moderation callout.
     panel lists every series.
   - [ ] **In-game:** open the Adventurer's Handbook, Domains tab; the daily domains list with
     their rewards for today.
-  - [ ] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
+  - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
     then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains
     instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open
     domain (scene 3 point 48) and the trials list as open.
@@ -262,9 +262,12 @@ and info hooks, and the moderation callout.
     through its group's `ChangeDeathZone` on the host, then have a second account join in co-op;
     the guest gets the host's `DeathZoneInfoNotify` with that zone closed on joining and on each
     scene entry.
-  - [ ] **In-game:** on a pack without `Server/ConfigDeathZone.json`, walk into a Sumeru death
-    zone (zone 330111 around the Marana boss); the client gets `PlayerDeathZoneNotify` naming
-    the zone, `DeathZoneInfoNotify` lists every matched zone closed, and no death field acts.
+  - [ ] **In-game:** on a pack without `Server/ConfigDeathZone.json`, log in and walk into a
+    Sumeru death zone (zone 330111 around the Marana boss); the client gets
+    `PlayerDeathZoneNotify` naming the zone and the first `DeathZoneInfoNotify` lists every
+    matched zone closed. Marana's group 133301038 reopens 330111 on its load through its own
+    script (`LF_InitLevel`, as official), so a later notify lists that zone open and its death
+    field groups switch to logic state 1.
   - [ ] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
     `open-shen-cli activity calendar remove activity 2016001`; the camp's map mark near
     `tp 2031 230 -686 3` goes away.
@@ -386,7 +389,10 @@ and info hooks, and the moderation callout.
     craft screen lists the friend's help at the time it was given.
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
   `HomeUpdateArrangementInfoReq` (the blocks the 7.2 client leaves out kept as they are, then
-  052's `check_update` with the owner's furniture, avatars, suites and open state, then `apply`), `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
+  052's `check_update` with the owner's furniture, avatars, suites, open state and granted blocks,
+  then `apply`), the owner's default furniture (052's `default_grant` on each entry into a scene
+  of the owner's home and for every entered scene on `HomeLevelChanged`, recorded in 075),
+  `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
   a cost), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
   counts), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher

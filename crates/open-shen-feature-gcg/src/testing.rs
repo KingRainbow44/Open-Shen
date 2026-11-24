@@ -11,14 +11,16 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarTables, ConstValueRow, ConstValues, GcgCardRow, GcgCharRow, GcgDeckStorageRow,
     GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgTables, GcgWorldLevelRow, ItemTables,
-    OpenStateRow, QuestTables, ResourcePack, Table,
+    MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table, WeaponTables,
 };
-use open_shen_types::{ClientSeq, ItemCount, ItemId, RewardId, Uid, UnixMillis};
+use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
 use crate::intent::{BackToDuel, CreateDuel, LeaveDungeon};
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
 pub(crate) const UID: Uid = Uid(10001);
+/// `CONST_VALUE_GCG_UNLOCK_CHARACTER_ITEM_ID` on 7.2, a material.
+pub(crate) const CHARACTER_UNLOCK_ITEM: ItemId = ItemId(107020);
 /// 2026-11-18 12:00 UTC.
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 
@@ -109,7 +111,13 @@ pub(crate) fn test_pack() -> ResourcePack {
         id,
         ..OpenStateRow::default()
     };
-    let open_states = vec![closed(LEVEL_OPEN_STATE.0), closed(DECK_SYSTEM_OPEN_STATE.0)];
+    let open_states = vec![
+        closed(LEVEL_OPEN_STATE.0),
+        closed(DECK_SYSTEM_OPEN_STATE.0),
+        closed(crate::tavern::INVITE_OPEN_STATE.0),
+        closed(crate::matching::MATCH_OPEN_STATE.0),
+        closed(crate::tavern::SCENE_BUILDER_OPEN_STATE.0),
+    ];
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", open_states).unwrap(),
         ..AvatarTables::default()
@@ -118,12 +126,24 @@ pub(crate) fn test_pack() -> ResourcePack {
         name: "CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK".into(),
         value: vec!["1; 2".into(), "101; 101; 102; 103".into()],
     };
+    let pvp_game = ConstValueRow {
+        name: "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID".into(),
+        value: vec!["10".into()],
+    };
+    let unlock_item = MaterialRow {
+        id: CHARACTER_UNLOCK_ITEM,
+        item_type: ItemType::Material,
+        stack_limit: 999,
+        ..MaterialRow::default()
+    };
     pack.set_item(ItemTables {
-        const_values: ConstValues::from_rows("const", vec![init_deck]).unwrap(),
+        const_values: ConstValues::from_rows("const", vec![init_deck, pvp_game]).unwrap(),
+        materials: Table::from_rows("materials", vec![unlock_item]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_gcg(gcg_tables());
     pack.set_quest(QuestTables::default());
+    pack.set_weapon(WeaponTables::default());
     pack
 }
 
