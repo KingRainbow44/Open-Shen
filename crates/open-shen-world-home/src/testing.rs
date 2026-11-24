@@ -411,7 +411,10 @@ fn raise_fish(pond: &str, fish: &str) -> RaiseFishRow {
 }
 
 fn capacity(max_fish_count: u32) -> FishpondConfig {
-    FishpondConfig { max_fish_count }
+    FishpondConfig {
+        max_fish_count,
+        ..FishpondConfig::default()
+    }
 }
 
 fn group_config() -> HomeGroupConfig {

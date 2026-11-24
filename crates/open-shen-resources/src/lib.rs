@@ -66,7 +66,9 @@ pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::level_entity::LevelEntity;
 pub use binout::quest::SubQuestRow;
 pub use binout::scene_npc_born::NpcBornGroups;
-pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints, TransPointType};
+pub use binout::scene_point::{
+    FishpondPoint, ScenePoint, ScenePointKind, ScenePoints, TransPointType,
+};
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
 pub use binout::scene_route::{
     RotAngleType, RotType, RouteFile, RouteWaypoint, SceneRoute, SceneRouteType, SceneRoutes,
@@ -194,10 +196,10 @@ pub use excel::hide_and_seek::{
 pub use excel::home::{
     CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
     DefaultFurniture, FishpondConfig, FurnitureMakeRow, HomeAnimalRow, HomeAreaComfortRow,
-    HomeBlueprintSlotRow, HomeComfortLevelRow, HomeEventRow, HomeEventType, HomeFarmFieldRow,
-    HomeFurnitureRow, HomeFurnitureTypeRow, HomeGather, HomeLeastShopRow, HomeLevelRow,
-    HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables, HomeWoodRow,
-    LimitShopCond, RaiseFishRow, WoodMaterial,
+    HomeBlueprintSlotRow, HomeComfortLevelRow, HomeCommonPos, HomeEventRow, HomeEventType,
+    HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow, HomeGather, HomeLeastShopRow,
+    HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables,
+    HomeWoodRow, LimitShopCond, RaiseFishRow, WoodMaterial,
 };
 pub use excel::hunting::{
     HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
