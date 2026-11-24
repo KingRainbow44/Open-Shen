@@ -176,6 +176,7 @@ mod tests {
             )),
             cur: 3,
             vars: Vars::from([(21_010_101, 0)]),
+            added_at: None,
         };
         watchers
             .active

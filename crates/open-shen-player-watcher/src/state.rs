@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{TRIGGER_PARAM_COUNT, TriggerConfig, TypeName, WatcherTriggerType};
+use open_shen_types::UnixMillis;
 
 use crate::counters::UpgradeCounters;
 use crate::stats::Records;
@@ -110,6 +111,8 @@ pub(crate) struct WatcherState {
     pub config: Arc<WatcherConfig>,
     pub cur: u32,
     pub vars: Vars,
+    /// Runtime only: when an add made it new, `None` when it came back from the save.
+    pub added_at: Option<UnixMillis>,
 }
 
 impl WatcherState {

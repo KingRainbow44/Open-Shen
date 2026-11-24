@@ -74,9 +74,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, and `stats.rs`'s `Interval`,
   `IntervalAbilityStates` and `RecordRaised`), `ChallengeSuccess`, `WeeklyBoss`, `EventKind`,
   `SceneClass`,
-  `feed` (official `onBaseEvent`) and the `PlayerEvent` translation (forge and furniture make
-  reasons skipped, as official; a weapon or artifact level-up counts into `UpgradeCounters`
-  before it is fed).
+  `feed` (official `onBaseEvent`; `LoggedIn` skips a watcher an add made new during that login,
+  as official raises `PlayerLoginEvent` before the later comps' logins add theirs) and the
+  `PlayerEvent` translation (forge and furniture make reasons skipped, as official; a weapon or
+  artifact level-up counts into `UpgradeCounters` before it is fed).
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst, the `Login` hook that
   starts the stats timer.
 - `persist.rs`: `WATCHERS`, the `player-watcher/watchers` entry: every watcher loads dormant with
@@ -100,7 +101,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
 - `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
-  progress and vars), `WatcherIndex`.
+  progress and vars), `WatcherIndex`; a live watcher keeps, runtime only, when an add made it new.
 - `stats.rs`: Official `PlayerWatcherComp`'s collectors, on the player's game time:
   `skill_used` (the 15 s skill window; above 2 energy skills it steps each
   `USE_ENERGY_SKILL_NUM_TIMELIMIT` watcher whose p0 the count reaches, once per 15 s), `mark` and
@@ -188,8 +189,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on another reset day than the
   last; the refresh counts the login a watcher was added in), `WORLD_LEVEL_UP` (the limit crossing
   p0; the refresh reads the stored limit).
-  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log in after the 04:00
-    reset following your last login; the mission is done. Relog the same day; nothing changes.
+  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily
+    reset and log in after it; `BattlePassAllDataNotify` and the page show 72001 at 1/1, done.
+    Relog the same day; it stays at 1. (A session left open across the reset reads 2 after the
+    next relog, as official 3.4 does.)
   - [ ] **In-game:** on an account about to reach world level 3, raise adventure rank past it
     (`prop player_level 25`, finish its ascension quest); the burst no longer lists global
     watcher 3003 (`WORLD_LEVEL_UP` 3) after a relog.

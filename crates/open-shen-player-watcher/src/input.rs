@@ -13,7 +13,7 @@ use open_shen_types::{
 
 use crate::api::{Step, apply};
 use crate::global;
-use crate::state::{WatcherIndex, Watchers};
+use crate::state::{WatcherIndex, WatcherState, Watchers};
 use crate::stats::{Activity, Record};
 use crate::table::{Cx, HANDLERS, TriggerMode};
 
@@ -299,6 +299,9 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::Wat
             let Some(state) = watchers.active.get(&id) else {
                 continue;
             };
+            if missed_login(event, state) {
+                continue;
+            }
             let cx = Cx {
                 world,
                 player,
@@ -311,6 +314,14 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::Wat
         }
     }
     steps
+}
+
+/// Official raises `PlayerLoginEvent` before later comps' logins add watchers, so those miss it.
+fn missed_login(event: &WatcherEvent, state: &WatcherState) -> bool {
+    let WatcherEvent::LoggedIn { now, .. } = *event else {
+        return false;
+    };
+    state.added_at.is_some_and(|added_at| added_at >= now)
 }
 
 /// Official fire sites skip forge returns and costs and furniture make; so does this.

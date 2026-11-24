@@ -1537,3 +1537,16 @@ None.
   `push_tips::on_read_finish` (official `onPushTipsReadFinishReq`) runs `read_finish` and answers
   its retcode with the tip echoed. Test `the_read_reply_echoes_the_tip_with_the_read_result` seen
   failing on a `todo!()` stub first. In-game check on `src/INDEX.md`, not run.
+- [11-24-2026] (09:23:00) On `feat/player-watcher-world-leftovers`, from the in-game report that
+  battle pass mission 72001 (`LOGIN`) read 2 of 1: official 3.4 raises `PlayerLoginEvent` at the
+  end of `PlayerBasicComp::onLogin` and dispatches it at once, before the later comps' `onLogin`
+  (the battle pass's `tryRefreshMission`) add new watchers, so a watcher an add makes new during a
+  login never sees that login's event; here the event was drained after every `Login` hook, so a
+  daily mission re-added on a new-day login counted the login twice. `feed` now skips `LoggedIn`
+  for a watcher added (not restored from the save) at or after the login time; `WatcherState`
+  keeps that time, runtime only. Test `a_login_watcher_added_during_a_login_counts_that_login_once`
+  seen failing first. The reported case itself (a session left open across the reset, then a
+  relog) is official: 3.4 neither clamps `addProgress` nor the battle pass's mission progress, so
+  the restored watcher reads 2. The battle pass intro replaying after a relog is the client's:
+  the server saves `is_viewed` (official `BattlePassScheduleBin.is_viewed`) and the relog's
+  notify carries it. The 72001 in-game check is reworded, not run.
