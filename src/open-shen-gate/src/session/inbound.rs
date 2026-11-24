@@ -315,8 +315,15 @@ fn log_undecodable(core: &SessionCore, wire: Wire, body: &[u8], union: bool) {
     if core.shared.log_packets {
         let dir = Direction::Inbound.label();
         let (cmd_id, len) = (wire.cmd_id.0, wire.len);
-        let hex: String = body.iter().map(|byte| format!("{byte:02x}")).collect();
-        debug!(dir, cmd_id, len, union, hex, "undecodable client packet");
+        let hex = body.iter().map(|byte| format!("{byte:02x}"));
+        debug!(
+            dir,
+            cmd_id,
+            len,
+            union,
+            hex = hex.collect::<String>(),
+            "undecodable client packet"
+        );
     }
 }
 
@@ -330,8 +337,7 @@ fn log_inbound(core: &SessionCore, version: Version, packet: &Packet, wire: Wire
     if core.shared.log_packets {
         let dir = Direction::Inbound.label();
         let (cmd_id, len) = (wire.cmd_id.0, wire.len);
-        let body = packet.to_json();
-        debug!(dir, kind = ?kind, cmd_id, len, union, body, "client packet");
+        debug!(dir, kind = ?kind, cmd_id, len, union, body = packet.to_json(), "client packet");
     }
 }
 
