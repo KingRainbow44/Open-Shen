@@ -12,6 +12,8 @@ message AvatarCombatStateCompBin
   field 1 avatars AvatarCombatBin repeated
   field 2 team_buffs ServerBuffBin repeated
   field 3 die_type uint32 implicit
+message GmInvincibleCompBin
+  field 1 invincible bool implicit
 message ServerBuffBin
   field 1 buff_id uint32 implicit
   field 2 left_ms uint32 implicit

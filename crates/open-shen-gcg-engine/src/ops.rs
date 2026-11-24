@@ -9,7 +9,7 @@ use crate::modifier::Used;
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::{Awaiting, Phase};
 use crate::resolve::{Action, SkillUse};
-use crate::script::{CardTag, TriggerPoint};
+use crate::script::{CardTag, Effect, TriggerPoint};
 use crate::state::{Duel, EndReason, Life, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
@@ -57,6 +57,10 @@ pub enum Operation {
     },
     Pass,
     Surrender,
+    /// `GCGOperationDiscover`: the offered card picked.
+    Discover {
+        card: CardGuid,
+    },
 }
 
 /// Where a played card goes once paid.
@@ -123,6 +127,12 @@ impl Duel {
             (Awaiting::DieSelect { .. }, Operation::SelectOnStage { character, dice }) => {
                 self.choose_after_defeat(catalog, who, character, &dice)
             }
+            (Awaiting::Discover { offered, .. }, Operation::Discover { card }) => {
+                match offered.contains(&card) {
+                    true => self.discover(catalog, who, card),
+                    false => Err(OpError::BadCard(card)),
+                }
+            }
             (Awaiting::Action { .. }, op) => self.main_operation(catalog, who, op),
             _ => Err(OpError::WrongPhase(self.phase)),
         }
@@ -150,9 +160,10 @@ impl Duel {
                 self.pass(catalog, who);
                 Ok(())
             }
-            Operation::Redraw { .. } | Operation::Reroll { .. } | Operation::Surrender => {
-                Err(OpError::WrongPhase(self.phase))
-            }
+            Operation::Redraw { .. }
+            | Operation::Reroll { .. }
+            | Operation::Surrender
+            | Operation::Discover { .. } => Err(OpError::WrongPhase(self.phase)),
         }
     }
 
@@ -311,6 +322,41 @@ impl Duel {
             } else if !self.awaiting.waits_for(who.other()) {
                 self.enter_main(catalog);
             }
+        }
+
+        Ok(())
+    }
+
+    /// Creates the picked offer where its effect named, then opens the turn again.
+    fn discover(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+    ) -> Result<(), OpError> {
+        let pending = self.discovers.remove(0);
+        let create = Effect::CreateCard {
+            card: self.cards[&card].id,
+            place: pending.place,
+            max_stack: None,
+            duration: None,
+            counter: None,
+            one_per_side: false,
+            usage: None,
+            shield: None,
+            prepare: None,
+        };
+
+        self.open_pack(ActionKind::Trigger, Some(who));
+        self.resolve(
+            catalog,
+            vec![Action::Effect {
+                ctx: pending.ctx,
+                effect: create,
+            }],
+        );
+        if self.outcome.is_none() {
+            self.hand_turn(catalog);
         }
 
         Ok(())
@@ -1197,6 +1243,48 @@ mod tests {
         create(&mut duel, &catalog, Controller::A, 900_002, on_active);
 
         assert!(duel.can_attack(&catalog, a));
+    }
+
+    #[test]
+    fn a_discover_waits_for_its_owner_then_creates_the_chosen_card_and_resumes() {
+        let (event, dolls) = (900_020, [900_021, 900_022, 900_023]);
+        let body = r#""on_use": [{"type": "Discover", "cards": [900021, 900022, 900023],
+            "offer": 2, "place": {"type": "Summon", "side": "Own"}}]"#;
+        let catalog = dolls
+            .into_iter()
+            .fold(CardCatalog::for_tests(), |catalog, doll| {
+                catalog.card(doll, GcgCardType::Summon, &[], &[])
+            });
+        let catalog = with_card(catalog, event, GcgCardType::Event, body).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 4);
+        let card = duel.add_card(CardId(event), Controller::A, Zone::Hand);
+        duel.fields[0].hand.push(card);
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let Awaiting::Discover { who, offered } = duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", duel.awaiting());
+        };
+        let not_offered = Operation::Discover { card };
+        let refused = duel.apply(&catalog, Controller::A, not_offered, T0);
+        let chosen = offered[1];
+        let pick = Operation::Discover { card: chosen };
+        duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        assert_eq!(who, Controller::A);
+        assert_eq!(offered.len(), 2);
+        assert_eq!(refused.unwrap_err(), OpError::BadCard(card));
+        let summons = &duel.field(Controller::A).summons;
+        assert_eq!(summons.len(), 1);
+        assert_eq!(duel.cards[&summons[0]].id, duel.cards[&chosen].id);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+        assert_eq!(duel.phase(), Phase::Main);
     }
 
     #[test]

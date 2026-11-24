@@ -29,6 +29,7 @@ pub enum Phase {
     Reroll,
     Redraw,
     Fin,
+    Discover,
 }
 
 impl Phase {
@@ -46,6 +47,7 @@ impl Phase {
             Self::PreMain => 9,
             Self::Reroll => 10,
             Self::Redraw => 11,
+            Self::Discover => 12,
         }
     }
 }
@@ -70,6 +72,11 @@ pub enum Awaiting {
     DieSelect {
         who: BTreeSet<Controller>,
     },
+    /// `who` picks one of `offered` (official `GCGPhaseDiscover`).
+    Discover {
+        who: Controller,
+        offered: Vec<CardGuid>,
+    },
     Nothing,
 }
 
@@ -80,7 +87,7 @@ impl Awaiting {
             | Self::SelectOnStage { who }
             | Self::Reroll { who, .. }
             | Self::DieSelect { who } => who.contains(&controller),
-            Self::Action { who } => *who == controller,
+            Self::Action { who } | Self::Discover { who, .. } => *who == controller,
             Self::Nothing => false,
         }
     }
@@ -162,6 +169,7 @@ impl Duel {
             Awaiting::Redraw { .. } => Operation::Redraw { cards: Vec::new() },
             Awaiting::Reroll { .. } => Operation::Reroll { dice: Vec::new() },
             Awaiting::Action { .. } | Awaiting::Nothing => Operation::Pass,
+            Awaiting::Discover { ref offered, .. } => Operation::Discover { card: offered[0] },
             Awaiting::SelectOnStage { .. } | Awaiting::DieSelect { .. } => {
                 Operation::SelectOnStage {
                     character: self.first_living(who),
@@ -348,6 +356,13 @@ impl Duel {
             self.wait(Awaiting::DieSelect { who });
             return;
         }
+        if let Some(next) = self.discovers.first() {
+            let offered = next.offered.clone();
+            let who = self.owner(offered[0]);
+            self.change_phase_in_pack(Phase::Discover, vec![who]);
+            self.wait(Awaiting::Discover { who, offered });
+            return;
+        }
         let granted = Controller::ALL
             .into_iter()
             .find(|side| self.pending_rerolls[side.index()] > 0);
@@ -361,7 +376,7 @@ impl Duel {
             });
             return;
         }
-        if matches!(self.phase, Phase::Die | Phase::Reroll) {
+        if matches!(self.phase, Phase::Die | Phase::Reroll | Phase::Discover) {
             self.change_phase_in_pack(Phase::Main, vec![self.current]);
         }
         if let Some((card, skill)) = self.preparing(catalog, self.current) {

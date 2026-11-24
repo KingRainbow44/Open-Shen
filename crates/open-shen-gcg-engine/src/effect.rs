@@ -8,7 +8,7 @@ use crate::script::{
     CardFilter, CardTag, DeckSpot, DiceGen, Effect, Modifier, Place, Side, SwitchTo, Target,
     TriggerPoint, Value, VarOp,
 };
-use crate::state::{Duel, EndReason, Life, Zone};
+use crate::state::{Duel, EndReason, Life, PendingDiscover, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
 /// Official `GCGRule` `summon_zone_max_size`.
@@ -545,6 +545,29 @@ impl Duel {
 
             Effect::TransferToOpponent => {
                 self.transfer_to_opponent(ctx.this);
+                Vec::new()
+            }
+
+            Effect::Discover {
+                cards,
+                offer,
+                place,
+            } => {
+                let offer = amount(self, *offer).unsigned_abs() as usize;
+                let mut pool = cards.clone();
+                let mut offered = Vec::new();
+                while offered.len() < offer && !pool.is_empty() {
+                    let bound = u32::try_from(pool.len()).expect("a pool fits u32");
+                    let id = pool.remove(self.rng.below(bound) as usize);
+                    offered.push(self.add_card(id, owner, Zone::Removed));
+                }
+                if !offered.is_empty() {
+                    self.discovers.push(PendingDiscover {
+                        ctx: ctx.clone(),
+                        offered,
+                        place: *place,
+                    });
+                }
                 Vec::new()
             }
 

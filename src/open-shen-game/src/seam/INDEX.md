@@ -60,7 +60,11 @@ and info hooks, and the moderation callout.
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
   avatar's level from `AvatarCore`, for world-combat's damage recompute. The
   `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for each avatar joining a
-  field (official `notifySkillInfo` on scene entry and team change), to its own player only.
+  field on a team change or same-scene entry (official `notifySkillInfo`), to its own player
+  only; on a full entry or relogin the `InfoHooks::entry_avatar_rows` hook puts it in the scene
+  init rows after `PlayerGameTimeNotify` instead (official `notifySceneAndHostData`). On
+  player-core's `CostumeChanged` it defers `notify_skill_info` past the flush carrying the
+  costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order).
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
   - [x] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
@@ -68,6 +72,8 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
     that avatar and back while it cools; the button shows the cooldown still running, and the
     host's skill buttons do not change.
+  - [ ] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the
+    load her skill button still shows the cooldown running.
   - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
@@ -730,7 +736,9 @@ and info hooks, and the moderation callout.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
-  revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id; in a dungeon,
+  revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id, and in a
+  multiplayer world `rebornTeam` 5 s later (`PendingMpRevive`, cancelled by a revive request),
+  as the 7.2 co-op down screen has no revive button; in a dungeon,
   world-dungeon's `revive_by_slip` for a team with HP left, else `on_all_dead` with the last
   death and the murderer's entity id), the
   `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
@@ -739,9 +747,12 @@ and info hooks, and the moderation callout.
   `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
   does not drown), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
-  - [x] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
+  - [ ] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
     and pressing revive loads the team at the nearest unlocked waypoint, or at the born point when
     none is unlocked, with no error.
+  - [ ] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down"
+    screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked
+    with every avatar standing. Repeat with the host's team.
   - [ ] **In-game:** after a whole-team revive, stand in a hilichurl camp; for about five seconds
     after the loading screen no hit lowers HP.
   - [ ] **In-game:** with a two-avatar team, let the current avatar die; once its die animation

@@ -12,7 +12,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_combat` with `InternalBuild`.
 - `proto/save.proto`: Save parts `AvatarCombatStateCompBin` (with `ServerBuffBin`),
-  `StaminaCompBin` and `ShareCdCompBin`; pinned by `proto/schema.lock`.
+  `StaminaCompBin`, `ShareCdCompBin` and `GmInvincibleCompBin`; pinned by `proto/schema.lock`.
 - `src/buff.rs`: Server buffs, official `BuffComp` and the team buffs of `PlayerAvatarComp`:
   `ServerBuffs` on each avatar, `TeamBuffs` and the buff uid on the player, `add_avatar_buff`,
   `add_team_buff` (refresh, extend and stack, the group delete), `del_team_buff_id`, `del_all_buffs` (official
@@ -189,7 +189,10 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, HP debt,
   satiation and persistent own buffs per avatar, the persistent team buffs, each buff's pending
   avatars, the `LastDeath` die type; encoded again while a buff or satiation time runs),
-  `world-combat/stamina` and `world-combat/share-cd`.
+  `world-combat/stamina`, `world-combat/share-cd` and `world-combat/gm-invincible` (godmode,
+  so it follows a relog and a co-op join).
+  - [ ] **In-game:** run `godmode on` for a player, then have it join another player's world;
+    in the host's world a monster's hits leave its HP bar full.
   - [ ] **In-game:** with an HP-debt avatar, take HP debt with its skill, log out and back in; the
     debt bar shows the same debt.
   - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the

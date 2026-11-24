@@ -150,6 +150,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
     r.persist(persist::SHARE_CD);
+    r.persist(persist::GM_INVINCIBLE);
 }
 
 fn init(world: &mut World, _: &WorldInit) {

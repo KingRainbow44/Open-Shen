@@ -2037,3 +2037,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   game seam runs it for each avatar joining a field, so a scene entry, relogin and team change
   carry the cooldowns the 7.2 client dropped from the login `AvatarDataNotify` (045 "Skill
   cooldowns"). In-game checks on the seam's `avatar.rs` entry, unticked.
+- [11-24-2026] (10:22:11) On `fix/player-core-skill-charges-and-costume`: the
+  `AvatarChangeCostumeReq` handler raises `PlayerEventKind::CostumeChanged { guid }` instead of
+  sending the skill info, so the game sends it after the costume notify and the response (official
+  `onAvatarChangeCostumeReq`); `skill_info_notify` is public for the scene init rows (045
+  "Skill cooldowns"). In-game check on `fashion.rs`, unticked.
