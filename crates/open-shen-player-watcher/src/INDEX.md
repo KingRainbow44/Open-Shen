@@ -272,7 +272,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on another reset day than the
   last; the refresh counts the login a watcher was added in), `WORLD_LEVEL_UP` (the limit crossing
   p0; the refresh reads the stored limit).
-  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily
+  - [x] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily
     reset and log in after it; `BattlePassAllDataNotify` and the page show 72001 at 1/1, done.
     Relog the same day; it stays at 1. (A session left open across the reset reads 2 after the
     next relog, as official 3.4 does.)
