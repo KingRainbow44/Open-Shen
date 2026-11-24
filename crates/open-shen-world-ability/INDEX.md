@@ -101,7 +101,7 @@ authorities read.
     command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties
     when it starts.
   - [ ] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
-  - [ ] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
+  - [x] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
     there after swapping avatars.
   - [ ] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
     client's bar after release.
