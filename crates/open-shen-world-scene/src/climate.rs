@@ -162,7 +162,7 @@ impl ClimateMeter {
     }
 }
 
-/// A trans point of the full meter's area, as official `checkTransferPlayerOnTransClimateFull` sees it.
+/// A trans point of a full meter's area, with what official's pick reads of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TransCandidate {
     pub point: PointId,
@@ -333,6 +333,7 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     if cause == ClimateCause::Tick || meter.area_type != prev_type {
         changed |= meter.update_by_area(rates(), inherit.unwrap_or(0.0));
     }
+
     let full = meter.take_trans_full(rates());
     changed |= full;
 
@@ -347,13 +348,13 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     };
     emit(world, ClimateChanged { uid });
     if full {
-        let full = ClimateMeterFull {
+        let meter_full = ClimateMeterFull {
             uid,
             scene_id: scene,
             area_id,
             reason,
         };
-        emit(world, full);
+        emit(world, meter_full);
     }
 }
 
