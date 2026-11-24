@@ -171,6 +171,8 @@ pub enum TriggerPoint {
     AddSummon,
     /// A card's `GCG_TOKEN_NYX_VALUE` went down; about its holder, the points spent the amount.
     NightsoulSpent,
+    /// A card gained a mark, on its owner's side, the card the cur card.
+    Marked,
 }
 
 /// Official `GCGExecEffect*`.
@@ -407,6 +409,15 @@ pub enum Effect {
     StealHand {
         highest: Value,
     },
+    /// `count` cards of `side` picked by `pick` each gain one of every mark in `marks`.
+    MarkCards {
+        marks: Vec<CardMark>,
+        pick: MarkPick,
+        #[serde(default)]
+        side: Side,
+        #[serde(default = "once")]
+        count: Value,
+    },
 }
 
 const fn one() -> u8 {
@@ -494,6 +505,7 @@ impl Effect {
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
             Self::CycleHand { highest } | Self::StealHand { highest } => out.push(*highest),
+            Self::MarkCards { count, .. } => out.push(*count),
             Self::DiscardHand { highest } | Self::ConvertDice { count: highest, .. } => {
                 out.extend(highest.iter().copied());
             }
@@ -847,6 +859,10 @@ pub enum Condition {
     CurCardIs {
         card: CardId,
     },
+    /// The mark a `Marked` event's card gained is one of these.
+    MarkIn {
+        marks: Vec<CardMark>,
+    },
     /// The owner played a card of the cur card's id earlier this match.
     CurCardPlayedBefore,
     /// The last skill a character used set off one of these reaction skills (a Swirl's element).
@@ -1021,6 +1037,7 @@ impl Condition {
             | Self::SkillReactionIn { .. }
             | Self::CurCardKind { .. }
             | Self::CurCardIs { .. }
+            | Self::MarkIn { .. }
             | Self::CurCardPlayedBefore
             | Self::TargetAura { .. }
             | Self::HasAura { .. }
@@ -1189,6 +1206,30 @@ pub struct CardFilter {
     pub kind: Option<CardKind>,
     #[serde(default)]
     pub tag: Option<CardTag>,
+    #[serde(default)]
+    pub mark: Option<CardMark>,
+}
+
+/// The 7.2 attachment cards 201, 202, 206 and 207 a hand or deck card can hold.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CardMark {
+    CostIncrease,
+    CostReduction,
+    /// Its element and matching dice are unaligned; tuned, it gives an Omni die.
+    Empowerment,
+    Untunable,
+}
+
+/// Which cards a `MarkCards` picks.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub enum MarkPick {
+    Random,
+    /// The highest current cost hand cards, ties at random.
+    Highest,
+    /// Random hand cards whose current cost is at least this many dice.
+    AtLeast(u32),
+    DeckTop,
+    DeckRandom,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

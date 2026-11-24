@@ -9,7 +9,7 @@ use crate::modifier::Used;
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::{Awaiting, Phase};
 use crate::resolve::{Action, SkillUse};
-use crate::script::{CardTag, Effect, TriggerPoint};
+use crate::script::{CardMark, CardTag, Effect, TriggerPoint};
 use crate::state::{Duel, EndReason, Life, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
@@ -803,10 +803,18 @@ impl Duel {
         {
             return Err(OpError::BadDie(die));
         }
-        let element = self
-            .active(who)
-            .and_then(|active| self.character_element(active))
-            .ok_or(OpError::BadTarget)?;
+        let marks = &self.cards[&card].marks;
+        if marks.contains_key(&CardMark::Untunable) {
+            return Err(OpError::BadCard(card));
+        }
+        let face = match marks.contains_key(&CardMark::Empowerment) {
+            true => DieFace::Omni,
+            false => self
+                .active(who)
+                .and_then(|active| self.character_element(active))
+                .map(DieFace::Of)
+                .ok_or(OpError::BadTarget)?,
+        };
 
         self.open_pack(ActionKind::Reboot, Some(who));
         self.fields[who.index()].round_vars.tunes += 1;
@@ -825,7 +833,7 @@ impl Duel {
         };
         let before = self.fields[who.index()].dice.faces().to_vec();
         let mut after = before.clone();
-        after[die as usize] = DieFace::Of(element);
+        after[die as usize] = face;
         let mut dice = crate::dice::Dice::new(after);
         dice.sort(&self.dice_priority(who));
         let after = dice.faces().to_vec();
@@ -935,7 +943,7 @@ mod tests {
     use open_shen_resources::GcgCardType;
 
     use super::*;
-    use crate::dice::{Dice, Element};
+    use crate::dice::{CostKind, Dice, Element};
     use crate::ids::TokenKey;
     use crate::phase::Phase;
     use crate::script::{Place, Side, Target};
@@ -1463,6 +1471,80 @@ mod tests {
         assert_eq!(
             duel.field(Controller::A).dice.faces(),
             [DieFace::Of(Element::Cryo); 3]
+        );
+    }
+
+    #[test]
+    fn cost_marks_change_the_play_cost_and_empowerment_unaligns_it() {
+        const PYRO_CARD: u32 = 330_900;
+        let pyro = CostKind::Element(Element::Pyro);
+        let catalog = CardCatalog::for_tests()
+            .card(
+                PYRO_CARD,
+                GcgCardType::Event,
+                &[(pyro, 2)],
+                &[TestCatalog::EVENT_SKILL],
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let card = add_to_hand(&mut duel, Controller::A, PYRO_CARD);
+        let filler = duel.field(Controller::A).hand[0];
+        let marks = &mut duel.cards.get_mut(&card).unwrap().marks;
+        marks.extend([(CardMark::CostIncrease, 2), (CardMark::CostReduction, 1)]);
+        marks.insert(CardMark::Empowerment, 1);
+        duel.cards
+            .get_mut(&filler)
+            .unwrap()
+            .marks
+            .insert(CardMark::CostReduction, 1);
+
+        let cost = |duel: &Duel, card: CardGuid| {
+            let row = catalog
+                .card(duel.cards[&card].id)
+                .unwrap()
+                .cost
+                .clone()
+                .unwrap();
+            duel.card_cost(&catalog, Controller::A, card, &row).cost
+        };
+
+        let unaligned = |count| {
+            crate::dice::Cost(vec![crate::dice::CostItem {
+                kind: CostKind::Unaligned,
+                count,
+            }])
+        };
+        assert_eq!(cost(&duel, card), unaligned(3));
+        assert_eq!(cost(&duel, filler), crate::dice::Cost(Vec::new()));
+    }
+
+    #[test]
+    fn an_untunable_card_is_refused_and_an_empowered_one_tunes_to_omni() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        duel.fields[0].dice = Dice::new(vec![DieFace::Of(Element::Geo); 2]);
+        let hand = duel.field(Controller::A).hand.clone();
+        let mark = |duel: &mut Duel, card: CardGuid, mark| {
+            duel.cards.get_mut(&card).unwrap().marks.insert(mark, 1);
+        };
+        mark(&mut duel, hand[0], CardMark::Untunable);
+        mark(&mut duel, hand[1], CardMark::Empowerment);
+
+        let untunable = Operation::Tune {
+            card: hand[0],
+            die: 0,
+        };
+        let refused = duel.apply(&catalog, Controller::A, untunable, T0);
+        let empowered = Operation::Tune {
+            card: hand[1],
+            die: 1,
+        };
+        duel.apply(&catalog, Controller::A, empowered, T0).unwrap();
+
+        assert_eq!(refused.unwrap_err(), OpError::BadCard(hand[0]));
+        assert_eq!(
+            duel.field(Controller::A).dice.faces(),
+            [DieFace::Omni, DieFace::Of(Element::Geo)]
         );
     }
 
