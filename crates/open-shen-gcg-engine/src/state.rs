@@ -10,7 +10,7 @@ use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::{Awaiting, Phase};
 use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
-use crate::script::Place;
+use crate::script::{CardMark, Place};
 use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
 use crate::trigger::ScriptCtx;
 
@@ -82,6 +82,8 @@ pub struct CardState {
     pub prepares: Option<SkillId>,
     /// A hand card with Invalidation (card 208): played, it does nothing.
     pub invalidated: bool,
+    /// Cost Increase, Cost Reduction, Empowerment and Untunable held, a count of each.
+    pub marks: BTreeMap<CardMark, u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -396,6 +398,7 @@ impl Duel {
             absorbed: Vec::new(),
             prepares: None,
             invalidated: false,
+            marks: BTreeMap::new(),
         };
         self.cards.insert(guid, card);
 
@@ -924,5 +927,5 @@ mod tests {
 
     const GOLDEN_A_DICE: [u32; 8] = [2, 2, 1, 3, 3, 4, 4, 7];
     const GOLDEN_B_HAND: [u32; 5] = [330_014, 330_011, 330_015, 330_013, 330_006];
-    const GOLDEN_PACKS: usize = 15;
+    const GOLDEN_PACKS: usize = 14;
 }

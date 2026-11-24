@@ -69,6 +69,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `targetAbilities`); a list file or a stray entry without `abilityGroupTargetType` is skipped,
   one with it that fails to parse is a `PackError::Entry`, read into
   `AvatarTables.ability_groups`.
+- `binout/coop.rs`: `MainCoopConfig` and `CoopTempVar`, what official keeps of each listed main
+  coop's `BinOutput/Coop/Coop<id>.json` (default and max confidence, the save points' end flags,
+  the temp values); an absent file is a warning, read into `CoopTables.configs`.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config (with `lightWeightRemove`; 7.2's level entity `abilityName` by alias),
   its `combat.property` HP guards
@@ -178,8 +181,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference) and
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group).
 - `excel/coop.rs`: `MainCoopRow` (`mainQuestSeries`), `CoopChapterRow` (begin time, unlock
-  cost, `CoopCond`s without padding), `CoopPointRow`, `CoopRewardRow`, `CoopCondType`,
-  `CoopPointType` and `CoopTables` with `end_count` and `main_of_series`.
+  cost, `CoopCond`s without padding), `CoopPointRow` (with its accept quest, post points and the
+  server-only end quests and end coop), `CoopRewardRow`, `CoopCondType`, `CoopPointType` and
+  `CoopTables` with the main coop configs, `end_count`, `main_of_series` and the graph lookups
+  (`chapter_points`, `start_point`, `is_edge`, `point_of_end_quest`, `end_point`).
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
   `CompoundType`, `RecipeType`.

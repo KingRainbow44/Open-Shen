@@ -183,6 +183,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   by feature-exploration, which installs the city, reputation and offering refreshes;
   `TRIGGER_OBTAIN_WOOD_TYPE` and `TRIGGER_OBTAIN_WOOD_COUNT`, reported by feature-home, which
   installs the type refresh;
+  `TRIGGER_MAIN_COOP_SAVE_POINT_AND`, `TRIGGER_MAIN_COOP_SAVE_POINT_OR` and
+  `TRIGGER_MAIN_COOP_VAR_EQUAL`, reported by the game seam from player-quest's coop events;
   `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX`, reported by feature-achievement's codex;
   `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`,
   reported by feature-activity, which installs the first's refresh;
@@ -272,7 +274,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on another reset day than the
   last; the refresh counts the login a watcher was added in), `WORLD_LEVEL_UP` (the limit crossing
   p0; the refresh reads the stored limit).
-  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily
+  - [x] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily
     reset and log in after it; `BattlePassAllDataNotify` and the page show 72001 at 1/1, done.
     Relog the same day; it stays at 1. (A session left open across the reset reads 2 after the
     next relog, as official 3.4 does.)

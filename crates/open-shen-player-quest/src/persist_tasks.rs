@@ -8,13 +8,13 @@ use tracing::warn;
 
 use crate::bargain::Bargains;
 use crate::cond_meet::CondMeet;
-use crate::coop::{CoopBook, CoopChapter, MainCoop};
+use crate::coop::{CoopBook, CoopChapter, CoopPoint, MainCoop, MainCoopStatus, PointState};
 use crate::daily::{Attendance, DailyTask, DailyTasks};
 use crate::giving::{GadgetGiving, GivingRecord, Givings};
 use crate::personal_line::{Locked, PersonalLines};
 use crate::proto::{
-    CoopChapterBin, CoopCompBin, DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin,
-    GivingRecordBin, MainCoopBin, PersonalLineCompBin, RandTaskCompBin, TalkCompBin,
+    CoopChapterBin, CoopCompBin, CoopPointBin, DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin,
+    GivingCompBin, GivingRecordBin, MainCoopBin, PersonalLineCompBin, RandTaskCompBin, TalkCompBin,
 };
 use crate::rand_task::RandTasks;
 use crate::tables;
@@ -279,9 +279,6 @@ fn load_coop(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
 /// Official `CoopChapter::State::STATE_ACCEPT`, the only state a saved chapter has.
 const CHAPTER_ACCEPT: u32 = 3;
-/// Official `MainCoop::Status`.
-const COOP_RUNNING: u32 = 1;
-const COOP_FINISHED: u32 = 2;
 
 pub(crate) fn coop_to_bin(book: &CoopBook) -> CoopCompBin {
     let chapters = book
@@ -290,47 +287,77 @@ pub(crate) fn coop_to_bin(book: &CoopBook) -> CoopCompBin {
         .map(|(&chapter_id, chapter)| CoopChapterBin {
             chapter_id,
             state: CHAPTER_ACCEPT,
-            finished_ends: chapter.finished_ends.iter().copied().collect(),
             taken_rewards: chapter.taken_rewards.iter().copied().collect(),
+            points: chapter
+                .points
+                .iter()
+                .map(|(&id, point)| (id, point_to_bin(point)))
+                .collect(),
+            seen_endings: chapter.seen_endings.iter().map(|(&k, &v)| (k, v)).collect(),
             ..Default::default()
         });
-    let main = book.main.as_ref().map(|main| MainCoopBin {
-        id: main.id,
-        status: if main.running {
-            COOP_RUNNING
-        } else {
-            COOP_FINISHED
-        },
-        save_points: main.save_points.clone(),
-        ..Default::default()
-    });
     CoopCompBin {
         chapters: chapters.collect(),
         viewed: book.viewed.iter().copied().collect(),
         point: book.point,
-        main,
+        main: book.main.as_ref().map(main_coop_to_bin),
+        ..Default::default()
+    }
+}
+
+fn point_to_bin(point: &CoopPoint) -> CoopPointBin {
+    CoopPointBin {
+        state: point.state.code(),
+        start: Some(main_coop_to_bin(&point.start)),
+        ..Default::default()
+    }
+}
+
+fn main_coop_to_bin(main: &MainCoop) -> MainCoopBin {
+    MainCoopBin {
+        id: main.id,
+        status: main.status.code(),
+        save_points: main.save_points.clone(),
+        self_confidence: main.self_confidence,
+        normal_vars: main.normal_vars.iter().map(|(&k, &v)| (k, v)).collect(),
+        temp_vars: main.temp_vars.iter().map(|(&k, &v)| (k, v)).collect(),
         ..Default::default()
     }
 }
 
 pub(crate) fn coop_from_bin(bin: CoopCompBin) -> CoopBook {
     let chapters = bin.chapters.into_iter().map(|chapter| {
+        let points = chapter.points.into_iter().map(|(id, point)| {
+            let state = CoopPoint {
+                state: PointState::from_code(point.state),
+                start: main_coop_from_bin(point.start.unwrap_or_default()),
+            };
+            (id, state)
+        });
         let state = CoopChapter {
-            finished_ends: chapter.finished_ends.into_iter().collect(),
+            points: points.collect(),
+            seen_endings: chapter.seen_endings.into_iter().collect(),
             taken_rewards: chapter.taken_rewards.into_iter().collect(),
         };
         (chapter.chapter_id, state)
     });
-    let main = bin.main.map(|main| MainCoop {
-        id: main.id,
-        running: main.status == COOP_RUNNING,
-        save_points: main.save_points,
-    });
+
     CoopBook {
         chapters: chapters.collect(),
         viewed: bin.viewed.into_iter().collect(),
         point: bin.point,
-        main,
+        main: bin.main.map(main_coop_from_bin),
+    }
+}
+
+fn main_coop_from_bin(bin: MainCoopBin) -> MainCoop {
+    MainCoop {
+        id: bin.id,
+        status: MainCoopStatus::from_code(bin.status),
+        save_points: bin.save_points,
+        self_confidence: bin.self_confidence,
+        normal_vars: bin.normal_vars.into_iter().collect(),
+        temp_vars: bin.temp_vars.into_iter().collect(),
     }
 }
 
@@ -549,20 +576,29 @@ mod tests {
     }
 
     #[test]
-    fn coop_round_trips_with_its_running_coop() {
+    fn coop_round_trips_with_its_points_and_running_coop() {
+        let running = MainCoop {
+            id: 103201,
+            status: MainCoopStatus::Running,
+            save_points: vec![2, 5],
+            self_confidence: 4,
+            normal_vars: BTreeMap::from([(1, -3)]),
+            temp_vars: BTreeMap::from([(3, 7)]),
+        };
+        let point = CoopPoint {
+            state: PointState::Finished,
+            start: running.clone(),
+        };
         let chapter = CoopChapter {
-            finished_ends: BTreeSet::from([4]),
+            points: BTreeMap::from([(10320101, point)]),
+            seen_endings: BTreeMap::from([(101, 2)]),
             taken_rewards: BTreeSet::from([7, 8]),
         };
         let book = CoopBook {
             chapters: BTreeMap::from([(103201, chapter)]),
             viewed: BTreeSet::from([103201, 103202]),
             point: 1032010,
-            main: Some(MainCoop {
-                id: 103201,
-                running: true,
-                save_points: vec![2, 5],
-            }),
+            main: Some(running),
         };
         let mut bytes = Vec::new();
         coop_to_bin(&book).encode(&mut bytes);

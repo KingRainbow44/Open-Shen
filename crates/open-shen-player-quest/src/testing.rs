@@ -14,11 +14,11 @@ use open_shen_resources::{
     AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow,
     AvatarSkillRow, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
-    DailyAttendanceConfig, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskPoolRow,
-    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, GadgetTables,
-    InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
-    InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopRow,
-    MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow,
+    CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow,
+    DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables,
+    GadgetTables, InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
+    InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig,
+    MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow,
     OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType,
     QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
     QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind,
@@ -32,7 +32,8 @@ use open_shen_types::{
 
 use crate::cond::{CondCx, CondHandler};
 use crate::event::{
-    GadgetGivingChanged, ParentQuestStateChanged, PersonalLineUnlocked, QuestStateChanged,
+    GadgetGivingChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
+    PersonalLineUnlocked, QuestStateChanged,
 };
 use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
@@ -271,13 +272,30 @@ pub(crate) const LINE_LATER: u32 = 3;
 pub(crate) const LINE_LOOSE: u32 = 4;
 /// Open since 2021, needs `QUEST` finished and level 2, costs one `MATERIAL`; one ending.
 pub(crate) const COOP_CHAPTER: u32 = 9401;
+/// Start -> `COOP_MIDDLE` -> `COOP_END`; accepts `COOP_QUEST`.
 pub(crate) const COOP_POINT: u32 = 940101;
+/// Accepts and ends with `COOP_MIDDLE_QUEST`.
+pub(crate) const COOP_MIDDLE: u32 = 940102;
+/// Finishes with `COOP_ENDING`.
+pub(crate) const COOP_END: u32 = 940191;
+/// End save points of `COOP_CHAPTER`'s config; only the first names an end point.
+pub(crate) const COOP_ENDING: u32 = 101;
+pub(crate) const COOP_LOOSE_ENDING: u32 = 102;
+/// A plain save point of `COOP_CHAPTER`'s config.
+pub(crate) const COOP_SAVE: u32 = 201;
+/// Start values: confidence 3 (max 5), temp var 1 at 2.
+pub(crate) const COOP_CONFIDENCE: u32 = 3;
+pub(crate) const COOP_MAX_CONFIDENCE: u32 = 5;
 /// Opens in 2099.
 pub(crate) const COOP_LATER: u32 = 9402;
 /// Of series 94, `COOP_CHAPTER`'s.
 pub(crate) const COOP_MAIN: MainQuestId = MainQuestId(939);
 /// GM-only, in `COOP_MAIN`.
 pub(crate) const COOP_QUEST: QuestId = QuestId(93901);
+/// GM-only, in `COOP_MAIN`.
+pub(crate) const COOP_MIDDLE_QUEST: QuestId = QuestId(93902);
+/// Accepted by `MAIN_COOP_START` of `COOP_CHAPTER`, finished on reaching `COOP_SAVE`.
+pub(crate) const COOP_OPENING: QuestId = QuestId(93903);
 /// `COOP_CHAPTER`'s, no conds, grants `REWARD`.
 pub(crate) const COOP_REWARD: u32 = 94001;
 /// Each task drops one `MATERIAL` and shows this reward.
@@ -654,16 +672,53 @@ fn test_coop() -> CoopTables {
         chapter(COOP_CHAPTER, "2021-03-16 00:00:00", conds),
         chapter(COOP_LATER, "2099-01-01 00:00:00", Vec::new()),
     ];
-    let point = |id, chapter_id, point_type| CoopPointRow {
+    let point = |id, chapter_id, point_type, accept_quest, post: &[u32]| CoopPointRow {
         id,
         chapter_id,
         point_type,
+        accept_quest,
+        post_point_list: post.to_vec(),
+        ..CoopPointRow::default()
     };
+    let mut middle = point(
+        COOP_MIDDLE,
+        COOP_CHAPTER,
+        CoopPointType::Middle,
+        COOP_MIDDLE_QUEST,
+        &[COOP_END],
+    );
+    middle.end_quest_list = vec![COOP_MIDDLE_QUEST];
+    let mut end = point(COOP_END, COOP_CHAPTER, CoopPointType::End, QuestId(0), &[]);
+    end.end_main_coop = vec![COOP_CHAPTER, COOP_ENDING];
     let points = vec![
-        point(COOP_POINT, COOP_CHAPTER, CoopPointType::Start),
-        point(940102, COOP_CHAPTER, CoopPointType::End),
-        point(940201, COOP_LATER, CoopPointType::Start),
+        point(
+            COOP_POINT,
+            COOP_CHAPTER,
+            CoopPointType::Start,
+            COOP_QUEST,
+            &[COOP_MIDDLE],
+        ),
+        middle,
+        end,
+        point(940201, COOP_LATER, CoopPointType::Start, QuestId(0), &[]),
     ];
+    let config = MainCoopConfig {
+        default_confidence: COOP_CONFIDENCE,
+        max_confidence: COOP_MAX_CONFIDENCE,
+        save_points: BTreeMap::from([
+            (COOP_ENDING, true),
+            (COOP_LOOSE_ENDING, true),
+            (COOP_SAVE, false),
+            (202, false),
+        ]),
+        temp_vars: BTreeMap::from([(
+            1,
+            CoopTempVar {
+                is_coop_var: false,
+                value: 2,
+            },
+        )]),
+    };
     let main = MainCoopRow {
         id: COOP_CHAPTER,
         main_quest_series: 94,
@@ -679,6 +734,7 @@ fn test_coop() -> CoopTables {
         chapters: Table::from_rows("coop chapters", chapters).unwrap(),
         points: Table::from_rows("coop points", points).unwrap(),
         rewards: Table::from_rows("coop rewards", vec![reward]).unwrap(),
+        configs: BTreeMap::from([(COOP_CHAPTER, config)]),
     }
 }
 
@@ -824,9 +880,29 @@ fn task_subs(
     let unlocked = cond(QuestCondType::PersonalLineUnlock, &[i64::from(LINE)]);
     let line = sub(LINE_QUEST, LINE_MAIN, 1, vec![unlocked]);
     let coop = sub(COOP_QUEST, COOP_MAIN, 1, by_gm());
+    let coop_middle = sub(COOP_MIDDLE_QUEST, COOP_MAIN, 2, by_gm());
+    let coop_start = cond(QuestCondType::MainCoopStart, &[i64::from(COOP_CHAPTER)]);
+    let mut coop_opening = sub(COOP_OPENING, COOP_MAIN, 3, vec![coop_start]);
+    let save_point = [i64::from(COOP_CHAPTER), i64::from(COOP_SAVE)];
+    coop_opening.finish_cond = vec![content(
+        QuestContentType::MainCoopEnterSavePoint,
+        &save_point,
+    )];
 
     vec![
-        step, next, into, unoffered, give, haggle, blocked, daily, city, line, coop,
+        step,
+        next,
+        into,
+        unoffered,
+        give,
+        haggle,
+        blocked,
+        daily,
+        city,
+        line,
+        coop,
+        coop_middle,
+        coop_opening,
     ]
 }
 
@@ -1360,6 +1436,7 @@ static ACCEPT_CONDS: &[CondHandler] = &[
         QuestCondType::PersonalLineUnlock,
         crate::personal_line::personal_line_unlock,
     ),
+    cond_entry(QuestCondType::MainCoopStart, crate::coop::main_coop_start),
     cond_entry(
         QuestCondType::TimeVarPassDay,
         crate::time_var::time_var_pass_day_cond,
@@ -1387,6 +1464,8 @@ struct StateLog {
     intents: Vec<String>,
     unlocked_lines: Vec<u32>,
     gadget_givings: Vec<GadgetGivingChanged>,
+    coop_saves: Vec<MainCoopSaved>,
+    coop_vars: Vec<MainCoopVarSet>,
 }
 
 fn log_intent<I: Intent>(world: &mut World, intent: I) {
@@ -1445,6 +1524,14 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event::<GadgetGivingChanged>(|world, event| {
             let changes = &mut world.get_resource_or_init::<StateLog>().gadget_givings;
             changes.push(*event);
+        });
+        registrar.on_event::<MainCoopSaved>(|world, event| {
+            let saves = &mut world.get_resource_or_init::<StateLog>().coop_saves;
+            saves.push(event.clone());
+        });
+        registrar.on_event::<MainCoopVarSet>(|world, event| {
+            let vars = &mut world.get_resource_or_init::<StateLog>().coop_vars;
+            vars.push(*event);
         });
         registrar.on_intent(log_intent::<RefreshGroupSuite>);
         registrar.on_intent(log_intent::<SetAranaraCollection>);
@@ -1660,6 +1747,14 @@ impl Harness {
 
     pub fn gadget_givings(&self) -> Vec<GadgetGivingChanged> {
         self.world.resource::<StateLog>().gadget_givings.clone()
+    }
+
+    pub fn coop_saves(&self) -> Vec<MainCoopSaved> {
+        self.world.resource::<StateLog>().coop_saves.clone()
+    }
+
+    pub fn coop_vars(&self) -> Vec<MainCoopVarSet> {
+        self.world.resource::<StateLog>().coop_vars.clone()
     }
 }
 

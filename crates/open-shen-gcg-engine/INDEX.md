@@ -76,6 +76,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     Pyro without damage; the client shows Melt on that character and the reaction's damage.
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its
     usages run out; the status appears on that character and disappears when its count reaches 0.
+  - [ ] **In-game:** play Lepine-Pauline or Mystique Soup; the Select offer opens, and the
+    picked card's effect runs at once and leaves no card behind.
+  - [ ] **In-game:** with Collective of Plenty in play, switch characters twice; the new active
+    character's Workout shows 2, then 4, with 1 HP healed as it reaches 3.
   - [ ] **In-game:** with Keqing, use Stellar Restoration with no Lightning Stiletto in hand; the card
     appears in your hand, and playing it switches to Keqing and she uses the skill.
   - [ ] **In-game:** play Lithic Spear on a Polearm character with two Liyue party members; the weapon
@@ -88,6 +92,13 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     1 HP and Satiated, and a second Fried Egg is refused that round.
   - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is
     back in your hand and the next weapon you play costs 2 dice less.
+  - [ ] **In-game:** play Bona and Cocouik with no adventure spot; the Select offer shows adventure
+    spots, the picked one appears in your support zone at 1 Adventure Experience, and a Technique
+    used later that round raises it to 2.
+  - [ ] **In-game:** play Roulette Special on a character; it gains four buffs (heals, maximum HP,
+    Battle Plan or the next hit's +1 DMG), shown on that character and the HP bar.
+  - [ ] **In-game:** play Topyas's Support; you draw 2 cards, both combat status zones show
+    Topyas's Goodwill, and each side's next card played draws or discards one card.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
@@ -114,7 +125,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached, or while the skill's
   `play_when` fails; a Technique of an attached card too), play card, tune (any die, Omni and
   own element included, as official), switch, pass, die select, surrender. A refused operation
-  changes nothing.
+  changes nothing; an Untunable hand card is refused for tuning and an Empowered one tunes to Omni.
+  - [ ] **In-game:** with Tideseal Stone on the opponent's side, start an Action Phase; one of
+    your hand cards costs one die more when played and the client cannot tune it.
+  - [ ] **In-game:** with Nasha Town in play, end a round; a hand card costing 2 or more can then
+    be paid with dice of any element, and tuning it gives an Omni die.
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use
     Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows
     one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
@@ -151,6 +166,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     15th round starts.
   - [ ] **In-game:** use a skill or card that adds a status lasting rounds; the status shows
     its round count, which drops each End phase, and it leaves after its last round.
+  - [ ] **In-game:** start a world NPC duel fresh (no relog); the first `GCGMessagePackNotify`
+    after `GCGDuelPrepareRsp` 838 opens with the first hand perform and `START` to `DRAW`, the
+    client sends `GCGInitFinishReq` 28305 after it, and the table shows both sides' characters
+    and the opening hand with the redraw choice.
 - `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their

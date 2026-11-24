@@ -144,18 +144,28 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     waypoint 1003 (`tp 4887 440 4703 3`) and board it; step 4003905 finishes as the avatar sits.
   - [ ] **In-game:** seated in a Waverider, type `quest accept 4006504 --force @<uid>`; step
     4006504 finishes as it starts, without getting off and boarding again.
-- `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
-  current point, the running coop), opening chapters by begin time, the coop conds and 1-based
-  lock reasons, every opening chapter sent `COND_NOT_MEET` while no graph exists, the burst's
-  `CoopDataNotify` and `MainCoopUpdateNotify`, `refresh` (a chapter whose reasons changed is
-  resent on level up and quest finish), the unlock, point start, save, finish, cancel, reward and
-  viewed requests (every graph step refuses: the 7.2 pack has no point graphs, and a point start
-  answers `COOP_POINT_LOCKED`), the progress clear (the coop sent `INVALID`, its quest series
-  cancelled), the `MAIN_COOP_START` and `MAIN_COOP_ENTER_SAVE_POINT` conds and the
+- `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters with
+  their points, seen endings and taken rewards, viewed, current point, the running `MainCoop`
+  with its save points, confidence and vars), opening chapters by begin time, the coop conds and
+  1-based lock reasons (`COND_MEET` once none is left), the burst's `CoopDataNotify` and
+  `MainCoopUpdateNotify`, `refresh` (a chapter whose reasons changed is resent on level up and
+  quest finish), the unlock (points from the excel, the start point started with its coop from
+  `MainCoopConfig`), point start (its quest accepted past its conds), save (save points moved,
+  `MainCoopSaved` raised, the save point contents and conds checked), finish (an end save point
+  reached from the current point finishes its end point), the point finish by `endQuestList`,
+  the login reload of the start coop, cancel, reward and viewed requests, the progress clear (the
+  coop sent `INVALID`, its quest series cancelled), the `MAIN_COOP_START` and
+  `MAIN_COOP_ENTER_SAVE_POINT` conds, the two `MAIN_COOP_*` save point contents and the
   `FAIL_MAINCOOP` exec (its text param on `MainCoopFailNotify`).
-  - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps the coop
-    requests; then open the co-op story page; each opened chapter shows its unmet conditions,
-    marking one viewed survives a relog, and unlocking any chapter is refused with nothing paid.
+  - [ ] **In-game:** open the co-op story page; each opened chapter shows its unmet conditions,
+    marking one viewed survives a relog, and unlocking a chapter whose conditions hold pays its
+    cost and shows its points.
+  - [ ] **In-game:** start an unlocked hangout from the co-op story page; the hangout's first
+    quest begins and its start point shows as current.
+  - [ ] **In-game:** in a hangout, pick a dialogue branch that reaches a save point; the save is
+    kept over a relog and the branch's quest continues.
+  - [ ] **In-game:** reach a hangout ending and confirm it; the coop finishes, the ending is
+    counted on the chapter and its reward can be taken.
 - `daily.rs`: Daily commissions after official `PlayerDailyTaskComp`: `DailyTasks`, `try_refresh`
   (same-day check, at `DailyRefresh`, `Login`, a city's open quest, the score talk and before
   each progress event), the clear, generation (the common pool over `DailyTaskTables::pool`,

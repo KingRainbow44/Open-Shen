@@ -1,6 +1,9 @@
-use open_shen_types::{ItemId, RewardId};
+use std::collections::BTreeMap;
+
+use open_shen_types::{ItemId, QuestId, RewardId};
 use serde::Deserialize;
 
+use crate::binout::coop::MainCoopConfig;
 use crate::table::{Row, Table};
 
 /// `MainCoopExcelConfigData`; its id is its chapter's, as official `checkMainCoopConfig` holds.
@@ -53,7 +56,7 @@ pub enum CoopCondType {
     Unknown,
 }
 
-/// `CoopPointExcelConfigData`; 7.2 lacks 3.4's `endQuestList` and `endMainCoop`.
+/// `CoopPointExcelConfigData`; 7.2 lacks 3.4's `endQuestList` and `endMainCoop` (server-only).
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CoopPointRow {
@@ -61,6 +64,11 @@ pub struct CoopPointRow {
     pub chapter_id: u32,
     #[serde(rename = "type")]
     pub point_type: CoopPointType,
+    pub accept_quest: QuestId,
+    pub post_point_list: Vec<u32>,
+    pub end_quest_list: Vec<QuestId>,
+    /// `[main coop id, ending save point]`; the point finishes with that ending.
+    pub end_main_coop: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -127,6 +135,8 @@ pub struct CoopTables {
     pub chapters: Table<CoopChapterRow>,
     pub points: Table<CoopPointRow>,
     pub rewards: Table<CoopRewardRow>,
+    /// By main coop id, which is its chapter's.
+    pub configs: BTreeMap<u32, MainCoopConfig>,
 }
 
 impl CoopTables {
@@ -137,6 +147,39 @@ impl CoopTables {
             .iter()
             .filter(|point| point.chapter_id == chapter && point.point_type == CoopPointType::End);
         ends.count() as u32
+    }
+
+    /// Official `chapter_point_map`.
+    pub fn chapter_points(&self, chapter: u32) -> impl Iterator<Item = &CoopPointRow> {
+        let points = self.points.iter();
+        points.filter(move |point| point.chapter_id == chapter)
+    }
+
+    /// Official `chapter_start_point_map`.
+    pub fn start_point(&self, chapter: u32) -> Option<u32> {
+        let mut points = self.chapter_points(chapter);
+        let start = points.find(|point| point.point_type == CoopPointType::Start);
+        start.map(|point| point.id)
+    }
+
+    /// Official `point_to_point_map`.
+    pub fn is_edge(&self, from: u32, to: u32) -> bool {
+        let from = self.points.get(from);
+        from.is_some_and(|point| point.post_point_list.contains(&to))
+    }
+
+    /// Official `quest_finish_point_map`.
+    pub fn point_of_end_quest(&self, quest: QuestId) -> Option<u32> {
+        let mut points = self.points.iter();
+        let point = points.find(|point| point.end_quest_list.contains(&quest));
+        point.map(|point| point.id)
+    }
+
+    /// Official `main_coop_finish_point_map`.
+    pub fn end_point(&self, main: u32, ending: u32) -> Option<u32> {
+        let mut points = self.points.iter();
+        let point = points.find(|point| point.end_main_coop == [main, ending]);
+        point.map(|point| point.id)
     }
 
     /// Official `series_to_main_coop_map`.
@@ -186,5 +229,41 @@ mod tests {
 
         assert_eq!(row.point_type, CoopPointType::Start);
         assert_eq!(row.chapter_id, 101401);
+        assert_eq!(row.accept_quest, QuestId(1900101));
+        assert_eq!(row.post_point_list, [10140102, 10140105]);
+    }
+
+    fn graph() -> CoopTables {
+        let point = |id, point_type, post: &[u32]| CoopPointRow {
+            id,
+            chapter_id: 7,
+            point_type,
+            post_point_list: post.to_vec(),
+            ..CoopPointRow::default()
+        };
+        let mut middle = point(702, CoopPointType::Middle, &[791]);
+        middle.end_quest_list = vec![QuestId(70201), QuestId(70202)];
+        let mut end = point(791, CoopPointType::End, &[]);
+        end.end_main_coop = vec![7, 101];
+        let points = vec![point(701, CoopPointType::Start, &[702]), middle, end];
+
+        CoopTables {
+            points: Table::from_rows("coop points", points).unwrap(),
+            ..CoopTables::default()
+        }
+    }
+
+    #[test]
+    fn the_graph_lookups_follow_the_point_rows() {
+        let tables = graph();
+
+        assert_eq!(tables.start_point(7), Some(701));
+        assert_eq!(tables.start_point(8), None);
+        assert!(tables.is_edge(701, 702));
+        assert!(!tables.is_edge(702, 701));
+        assert_eq!(tables.point_of_end_quest(QuestId(70202)), Some(702));
+        assert_eq!(tables.point_of_end_quest(QuestId(1)), None);
+        assert_eq!(tables.end_point(7, 101), Some(791));
+        assert_eq!(tables.end_point(7, 102), None);
     }
 }

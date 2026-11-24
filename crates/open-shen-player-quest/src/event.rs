@@ -90,6 +90,23 @@ pub struct PersonalLineUnlocked {
     pub id: u32,
 }
 
+/// Official `triggerSaveMainCoop`: the running coop's save points after a save or a finish.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MainCoopSaved {
+    pub uid: Uid,
+    pub coop_id: u32,
+    pub save_points: Vec<u32>,
+}
+
+/// Official `MainCoopVarEqualEvent`, one per temp var a save sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MainCoopVarSet {
+    pub uid: Uid,
+    pub coop_id: u32,
+    pub key: u32,
+    pub value: i32,
+}
+
 impl Event for QuestStateChanged {}
 impl Event for ParentQuestStateChanged {}
 impl Event for QuestGlobalVarChanged {}
@@ -101,3 +118,5 @@ impl Event for BargainFinished {}
 impl Event for DailyTaskFinished {}
 impl Event for DailyTaskVarChanged {}
 impl Event for PersonalLineUnlocked {}
+impl Event for MainCoopSaved {}
+impl Event for MainCoopVarSet {}

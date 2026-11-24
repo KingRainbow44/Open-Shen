@@ -186,6 +186,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-gcg-tavern-scene`).
 - [11-24-2026] (12:13:48) The mist trial exhibition server keys entry (062,
   `feat/m8-sweep-e-batch-2`).
+- [11-24-2026] (17:38:18) The coop point ends and quest coop points entry (060,
+  `feat/quest-coop-graph`).
 
 ## Entries
 
@@ -1283,6 +1285,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Several duels per card, covering its conditional branches.
 - **Recoverable:** partial: effects and common triggers; rare branches stay a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-24-2026]` 076 wave 15: the configs also hold the random card pools, such as the Melusine
+  Supports' curated Food, Artifact, Weapon and Event picks; each created card in
+  `GCGMessagePackNotify` over many plays of one card names its pool.
 
 ### GCG AI trees and timing
 
@@ -2684,3 +2689,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full while a summer time schedule is live; otherwise unknown. The race groups'
   own scripts (all but 133113008) are server Lua as well.
 - **Recorded:** `[11-24-2026]` plan 062, `feat/m8-sweep-f`.
+
+### Coop point ends and quest coop points
+
+- **Plans:** `060_QUEST_TALK_TASKS.md` (`open-shen-player-quest` `coop.rs`, `CoopPointRow` and
+  `CoopTables` in `open-shen-resources`).
+- **Missing:** 3.4's `CoopPointExcelConfigData.endQuestList` (the quests whose finish finishes a
+  middle or start point, official `quest_finish_point_map`) and `endMainCoop` (`[main coop id,
+  ending save point]` naming the end point an ending finishes, `main_coop_finish_point_map`), and
+  the quest excel's `coopPointList` (the points each quest of a coop series belongs to,
+  `quest_to_coop_point_map`). Without them no point but the start one ever finishes, a finished
+  ending finishes no end point (so `finished_end_count` and the `CHAPTER_END_*` and
+  `COOP_POINT_FINISH` conds stay at 0), and the current point never advances on a quest start.
+- **Why server-side:** the 7.2 client's `CoopPointExcelConfigData` (415 rows) and quest binout
+  carry none of the three columns; only `acceptQuest` and `postPointList` reach the client.
+- **Packets:** `CoopPointUpdateNotify` (s->c, 1076) when a point finishes; the
+  `QuestListUpdateNotify` finishing a quest in the same burst; `FinishMainCoopReq` (c->s, 28348)
+  with its `id` and `ending_save_point_id`; `CoopProgressUpdateNotify` (s->c, 8104) carrying
+  `cur_coop_point` after a quest is accepted; `CoopDataNotify` (s->c, 7031) and
+  `CoopChapterUpdateNotify` (s->c, 21311) for the point states. Play every hangout branch.
+- **Derivation:** a point turning `FINISHED` right after quest Q finishes puts Q in that point's
+  `endQuestList`; an end point turning `FINISHED` right after `FinishMainCoopReq(id, ending)`
+  gives it `endMainCoop = [id, ending]`; a `cur_coop_point` change to P right after quest Q is
+  accepted puts P in Q's `coopPointList`, and every quest accepted while P is current belongs to
+  P. One run per branch and ending of each chapter.
+- **Recoverable:** partial (a quest that ends several points, or a branch never played, stays a
+  guess).
+- **Recorded:** `[11-24-2026]` plan 060, `feat/quest-coop-graph`.
