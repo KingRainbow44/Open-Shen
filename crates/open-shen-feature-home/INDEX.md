@@ -18,16 +18,16 @@ is 052's.
   refused), slot option, delete, search (`LastSearch`) and `preview` (called by the game's seam
   with `PreviewHome`), each answered from `on_blueprint_reply` after the game's `BlueprintCall`;
   `notify_info`.
-  - [ ] **In-game:** in your realm, open the blueprint page from the Tubby menu; it lists 20
+  - [x] **In-game:** in your realm, open the blueprint page from the Tubby menu; it lists 20
     empty slots, and the server log shows no unhandled 1177.
-  - [ ] **In-game:** in your realm's exterior, create a blueprint from the current layout into a
+  - [x] **In-game:** in your realm's exterior, create a blueprint from the current layout into a
     slot; the slot shows a ten-digit share code, this realm and the block; relog and it is still
     there.
-  - [ ] **In-game:** on a second account, search the first account's share code in its own
+  - [x] **In-game:** on a second account, search the first account's share code in its own
     realm, enter edit mode in the same block and preview it; the layout shows as a preview.
-  - [ ] **In-game:** turn a slot's copy option off, then search its code from the second
+  - [x] **In-game:** turn a slot's copy option off, then search its code from the second
     account; the search answers the invalid share code message.
-  - [ ] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
+  - [x] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
 - `src/companion.rs`: `Companions`, `HomeAvatarTalkReq` (a deployed companion only), reward
   events keyed by order and served highest first with the suite's guid,
   `HomeAvatarRewardEventGetReq`, the notifies (`notify_event_data` for the home's scene init).

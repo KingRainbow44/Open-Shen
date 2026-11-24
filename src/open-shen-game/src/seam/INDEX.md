@@ -545,10 +545,10 @@ and info hooks, and the moderation callout.
   4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team, all taken back when one
   fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
   creator goes to 062's `gallery_settled` with the lent team, a success being `LuaSuccess`.
-  - [ ] **In-game:** with the calendar below, start level 14 from its domain entrance with two
+  - [x] **In-game:** with the calendar below, start level 14 from its domain entrance with two
     trial characters and one of your own; dungeon 8301 loads with exactly those three, the own one
     at its own level and gear.
-  - [ ] **In-game:** leave that dungeon; your own team is back and the lent trial characters and
+  - [x] **In-game:** leave that dungeon; your own team is back and the lent trial characters and
     the copy are gone from the character list.
   - [ ] **In-game:** clear level 14's challenge; the result screen shows the clear time and team,
     and the event page then shows the level's first clear with that team.

@@ -33,13 +33,13 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     with the initial deck of three characters and 30 cards, marked valid, and slots 1 to 4 open.
   - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without
     a relog.
-  - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
+  - [x] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
   - [ ] **In-game:** in the deck builder give a deck another card back and field, make another
     deck current and delete a third, then relog; every change is kept and the deleted deck's
     slot is empty.
   - [ ] **In-game:** once `GCGDSChangeDeckNameReq` has a 7.2 command id, rename a deck, relog;
     the new name is kept.
-  - [ ] **In-game:** switch an owned golden card face on and off in the collection; the card
+  - [x] **In-game:** switch an owned golden card face on and off in the collection; the card
     shows the chosen face, also after a relog.
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start` (official
   `startWorldLevel` and `startBossLevel` first: 3307 or 3306 open, the world challenge or the
@@ -108,12 +108,12 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   cards and faces report to the watchers.
   - [ ] **In-game:** run `give 330019 1` from the console; the reply is not a refusal, and the
     Oceanid character card shows in the card collection without a relog.
-  - [ ] **In-game:** `give` a card face item of an owned card; the collection lists the face as
+  - [x] **In-game:** `give` a card face item of an owned card; the collection lists the face as
     unlocked at once, without a relog (7.2: `GCGDSCardFaceUnlockNotify` 25533).
   - [x] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-  - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the
+  - [x] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.
-  - [ ] **In-game:** `give` a card back item and a field item, then open a deck's appearance
+  - [x] **In-game:** `give` a card back item and a field item, then open a deck's appearance
     page without a relog; both show unlocked (7.2: `GCGDSCardBackUnlockNotify` 8953,
     `GCGDSFieldUnlockNotify` 8809).
 - `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants
@@ -125,7 +125,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   level challenge, deck system, tavern, weekly guests, and the brief of an active duel.
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
     screens show correct data without any client error.
-  - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
+  - [x] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
 - `src/matching.rs`: Random PvP matching: `check_can_match` (official `checkCanMatch`: 3302,
   the match ban, the match row, its punishment, then no duel and the valid current deck as the
   seat multi keeps), `refusal_end` (the ban or punishment end the start answer carries),
