@@ -7,7 +7,9 @@ use crate::damage::DamageElement;
 use crate::dice::{Cost, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId};
 use crate::resolve::Action;
-use crate::script::{CardTag, Condition, Count, EventValue, Parity, Side, TriggerPoint, Value};
+use crate::script::{
+    CardMark, CardTag, Condition, Count, EventValue, Parity, Side, TriggerPoint, Value,
+};
 use crate::state::{Duel, Life, Zone};
 
 /// A card that makes its holder's Normal Attacks Plunging Attacks.
@@ -42,6 +44,8 @@ pub(crate) struct Event {
     pub(crate) by: Option<CardGuid>,
     /// The character the card leaving play was attached to.
     pub(crate) holder: Option<CardGuid>,
+    /// The mark a `Marked` event's card gained.
+    pub(crate) mark: Option<CardMark>,
 }
 
 impl Event {
@@ -61,6 +65,7 @@ impl Event {
             from: None,
             by: None,
             holder: None,
+            mark: None,
         }
     }
 }
@@ -249,15 +254,19 @@ impl Duel {
             .or_else(|| self.active(self.owner(card)))
     }
 
-    /// One `Draw` event per card `who` kept past the first `before` cards of its hand.
+    /// A `Draw` and an `AddHandCard` per card `who` kept past the first `before` of its hand.
     pub(crate) fn draw_events(&self, who: Controller, before: usize) -> Vec<Event> {
-        self.fields[who.index()].hand[before..]
-            .iter()
-            .map(|card| Event {
-                card: Some(*card),
-                ..Event::at(TriggerPoint::Draw, who)
-            })
-            .collect()
+        let mut events = Vec::new();
+        for card in &self.fields[who.index()].hand[before..] {
+            for point in [TriggerPoint::Draw, TriggerPoint::AddHandCard] {
+                events.push(Event {
+                    card: Some(*card),
+                    ..Event::at(point, who)
+                });
+            }
+        }
+
+        events
     }
 
     /// The first `WouldBeDefeated` trigger of `character`'s attachments that holds now.
@@ -526,6 +535,9 @@ impl Duel {
             Condition::CurCardIs { card } => event
                 .and_then(|event| event.card)
                 .is_some_and(|guid| self.cards[&guid].id == *card),
+            Condition::MarkIn { marks } => event
+                .and_then(|event| event.mark)
+                .is_some_and(|mark| marks.contains(&mark)),
             Condition::SkillReactionIn { skills } => self
                 .skill_reactions
                 .iter()

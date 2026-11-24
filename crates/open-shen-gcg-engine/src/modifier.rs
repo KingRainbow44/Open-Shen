@@ -3,7 +3,7 @@ use crate::damage::{Damage, DamageElement};
 use crate::dice::{Cost, CostItem, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, Controller, SkillId, TokenKey};
 use crate::script::{
-    CostDelta, CostSlot, DiceGen, HitScope, Modifier, ReviseScope, Side, TriggerPoint,
+    CardMark, CostDelta, CostSlot, DiceGen, HitScope, Modifier, ReviseScope, Side, TriggerPoint,
 };
 use crate::state::{Duel, Zone};
 use crate::trigger::{Event, ScriptCtx};
@@ -399,29 +399,30 @@ impl Duel {
             ..Event::at(TriggerPoint::AfterPlayCard, who)
         };
 
-        let mut revised = self.revise_cost(catalog, who, cost, |duel, held, so_far| {
-            match &held.modifier {
-                Modifier::PlayCardCostRevise {
-                    delta,
-                    when,
-                    on,
+        let marked = self.marked_cost(card, cost);
+        let mut revised = self.revise_cost(catalog, who, &marked, |duel, held, so_far| match &held
+            .modifier
+        {
+            Modifier::PlayCardCostRevise {
+                delta,
+                when,
+                on,
+                spend,
+            } => {
+                let dice = u32::try_from(so_far.dice_count()).unwrap_or(u32::MAX);
+                let event = Event {
+                    amount: Some(dice),
+                    ..event.clone()
+                };
+                let ctx = duel.ctx(held, event);
+                let spend = spend.map_or(Spend::Usage, |token| Spend::Token(token, 1));
+                duel.holds(catalog, &ctx, when).then_some(CostChange {
+                    delta: *delta,
+                    on: *on,
                     spend,
-                } => {
-                    let dice = u32::try_from(so_far.dice_count()).unwrap_or(u32::MAX);
-                    let event = Event {
-                        amount: Some(dice),
-                        ..event.clone()
-                    };
-                    let ctx = duel.ctx(held, event);
-                    let spend = spend.map_or(Spend::Usage, |token| Spend::Token(token, 1));
-                    duel.holds(catalog, &ctx, when).then_some(CostChange {
-                        delta: *delta,
-                        on: *on,
-                        spend,
-                    })
-                }
-                _ => None,
+                })
             }
+            _ => None,
         });
         let dice = i32::try_from(revised.cost.dice_count()).unwrap_or(i32::MAX);
         if dice == 0 {
@@ -448,6 +449,33 @@ impl Duel {
         }
 
         revised
+    }
+
+    /// `cost` after the marks `card` holds: increases, then reductions, then Empowerment.
+    pub(crate) fn marked_cost(&self, card: CardGuid, cost: &Cost) -> Cost {
+        let marks = &self.cards[&card].marks;
+        let count = |mark| u8::try_from(marks.get(&mark).copied().unwrap_or(0)).unwrap_or(u8::MAX);
+        let mut items = cost.0.clone();
+
+        let increase = count(CardMark::CostIncrease);
+        let dice_item = items
+            .iter_mut()
+            .find(|item| !matches!(item.kind, CostKind::Energy | CostKind::Legend));
+        match dice_item {
+            Some(item) => item.count = item.count.saturating_add(increase),
+            None if increase > 0 => items.push(CostItem {
+                kind: CostKind::Unaligned,
+                count: increase,
+            }),
+            None => {}
+        }
+        let reduction = i8::try_from(count(CardMark::CostReduction)).unwrap_or(i8::MAX);
+        let mut marked = apply_delta(&Cost(items), CostDelta(-reduction));
+        if count(CardMark::Empowerment) > 0 {
+            marked = unaligned(&marked);
+        }
+
+        marked
     }
 
     /// A switch to `to` (any, unnamed) after `ChangeCharacterReviseCost`, and whether it is fast.
@@ -606,6 +634,25 @@ pub(crate) fn apply_delta_on(cost: &Cost, delta: CostDelta, slot: CostSlot) -> C
         return cost.clone();
     };
     item.count = item.count.saturating_add_signed(delta.0);
+    items.retain(|item| item.count > 0);
+
+    Cost(items)
+}
+
+/// `cost` with its element and matching dice made unaligned.
+fn unaligned(cost: &Cost) -> Cost {
+    let mut dice = 0;
+    let mut items: Vec<CostItem> = Vec::new();
+    for item in &cost.0 {
+        match item.kind {
+            CostKind::Energy | CostKind::Legend => items.push(*item),
+            _ => dice += item.count,
+        }
+    }
+    items.push(CostItem {
+        kind: CostKind::Unaligned,
+        count: dice,
+    });
     items.retain(|item| item.count > 0);
 
     Cost(items)
