@@ -144,7 +144,7 @@ pub use excel::exploration::{
     BlossomSectionOrderRow, CityLevelupAction, CityLevelupCost, CityLevelupRow, DungeonMapAreaRow,
     EntranceCond, EntranceCondType, ExploreAreaTotalRow, ExploreMaterialRow,
     InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MapMarkConditionType,
-    MapMarkCreateCondition, MapMarkCreateType, OfferingAction, OfferingActionType,
+    MapMarkCreateCondition, MapMarkCreateType, MonsterCategory, OfferingAction, OfferingActionType,
     OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
     ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
     ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,

@@ -11,12 +11,12 @@ use open_shen_resources::{
     DailyTaskConditionType, DestroyRule, DropEntry, DungeonEntryRow, DynamicFloat,
     ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty,
     HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
-    LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams, NameKind, NameMatch,
-    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
-    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
-    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
-    RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site,
-    SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind,
+    NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError,
+    PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
+    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
+    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
+    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
     WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
     ZONE_ANIMAL, key_hash, monster_base_props,
 };
@@ -2392,6 +2392,7 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
     let flower = gadget.gathers.get(1001).unwrap();
     assert_eq!(flower.gadget_id, GadgetId(70520001));
     assert!(flower.init_disable_interact);
+    assert_eq!(flower.area_id, 998);
     assert_eq!(gadget.interacts.len(), 370);
     assert_eq!(
         gadget.interacts.get(1).unwrap().action_list[0].param,
@@ -3426,6 +3427,8 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
         tables.investigation_monsters.len(),
     );
     assert_eq!(handbook, (22, 254, 105));
+    let fatui = tables.monster_category(MonsterId(23040101));
+    assert_eq!(fatui.map(MonsterCategory::code), Some(2));
     assert_eq!(tables.explore_totals.get(1).unwrap().total_exp, 273);
     assert_eq!(
         tables.explore_totals.get(11).unwrap().reputation_ratio,

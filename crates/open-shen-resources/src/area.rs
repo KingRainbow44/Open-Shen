@@ -42,10 +42,10 @@ use crate::excel::dungeon::{
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
     CityLevelupRow, DungeonMapAreaRow, ExploreAreaTotalRow, ExploreMaterialRow,
-    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, OfferingLevelRow,
-    OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
-    ReviseLevelGrowRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MonsterCategory,
+    OfferingLevelRow, OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow,
+    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
+    ReputationRequestRow, ReviseLevelGrowRow,
 };
 use crate::excel::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow};
 use crate::excel::gacha::{
@@ -1511,6 +1511,13 @@ impl ExplorationTables {
             self.tribe_quests.len(),
         ]
     }
+
+    /// Official `getInvestigateionMonsterCategory`: the first handbook enemy row listing it.
+    pub fn monster_category(&self, monster_id: MonsterId) -> Option<MonsterCategory> {
+        let mut enemies = self.investigation_monsters.iter();
+        let enemy = enemies.find(|enemy| enemy.monster_id_list.contains(&monster_id))?;
+        Some(enemy.monster_category)
+    }
 }
 
 /// An override must name a schedule the excel has and end after it starts.
@@ -1875,6 +1882,34 @@ mod tests {
 
     fn parse<R: DeserializeOwned>(json: &str) -> Vec<R> {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_monster_category_is_the_first_handbook_row_listing_the_monster() {
+        let tables = ExplorationTables {
+            investigation_monsters: Table::from_rows(
+                "monsters",
+                parse(
+                    r#"[{"id": 1, "monsterCategory": "Elite", "monsterIdList": [23030101, 23040101]},
+                        {"id": 6, "monsterCategory": "Boss", "monsterIdList": [23040101]},
+                        {"id": 9, "monsterCategory": "Common", "monsterIdList": [21010101]}]"#,
+                ),
+            )
+            .unwrap(),
+            ..ExplorationTables::default()
+        };
+        let category = |id| tables.monster_category(MonsterId(id));
+
+        assert_eq!(category(23040101), Some(MonsterCategory::Elite));
+        assert_eq!(category(21010101), Some(MonsterCategory::Common));
+        assert_eq!(category(20010101), None);
+        let codes = [
+            MonsterCategory::Common,
+            MonsterCategory::Elite,
+            MonsterCategory::Boss,
+        ];
+        assert_eq!(codes.map(MonsterCategory::code), [1, 2, 3]);
+        assert_eq!(MonsterCategory::Unknown.code(), 0);
     }
 
     #[test]
