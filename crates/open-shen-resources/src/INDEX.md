@@ -263,7 +263,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and special furniture type, room scene, arrange limit), companion, animal, plant (padding dropped, each gather's `bundle_id`), farm field, limited
   shop and least shop rows, and the `BinOutput/HomeworldDefaultSave` arrangements by scene; the
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
-  make, event (`HomeEventType`) and wood (`WoodMaterial` triples) rows for 075; furniture gadget
+  make, event (`HomeEventType`), wood (`WoodMaterial` triples) and blueprint slot rows for 075; furniture gadget
   ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
   furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`).
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its

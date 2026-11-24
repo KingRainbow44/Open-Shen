@@ -26,6 +26,7 @@ const FURNITURE_TYPE_EXCEL: &str = "ExcelBinOutput/HomeWorldFurnitureTypeExcelCo
 const FURNITURE_MAKE_EXCEL: &str = "ExcelBinOutput/FurnitureMakeExcelConfigData.json";
 const EVENT_EXCEL: &str = "ExcelBinOutput/HomeWorldEventExcelConfigData.json";
 const WOOD_EXCEL: &str = "ExcelBinOutput/HomeWorldWoodExcelConfigData.json";
+const BLUEPRINT_SLOT_EXCEL: &str = "ExcelBinOutput/HomeWorldBlueprintSlotExcelConfigData.json";
 const LIMIT_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLimitShopExcelConfigData.json";
 const CUSTOM_SLOT_EXCEL: &str = "ExcelBinOutput/CusmtomGadgetSlotExcelConfigData.json";
 const CUSTOM_CONFIG_EXCEL: &str = "ExcelBinOutput/CusmtomGadgetConfigIdExcelConfigData.json";
@@ -397,6 +398,21 @@ fn wood_materials<'de, D: Deserializer<'de>>(
         .collect())
 }
 
+/// `HomeWorldBlueprintSlotExcelConfigData`: one blueprint slot; 7.2 rows carry only the id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HomeBlueprintSlotRow {
+    pub slot_id: u32,
+}
+
+impl Row for HomeBlueprintSlotRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.slot_id
+    }
+}
+
 /// `CusmtomGadgetSlotExcelConfigData` (sic): the parts one slot of a custom gadget takes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -562,6 +578,7 @@ pub struct HomeTables {
     pub furniture_makes: Table<FurnitureMakeRow>,
     pub events: Table<HomeEventRow>,
     pub woods: Table<HomeWoodRow>,
+    pub blueprint_slots: Table<HomeBlueprintSlotRow>,
     pub limit_shop: Table<HomeLimitShopRow>,
     /// Keyed by level, rows in file order; empty when the pack lacks the recovered table.
     pub least_shop: MultiTable<HomeLeastShopRow>,
@@ -596,6 +613,7 @@ impl HomeTables {
             furniture_makes: table(pack, FURNITURE_MAKE_EXCEL, &mut errors),
             events: table(pack, EVENT_EXCEL, &mut errors),
             woods: table(pack, WOOD_EXCEL, &mut errors),
+            blueprint_slots: table(pack, BLUEPRINT_SLOT_EXCEL, &mut errors),
             limit_shop: table(pack, LIMIT_SHOP_EXCEL, &mut errors),
             least_shop: MultiTable::from_rows(LEAST_SHOP_EXCEL, least_shop),
             default_saves: default_saves(pack, &mut errors),
@@ -625,6 +643,7 @@ impl HomeTables {
             self.furniture_makes.len(),
             self.events.len(),
             self.woods.len(),
+            self.blueprint_slots.len(),
             self.limit_shop.len(),
             self.least_shop.len(),
             self.default_saves.len(),
