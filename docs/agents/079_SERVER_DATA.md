@@ -888,6 +888,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-20-2026] No allowed source carries the stripped columns (AstaPS-Resource in any commit,
   AstaPS, Grasscutter, AGS-GC, CustomGCResources); the overlay stays unseeded and open-shen has no
   `Server/DailyTaskPool.json` reader yet.
+- [11-24-2026] The resource is `Server/DailyTaskPool.json`, read by `open-shen-resources`
+  (`DailyTaskPoolRow`) and drawn by the common pool (060, `feat/player-quest-daily-task-weights`);
+  absent or empty, every refresh past the first custom list issues nothing. One row per daily
+  task id, 3.4's column names and spelling, unknown fields refused:
+  `{"id": 10100, "weight": 30, "tagVec": [{"value": 3}], "relatedTag": 2,
+  "statisfiedCondComb": "LOGIC_AND", "statisfiedCond": [{"type": "CONDITION_QUEST", "param1":
+  35104, "param2": 0, "param3": 0}]}`. `type` is a 3.4 `CONDITION_*` name, the comb a `LOGIC_*`
+  one; a row left out, or with weight 0, is never drawn. `taskCycleRefreshTimes` and the finish
+  actions are not in it.
 
 ### Challenge settle and counting
 

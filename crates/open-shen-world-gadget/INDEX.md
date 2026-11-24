@@ -314,8 +314,8 @@ monster weapons and the monster death pipeline.
   runs the pipeline), the official
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (room,
   script `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
-  killer, else the world owner), `BossKilledByHate` (engaged players and the killer, skipped on a
-  `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
+  killer, else the world owner), `BossKilledByHate` (the monster's group and config, engaged
+  players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
   `on_creature_died`, world-combat's `CreatureDied` subscriber; its `kill_self_type` is
   `ANY_MONSTER_DIE`'s `param2` and its `HpReason` both death events' `param3`.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last

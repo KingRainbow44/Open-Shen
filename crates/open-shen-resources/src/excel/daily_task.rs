@@ -2,6 +2,7 @@ use open_shen_types::{DropId, GroupId, QuestId, RewardId};
 use serde::Deserialize;
 
 use crate::server::daily_attendance::DailyAttendanceConfig;
+use crate::server::daily_task_pool::DailyTaskPoolRow;
 use crate::table::{Row, Table};
 
 /// `DailyTaskExcelConfigData`: what official `PlayerDailyTaskComp` reads that 7.2 still ships.
@@ -142,6 +143,8 @@ pub struct DailyTaskTables {
     /// In file order, which official's city checks walk.
     pub cities: Vec<CityTaskOpenRow>,
     pub attendance: DailyAttendanceConfig,
+    /// The optional `Server/DailyTaskPool.json`; empty, the common pool issues nothing.
+    pub pool: Table<DailyTaskPoolRow>,
 }
 
 impl DailyTaskTables {

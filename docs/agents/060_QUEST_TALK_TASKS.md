@@ -202,11 +202,11 @@ take back emits `GadgetGivingChanged`, and `open-shen-script-player-quest` raise
 
 ### Daily commissions (`daily/`)
 
-Blocked: the daily task pools (sure, possible, common, backup, refresh times) are not in the 7.2
-data under a readable name, and drawing from every scene row would be invented logic. Until the
-pool table is found or a `Server/DailyTaskPool.json` overlay is seeded from fan-made data (which
-the human allowed), `generate` has no pools, no commission is issued, and the commission list is
-empty. Everything below is designed so the pools are the only missing piece.
+The common pool draws by `DailyTaskExcelConfigData` columns 7.2 strips. They are server-only
+data (`079#daily-commission-pools`) the pack supplies as the optional `Server/DailyTaskPool.json`
+(018), which Open Shen only reads (human: "the weights are server-only data supplied as a pack
+resource; Open Shen only reads it"). Without the file, or with it empty, only the first refresh's
+custom pool issues tasks and every later refresh issues none.
 
 ```rust
 pub struct DailyTask { pub id: u32, pub progress: u32, pub state: TaskState,
@@ -631,6 +631,8 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 - [x] Encounter point messages: `DailyAttendanceDataNotify` in the burst and after each change,
   `DailyAttendanceTakeRewardReq` on `take_attendance_reward`, `TakeDailyTaskScoreRewardReq` with
   its claim-attendance path.
+- [x] Common pool from `Server/DailyTaskPool.json`: loader and fixture tests, then the draw's
+  tag, related tag and satisfied cond tests, then `generate_tasks` builds the pool from it.
 
 ## Open questions
 
@@ -1076,3 +1078,27 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   (`OPEN_STATE_DAILY_ATTENDANCE_UNLOCK_LEVEL`, `_UNLOCK_QUEST`), and the burst already carries
   it. What else shows the handbook's commission tab (`MonoAdventureHandbookPage._taskBtn`) was
   not settled statically; a runtime trace is requested. The five checks stay unticked.
+- [11-24-2026] (00:06:14) Common pool design on `feat/player-quest-daily-task-weights`, official
+  3.4 `chooseTaskFromCommonPool`, `isDailyTaskSatisfied` and `addOneTask`:
+  - Resource: `Server/DailyTaskPool.json`, one row per daily task id with the 3.4 columns the
+    draw reads: `{"id", "weight", "tagVec": [{"value"}], "relatedTag", "statisfiedCondComb",
+    "statisfiedCond": [{"type", "param1", "param2", "param3"}]}` (3.4's spelling kept).
+    `DailyTaskPoolRow`, `DailyTaskTag`, `DailyTaskSatisfiedCond` and `DailyTaskConditionType` (3.4's 15
+    `CONDITION_*` names) in `open-shen-resources`, read into `DailyTaskTables::pool`; an absent
+    file is an empty table, unknown fields are refused. Tests: a row golden, an unknown field
+    refused, the fixture's rows, an absent file loading empty.
+  - Draw: `CommonPool { cities, pool, satisfied, related_tag_prob }`. A candidate is a row of the
+    sampled `poolId` not picked yet, in `satisfied` (the ids whose conds hold, evaluated by
+    `daily.rs` before the draw: comb `LOGIC_NONE` the first cond, `AND` all, `OR` any typed one,
+    anything else false), meeting the exclude tags (each picked task's non-zero tags, compacted
+    by index as `addOneTask` stores them; a candidate fails when its tag at index `i` is in set
+    `i`), with a non-zero weight. When a candidate shares the first common pick's related tag,
+    `CONST_VALUE_DAILY_TASK_RELATED_TAG_EFFECT_PROB` (in ten-thousandths, one `below(10000)`
+    draw) narrows the pool to those. No candidate: the backup list, as before. Conds evaluated:
+    quest finished, player level (`>=`, `<`), daily task vars (compared unsigned as official),
+    quest global vars, scene point unlocked; the activity and achievement conds are not built
+    and read false. Tests: first refresh custom, later refresh common with a fixture pool, the
+    count never exceeded, tag exclusion, the related tag narrowing, each cond comb.
+  - Not built: `taskCycleRefreshTimes` and the quest cycle counts (per-player saved state), the
+    exclusive quest NPCs, replaced groups, closed task ids and GM weights.
+  - In-game: the handbook commission checks now need a pack carrying `Server/DailyTaskPool.json`.

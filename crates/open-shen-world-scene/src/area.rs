@@ -368,6 +368,7 @@ type FactsFilter = Changed<SceneUnlockFacts>;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enter::{TransferDest, TransferReason};
     use crate::kind::SceneKind;
     use crate::testing;
 
@@ -448,6 +449,29 @@ mod tests {
 
         let rsp = enter(&mut harness, AREA_TYPE_LEVEL1, testing::SUB_AREA);
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert!(harness.world.get::<CurrentArea>(owner).is_none());
+    }
+
+    #[test]
+    fn a_same_scene_transfer_keeps_the_area_and_a_scene_change_clears_it() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        enter(&mut harness, AREA_TYPE_LEVEL1, testing::AREA);
+
+        let here = TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: Vec3::new(50.0, 0.0, 50.0),
+            rot: None,
+        };
+        harness.transfer(owner, here, TransferReason::TransPoint);
+        assert!(harness.world.get::<CurrentArea>(owner).is_some());
+
+        let dungeon = TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+        harness.transfer(owner, dungeon, TransferReason::DungeonEnter);
         assert!(harness.world.get::<CurrentArea>(owner).is_none());
     }
 

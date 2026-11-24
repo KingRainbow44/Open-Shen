@@ -1,18 +1,20 @@
 //! The facts that move server watchers, built from `PlayerEvent` here and by the game's routes.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::dungeon_records::{FirstPass, RunMode};
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::dungeon_records::{FirstPass, RunMode, WeeklyBossRules};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{Reliquary, Weapon};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
     ConfigId, DungeonId, GadgetId, GroupId, Guid, ItemCount, ItemId, MainQuestId, MonsterId,
-    PointId, QuestId, SceneId,
+    PointId, QuestId, SceneId, UnixMillis,
 };
 
 use crate::api::{Step, apply};
 use crate::global;
 use crate::state::{WatcherIndex, Watchers};
+use crate::stats::{Activity, Record};
 use crate::table::{Cx, HANDLERS, TriggerMode};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -134,6 +136,37 @@ pub enum WatcherEvent {
         describe_id: u32,
         monster_id: MonsterId,
     },
+    /// Official `WeeklyBossKillEvent`.
+    WeeklyBossKilled(WeeklyBoss),
+    /// Official `PlayerLoginEvent`; `last` is 0 before the first login.
+    LoggedIn {
+        last: UnixMillis,
+        now: UnixMillis,
+    },
+    /// Official `PlayerWorldLevelLimitUpEvent`.
+    WorldLevelLimitChanged {
+        old: u32,
+        new: u32,
+    },
+    /// Official `TimeIntervalFlyEvent` and its dash, climb and hurt siblings.
+    Interval(Activity),
+    /// Official `TimeIntervalAbilityStateEvent`: the 3.4 state bits added to an avatar.
+    IntervalAbilityStates {
+        codes: Vec<u32>,
+    },
+    /// Official `RecordMaxDashTimeUpdateEvent` and its fly siblings.
+    RecordRaised(Record),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WeeklyBoss {
+    /// A weekly boss domain run, official `is_dungeon`.
+    Dungeon,
+    /// A monster's death, for each player on its hate list.
+    World {
+        group_id: GroupId,
+        config_id: ConfigId,
+    },
 }
 
 /// Official `DungeonChallengeSuccessEvent` and a successful `ChallengeFinishEvent` in one.
@@ -185,6 +218,12 @@ pub enum EventKind {
     DailyTaskFinished,
     MonsterDied,
     MpMonsterKilled,
+    WeeklyBossKilled,
+    LoggedIn,
+    WorldLevelLimitChanged,
+    Interval,
+    IntervalAbilityStates,
+    RecordRaised,
 }
 
 impl WatcherEvent {
@@ -218,6 +257,12 @@ impl WatcherEvent {
             Self::DailyTaskFinished => EventKind::DailyTaskFinished,
             Self::MonsterDied { .. } => EventKind::MonsterDied,
             Self::MpMonsterKilled { .. } => EventKind::MpMonsterKilled,
+            Self::WeeklyBossKilled(_) => EventKind::WeeklyBossKilled,
+            Self::LoggedIn { .. } => EventKind::LoggedIn,
+            Self::WorldLevelLimitChanged { .. } => EventKind::WorldLevelLimitChanged,
+            Self::Interval(_) => EventKind::Interval,
+            Self::IntervalAbilityStates { .. } => EventKind::IntervalAbilityStates,
+            Self::RecordRaised(_) => EventKind::RecordRaised,
         }
     }
 }
@@ -275,6 +320,22 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     };
     count_upgrade(world, event.player, &input);
     feed(world, event.player, &input);
+    if is_weekly_boss_run(world, &input) {
+        feed(
+            world,
+            event.player,
+            &WatcherEvent::WeeklyBossKilled(WeeklyBoss::Dungeon),
+        );
+    }
+}
+
+/// Official `onDungeonSucceed` raises `WeeklyBossKillEvent` for a weekly boss domain.
+fn is_weekly_boss_run(world: &World, input: &WatcherEvent) -> bool {
+    let WatcherEvent::DungeonFinished { dungeon_id, .. } = *input else {
+        return false;
+    };
+    let rules = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
+    rules.dungeons.contains(&dungeon_id)
 }
 
 /// Official `PlayerItemComp` counts a level-up before its event reaches the watchers.
@@ -327,6 +388,18 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
         PlayerEventKind::LevelUp { old, new } => WatcherEvent::LevelUp {
             old: *old,
             new: *new,
+        },
+        PlayerEventKind::LoggedIn { last, now } => WatcherEvent::LoggedIn {
+            last: *last,
+            now: *now,
+        },
+        PlayerEventKind::PropChanged {
+            prop: PlayerProp::WorldLevelLimit,
+            old,
+            new,
+        } => WatcherEvent::WorldLevelLimitChanged {
+            old: u32::try_from(*old).unwrap_or(0),
+            new: u32::try_from(*new).unwrap_or(0),
         },
         PlayerEventKind::AvatarLevelUp {
             old_level,

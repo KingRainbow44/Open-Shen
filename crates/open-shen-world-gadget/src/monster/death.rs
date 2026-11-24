@@ -54,6 +54,7 @@ impl Event for MonsterDied {}
 pub struct BossKilledByHate {
     pub monster_id: MonsterId,
     pub group_id: GroupId,
+    pub config_id: ConfigId,
     /// The engaged players and the killer, those still in the monster's scene.
     pub uids: Vec<Uid>,
 }
@@ -129,6 +130,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         let hated = BossKilledByHate {
             monster_id: state.monster_id,
             group_id: from.map_or(GroupId(0), |from| from.group_id),
+            config_id: from.map_or(ConfigId(0), |from| from.config_id),
             uids: hated_by(world, monster, killer),
         };
         emit(world, hated);
@@ -632,6 +634,7 @@ mod tests {
         let hated = BossKilledByHate {
             monster_id: HILI,
             group_id: GroupId(7),
+            config_id: ConfigId(1),
             uids: vec![OWNER, GUEST],
         };
         assert_eq!(harness.events::<BossKilledByHate>(), [hated]);

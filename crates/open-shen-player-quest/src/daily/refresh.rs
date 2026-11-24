@@ -1,9 +1,15 @@
 //! Official `generateDailyTask`, pure: today's tasks from the pools, the draws passed in.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use open_shen_resources::{CityTaskOpenRow, DailyTaskRow, Table};
+use open_shen_resources::{
+    CityTaskOpenRow, DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow,
+    DailyTaskSatisfiedCond, LogicType, Table,
+};
 use open_shen_types::QuestId;
+
+/// The scale of `CommonPool::related_tag_prob`.
+pub(crate) const RELATED_TAG_PROB_SCALE: u32 = 10_000;
 
 pub(crate) struct GenerateInput<'a> {
     pub count: usize,
@@ -11,14 +17,18 @@ pub(crate) struct GenerateInput<'a> {
     pub refresh_times: u32,
     /// `CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL`: the tasks of the refresh with that index.
     pub custom: &'a [Vec<u32>],
-    /// `None` while the pack has no task weights to draw by.
+    /// `None` while the pack's `Server/DailyTaskPool.json` is empty.
     pub common: Option<CommonPool<'a>>,
 }
 
 pub(crate) struct CommonPool<'a> {
     /// From `open_cities`.
     pub cities: &'a [&'a CityTaskOpenRow],
-    pub weights: &'a BTreeMap<u32, u32>,
+    pub pool: &'a Table<DailyTaskPoolRow>,
+    /// The pool rows whose conds hold for the player, by `conds_hold`.
+    pub satisfied: &'a BTreeSet<u32>,
+    /// `CONST_VALUE_DAILY_TASK_RELATED_TAG_EFFECT_PROB` over `RELATED_TAG_PROB_SCALE`.
+    pub related_tag_prob: u32,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -81,14 +91,9 @@ fn choose_common(
     let city = common.cities[below(common.cities.len() as u32) as usize];
     let pools = random_select(&pools_of(input.rows, city.city_id), num, below);
 
+    let mut related_tag = 0;
     for pool in pools {
-        let candidates: Vec<(u32, u32)> = input
-            .rows
-            .iter()
-            .filter(|row| row.pool_id == pool && !tasks.contains(&row.id))
-            .filter_map(|row| Some((row.id, *common.weights.get(&row.id)?)))
-            .filter(|&(_, weight)| weight != 0)
-            .collect();
+        let candidates = candidates(input, common, pool, tasks, related_tag, below);
         if candidates.is_empty() {
             choose_backup(input.rows, city, tasks);
             continue;
@@ -96,9 +101,94 @@ fn choose_common(
         let Some(picked) = weight_select(&candidates, below) else {
             continue;
         };
+        if related_tag == 0 {
+            related_tag = common.pool.get(picked).map_or(0, |row| row.related_tag);
+        }
         tasks.push(picked);
     }
     city.city_id
+}
+
+/// The pool's weighted rows official may draw; sharing the first pick's related tag narrows them.
+fn candidates(
+    input: &GenerateInput,
+    common: &CommonPool,
+    pool: u32,
+    tasks: &[u32],
+    related_tag: u32,
+    below: &mut dyn FnMut(u32) -> u32,
+) -> Vec<(u32, u32)> {
+    let excluded = exclude_tags(common.pool, tasks);
+    let mut all = Vec::new();
+    let mut related = Vec::new();
+    for task in input.rows.iter().filter(|task| task.pool_id == pool) {
+        let Some(row) = common.pool.get(task.id) else {
+            continue;
+        };
+
+        let drawable = common.satisfied.contains(&row.id)
+            && meets_exclude_tags(row, &excluded)
+            && !tasks.contains(&row.id)
+            && row.weight != 0;
+        if !drawable {
+            continue;
+        }
+
+        all.push((row.id, row.weight));
+        if row.related_tag != 0 && row.related_tag == related_tag {
+            related.push((row.id, row.weight));
+        }
+    }
+
+    if !related.is_empty() && below(RELATED_TAG_PROB_SCALE) < common.related_tag_prob {
+        return related;
+    }
+
+    all
+}
+
+/// Official `isDailyTaskSatisfied`'s comb: `NONE` the first cond, `AND` all, `OR` any typed one.
+pub(crate) fn conds_hold(
+    row: &DailyTaskPoolRow,
+    holds: &dyn Fn(&DailyTaskSatisfiedCond) -> bool,
+) -> bool {
+    let conds = &row.satisfied_cond;
+    match row.satisfied_cond_comb {
+        LogicType::None => conds.first().is_none_or(holds),
+        LogicType::And => conds.iter().all(holds),
+        LogicType::Or => conds
+            .iter()
+            .filter(|cond| cond.cond_type != DailyTaskConditionType::None)
+            .any(holds),
+        _ => false,
+    }
+}
+
+/// Official `addOneTask`'s exclude tags: each picked task's non-zero tags, packed from index 0.
+fn exclude_tags(pool: &Table<DailyTaskPoolRow>, tasks: &[u32]) -> Vec<BTreeSet<u32>> {
+    let mut excluded: Vec<BTreeSet<u32>> = Vec::new();
+    for row in tasks.iter().filter_map(|id| pool.get(*id)) {
+        let tags = row.tag_vec.iter().filter(|tag| tag.value != 0);
+        for (index, tag) in tags.enumerate() {
+            if excluded.len() <= index {
+                excluded.resize_with(index + 1, BTreeSet::new);
+            }
+            excluded[index].insert(tag.value);
+        }
+    }
+
+    excluded
+}
+
+/// Official `isMeetExcludeTag`: the tag at an index fails when that index's set holds it.
+fn meets_exclude_tags(row: &DailyTaskPoolRow, excluded: &[BTreeSet<u32>]) -> bool {
+    let mut tags = row.tag_vec.iter().enumerate();
+    !tags.any(|(index, tag)| {
+        tag.value != 0
+            && excluded
+                .get(index)
+                .is_some_and(|set| set.contains(&tag.value))
+    })
 }
 
 /// The city's pool ids, each once, in task id order.
@@ -166,7 +256,7 @@ fn choose_backup(rows: &Table<DailyTaskRow>, city: &CityTaskOpenRow, tasks: &mut
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::DailyTaskType;
+    use open_shen_resources::{DailyTaskTag, DailyTaskType};
 
     use super::*;
 
@@ -200,6 +290,37 @@ mod tests {
             quest_id: QuestId(quest),
             backup_vec,
         }
+    }
+
+    fn weighted(id: u32, weight: u32) -> DailyTaskPoolRow {
+        DailyTaskPoolRow {
+            id,
+            weight,
+            ..DailyTaskPoolRow::default()
+        }
+    }
+
+    fn tagged(id: u32, weight: u32, tags: &[u32]) -> DailyTaskPoolRow {
+        let tag_vec = tags.iter().map(|&value| DailyTaskTag { value }).collect();
+        DailyTaskPoolRow {
+            tag_vec,
+            ..weighted(id, weight)
+        }
+    }
+
+    fn related(id: u32, weight: u32, related_tag: u32) -> DailyTaskPoolRow {
+        DailyTaskPoolRow {
+            related_tag,
+            ..weighted(id, weight)
+        }
+    }
+
+    fn pool(rows: Vec<DailyTaskPoolRow>) -> Table<DailyTaskPoolRow> {
+        Table::from_rows("pool", rows).unwrap()
+    }
+
+    fn every_id(pool: &Table<DailyTaskPoolRow>) -> BTreeSet<u32> {
+        pool.iter().map(|row| row.id).collect()
     }
 
     /// Answers each draw in turn, checking the bound official would pass.
@@ -264,10 +385,14 @@ mod tests {
         let rows = rows();
         let open = [city(1, 1, vec![901]), city(2, 2, Vec::new())];
         let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
-        let weights = BTreeMap::from([(101, 1), (102, 3), (103, 5), (104, 5), (105, 5)]);
+        let weights = [(101, 1), (102, 3), (103, 5), (104, 5), (105, 5)];
+        let pool = pool(weights.map(|(id, weight)| weighted(id, weight)).into());
+        let satisfied = every_id(&pool);
         let common = CommonPool {
             cities: &cities,
-            weights: &weights,
+            pool: &pool,
+            satisfied: &satisfied,
+            related_tag_prob: 0,
         };
 
         // City 0; pools 11 and 12 sampled; draw 1 of 4 lands on 102.
@@ -283,10 +408,13 @@ mod tests {
         let rows = rows();
         let open = [city(1, 1, vec![101, 902, 901])];
         let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
-        let weights = BTreeMap::from([(101, 2)]);
+        let pool = pool(vec![weighted(101, 2)]);
+        let satisfied = every_id(&pool);
         let common = CommonPool {
             cities: &cities,
-            weights: &weights,
+            pool: &pool,
+            satisfied: &satisfied,
+            related_tag_prob: 0,
         };
 
         // Five pools for two slots: 11 and 19 sampled; 11 gives 101, 19 has no weight.
@@ -294,6 +422,240 @@ mod tests {
         let generated = generate(&input(&rows, 2, 9, &[], Some(common)), &mut draws(&script));
 
         assert_eq!(generated.tasks, [101, 902]);
+    }
+
+    fn city_one() -> [CityTaskOpenRow; 1] {
+        [city(1, 1, vec![901])]
+    }
+
+    fn even_pool() -> Table<DailyTaskPoolRow> {
+        pool([101, 102, 103, 104, 105].map(|id| weighted(id, 1)).into())
+    }
+
+    #[test]
+    fn a_refresh_past_the_custom_lists_draws_the_common_pool() {
+        let rows = rows();
+        let open = city_one();
+        let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
+        let pool = even_pool();
+        let satisfied = every_id(&pool);
+        let common = CommonPool {
+            cities: &cities,
+            pool: &pool,
+            satisfied: &satisfied,
+            related_tag_prob: 0,
+        };
+        let custom = vec![vec![101]];
+
+        // Pools 11 and 12 sampled; 102 of 11's two, then 12's only task.
+        let script = [(1, 0), (5, 0), (4, 0), (2, 1), (1, 0)];
+        let generated = generate(
+            &input(&rows, 2, 1, &custom, Some(common)),
+            &mut draws(&script),
+        );
+
+        assert_eq!(generated.tasks, [102, 103]);
+        assert_eq!(generated.random_city, 1);
+    }
+
+    #[test]
+    fn the_common_pool_fills_only_the_slots_the_custom_pool_left() {
+        let rows = rows();
+        let open = city_one();
+        let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
+        let pool = even_pool();
+        let satisfied = every_id(&pool);
+        let common = CommonPool {
+            cities: &cities,
+            pool: &pool,
+            satisfied: &satisfied,
+            related_tag_prob: 0,
+        };
+        let custom = vec![vec![105]];
+
+        // One slot left, so one pool: 12.
+        let script = [(1, 0), (5, 1), (1, 0)];
+        let generated = generate(
+            &input(&rows, 2, 0, &custom, Some(common)),
+            &mut draws(&script),
+        );
+
+        assert_eq!(generated.tasks, [105, 103]);
+    }
+
+    #[test]
+    fn an_unsatisfied_task_is_never_drawn() {
+        let rows = rows();
+        let open = city_one();
+        let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
+        let pool = even_pool();
+        let satisfied = BTreeSet::from([101, 103]);
+        let common = CommonPool {
+            cities: &cities,
+            pool: &pool,
+            satisfied: &satisfied,
+            related_tag_prob: 0,
+        };
+
+        let script = [(1, 0), (5, 0), (4, 0), (1, 0), (1, 0)];
+        let generated = generate(&input(&rows, 2, 9, &[], Some(common)), &mut draws(&script));
+
+        assert_eq!(generated.tasks, [101, 103]);
+    }
+
+    #[test]
+    fn a_tag_a_picked_task_holds_at_the_same_packed_index_excludes_a_candidate() {
+        let rows = rows();
+        let open = city_one();
+        let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
+        let tags = [
+            tagged(105, 1, &[0, 7]),
+            tagged(101, 1, &[7]),
+            tagged(102, 4, &[0, 7]),
+        ];
+        let pool = pool(tags.into());
+        let satisfied = every_id(&pool);
+        let common = CommonPool {
+            cities: &cities,
+            pool: &pool,
+            satisfied: &satisfied,
+            related_tag_prob: 0,
+        };
+        let custom = vec![vec![105]];
+
+        // 105's 7 is packed to index 0, so 101 is out and 102 (7 at index 1) stays in.
+        let script = [(1, 0), (5, 0), (4, 3)];
+        let generated = generate(
+            &input(&rows, 2, 0, &custom, Some(common)),
+            &mut draws(&script),
+        );
+
+        assert_eq!(generated.tasks, [105, 102]);
+    }
+
+    fn related_pool() -> Table<DailyTaskPoolRow> {
+        pool(vec![
+            related(101, 1, 5),
+            related(901, 1, 5),
+            related(902, 9, 0),
+        ])
+    }
+
+    /// City 1, pools 11 and 19; 11 gives 101, whose related tag 5 is also 901's.
+    const RELATED_DRAWS: [(u32, u32); 7] = [(1, 0), (5, 0), (4, 3), (3, 2), (2, 1), (1, 0), (1, 0)];
+
+    #[test]
+    fn a_passed_related_tag_draw_narrows_a_later_pool_to_the_shared_tag() {
+        let rows = rows();
+        let open = city_one();
+        let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
+        let pool = related_pool();
+        let satisfied = every_id(&pool);
+        let common = CommonPool {
+            cities: &cities,
+            pool: &pool,
+            satisfied: &satisfied,
+            related_tag_prob: 1500,
+        };
+
+        let script = [&RELATED_DRAWS[..], &[(10_000, 1499), (1, 0)]].concat();
+        let generated = generate(&input(&rows, 2, 9, &[], Some(common)), &mut draws(&script));
+
+        assert_eq!(generated.tasks, [101, 901]);
+    }
+
+    #[test]
+    fn a_failed_related_tag_draw_keeps_the_whole_pool() {
+        let rows = rows();
+        let open = city_one();
+        let cities: Vec<&CityTaskOpenRow> = open.iter().collect();
+        let pool = related_pool();
+        let satisfied = every_id(&pool);
+        let common = CommonPool {
+            cities: &cities,
+            pool: &pool,
+            satisfied: &satisfied,
+            related_tag_prob: 1500,
+        };
+
+        let script = [&RELATED_DRAWS[..], &[(10_000, 1500), (10, 9)]].concat();
+        let generated = generate(&input(&rows, 2, 9, &[], Some(common)), &mut draws(&script));
+
+        assert_eq!(generated.tasks, [101, 902]);
+    }
+
+    fn cond(cond_type: DailyTaskConditionType, param1: u32) -> DailyTaskSatisfiedCond {
+        DailyTaskSatisfiedCond {
+            cond_type,
+            param1,
+            ..DailyTaskSatisfiedCond::default()
+        }
+    }
+
+    fn with_conds(comb: LogicType, conds: &[DailyTaskSatisfiedCond]) -> DailyTaskPoolRow {
+        DailyTaskPoolRow {
+            satisfied_cond_comb: comb,
+            satisfied_cond: conds.to_vec(),
+            ..weighted(1, 1)
+        }
+    }
+
+    /// A quest cond holds when its quest is 1; a typeless one always holds.
+    fn holds(cond: &DailyTaskSatisfiedCond) -> bool {
+        cond.cond_type == DailyTaskConditionType::None || cond.param1 == 1
+    }
+
+    #[test]
+    fn the_none_comb_reads_only_the_first_cond_and_holds_with_none() {
+        let quest = |param| cond(DailyTaskConditionType::Quest, param);
+
+        assert!(conds_hold(&with_conds(LogicType::None, &[]), &holds));
+        assert!(conds_hold(
+            &with_conds(LogicType::None, &[quest(1), quest(0)]),
+            &holds
+        ));
+        assert!(!conds_hold(
+            &with_conds(LogicType::None, &[quest(0), quest(1)]),
+            &holds
+        ));
+    }
+
+    #[test]
+    fn the_and_comb_needs_every_cond() {
+        let quest = |param| cond(DailyTaskConditionType::Quest, param);
+
+        assert!(conds_hold(&with_conds(LogicType::And, &[]), &holds));
+        assert!(conds_hold(
+            &with_conds(LogicType::And, &[quest(1), quest(1)]),
+            &holds
+        ));
+        assert!(!conds_hold(
+            &with_conds(LogicType::And, &[quest(1), quest(0)]),
+            &holds
+        ));
+    }
+
+    #[test]
+    fn the_or_comb_needs_one_typed_cond() {
+        let quest = |param| cond(DailyTaskConditionType::Quest, param);
+        let typeless = cond(DailyTaskConditionType::None, 0);
+
+        assert!(conds_hold(
+            &with_conds(LogicType::Or, &[quest(0), quest(1)]),
+            &holds
+        ));
+        assert!(!conds_hold(&with_conds(LogicType::Or, &[]), &holds));
+        assert!(!conds_hold(
+            &with_conds(LogicType::Or, &[typeless, quest(0)]),
+            &holds
+        ));
+    }
+
+    #[test]
+    fn any_other_comb_never_holds() {
+        let quest = cond(DailyTaskConditionType::Quest, 1);
+
+        assert!(!conds_hold(&with_conds(LogicType::Not, &[quest]), &holds));
     }
 
     #[test]

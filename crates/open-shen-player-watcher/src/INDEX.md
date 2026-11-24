@@ -69,14 +69,19 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `GroupActionMarked`
   official `GroupMarkPlayerActionEvent`, `DungeonFinished` from player-core's event with the run's
   mode, `DailyTaskFinished`, `MonsterDied` official `RoundMonsterDieEvent` and `MpMonsterKilled`
-  official `MpKillMonsterNumEvent`), `ChallengeSuccess`, `EventKind`, `SceneClass`,
+  official `MpKillMonsterNumEvent`, `WeeklyBossKilled` official `WeeklyBossKillEvent`, fed after a
+  weekly boss domain's `DungeonFinished` or by the seam for an open-world kill, `LoggedIn`,
+  `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, and `stats.rs`'s `Interval`,
+  `IntervalAbilityStates` and `RecordRaised`), `ChallengeSuccess`, `WeeklyBoss`, `EventKind`,
+  `SceneClass`,
   `feed` (official `onBaseEvent`) and the `PlayerEvent` translation (forge and furniture make
   reasons skipped, as official; a weapon or artifact level-up counts into `UpgradeCounters`
   before it is fed).
-- `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst.
+- `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst, the `Login` hook that
+  starts the stats timer.
 - `persist.rs`: `WATCHERS`, the `player-watcher/watchers` entry: every watcher loads dormant with
   its vars, tips the pack lost are dropped, an unknown tip state loads `Finish`; the upgrade
-  counters ride along.
+  counters and the records ride along (an older save loads no records).
 - `proto.rs`: Generated `open_shen.player_watcher` messages and the lock test.
 - `push_tips.rs`: `PushTipsState`, `PushTips` (`state`), `start` (official `internalAddPushTips`
   and its change notify), `read_finish` (official `onPushTipsReadFinish`: a held tip not
@@ -90,6 +95,21 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     shows as claimed and its reward cannot be claimed again.
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
+- `stats.rs`: Official `PlayerWatcherComp`'s collectors, on the player's game time:
+  `skill_used` (the 15 s skill window; above 2 energy skills it steps each
+  `USE_ENERGY_SKILL_NUM_TIMELIMIT` watcher whose p0 the count reaches, once per 15 s), `mark` and
+  `mark_ability_state` (flags the 1 s timer feeds as `Interval` and `IntervalAbilityStates`, then
+  clears), `state_code` (the five 3.4 `AbilityState` bits official names), `Records` (saved, each
+  only rises, `RecordRaised` on a rise), `raise_dash`, `raise_fly`, and `motion_changed`
+  (`MotionTimes` on the avatar: a dash start shake, a climb, a dash or glide starting, a stop
+  raising its record, a running one raising it at most every 2 s; no fly record in a transfer).
+  - [ ] **In-game:** with achievement 82061 (`USE_ENERGY_SKILL_NUM_TIMELIMIT` 5) open, cast five
+    elemental bursts within 15 s (switch avatars, `energy` refills them); 82061 completes.
+  - [ ] **In-game:** with achievement 81022 (`MAX_DASH_TIME` 15000) open, sprint without stopping
+    for over 15 s, then stop; 81022 completes and still shows done after a relog.
+  - [ ] **In-game:** glide from a high cliff for a while and land; achievement 81021
+    (`MAX_FLY_TIME` 80000) shows the glide's milliseconds, and 81020 (`MAX_FLY_MAP_DISTANCE` 500)
+    the straight distance in metres. A shorter glide after leaves both unchanged.
 - `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
   progress and vars), `WatcherIndex`.
@@ -108,7 +128,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`,
   reported by feature-activity, which installs the first's refresh;
   `TRIGGER_EFFIGY_CHALLENGE_V2_FINISH_ROOM` and `TRIGGER_CHAR_AMUSEMENT_FINISH_STAGE_ID`, reported
-  by feature-activity. `TRIGGER_DO_COOK`,
+  by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL` and `TRIGGER_DAILY_TASK_VAR_EQUAL` are
+  the game seam's, which installs their refreshes; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` is
+  moved by `stats.rs`. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
   `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
   `TRIGGER_UNLOCK_SPECIFIC_RECIPE_OR` are feature-craft's, which installs the recipe refreshes and
@@ -132,8 +154,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     133213151 within 30 seconds of the fight starting; achievement 81120
     (`FINISH_CHALLENGE_IN_DURATION`) completes.
 - `table/dungeon.rs`: `FINISH_DUNGEON`, `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads
-  player-core's passed dungeons), `MP_DUNGEON_TIMES` (co-op runs) and `WEEKLY_BOSS_KILL` (a run of
-  a weekly boss dungeon; the open-world kill is not fed), on `DungeonFinished`.
+  player-core's passed dungeons) and `MP_DUNGEON_TIMES` (co-op runs), on `DungeonFinished`, and
+  `WEEKLY_BOSS_KILL` (any weekly boss domain run, or an open-world kill whose `group:config` p0
+  lists).
   - [ ] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain;
     the mission's count rises by one.
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
@@ -154,6 +177,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     done.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
   `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.
+- `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on another reset day than the
+  last; the refresh counts the login a watcher was added in), `WORLD_LEVEL_UP` (the limit crossing
+  p0; the refresh reads the stored limit).
+  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log in after the 04:00
+    reset following your last login; the mission is done. Relog the same day; nothing changes.
+  - [ ] **In-game:** on an account about to reach world level 3, raise adventure rank past it
+    (`prop player_level 25`, finish its ascension quest); the burst no longer lists global
+    watcher 3003 (`WORLD_LEVEL_UP` 3) after a relog.
 - `table/quest.rs`: `FINISH_QUEST_AND`, `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`,
   `FINISH_PARENT_QUEST_OR`, through player-core's quest conds, and `DAILY_TASK`.
 - `table/scene.rs`: `KILL_GROUP_MONSTER`, `KILL_GROUP_SPECIFIC_MONSTER`,
@@ -186,6 +217,12 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     last point, whose action marks `2013, 3, 1`; 80058 shows one more.
   - [x] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
     open a common chest; it shows one more.
+- `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
+  `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `MAX_DASH_TIME`, `MAX_FLY_TIME` and
+  `MAX_FLY_MAP_DISTANCE` (progress set to the record, the last only above 0, on a rise and as
+  their refresh).
+  - [ ] **In-game:** with activity watchers 5006001 to 5006004 (`CLIMB`, `FLY`, `DASH`,
+    `CUR_AVATAR_HURT`) live, climb, glide, sprint and take a hit, a second apart; each counts one.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one

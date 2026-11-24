@@ -2111,3 +2111,12 @@ None.
   for an item grant outside this crate's rewards too (055 now classifies the items). Test
   `granting_a_city_s_virtual_item_adds_that_city_s_exp` seen failing first. In-game check on
   `reputation.rs`, not run.
+- [11-24-2026] (00:02:18) In-game R14-4 on `fix/game-ingame-t2-gacha-face-fails`: the owner got
+  `GroupLinkAllNotify` only in the login burst, before the world's owner is known, and the 7.2
+  client then treats every bundle as another world's: its bundle reader adds a map mark only for
+  a row with an icon (or a mark id) when the row is `guestShow` or the world is the player's own,
+  so luminance bundle 50790101 never got its mark. The seam now sends the owner's
+  `GroupLinkAllNotify` after the routines and blossoms on the owner's first `SceneInitFinished`,
+  as official `notifyWorldAndOwnerData` does at every world enter (the login one stays, as
+  official's `notifyAllData`); the client's notify handler clears its bundles and re-adds them,
+  marks included. `is_activated` plays no part in the mark.

@@ -62,14 +62,15 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     placed?;
     resize_fields(world, scene);
     let before = world.get::<PlayerLocation>(player).copied();
-    world
-        .entity_mut(player)
-        .insert(ScenePresence {
-            scene,
-            scene_id: dest.scene_id,
-            kind: dest.kind,
-        })
-        .remove::<CurrentArea>();
+    world.entity_mut(player).insert(ScenePresence {
+        scene,
+        scene_id: dest.scene_id,
+        kind: dest.kind,
+    });
+    // The 7.2 client keeps its area over a same-scene jump and reports only a change.
+    if entering.origin.same_scene() == SameScene::No {
+        world.entity_mut(player).remove::<CurrentArea>();
+    }
     place_player(world, player, scene, dest.pos, dest.rot);
     enter_weather(world, player);
     if own_world(world, player) == OwnWorld::Yes {
