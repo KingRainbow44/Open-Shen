@@ -25,7 +25,8 @@ use tracing::debug;
 use crate::challenge::{self, Settle, SettleResult};
 use crate::deck::{self, DeckLimits, DuelDeck};
 use crate::intent::{
-    AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, LeaveDungeon,
+    AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, GiveUpDuel,
+    LeaveDungeon,
 };
 use crate::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem,
@@ -647,8 +648,8 @@ pub fn on_ask_reply(world: &mut World, uid: Uid, packet: Packet) {
     }
 }
 
-/// Official `onGCGBackToDuelReq`, always going back: 7.2 has no `is_back` number yet.
-pub fn on_back(world: &mut World, ctx: &HandlerCtx, _req: GCGBackToDuelReq) {
+/// Official `onGCGBackToDuelReq`: a back forwards, a decline gives the duel up and forgets it.
+pub fn on_back(world: &mut World, ctx: &HandlerCtx, req: GCGBackToDuelReq) {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
         debug!("{} asked to go back to no duel", ctx.uid);
         let rsp = GCGBackToDuelRsp {
@@ -658,6 +659,22 @@ pub fn on_back(world: &mut World, ctx: &HandlerCtx, _req: GCGBackToDuelReq) {
         world.resource_mut::<Outbox>().respond(ctx, rsp);
         return;
     };
+
+    if !req.is_back {
+        let give_up = GiveUpDuel {
+            uid: ctx.uid,
+            duel_id: active.duel_id,
+            verify_code: active.verify_code,
+        };
+        request(world, give_up);
+        world
+            .entity_mut(ctx.player)
+            .remove::<(GcgActiveDuel, GcgDuelLink)>();
+        world
+            .resource_mut::<Outbox>()
+            .respond(ctx, GCGBackToDuelRsp::default());
+        return;
+    }
 
     let back = BackToDuel {
         uid: ctx.uid,
@@ -1669,7 +1686,28 @@ mod tests {
     }
 
     #[test]
-    fn going_back_forwards_without_reading_is_back() {
+    fn going_back_forwards_to_the_duel() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(active(5));
+        let req = GCGBackToDuelReq {
+            is_back: true,
+            ..GCGBackToDuelReq::default()
+        };
+
+        let ctx = harness.ctx(3);
+        on_back(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert!(harness.sent_of::<GCGBackToDuelRsp>().is_empty());
+        assert!(harness.captured().give_ups.is_empty());
+        let backs = std::mem::take(&mut harness.captured().backs);
+        let forwarded: Vec<u32> = backs.iter().map(|back| back.duel_id).collect();
+        assert_eq!(forwarded, [5]);
+    }
+
+    #[test]
+    fn declining_to_go_back_gives_the_duel_up_forgets_it_and_answers_at_once() {
         let mut harness = Harness::new();
         let player = harness.player;
         harness.world.entity_mut(player).insert(active(5));
@@ -1678,10 +1716,14 @@ mod tests {
         on_back(&mut harness.world, &ctx, GCGBackToDuelReq::default());
         harness.settle();
 
-        assert!(harness.sent_of::<GCGBackToDuelRsp>().is_empty());
-        let backs = std::mem::take(&mut harness.captured().backs);
-        let forwarded: Vec<u32> = backs.iter().map(|back| back.duel_id).collect();
-        assert_eq!(forwarded, [5]);
+        let answered = harness.sent_of::<GCGBackToDuelRsp>();
+        let retcodes: Vec<i32> = answered.iter().map(|rsp| rsp.retcode).collect();
+        assert_eq!(retcodes, [0]);
+        assert!(harness.captured().backs.is_empty());
+        let give_ups = std::mem::take(&mut harness.captured().give_ups);
+        let given_up: Vec<u32> = give_ups.iter().map(|give_up| give_up.duel_id).collect();
+        assert_eq!(given_up, [5]);
+        assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
     }
 
     fn with_valid_deck(harness: &mut Harness) {

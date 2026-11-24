@@ -2214,3 +2214,24 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `v72_shield_mixins_read_their_shield_and_max_shield` (`feat/m8-recovery-r3`). The protocol
   compiler emits no `rerun-if-changed` for a newly added `client_codes.toml`, so the first build
   after adding one may keep the old table.
+- [11-24-2026] (11:04:32) `fix/proto-v72-gcg-duel-snapshot`, from static analysis of the 7.2 client (card game, 074):
+  `GCGAskDuelRsp` duel 9, retcode 6; `GCGDuel` from its reader's tags (card list 8, card ids 10,
+  challenges 1542, forbidden challenges 855, history packs 663, show infos 4, phase 2, history
+  cards 1380, fields 9, cost revise 7, op timers 789, history fields 1255, intentions 6, round 5,
+  game id 13, server seq 11, current controller 3, operation seq 15, controller 14, business type
+  1); `GCGPlayerField` (hand 1, on stage 15, summon 8, character 10, assist 2 by the zone types
+  the board model loads them as; modified zones 5, dice sides 9, waiting 12, controller 11,
+  passed 14, dice count 3, on-stage guid 6, deck count 4, card back 7, field 13 by their model
+  users); `GCGWaitingCharacter`, `GCGPhase`, `GCGOpTimer`, `GCGControllerShowInfo`;
+  `GCGGameBriefDataNotify` brief 15, new game 6; `GCGGameBriefData` players 12, business type 9,
+  platform 14, game id 7; `GCGPlayerBriefData`; `GCGInitFinishRsp` retcode 10;
+  `GCGBackToDuelReq` is_back 10; `GCGBackToDuelRsp` retcode 1; `GCGSettleOptionReq` option 2;
+  `GCGSettleOptionRsp` retcode 14, option 9; `GCGDSChangeCardBackRsp` 22760 and
+  `GCGDSChangeFieldRsp` 4848 (deck system dispatch cases); `GCGDSChangeDeckNameReq` 2004 (name
+  9, deck 11, only check 3). Left unmapped: `GCGGameBriefData` `game_uid` and `verify_code`
+  (uint32 3 and 15, which is which unproven), `GCGPlayerField.cur_waiting_index` (62 or 1164),
+  `GCGDuel.game_type` and `GCGPlayerField.intention_list` (no 7.2 field), and the 7.2-only
+  fields (`GCGDuel` 99, 150, 940, 1688; `GCGPlayerField` 62, 259, 623, 1164; a string at 11 in
+  the show info and at 2 in the player brief). Evidence in `overrides.json`, golden tests seen
+  failing first. Regenerating still reorders fields in unrelated files with no number change;
+  left out.

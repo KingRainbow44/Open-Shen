@@ -267,9 +267,8 @@ official.
 
 A rename inside `CONST_VALUE_GCG_DECK_CHANGE_NAME_CD` of the session's last one answers
 `GCG_DS_DECK_CHANGE_NAME_CD`, as official; `is_only_check` checks the name only and starts no
-cooldown (agent). The reply's `is_only_check` reaches the 7.2 client (24095, field 5), but
-`GCGDSChangeDeckNameReq` itself has no 7.2 command id: 2004 is held only by the single-file
-export (009), so the registered handler cannot be reached from a 7.2 client yet.
+cooldown (agent). The reply's `is_only_check` reaches the 7.2 client (24095, field 5), and
+`GCGDSChangeDeckNameReq` is 2004 on 7.2 (name 9, deck 11, `is_only_check` 3; 009).
 
 ### Cards from items (`items.rs`)
 
@@ -492,19 +491,20 @@ NPC duel (world, boss, character, quest, guide levels):
 
 Give up: leaving the duel table dungeon, or starting another duel while one is active, pushes
 `GiveUpDuel` (the official `tryGiveUpGame` call sites); multi ends the duel with
-the give-up end reason and the settle follows as in step 9. Not built: the intent exists, but no
-call site pushes it yet (the leave-dungeon hook is 032's).
+the give-up end reason and the settle follows as in step 9. Only a declined back (below) pushes
+it so far; the leave-dungeon and new-start sites are not built (the leave-dungeon hook is 032's).
 
 Relog mid-duel: `GcgActiveDuel` is saved, so on `PlayerPhase::Login` the burst includes
-`GCGGameBriefDataNotify { is_new_game: false }`; on 7.2 the brief carries no game fields until
-they are recovered (009), so the notify goes out empty. The client's `GCGBackToDuelReq` is
-answered as official `onGCGBackToDuelReq`: with no active duel, `GCG_BACK_DUEL_NO_GAME` (12130)
-at once (no 7.2 retcode number yet); otherwise it pushes `BackToDuel` and multi re-binds the seat
-(037). Official answers `is_back` false with an empty reply and gives the duel up; not built,
-since 7.2's `is_back` number is not recovered, so every back is forwarded. Once it is, a decline
-also removes `GcgActiveDuel` and `GcgDuelLink`, or every later start fails with `InDuel`. Multi's `GCG_BACK_DUEL_NO_GAME` clears `GcgActiveDuel`; otherwise the link is rebuilt
-`Running` and `EnterDungeon` is pushed again (agent). Not built: official's 12129 inside the duel
-dungeon, and any `GCGBackToDuelRsp` after a forward, since multi's reply only updates the state.
+`GCGGameBriefDataNotify { is_new_game: false }`; on 7.2 the brief carries its players and game id,
+but not `game_uid` or `verify_code`, which are not recovered (009). The client's
+`GCGBackToDuelReq` is answered as official `onGCGBackToDuelReq`: with no active duel,
+`GCG_BACK_DUEL_NO_GAME` (12130) at once (no 7.2 retcode number yet); otherwise it pushes
+`BackToDuel` and multi re-binds the seat (037). As official, `is_back` false pushes `GiveUpDuel`,
+removes `GcgActiveDuel` and `GcgDuelLink` at once (official resets its game info before any
+answer, and a later start would fail with `InDuel`) and sends an empty reply. Multi's
+`GCG_BACK_DUEL_NO_GAME` clears `GcgActiveDuel`; otherwise the link is rebuilt `Running` and
+`EnterDungeon` is pushed again (agent). Not built: official's 12129 inside the duel dungeon, and
+any `GCGBackToDuelRsp` after a forward, since multi's reply only updates the state.
 
 Quest levels, as official `GCGLevelChallenge::startQuestLevel`: the request's `config_id` is the
 quest. Without a `GCGQuestLevelExcelConfigData` row for it the start answers `GCG_QUEST_ID_ERROR`
@@ -952,7 +952,8 @@ Unit tests:
 - `face_types_follow_the_7_2_client_gold_1_and_platinum_2`
 - `asking_for_a_duel_outside_one_answers_fail`
 - `going_back_to_no_duel_answers_no_game`
-- `going_back_forwards_without_reading_is_back`
+- `going_back_forwards_to_the_duel`
+- `declining_to_go_back_gives_the_duel_up_forgets_it_and_answers_at_once`
 - `unfinished_rewards_leave_out_the_challenges_the_level_already_finished`
 - `a_link_goes_creating_loading_running_and_ends_with_the_matching_settle`
 - `going_back_relinks_a_running_duel_and_no_game_drops_it`
@@ -1018,15 +1019,14 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck
   current and delete a third, then relog; every change is kept and the deleted deck's slot is
   empty.
-- [ ] **In-game:** once `GCGDSChangeDeckNameReq` has a 7.2 command id, rename a deck, relog; the
-  new name is kept.
+- [ ] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name shows
+  at once and is kept.
 - [ ] **In-game:** switch an owned golden card face on and off in the collection; the card shows
   the chosen face, also after a relog.
 - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the platinum
   face as unlocked for its card.
-- [ ] **In-game:** once `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by
-  relogging, then decline the prompt to go back; the client closes the prompt and stays in the
-  world, and a new duel can be started.
+- [ ] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the
+  client closes the prompt and stays in the world, and a new duel can be started.
 - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
   stay done after a relog.
 - [ ] **In-game:** in co-op in the tavern, invite the guest to a duel; the guest gets the prompt
@@ -1469,3 +1469,19 @@ None.
   as official `unlockCardBack` and `unlockField`; harness test seen failing first. Protocol
   golden tests seen failing first. In-game checks on the protocol's `v72/INDEX.md` and this
   crate's `INDEX.md`, not run.
+- [11-24-2026] (11:04:32) `fix/proto-v72-gcg-duel-snapshot`: a world NPC duel hung on the VS
+  screen at "Preparing..." with '?' for both badges. 7.2 mapped no field of `GCGAskDuelRsp`,
+  `GCGGameBriefDataNotify`, `GCGInitFinishRsp`, `GCGBackToDuelReq`/`Rsp` or
+  `GCGSettleOptionReq`/`Rsp` and had no `GCGDuel`, so the client dropped the brief (its handler
+  needs the brief, the player list and the game id) and got an empty duel. Recovered statically
+  from the 7.2 client (009): the whole duel snapshot (`GCGDuel`, `GCGPlayerField`, phase, show
+  info, op timer, waiting character), the brief and player brief, the four duel replies, the
+  back and settle requests, `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848 and
+  `GCGDSChangeDeckNameReq` 2004. The badges read the player brief's `profile_picture`, so they
+  were a mapping gap only. The init finish and ask flow already matches official. `on_back` now
+  gives the duel up on a decline, as official; the login deck system notify lists the default
+  back and field (0) after the owned ones, as official `GCGDeckSystem` does. Tests seen failing
+  first. Not recovered: `GCGGameBriefData`'s `game_uid` and `verify_code` (3 or 15),
+  `GCGPlayerField.cur_waiting_index` (62 or 1164); the brief handler needs neither. Not
+  built: official 12129 for a back inside the duel dungeon. In-game checks on this crate's
+  `INDEX.md` and the protocol's `v72/INDEX.md`, not run.

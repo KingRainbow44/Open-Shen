@@ -16,6 +16,9 @@ use crate::{progress, tavern, unlock};
 /// The official GCG component's slot, after the open state notify.
 pub const RANK: LoginRank = LoginRank(6800);
 
+/// Id 0 is the default card back and field; official lists it after the owned ones.
+const DEFAULT_APPEARANCE: u32 = 0;
+
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     crate::open_level_if_due(world, player);
     crate::open_if_due(world, player);
@@ -100,13 +103,17 @@ pub(crate) fn ds_data_notify(
 
     GCGDSDataNotify {
         deck_list: decks.collect(),
-        unlock_field_id_list: sys.fields.iter().copied().collect(),
+        unlock_field_id_list: unlocked_with_default(&sys.fields),
         unlock_deck_id_list: sys.unlocked_slots.iter().map(|slot| slot.0).collect(),
         card_list: cards.collect(),
-        unlock_card_back_id_list: sys.card_backs.iter().copied().collect(),
+        unlock_card_back_id_list: unlocked_with_default(&sys.card_backs),
         cur_deck_id: sys.current.map_or(0, |slot| slot.0),
         ..GCGDSDataNotify::default()
     }
+}
+
+fn unlocked_with_default(owned: &BTreeSet<u32>) -> Vec<u32> {
+    owned.iter().copied().chain([DEFAULT_APPEARANCE]).collect()
 }
 
 fn tavern_notify(tavern: &GcgTavern) -> GCGTCTavernChallengeDataNotify {
@@ -135,5 +142,25 @@ fn brief_notify(active: &GcgActiveDuel) -> GCGGameBriefDataNotify {
         gcg_brief_data: Some(brief),
         is_new_game: false,
         ..GCGGameBriefDataNotify::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::deck::tests::{limits, tables};
+
+    #[test]
+    fn the_deck_system_notify_lists_the_default_back_and_field_after_the_owned_ones() {
+        let sys = GcgDeckSystem {
+            card_backs: BTreeSet::from([2]),
+            fields: BTreeSet::from([3]),
+            ..GcgDeckSystem::default()
+        };
+
+        let notify = ds_data_notify(&sys, &tables(), &limits());
+
+        assert_eq!(notify.unlock_card_back_id_list, [2, 0]);
+        assert_eq!(notify.unlock_field_id_list, [3, 0]);
     }
 }
