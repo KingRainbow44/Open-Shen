@@ -229,6 +229,7 @@ mod tests {
             reason,
             damage,
             element: ElementType::None,
+            critical: false,
         };
         scene.world.resource_mut::<PendingHits>().0.push(hit);
         apply_pending_hits(&mut scene.world);
