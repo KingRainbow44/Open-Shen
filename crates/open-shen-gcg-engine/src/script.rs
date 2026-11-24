@@ -380,6 +380,11 @@ pub enum Effect {
         #[serde(default)]
         count: Option<Value>,
     },
+    /// Living targets gain that much maximum HP and as much HP.
+    IncreaseMaxHp {
+        amount: Value,
+        target: Target,
+    },
 }
 
 const fn one() -> u8 {
@@ -443,7 +448,8 @@ impl Effect {
         match self {
             Self::Damage { amount, .. }
             | Self::Heal { amount, .. }
-            | Self::Charge { amount, .. } => {
+            | Self::Charge { amount, .. }
+            | Self::IncreaseMaxHp { amount, .. } => {
                 out.push(*amount);
             }
             Self::Revive { hp, .. } => out.push(*hp),
@@ -930,6 +936,13 @@ pub enum Condition {
     Active {
         target: Target,
     },
+    Compare {
+        value: Value,
+        cmp: Cmp,
+        than: Value,
+    },
+    /// The event's character is a summon, so the damage being revised is a summon's.
+    EventBySummon,
 }
 
 impl Condition {
@@ -941,6 +954,7 @@ impl Condition {
                 }
             }
             Self::Not { of } => of.values(out),
+            Self::Compare { value, than, .. } => out.extend([*value, *than]),
             Self::CurCharacterHp { value, .. }
             | Self::CurCharacterEnergy { value, .. }
             | Self::SkillUsesThisRound { value, .. }
@@ -997,7 +1011,8 @@ impl Condition {
             | Self::Hurt { .. }
             | Self::PlungingAttack
             | Self::Passed { .. }
-            | Self::Active { .. } => {}
+            | Self::Active { .. }
+            | Self::EventBySummon => {}
         }
     }
 }
@@ -1081,6 +1096,8 @@ pub enum Target {
     OpponentNext,
     /// `Active`; a status created on it while it is defeated goes on the one its side picks next.
     ActiveOrChosen,
+    /// The character the card leaving play was attached to.
+    EventHolder,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1120,6 +1137,8 @@ pub enum DeckSpot {
     },
     /// Anywhere among the deck's top this many cards.
     WithinTop(u8),
+    /// The deck's `n`th card from the top, or its bottom when it is shorter.
+    FromTop(u8),
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]

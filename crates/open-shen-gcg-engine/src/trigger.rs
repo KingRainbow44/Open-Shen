@@ -40,6 +40,8 @@ pub(crate) struct Event {
     pub(crate) from: Option<CardGuid>,
     /// The character that dealt the damage taken.
     pub(crate) by: Option<CardGuid>,
+    /// The character the card leaving play was attached to.
+    pub(crate) holder: Option<CardGuid>,
 }
 
 impl Event {
@@ -58,6 +60,7 @@ impl Event {
             aura: Vec::new(),
             from: None,
             by: None,
+            holder: None,
         }
     }
 }
@@ -311,7 +314,8 @@ impl Duel {
         index: usize,
         event: Event,
     ) -> Vec<Action> {
-        if event.point != TriggerPoint::LeavePlay && !self.in_play(card) {
+        let drawn = event.point == TriggerPoint::Draw && event.card == Some(card);
+        if event.point != TriggerPoint::LeavePlay && !drawn && !self.in_play(card) {
             return Vec::new();
         }
         let trigger = &catalog
@@ -698,6 +702,13 @@ impl Duel {
                     .map(|state| state.hp);
                 hp.is_some_and(|hp| cmp.holds(number(hp), self.value(catalog, ctx, *value)))
             }
+            Condition::Compare { value, cmp, than } => cmp.holds(
+                self.value(catalog, ctx, *value),
+                self.value(catalog, ctx, *than),
+            ),
+            Condition::EventBySummon => event
+                .and_then(|event| event.character)
+                .is_some_and(|character| self.cards[&character].zone == Zone::Summon),
             Condition::Active { target } => self
                 .living(ctx, *target)
                 .first()
