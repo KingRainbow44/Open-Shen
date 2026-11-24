@@ -47,6 +47,8 @@ message BasicCompBin
   field 15 tick_pivot_client_secs double implicit
   field 16 tick_pivot_unix_secs double implicit
   field 17 client_total_tick_secs double implicit
+  field 18 last_login_time_ms fixed64 implicit
+  field 19 cur_login_time_ms fixed64 implicit
 message ContentAuditBin
   field 1 content string implicit
   field 2 submit_time_ms fixed64 implicit

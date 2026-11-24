@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
-    AvatarId, DungeonId, Guid, ItemCount, ItemId, PointId, SceneId, SkillId, Uid,
+    AvatarId, DungeonId, Guid, ItemCount, ItemId, PointId, SceneId, SkillId, Uid, UnixMillis,
 };
 use tracing::error;
 
@@ -44,6 +44,11 @@ pub enum PlayerEventKind {
         prop: PlayerProp,
         old: i64,
         new: i64,
+    },
+    /// Official `PlayerLoginEvent`; `last` is 0 before the first login.
+    LoggedIn {
+        last: UnixMillis,
+        now: UnixMillis,
     },
     /// Once per check however many boundaries passed, so a week offline is one event.
     DailyRefresh {

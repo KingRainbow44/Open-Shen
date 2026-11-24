@@ -14,7 +14,7 @@ use super::open_state::{OpenStateId, OpenStates};
 use super::profile::{Birthday, HeadImage, Profile, ProfilePictureId};
 use super::props::{PlayerProp, PlayerProps, PropOwner, StaminaRules};
 use super::resin::ResinRecord;
-use super::time::{Registration, TickPivot};
+use super::time::{LoginTimes, Registration, TickPivot};
 use crate::proto::{BasicCompBin, ContentAuditBin, ProfileBin, ResinRecordBin};
 
 pub const BASIC: PersistEntry = PersistEntry {
@@ -49,6 +49,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<GuidSeq>(cx)
         || changed_on_root::<LevelRewardsTaken>(cx)
         || changed_on_root::<TickPivot>(cx)
+        || changed_on_root::<LoginTimes>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -101,6 +102,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             unix_secs: bin.tick_pivot_unix_secs,
             total_tick_secs: bin.client_total_tick_secs,
         },
+        LoginTimes {
+            last: UnixMillis(bin.last_login_time_ms),
+            cur: UnixMillis(bin.cur_login_time_ms),
+        },
     ));
     Ok(())
 }
@@ -108,6 +113,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 fn to_bin(root: EntityRef) -> BasicCompBin {
     let audits = root.get::<ContentAudits>().cloned().unwrap_or_default();
     let pivot = root.get::<TickPivot>().copied().unwrap_or_default();
+    let logins = root.get::<LoginTimes>().copied().unwrap_or_default();
     BasicCompBin {
         profile: root.get::<Profile>().map(profile_to_bin),
         props: root
@@ -142,6 +148,8 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
         tick_pivot_client_secs: pivot.client_secs,
         tick_pivot_unix_secs: pivot.unix_secs,
         client_total_tick_secs: pivot.total_tick_secs,
+        last_login_time_ms: logins.last.0,
+        cur_login_time_ms: logins.cur.0,
         ..Default::default()
     }
 }
@@ -326,6 +334,10 @@ mod tests {
             next_add_at: Some(NOW.saturating_add(Duration::from_secs(60))),
             bought_today: 3,
         };
+        let logins = LoginTimes {
+            last: NOW,
+            cur: NOW.saturating_add(Duration::from_secs(90_000)),
+        };
         let mut entity = harness.world.entity_mut(player);
         entity.insert((
             profile.clone(),
@@ -340,6 +352,7 @@ mod tests {
             PausableClock::new(12_345, NOW),
             LevelRewardsTaken(BTreeSet::from([5, 10])),
             pivot,
+            logins,
         ));
         entity
             .get_mut::<PlayerProps>()
@@ -376,6 +389,7 @@ mod tests {
         );
         assert_eq!(world.get::<WorldLevel>(player), Some(&WorldLevel(3)));
         assert_eq!(world.get::<TickPivot>(player), Some(&pivot));
+        assert_eq!(world.get::<LoginTimes>(player), Some(&logins));
     }
 
     #[test]
