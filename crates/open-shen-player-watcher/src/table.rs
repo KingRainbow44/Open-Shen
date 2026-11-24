@@ -335,6 +335,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::DoneTowerUnhurt),
     leaf(T::TowerStarsNum),
     leaf(T::FinishSpecifedTypeBlossomNum),
+    leaf(T::FinishSpecifedTypeBlossomClimateMeter),
     leaf(T::FinishRoutine),
     server(
         T::WeeklyBossKill,

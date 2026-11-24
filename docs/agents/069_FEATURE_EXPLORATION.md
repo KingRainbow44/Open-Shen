@@ -206,6 +206,17 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`), `schedule_info`, `chest_plan`
   (`CreateBlossomChestByGroupId`'s checks) and
   `refresh_type`.
+- The same finish reports `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`, official
+  `FinishSpecifiedTypeBlossomClimateMeterWatcher`: params refresh type, climate type, meter (the
+  two 7.2 rows, activity watchers 1300136 and 1300146, are `["7", "1", "20"]`; no 7.2 activity
+  lists either, so neither is added on 7.2 data). A finish of
+  another refresh type adds nothing; of that type it adds 1 unless the player's meter is filling
+  for the param's climate type (`getCurJsonClimateType`) and has reached the param's meter
+  (official adds while `(float)meter_param > meter`). The meter is read from 054's props
+  `CUR_CLIMATE_TYPE` (10036) and `CUR_CLIMATE_METER` (10035, hundredths), which the seam mirrors
+  from 039's meter: hundredths below `100 * meter_param` is the same test for an integer param.
+  Player-watcher gets a `Leaf` entry for the kind. Test: the type, the other climate type, the
+  meter below and at the param.
 - Packets: `BlossomBriefInfoNotify` (login, rank 2900), and on each change that and
   `WorldOwnerBlossomBriefInfoNotify` to every player in the world; `GetBlossomBriefInfoListReq`;
   `OpenBlossomCircleCampGuideNotify`. The world answers through `BlossomReads` (a group's place,
@@ -716,9 +727,15 @@ pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32>;
   `monsterId`, level as above, `affix`, `initialPose`) on one random point, and every
   `HuntingClueMonster` row of its `associatedMonsterGroupId` (level as above, no affixes) on
   further random points, one each, while points last; an id with no rows is -1, as official. No
-  7.2 row has an associated group (079 entry above). `routeId` (36 7.2 rows) is not built:
-  official creates the bounty on that scene route, and world-gadget routes monsters only along
-  point arrays (048). `isDisableWandering` no official server code reads.
+  7.2 row has an associated group (079 entry above). `routeId` (36 7.2 rows) rides on the bounty:
+  official `RefreshHuntingClueGroup` copies it into the monster's `MonsterParam.level_route_id`,
+  which the server only sends, as `SceneMonsterInfo.level_route_id` (field 20 in 3.4 and in the
+  7.2 client), and the client walks that level route (`BinOutput/LevelDesign/Routes`); the
+  server never moves it. `ClueSpawnKind::Monster` gains `level_route_id` (the row's `routeId` on
+  the bounty, 0 on clue and associated monsters); the binding passes it in world-group's
+  `SpawnSource::ScriptMonster`, whose world-gadget builder puts a `LevelRoute` on the monster
+  as it spawns, and `scene_monster_info` sends it. `isDisableWandering` no official
+  server code reads.
 - An interact clue group spawns nothing and answers 0, as official.
 - Tests: `a_clue_monster_group_puts_the_clue_monster_on_the_first_point_with_its_affixes`,
   `a_clue_group_draws_no_more_than_its_points_or_rows`,
@@ -764,9 +781,15 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   refresh clears (agent: world-group never respawns a one-off kill).
 - `next_refresh_time` is official `getNextRefreshTimeAndRefreshInterval` over the group entry's
   `refresh_id` policy and the group's last refresh; once now is past it, the enemy lists alive
-  (official `isGroupMonsterAlive` is read only before it). Only a loaded group's last refresh is
-  reachable, so an unloaded group, or one without a policy row, sends 0 and keeps the alive rule
-  above (agent: the decompiled sources lack the refresh id overload's missing-row value).
+  (official `isGroupMonsterAlive` is read only before it). The last refresh is official
+  `SceneBlockGroupComp::getGroupLastRefreshTime`: the loaded group's, else the saved group bin's
+  `last_refresh_time`, else 0. World-group answers it with `load::last_refresh(world, scene,
+  group_id) -> UnixMillis` (the loaded `GroupRecords`, else the `world-group/group` part of the
+  group's saved envelope in the block store or the instance seeds, else 0), and the seam takes the
+  policy from the block entry's `refresh_id`, loaded or not. A group without a policy row sends 0
+  and keeps the alive rule above (agent: the decompiled sources lack the refresh id overload's
+  missing-row value). Test (world-group): a loaded group's, an unloaded saved group's and a never
+  saved group's last refresh.
 - The tracked enemy (`TrackedMonster`, set by `MarkTargetInvestigationMonsterNotify`) is
   refreshed as official `refreshTrackingTarget`: on `MonsterDied` of the tracked scene, group and
   monster while the tracker stands in that scene, and on `GroupsReplaced` naming the tracked
@@ -1596,9 +1619,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST` (`ReputationRequestFinished`).
 - [x] `TRIGGER_CITY_REPUTATION_LEVEL` (5 7.2 rows, official `CityReputationLevelup`): 061's
   `Leaf` entry, the report on a reputation level-up and the refresh; tests first.
-- [ ] Not reported: `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` (climate meters) and
-  `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4; what its three params mean, as
-  `["10", "BombTypeA", "2"]`, is a client recovery).
+- [x] `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` over the climate props, with 061's
+  `Leaf` entry, as designed under `blossom`; tests first.
+- [ ] Not reported: `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4; what its three params
+  mean, as `["10", "BombTypeA", "2"]`, is a client recovery).
   `TRIGGER_CITY_LEVEL_UP` and `TRIGGER_OFFERING_LEVEL` are official refreshable watchers: on add
   (and load) they read the current city or offering level, so a plain `Leaf` loses every level
   reached before the watcher exists. They need a refresh through a read this crate or the seam
@@ -1652,7 +1676,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   932 and 933 (with 061's leaves) and the bounty's `associatedMonsterGroupId`; the seam's
   ability group and final event executors and its `PlayerJoinedWorld` call
   (`src/open-shen-game/src/seam/hunting.rs`).
-- [ ] The bounty's `routeId`: blocked on monster scene routes in world-gadget (048's owner).
+- [x] The bounty's `routeId` as its `level_route_id`, which the client walks (official sends it,
+  never moves the monster); tests first.
 - [x] The seam (032's owner): fill `HuntingReads.game_hour` and `weather` (the world's game time
   hour and the owner's `PlayerWeather` climate), call `hunting::on_group_monsters_cleared` when
   the last monster of a group dies and `hunting::on_groups_replaced` once groups are replaced at
@@ -1701,10 +1726,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `exploreRatio`, agent pick of the const), the temple interact and the dungeon item add.
 - [x] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced, and
   a loaded group's refresh time in the enemy list.
+- [x] An unloaded group's refresh time in the enemy list, from its saved last refresh
+  (`load::last_refresh`); tests first.
 - [ ] Enemy list fields not built: `resin` and the weekly boss discount (open-shen-lua's group
-  script model lacks the monster's `chest_config_id` and the boss chest's `resin`), an unloaded
-  group's refresh time (world-group keeps no unloaded group's last refresh), and the boss chest
-  counts, which no 7.2 field carries.
+  script model lacks the monster's `chest_config_id` and the boss chest's `resin`), and the boss
+  chest counts, which no 7.2 field carries.
 - [ ] The daily investigation quest notify with its ack flag in `Investigations` (its client ack
   has no 7.2 command).
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
@@ -2141,6 +2167,21 @@ None.
   `is_relogin` (the seam reads `LoginInfo`) and `on_login` returns on it; test
   `a_relogin_keeps_every_bundle_and_asks_for_no_group`, seen failing first. Checks stay unticked,
   not run.
+- [11-24-2026] (05:58:00) On `feat/m8-small-leftovers-2`: `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`
+  built as designed under `blossom` (official `FinishSpecifiedTypeBlossomClimateMeterWatcher`, the
+  meter read from 054's climate props), with player-watcher's `Leaf` entry. Tests seen failing on
+  a `todo!()` stub first. In-game check on `watchers.rs`, not run (no 7.2 activity lists either
+  watcher).
+- [11-24-2026] (05:57:28) On `feat/m8-small-leftovers-2`: an unloaded group's refresh time in
+  the enemy list, as designed under the investigation notes: world-group's `load::last_refresh`
+  (official `getGroupLastRefreshTime`: loaded, else the saved bin, else 0) and the seam's policy
+  from the block entry. Test seen failing on a `todo!()` stub first. In-game check on the seam's
+  `exploration.rs`, not run.
+- [11-24-2026] (06:01:51) On `feat/m8-small-leftovers-2`: the bounty's `routeId` built as
+  designed under the clue spawns: 017's `HuntingMonsterRow.route_id`, `ClueSpawnKind::Monster`'s
+  `level_route_id`, world-group's `SpawnSource::ScriptMonster` field, and world-gadget's
+  `LevelRoute` sent as `SceneMonsterInfo.level_route_id`. Tests seen failing first. In-game check
+  on the script binding's `hunting.rs`, not run (no 7.2 command id takes a bounty).
 - [11-24-2026] (06:30:00) Exploration column recovery (`feat/m8-recovery-r3`):
   - `KDINCOCNHKF` is `chestGadgetId`. The 7.2 chest row class holds four plain uints and two enums
     in 3.4's order of kinds (`id`, `chest_gadget_id`, `world_resin`, `resin`, then

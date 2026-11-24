@@ -396,8 +396,9 @@ impl<'a> Tick<'a> {
             let Some(cost) = &skill_def.cost else {
                 continue;
             };
-            let usable =
-                skill_def.tag != Some(SkillTag::Passive) && skill_def.run != SkillRun::Unwritten;
+            let usable = skill_def.tag != Some(SkillTag::Passive)
+                && skill_def.run != SkillRun::Unwritten
+                && !skill_def.not_active;
             let tagged = tags.is_empty() || skill_def.tag.is_some_and(|tag| tags.contains(&tag));
             if usable && tagged {
                 let revised = self

@@ -37,6 +37,13 @@ pub struct ActivityTriggerUpdated {
     pub key: u32,
 }
 
+/// Official `ActivityTriggerQuestEvent`, once per unfinished delivery quest a watcher fails.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActivityTriggerFailed {
+    pub uid: Uid,
+    pub activity_id: ActivityId,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivityPlaySettled {
     pub uid: Uid,
@@ -50,3 +57,4 @@ impl Event for ActivitySettled {}
 impl Event for ActivityCondChanged {}
 impl Event for ActivityPlaySettled {}
 impl Event for ActivityTriggerUpdated {}
+impl Event for ActivityTriggerFailed {}

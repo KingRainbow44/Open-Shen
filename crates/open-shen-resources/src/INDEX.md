@@ -182,6 +182,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   backup list) and `DailyTaskTables` with official `findTaskReward` (and `reward_drop`, its band
   walk over one reward row), `findScoreConfig` and `findGroupReviseLevel`, plus the encounter
   point `attendance` config and the common pool's `pool` rows.
+- `excel/delivery.rs`: 062's `DeliveryTables` (`ActivityDeliveryExcelConfigData`, the daily rows
+  with each delivery quest's failing watchers, the delivery watcher rows) and
+  `quests_failed_by` (official `daily_delivery_watcher_quest_map` over the day's quests).
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
@@ -273,7 +276,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   make, event (`HomeEventType`), wood (`WoodMaterial` triples) and blueprint slot rows for 075; furniture gadget
   ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
   furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`).
-- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its
+- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its `routeId`,
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and
   their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType` and `HuntingPosType`.

@@ -2,10 +2,10 @@ use std::collections::BTreeSet;
 
 use crate::catalog::CardCatalog;
 use crate::dice::Dice;
-use crate::ids::{CardGuid, Controller, DuelTime, TokenKey};
+use crate::ids::{CardGuid, Controller, DuelTime, SkillId, TokenKey};
 use crate::ops::Operation;
 use crate::output::{ActionKind, Msg, Pack, PerformKind, Reason};
-use crate::resolve::Action;
+use crate::resolve::{Action, SkillUse};
 use crate::script::TriggerPoint;
 use crate::setup::{FirstHand, PhaseTimers};
 use crate::state::{Clock, Deadline, Duel, EndReason, Life};
@@ -335,11 +335,11 @@ impl Duel {
         }
         self.change_phase_in_pack(Phase::Main, vec![self.current]);
         self.set_clocks(|timers| timers.round_bonus_ms);
-        self.hand_turn();
+        self.hand_turn(catalog);
     }
 
     /// Waits for `current`, or first for every forced character choice, then granted rerolls.
-    pub(crate) fn hand_turn(&mut self) {
+    pub(crate) fn hand_turn(&mut self, catalog: &CardCatalog) {
         if !self.die_queue.is_empty() {
             if self.phase != Phase::Die {
                 self.change_phase_in_pack(Phase::Die, self.die_queue.clone());
@@ -364,11 +364,59 @@ impl Duel {
         if matches!(self.phase, Phase::Die | Phase::Reroll) {
             self.change_phase_in_pack(Phase::Main, vec![self.current]);
         }
+        if let Some((card, skill)) = self.preparing(catalog, self.current) {
+            self.use_prepared(catalog, card, skill);
+            return;
+        }
 
         self.emit(Msg::UpdateController {
             allowed: vec![self.current],
         });
         self.wait(Awaiting::Action { who: self.current });
+    }
+
+    /// The card on `who`'s active character holding a `prepare`, and the skill it prepares.
+    fn preparing(&self, catalog: &CardCatalog, who: Controller) -> Option<(CardGuid, SkillId)> {
+        let active = self.active(who)?;
+        self.character(active)?.attachments.iter().find_map(|card| {
+            self.scripted_skills(catalog, *card)
+                .into_iter()
+                .find_map(|skill| catalog.script(skill)?.prepare)
+                .map(|prepared| (*card, prepared))
+        })
+    }
+
+    /// Spends `current`'s turn on the skill `card` prepares; a holder that can't attack drops it.
+    fn use_prepared(&mut self, catalog: &CardCatalog, card: CardGuid, skill: SkillId) {
+        let who = self.current;
+        let character = self
+            .own_character(card)
+            .expect("a prepare card is attached");
+        let attacks = self.can_attack(catalog, character);
+        if attacks {
+            self.open_pack(ActionKind::Attack, Some(who));
+            let prepared = Action::UseSkill {
+                source: character,
+                skill,
+                from_seq: 0,
+                use_kind: SkillUse::Prepared,
+                reacted: None,
+                targets: Vec::new(),
+            };
+            self.resolve(catalog, vec![prepared]);
+        } else {
+            self.open_pack(ActionKind::Trigger, None);
+        }
+        if self.outcome.is_none() && self.in_play(card) {
+            let left = self.leave_play(catalog, card, Reason::Effect);
+            self.resolve(catalog, left);
+        }
+
+        match attacks {
+            true => self.after_combat_action(catalog, who),
+            false if self.outcome.is_none() => self.hand_turn(catalog),
+            false => {}
+        }
     }
 
     /// Both passed: end-phase triggers, the round's draws, then the next round or the limit.
@@ -477,9 +525,14 @@ impl Duel {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::GcgCardType;
+
     use super::*;
-    use crate::ids::{CardId, SkillId};
-    use crate::testing::{T0, in_main, msgs, pass_round, setup, started, timed, to_main};
+    use crate::ids::CardId;
+    use crate::script::{Place, Side, Target};
+    use crate::testing::{
+        T0, create, in_main, msgs, pass_round, setup, started, timed, to_main, with_card,
+    };
     use crate::{Operation, Zone};
 
     fn phase_changes(packs: &[Pack]) -> Vec<Phase> {
@@ -1011,5 +1064,98 @@ mod tests {
         to_main(&catalog, &mut duel, [0, 0]);
 
         assert!(duel.tick(&catalog, DuelTime(u64::MAX)).is_empty());
+    }
+
+    const PREPARING: u32 = 900_001;
+    const WATCHING: u32 = 900_002;
+    const FROZEN: u32 = 900_003;
+
+    /// A 2-shield status preparing 11012 (Cryo 3), a combat status counting `AfterSkill`, a freeze.
+    fn preparing_catalog() -> CardCatalog {
+        let counting = r#""triggers": [{"point": "AfterSkill", "then": [{"type": "ChangeCardVar",
+            "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = with_card(CardCatalog::for_tests(), PREPARING, GcgCardType::State, "")
+            .script(
+                &format!("Test_{PREPARING}"),
+                &format!(
+                    r#"{{"name": "Test_{PREPARING}", "prepare": 11012,
+                        "modifiers": [{{"type": "AddShield", "points": 2}}]}}"#
+                ),
+            );
+        let catalog = with_card(catalog, WATCHING, GcgCardType::OnStage, counting);
+
+        with_card(catalog, FROZEN, GcgCardType::State, "")
+            .tags(FROZEN, &["GCG_TAG_FORBIDDEN_ATTACK"])
+            .not_active(11012)
+            .build()
+    }
+
+    const ON_ACTIVE: Place = Place::Status { on: Target::Active };
+
+    #[test]
+    fn a_prepared_skill_spends_its_sides_next_turn_and_its_card_leaves() {
+        let catalog = preparing_catalog();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        let combat = Place::CombatStatus { side: Side::Own };
+        let watching = create(&mut duel, &catalog, Controller::A, WATCHING, combat);
+        let preparing = create(&mut duel, &catalog, Controller::A, PREPARING, ON_ACTIVE);
+        duel.take_log();
+
+        duel.hand_turn(&catalog);
+
+        let packs = duel.take_log();
+        let used = msgs(&packs).into_iter().any(|msg| {
+            matches!(msg, Msg::UseSkill { card, skill } if *card == a && *skill == SkillId(11012))
+        });
+        assert!(used);
+        assert_eq!(duel.character(b).unwrap().hp, 10 - 3);
+        assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
+        assert_eq!(duel.skill_uses(a, SkillId(11012)), 1);
+        assert_eq!(
+            duel.card(watching).unwrap().tokens.get(&TokenKey(100)),
+            None
+        );
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
+    fn a_character_that_cannot_attack_loses_its_preparation_and_acts() {
+        let catalog = preparing_catalog();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let b = duel.active(Controller::B).unwrap();
+        create(&mut duel, &catalog, Controller::A, FROZEN, ON_ACTIVE);
+        let preparing = create(&mut duel, &catalog, Controller::A, PREPARING, ON_ACTIVE);
+
+        duel.hand_turn(&catalog);
+
+        assert_eq!(duel.character(b).unwrap().hp, 10);
+        assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+    }
+
+    #[test]
+    fn a_preparing_card_outlasts_its_emptied_shield_until_its_skill_is_used() {
+        let catalog = preparing_catalog();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        let preparing = create(&mut duel, &catalog, Controller::A, PREPARING, ON_ACTIVE);
+        let hit = Action::Damage(crate::damage::Damage {
+            source: b,
+            target: a,
+            element: crate::damage::DamageElement::Physical,
+            amount: 3,
+            skill: SkillId(12011),
+            from_seq: 0,
+        });
+
+        duel.resolve(&catalog, vec![hit]);
+        let zone = duel.card(preparing).unwrap().zone;
+        duel.hand_turn(&catalog);
+
+        assert_eq!(zone, Zone::Modify);
+        assert_eq!(duel.character(a).unwrap().hp, 10 - 1);
+        assert_eq!(duel.character(b).unwrap().hp, 10 - 3);
+        assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
     }
 }

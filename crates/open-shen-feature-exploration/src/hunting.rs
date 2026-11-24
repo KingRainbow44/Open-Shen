@@ -915,6 +915,8 @@ pub enum ClueSpawnKind {
         level: u32,
         affixes: Vec<u32>,
         pose: u32,
+        /// The bounty's `routeId` (official `MonsterParam.level_route_id`); 0 for clues.
+        level_route_id: u32,
     },
     /// A `GatherExcelConfigData` `pointType`.
     Gather { gather_id: u32 },
@@ -970,6 +972,7 @@ pub fn clue_spawns(
                             Vec::new()
                         },
                         pose: 0,
+                        level_route_id: 0,
                     },
                 })
                 .collect()
@@ -1091,6 +1094,7 @@ fn bounty(
             level: row.level + revise_level(tables, row.revise_level_id, world_level),
             affixes: row.affix.clone(),
             pose: row.initial_pose,
+            level_route_id: row.route_id,
         },
     };
     let beside = others
@@ -1104,6 +1108,7 @@ fn bounty(
                 level: clue.level + revise_level(tables, clue.revise_level_id, world_level),
                 affixes: Vec::new(),
                 pose: 0,
+                level_route_id: 0,
             },
         });
 
@@ -1498,6 +1503,7 @@ mod tests {
                 level,
                 affixes,
                 pose: 0,
+                level_route_id: 0,
             },
         }
     }
@@ -1568,6 +1574,7 @@ mod tests {
             level: 3 + BLOSSOM_REVISE_LEVEL,
             affixes: vec![HUNT_BOUNTY_AFFIX],
             pose: HUNT_BOUNTY_POSE,
+            level_route_id: HUNT_BOUNTY_ROUTE,
         };
         assert_eq!(
             (spawned[0].config_id, &spawned[0].kind),

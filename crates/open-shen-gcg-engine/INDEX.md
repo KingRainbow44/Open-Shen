@@ -76,7 +76,12 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/lib.rs`: Re-exports only.
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
   modifiers, element shells, skill, card and switch cost revisions with `apply_delta`, quick
-  switches, fixed dice and extra rerolls.
+  switches, fixed dice, extra rerolls and `NoEnergyGain`.
+  - [ ] **In-game:** with Klee holding Explosive Spark and an even number of dice, use her Normal
+    Attack; it costs one Pyro die less, deals 1 more and Explosive Spark leaves.
+  - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental
+    Skill; her energy stays put, the sword's Zeal rises by 2 each time, and at the End phase it
+    deals 4 plus its Zeal and leaves.
   - [ ] **In-game:** with Wagner holding a material, equip a weapon; it costs no dice and Wagner shows one
     material less.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
@@ -96,7 +101,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   that reacted), `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
-  phase an effect grants.
+  phase an effect grants, and a prepared skill spending its side's next turn.
+  - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on
+    your next turn she uses Wavestrider by herself and the turn passes to the opponent.
   - [ ] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens
     for the same side, and the duel returns to Main with that side still to act.
   - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the
@@ -140,9 +147,12 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.
-- `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the wave 1 NPC decks
-  (220101, 40003) set up with no unplayable card, and the starter deck plays four rounds against
-  each, and against itself, over three seeds.
+- `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 230) set up with
+  no unplayable card, and the starter deck plays four rounds against each, and against itself,
+  over three seeds.
+  - [ ] **In-game:** challenge weekly guest Klee (game 2221); her Sparks 'n' Splash appears on
+    your side and deals 2 Pyro to your active character after each of your skills, twice.
   - [ ] **In-game:** challenge The Oceanid (220101) with the starter deck; the duel loads, its
     Elemental Skills summon Oceanid Mimics of different kinds with the usages the client shows,
     and play reaches round 3 without a desync.

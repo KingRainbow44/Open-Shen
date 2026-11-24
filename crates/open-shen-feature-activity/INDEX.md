@@ -82,6 +82,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     `ActivityCondStateChangeNotify` with 50490402 among the met conds.
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
+- `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
+  table added on start and login and removed at settle; a progress of one raises
+  `ActivityTriggerFailed` for each unfinished quest of the current day listing it. No detail,
+  daily reward or day storage.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, take the first day's delivery 4112102 from its
+    talk, then glide; the delivery fails and rolls back to its talk quest 4112101.
 - `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,
   runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
@@ -103,7 +110,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 0` and win
     the room; the event page's challenge list ticks that room's finish challenge.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
-  `ActivityPlaySettled` and `ActivityTriggerUpdated`.
+  `ActivityPlaySettled`, `ActivityTriggerUpdated` and `ActivityTriggerFailed`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
   recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most

@@ -2001,7 +2001,14 @@ Callers in 3.4: the fungus fighter's finished camps (below), fungus cultivation,
 gacha kinds and vintage hunting. The first two are built, cultivation through its GM path only
 (official `cultivateByGm` counts the same task as `fungusCultivate`); the other three kinds are
 not built. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
-the rest wait on their kinds.
+the rest wait on their kinds. Each of the other three counts only from a client request that has
+no 7.2 command id, so none can be reached from the 7.2 client until it is recovered (009): gear
+from `GearActivityFinishPlayPictureReq` (official `onGearActivityFinishPlayPictureReq`, its
+`quest_state_trigger_id`; 7.2 names only the response), gacha from `GachaActivityCreateRobotReq`
+(official `calcWeightAndProduct`'s `task_content_id`; no 7.2 message) and vintage hunting from
+the scene entry `VintageHuntingStartGalleryReq` sets up (official `onPostEnterSceneEvent` with
+enter reason 87 counts the hunting row's `quest_trigger_id` once its gallery starts; no 7.2
+message).
 
 Fungus fighter (official `updateFinishedCampQuestProgress`, from `onLogin` only): at each login
 of an opening record, each camp whose fungus are all held (official `checkCampFinished`) and
@@ -2010,8 +2017,55 @@ whose `FungusCampExcelConfigData.taskId` is set and still counts 0 gets
 official.
 
 `QUEST_CONTENT_ACTIVITY_TRIGGER_FAILED` (21 uses, all activity 5006) comes from the delivery
-kind's failed watcher (official `DeliveryActivity::onWatcherProgressUpdate`); the delivery kind
-is not built, so nothing raises it yet.
+kind's failed watcher (official `DeliveryActivity::onWatcherProgressUpdate`), built as below.
+
+#### Delivery failed watchers (`delivery.rs`, M8 small leftovers)
+
+`NEW_ACTIVITY_DELIVERY` (9, activity 5006, schedule 5006001), cut to what raises the failed
+trigger. 017 reads the three delivery tables into `ActivityTables::delivery`:
+`ActivityDeliveryExcelConfigData` (`scheduleId`, `dailyConfigIdList`),
+`ActivityDeliveryDailyExcelConfigData` (`dailyConfigId`, `deliveryQuestConfig` with each quest's
+`deliveryQuestId` and `watcherId` list) and `ActivityDeliveryWatcherDataConfigData` (a watcher
+row: `id`, `triggerConfig`, `progress`; ten rows, `TRIGGER_CLIMB`, `_FLY`, `_DASH`,
+`_CUR_AVATAR_HURT` and six `_CUR_AVATAR_ABILITY_STATE`).
+
+```rust
+// open-shen-resources
+pub struct DeliveryTables { pub schedules: Table<DeliveryRow>, pub days: Table<DeliveryDayRow>,
+    pub watchers: Table<DeliveryWatcherRow> }
+impl DeliveryTables {
+    /// Official `findDeliveryQuestIdVecByDayIndex` filtered by the watcher, as
+    /// `daily_delivery_watcher_quest_map` is: the day's delivery quests that list it.
+    pub fn quests_failed_by(&self, schedule: u32, day_index: u32, watcher: u32) -> Vec<QuestId>;
+}
+// delivery.rs
+pub(crate) const KIND: ActivityKind; // on_start, on_login: add_watchers; on_settle: remove_watchers
+pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed);
+// event.rs
+/// Official `ActivityTriggerQuestEvent`, once per unfinished delivery quest a watcher fails.
+pub struct ActivityTriggerFailed { pub uid: Uid, pub activity_id: ActivityId }
+```
+
+- Watchers: official `addDeliveryWatchers` on start and on login (not a relogin) adds every row of
+  the watcher table not held, and `delDeliveryWatchers` at settle removes them. Ours re-adds on
+  every login, as watchers load dormant. They are 061
+  watchers of `WatcherKind::Activity` under their own ids (5006001 to 5006010; no
+  `NewActivityWatcherConfigData` row shares them, so the base's `on_progressed` ignores them).
+- Failing: on `WatcherProgressed` of such an id, for each open delivery record (official checks
+  neither finished nor settled), the day index is `calendar::schedule_day_index` (official
+  `refreshDayIndexByCurrentTime`: days since the schedule's begin, from 1, 0 once past the
+  `dailyConfigIdList`); each delivery quest of that day's daily row that lists the watcher and is
+  `Unfinished` raises `ActivityTriggerFailed`. 032 routes it to 059's
+  `QuestTrigger::ActivityTriggerFailed`. Official keeps adding progress past a watcher's total
+  and fires each time, as 061's `Step::Add` does, so a finished watcher keeps failing quests.
+- Not built: the record's day index, finished quest indexes and daily reward
+  (`DeliveryScheduleBin`), `DeliveryActivityDetailInfo`, the parent quest finish
+  (`onFinishParentQuestEvent`) and `TakeDeliveryDailyRewardReq` (no 7.2 command id), and
+  `needPlayerLevel`.
+- Tests: the table lookup (a day's quests listing the watcher, another day, a day past the list);
+  the kind adds every delivery watcher on start and login and removes them at settle; a delivery
+  watcher's progress raises one event per unfinished quest of the day listing it, none for a
+  finished quest, another day's quest or a closed record.
 
 Tests: `update_quest_content` counts per key on the record, emits `ActivityTriggerUpdated` and
 counts nothing without a record; `quest_content` answers the count only while opening; the
@@ -2518,8 +2572,11 @@ entry, set through admin):
   tests first.
   - [x] The fungus fighter's finished camp counts at login.
   - [x] The GM cultivation's cultivate row `taskId` (integration L review fix).
-  - [ ] The other 3.4 callers (cultivation, gear, gacha, vintage hunting) and the delivery kind's
-    `ACTIVITY_TRIGGER_FAILED`, each with its kind.
+  - [x] The delivery kind's `ACTIVITY_TRIGGER_FAILED`, as designed under "Delivery failed
+    watchers"; tests first.
+  - [ ] The runtime cultivation's cultivate row `taskId` (needs a runtime value).
+  - [ ] The gear, gacha and vintage hunting callers, each with its kind, once their requests'
+    7.2 command ids are recovered (009).
 - [x] The `MISTTRIAL` kind, its entry request, lending and gallery settle, as designed under
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [ ] The best hit avatar, `try_times`, `FinishMistTrialDungeonEvent` and the settle's
@@ -2973,6 +3030,12 @@ None.
   designed under "Mist trial kind and entry"; level opening by `openDay` is
   `079#mist-trial-level-execs`; player-core fields mirrors on the scene team. Tests seen failing
   on `todo!()` stubs, then passing; in-game checks unticked (`feat/feature-activity-mist-trial-entry`).
+- [11-24-2026] (05:54:59) The delivery kind's failed watchers built as designed under
+  "Delivery failed watchers": 017's three delivery tables, the kind's watchers and
+  `ActivityTriggerFailed`, routed by 032 to `ACTIVITY_TRIGGER_FAILED`. The gear, gacha and
+  vintage hunting callers stay open on requests with no 7.2 command id; cultivation's runtime
+  path stays open. Tests seen failing on `todo!()` stubs, then passing; in-game check unticked
+  (`feat/m8-small-leftovers-2`).
 - [11-24-2026] (06:30:00) The 128 activity type codes and `REGISTER_DAYS_LESS_EQUAL` (137) are
   in `v72/client_codes.toml`, each read from the member's constant in the 7.2 client's enum (the
   names are in the client metadata); every 3.4 code agrees with its 7.2 member. `calendar.rs`

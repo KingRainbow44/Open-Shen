@@ -739,6 +739,37 @@ the tavern games and one game per weekly guest deck. Cards that show in the clie
 hand card, Parametric Transformer's progress, a free equip by Wagner, Lithic Spear's shield,
 Cyno's Indwelling level) are in-game checks.
 
+### Wave 3 vocabulary (stage 3)
+
+The weekly guests from 222 on, Klee, Beidou and Eula first, need (agent, unless an official
+source is named; the 3.4 server has neither charged attacks nor prepared skills):
+
+- `Condition::ChargedAttack`: the cur skill is a Normal Attack begun while its side held an even
+  number of dice, counted before paying (keyword 51). `Duel.attack_dice` keeps that count while
+  an attack resolves; a cost priced before it reads the dice held then.
+- `SkillUseCostRevise.keep_usage`: the cut takes no usage, so a card can share one usage between
+  a cost cut and a damage bonus (Explosive Spark).
+- `Modifier::NoEnergyGain { when }`: a skill of the owner's characters gains no energy while
+  `when` holds, read on the skill's event, from any card of that side in play (Lightfall Sword).
+- `SkillScript.prepare`: a card holding it, on its side's active character, spends that side's
+  next turn: the character uses `prepare`'s skill, the card leaves play and the turn passes as
+  after a combat action (keyword 53). A character that cannot attack then loses the card and acts
+  normally. A shield on such a card leaves it in play when emptied, so the preparation goes on. A prepared skill frames as a used skill and counts as a use, but raises neither
+  `BeforeSkill` nor `AfterSkill`, as its row's `isNotTriggerActionPost` says.
+- `GcgSkillRow.not_active` (`notActive`): an attack naming the skill is refused and the AI never
+  plans it (Wavestrider).
+- `Condition::SkillUsesThisRound.skill`: counts that skill instead of the cur one (Lightning
+  Storm, after a prepared skill raised no `AfterSkill`).
+- `ChangeCardVar.card`: only the targets of that id (Tamakushi Casket's extra Bake-Kurage
+  usage); `Target::OwnCharacter(id)`: the owner's character of that id (Ushi's Superlative
+  Superstrength for Itto); `DiceGen::NextElement`: the element of the owner's next living
+  character after the active one (Rana); `Condition::CurSkillCost`: dice and energy of the cur
+  skill's cost as its row writes it (Amos' Bow).
+
+`RULES_REVISION` is 6. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub; `tests/pack_decks.rs` adds one game per wave 3 guest deck. A charged attack's cost
+and bonus, a prepared skill's skipped turn and Lightfall Sword's Zeal are in-game checks.
+
 ### Catalog
 
 ```rust
@@ -1309,6 +1340,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   the starter deck's scripts; report which decks become playable.
 - [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
+- [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
+  230 done, Tartaglia (231) next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1452,3 +1485,11 @@ None.
   before the skill's damage; Lithic Spear counts defeated Liyue members. Guests from 222 on
   (Klee's charged attack, Beidou's prepared skill, Eula's Zeal) and the NPC guests stay refused
   (`SetupError::Unplayable`).
+- [11-24-2026] (05:57:08) Stage 3 wave 3 (`feat/gcg-engine-wave3-vocabulary`): 329 scripts in
+  the pack's `Server/Gcg/Skill/` make the decks of weekly guests 222 to 230 playable as well; the
+  vocabulary is under "Wave 3 vocabulary (stage 3)", `RULES_REVISION` 6. Agent picks: a frozen
+  preparing character drops the preparation and acts; Tidecaller deals no damage (its text names
+  none); Lightfall Sword's Zeal lives in `COUNTER`; once-per-round parts of cards with other
+  effects (Favonius Sword, Amos' Bow, Icy Quill's talent) count in `COUNTER`, reset at round
+  start. Tartaglia (231) needs Riptide's vocabulary next; the guests after it and the NPC guests
+  stay refused (`SetupError::Unplayable`).

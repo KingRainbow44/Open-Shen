@@ -19,7 +19,8 @@ use open_shen_resources::{
     ActivityWatcherRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
     BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow,
     CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ConstValueRow,
-    ConstValues, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
+    ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
+    DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
     EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
     EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow,
     FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
@@ -32,18 +33,18 @@ use open_shen_resources::{
     SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
     SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TriggerConfig, TypeName, VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    TrialAvatarRow, TriggerConfig, TypeName, VintageCampRow, VintagePresentRow, WatcherTriggerType,
+    WeaponTables, WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId,
-    Retcode, RewardId, SceneId, Uid, UnixMillis,
+    QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerUpdated,
+    ActivityTriggerFailed, ActivityTriggerUpdated,
 };
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle};
 use crate::ids::ActivityId;
@@ -289,6 +290,13 @@ pub(crate) const LATE_CAMP_GROUP: GroupId = GroupId(133_315_305);
 pub(crate) const SEELIE: u32 = 5091;
 pub(crate) const SEELIE_SCHEDULE: u32 = 5_091_001;
 pub(crate) const SEELIE_GROUPS: [GroupId; 2] = [GroupId(133_315_072), GroupId(133_301_019)];
+/// A `DELIVERY`: day 1 lists quests 0 (fly) and 1 (fly, dash), day 2 quest 2 (dash).
+pub(crate) const DELIVERY: u32 = 5006;
+pub(crate) const DELIVERY_SCHEDULE: u32 = 5_006_001;
+/// Fly, then dash.
+pub(crate) const DELIVERY_WATCHERS: [u32; 2] = [5_006_002, 5_006_003];
+pub(crate) const DELIVERY_QUESTS: [QuestId; 3] =
+    [QuestId(4_112_102), QuestId(4_114_102), QuestId(4_114_302)];
 /// A `SUMMER_TIME` with three float signals on `SIGNAL_GROUPS`, the first group twice.
 pub(crate) const SUMMER_TIME: u32 = 2005;
 pub(crate) const SIGNAL_GROUPS: [GroupId; 2] = [GroupId(144_004_071), GroupId(144_004_072)];
@@ -615,6 +623,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::FindHilichurl,
             vec![COND_HILICHURL_TWO],
         ),
+        kind(DELIVERY, NewActivityType::Delivery),
     ];
     let level =
         |id, schedule_id, dungeon_id, open_day, trial_avatar_id_list| ActivityMistTrialLevelRow {
@@ -716,7 +725,50 @@ pub(crate) fn activity_tables() -> ActivityTables {
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
         salvage: salvage_tables(),
+        delivery: delivery_tables(),
         ..ActivityTables::default()
+    }
+}
+
+fn delivery_tables() -> DeliveryTables {
+    let [fly, dash] = DELIVERY_WATCHERS;
+    let [first, second, late] = DELIVERY_QUESTS;
+    let schedule = DeliveryRow {
+        schedule_id: DELIVERY_SCHEDULE,
+        daily_config_id_list: vec![1, 2],
+    };
+    let quest = |delivery_quest_id, watcher_id| DeliveryQuest {
+        delivery_quest_id,
+        watcher_id,
+    };
+    let day = |daily_config_id, delivery_quest_config| DeliveryDayRow {
+        daily_config_id,
+        delivery_quest_config,
+    };
+    let days = vec![
+        day(
+            1,
+            vec![quest(first, vec![fly]), quest(second, vec![fly, dash])],
+        ),
+        day(2, vec![quest(late, vec![dash])]),
+    ];
+    let watcher = |id, trigger| DeliveryWatcherRow {
+        id,
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(trigger),
+            params: Default::default(),
+        },
+        progress: 1,
+    };
+    let watchers = vec![
+        watcher(fly, WatcherTriggerType::Fly),
+        watcher(dash, WatcherTriggerType::Dash),
+    ];
+
+    DeliveryTables {
+        schedules: Table::from_rows("delivery schedules", vec![schedule]).unwrap(),
+        days: Table::from_rows("delivery days", days).unwrap(),
+        watchers: Table::from_rows("delivery watchers", watchers).unwrap(),
     }
 }
 
@@ -1273,6 +1325,7 @@ pub(crate) struct Caught {
     pub conds: Vec<ActivityCondChanged>,
     pub plays: Vec<ActivityPlaySettled>,
     pub trigger_updates: Vec<ActivityTriggerUpdated>,
+    pub trigger_failures: Vec<ActivityTriggerFailed>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub bundles: Vec<RegisterGroupBundle>,
@@ -1313,6 +1366,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_event::<ActivityTriggerUpdated>(|world, event| {
             world.resource_mut::<Caught>().trigger_updates.push(*event)
+        });
+        r.on_event::<ActivityTriggerFailed>(|world, event| {
+            world.resource_mut::<Caught>().trigger_failures.push(*event)
         });
         r.on_intent(|world, intent: RegisterDynamicGroup| {
             world.resource_mut::<Caught>().registered.push(intent)

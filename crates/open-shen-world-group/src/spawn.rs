@@ -39,6 +39,8 @@ pub enum SpawnSource<'a> {
     ScriptMonster {
         script: &'a MonsterScript,
         born: MonsterBornType,
+        /// Official `MonsterParam.level_route_id`, a client-walked level route; 0 for none.
+        level_route_id: u32,
     },
     Gadget(&'a GadgetScript),
     Npc(&'a NpcScript),

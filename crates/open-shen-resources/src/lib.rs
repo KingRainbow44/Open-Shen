@@ -124,6 +124,9 @@ pub use excel::daily_task::{
     CityTaskOpenRow, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
     DailyTaskRow, DailyTaskTables, DailyTaskType,
 };
+pub use excel::delivery::{
+    DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
+};
 pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryCond, DungeonEntryRow, DungeonPassCond,
     DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,

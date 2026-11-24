@@ -40,7 +40,7 @@ records, `StopFishing`, and the death zone and regional play functions.
     and `grouplink finish 20160112` afterwards replies that the bundle was refused.
 - `src/hunting.rs`: `RefreshHuntingClueGroup` (feature-exploration's `clue_spawns` on the
   group's script points: the clue monsters, the clue gather at level 1 for the owner's eyes
-  only, or the bounty; a failed spawn is skipped) and `GetHuntingMonsterExtraSuiteIndexVec`
+  only, or the bounty with its level route; a failed spawn is skipped) and `GetHuntingMonsterExtraSuiteIndexVec`
   (`extra_suites`).
   - [ ] **In-game:** blocked until the seam installs `HuntingReads`. Take a Mondstadt bounty
     whose region is 102, `tp 1445 255 -1470 3`; group 133001445 loads and three of its five
@@ -50,6 +50,9 @@ records, `StopFishing`, and the death zone and regional play functions.
   - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 or 33010 (region 303), reach
     final group 133212187 at `tp -3517 202 -2790 3`; the bounty spawns on point 187060 and the
     group adds suites 5, 6 and 7 (33009) or 2 and 4 (33010).
+  - [ ] **In-game:** blocked as above. Take bounty 13001 (its `routeId` 321300027) and follow
+    its clues to the final group; the bounty monster walks its level route instead of standing
+    on its point.
   - [ ] **In-game:** blocked as above. In co-op, the host takes a Mondstadt bounty whose region
     is 101 and follows it to gather clue group 133003626; both players `tp 2777 293 -1573 3`. The
     clue gather stands on one of the group's three points for the host, and the guest sees none.

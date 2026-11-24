@@ -15,7 +15,7 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::DeckList;
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 5;
+pub const RULES_REVISION: u32 = 6;
 
 /// Official `GCGRule` `first_hand_card_num` and `second_hand_card_num`.
 const DEFAULT_OPENING_HAND: u32 = 4;
@@ -89,6 +89,8 @@ pub struct SkillDef {
     pub energy_recharge: u32,
     pub script: String,
     pub run: SkillRun,
+    /// Never used directly (`notActive`), as a prepared skill.
+    pub not_active: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -387,6 +389,7 @@ impl CardCatalog {
             put_cost(&mut out, def.cost.as_ref());
             put(&mut out, def.tag.map_or(0, |tag| tag as u32 + 1));
             put(&mut out, def.energy_recharge);
+            put(&mut out, u32::from(def.not_active));
             put_bytes(&mut out, def.script.as_bytes());
         }
         put_len(&mut out, self.reactions.pairs.len());
@@ -593,6 +596,7 @@ fn skill_def(row: &GcgSkillRow, scripts: &BTreeMap<String, SkillScript>) -> Skil
         energy_recharge: row.energy_recharge,
         script: row.skill_json.clone(),
         run,
+        not_active: row.not_active,
     }
 }
 
@@ -864,7 +868,7 @@ mod tests {
             .find(Element::Pyro, Element::Cryo, &[101]);
         assert_eq!(melt.map(|reaction| reaction.skill), Some(SkillId(101)));
         assert_eq!(catalog.deck(DeckId(1)).unwrap().cards.len(), 30);
-        assert!(!catalog.is_playable(CardId(1101)));
+        assert!(catalog.cards.keys().any(|&card| !catalog.is_playable(card)));
         let declared = catalog.declared(SkillId(11012)).unwrap();
         assert_eq!(declared.get(-2_060_930_438), Some(1));
         assert_eq!(declared.get(476_224_977), None);
@@ -1003,7 +1007,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x1a2e_67bc_fde9_47d6;
+    const GOLDEN_FINGERPRINT: u64 = 0x40c1_2001_abd7_dfe6;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

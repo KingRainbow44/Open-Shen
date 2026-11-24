@@ -164,7 +164,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   client types the 7.2 client reports by code are `Recovered` client entries.
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
-  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE`,
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`, `TRIGGER_FINISH_ROUTINE`,
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_CITY_REPUTATION_LEVEL`,
   `TRIGGER_HUNTING_FINISH_NUM`, `TRIGGER_HUNTING_FAIL_NUM` and `TRIGGER_OFFERING_LEVEL`, reported
   by feature-exploration, which installs the city, reputation and offering refreshes;

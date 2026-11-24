@@ -21,6 +21,8 @@ pub(crate) enum SkillUse {
     Active,
     /// A card's skill or a reaction's: only its effects.
     Effect,
+    /// A prepared skill: framed and counted as `Active`, but raising no skill triggers.
+    Prepared,
 }
 
 /// One step of a resolve, the shape of official `GCGActionMgr::tryLoop`'s queue entries.
@@ -192,7 +194,7 @@ impl Duel {
             reacted,
             targets,
         } = run;
-        if use_kind == SkillUse::Active {
+        if use_kind != SkillUse::Effect {
             self.emit(Msg::UseSkill {
                 card: source,
                 skill,
@@ -257,6 +259,8 @@ impl Duel {
                 created_before: Some(created_before),
                 ..skill_event(TriggerPoint::AfterSkill)
             }));
+        }
+        if use_kind != SkillUse::Effect {
             actions.push(Action::SkillEnd { source, skill });
         }
 
@@ -264,7 +268,10 @@ impl Duel {
     }
 
     fn end_skill(&mut self, catalog: &CardCatalog, source: CardGuid, skill: SkillId) {
-        let recharge = catalog.skill(skill).map_or(0, |def| def.energy_recharge);
+        let recharge = match self.energy_blocked(catalog, source, skill) {
+            true => 0,
+            false => catalog.skill(skill).map_or(0, |def| def.energy_recharge),
+        };
         if let Some(character) = self.character_mut(source)
             && character.life == Life::Alive
             && recharge > 0
@@ -457,7 +464,7 @@ mod tests {
         };
 
         duel.resolve(&catalog, vec![hit(a, b), hit(b, a)]);
-        duel.hand_turn();
+        duel.hand_turn(&catalog);
 
         let both: BTreeSet<Controller> = Controller::ALL.into_iter().collect();
         assert_eq!(duel.phase(), Phase::Die);

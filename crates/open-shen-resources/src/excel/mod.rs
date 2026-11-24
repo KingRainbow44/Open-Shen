@@ -9,6 +9,7 @@ pub(crate) mod combat;
 pub(crate) mod coop;
 pub(crate) mod craft;
 pub(crate) mod daily_task;
+pub(crate) mod delivery;
 pub(crate) mod dungeon;
 pub(crate) mod effigy;
 pub(crate) mod exploration;

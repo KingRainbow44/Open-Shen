@@ -99,6 +99,8 @@ pub enum QuestTrigger {
     },
     /// Official `AranaraCollectionStateChangeEvent`; only accept checks hear it.
     AranaraState,
+    /// Official `ChangeClimateAreaEvent`, on a new climate area id; only accept checks hear it.
+    ClimateArea,
     /// Official `refreshActivity` after an activity settled; only accept checks hear it.
     ActivityEnded,
     /// Official `UnlockRecipeEvent`, one per recipe learned from its item.
@@ -170,6 +172,10 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         }
         QuestTrigger::AranaraState => {
             accept_by_cond(world, player, QuestCondType::AranaraCollectionStateEq, None);
+            return;
+        }
+        QuestTrigger::ClimateArea => {
+            accept_by_cond(world, player, QuestCondType::CurClimate, None);
             return;
         }
         QuestTrigger::ActivityEnded => {
@@ -347,6 +353,8 @@ fn item_changed(world: &mut World, player: Entity, item: ItemId, change: ItemCha
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::props::PlayerProp;
+    use open_shen_player_core::basic::set_prop;
     use open_shen_player_core::item::grant;
     use open_shen_proto::game::ActionReasonType;
     use open_shen_types::{ItemCount, Vec3};
@@ -360,9 +368,9 @@ mod tests {
     use crate::reads::WorldReads;
     use crate::state::QuestState;
     use crate::testing::{
-        ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, ENDED_SCHEDULE, FAN_FOLLOW, FAN_GATE,
-        FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL,
-        PRESENT_QUEST, QUEST, TAG_QUEST, fan_step,
+        ACTIVITY_END_QUEST, ARANARA_QUEST, CITY_QUEST, CLIMATE_QUEST, ENDED_SCHEDULE, FAN_FOLLOW,
+        FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, HISTORY_QUEST, Harness, LUA_QUEST,
+        MATERIAL, PRESENT_QUEST, QUEST, TAG_QUEST, fan_step,
     };
 
     fn with_built_conds() -> Harness {
@@ -449,6 +457,34 @@ mod tests {
 
         assert_eq!(
             state(&harness.world, harness.player, ARANARA_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_climate_area_change_accepts_quests_waiting_on_that_climate() {
+        let mut harness = with_built_conds();
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::ClimateArea,
+        );
+        harness.settle();
+        assert!(harness.book().quest(CLIMATE_QUEST).is_none());
+
+        let (world, player) = (&mut harness.world, harness.player);
+        set_prop(world, player, PlayerProp::CurClimateAreaClimateType, 1);
+        set_prop(world, player, PlayerProp::CurClimateAreaId, 7);
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::ClimateArea,
+        );
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, CLIMATE_QUEST),
             QuestState::Unfinished
         );
     }

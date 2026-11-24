@@ -22,6 +22,7 @@ and info hooks, and the moderation callout.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
   calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
+  `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`).
@@ -88,7 +89,11 @@ and info hooks, and the moderation callout.
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
   props on spawn, all behind `[game.world] climate_meter`. `ClimateMeterFull` moves the player
   to `trans_target` among the area's trans points (unlocks of the world owner, as official
-  `Scene::isPointUnlocked`) through `begin_transfer`.
+  `Scene::isPointUnlocked`) through `begin_transfer`. With player-quest, `ClimateAreaChanged`
+  re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
+  - [ ] **In-game:** no 7.2 quest uses `CUR_CLIMATE`, so give one in the pack's
+    `Server/QuestAccept.json` the accept cond `QUEST_COND_CUR_CLIMATE` `[1, 0]`, then walk from
+    Dragonspine's foot into its cold; the quest is accepted on entering the cold area.
   - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
@@ -220,8 +225,8 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
-  items obtained in an owned domain, `GetInvestigationMonsterReq` (with a loaded group's next
-  refresh), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
+  items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
+  loaded or saved), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
@@ -279,6 +284,8 @@ and info hooks, and the moderation callout.
     `tp 2031 230 -686 3` goes away.
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks
     it on the map.
+  - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away
+    until the group unloads, then open its Enemies tab entry; the respawn time still shows.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
   - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
