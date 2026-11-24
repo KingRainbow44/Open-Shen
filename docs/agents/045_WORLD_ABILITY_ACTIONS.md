@@ -2364,3 +2364,17 @@ the design above, official is built:
   name test now uses `Lukewarm`). The frigid attach and meter are not built: their rules are
   server data (`079#snezhnaya-frigid`). Three in-game checks on
   `crates/open-shen-world-ability/INDEX.md` (`src/exec/mixins/`), not run.
+- [11-24-2026] (05:08:26) `fix/world-ability-coop-invoke-sites`: in co-op a guest's Skirk drew
+  `AbilityInvocationFailNotify` at local id 6326308 of `Avatar_Attack_ReviveEnergy`. That id is
+  modifier 4 (`Avatar_Sword_ReviveEnergy_Handler`), mixin 4 (the fifth `AttackReviveEnergyMixin`
+  across the five handlers), config 1, action 3: the 7.2 client numbers the mixin's
+  `fireEffectActions` map (element to `FireEffect`) as config 1 after `reviveAction`, on the same
+  counter. Official 3.4's `getAllSubActions` keeps no map member, so 3.4 and the build had no site
+  there. The client sends the effect only when another player needs it (forward
+  `TO_ALL_EXCEPT_CUR`), so solo has the same gap but never reaches it. `site.rs` gains a `Dict`
+  member, used only for `fireEffectActions`, numbered in key order; the 7.2 client's own entry
+  order is not recovered, and every 7.2 entry is a plain `FireEffect` the server relays, so the
+  order changes nothing the server runs. Not a co-op ability table gap: the instance and modifier
+  resolved, only the site was missing. Test
+  `a_revive_energy_fire_effect_dict_is_one_list_after_the_revive_action` (seen failing first).
+  In-game check on `crates/open-shen-resources/src/INDEX.md` (`binout/ability/site.rs`), not run.
