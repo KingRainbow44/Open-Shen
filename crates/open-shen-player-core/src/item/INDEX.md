@@ -45,7 +45,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
   runs, and `set_lock`, official `setEquipLockState`, whose store change carries the new lock.
   `TrialEquip` and `spawn_trial_equip`: a trial avatar's gear, its child, so outside the bag.
-  - [ ] **In-game:** lock a weapon in the bag, then unlock it; the gate trace shows
+  - [x] **In-game:** lock a weapon in the bag, then unlock it; the gate trace shows
     `ReliquaryPendingDataNotify` on 229 in the login burst and a `SetEquipLockStateReq` with
     `is_locked` false on the unlock click, the lock icon shows and clears on the tile and the
     detail pane, and after a relog the weapon keeps the last state.

@@ -123,7 +123,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   saved here), `register_time`, the `FirstLogin` hook (also both game time and weather lock props
   at 1), `set_paused`,
   `PlayerSetPauseReq` and the `Changed<WorldFacts>` system that resumes a clock in co-op.
-  - [ ] **In-game:** open the paimon menu alone in your own world; the day clock and the world
+  - [x] **In-game:** open the paimon menu alone in your own world; the day clock and the world
     stop, and both run again once the menu closes.
   - [ ] **In-game:** on a fresh account, the day clock stays at 07:18 through the prologue; once
     quest 35722 finishes it advances one game minute per real second.

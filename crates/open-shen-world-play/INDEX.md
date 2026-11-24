@@ -39,7 +39,7 @@ mechanicus kinds.
   `GALLERY_TYPE_CHAR_AMUSE_*` type: `CharAmusementScore` (zeroed at the start),
   `UpdatePlayerGalleryScore`'s `add_score`, `max_score` and three flags into
   `char_amusement_info`, the stop reason handed to the scene's char amusement play.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; after
     the 40 second wait in dungeon 5311 the football room's HUD reads "Goals Scored: 0/35", and
     each goal raises the first number.
@@ -165,7 +165,7 @@ mechanicus kinds.
   - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, win the first minigame
     (reach its target); the wait screen returns naming level 11 (brick wall gallery 28011) with
     the stage counter at 2.
-  - [ ] **In-game:** after `actdungeon amusement 1` in dungeon 5311, fail the first minigame
+  - [x] **In-game:** after `actdungeon amusement 1` in dungeon 5311, fail the first minigame
     (let its time run out short of the target); the dungeon fails and settles.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with
   `SealParams` (keep alive, kill monster; energy charge refused), the one second tick,

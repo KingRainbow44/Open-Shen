@@ -85,7 +85,7 @@ and the world chat channel.
   world or a later home save of the owner is here; a refused save re-dirties the home),
   `home_save_waits`, `release` (`node.home.release`), `announced_homes` for the re-announce, and
   `serve_enter` for `home.enter`.
-  - [ ] **In-game:** in your realm, open the map and teleport to a Teyvat waypoint; the realm
+  - [x] **In-game:** in your realm, open the map and teleport to a Teyvat waypoint; the realm
     unloads, Teyvat loads and the avatar stands on that waypoint.
 - `home_apply.rs`: With world-home and feature-home: official `NEED_CONFIRM` with the owner
   online. `ask_owner` (the home's game asks the owner's game over `mp.apply`, kind home, with
