@@ -230,6 +230,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(scene::suite),
         },
         CommandSpec {
+            name: "group",
+            aliases: &[],
+            usage: scene::GROUP_USAGE,
+            summary: "raise a Lua event on a group loaded in the player's scene",
+            node: Some("command.group"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(scene::group),
+        },
+        CommandSpec {
             name: "leveltag",
             aliases: &[],
             usage: scene::LEVEL_TAG_USAGE,
