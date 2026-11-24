@@ -1130,7 +1130,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
   201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
   is the basic one; record how each was obtained.
-- [ ] Watcher and quest reports: 061's 13 GCG trigger kinds as `Leaf` entries reported from
+- [x] Watcher and quest reports: 061's 13 GCG trigger kinds as `Leaf` entries reported from
   `progress.rs`, `items.rs`, `deck.rs` and `challenge.rs`; `GcgExpOverflowed` raised on a
   `GCGLevelLock` row as official `GCGBasic::addExp` (`progress.rs` raises it at the max level
   today) and its fact writer; 059's `QUEST_COND_GCG_EXP_OVERFLOW` and

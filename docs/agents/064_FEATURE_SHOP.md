@@ -965,7 +965,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [x] Integration P review fixes: a level's track pays from one plan's list at most again, and
   `reward_taken_list` marks every other plan's reward of a taken level's track taken, so a switch
   neither pays twice nor leaves a red dot; tests first.
-- [ ] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
+- [x] Official `refreshProductLimit`: once `getMcoinProductRefreshTime` passes the saved
   `mcoin_product_refresh_time`, the crystal products' purchase counts reset and the first-purchase
   bonus returns. Find where that time lives first (a 7.2 const row, or a 079 entry if only the
   official server held it).
