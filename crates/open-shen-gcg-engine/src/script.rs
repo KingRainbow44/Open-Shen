@@ -76,7 +76,9 @@ impl SkillScript {
             .into_iter()
             .filter_map(|value| match value {
                 Value::Declared { declared } => Some(declared),
-                Value::Const(_) | Value::Var { .. } | Value::Count { .. } => None,
+                Value::Const(_) | Value::Var { .. } | Value::Count { .. } | Value::Event { .. } => {
+                    None
+                }
             })
             .collect()
     }
@@ -145,6 +147,8 @@ pub enum TriggerPoint {
     LeavePlay,
     /// Each character as round 1's action phase begins (official `GCG_TRIGGER_ON_ADD_CHARACTER`).
     AddCharacter,
+    /// A character of `side` gained HP from a heal; the event's `amount` is the HP gained.
+    Healed,
 }
 
 /// Official `GCGExecEffect*`.
@@ -298,6 +302,18 @@ pub enum Effect {
     },
     /// This support moves to the opponent's support zone, unless that zone is full.
     TransferToOpponent,
+    /// The first living character `by` names uses its Normal Attack as if from its own action.
+    UseNormalAttack {
+        by: Target,
+    },
+    /// The attached cards `target` names go back to their owner's hand, fresh.
+    ReturnToHand {
+        target: Target,
+    },
+    /// The dice this card absorbed into `token` go back to its owner, and `token` to 0.
+    ReclaimDice {
+        token: TokenKey,
+    },
 }
 
 const fn one() -> u8 {
@@ -385,7 +401,10 @@ impl Effect {
             | Self::TransferEnergy { .. }
             | Self::ChangeOnstage { .. }
             | Self::FinishDuel { .. }
-            | Self::TransferToOpponent => {}
+            | Self::TransferToOpponent
+            | Self::UseNormalAttack { .. }
+            | Self::ReturnToHand { .. }
+            | Self::ReclaimDice { .. } => {}
         }
     }
 }
@@ -451,6 +470,8 @@ pub enum Modifier {
         /// Takes no usage, so another modifier of the card can spend it.
         #[serde(default)]
         keep_usage: bool,
+        #[serde(default)]
+        scope: ReviseScope,
     },
     PlayCardCostRevise {
         delta: CostDelta,
@@ -712,6 +733,29 @@ pub enum Condition {
     Hurt {
         target: Target,
     },
+    /// The cur skill is a Normal Attack, its character's first skill since switching in this round.
+    PlungingAttack,
+    /// The dice of the cur card's cost as its row writes it.
+    CurCardCost {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The owner's living characters holding a card tagged `tag`.
+    CharactersHolding {
+        tag: CardTag,
+        cmp: Cmp,
+        value: Value,
+    },
+    /// HP of the first living character `target` names; never holds when none lives.
+    CharacterHp {
+        target: Target,
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The first character `target` names is its side's living active one.
+    Active {
+        target: Target,
+    },
 }
 
 impl Condition {
@@ -736,7 +780,10 @@ impl Condition {
             | Self::CharactersWithTag { value, .. }
             | Self::AttachmentVar { value, .. }
             | Self::CurSkillCost { value, .. }
-            | Self::InPlayVar { value, .. } => {
+            | Self::InPlayVar { value, .. }
+            | Self::CurCardCost { value, .. }
+            | Self::CharactersHolding { value, .. }
+            | Self::CharacterHp { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -762,7 +809,9 @@ impl Condition {
             | Self::CardInHand { .. }
             | Self::ChargedAttack
             | Self::HitReacted
-            | Self::Hurt { .. } => {}
+            | Self::Hurt { .. }
+            | Self::PlungingAttack
+            | Self::Active { .. } => {}
         }
     }
 }
@@ -783,6 +832,16 @@ pub enum Value {
     Count {
         count: Count,
     },
+    /// A number the firing event carries, 0 when it has none.
+    Event {
+        event: EventValue,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub enum EventValue {
+    /// The damage being revised, or the HP a heal gave.
+    Amount,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -883,6 +942,8 @@ pub enum SwitchTo {
     EventCharacterNext,
     /// The owner's living character of this id.
     Character(CardId),
+    /// The played card's first target, the owner's living character.
+    Selected,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1035,6 +1096,7 @@ mod tests {
                 when: Condition::Always,
                 on: None,
                 keep_usage: false,
+                scope: ReviseScope::Covered,
             }
         );
         let Modifier::DamageRevise { when, .. } = &script.modifiers[0] else {
@@ -1153,6 +1215,7 @@ mod tests {
                 when: Condition::ChargedAttack,
                 on: None,
                 keep_usage: true,
+                scope: ReviseScope::Covered,
             }
         );
         assert_eq!(

@@ -1,4 +1,4 @@
-use crate::catalog::CardCatalog;
+use crate::catalog::{CardCatalog, SkillTag};
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{Dice, DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, TokenKey};
@@ -55,10 +55,19 @@ impl Duel {
                 target,
             } => {
                 let amount = amount(self, *value).unsigned_abs();
+                let mut actions = Vec::new();
                 for target in self.living(ctx, *target) {
-                    self.heal(target, amount);
+                    let gained = self.heal(target, amount);
+                    if gained > 0 {
+                        actions.push(Action::Fire(Event {
+                            character: Some(target),
+                            amount: Some(gained),
+                            ..Event::at(TriggerPoint::Healed, self.owner(target))
+                        }));
+                    }
                 }
-                Vec::new()
+
+                actions
             }
 
             Effect::Revive { hp, target } => {
@@ -352,6 +361,51 @@ impl Duel {
                 actions
             }
 
+            Effect::UseNormalAttack { by } => {
+                let Some(character) = self.living(ctx, *by).into_iter().next() else {
+                    return Vec::new();
+                };
+                let normal = catalog
+                    .character(self.cards[&character].id)
+                    .into_iter()
+                    .flat_map(|def| def.skills.iter().copied())
+                    .find(|skill| {
+                        catalog
+                            .skill(*skill)
+                            .is_some_and(|def| def.tag == Some(SkillTag::Normal))
+                    });
+                normal
+                    .map(|skill| Action::UseSkill {
+                        source: character,
+                        skill,
+                        from_seq: 0,
+                        use_kind: SkillUse::Active,
+                        reacted: None,
+                        targets: Vec::new(),
+                    })
+                    .into_iter()
+                    .collect()
+            }
+
+            Effect::ReturnToHand { target } => {
+                let mut actions = Vec::new();
+                for card in self.targets(ctx, *target) {
+                    let attached = self.cards[&card].attached_to.is_some();
+                    if attached && self.in_play(card) {
+                        actions.extend(self.return_to_hand(catalog, card));
+                    }
+                }
+
+                actions
+            }
+
+            Effect::ReclaimDice { token } => {
+                let faces =
+                    std::mem::take(&mut self.cards.get_mut(&ctx.this).expect("in play").absorbed);
+                self.add_dice(owner, faces);
+                self.set_token(catalog, ctx.this, *token, 0, Reason::Effect)
+            }
+
             Effect::TransferToOpponent => {
                 self.transfer_to_opponent(ctx.this);
                 Vec::new()
@@ -594,14 +648,15 @@ impl Duel {
         picks
     }
 
-    fn living(&self, ctx: &ScriptCtx, target: Target) -> Vec<CardGuid> {
+    pub(crate) fn living(&self, ctx: &ScriptCtx, target: Target) -> Vec<CardGuid> {
         let mut targets = self.targets(ctx, target);
         targets.retain(|guid| self.life(*guid) == Some(Life::Alive));
 
         targets
     }
 
-    fn heal(&mut self, target: CardGuid, amount: u32) {
+    /// The HP the heal gave.
+    fn heal(&mut self, target: CardGuid, amount: u32) -> u32 {
         let owner = self.owner(target);
         let character = self
             .character_mut(target)
@@ -610,11 +665,13 @@ impl Duel {
         character.hp = (before + amount).min(character.max_hp);
         let after = character.hp;
         if after == before {
-            return;
+            return 0;
         }
 
         self.stats[owner.index()].healing_received += after - before;
         self.emit_token(target, TokenKey::HP, before, after, Reason::EffectHeal);
+
+        after - before
     }
 
     fn revive(&mut self, target: CardGuid, hp: u32) {
@@ -749,6 +806,13 @@ impl Duel {
                 elements.into_iter().map(DieFace::Of).collect()
             }
         };
+        self.add_dice(owner, faces);
+    }
+
+    /// Adds `faces` to `owner`'s dice up to the limit, sorted, and announces them.
+    fn add_dice(&mut self, owner: Controller, mut faces: Vec<DieFace>) {
+        let before = self.fields[owner.index()].dice.faces().to_vec();
+        faces.truncate(DICE_MAX.saturating_sub(before.len()));
         if faces.is_empty() {
             return;
         }
@@ -784,6 +848,16 @@ impl Duel {
             return Vec::new();
         }
 
+        let faces = self.fields[owner.index()].dice.faces();
+        let taken_faces: Vec<DieFace> = selected
+            .iter()
+            .map(|index| faces[*index as usize])
+            .collect();
+        self.cards
+            .get_mut(&card)
+            .expect("absorbing cards exist")
+            .absorbed
+            .extend(taken_faces);
         self.fields[owner.index()].dice.remove(&selected);
         let taken = i32::try_from(selected.len()).expect("a handful of dice");
         self.emit(Msg::CostDice {
@@ -808,6 +882,13 @@ impl Duel {
                 let field = &self.fields[owner.index()];
                 let slot = field.characters.iter().position(|guid| *guid == target)?;
                 (field.active != Some(slot)).then_some((owner, Hop::To(slot)))
+            }
+            SwitchTo::Selected => {
+                let target = ctx.targets.first().copied()?;
+                let field = &self.fields[owner.index()];
+                let slot = field.characters.iter().position(|guid| *guid == target)?;
+                let living = self.life(target) == Some(Life::Alive);
+                (living && field.active != Some(slot)).then_some((owner, Hop::To(slot)))
             }
             SwitchTo::EventCharacterNext => {
                 let character = ctx.event.as_ref()?.character?;
@@ -840,6 +921,10 @@ impl Duel {
 
         let card = field.characters[slot];
         self.fields[side.index()].active = Some(slot);
+        self.fields[side.index()]
+            .round_vars
+            .switched_in
+            .insert(card);
         self.emit(Msg::SelectOnStage {
             controller: side,
             card,
@@ -1077,6 +1162,33 @@ impl Duel {
             actions.extend(self.create_card(catalog, &ctx, created));
         }
         self.resolve(catalog, actions);
+    }
+
+    /// Takes an attached card out of play and back into its owner's hand, unless that is full.
+    fn return_to_hand(&mut self, catalog: &CardCatalog, card: CardGuid) -> Vec<Action> {
+        let owner = self.owner(card);
+        let actions = self.leave_play(catalog, card, Reason::Effect);
+        let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
+        if self.fields[owner.index()].hand.len() >= limit {
+            return actions;
+        }
+
+        let state = self.cards.get_mut(&card).expect("left play");
+        state.zone = Zone::Hand;
+        state.tokens.clear();
+        state.round_uses.clear();
+        state.absorbed.clear();
+        self.fields[owner.index()].hand.push(card);
+        let snapshot = self.snapshot(card);
+        self.emit(Msg::NewCard { card: snapshot });
+        self.emit(Msg::AddCards {
+            controller: owner,
+            zone: Zone::Hand,
+            cards: vec![card],
+            reason: Reason::Effect,
+        });
+
+        actions
     }
 
     /// Moves a support to the other side's support zone when that zone has room.
@@ -2719,5 +2831,115 @@ mod tests {
 
         assert_eq!(unhurt, []);
         assert_eq!(duel.targets(&ctx, Target::MostHurt), [own[1]]);
+    }
+
+    /// Resolves `effect` from `this` as if the played card had chosen `targets`.
+    fn run_on(
+        duel: &mut Duel,
+        catalog: &CardCatalog,
+        this: CardGuid,
+        targets: Vec<CardGuid>,
+        effect: &str,
+    ) {
+        let ctx = ScriptCtx {
+            targets,
+            ..ScriptCtx::new(this, SkillId(0))
+        };
+        let effect = serde_json::from_str(effect).unwrap();
+        duel.resolve(catalog, vec![Action::Effect { ctx, effect }]);
+    }
+
+    #[test]
+    fn change_onstage_to_selected_switches_to_the_chosen_character() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+
+        let switch = r#"{"type": "ChangeOnstage", "to": "Selected"}"#;
+        run_on(&mut duel, &catalog, own[0], vec![own[2]], switch);
+
+        assert_eq!(duel.active(Controller::A), Some(own[2]));
+    }
+
+    #[test]
+    fn use_normal_attack_has_the_named_character_use_its_normal_attack() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let foe = duel.active(Controller::B).unwrap();
+
+        let attack = r#"{"type": "UseNormalAttack", "by": "Selected"}"#;
+        run_on(&mut duel, &catalog, own[0], vec![own[1]], attack);
+
+        assert_eq!(duel.character(foe).unwrap().hp, 8);
+        assert_eq!(duel.skill_uses(own[1], SkillId(12011)), 1);
+    }
+
+    #[test]
+    fn return_to_hand_takes_an_attached_card_back_fresh() {
+        let catalog = status(r#""usage": {"count": 2}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let card = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+
+        let back = r#"{"type": "ReturnToHand", "target": "Selected"}"#;
+        run_on(&mut duel, &catalog, a, vec![card], back);
+
+        assert!(duel.character(a).unwrap().attachments.is_empty());
+        assert!(duel.field(Controller::A).hand.contains(&card));
+        assert_eq!(duel.cards[&card].zone, Zone::Hand);
+        assert!(duel.cards[&card].tokens.is_empty());
+    }
+
+    #[test]
+    fn reclaim_dice_returns_the_faces_this_card_absorbed() {
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::Assist, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = Place::Support { side: Side::Own };
+        let support = create(&mut duel, &catalog, Controller::A, STATUS, own);
+        let faces = [Element::Cryo, Element::Hydro, Element::Pyro].map(DieFace::Of);
+        duel.fields[0].dice = Dice::new(faces.to_vec());
+        let absorb = Effect::AbsorbUnusedDice {
+            max: Value::Const(2),
+            token: STAT,
+            distinct: false,
+        };
+        run(&mut duel, &catalog, support, absorb);
+        let left = duel.field(Controller::A).dice.len();
+
+        run(
+            &mut duel,
+            &catalog,
+            support,
+            Effect::ReclaimDice { token: STAT },
+        );
+
+        let mut after = duel.field(Controller::A).dice.faces().to_vec();
+        after.sort();
+        let mut before = faces.to_vec();
+        before.sort();
+        assert_eq!(left, 1);
+        assert_eq!(after, before);
+        assert_eq!(token(&duel, support, STAT), Some(0));
+    }
+
+    #[test]
+    fn a_heal_fires_healed_with_the_hp_it_gave() {
+        let catalog = status(
+            r#""triggers": [{"point": "Healed", "then": [{"type": "ChangeCardVar",
+                "token": 100, "op": "Add", "value": {"event": "Amount"}}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let card = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        set_hp(&mut duel, a, 7);
+
+        let heal = Effect::Heal {
+            amount: Value::Const(5),
+            target: Target::Active,
+        };
+        run(&mut duel, &catalog, a, heal);
+
+        assert_eq!(token(&duel, card, STAT), Some(3));
     }
 }

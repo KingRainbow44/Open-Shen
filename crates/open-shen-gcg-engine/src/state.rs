@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::catalog::{CardCatalog, RuleConfig};
 use crate::damage::DamageElement;
-use crate::dice::{Dice, Element};
+use crate::dice::{Dice, DieFace, Element};
 use crate::effect::Created;
 use crate::error::SetupError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
@@ -75,6 +75,8 @@ pub struct CardState {
     pub attached_to: Option<CardGuid>,
     /// Times each script with a `per_round` limit acted this round.
     pub round_uses: BTreeMap<SkillId, u8>,
+    /// Dice an `AbsorbUnusedDice` took into this card, for a `ReclaimDice`.
+    pub absorbed: Vec<DieFace>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -88,6 +90,8 @@ pub struct RoundVars {
     pub skills: u32,
     /// Uses of each skill by each character, effects and talents included.
     pub skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
+    /// Characters switched in this round that have finished no skill since.
+    pub switched_in: BTreeSet<CardGuid>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -367,6 +371,7 @@ impl Duel {
             character: None,
             attached_to: None,
             round_uses: BTreeMap::new(),
+            absorbed: Vec::new(),
         };
         self.cards.insert(guid, card);
 

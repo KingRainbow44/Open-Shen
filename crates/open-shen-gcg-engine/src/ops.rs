@@ -323,7 +323,9 @@ impl Duel {
         let slot = self.living_slot(who, character)?;
 
         self.open_pack(ActionKind::SelectOnStage, Some(who));
-        self.fields[who.index()].active = Some(slot);
+        let field = &mut self.fields[who.index()];
+        field.active = Some(slot);
+        field.round_vars.switched_in.insert(character);
         self.emit(Msg::SelectOnStage {
             controller: who,
             card: character,
@@ -755,6 +757,7 @@ impl Duel {
         let field = &mut self.fields[who.index()];
         field.active = Some(slot);
         field.round_vars.switches += 1;
+        field.round_vars.switched_in.insert(character);
         self.emit(Msg::SelectOnStage {
             controller: who,
             card: character,
@@ -1532,5 +1535,42 @@ mod tests {
         let refused = duel.apply(&catalog, Controller::A, play(card, vec![fallen]), T0);
 
         assert_eq!(refused.unwrap_err(), OpError::BadTarget);
+    }
+
+    #[test]
+    fn a_normal_attack_right_after_switching_in_is_a_plunging_attack() {
+        let body = r#""modifiers": [{"type": "DamageRevise", "delta": 2, "scope": "OwnSide",
+            "when": {"type": "PlungingAttack"}}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            SCRIPTED,
+            GcgCardType::OnStage,
+            body,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 16);
+        let combat = Place::CombatStatus { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, SCRIPTED, combat);
+        let foe = duel.active(Controller::B).unwrap();
+        let standby = duel.field(Controller::A).characters[1];
+        let switch = Operation::SelectOnStage {
+            character: standby,
+            dice: vec![0],
+        };
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+        duel.apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        let attack = || Operation::Attack {
+            skill: SkillId(12011),
+            dice: vec![0, 1, 2],
+        };
+
+        duel.apply(&catalog, Controller::A, attack(), T0).unwrap();
+        let plunged = duel.character(foe).unwrap().hp;
+        duel.apply(&catalog, Controller::A, attack(), T0).unwrap();
+
+        assert_eq!(plunged, 10 - 4);
+        assert_eq!(duel.character(foe).unwrap().hp, 10 - 4 - 2);
     }
 }
