@@ -15,7 +15,7 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::DeckList;
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 8;
+pub const RULES_REVISION: u32 = 9;
 
 /// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
 const CHOOSE_DEFEATED: u32 = 105;
@@ -342,6 +342,22 @@ impl CardCatalog {
 
     pub fn skill(&self, id: SkillId) -> Option<&SkillDef> {
         self.skills.get(&id)
+    }
+
+    /// The skills card `id` runs as it is played or created; a Technique waits to be used.
+    pub(crate) fn entry_skills(&self, id: CardId) -> Vec<SkillId> {
+        let technique = |skill: &SkillId| {
+            self.skill(*skill)
+                .is_some_and(|def| def.tag == Some(SkillTag::Vehicle))
+        };
+
+        self.card(id).map_or_else(Vec::new, |def| {
+            def.skills
+                .iter()
+                .copied()
+                .filter(|skill| !technique(skill))
+                .collect()
+        })
     }
 
     pub fn rule(&self, id: RuleId) -> Option<&RuleConfig> {
@@ -1014,7 +1030,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x37a3_f0a5_ca4a_e802;
+    const GOLDEN_FINGERPRINT: u64 = 0xd30a_f8ce_612f_e236;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

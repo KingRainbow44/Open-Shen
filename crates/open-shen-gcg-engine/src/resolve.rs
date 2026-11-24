@@ -23,6 +23,8 @@ pub(crate) enum SkillUse {
     Effect,
     /// A prepared skill: framed and counted as `Active`, but raising no skill triggers.
     Prepared,
+    /// A Technique of a card attached to the character, framed as `Prepared`.
+    Technique,
 }
 
 /// One step of a resolve, the shape of official `GCGActionMgr::tryLoop`'s queue entries.

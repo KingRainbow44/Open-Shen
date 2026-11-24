@@ -18,7 +18,12 @@ const FORBIDDEN_ATTACK: &str = "GCG_TAG_FORBIDDEN_ATTACK";
 /// A played card with this tag is a combat action.
 const SLOWLY: &str = "GCG_TAG_SLOWLY";
 /// A character holds at most one card of each; equipping another replaces it.
-const EQUIP_SLOTS: [&str; 3] = ["GCG_TAG_WEAPON", "GCG_TAG_ARTIFACT", "GCG_TAG_TALENT"];
+const EQUIP_SLOTS: [&str; 4] = [
+    "GCG_TAG_WEAPON",
+    "GCG_TAG_ARTIFACT",
+    "GCG_TAG_TALENT",
+    "GCG_TAG_VEHICLE",
+];
 
 /// One client operation (`GCGOperation`); the host logs each applied one for replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -353,9 +358,10 @@ impl Duel {
         let def = catalog
             .character(self.cards[&active].id)
             .ok_or(OpError::SkillUnavailable(skill))?;
+        let technique = self.technique_card(catalog, active, skill);
         let skill_def = catalog
             .skill(skill)
-            .filter(|_| def.skills.contains(&skill))
+            .filter(|_| def.skills.contains(&skill) || technique.is_some())
             .ok_or(OpError::SkillUnavailable(skill))?;
         let runnable = skill_def.run != SkillRun::Unwritten;
         let (Some(cost), true) = (&skill_def.cost, runnable) else {
@@ -377,10 +383,13 @@ impl Duel {
         }
         let mut actions = consumed(revised.used);
         actions.push(Action::UseSkill {
-            source: active,
+            source: technique.unwrap_or(active),
             skill,
             from_seq: 0,
-            use_kind: SkillUse::Active,
+            use_kind: match technique {
+                Some(_) => SkillUse::Technique,
+                None => SkillUse::Active,
+            },
             reacted: None,
             targets: Vec::new(),
         });
@@ -389,6 +398,26 @@ impl Duel {
         self.after_combat_action(catalog, who);
 
         Ok(())
+    }
+
+    /// The card attached to `character` whose Technique `skill` is.
+    fn technique_card(
+        &self,
+        catalog: &CardCatalog,
+        character: CardGuid,
+        skill: SkillId,
+    ) -> Option<CardGuid> {
+        let is_technique = catalog
+            .skill(skill)
+            .is_some_and(|def| def.tag == Some(SkillTag::Vehicle));
+        let attachments = &self.character(character)?.attachments;
+
+        attachments.iter().copied().find(|card| {
+            is_technique
+                && catalog
+                    .card(self.cards[card].id)
+                    .is_some_and(|def| def.skills.contains(&skill))
+        })
     }
 
     /// Official `GCGUtils::isCanAttack`: alive and holding no `FORBIDDEN_ATTACK` card.
@@ -496,14 +525,19 @@ impl Duel {
             Placement::Event { targets } => targets,
             Placement::Support { .. } | Placement::Equip { .. } => Vec::new(),
         };
-        actions.extend(def.skills.iter().map(|skill| Action::UseSkill {
-            source: card,
-            skill: *skill,
-            from_seq: 0,
-            use_kind: SkillUse::Effect,
-            reacted: None,
-            targets: targets.clone(),
-        }));
+        actions.extend(
+            catalog
+                .entry_skills(def.id)
+                .into_iter()
+                .map(|skill| Action::UseSkill {
+                    source: card,
+                    skill,
+                    from_seq: 0,
+                    use_kind: SkillUse::Effect,
+                    reacted: None,
+                    targets: targets.clone(),
+                }),
+        );
         let event = |point| Event {
             card: Some(card),
             ..Event::at(point, who)
@@ -711,9 +745,9 @@ impl Duel {
             .ok_or(OpError::BadTarget)?;
 
         self.open_pack(ActionKind::Reboot, Some(who));
-        let field = &mut self.fields[who.index()];
-        field.hand.retain(|guid| *guid != card);
-        field.round_vars.tunes += 1;
+        self.fields[who.index()].round_vars.tunes += 1;
+        self.fields[who.index()].round_vars.discards += 1;
+        self.fields[who.index()].hand.retain(|guid| *guid != card);
         self.cards.get_mut(&card).expect("hand card exists").zone = Zone::Removed;
         self.emit(Msg::RemoveCards {
             controller: who,
@@ -721,6 +755,10 @@ impl Duel {
             cards: vec![card],
             reason: Reason::Reboot,
         });
+        let discarded = Event {
+            card: Some(card),
+            ..Event::at(TriggerPoint::Discard, who)
+        };
         let before = self.fields[who.index()].dice.faces().to_vec();
         let mut after = before.clone();
         after[die as usize] = DieFace::Of(element);
@@ -734,6 +772,10 @@ impl Duel {
             after,
             reason: Reason::Reboot,
         });
+        self.resolve(catalog, vec![Action::Fire(discarded)]);
+        if self.outcome.is_some() {
+            return Ok(());
+        }
         self.after_fast_action(catalog);
 
         Ok(())
@@ -843,6 +885,45 @@ mod tests {
         duel.fields[who.index()].hand.push(guid);
 
         guid
+    }
+
+    #[test]
+    fn a_technique_of_a_card_on_the_active_character_runs_when_used_not_on_entering_play() {
+        let body = r#""usage": {"count": 2}, "on_use": [
+            {"type": "Damage", "element": "Piercing", "amount": 1, "target": "OpponentActive"},
+            {"type": "ChangeCardVar", "token": 8, "op": "Sub", "value": 1}]"#;
+        let technique = &[(crate::dice::CostKind::Unaligned, 1)];
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            SCRIPTED,
+            GcgCardType::Modify,
+            body,
+        )
+        .skill(
+            SCRIPTED * 10,
+            "Test_900001",
+            SkillTag::Vehicle,
+            technique,
+            0,
+        )
+        .tags(SCRIPTED, &["GCG_TAG_VEHICLE"])
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let b = duel.active(Controller::B).unwrap();
+        let on_active = Place::Status { on: Target::Active };
+        let vehicle = create(&mut duel, &catalog, Controller::A, SCRIPTED, on_active);
+        let entered = duel.character(b).unwrap().hp;
+        let attack = Operation::Attack {
+            skill: SkillId(SCRIPTED * 10),
+            dice: vec![0],
+        };
+
+        duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        assert_eq!(entered, 10);
+        assert_eq!(duel.character(b).unwrap().hp, 9);
+        assert_eq!(duel.cards[&vehicle].tokens.get(&TokenKey::LIFE), Some(&1));
     }
 
     #[test]

@@ -155,6 +155,10 @@ pub enum TriggerPoint {
     BeforeAction,
     /// A card of `side` left play, as every one does (official `GCG_TRIGGER_ON_CARD_DIE`).
     CardLeavePlay,
+    /// A card left `side`'s hand by a discard effect or a tune; the cur card is that card.
+    Discard,
+    /// An effect gave `side` one die; heard once per die.
+    GainDice,
 }
 
 /// Official `GCGExecEffect*`.
@@ -213,7 +217,7 @@ pub enum Effect {
     },
     DestroyCard {
         target: Target,
-        /// The attachments of this id on the characters `target` names, instead of the targets.
+        /// Only cards of this id: attachments of the characters `target` names, else the targets.
         #[serde(default)]
         card: Option<CardId>,
     },
@@ -323,6 +327,22 @@ pub enum Effect {
     ReclaimDice {
         token: TokenKey,
     },
+    /// The owner's whole hand, or that many of its highest current cost cards, ties at random.
+    DiscardHand {
+        #[serde(default)]
+        highest: Option<Value>,
+    },
+    /// A copy of the top card of `side`'s deck goes to the owner's hand.
+    CopyDeckTop {
+        side: Side,
+    },
+    /// The top card of the owner's deck is discarded; `then` hears it, its current cost the amount.
+    DiscardDeckTop {
+        #[serde(default)]
+        then: Vec<Effect>,
+    },
+    /// A copy of the event's card goes to the owner's hand.
+    CopyEventCard,
 }
 
 const fn one() -> u8 {
@@ -340,7 +360,7 @@ impl Effect {
             Self::Conditional {
                 then, otherwise, ..
             } => (then, otherwise),
-            Self::ForEach { then, .. } => (then, &[]),
+            Self::ForEach { then, .. } | Self::DiscardDeckTop { then } => (then, &[]),
             _ => (&[], &[]),
         };
 
@@ -391,13 +411,14 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
+            Self::DiscardHand { highest } => out.extend(highest.iter().copied()),
             Self::Conditional { when, .. } => {
                 when.values(out);
                 for effect in self.inner() {
                     effect.values(out);
                 }
             }
-            Self::ForEach { .. } => {
+            Self::ForEach { .. } | Self::DiscardDeckTop { .. } => {
                 for effect in self.inner() {
                     effect.values(out);
                 }
@@ -413,7 +434,9 @@ impl Effect {
             | Self::TransferToOpponent
             | Self::UseNormalAttack { .. }
             | Self::ReturnToHand { .. }
-            | Self::ReclaimDice { .. } => {}
+            | Self::ReclaimDice { .. }
+            | Self::CopyDeckTop { .. }
+            | Self::CopyEventCard => {}
         }
     }
 }
@@ -638,6 +661,8 @@ pub enum Condition {
         of: Count,
         cmp: Cmp,
         value: Value,
+        #[serde(default)]
+        side: Side,
     },
     /// A token of this card, 0 when absent.
     CardVar {
@@ -682,6 +707,9 @@ pub enum Condition {
         tag: CardTag,
         cmp: Cmp,
         value: Value,
+        /// Counts each card id once.
+        #[serde(default)]
+        distinct: bool,
     },
     /// The last skill a character used dealt damage of one of `of`, reactions' hits included.
     SkillDealt {
@@ -726,7 +754,7 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
-    /// The event's character belongs to `side`, from this card's owner.
+    /// The event's character belongs to `side`, from this card's owner; else the event's side does.
     EventOnSide {
         side: Side,
     },
@@ -773,6 +801,15 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
+    /// The dice of the cur skill's cost as its row writes it, energy left out.
+    CurSkillDice {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// `side` declared the end of its round.
+    Passed {
+        side: Side,
+    },
     /// A token of the owner's first card in play of id `card`, 0 when there is none.
     InPlayVar {
         card: CardId,
@@ -786,7 +823,8 @@ pub enum Condition {
     Hurt {
         target: Target,
     },
-    /// The cur skill is a Normal Attack, its character's first skill since switching in this round.
+    /// The cur skill is a Normal Attack, its character's first since switching in this round or
+    /// holding a `GCG_TAG_FALL_ATTACK` card.
     PlungingAttack,
     /// The dice of the cur card's cost as its row writes it.
     CurCardCost {
@@ -833,6 +871,7 @@ impl Condition {
             | Self::CharactersWithTag { value, .. }
             | Self::AttachmentVar { value, .. }
             | Self::CurSkillCost { value, .. }
+            | Self::CurSkillDice { value, .. }
             | Self::InPlayVar { value, .. }
             | Self::CurCardCost { value, .. }
             | Self::CharactersHolding { value, .. }
@@ -872,6 +911,7 @@ impl Condition {
             | Self::HitReacted
             | Self::Hurt { .. }
             | Self::PlungingAttack
+            | Self::Passed { .. }
             | Self::Active { .. } => {}
         }
     }
@@ -966,6 +1006,24 @@ pub enum Place {
     },
     /// The owner's hand; nothing past the hand limit.
     Hand,
+    Deck {
+        side: Side,
+        #[serde(default)]
+        at: DeckSpot,
+    },
+}
+
+/// Where in a deck a created card goes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum DeckSpot {
+    #[default]
+    Random,
+    Top,
+    /// The start of stretch `part` of `parts` equal ones, counted from the bottom.
+    Spread {
+        part: u8,
+        parts: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -1069,6 +1127,10 @@ pub enum Count {
     DiceKinds,
     /// The owner's supports that left play this match.
     SupportsDiscarded,
+    /// The owner's supports in play.
+    Supports,
+    /// Cards the owner discarded or tuned this round.
+    Discards,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

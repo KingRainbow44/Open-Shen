@@ -95,9 +95,12 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters
     and use a Normal Attack; it costs one unaligned die less and deals 1 more.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
-  by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached), play card, tune (any
-  die, Omni and own element included, as official), switch, pass, die select, surrender. A
-  refused operation changes nothing.
+  by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached; a Technique of an attached
+  card too), play card, tune (any die, Omni and own element included, as official), switch, pass,
+  die select, surrender. A refused operation changes nothing.
+  - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use
+    Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows
+    one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
   - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
     selected dice disappear and the rest keep their order.
   - [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
@@ -163,9 +166,21 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
-  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 245, 247 and
-  249 to 253 but 246) set up with no unplayable card, and the starter deck plays four rounds
-  against each, and against itself, over three seeds.
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 245, 247,
+  249 to 253, 255, 257 to 259 and 262) set up with no unplayable card, and the starter deck plays
+  four rounds against each, and against itself, over three seeds.
+  - [ ] **In-game:** with Faruzan, use her Elemental Skill, then a Charged Attack; it costs one die
+    less, deals Anemo, and the target shows Pressurized Collapse, which switches it back to active
+    at the End Phase.
+  - [ ] **In-game:** play Taroumaru; four Taroumaru's Savings go into your deck, and after you
+    play two of them Taroumaru leaves and Taroumaru Enraged appears as your summon.
+  - [ ] **In-game:** with Xinyan, use Sweeping Fervor; the highest cost card in your hand is
+    discarded and Shield of Passion appears; with Central Laboratory Ruins in play its progress
+    counts each discard and tune.
+  - [ ] **In-game:** with Yun Jin, use Opening Flourish; she gains Shield of Swirling Clouds,
+    uses Spear Flourish on her next turn by herself, and the shield leaves with it.
+  - [ ] **In-game:** with Kaveh and a Dendro Core on your side, use Artistic Ingenuity; before the
+    next action Burst Scan discards your deck's top card and deals Dendro equal to its cost.
   - [ ] **In-game:** challenge weekly guest Yae Miko (game 2341) and let her use her Burst with
     Sesshou Sakura out; the summon leaves, Tenko Thunderbolts appears, and as her side's next turn
     opens it deals 3 Electro to your active character and leaves.
