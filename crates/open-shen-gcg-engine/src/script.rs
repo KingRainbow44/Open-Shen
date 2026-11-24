@@ -569,6 +569,9 @@ pub enum Modifier {
         delta: CostDelta,
         #[serde(default)]
         when: Condition,
+        /// Whose switches it revises, from the holder's side.
+        #[serde(default)]
+        side: Side,
     },
     /// A card whose dice cost this card's `token` holds is free; the token pays that cost.
     PlayCardCostFromToken {
