@@ -101,9 +101,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `getClimateAreaIdByPos`) and the `ClimateMeter` (official `PlayerBasicComp`'s climate meter:
   1 s tick, `update_climate`, `server_buffs`), behind `[game.world] climate_meter`, emitting
   `ClimateChanged` for the game's props and team buffs.
-  - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
+  - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
     and the cold debuff shows, then the second debuff once full.
-  - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
+  - [x] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
     the meter drains and the debuffs drop.
   - [ ] **In-game:** with `climate_meter = true`, run a group that closes the climate area the
     player stands in (`CloseClimateArea`); the area buff and the meter's type change at once.
