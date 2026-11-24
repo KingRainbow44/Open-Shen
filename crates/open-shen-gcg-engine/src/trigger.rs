@@ -347,8 +347,17 @@ impl Duel {
                 let uses = character.map_or(0, |character| self.skill_uses(character, skill));
                 cmp.holds(number(uses), self.value(catalog, ctx, *value))
             }
-            Condition::CountOf { of, cmp, value } => {
-                let count = u32::try_from(self.count_of(catalog, owner, *of)).unwrap_or(u32::MAX);
+            Condition::CountOf {
+                of,
+                cmp,
+                value,
+                side,
+            } => {
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                let count = u32::try_from(self.count_of(catalog, whose, *of)).unwrap_or(u32::MAX);
                 cmp.holds(number(count), self.value(catalog, ctx, *value))
             }
             Condition::CardVar { token, cmp, value } => {
@@ -627,6 +636,8 @@ impl Duel {
                 faces.len()
             }
             Count::SupportsDiscarded => field.supports_discarded as usize,
+            Count::Supports => field.supports.len(),
+            Count::Discards => field.round_vars.discards as usize,
             Count::ElementKinds => {
                 let elements: BTreeSet<Element> = field
                     .characters
@@ -2188,6 +2199,43 @@ mod tests {
 
         let one = r#"{"type": "CountOf", "of": "SupportsDiscarded", "cmp": "Eq", "value": 1}"#;
         assert!(duel.in_play(kept));
+        assert!(holds_on(&duel, &catalog, &ctx, one));
+    }
+
+    #[test]
+    fn count_of_supports_counts_the_supports_in_play_of_the_side_it_names() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let support = Place::Support { side: Side::Own };
+        create(&mut duel, &catalog, Controller::B, CARD, support);
+        let own = r#"{"type": "CountOf", "of": "Supports", "cmp": "Eq", "value": 0}"#;
+        let theirs = r#"{"type": "CountOf", "of": "Supports", "cmp": "Eq", "value": 1,
+            "side": "Opponent"}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, own));
+        assert!(holds_on(&duel, &catalog, &ctx, theirs));
+    }
+
+    #[test]
+    fn a_tune_is_heard_as_a_discard_and_counted_among_the_rounds_discards() {
+        let catalog = holding(GcgCardType::OnStage, &counting("Discard"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let own = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let card = duel.field(Controller::A).hand[0];
+
+        duel.apply(
+            &catalog,
+            Controller::A,
+            Operation::Tune { card, die: 0 },
+            T0,
+        )
+        .unwrap();
+
+        let ctx = ScriptCtx::new(own, SkillId(0));
+        let one = r#"{"type": "CountOf", "of": "Discards", "cmp": "Eq", "value": 1}"#;
+        assert_eq!(count(&duel, own), 1);
+        assert_eq!(count(&duel, theirs), 0);
         assert!(holds_on(&duel, &catalog, &ctx, one));
     }
 

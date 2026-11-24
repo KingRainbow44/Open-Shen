@@ -86,6 +86,8 @@ pub struct RoundVars {
     pub plays: u32,
     pub switches: u32,
     pub tunes: u32,
+    /// Cards discarded from the hand by effects or tunes.
+    pub discards: u32,
     /// Own characters defeated.
     pub defeats: u32,
     /// Skills used by operation, as official `getAIDirectUseSkillTotalNum`.

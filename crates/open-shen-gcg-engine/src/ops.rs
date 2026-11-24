@@ -711,9 +711,9 @@ impl Duel {
             .ok_or(OpError::BadTarget)?;
 
         self.open_pack(ActionKind::Reboot, Some(who));
-        let field = &mut self.fields[who.index()];
-        field.hand.retain(|guid| *guid != card);
-        field.round_vars.tunes += 1;
+        self.fields[who.index()].round_vars.tunes += 1;
+        self.fields[who.index()].round_vars.discards += 1;
+        self.fields[who.index()].hand.retain(|guid| *guid != card);
         self.cards.get_mut(&card).expect("hand card exists").zone = Zone::Removed;
         self.emit(Msg::RemoveCards {
             controller: who,
@@ -721,6 +721,10 @@ impl Duel {
             cards: vec![card],
             reason: Reason::Reboot,
         });
+        let discarded = Event {
+            card: Some(card),
+            ..Event::at(TriggerPoint::Discard, who)
+        };
         let before = self.fields[who.index()].dice.faces().to_vec();
         let mut after = before.clone();
         after[die as usize] = DieFace::Of(element);
@@ -734,6 +738,10 @@ impl Duel {
             after,
             reason: Reason::Reboot,
         });
+        self.resolve(catalog, vec![Action::Fire(discarded)]);
+        if self.outcome.is_some() {
+            return Ok(());
+        }
         self.after_fast_action(catalog);
 
         Ok(())

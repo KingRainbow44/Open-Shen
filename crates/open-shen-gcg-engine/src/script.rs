@@ -155,6 +155,8 @@ pub enum TriggerPoint {
     BeforeAction,
     /// A card of `side` left play, as every one does (official `GCG_TRIGGER_ON_CARD_DIE`).
     CardLeavePlay,
+    /// A card left `side`'s hand by a discard effect or a tune; the cur card is that card.
+    Discard,
 }
 
 /// Official `GCGExecEffect*`.
@@ -213,7 +215,7 @@ pub enum Effect {
     },
     DestroyCard {
         target: Target,
-        /// The attachments of this id on the characters `target` names, instead of the targets.
+        /// Only cards of this id: attachments of the characters `target` names, else the targets.
         #[serde(default)]
         card: Option<CardId>,
     },
@@ -323,6 +325,15 @@ pub enum Effect {
     ReclaimDice {
         token: TokenKey,
     },
+    /// The owner's whole hand, or that many of its highest current cost cards, ties at random.
+    DiscardHand {
+        #[serde(default)]
+        highest: Option<Value>,
+    },
+    /// A copy of the top card of `side`'s deck goes to the owner's hand.
+    CopyDeckTop {
+        side: Side,
+    },
 }
 
 const fn one() -> u8 {
@@ -391,6 +402,7 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
+            Self::DiscardHand { highest } => out.extend(highest.iter().copied()),
             Self::Conditional { when, .. } => {
                 when.values(out);
                 for effect in self.inner() {
@@ -413,7 +425,8 @@ impl Effect {
             | Self::TransferToOpponent
             | Self::UseNormalAttack { .. }
             | Self::ReturnToHand { .. }
-            | Self::ReclaimDice { .. } => {}
+            | Self::ReclaimDice { .. }
+            | Self::CopyDeckTop { .. } => {}
         }
     }
 }
@@ -638,6 +651,8 @@ pub enum Condition {
         of: Count,
         cmp: Cmp,
         value: Value,
+        #[serde(default)]
+        side: Side,
     },
     /// A token of this card, 0 when absent.
     CardVar {
@@ -966,6 +981,24 @@ pub enum Place {
     },
     /// The owner's hand; nothing past the hand limit.
     Hand,
+    Deck {
+        side: Side,
+        #[serde(default)]
+        at: DeckSpot,
+    },
+}
+
+/// Where in a deck a created card goes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum DeckSpot {
+    #[default]
+    Random,
+    Top,
+    /// The start of stretch `part` of `parts` equal ones, counted from the bottom.
+    Spread {
+        part: u8,
+        parts: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -1069,6 +1102,10 @@ pub enum Count {
     DiceKinds,
     /// The owner's supports that left play this match.
     SupportsDiscarded,
+    /// The owner's supports in play.
+    Supports,
+    /// Cards the owner discarded or tuned this round.
+    Discards,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
