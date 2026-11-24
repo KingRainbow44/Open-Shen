@@ -103,7 +103,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     stealth or dive skill); the guest sees the model hide and return with the host's.
 - `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
   lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
-  - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
+  - [x] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
     Run `godmode off`; the next hit lowers it.
 - `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, `recompute_damage`, all
   off), `HitVerdict`, `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds),
@@ -161,7 +161,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     above a hilichurl shows that level.
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
     traveler's real max HP from level and weapon, both numbers equal.
-  - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
+  - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each
     still reacts to the interaction or the hit.
