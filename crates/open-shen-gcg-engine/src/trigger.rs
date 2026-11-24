@@ -1236,6 +1236,40 @@ mod tests {
     }
 
     #[test]
+    fn after_play_card_counts_a_card_as_played_before_only_from_its_second_play() {
+        let food = TestCatalog::EVENT.0 + 4;
+        let body = r#""triggers": [{"point": "AfterPlayCard",
+            "when": {"type": "Not", "of": {"type": "CurCardPlayedBefore"}},
+            "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests().tags(food, &["GCG_TAG_FOOD"]),
+            CARD,
+            GcgCardType::OnStage,
+            body,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 4);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let mut play = |id| {
+            let card = duel.add_card(CardId(id), Controller::A, Zone::Hand);
+            duel.fields[0].hand.push(card);
+            let op = Operation::PlayCard {
+                card,
+                dice: vec![0],
+                targets: Vec::new(),
+                replace: None,
+            };
+            duel.apply(&catalog, Controller::A, op, T0).unwrap();
+        };
+
+        play(food);
+        play(food);
+
+        assert_eq!(count(&duel, status), 1);
+    }
+
+    #[test]
     fn after_switch_is_heard_only_by_the_new_active_characters_own_status() {
         let catalog = holding(GcgCardType::State, &counting("AfterSwitch"));
         let mut duel = in_main(&catalog, [0, 0]);

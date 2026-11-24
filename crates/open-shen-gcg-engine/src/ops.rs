@@ -531,7 +531,6 @@ impl Duel {
         }
         self.stats[who.index()].cards_played += 1;
         self.fields[who.index()].round_vars.plays += 1;
-        self.fields[who.index()].played.insert(def.id);
         let targets = match placement {
             Placement::Event { targets } => targets,
             Placement::Support { .. } | Placement::Equip { .. } => Vec::new(),
@@ -557,6 +556,7 @@ impl Duel {
         }
         actions.push(Action::Fire(event(TriggerPoint::AfterPlayCard)));
         self.resolve(catalog, actions);
+        self.fields[who.index()].played.insert(def.id);
         if slowly {
             self.after_combat_action(catalog, who);
         } else {
