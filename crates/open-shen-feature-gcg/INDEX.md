@@ -111,7 +111,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `CondKind::GcgLevel` evaluator, and level rewards: `level_reward` (official `takeLevelReward`'s
   checks) and the `GCGGrowthLevelTakeRewardReq` handler (bag check, mark taken, grant,
   `GCGGrowthLevelRewardNotify`).
-  - [ ] **In-game:** at Invokation level 1 or more, open the level screen and claim level 1's
+  - [x] **In-game:** at Invokation level 1 or more, open the level screen and claim level 1's
     reward (7.2: `GCGGrowthLevelTakeRewardReq` 5850, `GCGGrowthLevelTakeRewardRsp` 25925); the
     reward lands in the bag, the level shows as claimed, and it stays claimed after a relog.
   - [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's
