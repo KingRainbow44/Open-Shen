@@ -130,11 +130,14 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     realm screen does not change (the official server adds none for a placement).
 - `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
   `transfer`, `transfer_to_safe_point` (the exterior's scene script born pose), the exterior born
-  point.
+  point; all three enter with `TransferReason::HomeSceneJump`, as official.
   - [ ] **In-game:** in the realm's room, use the map's teleport to the realm's safe point; the
     player lands at the exterior's spawn point.
   - [ ] **In-game:** walk through the main house door; the interior loads, and walking out
     returns to the door outside.
+  - [ ] **In-game:** in a Floating Abode realm, walk into the main house door; the gate trace
+    shows `PlayerEnterSceneNotify` for scene 2202 with `enter_reason` 68, and the room's walls
+    and floor draw instead of the starfield.
 - `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,
   `check_refresh` (goods roll and merchant spot), the open and close timer, `check_open`,
   `check_buy`, `apply_buy` (goods notify to the other players), `shop_info` and `goods_infos`
