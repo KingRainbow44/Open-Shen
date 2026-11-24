@@ -297,6 +297,20 @@ mod tests {
     }
 
     #[test]
+    fn a_quick_use_of_a_capture_net_keeps_the_net_on_and_off() {
+        let mut harness = Harness::new();
+        harness.give(CAPTURE_NET, 1);
+        harness.slot(CAPTURE_NET);
+
+        quick_use(&mut harness);
+        harness.set_now(UnixMillis(NOW.0 + 10_000));
+        quick_use(&mut harness);
+
+        assert_eq!(harness.count(CAPTURE_NET), 1);
+        assert!(harness.sent_of::<WidgetSlotChangeNotify>().is_empty());
+    }
+
+    #[test]
     fn a_widget_that_waits_for_its_trigger_starts_no_group() {
         let mut harness = Harness::new();
         harness.give(BOMB, 1);

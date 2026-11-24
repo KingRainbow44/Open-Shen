@@ -467,7 +467,8 @@ fn check_consume(
     config: &WidgetConfig,
     kind: WidgetKind,
 ) -> Result<Option<CostToken>, Retcode> {
-    if config.consume == ConsumeMode::Keep {
+    // Official `WidgetAttachAbilityGroup::onQuickUse` pays nothing; a capture pays on the catch.
+    if config.consume == ConsumeMode::Keep || kind.toggles_ability_group() {
         return Ok(None);
     }
     let cost = Cost(vec![ItemCount {
