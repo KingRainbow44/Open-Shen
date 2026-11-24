@@ -1533,3 +1533,16 @@ None.
 - [11-24-2026] (04:27:41) Stage B `MIST_TRIAL` built in the game seam's `mist_trial.rs` and
   `activity_dungeon.rs` with 062's `MISTTRIAL` kind; `EFFIGY_CHALLENGE_V2` was already built. In-game
   checks unticked (`feat/feature-activity-mist-trial-entry`).
+- [11-24-2026] (06:32:20) Design for hide and seek's missing stage UI (activity 5111): the server
+  did send `MultistagePlayInfoNotify` (23302) at every stage and entry, but the gate logs a
+  forwarded body without a kind name, so the trace showed none. The 7.2 client's multistage module
+  routes `play_type` 3 by the detail's `stage_type` to its stage events, and its waiting page lists
+  players, avatars and skills, while our `hide_and_seek_info` left out official
+  `fillInBattleInfo`'s `battle_info_map`. `fill` now adds one `HideAndSeekPlayerBattleInfo` per
+  play player as official: hunter first, then hiders; empty for a player off the play's scene;
+  else the current avatar's id and costume, `is_ready` false (no `HideAndSeekSetReadyReq` yet,
+  official's `ready_uid_set_` stays empty), and the camp's personal skills (common, skill 1,
+  skill 2) as `getPersonal{Hunter,Hider}SkillVec` with nothing selected, the activity's default
+  per slot or 0. Unit test: the prepare notify's map for a hunter, a hider and an absent hider.
+  Whether the map is what the client was missing needs a runtime trace; the field numbers were
+  checked against the 7.2 dump. In-game check stays unticked.

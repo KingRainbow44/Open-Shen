@@ -1,17 +1,20 @@
 //! Official `HideAndSeekMultistagePlay`, started by the scene half of `initHideAndSeekPlay`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::iter;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::multistage_play_info::Detail;
-use open_shen_proto::game::{HideAndSeekStageInfo, HideAndSeekStageType, MultistagePlayInfo};
-use open_shen_resources::HideAndSeekCamp;
+use open_shen_proto::game::{
+    HideAndSeekPlayerBattleInfo, HideAndSeekStageInfo, HideAndSeekStageType, MultistagePlayInfo,
+};
+use open_shen_resources::{HideAndSeekCamp, HideAndSeekSlot};
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::find_or_load_group;
 use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::events::TransferFinished;
-use open_shen_world_scene::scene::{SceneRoot, scene_entity};
+use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 use tracing::warn;
 
 use super::{MultistageKind, MultistagePlay, SceneMultistagePlays, char_amusement};
@@ -369,7 +372,7 @@ pub(super) fn on_drop(world: &mut World, play: Entity) {
     emit(world, HideAndSeekEnded { owner, play_index });
 }
 
-/// Official `toClient`'s `hide_and_seek_info`, battle info left out.
+/// Official `toClient`'s `hide_and_seek_info`.
 pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
@@ -380,9 +383,65 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
         hider_uid_list: held.hiders.keys().map(|uid| uid.0).collect(),
         map_id: held.map_id,
         is_record_score: false,
+        battle_info_map: battle_info_map(world, play, held),
         ..HideAndSeekStageInfo::default()
     };
     info.detail = Some(Detail::HideAndSeekInfo(detail));
+}
+
+/// Official `fillInBattleInfo`: the hunter's, then each hider's; empty for one off the scene.
+fn battle_info_map(
+    world: &World,
+    play: Entity,
+    held: &HideAndSeekPlay,
+) -> BTreeMap<u32, HideAndSeekPlayerBattleInfo> {
+    let on_scene = world
+        .get::<MultistagePlay>(play)
+        .map(|base| players_in_scene(world, base.scene))
+        .unwrap_or_default();
+    let camps = iter::once((held.hunter, HideAndSeekCamp::Hunter))
+        .chain(held.hiders.keys().map(|uid| (*uid, HideAndSeekCamp::Prey)));
+
+    let mut infos = BTreeMap::new();
+    for (uid, camp) in camps {
+        let info = if on_scene.contains(&uid) {
+            battle_info(world, held.activity_id, uid, camp)
+        } else {
+            HideAndSeekPlayerBattleInfo::default()
+        };
+        infos.insert(uid.0, info);
+    }
+
+    infos
+}
+
+/// Official `fill{Hunter,Hider}BattleInfo`; no skill is ever selected, so each slot's default.
+fn battle_info(
+    world: &World,
+    activity_id: u32,
+    uid: Uid,
+    camp: HideAndSeekCamp,
+) -> HideAndSeekPlayerBattleInfo {
+    let player = world.resource::<PlayerIndex>().get(uid);
+    let team = player.and_then(|player| world.get::<ActiveTeam>(player));
+    let Some(avatar) = team.map(|team| team.current) else {
+        return HideAndSeekPlayerBattleInfo::default();
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().hide_and_seek;
+    let skill = |slot| tables.default_skill(activity_id, camp, slot).unwrap_or(0);
+
+    HideAndSeekPlayerBattleInfo {
+        skill_list: HideAndSeekSlot::PERSONAL.map(skill).to_vec(),
+        avatar_id: world
+            .get::<Avatar>(avatar)
+            .map_or(0, |held| held.avatar_id.0),
+        costume_id: world
+            .get::<AvatarSceneInfo>(avatar)
+            .map_or(0, |shown| shown.0.costume_id),
+        ..HideAndSeekPlayerBattleInfo::default()
+    }
 }
 
 /// Official `onPostEnterScene`, a same-scene transfer included.
@@ -423,7 +482,8 @@ mod tests {
 
     use open_shen_proto::game::multistage_play_info::Detail;
     use open_shen_proto::game::{
-        HideAndSeekStageType, MultistagePlayEndNotify, MultistagePlayInfoNotify,
+        HideAndSeekPlayerBattleInfo, HideAndSeekStageType, MultistagePlayEndNotify,
+        MultistagePlayInfoNotify,
     };
     use open_shen_world_group::dynamic::DynamicGroups;
     use open_shen_world_group::find_group;
@@ -527,6 +587,41 @@ mod tests {
         assert_eq!(stage_lines(&mut harness), ["9 stage 78 1 0 0 "]);
         let entering = harness.entering(OWNER).expect("the owner is moved");
         assert_eq!(entering.dest.pos, BORN_POINTS[1]);
+    }
+
+    #[test]
+    fn the_info_carries_each_players_battle_info_and_an_empty_one_off_the_scene() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let guest = harness.player(GUEST);
+        let avatar = harness.world.get::<ActiveTeam>(guest).unwrap().current;
+        let mut shown = harness.world.get_mut::<AvatarSceneInfo>(avatar).unwrap();
+        shown.0.costume_id = 201;
+
+        start(&mut harness.world, 1, round(GUEST, &[OWNER, GUEST, THIRD])).unwrap();
+        harness.settle();
+
+        let info = last_info(&mut harness);
+        let Some(Detail::HideAndSeekInfo(detail)) = info.detail else {
+            panic!("a hide and seek play fills its own info");
+        };
+        let hunter = HideAndSeekPlayerBattleInfo {
+            skill_list: HUNTER_SKILLS.to_vec(),
+            avatar_id: 10000001,
+            costume_id: 201,
+            ..HideAndSeekPlayerBattleInfo::default()
+        };
+        let hider = HideAndSeekPlayerBattleInfo {
+            skill_list: PREY_SKILLS.to_vec(),
+            avatar_id: 10000001,
+            ..HideAndSeekPlayerBattleInfo::default()
+        };
+        let expected = BTreeMap::from([
+            (OWNER.0, hider),
+            (GUEST.0, hunter),
+            (THIRD.0, HideAndSeekPlayerBattleInfo::default()),
+        ]);
+        assert_eq!(detail.battle_info_map, expected);
     }
 
     #[test]

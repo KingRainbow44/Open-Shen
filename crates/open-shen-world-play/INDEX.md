@@ -136,8 +136,10 @@ mechanicus kinds.
   `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
   `find`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
-  the info oneof, `entered` from `TransferFinished` before hide, and `HideAndSeekEnded` (also
-  when its group's removal drops it, which leaves the group registered).
+  the info oneof with official `fillInBattleInfo`'s map (each player's current avatar, costume
+  and camp default skills, empty off the scene, never ready), `entered` from `TransferFinished`
+  before hide, and `HideAndSeekEnded` (also when its group's removal drops it, which leaves the
+  group registered).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
     `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; both players
@@ -185,7 +187,8 @@ mechanicus kinds.
   home one, a prepared luminance one, a handball one, a char amusement football one and the five
   Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, hide and
-  seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, a variant with
+  seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
+  default skills, a variant with
   group 9 `dynamic_load`, players entering through the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.

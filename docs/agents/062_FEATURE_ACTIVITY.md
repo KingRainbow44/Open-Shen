@@ -3041,3 +3041,7 @@ None.
   names are in the client metadata); every 3.4 code agrees with its 7.2 member. `calendar.rs`
   and `info.rs` read them as designed (`feat/m8-recovery-r3`). The per-type in-game check stays
   unticked, not run.
+- [11-24-2026] (06:32:20) Mist trial 8301 never started its challenge or gallery 31001 in-game:
+  the trigger is the scene's level team ability `ActivityAbility_MistTrialV3_Team_47201`, which
+  the team entity never held. Fixed in world-ability (044's progress, `team.rs`); nothing in this
+  crate or the seam's `mist_trial.rs` changed. The floor level still waits on that gallery start.

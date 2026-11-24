@@ -1604,6 +1604,26 @@ fn the_real_pack_names_the_stormterror_scenes_avatar_ability() {
 }
 
 #[test]
+fn the_real_pack_names_the_first_mist_trial_scenes_team_ability() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Ability]).unwrap();
+
+    let scene = resources.scene().scenes.get(SceneId(47201)).unwrap();
+    let ability = resources.ability();
+    let level = &ability.level_entities[&scene.level_entity_config];
+    let names: Vec<&str> = level
+        .team_abilities
+        .iter()
+        .map(|entry| entry.ability_name.as_str())
+        .collect();
+    assert_eq!(names, ["ActivityAbility_MistTrialV3_Team_47201"]);
+    assert!(ability.configs.get(names[0]).is_some());
+}
+
+#[test]
 fn the_real_pack_gives_the_stormterror_scene_the_two_travelers_alone() {
     let Some(config) = real_pack() else {
         return;

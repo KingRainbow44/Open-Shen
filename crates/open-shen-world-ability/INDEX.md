@@ -309,9 +309,15 @@ authorities read.
     the guest joins; the guest sees the host's avatar in the same pose.
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
   `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team
-  entity its owner's team ability groups (`server_entity_wanted`).
-  - [x] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
+  entity its scene's level config `teamAbilities` (dungeons too), then its owner's team ability
+  groups (`server_entity_wanted`).
+  - [ ] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
+  - [ ] **In-game:** with mist trial schedule 5114001 open, enter the Howling Trial (dungeon 8301,
+    scene 47201) through the activity page; the `PlayerEnterSceneNotify` team ability info lists
+    `ActivityAbility_MistTrialV3_Team_47201`, within a few seconds the client's `ServerLuaCall`
+    runs `SLC_MistTrial_TryStartChallenge` on group 247201001, and the challenge timer and gallery
+    31001 start.
 - `src/testing.rs`: Test harness with a small ability pack.
 - `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
   `set_global_value` (client writes to `SGV_` keys are ignored, a 7.2 entry without a float
