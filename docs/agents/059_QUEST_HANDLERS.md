@@ -1042,20 +1042,20 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 
 ## Tasks
 
-- [ ] Resources: `QuestCondType`, `QuestContentType`, `QuestExecType` with every 7.2 name and
+- [x] Resources: `QuestCondType`, `QuestContentType`, `QuestExecType` with every 7.2 name and
   `Unknown`; parse tests over a slice of real rows.
-- [ ] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
+- [x] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
 - [x] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups whose driver is
   built, `LUA_NOTIFY` included, each test-first.
 - [ ] The M5 conds with no driver on main: `CUR_CLIMATE`, `PLAYER_ENTER_REGION`,
   `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
-- [ ] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
+- [x] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
 - [x] `exec.rs`, `ExecParams`: tests, then code; `QuestExecFailures` and the metric counter.
 - [x] Exec groups, test-first: scene progress; avatars and team (the scene lock, force, skill
   depot and team lock execs).
-- [ ] Exec groups, test-first: quest and vars; items; world intents.
+- [x] Exec groups, test-first: quest and vars; items; world intents.
 - [x] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
   `LockWeather` mapping `QuestLock` to 039's `TimeLock`, `SetAranaraCollection`,
   `SetActivityCondState`); routes for each `QuestTrigger` variant.
@@ -1070,7 +1070,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     11-23 on `feat/world-gadget-vehicle-feeds`).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
-  - [ ] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
+  - [x] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
   - [x] `FISHING_SUCC` with 048's fish pool (069's seam raises it); tests first.
   - [ ] The three `IRODORI_*` contents with 062's Irodori kinds.
   - [x] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` with 062's quest contents, and

@@ -3172,7 +3172,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   matching 022's `script-<provider>` feature.
 - [x] `frame.rs` against 046's `CurrentCall`; trigger-call tests through 046's `evaluate`.
 - [x] Nested `ExecuteGroupLua` on 019's `ENVS_REGISTRY`.
-- [ ] Stage 1 bindings, one class file per sitting: log, group, region, scene, challenge, entity;
+- [x] Stage 1 bindings, one class file per sitting: log, group, region, scene, challenge, entity;
   `gadget.rs` and `monster.rs` in `open-shen-script-world-gadget`; record the in-game items.
 - [x] Stage 1 core bindings whose provider is on main: log, group variables (own and by group),
   extra suites, `GoToGroupSuite`, `RefreshGroup`, group timers, time axes, `GetContextGroupId`,
@@ -3230,7 +3230,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   on 040 at M6; the `AbilityLuaCall` executor with 044, its `Gadget` and `OwnerGadget` calls
   through `call_gadget` on the captured `LuaCallSrc::gadget_id`, with a test where the source
   gadget is despawned before the intent settles.
-- [ ] Stage 6: `open-shen-script-world-home` and the framework functions in
+- [x] Stage 6: `open-shen-script-world-home` and the framework functions in
   `-feature-activity`; other activity functions stay stubs.
 - [x] Stage 6: `open-shen-script-feature-widget` with the three widget names, as designed under
   "M8 widget bindings", with its facade and game features; tests first.
