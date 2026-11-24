@@ -16,7 +16,7 @@ and global value update `ScriptLib` functions, bound into the core's `ScriptLib`
   of the frame's scene, 0 as official.
   - [ ] **In-game:** finish the challenge of domain scene 33401 (group 233401003); its
     `CHALLENGE_SUCCESS` action calls `SetIsAllowUseSkill(context, 0)` and the elemental skill and
-    burst buttons grey out and do nothing. Waits on 050's dungeon entry.
+    burst buttons grey out and do nothing.
 - `src/testing.rs`: Test harness: group 7 with a monster, a gadget and an NPC, a second scene
   with no group, the owner's team entity, the `Record` probe and the sent messages.
 - `src/update.rs`: `AddEntityGlobalFloatValueByConfigId` and `ByEntityId` (to each creature's

@@ -1,4 +1,4 @@
-use open_shen_types::{DropId, DungeonId, GroupId, RewardId};
+use open_shen_types::{DropId, DungeonId, GroupId, ItemId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -33,6 +33,7 @@ const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelCo
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
 const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelConfigData.json";
 const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
+const VINTAGE_DECO_EXCEL: &str = "ExcelBinOutput/ActivityVintageDecoExcelConfigData.json";
 const LUMINANCE_STAGE_EXCEL: &str =
     "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
 const LUMINANCE_OVERALL_EXCEL: &str =
@@ -539,6 +540,22 @@ impl Row for VintageCampRow {
     }
 }
 
+/// `ActivityVintageDecoExcelConfigData`, a vintage schedule's booth; keyed by the schedule id.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VintageDecoRow {
+    pub id: u32,
+    pub furniture_ids: Vec<ItemId>,
+}
+
+impl Row for VintageDecoRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `LuminanceStoneChallengeStageExcelConfigData`, one stage of the luminance stone track.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -723,6 +740,7 @@ pub struct ActivityTables {
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
     pub vintage_presents: Table<VintagePresentRow>,
     pub vintage_camps: Table<VintageCampRow>,
+    pub vintage_decos: Table<VintageDecoRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub luminance_overalls: Table<LuminanceOverallRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
@@ -777,6 +795,7 @@ impl ActivityTables {
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
             vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
+            vintage_decos: table(pack, VINTAGE_DECO_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             luminance_overalls: table(pack, LUMINANCE_OVERALL_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
@@ -820,6 +839,7 @@ impl ActivityTables {
             self.expedition_challenges.len(),
             self.vintage_presents.len(),
             self.vintage_camps.len(),
+            self.vintage_decos.len(),
             self.luminance_stages.len(),
             self.luminance_overalls.len(),
             self.mist_trial_levels.len(),
