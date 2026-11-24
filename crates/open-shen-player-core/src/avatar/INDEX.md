@@ -62,8 +62,8 @@ the avatar save part and the avatar login notifies.
   login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
   `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler
   (official `avatarChangeCostume` retcodes, 0 the default outfit, the head image following), the
-  owned and worn costume readers; a successful change sends `AvatarSkillInfoNotify` with the
-  avatar's cooling skills (official `notifySkillInfo`).
+  owned and worn costume readers; a successful change raises `CostumeChanged`, on which the game
+  sends the avatar's cooling skills after the response (official `notifySkillInfo`).
   - [ ] **In-game:** obtain a costume item (340000, Barbara's) by command, open Barbara's outfit
     page and wear it; the model changes in the menu and on the field, a co-op partner sees it,
     and it is still worn after a relog. Wear the default outfit again; the model changes back.

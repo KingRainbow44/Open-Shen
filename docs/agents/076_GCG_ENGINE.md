@@ -910,6 +910,21 @@ Weekly guests 263 and 265, the Mek - Pneuma deactivation and the older gaps need
 
 `RULES_REVISION` is 11.
 
+### Wave 10 vocabulary (stage 3)
+
+Select, official Discover (agent):
+
+- `Effect::Discover { cards, offer, place }`: `offer` random distinct `cards` (default 3) are made
+  in `Zone::Removed` and queued (`Duel.discovers`); the next turn opening changes to
+  `Phase::Discover` (wire 12) and waits `Awaiting::Discover { who, offered }`.
+- `Operation::Discover { card }` (`GCGOperationDiscover.card_guid`, `DiscoverBin` in the store)
+  creates the picked card at `place` with the effect's context, then opens the turn again; the
+  default operation, and so the AI, picks the first offered card.
+- The base protocol has no message offering the cards, so a player sees the phase but not the
+  offer until one is mapped; a Discover reached in the End Phase waits for the next turn opening.
+
+`RULES_REVISION` is 12.
+
 ### Catalog
 
 ```rust
@@ -1481,8 +1496,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  262 done but 246, 248, 256, 260, 261 (Mamere's pool); NPC guests 101 to 120, 263 and 265
-  done; 264, 266 on next.
+  262 done but 246, 248, 256, 260, 261, 264 (Mamere's pool); NPC guests 101 to 120, 263 and
+  265 done; 266 on next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1709,3 +1724,11 @@ None.
   its 104 obtainable cards unscripted: Adventure, cost and Empowerment attachments, Select,
   Simulanka, Lunar reactions, Battle Plan), so 246, 248, 256, 260, 261 and 296; 264 (Select, a
   player choice from N), 270 (Bond of Life, a rule 3 reaction), 266, 267, 268 and 269.
+- [11-24-2026] (12:30:30) Stage 3 wave 10 (`feat/gcg-engine-wave5-vocabulary`): 881 scripts; Select
+  is in the engine under "Wave 10 vocabulary (stage 3)", `RULES_REVISION` 12, and `open-shen-multi`
+  maps `GCGOperationDiscover` onto it. Weekly guest 264 Chiori is scripted (her five dolls, the
+  talent's Tamoto and second Select, Conductor's Top Hat, Eremite Teatime) but stays refused:
+  Teatime's Location, Item and Food pools share Mamere's unscripted cards. Agent picks: Fighting
+  With Her Eyes Shut adds 1 to any of its side's Geo DMG twice a round; Grouchy's conversion is a
+  Geo Infusion on Chiori that leaves with it; Conductor's Top Hat keeps its once a round in a flag
+  token. Bond of Life (rule 3 reaction), guests 266 to 270 and Mamere's pool systems are next.

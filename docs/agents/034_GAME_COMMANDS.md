@@ -1480,3 +1480,10 @@ None.
   `feature-widget`) over 072's `cooldown::clear`, for testers stuck behind a cooldown stamped on
   a rewound clock. Argument test written first, seen failing on a `todo!()` parser. In-game check
   on the console index, not run.
+- [11-24-2026] (12:05:00) Godmode follows the player on `fix/game-coop-guest-revive`: a co-op
+  join is a save and a load, so the runtime-only `GmInvincible` was lost on joining another
+  world. Official's `PlayerGmComp` invincibility has no rule for a join, so 042's
+  `GmInvincible` is now saved on the player as part `world-combat/gm-invincible`
+  (`GmInvincibleCompBin`), and survives a relog as well; the "not saved, so off after a relog"
+  sentence above no longer holds. Test `godmode_round_trips_on_the_player_and_stays_off_when_off`,
+  seen failing first. In-game check on world-combat's index (`persist.rs`), not run.

@@ -315,6 +315,13 @@ pub enum Effect {
         #[serde(default)]
         otherwise: Vec<Effect>,
     },
+    /// The owner picks one of `offer` random distinct `cards`, which is then created at `place`.
+    Discover {
+        cards: Vec<CardId>,
+        #[serde(default = "three")]
+        offer: Value,
+        place: Place,
+    },
     /// Runs `then` with a chance of `percent` times `times` out of a hundred.
     Chance {
         percent: Value,
@@ -377,6 +384,10 @@ const fn one() -> u8 {
     1
 }
 
+const fn three() -> Value {
+    Value::Const(3)
+}
+
 const fn once() -> Value {
     Value::Const(1)
 }
@@ -404,7 +415,9 @@ impl Effect {
     fn created_cards(&self, out: &mut Vec<CardId>) {
         match self {
             Self::CreateCard { card, .. } => out.push(*card),
-            Self::CreateRandomCard { cards, .. } => out.extend(cards),
+            Self::CreateRandomCard { cards, .. } | Self::Discover { cards, .. } => {
+                out.extend(cards);
+            }
             _ => {
                 for effect in self.inner() {
                     effect.created_cards(out);
@@ -430,6 +443,7 @@ impl Effect {
             Self::Revive { hp, .. } => out.push(*hp),
             Self::Draw { count, .. } | Self::GenDice { count, .. } => out.push(*count),
             Self::Reroll { times } => out.push(*times),
+            Self::Discover { offer, .. } => out.push(*offer),
             Self::AbsorbUnusedDice { max, .. } => out.push(*max),
             Self::ChangeCardVar { value, .. } => out.push(*value),
             Self::DamageRevise { delta } => out.push(*delta),

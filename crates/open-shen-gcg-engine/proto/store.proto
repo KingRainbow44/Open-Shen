@@ -40,6 +40,7 @@ message OperationBin {
     TuneBin tune = 6;
     PassBin pass = 7;
     SurrenderBin surrender = 8;
+    DiscoverBin discover = 9;
   }
 }
 
@@ -77,3 +78,7 @@ message TuneBin {
 message PassBin {}
 
 message SurrenderBin {}
+
+message DiscoverBin {
+  uint32 card = 1;
+}
