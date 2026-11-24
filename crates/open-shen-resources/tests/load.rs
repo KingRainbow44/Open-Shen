@@ -363,6 +363,9 @@ fn assert_fixture_quest_rows(resources: &ResourcePack) {
     assert_eq!(quest.rand_task.drop_id(1, 0), Some(DropId(9201)));
     assert_eq!(quest.coop.end_count(9301), 1);
     assert_eq!(quest.coop.chapters.get(9301).unwrap().unlock_cond.len(), 1);
+    let config = &quest.coop.configs[&9301];
+    assert_eq!((config.default_confidence, config.max_confidence), (3, 3));
+    assert_eq!(config.save_points.get(&101), Some(&true));
     assert_eq!(
         quest.coop.rewards.get(930101).unwrap().reward_id,
         RewardId(90001)
@@ -2055,6 +2058,12 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
     assert_eq!(quest.coop.chapters.len(), 19);
     assert_eq!(quest.coop.points.len(), 415);
     assert_eq!(quest.coop.rewards.len(), 102);
+    assert_eq!(quest.coop.configs.len(), 19);
+    let hangout = &quest.coop.configs[&101401];
+    assert_eq!(
+        (hangout.default_confidence, hangout.save_points.len()),
+        (5, 41)
+    );
     assert_eq!(quest.personal_lines.len(), 49);
     assert_eq!(
         quest.mains.get(MainQuestId(351)).unwrap().active_mode,

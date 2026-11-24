@@ -183,6 +183,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   by feature-exploration, which installs the city, reputation and offering refreshes;
   `TRIGGER_OBTAIN_WOOD_TYPE` and `TRIGGER_OBTAIN_WOOD_COUNT`, reported by feature-home, which
   installs the type refresh;
+  `TRIGGER_MAIN_COOP_SAVE_POINT_AND`, `TRIGGER_MAIN_COOP_SAVE_POINT_OR` and
+  `TRIGGER_MAIN_COOP_VAR_EQUAL`, reported by the game seam from player-quest's coop events;
   `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX`, reported by feature-achievement's codex;
   `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`,
   reported by feature-activity, which installs the first's refresh;

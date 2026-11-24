@@ -4,10 +4,11 @@ use open_shen_types::{ChapterId, DungeonId, MainQuestId, PointId, QuestId, Scene
 use serde::de::DeserializeOwned;
 use tracing::warn;
 
+use crate::binout::coop::read_configs;
 use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
 use crate::excel::bargain::BargainRow;
-use crate::excel::coop::CoopTables;
+use crate::excel::coop::{CoopTables, MainCoopRow};
 use crate::excel::daily_task::DailyTaskTables;
 use crate::excel::giving::GivingTables;
 use crate::excel::inference::InferenceTables;
@@ -310,11 +311,14 @@ impl QuestTables {
             tasks: read_table(pack, RAND_TASK_EXCEL, &mut errors),
             rewards: read_table(pack, RAND_TASK_REWARD_EXCEL, &mut errors),
         };
+        let coop_mains: Table<MainCoopRow> = read_table(pack, MAIN_COOP_EXCEL, &mut errors);
+        let configs = read_configs(pack, coop_mains.iter().map(|main| main.id), &mut errors);
         let coop = CoopTables {
-            mains: read_table(pack, MAIN_COOP_EXCEL, &mut errors),
+            mains: coop_mains,
             chapters: read_table(pack, COOP_CHAPTER_EXCEL, &mut errors),
             points: read_table(pack, COOP_POINT_EXCEL, &mut errors),
             rewards: read_table(pack, COOP_REWARD_EXCEL, &mut errors),
+            configs,
         };
         let personal_lines = read_table(pack, PERSONAL_LINE_EXCEL, &mut errors);
 

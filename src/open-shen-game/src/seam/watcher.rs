@@ -8,13 +8,13 @@ use open_shen_player_core::dungeon_records::RunMode;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::daily;
 use open_shen_player_quest::event::{
-    DailyTaskFinished, DailyTaskVarChanged, ParentQuestStateChanged, QuestGlobalVarChanged,
-    QuestStateChanged,
+    DailyTaskFinished, DailyTaskVarChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
+    QuestGlobalVarChanged, QuestStateChanged,
 };
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::vars::quest_global_var;
 use open_shen_player_watcher::stats::{self, Activity, MotionStep};
-use open_shen_player_watcher::table::{Cx, RefreshFn};
+use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
 use open_shen_player_watcher::{
     ChallengeSuccess, SceneClass, Step, WatcherConfig, WatcherEvent, WeeklyBoss, add_raw, feed,
     report_with, report_with_cx, set_leaf_refresh,
@@ -61,6 +61,8 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(daily_task_finished);
     r.on_event(quest_global_var_changed);
     r.on_event(daily_task_var_changed);
+    r.on_event(main_coop_saved);
+    r.on_event(main_coop_var_set);
 
     r.init_world(|world, _| {
         set_leaf_refresh(
@@ -572,6 +574,64 @@ fn daily_task_var_changed(world: &mut World, event: &DailyTaskVarChanged) {
     );
 }
 
+/// Official `triggerSaveMainCoop`: the `_AND` kind sees each save point, the `_OR` kind the list.
+fn main_coop_saved(world: &mut World, event: &MainCoopSaved) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let and = WatcherTriggerType::MainCoopSavePointAnd;
+    for &point in &event.save_points {
+        let seen = (event.coop_id, point);
+        report_with_cx(world, player, and, &seen, save_point_and);
+    }
+
+    let or = WatcherTriggerType::MainCoopSavePointOr;
+    report_with(world, player, or, event, save_point_or);
+}
+
+fn main_coop_var_set(world: &mut World, event: &MainCoopVarSet) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let kind = WatcherTriggerType::MainCoopVarEqual;
+    report_with(world, player, kind, event, coop_var_equal);
+}
+
+/// Official `MainCoopSavePointAndWatcher`: p0 the coop, p1 the save points, each marked once seen;
+/// the one that completes the set adds 1.
+fn save_point_and(cx: &Cx, config: &WatcherConfig, &(coop, point): &(u32, u32)) -> Option<Step> {
+    let listed = id_set(config, 1);
+    if config.param(0)? != coop || !listed.contains(&point) {
+        return None;
+    }
+    let all_seen = listed
+        .iter()
+        .all(|&id| id == point || cx.vars.contains_key(&id));
+
+    Some(Step::Mark {
+        key: point,
+        then: all_seen.then_some(cx.cur + 1),
+    })
+}
+
+/// Official `MainCoopSavePointOrWatcher`: any save point p1 lists among the coop's adds 1.
+fn save_point_or(config: &WatcherConfig, event: &MainCoopSaved) -> Option<Step> {
+    if config.param(0)? != event.coop_id {
+        return None;
+    }
+    let listed = id_set(config, 1);
+    let hit = listed.iter().any(|id| event.save_points.contains(id));
+    hit.then_some(Step::Add(1))
+}
+
+/// Official `MainCoopVarEqualWatcher`: p0 the coop, p1 the key, p2 the value.
+fn coop_var_equal(config: &WatcherConfig, event: &MainCoopVarSet) -> Option<Step> {
+    let matches = config.param(0)? == event.coop_id
+        && config.param(1)? == event.key
+        && signed_param(config, 2)? == event.value;
+    matches.then_some(Step::Add(1))
+}
+
 /// Official's step for both var kinds is the refresh itself.
 fn recheck(world: &mut World, uid: Uid, kind: WatcherTriggerType, refresh: RefreshFn) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
@@ -923,6 +983,81 @@ mod tests {
         for event in [to_guest, co_op, unscored, other_kind] {
             assert_eq!(reached_score(&event), None);
         }
+    }
+
+    fn coop_config(kind: WatcherTriggerType, params: [&str; 3]) -> WatcherConfig {
+        let [coop, second, third] = params;
+        WatcherConfig {
+            trigger: open_shen_resources::TypeName::Known(kind),
+            params: [coop, second, third, "", ""].map(Box::from),
+            progress: 1,
+        }
+    }
+
+    #[test]
+    fn a_save_point_and_watcher_marks_each_listed_point_and_steps_on_the_last() {
+        let world = World::new();
+        let config = coop_config(
+            WatcherTriggerType::MainCoopSavePointAnd,
+            ["103201", "101,201", ""],
+        );
+        let cx = |vars| Cx {
+            world: &world,
+            player: Entity::PLACEHOLDER,
+            cur: 0,
+            vars,
+        };
+        let none = Default::default();
+        let marked = [(101, 0)].into_iter().collect();
+
+        let first = save_point_and(&cx(&none), &config, &(103201, 101));
+        let unlisted = save_point_and(&cx(&none), &config, &(103201, 301));
+        let other_coop = save_point_and(&cx(&none), &config, &(103202, 101));
+        let last = save_point_and(&cx(&marked), &config, &(103201, 201));
+
+        let mark = |key, then| Some(Step::Mark { key, then });
+        assert_eq!((first, last), (mark(101, None), mark(201, Some(1))));
+        assert_eq!((unlisted, other_coop), (None, None));
+    }
+
+    #[test]
+    fn a_save_point_or_watcher_needs_one_listed_point_of_its_coop() {
+        let config = coop_config(
+            WatcherTriggerType::MainCoopSavePointOr,
+            ["103201", "10101,10102", ""],
+        );
+        let saved = |coop_id, save_points: &[u32]| MainCoopSaved {
+            uid: Uid(1),
+            coop_id,
+            save_points: save_points.to_vec(),
+        };
+
+        let hit = save_point_or(&config, &saved(103201, &[101, 10102]));
+        let miss = save_point_or(&config, &saved(103201, &[101]));
+        let other = save_point_or(&config, &saved(103202, &[10101]));
+
+        assert_eq!((hit, miss, other), (Some(Step::Add(1)), None, None));
+    }
+
+    #[test]
+    fn a_coop_var_watcher_needs_its_coop_key_and_value() {
+        let config = coop_config(WatcherTriggerType::MainCoopVarEqual, ["103601", "1", "3"]);
+        let set = |coop_id, key, value| MainCoopVarSet {
+            uid: Uid(1),
+            coop_id,
+            key,
+            value,
+        };
+
+        let steps = [
+            set(103601, 1, 3),
+            set(103601, 1, 2),
+            set(103601, 2, 3),
+            set(103602, 1, 3),
+        ]
+        .map(|event| coop_var_equal(&config, &event));
+
+        assert_eq!(steps, [Some(Step::Add(1)), None, None, None]);
     }
 
     #[cfg(feature = "world-play")]

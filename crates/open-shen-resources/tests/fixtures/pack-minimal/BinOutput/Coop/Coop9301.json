@@ -1,0 +1,6 @@
+{
+  "confidenceValue": 3,
+  "maxConfidenceValue": 0,
+  "savePointMap": {"101": {"id": 101, "isEnd": true}, "201": {"id": 201, "isEnd": false}},
+  "coopTempValueMap": {"1": {"id": 1, "isCoopVar": false, "value": 2}}
+}

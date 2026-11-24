@@ -133,12 +133,23 @@ message CoopCompBin {
 message CoopChapterBin {
   uint32 chapter_id = 1;
   uint32 state = 2;
-  repeated uint32 finished_ends = 3;
+  // Was `finished_ends`; the finished end points count instead.
+  reserved 3;
   repeated uint32 taken_rewards = 4;
+  map<uint32, CoopPointBin> points = 5;
+  map<uint32, uint32> seen_endings = 6;
+}
+
+message CoopPointBin {
+  uint32 state = 1;
+  MainCoopBin start = 2;
 }
 
 message MainCoopBin {
   uint32 id = 1;
   uint32 status = 2;
   repeated uint32 save_points = 3;
+  uint32 self_confidence = 4;
+  map<uint32, int32> normal_vars = 5;
+  map<uint32, int32> temp_vars = 6;
 }
