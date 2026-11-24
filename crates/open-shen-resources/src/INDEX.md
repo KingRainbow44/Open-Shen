@@ -177,7 +177,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
-  (the entrance point, its type, a trial entry's weekly boss dungeons and the handbook flag),
+  (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
+  explore conditions, `DungeonEntryCond`, with their `condComb`),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
