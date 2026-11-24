@@ -135,6 +135,7 @@ pub(crate) static CONDS: &[CondHandler] = &[
         coop::main_coop_enter_save_point,
     ),
     official(QuestCondType::LuaNotify, lua_notify),
+    official(QuestCondType::CurClimate, player::cur_climate),
     activity(QuestCondType::ActivityEnd, activity::activity_end),
     official(QuestCondType::TimeVarGtEq, time_var::time_var_gt_eq_cond),
     official(
@@ -199,7 +200,7 @@ mod tests {
     use crate::handler::is_sorted_without_repeats;
 
     /// Plan 059's M5 cond rows whose driver is built.
-    const M5_CONDS: [QuestCondType; 19] = [
+    const M5_CONDS: [QuestCondType; 20] = [
         QuestCondType::CompleteTalk,
         QuestCondType::LuaNotify,
         QuestCondType::StateEqual,
@@ -219,11 +220,11 @@ mod tests {
         QuestCondType::SceneLevelTagEq,
         QuestCondType::TimeVarGtEq,
         QuestCondType::TimeVarPassDay,
+        QuestCondType::CurClimate,
     ];
 
     /// Plan 059's M5 cond rows with no driver on main, or not recovered without a guess.
-    const M5_CONDS_WAITING: [QuestCondType; 5] = [
-        QuestCondType::CurClimate,
+    const M5_CONDS_WAITING: [QuestCondType; 4] = [
         QuestCondType::PlayerEnterRegion,
         QuestCondType::AvatarCanChangeElement,
         QuestCondType::AvatarElementEqual,
