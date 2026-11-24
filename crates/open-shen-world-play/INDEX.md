@@ -144,7 +144,7 @@ mechanicus kinds.
     are moved onto group 133002118's born points (hunter at x 1970, z -885), the client shows
     the multistage countdowns 10, 70, 40, 240 and 20 seconds in turn, gallery 7055 starts at the
     hide stage, and the play ends after the settle countdown.
-  - [ ] **In-game:** same setup; during the settle countdown the owner runs `hideandseek end`;
+  - [x] **In-game:** same setup; during the settle countdown the owner runs `hideandseek end`;
     it replies `hide and seek play is settling` and the play still ends when the countdown runs
     out.
 - `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
