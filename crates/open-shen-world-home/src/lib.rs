@@ -8,6 +8,7 @@ pub mod defaults;
 pub mod edit;
 pub mod error;
 pub mod events;
+pub mod fish;
 pub mod frames;
 mod handlers;
 pub mod module;

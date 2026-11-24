@@ -15,10 +15,11 @@ use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
     ActionReasonType, HomeChangeModuleReq, HomeChangeModuleRsp, HomeEditCustomFurnitureReq,
-    HomeEditCustomFurnitureRsp, HomeLimitedShop, HomeLimitedShopBuyGoodsReq,
+    HomeEditCustomFurnitureRsp, HomeFishFarmingInfo, HomeLimitedShop, HomeLimitedShopBuyGoodsReq,
     HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp,
     HomePlantSeedReq, HomePlantSeedRsp, HomePreviewBlueprintReq, HomeSceneInitFinishReq,
-    HomeSceneInitFinishRsp, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, Retcode,
+    HomeSceneInitFinishRsp, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp,
+    HomeUpdateFishFarmingInfoReq, HomeUpdateFishFarmingInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
@@ -33,8 +34,8 @@ use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
 use open_shen_world_home::validate::furniture_needed;
 use open_shen_world_home::{
-    HomeLevelChanged, HomePlantGathered, comfort, home_root, notify_after_init, notify_basic_info,
-    notify_field, plant,
+    HomeLevelChanged, HomePlantGathered, comfort, fish, home_root, notify_after_init,
+    notify_basic_info, notify_field, plant,
 };
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::EnteredScene;
@@ -54,6 +55,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_change_module);
     r.on_request(on_plant_seed);
     r.on_request(on_edit_custom_furniture);
+    r.on_request(on_update_fish);
     r.on_request(on_scene_init_finish);
     r.on_request(on_goods_list);
     r.on_request(on_buy_goods);
@@ -418,6 +420,39 @@ fn on_edit_custom_furniture(
         retcode: retcode(result.map_err(home_refusal)),
         ..HomeEditCustomFurnitureRsp::default()
     }
+}
+
+/// Official `onHomeUpdateFishFarmingInfoReq`; the 7.2 reply has no command id and is dropped.
+fn on_update_fish(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeUpdateFishFarmingInfoReq,
+) -> HomeUpdateFishFarmingInfoRsp {
+    let info = req.fish_farming_info.unwrap_or_default();
+    let result = check_fish(world, ctx, &info).map(|plan| {
+        fish::apply_update(world, plan);
+        let notify = fish::info_notify(world);
+        send(world, Recipient::Player(ctx.uid), notify);
+    });
+
+    HomeUpdateFishFarmingInfoRsp {
+        retcode: retcode(result),
+        ..HomeUpdateFishFarmingInfoRsp::default()
+    }
+}
+
+/// 052's check, then every pond's fish against the owner's bag: fish are held, not spent.
+fn check_fish(
+    world: &World,
+    ctx: &HandlerCtx,
+    info: &HomeFishFarmingInfo,
+) -> Result<fish::FishPlan, Rejected> {
+    let plan = fish::check_update(world, ctx.uid, info).map_err(home_refusal)?;
+    let mut needed = plan.needed.iter();
+    if needed.any(|(&id, &count)| item::count(world, ctx.player, id) < count) {
+        return Err(Rejected(Retcode::HOME_FISH_COUNT_NOT_ENOUGH));
+    }
+    Ok(plan)
 }
 
 /// Official `notifyHomeDataAftereSceneInitFinish`: the owner's reward events, then 052's part.

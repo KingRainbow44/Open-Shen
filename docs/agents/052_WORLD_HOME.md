@@ -236,8 +236,8 @@ pub fn change_module(world: &mut World, module_id: u32) -> Result<(), HomeError>
   (to the main house door or the room born point). `HomeTransferReq { guid, .. }`: transfer to a
   furniture piece by guid in either live scene of the module (official `getTransferScenePoint`
   searches every scene of the module and moves the player to the scene it is found in) or to the
-  main house. The safe point answers `HOME_NOT_SUPPORT`: it needs the client's per-scene safe
-  points.
+  main house. The safe point, as official: the exterior's scene script `born_pos` and
+  `born_rot` (`TransferDest::Born` on the module's exterior), from either live scene.
 - Every home scene entry after the first of a world, the room jump and the way back included, is
   sent `HomeBasicInfoNotify` again (client recovery, 7.2): the 7.2 client asks for the scene's
   arrangement (`HomeGetArrangementInfoReq` with the current scene and the room) only from its
@@ -327,8 +327,12 @@ Checks, in this order, the first failure wins (retcodes are the base names):
    seam fills the blocks a save leaves out from the current arrangement, unchanged
    (`SceneArrangement::keep_unsent_blocks`; orchestrator decision of 11-23). Every sent block
    still goes through every check, and a block id the scene lacks still fails this one.
-3. Persistent furniture per block: same count and, per index, same surface type as the current
-   piece (official `checkValid` messages): `HOME_PERSISTENT_CHECK_FAIL`. Then, in every scene
+3. Persistent furniture per block (official `HomeBlockData::checkValid` against `ConfigHomeBlock`,
+   a block of the server's `scene<N>_home_config.json`, the file the client ships as the scene's
+   `HomeworldDefaultSave`): for each block of the scene's default save that the update holds, the
+   same count, and per index a piece whose furniture row has the same surface type as the default
+   piece's (a piece with no row fails): `HOME_PERSISTENT_CHECK_FAIL`; a scene with no default save
+   fails it too. It compares with the default save, not the current arrangement. Then, in every scene
    (official `HomeSceneArrangementData::checkValid`), the door count equals the scene's default
    save door list, every door's surface type is `Door` and every stair's `Stair`:
    `HOME_PERSISTENT_CHECK_FAIL`. Official compares no stair count.
@@ -387,10 +391,9 @@ Checks, in this order, the first failure wins (retcodes are the base names):
    In 7.2 that field is the obfuscated `MOJLHFEFMBB`
    (1 to 8), named through its 3.4 name `deploy_npc_count` in 018's map.
 9. Suites name unlocked suite ids: `HOME_FURNITURE_SUITE_NOT_UNLOCKED`.
-10. Positions (official `HomeBlockData::checkValid` against `ConfigHomeBlock`): every piece lies
-    inside its block's bounds. `ConfigHomeBlock` is not in the 7.2 dump's named files; it is
-    recovered from the 7.2 client (its config loader and the block data it reads), and until it
-    is, positions are accepted as the client sends them, relying on the client's own limits.
+
+Official checks no position against block bounds: `ConfigHomeBlock` holds a block's default
+pieces, not its extent (step 3), so positions are accepted as the client sends them.
 
 The client's `comfort_value` fields are ignored; comfort is recomputed (`comfort.rs`).
 
@@ -548,9 +551,51 @@ pub(crate) fn on_gathered(world: &mut World, event: &Gathered);
 
 ### Fish (`fish.rs`)
 
-`HomeFish` holds fish ids per pond (by furniture guid) and per scene fish point. Placing fish is a
-032 transaction against 075's owned fish counts (`HOME_FISH_COUNT_NOT_ENOUGH`,
-`HOME_FISH_FARMING_LIMIT`); live ponds spawn their fish as monsters. Milestone 8+ late.
+Official `HomeFishFarmingComp`, ponds only:
+
+```rust
+pub struct Pond { pub scene_id: SceneId, pub furniture_id: ItemId, pub fish: Vec<ItemId> }
+#[derive(Component)] pub struct HomeFish(pub BTreeMap<u32, BTreeMap<u32, Pond>>); // module, guid
+pub struct FishPlan { /* module, its synced ponds with the new fish */ pub needed: BTreeMap<ItemId, u32> }
+
+pub(crate) fn sync_ponds(tables: &HomeTables, module: &ModuleState, stored: &BTreeMap<u32, Pond>)
+    -> BTreeMap<u32, Pond>;
+pub fn check_update(world: &World, uid: Uid, info: &HomeFishFarmingInfo) -> Result<FishPlan, Retcode>;
+pub fn apply_update(world: &mut World, plan: FishPlan);
+pub fn info_notify(world: &World) -> HomeFishFarmingInfoNotify;
+pub(crate) fn on_arranged(world: &mut World);
+```
+
+- A pond is a deployed piece whose `specialFurnitureType` is a pond type of
+  `HomeWorldRaiseFishExcelConfigData` (7.2: `Fishpond`, `Fishtank`, `LavaFishpond`; official 3.4
+  knew the first two). `sync_ponds` is official `fromData` over every scene of the module: a pond
+  keeps its fish while its guid holds the same furniture, a new or swapped piece starts empty, a
+  removed one is dropped. The stored ponds are synced on every read, so a save from an older
+  layout cannot list a pond that is gone.
+- `check_update`, official `onHomeUpdateFishFarmingInfoReq` in its order: the owner in their home
+  (`HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`), the guid a pond of the current module
+  (`HOME_FURNITURE_GUID_ERROR`), the pond's capacity from 017's `fishponds` (`FAIL`, official -1,
+  when the pond has no config), at most `maxFishCount` fish (`HOME_FISH_FARMING_LIMIT`), each fish
+  of a type the pond's raise fish row lists (`HOME_INVALID_CLIENT_PARAM`; official 3.4 checks
+  type `Fish`). `needed` counts the fish of every pond of the module with the update applied; the
+  seam refuses a count above the owner's item count with `HOME_FISH_COUNT_NOT_ENOUGH` (fish are
+  held, not spent). On success the seam applies it and sends the requester
+  `HomeFishFarmingInfoNotify`.
+- `on_arranged`, called by `arrangement::apply`: the current module's ponds re-synced and
+  stored, and `HomeFishFarmingInfoNotify` to the owner when they are in the world.
+- `notify_after_init` sends `info_notify` after the plant notify.
+- Capacities (client recovery): the 7.2 client's `BinOutput/HomeFurniture/Fishpond/Fishpond.json`,
+  the file official reads as `home_furniture/Fishpond/Fishpond.json`, carried by packs of format
+  2.11 (`maxFishCount` 5 for 373601 and 373603). The 7.2 dump decodes `Fishtank.json` with
+  another class's layout, so tanks 373602 and 373604 have no capacity and every update of one
+  answers `FAIL`, as official without the config, until a runtime read of the client's tank
+  config recovers it.
+- Not built: the fish monsters (official `refreshHomeFishMonster`, born positions picked from the
+  pond config's `fishBornPosList` about the pond's pose), the scene point fish
+  (`HomeUpdateScenePointFishFarmingInfoReq`, which needs the fishpond scene points), and
+  `HomeGetFishFarmingInfoReq` (no command id in base or 7.2). The 7.2 protocol has no
+  `HomeUpdateFishFarmingInfoRsp` command id, so the reply is dropped until a capture maps it; the
+  notify carries the result.
 
 ### Picture frames and custom furniture (`frames.rs`)
 
@@ -869,7 +914,7 @@ schema 1, payload messages in
 | `world-home/basic` | `HomeLevel`, `HomeClock`, `HomeOwnerCard` | level, exp, home time, total, name, enter option |
 | `world-home/scene` | `HomeModules` | current module; per module: room, layout |
 | `world-home/plant` | `HomeFields` | per field: module, scene, guid, furniture, sub fields |
-| `world-home/fish` | `HomeFish` | per module: ponds and scene points with fish ids |
+| `world-home/fish` | `HomeFish` | per module and pond guid: scene, furniture, fish ids (no scene point fish yet) |
 | `world-home/custom-furniture` | `HomeCustomFurniture` | per module and guid: scene, furniture, nodes (parts rechecked on restore) |
 | `world-home/picture-frame` | `HomePictureFrames` | per scene: guid, furniture, picture id |
 | `world-home/group-record` | `HomeGroupRecords` | per group: record kind and entries |
@@ -942,9 +987,9 @@ data, fish data, `HomeMarkPointNotify`, custom furniture, picture frames, bluepr
 then `HomeSceneInitFinishRsp`. The seam's handler for `HomeSceneInitFinishReq` calls this crate's
 `notify_after_init` and 075's in that interleaved order. `comfort::info_notify` builds
 `HomeComfortInfoNotify` for the seam (every module: the exterior's block comfort in block order and
-the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify`, `HomeCustomFurnitureInfoNotify`, then
-`HomePictureFrameInfoNotify`; fish and `HomeMarkPointNotify` are not built
-(the mark points need the client's scene safe points and the teleport and mark point furniture).
+the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify`,
+`HomeFishFarmingInfoNotify`, `HomeCustomFurnitureInfoNotify`, then `HomePictureFrameInfoNotify`;
+the scene point fish notify and `HomeMarkPointNotify` are not built (see the task list).
 
 ## Data
 
@@ -957,7 +1002,6 @@ the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify`
 | `HomeworldAnimalExcelConfigData` | animals | present; some fields obfuscated |
 | `HomeworldLevelExcelConfigData` | djinn gadget, block and npc limits | present |
 | `HomeWorldPlantExcelConfigData`, `HomeWorldFarmFieldExcelConfigData` | plants | present |
-| `HomeWorldRaiseFishExcelConfigData` | fish | present |
 | `HomeWorldServerGadgetExcelConfigData` | server gadgets | present; fields obfuscated, blocked |
 | `HomeWorldAreaComfortExcelConfigData` | block `maxComfort`, `highLoadLimit` | present (81) |
 | `HomeWorldFurnitureExcelConfigData` `cost`, `discountCost`, `comfort` | load cost, comfort | present |
@@ -968,7 +1012,9 @@ the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify`
 | `HomeWorldLeastShopExcelConfigData` | goods count per pool and home level | absent; recovered from the 7.2 client into the pack, else the `HomeShopPools` resource from `game.home.limited_shop_pools` |
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM` | merchant gadget, shop window | present |
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_CD_LIMIT` | edit cooldowns | present (10, 10) |
-| `ConfigHomeBlock` bounds | position check | not in the dump; recovered from the 7.2 client |
+| `ConfigHomeBlock` | persistent check (step 3) | present: the blocks of `BinOutput/HomeworldDefaultSave`, the client's copy of official `scene<N>_home_config.json` |
+| `BinOutput/HomeFurniture/Fishpond/Fishpond.json` `maxFishCount` | pond capacity | present from pack format 2.11 (2 ponds); `Fishtank.json` unreadable in the 7.2 dump |
+| `HomeWorldRaiseFishExcelConfigData` `HKBEDFHPPID`, `BHGPIELAGNI` | pond type, the fish types it takes | present (3), obfuscated, read by key (post-3.4 table) |
 | `HomeWorldFurnitureExcelConfigData` `furnitureGadgetID` | custom furniture root gadget (the first) | present |
 | `CusmtomGadgetSlotExcelConfigData` (sic) | custom slots: optional, pass and default parts, necessary | present (90); the two part lists named the other way round, 018 |
 | `CusmtomGadgetConfigIdExcelConfigData` (sic) | a part's gadget and item | present (299) |
@@ -983,6 +1029,8 @@ Unit tests:
 - `validate.rs`: `an_arrangement_for_another_module_scene_is_refused`,
   `deploying_into_a_locked_block_is_refused`,
   `changing_a_persistent_furnitures_surface_type_is_refused`,
+  `the_persistent_check_compares_with_the_default_save_not_the_current_layout`,
+  `a_persistent_piece_unknown_to_the_furniture_table_is_refused`,
   `an_exterior_without_a_main_house_is_refused`, `an_exterior_gaining_a_door_is_refused`,
   `a_room_keeps_its_default_saves_door_count`,
   `a_door_or_stair_swapped_for_other_furniture_is_refused`,
@@ -1073,7 +1121,17 @@ Unit tests:
   `the_outside_roll_stays_among_the_unlocked_blocks_spots`.
 - `edit.rs`: `edit_mode_is_refused_with_visitors`, `an_update_outside_edit_mode_is_refused`,
   `a_second_update_inside_the_cooldown_is_refused`, `cooldowns_come_from_the_home_cd_constant`.
-- `persist.rs`: `every_home_tag_round_trips`, `a_first_visit_creates_the_default_arrangement`.
+- `persist.rs`: `every_home_tag_round_trips` (the fish tag too),
+  `a_first_visit_creates_the_default_arrangement`.
+- `fish.rs`: `every_pond_type_piece_of_the_module_is_a_pond_and_new_ones_start_empty`,
+  `a_pond_keeps_its_fish_a_swapped_piece_empties_and_a_removed_one_goes`,
+  `the_owner_may_fill_a_pond_and_needs_the_fish_of_every_other_pond_too`,
+  `a_fish_update_is_refused_in_official_order`,
+  `an_applied_update_fills_the_pond_and_the_notify_lists_every_pond`,
+  `a_new_layout_drops_a_removed_ponds_fish_and_tells_the_owner`; 017's
+  `the_fishpond_file_reads_each_ponds_capacity_by_furniture_id`,
+  `a_raise_fish_row_reads_its_pond_type_and_fish_types`. The fish update through the seam, the
+  fish notifies and the safe point transfer are in-game checks.
 - `module.rs`: `changing_to_a_module_missing_from_home_unlocks_is_refused`,
   `default_guids_are_unique_across_the_module`,
   `changing_module_despawns_the_old_scenes_it_does_not_reuse`,
@@ -1092,7 +1150,7 @@ Unit tests:
   `a_part_the_owner_lacks_goes_with_everything_under_it`,
   `a_repair_keeps_the_parts_the_owner_still_has_and_renumbers_their_parents`,
   `a_restored_tree_the_data_no_longer_allows_is_emptied`.
-- `handlers.rs`: `after_init_sends_the_plant_then_custom_furniture_then_frame_notify`,
+- `handlers.rs`: `after_init_sends_the_plant_fish_custom_furniture_then_frame_notify`,
   `a_kick_outside_a_home_world_is_refused`.
 - `visitors.rs` (world test): `visitors_stay_when_the_owner_logs_out`,
   `the_owner_leaving_ends_edit_mode_and_refreshes_the_card`,
@@ -1227,15 +1285,21 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] Tell 075 to build `HomeSnapshot` from `HomeArrangementChanged` and `HomeComfortChanged`
   instead of `HomeArrangementSaved`, that trust rank level and exp live here (`AddHomeExp`,
   `HomeLevelChanged`), and that the limited shop publishes `HomeShopRefreshed`.
-- [ ] Recover `ConfigHomeBlock` (block bounds) from the 7.2 client, then turn on validation step 10.
+- [x] Recover `ConfigHomeBlock`: it is a block of official `scene<N>_home_config.json`, which the
+  client ships as `HomeworldDefaultSave`; official checks no bounds, so the old step 10 is gone and
+  step 3 compares with the default save (Progress 11-24-2026 08:36).
 - [x] `plant.rs`: sub field status, sow check and apply, weed, fields following the arrangement.
 - [x] Plant sprout and gather gadgets, the growth timer and harvest on `Gathered`.
 - [x] The sow transaction in 032.
-- [ ] `fish.rs`. Blocked: a pond's capacity is `maxFishCount` in the client's
-  `ConfigHomeFishpond` and `ConfigHomeFishtank`, not in the pack (client recovery); the 7.2
-  protocol has no `HomeUpdateFishFarmingInfoRsp` and no command id for
-  `HomeGetFishFarmingInfoReq`; scene point fish need a loader for the fishpond scene points and
-  fish spawning by born position.
+- [x] `fish.rs`: ponds, `HomeUpdateFishFarmingInfoReq` through the seam, the notifies, the
+  `world-home/fish` save; pond capacities from the pack's `Fishpond.json` (format 2.11).
+- [ ] Fish monsters in live ponds (official `refreshHomeFishMonster` with `fishBornPosList`).
+- [ ] Fish tank capacities (373602, 373604): the 7.2 dump's `Fishtank.json` is unreadable; a
+  runtime read of the client's tank config.
+- [ ] Scene point fish: a loader for the fishpond scene points, then
+  `HomeUpdateScenePointFishFarmingInfoReq` (22050, 6433) and its notify (2070).
+- [ ] `HomeUpdateFishFarmingInfoRsp` and `HomeGetFishFarmingInfoReq`: command ids from a capture
+  (the base request has none either).
 - [x] `frames.rs`: picture frames.
 - [x] Custom furniture in `frames.rs`.
 - [ ] `galleries.rs` on 051's base: the home gallery kinds and their `HomeGroupRecords` with the
@@ -1246,8 +1310,13 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [ ] `HomePlantInfoReq`: recover its command id from the 7.2 client (not found so far).
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` handlers, answering no record until
   `galleries.rs`.
-- [ ] `HomeMarkPointNotify`: needs the client's scene safe points and the teleport and mark
-  point furniture.
+- [x] The safe point transfer: the exterior's scene script born pose, as official.
+- [ ] `HomeMarkPointNotify`: the safe point is known (the exterior scene script's `born_pos`).
+  Still missing: official moves each deployed piece by its block's `ConfigHomeBlockAutoGen`
+  `centerPos` and `centerRot` (`079#home-block-auto-gen-configs`; whether 7.2 positions are
+  already absolute is not settled) and offsets each `TeleportPoint` piece by
+  `getFurnitureTransferPoint`; the notify lists companions, fields, suites, teleport points,
+  `Paimon` pieces and the main house per scene of the module, with the teapot spirit's position.
 - [x] A save when the owner leaves the home: `HomeOwnerLeft`, saved by 033's home save.
 - [x] `INDEX.md` with in-game items; full gate.
 - [x] A 7.2 save listing only some blocks: the rest kept as they are (step 2); tests first.
@@ -1525,3 +1594,19 @@ None.
   block with its default shell, so the empty starfield points at the room's furniture manager or
   its block list not being set up, which needs a runtime trace (L3-15b). In-game check in the v72
   `INDEX.md`, not run.
+- [11-24-2026] (08:36:59) M8 recovery batch R5 on `feat/m8-recovery-r5`:
+  - `ConfigHomeBlock` is not block bounds: official `JsonConfigMgr::loadSceneHomeConfig` reads
+    `scene<N>_home_config.json` as `ConfigSceneHomeInfo` (`blockArrangementInfoList` of
+    `ConfigHomeBlock`: `blockId`, the persistent and deployed lists, suites, animals, merchant
+    spots), which is the client's `HomeworldDefaultSave` file by name and shape, and
+    `HomeBlockData::checkValid` compares only the persistent count and surface types (9743). Step 3
+    now compares with the default save, step 10 is gone. Tests seen failing first.
+  - The safe point is the exterior's scene script born pose (official `onHomeTransferReq` reads
+    the main world scene's `born_pos` and `born_rot`), so it is no client asset; built.
+  - `maxFishCount`: 5 for both entries of the 7.2 `Fishpond.json` (373601 `Fishpond`, 373603
+    `LavaFishpond`); the pack carries it from format 2.11 (Open-Shen-Resources, built to
+    `packs/7.2.0-r5`). The 7.2 `Fishtank.json` decodes as another class (float garbage in
+    `lerpInTime`), so the tanks stay without capacity.
+  - `fish.rs` built as designed above; the seam's `HomeUpdateFishFarmingInfoReq` (7256) checks
+    the owner's fish. Tests seen failing first. In-game checks in the crate's and the seam's
+    `INDEX.md`, not run.

@@ -7,11 +7,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{
     AbilityTables, AvatarTables, ConstValueRow, ConstValues, CustomConfigRow, CustomSlotRow,
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, DropTables, DungeonTables,
-    GadgetConfigs, GadgetRow, GadgetTables, GatherBundlePoint, GatherBundleRow, GatherRow,
-    HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow, HomeFurnitureRow, HomeGather,
+    FishpondConfig, GadgetConfigs, GadgetRow, GadgetTables, GatherBundlePoint, GatherBundleRow,
+    GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow, HomeFurnitureRow, HomeGather,
     HomeGroupConfig, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow,
     HomePlantRow, HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable, NpcTables,
-    ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
+    RaiseFishRow, ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, GadgetId, GroupId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid,
@@ -44,6 +44,11 @@ pub(crate) const TABLE: ItemId = ItemId(370101);
 /// Comfort 200, cost 400, discount cost 400, arrange limit 2.
 pub(crate) const CHAIR: ItemId = ItemId(370102);
 pub(crate) const FISH: ItemId = ItemId(371101);
+pub(crate) const LAVA_FISH: ItemId = ItemId(379041);
+pub(crate) const POND: ItemId = ItemId(373601);
+pub(crate) const LAVA_POND: ItemId = ItemId(373603);
+pub(crate) const TANK: ItemId = ItemId(373602);
+pub(crate) const POND_CAPACITY: u32 = 2;
 pub(crate) const CUSTOM_NODE: ItemId = ItemId(371201);
 pub(crate) const CAT: ItemId = ItemId(369101);
 pub(crate) const FIELD: ItemId = ItemId(372501);
@@ -278,6 +283,10 @@ pub(crate) fn tables() -> HomeTables {
                     special_furniture_type: "CustomNodeFurnitrue".to_owned(),
                     ..furniture_row(CUSTOM_NODE, 0, 0, 0, "")
                 },
+                special_row(LAVA_FISH, "LavaFish"),
+                special_row(POND, "Fishpond"),
+                special_row(LAVA_POND, "LavaFishpond"),
+                special_row(TANK, "Fishtank"),
                 furniture_row(CAT, 30, 0, 0, "Animal"),
                 furniture_row(FIELD, 0, 0, 0, ""),
                 furniture_row(ItemId(376102), 5, 0, 0, ""),
@@ -374,8 +383,35 @@ pub(crate) fn tables() -> HomeTables {
         custom_slots: custom_slots(),
         custom_configs: custom_configs(),
         furniture_groups: HashMap::from([(GROUP_PIECE, group_config())]),
+        raise_fish: vec![
+            raise_fish("Fishpond", "Fish"),
+            raise_fish("Fishtank", "Fish"),
+            raise_fish("LavaFishpond", "LavaFish"),
+        ],
+        fishponds: HashMap::from([
+            (POND, capacity(POND_CAPACITY)),
+            (LAVA_POND, capacity(POND_CAPACITY)),
+        ]),
         ..HomeTables::default()
     }
+}
+
+fn special_row(id: ItemId, special: &str) -> HomeFurnitureRow {
+    HomeFurnitureRow {
+        special_furniture_type: special.to_owned(),
+        ..furniture_row(id, 0, 0, 0, "")
+    }
+}
+
+fn raise_fish(pond: &str, fish: &str) -> RaiseFishRow {
+    RaiseFishRow {
+        pond_type: pond.to_owned(),
+        fish_types: vec![fish.to_owned()],
+    }
+}
+
+fn capacity(max_fish_count: u32) -> FishpondConfig {
+    FishpondConfig { max_fish_count }
 }
 
 fn group_config() -> HomeGroupConfig {

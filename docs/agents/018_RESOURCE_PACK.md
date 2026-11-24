@@ -255,14 +255,16 @@ entry exists its consumer runs on its configured fallback.
 | `HomeworldLevelExcelConfigData` | `EMPOBPPEDJI`, `MOJLHFEFMBB` | `furnitureMakeSlotCount`, `deployNpcCount` | added, located through the 3.4 names (1 to 9 and 15 at level 10; 1 to 8, which AstaPS-Resource's `deployNpcCount` matches level for level) | 075, 052 |
 | `DailyDungeonConfigData` | `CHGDPBMNDEF` | `saturday` | located by shape: equal to `wednesday` on all 64 7.2 rows, as Monday and Thursday, Tuesday and Friday pair up on every row, while the other three obfuscated keys equal `sunday` on all 64; not yet in the map, 017 reads it through an alias meanwhile | 050 |
 | `CaptureExcelConfigData` | `OHMCGGDDLFI`, `EHFBCOGJBMG` | `captureTagConfig`, `captureType` | located by value: AstaPS-Resource's 150 named rows match 7.2's on every monster, tag type, `dropID` and `itemID` (7.2 adds 28021603); not yet in the map, 017 reads them through aliases meanwhile | 072, 053 |
-| `WidgetNew/ConfigWidgetNew.json` | hashed `$type` values | the class names | value-only entries recovered from the 7.2 client | 072 |
-| `WidgetNew/ConfigWidgetNew.json` | `$type` value `DIKGGOAFEFN` (row 220026, the only row with it) | `ConfigWidgetToyAdeptiAbode` | located by client behaviour, not by field shape: pressing Place on 220026 makes the 7.2 client send `WidgetDoBagReq` with `widget_creator_info` (pos and rot), and official 3.4 reads `widget_creator_info` only in `WidgetGadgetCreator::onDoBagUse`; not yet in the map, 072 reads it through an alias meanwhile | 072 |
+| `WidgetNew/ConfigWidgetNew.json` | hashed `$type` values | the class names | added for the 25 values 072 recovered (Progress 11-24-2026 06:30), as their 3.4 `ConfigWidgetNew` classes; the other 19 stay hashed | 072 |
+| `WidgetNew/ConfigWidgetNew.json` | `$type` value `DIKGGOAFEFN` (row 220026, the only row with it) | `ConfigWidgetToyAdeptiAbode` | located by client behaviour, not by field shape: pressing Place on 220026 makes the 7.2 client send `WidgetDoBagReq` with `widget_creator_info` (pos and rot), and official 3.4 reads `widget_creator_info` only in `WidgetGadgetCreator::onDoBagUse`; added, 072 keeps reading the hashed name too | 072 |
 | `LevelDesign/Routes` | `_name`, `_points`, `_pos` | `name`, `points`, `pos` | located (3.4 `ConfigLevelRoute` field names; 23 7.2 routes already spell them so) | 048 |
 | `GCGWeekRefreshExcelConfigData`, the card game scene distribution tables | obfuscated | the 3.4 names in `gcg_week_challenge.cpp`, `gcg_tavern_scene_builder.cpp` | to locate through the 3.4 names | 074 |
 | `BattlePassScheduleExcelConfigData` | `KJCEFNKLGBO`, `KMGNKDNHNOM` | `cyclePointUpperLimit`, `extraPaidAddPoint` | candidates by value, order unknown: both keys are 10000 on every 7.2 row, as both 3.4 fields are on every AstaPS-Resource row, so the cap reads the same either way; 017 reads `KJCEFNKLGBO` through an alias meanwhile | 064 |
 | `ShopmallRecommendConfigData` | `condVec[].LEEOGLHOKII` | `param1Str` | located by value: the one row's level cond reads `"1"`, as AstaPS-Resource's `param1Str` on the same row; 017 reads it through an alias meanwhile | 064 |
 | `CusmtomGadgetSlotExcelConfigData` | `passPartIdList`, `optionalPartsIdList` | `optionalPartsIdList`, `passPartIdList` (official `optional_parts_id_list`, `pass_part_id_list`) | located by value: the 7.2 dump names the two lists the other way round; AstaPS-Resource's `optionalPartsIdList` equals 7.2's `passPartIdList` on all 90 rows, and official refuses a part outside the optional list, which only the 90-row list allows; 017's `CustomSlotRow` reads the 7.2 keys swapped | 052 |
-| `AvatarSkillExcelConfigData`; `Ability` (`ClearShareCD`) | `MGHCOOIHKFA` | `shareCDID` | located by value: every value is a `ShareCDExcelConfigData` id, and `ClearShareCD`'s field is the same identifier; not yet in the map (the 7.2 pack still spells it so), 017 reads it through an alias meanwhile | 045 |
+| `AvatarSkillExcelConfigData`; `Ability` (`ClearShareCD`) | `MGHCOOIHKFA` | `shareCDID` | added, located by value: every value is a `ShareCDExcelConfigData` id, and `ClearShareCD`'s field is the same identifier; 017 keeps the alias until the live pack is rebuilt with the map | 045 |
+| `BlossomChestExcelConfigData` | `KDINCOCNHKF` | `chestGadgetId` | added, recovered from the 7.2 client's chest row reader (069); 017 reads both keys | 069 |
+| `HomeWorldRaiseFishExcelConfigData` | `HKBEDFHPPID`, `BHGPIELAGNI` | pond special type, the fish special types it takes | located by value (`Fishpond`, `Fishtank`, `LavaFishpond`; `["Fish"]`, `["LavaFish"]`); post-3.4 table, no 3.4 name, not in the map, 017 reads the keys | 052 |
 
 ### Path index
 
@@ -387,7 +389,8 @@ when every step passes:
    as `DialogExcelConfigData`, 93 MB, and `ManualTextMapConfigData`); merge split tables; apply
    `names/excel/`; convert digit-string hash values to numbers; write sorted.
 3. BinOutput: only the allow list of folders the server reads (`Ability`, `AbilityGroup`,
-   `Avatar`, `Common`, `Coop` (060), `Gadget`, `GCG` (074, 076), `HomeworldDefaultSave`,
+   `Avatar`, `Common`, `Coop` (060), `Gadget`, `GCG` (074, 076), `HomeFurniture/Fishpond` (052,
+   format 2.11; `HomeFurniture/Fishtank` stays out, the 7.2 dump decodes it wrong), `HomeworldDefaultSave`,
    `LevelDesign/Routes` (048, format 2.1), `LevelEntity`, `Monster`, `Quest`, `Scene/Point`, `Scene/WorldArea` (039), `Talent`,
    `Widget`, `WidgetNew` (072)); `BinOutput/Talk` (57,643 files) and the other folders are left
    out. The `_unknown/` files a followed excel field names, when no allow-listed file holds the

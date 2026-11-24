@@ -423,6 +423,13 @@ and info hooks, and the moderation callout.
   calls 075's `snapshot::on_layout`; the owner's first home scene reports 075's
   `self_home_entered`, and each entry into any home's room, a friend's included, its
   `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
+  `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
+  owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
+  the requester; the 7.2 reply has no command id yet and is dropped.
+  - [ ] **In-game:** in your realm, place the Fishpond (373601), save, open it and put in two
+    owned fish; the fish stay listed in the pond after leaving and re-entering the realm.
+  - [ ] **In-game:** with the same pond, try to put in more of one fish than owned; the client
+    or the server refuses it and the pond keeps its earlier fish.
   - [ ] **In-game:** in a fresh Floating Abode realm, walk through the main house door; the
     interior's walls, floor and default furniture draw (no starfield) and the gate trace shows
     `HomeGetArrangementInfoReq` for 2202 after the jump; leave through the entrance (doors and
