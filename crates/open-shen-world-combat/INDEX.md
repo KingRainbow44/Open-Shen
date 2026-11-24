@@ -195,7 +195,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     in the host's world a monster's hits leave its HP bar full.
   - [ ] **In-game:** with an HP-debt avatar, take HP debt with its skill, log out and back in; the
     debt bar shows the same debt.
-  - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
+  - [x] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
     field HP bar and on the party and attributes pages.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
   `charge_efficiency`, `hp_ratio`, `normalise_hp`.

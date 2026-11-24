@@ -101,7 +101,7 @@ authorities read.
     command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties
     when it starts.
   - [ ] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
-  - [ ] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
+  - [x] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
     there after swapping avatars.
   - [ ] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
     client's bar after release.
@@ -335,7 +335,8 @@ authorities read.
     or limbo phase) and keep hitting it there; after a relog the HP bar is still at the line,
     and the next phase does not end on the first hit.
 - `src/sync.rs`: `ability_control_block` (the embryo list), `ability_sync_state` (with
-  `mixin_recover_infos`), `send_ability_change`,
+  `mixin_recover_infos`), `send_ability_change` (to the entity's owner only, a team entity's
+  included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks.
   - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest
@@ -346,7 +347,7 @@ authorities read.
   `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team
   entity its scene's level config `teamAbilities` (dungeons too), then its owner's team ability
   groups (`server_entity_wanted`).
-  - [ ] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
+  - [x] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
   - [ ] **In-game:** with mist trial schedule 5114001 open, enter the Howling Trial (dungeon 8301,
     scene 47201) through the activity page; the `PlayerEnterSceneNotify` team ability info lists

@@ -961,6 +961,35 @@ Weekly guest 266 Sigewinne needs (agent):
 `RULES_REVISION` is 13. Tests first, one per item in its module, each watched failing against a
 `todo!()` stub; `tests/pack_decks.rs` adds one game per deck of guests 266 and 270.
 
+### Wave 13 vocabulary (stage 3)
+
+Weekly guests 267 Mualani and 269 Kinich (Nightsoul) and Mamere's pool need (agent, unless an
+official source is named):
+
+- A character's or a Technique's skill script's `play_when` refuses the attack while it fails,
+  read on the skill's source (the character or the Technique's card); the AI never plans it
+  (Surfshark Wavebreaker once in Nightsoul's Blessing, Spiritway once a round).
+- `TriggerPoint::AfterTechnique` (official `GCG_TRIGGER_ACTION_VEHICLE_POST`): a Technique
+  resolved, about its holder, the Technique's card the cur card and its skill the cur skill.
+- `TriggerPoint::AddSummon` (official `GCG_TRIGGER_ON_ADD_SUMMON`): a summon newly entered its
+  side's zone (a refreshed one does not), the cur card that summon; `Target::EventCard`, the
+  event's cur card.
+- `TokenKey::NYX_VALUE` (25, `GCG_TOKEN_NYX_VALUE`, from the 7.1 client's `GCGTokenType` order) holds
+  Nightsoul points on a Nightsoul's Blessing; `TriggerPoint::NightsoulSpent` (the lowering half
+  of official `GCG_TRIGGER_ON_NYX_VALUE_CHANGE`): the token went down, about the card's holder,
+  the card the cur card, the points spent the amount.
+- `Effect::TriggerEndPhase { target, random, tag }`: the End Phase triggers of the summons `target`
+  names (only those whose rows carry `tag`), or of one of them at random, run now.
+- `Condition::DamagedBy { cards }`: the hit was dealt by a character, summon or card of one of
+  these ids (`Event.by`, else the source of the damage being revised).
+- `Target::OpponentNearest`: the opposing living character nearest the cur character's position,
+  the lower on a tie; `Target::Next`: the owner's next living character after its active one.
+- `Effect::StealHand { highest }`: that many of the opponent's highest current cost hand cards
+  leave their hand and a fresh copy of each joins the owner's; `Draw.side`: whose deck draws.
+
+`RULES_REVISION` is 14. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub; `tests/pack_decks.rs` adds one game per deck of guest 267.
+
 ### Catalog
 
 ```rust
@@ -1826,4 +1855,37 @@ None.
      Untunable (3006, 3007), Adventure (keyword 66), Simulanka summons and cards, Battle Plan,
      Forbidden Knowledge, Distant Storm, Workout, Nightsoul (Natlan Locations and foods).
   5. Rule 3's reaction skills 121 to 137 (game 26), as above.
+  Known gaps left: Discover refresh is refused and the offer's other fields are unset (wave 11).
+- [11-24-2026] (14:43:38) Stage 3 wave 13 (`feat/gcg-engine-wave5-vocabulary`): 988 scripts make
+  the decks of weekly guest 267 Mualani playable; Kinich (269) is scripted in full but waits on
+  Iktomisaurus' Location, Item and Food pool; 16 more of Mamere's pool cards are scripted (85 of
+  104, 19 left). The vocabulary is under "Wave 13 vocabulary (stage 3)", `RULES_REVISION` 14.
+  Agent picks: Bite Target keeps its stacks in `LIFE` and adds them twice, through two identical
+  being-hit revises, then leaves on the hit by Mualani or Shark Missile; Sharky Surfboard spends a
+  Nightsoul point only when no standby character lives to switch to; Bitey Shark leaves when the
+  point count reaches 0 and takes Nightsoul's Blessing with it, so Abundant Phlogiston cannot
+  restore a last point; Koholasaurus' Spiritway and Mualani's talent pick a random summon for the
+  player's choice; Kinich's swap of positions with a chosen character is not modelled (no 7.2
+  message for it) and his Nightsoul's Blessing stays; Grapple Link counts Burning Flame's hits as
+  Burning DMG; stolen hand cards arrive as fresh copies; Calligraphy Tavern spends a usage even
+  with no Simulanka summon; a Simulanka summon's `COUNTER` is its effect's size, which "+1 to its
+  number of effects" raises; Forbidden Knowledge's once a round and untunable halves are not
+  modelled; Stadium of the Sacred Flame's In Effect lasts 2 rounds as a duration.
+- [11-24-2026] (14:43:38) Stage 3 hand-off after wave 13 (`feat/gcg-engine-wave5-vocabulary`), for
+  the next agent, in order:
+  1. Mamere's pool: 19 of the 104 obtainable Food, Location, Companion and Item cards lack scripts
+     (`isCanObtain` cards tagged `GCG_TAG_FOOD`, `PLACE`, `ALLY` or `ITEM`, Mamere excluded). It
+     blocks 246, 248, 256, 260, 261, 264 (Eremite Teatime), 268, 269 (Iktomisaurus) and 296.
+     Systems, by cards: Cost Increase and Cost Reduction on hand cards (`GCG_TOKEN_COST_INCREASE`
+     30, `COST_DECREASE` 31; Tideseal Stone, Frostmoon Enclave, Nightmare Omen, Silvermoon Hall),
+     Adventure (keyword 66, `Reaction_1711`; Adventurers' Guild, Seymour, Bona and Cocouik, Chenyu
+     Brew), Empowerment and Untunable (3006, 3007; Nasha Town, Kuuvahki Experimental Design
+     Bureau), Select follow-ups (Masters of the Night-Wind, Mystique Soup, Lepine-Pauline's
+     Investment Plan), preparing a skill as a trigger (Collective of Plenty's Workout, Harvest's
+     Boon), a card added to the hand as a trigger (Puff Pops), Melusine Support (Serene), Lunar
+     reactions and Battle Plan (Netochka), Roulette Special's four random buffs.
+  2. Weekly guest 268 Clorinde (also Mamere): Night Vigil turning heals into Bond of Life, Hunter's
+     Vigil's damage and heal capped at 4, Furina's Arkhe state switching her summons, the character
+     with the least damage taken, Revelry stacks.
+  3. Guests after 270, then rule 3's reaction skills 121 to 137 (game 26), as above.
   Known gaps left: Discover refresh is refused and the offer's other fields are unset (wave 11).

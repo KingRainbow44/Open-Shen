@@ -334,8 +334,9 @@ player side owns (056).
    `"Hexenzirkel"`, 49 of them on abilities outside the Hexenzirkel skills) is left out until
    what it gates is recovered.
 4. If the entity has `InScene` and its init is `Finished`, send `AbilityChangeNotify
-   { entity_id, ability_control_block }` to `viewers_of` (the official refresh after
-   `RefreshAbilityGuard`).
+   { entity_id, ability_control_block }` to its owner only (official
+   `refreshAbilityOnGuardFinish` after `RefreshAbilityGuard` uses `Player::sendProto`); a team
+   entity's owner is `TeamEntity::owner`, which no view lists.
 
 Monsters and gadgets have no grants. 049 and 048 call, at spawn:
 
@@ -760,7 +761,7 @@ pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: Grou
   `AbilityGroupSourceGroup`; no 7.2 caller here reads it).
 - Tests (`group.rs`): `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`,
   `attaching_a_team_group_adds_its_abilities_to_the_team_entity`,
-  `an_unknown_or_held_group_is_refused`, `detaching_removes_the_abilities_and_notifies_the_viewers`,
+  `an_unknown_or_held_group_is_refused`, `detaching_removes_the_abilities_and_notifies_only_the_owner`,
   `a_list_of_groups_refreshes_each_avatar_once`,
   `a_team_entity_spawned_later_holds_the_team_groups`. No in-game item of its own: 051 and 053
   carry the checks of their callers.
@@ -900,7 +901,7 @@ Unit tests:
   with `OPEN_SHEN_TEST_PACK`, `the_real_pack_avatar_rows_match_the_7_2_data` checks depot 701's
   group and the 748 groups.
 - `grant.rs`: `avatar_embryo_order_matches_the_documented_sources`,
-  `a_depot_swap_keeps_the_talent_instances_and_refreshes_the_viewers`,
+  `a_depot_swap_keeps_the_talent_instances_and_refreshes_the_owner`,
   `a_removed_grant_removes_its_instance`, `a_talent_modify_ability_resolves_percent_params`,
   `an_unlock_talent_param_lands_in_talent_params`,
   `an_unknown_ability_hash_is_skipped_with_a_warning`,
@@ -1322,7 +1323,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
     `an_ability_granted_after_init_gets_only_the_server_talent_override`,
     `a_talent_change_refreshes_only_the_server_overrides`,
     `an_unlock_talent_param_lands_in_talent_params`,
-    `a_talent_change_after_init_refreshes_the_viewers`, each seen failing first.
+    `a_talent_change_after_init_refreshes_the_owner`, each seen failing first.
   - Not built: `UnlockControllerConditions` (no official server effect, above); `ModifySkillCD`
     (no skill cooldown state yet); the depot `abilityGroup` writer (needs a
     `BinOutput/AbilityGroup` loader in resources, outside this branch); talents of an avatar's
@@ -1403,7 +1404,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
     named `AbilityGroupTable` because `AbilityGroups` is `group.rs`'s player component.
   - World-ability needed no change: `sync_granted_abilities` already reconciles a `SkillDepot`
     swap and refreshes the viewers. The test
-    `a_depot_swap_keeps_the_talent_instances_and_refreshes_the_viewers` pins that and passed on
+    `a_depot_swap_keeps_the_talent_instances_and_refreshes_the_owner` pins that and passed on
     its first run, as it exercises existing code.
   - Not built: `targetTalents` (two 7.2 groups have them; `group.rs` reads them when built).
 - [11-19-2026] (21:57:00) An `AbilityGroup` entry that carries `abilityGroupTargetType` but fails to parse now fails
@@ -1667,3 +1668,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `ConductShock` branch taking the applier's first `ElementShock` source. The game installs the
   non-animal monster test and routes the event to 061. Tests seen failing on `todo!()` first. No
   in-game check: the shock source only moves server-side reaction credit.
+- [11-24-2026] (19:33:52) On `fix/game-midsession-abilities` (B-1): a team ability group change
+  (the seelie's `DynamicAbility_Toys_Seelie03`) sent its `AbilityChangeNotify` to the team
+  entity's viewers, and no view lists a team entity, so nobody got it; a hidden field avatar's
+  went nowhere either. `send_ability_change` now sends to the entity's owner only, as official
+  `refreshAbilityOnGuardFinish` (`Player::sendProto`). Tests seen failing first.
