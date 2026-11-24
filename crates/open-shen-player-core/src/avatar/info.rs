@@ -223,7 +223,7 @@ pub fn notify_skill_info(world: &mut World, avatar: Entity) {
 }
 
 /// Official `notifySkillInfo`'s message; `None` with nothing to list.
-pub(crate) fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInfoNotify> {
+pub fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInfoNotify> {
     let guid = world.get::<ObjectGuid>(avatar)?.0;
     let depots = world.get::<AvatarDepots>(avatar)?;
     let skill_map = skill_map(world, avatar, depots.current, depots.current_state()?);

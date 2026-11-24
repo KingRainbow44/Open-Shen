@@ -11,6 +11,7 @@ use tracing::warn;
 use super::{AvatarFashion, Wardrobe, by_guid, info};
 use crate::basic::open_state::OpenStateId;
 use crate::basic::profile;
+use crate::event::{PlayerEventKind, emit_player};
 
 const OPEN_STATE_AVATAR_FASHION: OpenStateId = OpenStateId(54);
 
@@ -149,11 +150,9 @@ pub(crate) fn on_avatar_change_costume(
     let costume = (req.costume_id != 0).then_some(CostumeId(req.costume_id));
     let retcode = match check_change_costume(world, ctx.player, Guid(req.avatar_guid), costume) {
         Ok(plan) => {
-            let avatar = plan.avatar;
             change_costume(world, plan);
-            if let Some(notify) = info::skill_info_notify(world, avatar) {
-                send(world, Recipient::Player(ctx.uid), notify);
-            }
+            let guid = Guid(req.avatar_guid);
+            emit_player(world, ctx.player, PlayerEventKind::CostumeChanged { guid });
             Retcode::SUCC
         }
         Err(retcode) => retcode,
@@ -186,7 +185,7 @@ pub(crate) fn worn_costume(world: &World, avatar: Entity) -> u32 {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::{ActionReasonType, AvatarSkillInfo, AvatarSkillInfoNotify};
+    use open_shen_proto::game::ActionReasonType;
     use open_shen_types::SkillId;
 
     use super::*;
@@ -330,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn a_costume_change_sends_the_avatars_cooling_skills() {
+    fn a_costume_change_raises_costume_changed_and_sends_no_skill_info_itself() {
         let (mut harness, avatar, guid) = with_avatar();
         let player = harness.player;
         unlock_costume(&mut harness.world, player, OTHER_COSTUME);
@@ -351,25 +350,20 @@ mod tests {
 
         on_avatar_change_costume(&mut harness.world, &ctx, req(OTHER_COSTUME));
         on_avatar_change_costume(&mut harness.world, &ctx, req(CostumeId(1)));
+        harness.settle();
 
-        let sent = harness.sent();
-        let notifies: Vec<_> = sent
+        let skill_infos = harness
+            .sent()
             .into_iter()
             .filter(|packet| packet.kind() == MessageKind::AvatarSkillInfoNotify)
-            .map(|packet| AvatarSkillInfoNotify::try_from(packet).unwrap())
+            .count();
+        assert_eq!(skill_infos, 0);
+        let changed: Vec<_> = harness
+            .events()
+            .into_iter()
+            .filter(|kind| matches!(kind, PlayerEventKind::CostumeChanged { .. }))
             .collect();
-        let info = AvatarSkillInfo {
-            pass_cd_time: 200,
-            full_cd_time_list: vec![6_000],
-            max_charge_count: 1,
-            ..Default::default()
-        };
-        let expected = AvatarSkillInfoNotify {
-            guid: guid.0,
-            skill_map: [(90032, info)].into(),
-            ..Default::default()
-        };
-        assert_eq!(notifies, [expected]);
+        assert_eq!(changed, [PlayerEventKind::CostumeChanged { guid }]);
     }
 
     #[test]
