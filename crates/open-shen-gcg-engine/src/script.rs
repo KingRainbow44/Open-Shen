@@ -687,6 +687,16 @@ pub enum Condition {
     CurCardKind {
         kind: CardKind,
     },
+    /// The dice of the cost being revised, as revised so far.
+    CostDice {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The first character `target` names has `element` applied.
+    HasAura {
+        target: Target,
+        element: Element,
+    },
     /// The damage's target had `element` applied before the hit.
     TargetAura {
         element: Element,
@@ -816,7 +826,8 @@ impl Condition {
             | Self::InPlayVar { value, .. }
             | Self::CurCardCost { value, .. }
             | Self::CharactersHolding { value, .. }
-            | Self::CharacterHp { value, .. } => {
+            | Self::CharacterHp { value, .. }
+            | Self::CostDice { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -839,6 +850,7 @@ impl Condition {
             | Self::CurCardIs { .. }
             | Self::CurCardPlayedBefore
             | Self::TargetAura { .. }
+            | Self::HasAura { .. }
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }
@@ -1042,6 +1054,10 @@ pub enum Count {
     ElementKinds,
     /// Dice of the row costs of the cards attached to the owner's characters.
     EquippedCost,
+    /// Distinct faces among the owner's dice, Omni included.
+    DiceKinds,
+    /// The owner's supports that left play this match.
+    SupportsDiscarded,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

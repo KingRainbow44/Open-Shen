@@ -4,7 +4,7 @@ use tracing::debug;
 
 use crate::catalog::{CardCatalog, CardKind, SkillTag};
 use crate::damage::DamageElement;
-use crate::dice::{Cost, CostKind, Element};
+use crate::dice::{Cost, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId};
 use crate::resolve::Action;
 use crate::script::{CardTag, Condition, Count, EventValue, Parity, Side, TriggerPoint, Value};
@@ -404,6 +404,14 @@ impl Duel {
                 .and_then(|event| event.card)
                 .and_then(|card| catalog.card(self.cards[&card].id))
                 .is_some_and(|def| def.kind == *kind),
+            Condition::CostDice { cmp, value } => event
+                .and_then(|event| event.amount)
+                .is_some_and(|dice| cmp.holds(number(dice), self.value(catalog, ctx, *value))),
+            Condition::HasAura { target, element } => self
+                .targets(ctx, *target)
+                .first()
+                .and_then(|guid| self.character(*guid))
+                .is_some_and(|state| state.aura.elements().contains(element)),
             Condition::TargetAura { element } => {
                 event.is_some_and(|event| event.aura.contains(element))
             }
@@ -608,6 +616,11 @@ impl Duel {
             Count::Hand => field.hand.len(),
             Count::Summons => field.summons.len(),
             Count::Plays => field.round_vars.plays as usize,
+            Count::DiceKinds => {
+                let faces: BTreeSet<DieFace> = field.dice.faces().iter().copied().collect();
+                faces.len()
+            }
+            Count::SupportsDiscarded => field.supports_discarded as usize,
             Count::ElementKinds => {
                 let elements: BTreeSet<Element> = field
                     .characters
@@ -704,7 +717,7 @@ mod tests {
 
     use super::*;
     use crate::catalog::SkillTag;
-    use crate::dice::Element;
+    use crate::dice::{DieFace, Element};
     use crate::ids::{CardId, TokenKey};
     use crate::ops::Operation;
     use crate::output::{ActionKind, Msg};
@@ -2133,5 +2146,56 @@ mod tests {
 
         assert!(!fresh);
         assert!(holds_on(&duel, &catalog, &ctx, before));
+    }
+
+    #[test]
+    fn count_of_dice_kinds_counts_the_distinct_faces_of_the_owners_dice() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        duel.fields[0].dice = crate::dice::Dice::new(vec![
+            DieFace::Omni,
+            DieFace::Omni,
+            DieFace::Of(Element::Geo),
+        ]);
+        let two = r#"{"type": "CountOf", "of": "DiceKinds", "cmp": "Eq", "value": 2}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, two));
+    }
+
+    #[test]
+    fn count_of_supports_discarded_counts_the_owners_supports_that_left_play_this_match() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let support = Place::Support { side: Side::Own };
+        let kept = create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            TestCatalog::SUPPORT.0,
+            support,
+        );
+        let gone = create(&mut duel, &catalog, Controller::A, CARD, support);
+        let destroy = Effect::DestroyCard {
+            target: Target::This,
+            card: None,
+        };
+
+        run(&mut duel, &catalog, gone, destroy);
+
+        let one = r#"{"type": "CountOf", "of": "SupportsDiscarded", "cmp": "Eq", "value": 1}"#;
+        assert!(duel.in_play(kept));
+        assert!(holds_on(&duel, &catalog, &ctx, one));
+    }
+
+    #[test]
+    fn has_aura_reads_the_elements_on_the_first_character_target_names() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let b = duel.active(Controller::B).unwrap();
+        let aura = &mut duel.character_mut(b).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[]);
+        let has = |element| {
+            format!(r#"{{"type": "HasAura", "target": "OpponentActive", "element": "{element}"}}"#)
+        };
+
+        assert!(holds_on(&duel, &catalog, &ctx, &has("Cryo")));
+        assert!(!holds_on(&duel, &catalog, &ctx, &has("Pyro")));
     }
 }

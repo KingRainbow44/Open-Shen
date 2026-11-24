@@ -1366,6 +1366,9 @@ impl Duel {
         }
 
         let field = &mut self.fields[owner.index()];
+        if zone == Zone::Assist {
+            field.supports_discarded += 1;
+        }
         for cards in [
             &mut field.combat_statuses,
             &mut field.summons,

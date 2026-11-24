@@ -114,6 +114,8 @@ pub struct Field {
     pub used_legend: bool,
     /// Ids of the cards played this match.
     pub played: BTreeSet<CardId>,
+    /// Supports that left play this match.
+    pub supports_discarded: u32,
 }
 
 /// `GCGEndReason` without `DEFAULT` and `GM`.

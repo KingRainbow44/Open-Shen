@@ -305,7 +305,7 @@ impl Duel {
             ..Event::at(TriggerPoint::BeforeSkill, who)
         };
 
-        self.revise_cost(catalog, who, cost, |duel, held| match &held.modifier {
+        self.revise_cost(catalog, who, cost, |duel, held, _| match &held.modifier {
             Modifier::SkillUseCostRevise {
                 delta,
                 when,
@@ -346,13 +346,20 @@ impl Duel {
             ..Event::at(TriggerPoint::AfterPlayCard, who)
         };
 
-        let mut revised = self.revise_cost(catalog, who, cost, |duel, held| match &held.modifier {
-            Modifier::PlayCardCostRevise { delta, when, on } => {
-                let ctx = duel.ctx(held, event.clone());
-                duel.holds(catalog, &ctx, when)
-                    .then_some(CostChange::of(*delta, *on))
+        let mut revised = self.revise_cost(catalog, who, cost, |duel, held, so_far| {
+            match &held.modifier {
+                Modifier::PlayCardCostRevise { delta, when, on } => {
+                    let dice = u32::try_from(so_far.dice_count()).unwrap_or(u32::MAX);
+                    let event = Event {
+                        amount: Some(dice),
+                        ..event.clone()
+                    };
+                    let ctx = duel.ctx(held, event);
+                    duel.holds(catalog, &ctx, when)
+                        .then_some(CostChange::of(*delta, *on))
+                }
+                _ => None,
             }
-            _ => None,
         });
         let dice = i32::try_from(revised.cost.dice_count()).unwrap_or(i32::MAX);
         if dice == 0 {
@@ -397,7 +404,7 @@ impl Duel {
             ..Event::at(TriggerPoint::AfterSwitch, who)
         };
         let mut revised =
-            self.revise_cost(catalog, who, &base, |duel, held| match &held.modifier {
+            self.revise_cost(catalog, who, &base, |duel, held, _| match &held.modifier {
                 Modifier::ChangeCharacterReviseCost { delta, when } => {
                     let ctx = duel.ctx(held, event.clone());
                     duel.holds(catalog, &ctx, when)
@@ -427,14 +434,14 @@ impl Duel {
         catalog: &CardCatalog,
         who: Controller,
         cost: &Cost,
-        change_of: impl Fn(&Self, &Held) -> Option<CostChange>,
+        change_of: impl Fn(&Self, &Held, &Cost) -> Option<CostChange>,
     ) -> Revised {
         let mut revised = Revised {
             cost: cost.clone(),
             used: Vec::new(),
         };
         for held in self.held(catalog, who) {
-            let Some(change) = change_of(self, &held) else {
+            let Some(change) = change_of(self, &held, &revised.cost) else {
                 continue;
             };
             let next = match change.on {
@@ -1320,6 +1327,31 @@ mod tests {
         assert_eq!((to_hydro.cost.dice_count(), slow), (1, false));
         assert_eq!(to_pyro.cost.dice_count(), 0);
         assert!(quick);
+    }
+
+    #[test]
+    fn cost_dice_reads_the_cost_being_revised_as_revised_so_far() {
+        let catalog = holding(
+            GcgCardType::Assist,
+            r#""modifiers": [{"type": "PlayCardCostRevise", "delta": -1,
+                "when": {"type": "CostDice", "cmp": "Ge", "value": 2}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let support = Place::Support { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, CARD, support);
+        let card = duel.field(Controller::A).hand[0];
+        let unaligned = |count| {
+            Cost(vec![CostItem {
+                kind: CostKind::Unaligned,
+                count,
+            }])
+        };
+
+        let two = duel.card_cost(&catalog, Controller::A, card, &unaligned(2));
+        let one = duel.card_cost(&catalog, Controller::A, card, &unaligned(1));
+
+        assert_eq!(two.cost, unaligned(1));
+        assert_eq!(one.cost, unaligned(1));
     }
 
     #[test]
