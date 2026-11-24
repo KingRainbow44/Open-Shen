@@ -103,7 +103,7 @@ fn discounted(rules: &WeeklyBossRules, original_resin: u32) -> u32 {
 }
 
 /// Official `fillWeeklyBossResinDiscountInfo`: `resin_cost` stays discounted once claims run out.
-pub(super) fn discount_info(
+pub fn discount_info(
     world: &World,
     player: Entity,
     rules: &WeeklyBossRules,

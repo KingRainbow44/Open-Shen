@@ -22,8 +22,8 @@ pub use entry::entry_info;
 pub use persist::DUNGEON_RECORDS;
 pub use roster::roster_dungeons;
 pub use weekly_boss::{
-    WeeklyBossCost, WeeklyBossRules, count_weekly_discount, is_weekly_boss_chest, week_day,
-    weekly_boss_cost,
+    WeeklyBossCost, WeeklyBossRules, count_weekly_discount, discount_info, is_weekly_boss_chest,
+    week_day, weekly_boss_cost,
 };
 
 /// `DungeonExcelConfigData.involveType` values that allow co-op; 7.2 uses only the middle one.

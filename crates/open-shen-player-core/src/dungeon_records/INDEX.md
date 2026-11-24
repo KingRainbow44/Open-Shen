@@ -32,7 +32,8 @@ weekly boss resin discount and the world boss chest takes.
 - `weekly_boss.rs`: `WeeklyBossRules` (`CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` and the
   `DUNGEON_ENTRY_TYPE_TRIAL` entries' dungeons), `is_weekly_boss_chest`, `weekly_boss_cost`
   (`ceil(original * ratio)` for the week's first claims), `count_weekly_discount`, the entry
-  panel's `discount_info` and `next_week_start`, and `week_day` (official `getTimeWeekDay`, which
-  picks an entrance's daily domains); weeks start on Monday at the daily reset hour.
+  panel's and boss chests' `discount_info` and `next_week_start`, and `week_day` (official
+  `getTimeWeekDay`, which picks an entrance's daily domains); weeks start on Monday at the daily
+  reset hour.
   - [ ] **In-game:** defeat Andrius (scene 3, group 133002259) and claim his chest; 30 of the 60
     resin goes (the week's first discounted claim), and the chest's dialog showed 30.
