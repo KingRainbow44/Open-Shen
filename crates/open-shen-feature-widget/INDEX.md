@@ -20,10 +20,10 @@ and fireworks.
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
   timer (official `refreshAllWidgets`): `next_expiry`, `arm_expiry` on spawn, placing and each op,
   its firing notifying and emitting `AnchorPointsExpired`.
-  - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
+  - [x] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
     walk away and teleport to it from the map; the waypoint gadget stands where the character
     stood and the teleport lands there.
-  - [ ] **In-game:** `give 220005 1` (the portable waypoint, `$type` `MJDPJJBINAD`), place one and
+  - [x] **In-game:** `give 220005 1` (the portable waypoint, `$type` `MJDPJJBINAD`), place one and
     stay online past its lasting time; the waypoint leaves the map and its gadget vanishes.
 - `src/attach_group.rs`: Attach ability group widgets (official
   `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
@@ -54,7 +54,7 @@ and fireworks.
   `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`),
   `settle`/`settle_player` (at each login, a use stamped past the clock after a rewind restarts
   at now), `clear` (every group, anchor and bonfire cooldown, each group sent as ready).
-  - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then
+  - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then
     `time reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
 - `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
   past the cooldown) settles a one-off gather point detector's quick use from the seam's

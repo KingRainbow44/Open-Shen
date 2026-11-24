@@ -58,9 +58,16 @@ and info hooks, and the moderation callout.
   `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
   its live fight props and life state, in `AvatarInfo`. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
-  avatar's level from `AvatarCore`, for world-combat's damage recompute.
+  avatar's level from `AvatarCore`, for world-combat's damage recompute. The
+  `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for each avatar joining a
+  field (official `notifySkillInfo` on scene entry and team change), to its own player only.
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
+  - [ ] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
+    more than 5 s left; after the load her skill button still shows the cooldown running.
+  - [ ] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
+    that avatar and back while it cools; the button shows the cooldown still running, and the
+    host's skill buttons do not change.
   - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
@@ -944,7 +951,7 @@ and info hooks, and the moderation callout.
     6 s; the gadget vanishes without another use.
   - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
     `AllWidgetDataNotify`.
-  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
+  - [x] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
     and leave it; the waypoint gadget stands again where it was placed.
   - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
     Waverider at waypoint 1003 (`tp 4887 440 4703 3`); the serve ability comes off on boarding.

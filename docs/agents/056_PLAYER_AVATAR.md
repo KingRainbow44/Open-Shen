@@ -2032,3 +2032,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   full_cd_time_list }`; `skill_map` lists the cooling skills from the seam component, and
   `AvatarChangeCostumeReq` success sends `AvatarSkillInfoNotify` with them (official
   `notifySkillInfo`). In-game checks on the `avatar/` entries, unticked.
+- [11-24-2026] (09:18:29) On `fix/player-core-skill-info-on-enter`: `notify_skill_info` (official
+  `SkillComp::notifySkillInfo`) sends `AvatarSkillInfoNotify` to the avatar's own player; the
+  game seam runs it for each avatar joining a field, so a scene entry, relogin and team change
+  carry the cooldowns the 7.2 client dropped from the login `AvatarDataNotify` (045 "Skill
+  cooldowns"). In-game checks on the seam's `avatar.rs` entry, unticked.

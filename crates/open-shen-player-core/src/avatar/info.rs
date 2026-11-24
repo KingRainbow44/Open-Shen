@@ -212,7 +212,17 @@ fn cooling(world: &World, avatar: Entity) -> BTreeMap<SkillId, (u32, Vec<u32>)> 
     cooling
 }
 
-/// Official `notifySkillInfo`, sent only after a costume change; `None` with nothing to list.
+/// Official `notifySkillInfo`: to the avatar's own player, only when a skill is listed.
+pub fn notify_skill_info(world: &mut World, avatar: Entity) {
+    let Some((_, uid)) = owner_of(world, avatar) else {
+        return;
+    };
+    if let Some(notify) = skill_info_notify(world, avatar) {
+        send(world, Recipient::Player(uid), notify);
+    }
+}
+
+/// Official `notifySkillInfo`'s message; `None` with nothing to list.
 pub(crate) fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInfoNotify> {
     let guid = world.get::<ObjectGuid>(avatar)?.0;
     let depots = world.get::<AvatarDepots>(avatar)?;
