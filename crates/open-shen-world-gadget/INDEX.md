@@ -500,7 +500,8 @@ monster weapons and the monster death pipeline.
     host is refused.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
-  `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`.
+  `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`;
+  `child_pose` (official `createHomeGatherBundle`) for 052's home trees.
 - `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route, half built on a
   failed init: reversed, reciprocated, leg times by the next point's velocity, each point's
   `rotType` reach and leave rotations and its wait and move turns;

@@ -98,6 +98,7 @@ message HomePlantSubFieldBin
   field 1 seed_id uint32 implicit
   field 2 planted_at_ms uint64 implicit
   field 3 home_gather_id uint32 implicit
+  field 4 gathers_left uint32 repeated
 message HomePoseBin
   field 1 pos open_shen.common.VecBin implicit
   field 2 rot open_shen.common.VecBin implicit

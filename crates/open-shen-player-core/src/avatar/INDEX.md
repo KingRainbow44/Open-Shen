@@ -199,7 +199,7 @@ the avatar save part and the avatar login notifies.
   refused `AVATAR_ID_ERROR` (official 3.4 with no recommendation config).
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler
     among them; the gate trace shows both requests answered and no undecodable frame.
-  - [ ] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press
+  - [x] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press
     its Training Guide button; the guide opens on the party and lists each avatar's talent and
     level-up materials instead of dropping back to the Paimon menu.
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not),

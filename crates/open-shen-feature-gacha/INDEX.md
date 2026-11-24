@@ -28,7 +28,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [x] **In-game:** with Ballad in Goblets open and the wish menu up, run `open-shen-cli activity
     calendar set banner 1019 19 <its begin> <now>`, then reopen the menu; it is gone without a
     restart and the two permanent banners stay. Set a later end and it returns with that end date.
-  - [ ] **In-game:** with a player in the world, run `open-shen-cli activity calendar
+  - [x] **In-game:** with a player in the world, run `open-shen-cli activity calendar
     disable-banner 893 22`, then open the wish menu; Wanderlust Invocation is gone without a
     restart. Run `open-shen-cli activity calendar remove banner 893` and reopen; it is back.
   - [ ] **In-game:** on a fresh account, run `open-shen-cli activity calendar disable-banner 803
@@ -48,7 +48,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1307 307 <now> <in a year>`,
     then open the wish menu; Vesna's banner shows her art, When Warm Winds Cavort and Diona,
     Chongyun and Faruzan.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1280 280 <now> <in a year>`
+  - [x] **In-game:** run `open-shen-cli activity calendar set banner 1280 280 <now> <in a year>`
     and the same for `1308 308`, then open the wish menu; Skirk's banner is titled Void Star's
     Advent and Vodyanitsa's Surging Ballad.
   - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1019 19 <now> <in a year>`
@@ -57,7 +57,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
 - `src/card.rs`: `AvatarCard`, `avatar_card` and `client_item`: an avatar pool item, as its
   `MATERIAL_AVATAR` card id or a bare avatar id, resolved to the card the client is sent and the
   avatar granted.
-  - [ ] **In-game:** on an event banner, make a ten-pull; every character it gives shows on its
+  - [x] **In-game:** on an event banner, make a ten-pull; every character it gives shows on its
     result card, none as a blank card, and the history page lists the pulls.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}`, `{banner}`,
   `{up5}` and `{up4}` url placeholders filled in, the up lists after overrides; it moves the random
@@ -67,11 +67,11 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   with the rules its record counts); a banner whose times limit is spent is left out of the info
   list. `OPEN_STATE_GACHA` (31) is checked first: while locked the three requests answer a bare
   141 and the notify does nothing. `notify_simple_info`: the login `GachaSimpleInfoNotify`.
-  - [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog;
+  - [x] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog;
     reopening the dialog shows the chosen item and its fate points.
   - [ ] **In-game:** on a weapon banner with a wish item set, pull until two five-star weapons
     other than it land; the next five-star is the wish item and the fate points go back to 0.
-  - [ ] **In-game:** on a weapon banner of a new schedule the epitomized path shows as new; open
+  - [x] **In-game:** on a weapon banner of a new schedule the epitomized path shows as new; open
     it, reopen the wish menu, and it no longer does.
   - [ ] **In-game:** on a pack without the `Server/Gacha*` overlay rows, open the wish menu from
     the Paimon menu; it stops loading at once with the client's wish-unavailable result (retcode
@@ -84,7 +84,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     the account never wished on, then relog; the Paimon menu's wish entry shows the new mark.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and
   `on_authkey_issued`.
-  - [ ] **In-game:** after a ten-pull on Wanderlust Invocation, open History from the wish menu;
+  - [x] **In-game:** after a ten-pull on Wanderlust Invocation, open History from the wish menu;
     the Standard Wish tab lists the ten pulls newest first with their time, each weapon as Weapon
     and each avatar as Character, both by name (not id), four-stars marked (4-Star) in purple.
 - `src/lib.rs`: `PLUGIN` (`feature-gacha`): the banner set per world, the random on spawn, the
@@ -121,7 +121,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [x] **In-game:** with a five-star avatar at five constellations and one of its constellation
     items still in the bag, pull it again; the result screen shows the Masterless Stella Fortuna,
     not a second constellation item.
-  - [ ] **In-game:** with Masterless Starglitter at its bag cap (`open-shen-cli player give`),
+  - [x] **In-game:** with Masterless Starglitter at its bag cap (`open-shen-cli player give`),
     make a ten-pull on Wanderlust Invocation; it is refused with the bag-full message and the ten
     fates stay in the bag.
   - [ ] **In-game:** on Ballad in Goblets, pull until a lost 50/50 turns into a win; the client

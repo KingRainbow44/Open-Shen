@@ -404,6 +404,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - [11-20-2026] Re-checked CustomGCResources and the AstaPS drop snapshot: none of the 1,409 empty
   rows (1000100 included) is filled in any allowed source.
+- [11-23-2026] Home crops (`052_WORLD_HOME.md`): of the 58 `dropID`s in
+  `HomeWorldPlantExcelConfigData`'s gathers, 25 are missing from `Server/DropTable.json`; the 33
+  present each drop the gather point's own item once, so 052 harvests through the gather row's
+  item and never rolls them.
 
 ### Chest drop tags
 
