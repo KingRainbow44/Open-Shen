@@ -79,6 +79,8 @@ pub struct CardState {
     pub absorbed: Vec<DieFace>,
     /// The skill its creator had it prepare, besides any `prepare` of its own scripts.
     pub prepares: Option<SkillId>,
+    /// A hand card with Invalidation (card 208): played, it does nothing.
+    pub invalidated: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -381,6 +383,7 @@ impl Duel {
             round_uses: BTreeMap::new(),
             absorbed: Vec::new(),
             prepares: None,
+            invalidated: false,
         };
         self.cards.insert(guid, card);
 

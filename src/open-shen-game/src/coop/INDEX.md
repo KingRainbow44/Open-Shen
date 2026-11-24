@@ -236,7 +236,8 @@ and the world chat channel.
   `home.drop` and `home.enter` subjects of this game.
 - `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the queued packets
   (`sent`, `mp_flags`), the `Coop` harness (one game or two on one bus, a fake `player.locate`,
-  the gate's side of a transfer).
+  the gate's side of a transfer; `launch_on` over a harness of the caller's, `born_as` with
+  another hero).
 - `world_chat.rs`: `PlayerChatReq` handler (official `onPlayerChatReq`): typed lines and icons to
   every world player on channel 0, its retcodes, and `ChatPace`, the per-player flood check with
   `PlayerChatCDNotify`; the 7.2 `CONST_VALUE_MP_CHAT_PARAM` limits.

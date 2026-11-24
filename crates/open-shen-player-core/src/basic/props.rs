@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     PlayerPropChangeReasonNotify, PlayerPropNotify, PropChangeReason, PropValue, Retcode,
@@ -525,8 +526,10 @@ pub(crate) fn player_level_at_least(world: &World, player: Entity, params: [u32;
 }
 
 /// React system: one `PlayerPropNotify` per player per settle round, unchanged props left out.
-pub(crate) fn send_prop_notifies(world: &mut World) {
-    let mut pending = world.query_filtered::<Entity, With<PendingPropNotify>>();
+pub(crate) fn send_prop_notifies(
+    world: &mut World,
+    pending: &mut QueryState<Entity, With<PendingPropNotify>>,
+) {
     let players: Vec<Entity> = pending.iter(world).collect();
     for player in players {
         flush_prop_notifies(world, player);

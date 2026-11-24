@@ -240,6 +240,34 @@ impl Duel {
 
                 actions
             }
+            Effect::ConvertDice { face, count } => {
+                let held = self.fields[owner.index()].dice.len();
+                let count = count.map_or(held, |count| amount(self, count).unsigned_abs() as usize);
+                let faces = self.dice_faces(ctx, *face, count.min(held));
+                self.convert_dice(owner, faces);
+                Vec::new()
+            }
+            Effect::Invalidate { side } => {
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                let open: Vec<CardGuid> = self.fields[whose.index()]
+                    .hand
+                    .iter()
+                    .copied()
+                    .filter(|card| !self.cards[card].invalidated)
+                    .collect();
+                if !open.is_empty() {
+                    let bound = u32::try_from(open.len()).expect("a hand fits u32");
+                    let card = open[self.rng.below(bound) as usize];
+                    self.cards
+                        .get_mut(&card)
+                        .expect("hand cards exist")
+                        .invalidated = true;
+                }
+                Vec::new()
+            }
             Effect::CopyEventCard => {
                 let card = ctx.event.as_ref().and_then(|event| event.card);
                 match card {
@@ -329,12 +357,20 @@ impl Duel {
                 amount: value,
                 target,
                 element,
+                tag,
                 first,
             } => {
                 let delta = self.value(catalog, ctx, *value);
                 let mut targets = self.living(ctx, *target);
                 if let Some(element) = element {
                     targets.retain(|guid| self.character_element(*guid) == Some(*element));
+                }
+                if let Some(tag) = tag {
+                    targets.retain(|guid| {
+                        catalog
+                            .character(self.cards[guid].id)
+                            .is_some_and(|def| def.tags.contains(tag))
+                    });
                 }
                 if *first {
                     targets.truncate(1);
@@ -902,9 +938,39 @@ impl Duel {
     /// Gives the owner up to `count` dice of `face` and returns how many it got.
     fn gen_dice(&mut self, ctx: &ScriptCtx, face: DiceGen, count: usize) -> usize {
         let owner = self.owner(ctx.this);
+        let held = self.fields[owner.index()].dice.len();
+        let faces = self.dice_faces(ctx, face, DICE_MAX.saturating_sub(held).min(count));
+        let gained = faces.len();
+        self.add_dice(owner, faces);
+
+        gained
+    }
+
+    /// Turns the last of `owner`'s dice not already Omni into `faces`, then sorts and announces them.
+    fn convert_dice(&mut self, owner: Controller, faces: Vec<DieFace>) {
         let before = self.fields[owner.index()].dice.faces().to_vec();
-        let room = DICE_MAX.saturating_sub(before.len()).min(count);
-        let faces = match face {
+        let mut after = before.clone();
+        let mut slots: Vec<usize> = (0..after.len()).rev().collect();
+        slots.sort_by_key(|slot| after[*slot] == DieFace::Omni);
+        for (slot, face) in slots.into_iter().zip(faces) {
+            after[slot] = face;
+        }
+        let mut dice = Dice::new(after);
+        dice.sort(&self.dice_priority(owner));
+        let after = dice.faces().to_vec();
+        self.fields[owner.index()].dice = dice;
+        self.emit(Msg::AddDice {
+            controller: owner,
+            before,
+            after,
+            reason: Reason::Effect,
+        });
+    }
+
+    /// `room` dice of `face` for the owner of `ctx`'s card, fewer when the face has no element.
+    fn dice_faces(&mut self, ctx: &ScriptCtx, face: DiceGen, room: usize) -> Vec<DieFace> {
+        let owner = self.owner(ctx.this);
+        match face {
             DiceGen::Omni => vec![DieFace::Omni; room],
             DiceGen::Of(element) => vec![DieFace::Of(element); room],
             DiceGen::ActiveElement | DiceGen::CharacterElement | DiceGen::NextElement => {
@@ -922,11 +988,7 @@ impl Duel {
                 elements.truncate(room);
                 elements.into_iter().map(DieFace::Of).collect()
             }
-        };
-        let gained = faces.len();
-        self.add_dice(owner, faces);
-
-        gained
+        }
     }
 
     /// Adds `faces` to `owner`'s dice up to the limit, sorted, and announces them.
@@ -2111,6 +2173,7 @@ mod tests {
             amount: Value::Const(amount),
             target: Target::Active,
             element: None,
+            tag: None,
             first: false,
         };
 
@@ -2885,6 +2948,103 @@ mod tests {
         assert_eq!(duel.cards[&copy].id, CardId(costly));
         assert_eq!(duel.character(b).unwrap().hp, 7);
         assert_eq!(duel.field(Controller::A).round_vars.discards, 1);
+    }
+
+    #[test]
+    fn charge_with_a_tag_charges_only_the_targets_whose_rows_carry_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let charge = r#"{"type": "Charge", "amount": 1, "target": "AllCharacters",
+            "tag": "GCG_TAG_ELEMENT_HYDRO"}"#;
+
+        run(&mut duel, &catalog, own[0], effect(charge));
+
+        let energy: Vec<u32> = own
+            .iter()
+            .map(|guid| duel.character(*guid).unwrap().energy)
+            .collect();
+        assert_eq!(energy, [0, 1, 0]);
+    }
+
+    #[test]
+    fn convert_dice_turns_that_many_dice_or_all_of_them_to_the_face() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        duel.fields[0].dice = Dice::new(vec![DieFace::Of(Element::Pyro); 4]);
+        let omni = |dice: &Duel| {
+            let faces = dice.field(Controller::A).dice.faces();
+            faces.iter().filter(|face| **face == DieFace::Omni).count()
+        };
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "ConvertDice", "face": "Omni", "count": 1}"#),
+        );
+        let one = omni(&duel);
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "ConvertDice", "face": "Omni"}"#),
+        );
+
+        assert_eq!(one, 1);
+        assert_eq!(omni(&duel), 4);
+    }
+
+    #[test]
+    fn a_would_be_defeated_trigger_keeps_its_holder_alive_for_its_effects() {
+        let catalog = status(
+            r#""triggers": [{"point": "WouldBeDefeated", "then": [
+            {"type": "Heal", "amount": 4, "target": "Character"},
+            {"type": "DestroyCard", "target": "This"}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let guard = create(
+            &mut duel,
+            &catalog,
+            Controller::B,
+            STATUS,
+            Place::Status { on: Target::Active },
+        );
+        set_hp(&mut duel, b, 2);
+        let five =
+            r#"{"type": "Damage", "element": "Piercing", "amount": 5, "target": "OpponentActive"}"#;
+
+        run(&mut duel, &catalog, a, effect(five));
+        let saved = duel.character(b).unwrap().clone();
+        run(&mut duel, &catalog, a, effect(five));
+
+        assert_eq!(saved.life, Life::Alive);
+        assert_eq!(saved.hp, 4);
+        assert!(!duel.in_play(guard));
+        assert_eq!(duel.character(b).unwrap().life, Life::Defeated);
+    }
+
+    #[test]
+    fn invalidate_marks_one_card_of_that_sides_hand_not_yet_marked() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let theirs = duel.field(Controller::B).hand.clone();
+        let invalidate = r#"{"type": "Invalidate", "side": "Opponent"}"#;
+
+        run(&mut duel, &catalog, a, effect(invalidate));
+        run(&mut duel, &catalog, a, effect(invalidate));
+
+        let marked = |hand: &[CardGuid]| {
+            hand.iter()
+                .filter(|card| duel.cards[card].invalidated)
+                .count()
+        };
+        assert_eq!(marked(&theirs), 2);
+        assert_eq!(marked(&duel.field(Controller::A).hand), 0);
     }
 
     #[test]

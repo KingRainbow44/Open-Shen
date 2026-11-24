@@ -159,6 +159,8 @@ pub enum TriggerPoint {
     Discard,
     /// An effect gave `side` one die; heard once per die.
     GainDice,
+    /// The holder of this card would be defeated; the first that holds keeps it alive at 0 HP.
+    WouldBeDefeated,
 }
 
 /// Official `GCGExecEffect*`.
@@ -262,6 +264,9 @@ pub enum Effect {
         /// Only the targets of this element.
         #[serde(default)]
         element: Option<Element>,
+        /// Only the targets whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
         /// Only the first target left.
         #[serde(default)]
         first: bool,
@@ -343,6 +348,16 @@ pub enum Effect {
     },
     /// A copy of the event's card goes to the owner's hand.
     CopyEventCard,
+    /// One random card of `side`'s hand without Invalidation gains it.
+    Invalidate {
+        side: Side,
+    },
+    /// The owner's dice, or that many of them, become `face`.
+    ConvertDice {
+        face: DiceGen,
+        #[serde(default)]
+        count: Option<Value>,
+    },
 }
 
 const fn one() -> u8 {
@@ -411,7 +426,9 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
-            Self::DiscardHand { highest } => out.extend(highest.iter().copied()),
+            Self::DiscardHand { highest } | Self::ConvertDice { count: highest, .. } => {
+                out.extend(highest.iter().copied());
+            }
             Self::Conditional { when, .. } => {
                 when.values(out);
                 for effect in self.inner() {
@@ -436,7 +453,8 @@ impl Effect {
             | Self::ReturnToHand { .. }
             | Self::ReclaimDice { .. }
             | Self::CopyDeckTop { .. }
-            | Self::CopyEventCard => {}
+            | Self::CopyEventCard
+            | Self::Invalidate { .. } => {}
         }
     }
 }

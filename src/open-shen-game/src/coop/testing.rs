@@ -238,7 +238,11 @@ impl Coop {
     }
 
     async fn launch(apart: bool) -> Self {
-        let harness = born::stock_harness("").await;
+        Self::launch_on(born::stock_harness("").await, apart).await
+    }
+
+    /// `start` or `apart` over a harness the caller built, such as one on a real pack.
+    pub(crate) async fn launch_on(harness: Harness, apart: bool) -> Self {
         let mut peer = None;
         if apart {
             let registry = crate::GameBuilder::stock().assemble().unwrap().registry;
@@ -314,6 +318,12 @@ impl Coop {
 
     /// A new player born and placed in its own world on `session`; its saves are left waiting.
     pub(crate) async fn born(&mut self, session: u32, uid: Uid) {
+        self.born_as(session, uid, crate::login::born::tests::HERO)
+            .await;
+    }
+
+    /// `born` with `avatar_id` as the hero, for a pack without the fixture's.
+    pub(crate) async fn born_as(&mut self, session: u32, uid: Uid, avatar_id: u32) {
         self.gate(session)
             .open_login(session, uid.0, u64::from(session));
         let login = PlayerLoginReq {
@@ -327,7 +337,7 @@ impl Coop {
             .kinds_until(session, MessageKind::PlayerLoginRsp)
             .await;
         let born = SetPlayerBornDataReq {
-            avatar_id: crate::login::born::tests::HERO,
+            avatar_id,
             nick_name: format!("Player{}", uid.0),
             ..SetPlayerBornDataReq::default()
         };

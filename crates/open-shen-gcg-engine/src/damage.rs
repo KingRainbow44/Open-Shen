@@ -81,8 +81,16 @@ impl Duel {
         character.hp = hp_before.saturating_sub(amount);
         let hp_after = character.hp;
         if hp_after == 0 {
-            character.life = Life::Defeated;
-            self.fresh_defeats.push(damage.target);
+            match self.defeat_guard(catalog, damage.target) {
+                Some(guard) => actions.push(guard),
+                None => {
+                    let character = self
+                        .character_mut(damage.target)
+                        .expect("checked alive above");
+                    character.life = Life::Defeated;
+                    self.fresh_defeats.push(damage.target);
+                }
+            }
         }
         let stats = &mut self.stats;
         stats[target_side].damage_taken += hp_before - hp_after;

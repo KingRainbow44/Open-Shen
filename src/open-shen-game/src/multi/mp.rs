@@ -4,6 +4,7 @@ use std::future::Future;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
     PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With, World, WorldKind,
@@ -369,8 +370,7 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion) {
 }
 
 /// Once per react pass: a change goes out at once; an unlistable player not held is removed.
-fn publish_changed(world: &mut World) {
-    let mut players = world.query_filtered::<Entity, With<PlayerUid>>();
+fn publish_changed(world: &mut World, players: &mut QueryState<Entity, With<PlayerUid>>) {
     let players: Vec<Entity> = players.iter(world).collect();
     for player in players {
         match verdict(world, player) {
@@ -496,6 +496,11 @@ mod tests {
     use crate::coop::testing::{self, Coop, GUEST, HOST, into_dungeon, set_mp_setting};
     use crate::runtime::testing::fixture_pack;
 
+    fn react_pass(world: &mut World) {
+        let mut players = world.query_filtered::<Entity, With<PlayerUid>>();
+        publish_changed(world, &mut players);
+    }
+
     #[test]
     fn a_solo_owner_is_listed_with_its_card() {
         let registry = testing::registry();
@@ -590,7 +595,7 @@ mod tests {
         begin_session(&mut world, host, epoch(7));
         begin_session(&mut world, guest, epoch(8));
 
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert_eq!(unlisting(&mut world, host), Some(stamp(7, 2)));
         assert_eq!(unlisting(&mut world, guest), None);
     }
@@ -600,7 +605,7 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(is_listed(&world, host));
 
         on_detach(&mut world, HOST);
@@ -608,7 +613,7 @@ mod tests {
             enterable(&world, host),
             Err(Retcode::MP_PLAYER_DISCONNECTED)
         );
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(!is_listed(&world, host));
 
         on_login(&mut world, host);
@@ -620,11 +625,11 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
 
         on_detach(&mut world, HOST);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert_eq!(verdict(&world, host), Verdict::Hold);
         assert!(is_listed(&world, host));
     }
@@ -636,12 +641,12 @@ mod tests {
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
 
-        publish_changed(&mut world);
+        react_pass(&mut world);
         let last = &world.get::<LastListing>(host).unwrap().0;
         assert_eq!(last.setting, MpSettingKind::ASK);
 
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         let last = &world.get::<LastListing>(host).unwrap().0;
         assert_eq!(last.setting, MpSettingKind::FREE);
     }
@@ -652,17 +657,17 @@ mod tests {
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
-        publish_changed(&mut world);
+        react_pass(&mut world);
 
         set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert_eq!(verdict(&world, host), Verdict::Hold);
         let last = &world.get::<LastListing>(host).unwrap().0;
         assert_eq!(last.setting, MpSettingKind::ASK);
         assert!(world.get::<Held>(host).is_some());
 
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(is_listed(&world, host));
         assert!(world.get::<Held>(host).is_none());
     }
@@ -673,12 +678,12 @@ mod tests {
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
-        publish_changed(&mut world);
+        react_pass(&mut world);
 
         close_co_op(&mut world);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert_eq!(verdict(&world, host), Verdict::Unlist);
         assert!(is_listed(&world, host));
         assert!(world.get::<Held>(host).is_some());
@@ -692,7 +697,7 @@ mod tests {
         set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
 
         on_login(&mut world, host);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(!is_listed(&world, host));
     }
 
@@ -828,15 +833,15 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(is_listed(&world, host));
 
         stand_in(&mut world, host, SceneKind::Dungeon);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(!is_listed(&world, host));
 
         stand_in(&mut world, host, SceneKind::BigWorld);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(is_listed(&world, host));
     }
 
@@ -848,7 +853,7 @@ mod tests {
         set_mode(&mut world, WorldMode::Multi);
 
         stand_in(&mut world, host, SceneKind::Dungeon);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(is_listed(&world, host));
     }
 
@@ -872,15 +877,15 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(is_listed(&world, host));
 
         close_co_op(&mut world);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(!is_listed(&world, host));
 
         open_state::set(&mut world, host, OPEN_STATE_MULTIPLAYER, 1);
-        publish_changed(&mut world);
+        react_pass(&mut world);
         assert!(is_listed(&world, host));
     }
 
