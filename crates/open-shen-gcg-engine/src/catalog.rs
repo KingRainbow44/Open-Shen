@@ -344,6 +344,22 @@ impl CardCatalog {
         self.skills.get(&id)
     }
 
+    /// The skills card `id` runs as it is played or created; a Technique waits to be used.
+    pub(crate) fn entry_skills(&self, id: CardId) -> Vec<SkillId> {
+        let technique = |skill: &SkillId| {
+            self.skill(*skill)
+                .is_some_and(|def| def.tag == Some(SkillTag::Vehicle))
+        };
+
+        self.card(id).map_or_else(Vec::new, |def| {
+            def.skills
+                .iter()
+                .copied()
+                .filter(|skill| !technique(skill))
+                .collect()
+        })
+    }
+
     pub fn rule(&self, id: RuleId) -> Option<&RuleConfig> {
         self.rules.get(&id)
     }

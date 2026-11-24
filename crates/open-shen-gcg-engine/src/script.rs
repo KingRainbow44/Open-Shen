@@ -157,6 +157,8 @@ pub enum TriggerPoint {
     CardLeavePlay,
     /// A card left `side`'s hand by a discard effect or a tune; the cur card is that card.
     Discard,
+    /// An effect gave `side` one die; heard once per die.
+    GainDice,
 }
 
 /// Official `GCGExecEffect*`.
@@ -705,6 +707,9 @@ pub enum Condition {
         tag: CardTag,
         cmp: Cmp,
         value: Value,
+        /// Counts each card id once.
+        #[serde(default)]
+        distinct: bool,
     },
     /// The last skill a character used dealt damage of one of `of`, reactions' hits included.
     SkillDealt {
@@ -749,7 +754,7 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
-    /// The event's character belongs to `side`, from this card's owner.
+    /// The event's character belongs to `side`, from this card's owner; else the event's side does.
     EventOnSide {
         side: Side,
     },
@@ -796,6 +801,15 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
+    /// The dice of the cur skill's cost as its row writes it, energy left out.
+    CurSkillDice {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// `side` declared the end of its round.
+    Passed {
+        side: Side,
+    },
     /// A token of the owner's first card in play of id `card`, 0 when there is none.
     InPlayVar {
         card: CardId,
@@ -809,7 +823,8 @@ pub enum Condition {
     Hurt {
         target: Target,
     },
-    /// The cur skill is a Normal Attack, its character's first skill since switching in this round.
+    /// The cur skill is a Normal Attack, its character's first since switching in this round or
+    /// holding a `GCG_TAG_FALL_ATTACK` card.
     PlungingAttack,
     /// The dice of the cur card's cost as its row writes it.
     CurCardCost {
@@ -856,6 +871,7 @@ impl Condition {
             | Self::CharactersWithTag { value, .. }
             | Self::AttachmentVar { value, .. }
             | Self::CurSkillCost { value, .. }
+            | Self::CurSkillDice { value, .. }
             | Self::InPlayVar { value, .. }
             | Self::CurCardCost { value, .. }
             | Self::CharactersHolding { value, .. }
@@ -895,6 +911,7 @@ impl Condition {
             | Self::HitReacted
             | Self::Hurt { .. }
             | Self::PlungingAttack
+            | Self::Passed { .. }
             | Self::Active { .. } => {}
         }
     }

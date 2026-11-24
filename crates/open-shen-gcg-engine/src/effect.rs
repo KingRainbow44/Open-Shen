@@ -304,8 +304,9 @@ impl Duel {
 
             Effect::GenDice { face, count } => {
                 let count = amount(self, *count).unsigned_abs() as usize;
-                self.gen_dice(ctx, *face, count);
-                Vec::new()
+                let gained = self.gen_dice(ctx, *face, count);
+                let gain = Event::at(TriggerPoint::GainDice, owner);
+                vec![Action::Fire(gain); gained]
             }
 
             Effect::Reroll { times } => {
@@ -898,7 +899,8 @@ impl Duel {
             .collect()
     }
 
-    fn gen_dice(&mut self, ctx: &ScriptCtx, face: DiceGen, count: usize) {
+    /// Gives the owner up to `count` dice of `face` and returns how many it got.
+    fn gen_dice(&mut self, ctx: &ScriptCtx, face: DiceGen, count: usize) -> usize {
         let owner = self.owner(ctx.this);
         let before = self.fields[owner.index()].dice.faces().to_vec();
         let room = DICE_MAX.saturating_sub(before.len()).min(count);
@@ -921,7 +923,10 @@ impl Duel {
                 elements.into_iter().map(DieFace::Of).collect()
             }
         };
+        let gained = faces.len();
         self.add_dice(owner, faces);
+
+        gained
     }
 
     /// Adds `faces` to `owner`'s dice up to the limit, sorted, and announces them.
@@ -1242,10 +1247,7 @@ impl Duel {
         if life.is_some_and(|life| *life <= 0) {
             actions.extend(self.leave_play(catalog, card, Reason::Effect));
         }
-        let skills = catalog
-            .card(id)
-            .map(|def| def.skills.clone())
-            .unwrap_or_default();
+        let skills = catalog.entry_skills(id);
         actions.extend(skills.into_iter().map(|skill| Action::UseSkill {
             source: card,
             skill,
