@@ -465,7 +465,7 @@ and info hooks, and the moderation callout.
     realm after A's nickname, not a blank owner.
   - [ ] **In-game:** in your realm, enter edit mode, place an owned furnishing, save;
     the save succeeds, and placing one more than owned is refused.
-  - [ ] **In-game:** enter the realm; the trust rank, realm and
+  - [x] **In-game:** enter the realm; the trust rank, realm and
     adeptal energy on the realm screen match the server's.
   - [x] **In-game:** in your realm, change the realm layout from the Tubby menu; the
     new realm loads.
