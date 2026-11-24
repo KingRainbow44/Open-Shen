@@ -329,6 +329,7 @@ impl Duel {
             card: character,
             reason: Reason::DieOnStage,
         });
+        self.place_chosen_statuses(catalog, who);
         self.die_queue.retain(|queued| *queued != who);
         self.done_waiting(who);
         if self.die_queue.is_empty() {

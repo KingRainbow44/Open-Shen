@@ -417,6 +417,14 @@ impl Duel {
                 .copied()
                 .filter(|guid| self.cards[guid].id == id)
                 .collect(),
+            Target::DamageTarget => ctx
+                .event
+                .as_ref()
+                .and_then(|event| event.target)
+                .into_iter()
+                .collect(),
+            Target::OpponentNext => self.next_character(owner.other()).into_iter().collect(),
+            Target::ActiveOrChosen => self.active(owner).into_iter().collect(),
             Target::MissingEnergy | Target::StandbyMissingEnergy => {
                 let mut characters = self.switch_order_from_active(owner);
                 if target == Target::StandbyMissingEnergy {
@@ -939,6 +947,13 @@ impl Duel {
         };
         let (controller, zone, holder) = match place {
             Place::Status { on } => {
+                let fallen = self
+                    .active(owner)
+                    .is_some_and(|active| self.life(active) == Some(Life::Defeated));
+                if on == Target::ActiveOrChosen && fallen {
+                    self.chosen_statuses.push((ctx.clone(), created));
+                    return Vec::new();
+                }
                 let Some(character) = self.living(ctx, on).into_iter().next() else {
                     return Vec::new();
                 };
@@ -1017,6 +1032,25 @@ impl Duel {
         actions.push(Action::Fire(event));
 
         actions
+    }
+
+    /// Creates the statuses `ActiveOrChosen` held back for `who` on its newly picked active one.
+    pub(crate) fn place_chosen_statuses(&mut self, catalog: &CardCatalog, who: Controller) {
+        let held = std::mem::take(&mut self.chosen_statuses);
+        let (mine, others): (Vec<_>, Vec<_>) = held
+            .into_iter()
+            .partition(|(ctx, _)| self.owner(ctx.this) == who);
+        self.chosen_statuses = others;
+
+        let mut actions = Vec::new();
+        for (ctx, created) in mine {
+            let created = Created {
+                place: Place::Status { on: Target::Active },
+                ..created
+            };
+            actions.extend(self.create_card(catalog, &ctx, created));
+        }
+        self.resolve(catalog, actions);
     }
 
     /// Adds `id` to `owner`'s hand, shown to its owner as a drawn card; nothing on a full hand.
@@ -1206,7 +1240,7 @@ fn absorbed(faces: &[DieFace], room: usize, distinct: bool) -> Vec<u32> {
 
 /// One `CreateCard`, its values unread.
 #[derive(Clone, Copy, Debug)]
-struct Created {
+pub(crate) struct Created {
     id: CardId,
     place: Place,
     max_stack: Option<Value>,
@@ -2483,5 +2517,83 @@ mod tests {
             duel.field(Controller::A).dice.faces(),
             [DieFace::Of(Element::Pyro)]
         );
+    }
+
+    #[test]
+    fn damage_target_names_the_character_the_events_damage_goes_to() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let foe = duel.field(Controller::B).characters[1];
+        let hit = ScriptCtx {
+            event: Some(Event {
+                target: Some(foe),
+                ..Event::at(TriggerPoint::DealDamage, Controller::A)
+            }),
+            ..ScriptCtx::new(a, SkillId(0))
+        };
+
+        assert_eq!(duel.targets(&hit, Target::DamageTarget), [foe]);
+        let none = ScriptCtx::new(a, SkillId(0));
+        assert_eq!(duel.targets(&none, Target::DamageTarget), []);
+    }
+
+    #[test]
+    fn opponent_next_names_the_opponents_next_living_character() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let foes = duel.field(Controller::B).characters.clone();
+        set_hp(&mut duel, foes[1], 0);
+
+        let ctx = ScriptCtx::new(a, SkillId(0));
+
+        assert_eq!(duel.targets(&ctx, Target::OpponentNext), [foes[2]]);
+    }
+
+    #[test]
+    fn active_or_chosen_names_the_living_active_character() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [1, 0]);
+        let a = duel.active(Controller::A).unwrap();
+
+        let ctx = ScriptCtx::new(a, SkillId(0));
+
+        assert_eq!(duel.targets(&ctx, Target::ActiveOrChosen), [a]);
+    }
+
+    #[test]
+    fn a_status_on_a_defeated_active_or_chosen_goes_on_the_character_picked_next() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let foes = duel.field(Controller::B).characters.clone();
+        set_hp(&mut duel, foes[0], 1);
+        let attack = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+        let held = |duel: &Duel| -> Vec<usize> {
+            foes.iter()
+                .map(|foe| duel.character(*foe).unwrap().attachments.len())
+                .collect()
+        };
+
+        let place = Place::Status {
+            on: Target::ActiveOrChosen,
+        };
+        create(&mut duel, &catalog, Controller::B, STATUS, place);
+        let waiting = held(&duel);
+        let pick = Operation::SelectOnStage {
+            character: foes[2],
+            dice: Vec::new(),
+        };
+        duel.apply(&catalog, Controller::B, pick, T0).unwrap();
+
+        assert_eq!(waiting, [0, 0, 0]);
+        assert_eq!(held(&duel), [0, 0, 1]);
+        let status = duel.character(foes[2]).unwrap().attachments[0];
+        assert_eq!(duel.cards[&status].id, CardId(STATUS));
     }
 }

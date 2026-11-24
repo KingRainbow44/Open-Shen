@@ -119,6 +119,7 @@ impl Duel {
             skill: Some(damage.skill),
             element: Some(damage.element),
             target: Some(damage.target),
+            reaction: reaction.map(|reaction| reaction.skill),
             ..Event::at(point, side)
         };
         let source = self.owner(damage.source);
@@ -459,5 +460,48 @@ mod tests {
         assert_eq!(duel.character(target).unwrap().hp, 6);
         assert!(duel.character(target).unwrap().aura.is_empty());
         assert_eq!(duel.stats[0].reactions, 1);
+    }
+
+    #[test]
+    fn the_damage_events_carry_the_reaction_the_hit_set_off() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = duel.active(Controller::B).unwrap();
+        cryo_aura(&mut duel, &catalog, target);
+        let damage_events = |actions: Vec<Action>| -> Vec<(TriggerPoint, Option<SkillId>)> {
+            let mut events = Vec::new();
+            for action in actions {
+                if let Action::Fire(event) = action
+                    && matches!(
+                        event.point,
+                        TriggerPoint::DealDamage | TriggerPoint::TakeDamage
+                    )
+                {
+                    events.push((event.point, event.reaction));
+                }
+            }
+            events
+        };
+
+        let pyro = hit(&duel, DamageElement::Of(Element::Pyro), 1);
+        let melt = damage_events(duel.deal(&catalog, pyro));
+        let physical = hit(&duel, DamageElement::Physical, 1);
+        let plain = damage_events(duel.deal(&catalog, physical));
+
+        let reacted = Some(SkillId(101));
+        assert_eq!(
+            melt,
+            [
+                (TriggerPoint::DealDamage, reacted),
+                (TriggerPoint::TakeDamage, reacted)
+            ]
+        );
+        assert_eq!(
+            plain,
+            [
+                (TriggerPoint::DealDamage, None),
+                (TriggerPoint::TakeDamage, None)
+            ]
+        );
     }
 }

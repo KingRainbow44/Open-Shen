@@ -490,6 +490,23 @@ impl Duel {
                     });
                 cmp.holds(number(total), self.value(catalog, ctx, *value))
             }
+            Condition::InPlayVar {
+                card,
+                token,
+                cmp,
+                value,
+            } => {
+                let held = self
+                    .cards
+                    .values()
+                    .find(|state| {
+                        state.id == *card && state.owner == owner && self.in_play(state.guid)
+                    })
+                    .and_then(|state| state.tokens.get(token).copied())
+                    .unwrap_or(0);
+                cmp.holds(held, self.value(catalog, ctx, *value))
+            }
+            Condition::HitReacted => event.is_some_and(|event| event.reaction.is_some()),
             Condition::TargetHolds { target, card } => {
                 let holder = self.targets(ctx, *target).into_iter().next();
                 holder
@@ -1692,5 +1709,39 @@ mod tests {
 
         assert!(!normal);
         assert!(holds_on(&duel, &catalog, &ctx, five));
+    }
+
+    #[test]
+    fn in_play_var_reads_a_token_of_the_owners_first_card_of_that_id() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        duel.cards
+            .get_mut(&ctx.this)
+            .unwrap()
+            .tokens
+            .insert(STAT, 2);
+        duel.cards.get_mut(&theirs).unwrap().tokens.insert(STAT, 5);
+        let reads = |card: u32, value: i32| {
+            format!(
+                r#"{{"type": "InPlayVar", "card": {card}, "token": 100, "cmp": "Eq",
+                    "value": {value}}}"#
+            )
+        };
+
+        assert!(holds_on(&duel, &catalog, &ctx, &reads(CARD, 2)));
+        assert!(holds_on(&duel, &catalog, &ctx, &reads(OTHER, 0)));
+    }
+
+    #[test]
+    fn hit_reacted_reads_whether_the_events_damage_set_off_a_reaction() {
+        let melt = Event {
+            reaction: Some(SkillId(101)),
+            ..any_event()
+        };
+        let (catalog, duel, ctx) = ctx_on_status(melt);
+        let (_, _, plain) = ctx_on_status(any_event());
+
+        assert!(duel.holds(&catalog, &ctx, &Condition::HitReacted));
+        assert!(!duel.holds(&catalog, &plain, &Condition::HitReacted));
     }
 }

@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use crate::catalog::{CardCatalog, RuleConfig};
 use crate::damage::DamageElement;
 use crate::dice::{Dice, Element};
+use crate::effect::Created;
 use crate::error::SetupError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
@@ -10,6 +11,7 @@ use crate::phase::{Awaiting, Phase};
 use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+use crate::trigger::ScriptCtx;
 
 /// Official `character_zone_max_size`.
 const FIXED_CHARACTERS_MAX: usize = 4;
@@ -225,6 +227,8 @@ pub struct Duel {
     pub(crate) match_skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
     /// The attacking side's dice before paying, while its attack resolves.
     pub(crate) attack_dice: Option<usize>,
+    /// Statuses for a defeated active character, held until its side picks the next one.
+    pub(crate) chosen_statuses: Vec<(ScriptCtx, Created)>,
 }
 
 impl Duel {
@@ -276,6 +280,7 @@ impl Duel {
             skill_reacted: false,
             match_skill_uses: BTreeMap::new(),
             attack_dice: None,
+            chosen_statuses: Vec::new(),
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);

@@ -691,6 +691,15 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
+    /// A token of the owner's first card in play of id `card`, 0 when there is none.
+    InPlayVar {
+        card: CardId,
+        token: TokenKey,
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The event's damage set off a reaction.
+    HitReacted,
 }
 
 impl Condition {
@@ -714,7 +723,8 @@ impl Condition {
             | Self::DamageAmount { value, .. }
             | Self::CharactersWithTag { value, .. }
             | Self::AttachmentVar { value, .. }
-            | Self::CurSkillCost { value, .. } => {
+            | Self::CurSkillCost { value, .. }
+            | Self::InPlayVar { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -738,7 +748,8 @@ impl Condition {
             | Self::EventCharacterIs { .. }
             | Self::EventByCharacter
             | Self::CardInHand { .. }
-            | Self::ChargedAttack => {}
+            | Self::ChargedAttack
+            | Self::HitReacted => {}
         }
     }
 }
@@ -787,6 +798,12 @@ pub enum Target {
     StandbyMissingEnergy,
     /// The owner's character of this id.
     OwnCharacter(CardId),
+    /// The character the event's damage goes to.
+    DamageTarget,
+    /// The opponent's next living character after its active one.
+    OpponentNext,
+    /// `Active`; a status created on it while it is defeated goes on the one its side picks next.
+    ActiveOrChosen,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
