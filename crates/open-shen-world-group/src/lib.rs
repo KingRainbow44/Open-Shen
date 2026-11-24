@@ -85,6 +85,9 @@ fn build(r: &mut Registrar) {
                 .in_set(Phase::World),
         );
     });
+    r.react(|schedule| {
+        schedule.add_systems(event::end_loops.in_set(Phase::World));
+    });
     r.on_event(challenge::on_ability_state_changed);
     r.on_event(challenge::on_creature_damaged);
     r.on_event(challenge::on_hp_ratio_changed);
@@ -104,6 +107,7 @@ fn build(r: &mut Registrar) {
 }
 
 fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<event::LoopCounts>();
     world.init_resource::<group::GroupIndex>();
     world.init_resource::<group::PatternGroupIndex>();
     world.init_resource::<load::GroupReload>();
