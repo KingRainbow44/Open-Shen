@@ -2112,3 +2112,15 @@ None.
   items add the type to the saved `ObtainedWoodTypes` and report 075's wood watchers. Tree types
   18 to 34 drop nothing until their drop rows are recovered (`079#drop-trees`). The 3.4 talent
   extra drop is not built (no 7.2 column). In-game check on the seam index's `tree.rs`, not run.
+- [11-24-2026] (12:05:00) Co-op whole-team death on `fix/game-coop-guest-revive`: in a
+  multiplayer world the 7.2 client opens its co-op down screen ("Down / Will revive at the most
+  recently visited Teleport Waypoint or Statue"), which has no revive button and no countdown and
+  sends no `WorldPlayerReviveReq`; it closes once the team stands again. Official 3.4 only runs
+  `rebornTeam` from that request, so after `WorldPlayerDieNotify` in a `WorldMode::Multi` world
+  `revive.rs` now schedules the same `rebornTeam` on a 5 s wall timer (`PendingMpRevive`; the
+  timer skips a team that stands again, a revive request cancels it). The 5 s wait is an agent
+  pick: neither 3.4's server nor the 7.2 client holds the official value. Tests:
+  `a_team_downed_in_a_multiplayer_world_revives_after_the_wait`,
+  `a_team_downed_alone_waits_for_the_revive_button`,
+  `a_revive_request_cancels_the_pending_revive`, written first against `todo!()` stubs. In-game
+  check on the seam index's `revive.rs`, not run.
