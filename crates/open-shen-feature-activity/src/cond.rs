@@ -251,14 +251,14 @@ fn evaluate(
     };
     let kind = kind_of(world, &row.activity_type);
     let hook = |item: &ActivityCondItem| (kind.cond)(world, player, activity, item);
+    let conds = world.resource::<ActivityIndex>().conds_of(activity);
 
     with_ctx(world, player, activity, record, |ctx| {
         let mut changes = Vec::new();
-        for &cond_id in &row.cond_group {
-            let Some(cond_row) = tables.conds.get(cond_id) else {
+        for &id in conds {
+            let Some(cond_row) = tables.conds.get(id.0) else {
                 continue;
             };
-            let id = ActivityCondId(cond_id);
             let holds = eval_group(cond_row, ctx, &hook);
             let old = record.conds.get(&id).copied().unwrap_or(CondState::Unmet);
             let new = next_state(old, holds, cond_row.is_only_meet_once);

@@ -76,9 +76,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   069's finished set, and the post-3.4 ones matched by
   name), `eval_group`, `update_conds` with `ActivityCondStateChangeNotify`, and `set_cond_state`
   for the quest execs; a cond type nobody knows is false and logged once.
-  - [ ] **In-game:** schedule activity 5049, run `grouplink register 50490401 5049` and, from its
-    third day, `grouplink finish 50490401`; the gate trace shows `ActivityCondStateChangeNotify`
-    with 50490402 among the met conds.
+  - [ ] **In-game:** on a pack whose `Server/NewActivityCondGroupExcelConfigData.json` carries
+    group 504901 with cond 50490402, schedule activity 5049, run `grouplink register 50490401 5049`
+    and, from its third day, `grouplink finish 50490401`; the gate trace shows
+    `ActivityCondStateChangeNotify` with 50490402 among the met conds.
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
 - `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,
@@ -194,7 +195,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId`, `ActivityCondId`, `ExhibitionId` (its
   series is `id / 1000`) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
-  ids to their activity.
+  ids to their activity, and `conds_of`, each activity's `condGroupId` resolved through the cond
+  group table (official `activity_cond_set_map`; a group the table lacks reads as a cond id).
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked and group
@@ -293,7 +295,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `SUMMER_TIME_2_8` activity's three exhibition watchers, `TREASURE_SEELIE` and `SUMMER_TIME`
   activities with their regions and float signals, a `TREASURE_MAP`, a `WINTER_CAMP` and a
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs and two sections among
-  its rows); `Caught` stands in for 069's bundles, and
+  its rows, and a `DIG` whose `condGroupId` names a cond group); `Caught` stands in for 069's bundles, and
   `finish_bundle` for its `finish`.
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`, reduced): at
   start each region's spot groups drawn with their tier's tokens and one bonus solution per bonus
