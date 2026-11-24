@@ -72,7 +72,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
     that avatar and back while it cools; the button shows the cooldown still running, and the
     host's skill buttons do not change.
-  - [ ] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the
+  - [x] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the
     load her skill button still shows the cooldown running.
   - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.

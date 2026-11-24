@@ -36,7 +36,7 @@ authorities read.
   top owner avatar (`cook.rs`), skill cooldowns (`cooldown.rs`): the cooldown
   `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, `ModifyAvatarSkillCD`, and
   `AvatarShareCDSkillStart` and `ClearShareCD` over world-combat's share cooldowns.
-  - [ ] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
+  - [x] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
     than 5 s left, and log back in; the skill button shows the cooldown still running from where
     it was, and the skill cannot be used again until it ends.
   - [x] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show
