@@ -972,16 +972,17 @@ fn group_script(
     load::group_script(world, scene_id, group_id).ok()
 }
 
-/// Official `getNextRefreshTimeAndRefreshInterval` from the group's last refresh; loaded only.
-fn group_next_refresh(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<i64> {
+/// Official `getNextRefreshTimeAndRefreshInterval` from the last refresh, loaded or saved.
+fn group_next_refresh(
+    world: &World,
+    scene_id: SceneId,
+    group_id: GroupId,
+    refresh_id: Option<u32>,
+) -> Option<i64> {
     let scene = scene_entity(world, scene_id)?;
-    let group = find_group(world, scene, group_id)?;
-    let refresh_id = world.get::<Group>(group)?.entry.refresh_id?;
     let data = &world.resource::<GameData>().0;
-    let policy = data.scene().refresh_policies.get(refresh_id)?;
-    let last = world
-        .get::<GroupRecords>(group)
-        .map_or(0, |records| records.last_refresh.as_secs());
+    let policy = data.scene().refresh_policies.get(refresh_id?)?;
+    let last = load::last_refresh(world, scene, group_id).as_secs();
     let zone = world
         .get_resource::<load::RefreshZone>()
         .copied()
@@ -1020,8 +1021,9 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
         let Some(script) = group_script(world, scene_id, group_id) else {
             continue;
         };
-        let entry_area = groups.entries[&group_id].1.area;
-        let next_refresh = group_next_refresh(world, scene_id, group_id);
+        let entry = &groups.entries[&group_id].1;
+        let entry_area = entry.area;
+        let next_refresh = group_next_refresh(world, scene_id, group_id, entry.refresh_id);
         let refresh_due = next_refresh.is_some_and(|next| now_secs > next);
         let next_refresh_at = next_refresh.map_or(0, |next| u32::try_from(next).unwrap_or(0));
         let monsters = script

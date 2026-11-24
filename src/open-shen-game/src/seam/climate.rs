@@ -4,12 +4,15 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{prop, set_prop};
 use open_shen_player_core::scene_progress::is_point_unlocked;
+use open_shen_player_quest::{QuestTrigger, trigger};
 use open_shen_types::{PointId, SceneId};
 use open_shen_world_combat::{BuffId, TeamBuffs, add_team_buff, del_team_buff_id};
 use open_shen_world_scene::climate::{ClimateMeter, TransCandidate, rates, trans_target};
 use open_shen_world_scene::config::WorldSceneConfig;
 use open_shen_world_scene::enter::{TransferDest, begin_transfer};
-use open_shen_world_scene::events::{ClimateChanged, ClimateMeterFull, EnteredScene};
+use open_shen_world_scene::events::{
+    ClimateAreaChanged, ClimateChanged, ClimateMeterFull, EnteredScene,
+};
 use open_shen_world_scene::location::PlayerLocation;
 use tracing::warn;
 
@@ -18,6 +21,18 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(climate_changed);
     r.on_event(climate_buffs_on_entered_scene);
     r.on_event(climate_meter_full);
+}
+
+/// `ClimateAreaChanged` follows `ClimateChanged`, so `CUR_CLIMATE` reads the new area props.
+pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(climate_area_changed);
+}
+
+fn climate_area_changed(world: &mut World, event: &ClimateAreaChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    trigger(world, player, QuestTrigger::ClimateArea);
 }
 
 fn enabled(world: &World) -> bool {

@@ -1,6 +1,8 @@
 //! This crate's events reported to player-watcher; a kind without a leaf there is dropped.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::prop;
+use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_watcher::table::{Cx, id_set};
 use open_shen_player_watcher::{Step, WatcherConfig, report_with, set_leaf_refresh};
 use open_shen_resources::WatcherTriggerType;
@@ -47,6 +49,30 @@ pub(crate) fn on_blossom_progress_finished(world: &mut World, event: &BlossomPro
 
     let kind = WatcherTriggerType::FinishSpecifedTypeBlossomNum;
     report_with(world, player, kind, event, finish_blossom_type);
+
+    let kind = WatcherTriggerType::FinishSpecifedTypeBlossomClimateMeter;
+    let finish = meter_at_finish(world, player, event);
+    report_with(world, player, kind, &finish, finish_blossom_climate_meter);
+}
+
+/// The player's climate meter when a blossom finished, as the seam mirrors it into 054's props.
+struct MeterAtFinish {
+    refresh_type: u32,
+    climate_type: u32,
+    meter_hundredths: i64,
+}
+
+fn meter_at_finish(
+    world: &World,
+    player: Entity,
+    event: &BlossomProgressFinished,
+) -> MeterAtFinish {
+    let climate_type = prop(world, player, PlayerProp::CurClimateType);
+    MeterAtFinish {
+        refresh_type: event.refresh_type,
+        climate_type: u32::try_from(climate_type).unwrap_or(0),
+        meter_hundredths: prop(world, player, PlayerProp::CurClimateMeter),
+    }
 }
 
 /// Official `OpenBlossomChestEvent`, by the chest row's refresh type code.
@@ -179,8 +205,20 @@ fn finish_blossom_type(config: &WatcherConfig, event: &BlossomProgressFinished) 
     (config.param(0) == Some(event.refresh_type)).then_some(Step::Add(1))
 }
 
+/// Official `FinishSpecifiedTypeBlossomClimateMeterWatcher`: refresh type, climate type, meter.
+fn finish_blossom_climate_meter(config: &WatcherConfig, finish: &MeterAtFinish) -> Option<Step> {
+    if config.param(0) != Some(finish.refresh_type) {
+        return None;
+    }
+    let filling = config.param(1).unwrap_or(0) == finish.climate_type;
+    let limit = i64::from(config.param(2).unwrap_or(0)) * 100;
+
+    (!filling || finish.meter_hundredths < limit).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::set_prop;
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_resources::TypeName;
     use open_shen_types::Uid;
@@ -407,6 +445,60 @@ mod tests {
         assert_eq!(finish_request(&listed, &request(3)), Some(Step::Add(1)));
         assert_eq!(finish_request(&listed, &request(1)), None);
         assert_eq!(finish_request(&any, &request(1)), Some(Step::Add(1)));
+    }
+
+    #[test]
+    fn a_climate_meter_blossom_watcher_steps_unless_that_meter_reached_its_param() {
+        let watcher = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::FinishSpecifedTypeBlossomClimateMeter),
+            params: ["7", "1", "20", "", ""].map(Box::from),
+            progress: 5,
+        };
+        let finish = |refresh_type, climate_type, meter_hundredths| MeterAtFinish {
+            refresh_type,
+            climate_type,
+            meter_hundredths,
+        };
+        let step = |at: MeterAtFinish| finish_blossom_climate_meter(&watcher, &at);
+
+        assert_eq!(step(finish(7, 1, 1999)), Some(Step::Add(1)));
+        assert_eq!(step(finish(7, 1, 2000)), None);
+        assert_eq!(step(finish(7, 2, 9000)), Some(Step::Add(1)));
+        assert_eq!(step(finish(7, 0, 0)), Some(Step::Add(1)));
+        assert_eq!(step(finish(6, 1, 0)), None);
+    }
+
+    #[test]
+    fn a_blossom_finish_reads_the_climate_meter_from_the_props() {
+        let mut harness = Harness::new();
+        let watcher = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::FinishSpecifedTypeBlossomClimateMeter),
+            params: ["7", "1", "20", "", ""].map(Box::from),
+            progress: 5,
+        };
+        add(&mut harness, ACHIEVEMENT, &watcher);
+        let (world, player) = (&mut harness.world, harness.player);
+        set_prop(world, player, PlayerProp::CurClimateType, 1);
+        set_prop(world, player, PlayerProp::CurClimateMeter, 2500);
+
+        let finished = BlossomProgressFinished {
+            uid: crate::testing::UID,
+            ..blossom(1, 7)
+        };
+
+        on_blossom_progress_finished(&mut harness.world, &finished);
+        harness.settle();
+        assert_eq!(cur(&harness, ACHIEVEMENT), 0);
+
+        set_prop(
+            &mut harness.world,
+            player,
+            PlayerProp::CurClimateMeter,
+            1000,
+        );
+        on_blossom_progress_finished(&mut harness.world, &finished);
+        harness.settle();
+        assert_eq!(cur(&harness, ACHIEVEMENT), 1);
     }
 
     #[test]

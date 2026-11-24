@@ -69,6 +69,8 @@ pub struct HuntingMonsterRow {
     /// Suites its final group adds, through `GetHuntingMonsterExtraSuiteIndexVec`.
     pub suite_id: Vec<u32>,
     pub initial_pose: u32,
+    /// A `BinOutput/LevelDesign/Routes` route the client walks the bounty along; 0 for none.
+    pub route_id: u32,
     /// Two empty slots on every 7.2 row.
     pub refresh_cond: Vec<HuntingRefreshCond>,
     /// Put on every avatar of the hunter and the world's guests during the chase.
@@ -276,7 +278,8 @@ mod tests {
             serde_json::from_str(r#"{"groupId": 1, "refIndex": [1001, 1002]}"#).unwrap();
         let bounty: HuntingMonsterRow = serde_json::from_str(
             r#"{"affix": [6120, 4056], "configId": 35003, "initialPose": 4, "level": 1,
-                "monsterId": 22110301, "reviseLevelId": 1005, "suiteId": [2]}"#,
+                "monsterId": 22110301, "reviseLevelId": 1005, "routeId": 321300027,
+                "suiteId": [2]}"#,
         )
         .unwrap();
 
@@ -318,6 +321,7 @@ mod tests {
             (bounty.suite_id.as_slice(), bounty.initial_pose),
             (&[2][..], 4)
         );
+        assert_eq!(bounty.route_id, 321300027);
     }
 
     #[test]

@@ -251,6 +251,25 @@ pub(crate) fn is_group_replaceable(
     replaceable(entry, saved).0
 }
 
+/// Official `getGroupLastRefreshTime`: the loaded group's, else its saved bin's, else 0.
+pub fn last_refresh(world: &World, scene: Entity, id: GroupId) -> UnixMillis {
+    let loaded = world
+        .resource::<GroupIndex>()
+        .get(GroupKey { scene, group: id });
+    if let Some(group) = loaded {
+        let records = world.get::<GroupRecords>(group);
+        return records.map_or(UnixMillis(0), |records| records.last_refresh);
+    }
+    let Some(groups) = scene_groups(world, scene) else {
+        return UnixMillis(0);
+    };
+
+    let saved = saved_envelope(world, scene, &groups, id);
+    let state = saved.components.get(GROUP_STATE.tag);
+    let bin = state.and_then(|blob| GroupStateCompBin::decode(&blob.data).ok());
+    UnixMillis(bin.map_or(0, |bin| bin.last_refresh_ms))
+}
+
 /// Deferred to a signal while a Lua call runs.
 pub(crate) fn reload_scene(world: &mut World, scene: Entity) {
     if lua_running(world) {
@@ -2142,6 +2161,23 @@ suites = { { rand_weight = 100 }, { rand_weight = 100, ban_refresh = true } }
                 .last_refresh,
             now
         );
+    }
+
+    #[test]
+    fn last_refresh_reads_the_loaded_group_then_the_saved_bin_then_zero() {
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
+        let saved_at = harness.world.resource::<WallClock>().now();
+        assert_eq!(last_refresh(&harness.world, scene, GroupId(1)), saved_at);
+        assert_eq!(
+            last_refresh(&harness.world, scene, GroupId(99)),
+            UnixMillis(0)
+        );
+
+        harness.advance(secs(301));
+        harness.load(scene, 1);
+
+        let now = harness.world.resource::<WallClock>().now();
+        assert_eq!(last_refresh(&harness.world, scene, GroupId(1)), now);
     }
 
     #[test]

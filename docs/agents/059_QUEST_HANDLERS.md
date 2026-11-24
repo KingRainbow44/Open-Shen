@@ -497,7 +497,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `AVATAR_ELEMENT_EQUAL` | 0 | 0 | element | 056 current avatar element | M5 | - |
 | `AVATAR_ELEMENT_NOT_EQUAL` | 0 | 0 | element | 056 current avatar element | M5 | - |
 | `COMPLETE_TALK` | 0 | 0 | talk id | 060 current talk (client-accept cond) | M5 | GA |
-| `CUR_CLIMATE` | 0 | 0 | climate area, climate | fact `climates` | M5 | - |
+| `CUR_CLIMATE` | 0 | 0 | climate type, climate area (0 any) | 054 climate area props | M8 | - |
 | `HISTORY_GOT_ANY_ITEM` | 0 | 0 | item id | 055 obtain history | M5 | GA |
 | `PLAYER_ENTER_REGION` | 0 | 0 | region id | fact `regions` | M5 | - |
 | `TIME_VAR_GT_EQ` | 0 | 0 | main quest id, index, hours | time var, wall clock | M5 | GA |
@@ -899,6 +899,35 @@ Tests: each refusal of `check` in order; `is_check` answers without renaming; a 
 the trimmed name, finishes a step waiting on its rename id but not another's, then notifies; a
 second rename is refused; the refresh finishes a step started after the rename.
 
+### Climate cond (`CUR_CLIMATE`, M8 small leftovers)
+
+Official `checkCond`'s `QUEST_COND_CUR_CLIMATE`: `params[0]` must equal the climate type of the
+area the player stands in (`PlayerBasicComp::getCurClimateAreaType`) and, when `params[1]` is
+present and nonzero, `params[1]` must equal that area's id (`getCurClimateAreaId`). No param
+fails. Both values are 039's climate meter (`ClimateMeter.area_type`, `area_id`), which the seam
+already mirrors into 054's props `CUR_CLIMATE_AREA_CLIMATE_TYPE` (10038) and
+`CUR_CLIMATE_AREA_ID` (10037); the cond reads the props, so it needs no `WorldReads` entry and
+reads 0 (no area) while the meter is off, as a player outside every climate area.
+
+Official `onChangeClimateAreaEvent` re-runs the accept checks of every `CUR_CLIMATE` quest;
+`ChangeClimateAreaEvent` fires when the area id changes (`updateClimateMeter`). 039's
+`update_climate` emits `ClimateAreaChanged { uid }` on a new area id, after `ClimateChanged`
+(whose seam handler writes the props first), and the seam's quest registration turns it into
+`trigger(QuestTrigger::ClimateArea)`, which only accept checks hear.
+
+```rust
+// trigger.rs
+/// Official `ChangeClimateAreaEvent`; only accept checks hear it.
+QuestTrigger::ClimateArea,
+// cond/player.rs
+pub(super) fn cur_climate(cx: &CondCx, cond: &QuestCond) -> bool;
+```
+
+No 7.2 quest uses the cond, and no quest content reads the climate. Tests: the cond holds on the
+area's type with no area id or the area's own, fails on another type, another area or no param;
+`ClimateArea` accepts a quest waiting on the cond; walking into an area emits one
+`ClimateAreaChanged` and standing in it none (039).
+
 ## Persistence
 
 None of its own. Handlers write only 058's `QuestBook` (vars, dynamic groups, team lock) and the
@@ -1047,8 +1076,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [x] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
 - [x] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups whose driver is
   built, `LUA_NOTIFY` included, each test-first.
-- [ ] The M5 conds with no driver on main: `CUR_CLIMATE`, `PLAYER_ENTER_REGION`,
-  `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`.
+- [ ] The M5 conds with no driver on main: `PLAYER_ENTER_REGION`, `AVATAR_CAN_CHANGE_ELEMENT`,
+  `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`.
+  - [x] `CUR_CLIMATE` on 039's climate meter, as designed under "Climate cond"; tests first.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [x] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
@@ -2208,3 +2238,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `furniture` on its trigger (official `isFurnitureFish` against param 0); 069's seam raises it.
 - [11-23-2026] (12:19:52) On `feat/feature-exploration-fishing`: `FISHING_SUCC` built (`content/items.rs`, raised by 069's seam), its test seen
   failing on a `todo!()` stub first; in-game check on world quest 70661, unticked. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.
+- [11-24-2026] (05:45:01) On `feat/m8-small-leftovers-2`: `CUR_CLIMATE`, as designed under
+  "Climate cond": the cond over the climate area props, `QuestTrigger::ClimateArea` and 039's new
+  `ClimateAreaChanged`, routed by the seam. Tests seen failing on `todo!()` stubs first. In-game
+  check on the seam index, not run.

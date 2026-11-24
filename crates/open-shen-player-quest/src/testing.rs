@@ -162,6 +162,9 @@ pub(crate) const ENDED_SCHEDULE: u32 = 2005001;
 pub(crate) const GCG_QUEST: QuestId = QuestId(95101);
 const GCG_MAIN: MainQuestId = MainQuestId(951);
 pub(crate) const GCG_LOCK_LEVEL: u32 = 2;
+/// Accepted while standing in climate area 7, whose climate type is 1.
+pub(crate) const CLIMATE_QUEST: QuestId = QuestId(95201);
+const CLIMATE_MAIN: MainQuestId = MainQuestId(952);
 /// Blocked: `FORCED_ENTRANCE` has no accept row, so only a forced accept starts the main.
 const FORCED_MAIN: MainQuestId = MainQuestId(944);
 pub(crate) const FORCED_ENTRANCE: QuestId = QuestId(94401);
@@ -506,6 +509,8 @@ pub(crate) fn test_tables() -> QuestTables {
     let mut gcg = sub(GCG_QUEST, GCG_MAIN, 1, overflowed);
     gcg.finish_cond = vec![content(QuestContentType::GcgLevelWin, &[20001, 1])];
     subs.push(gcg);
+    let in_climate = vec![cond(QuestCondType::CurClimate, &[1, 7])];
+    subs.push(sub(CLIMATE_QUEST, CLIMATE_MAIN, 1, in_climate));
     subs.push(SubQuestRow {
         accept: None,
         ..sub(FORCED_ENTRANCE, FORCED_MAIN, 1, Vec::new())
@@ -572,6 +577,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ARANARA_MAIN, PlayMode::All),
         main_row(ACTIVITY_END_MAIN, PlayMode::All),
         main_row(GCG_MAIN, PlayMode::All),
+        main_row(CLIMATE_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
         main_row(FAN_GATE_MAIN, PlayMode::All),
         main_row(FAN_MAIN, PlayMode::All),

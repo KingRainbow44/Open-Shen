@@ -211,6 +211,7 @@ pub(crate) const HUNT_CLUE_AFFIX: u32 = 4043;
 pub(crate) const HUNT_BOUNTY_AFFIX: u32 = 4011;
 pub(crate) const HUNT_BOUNTY_SUITES: [u32; 2] = [2, 3];
 pub(crate) const HUNT_BOUNTY_POSE: u32 = 4;
+pub(crate) const HUNT_BOUNTY_ROUTE: u32 = 321300027;
 const HUNT_REWARD: RewardId = RewardId(8110);
 /// Every bounty's.
 pub(crate) const HUNT_ABILITY: &str = "AbilityGroup_Reputation_Hunting_BowVulnerable";
@@ -812,6 +813,7 @@ fn hunting_tables(tables: &mut ExplorationTables) {
             affix: vec![HUNT_BOUNTY_AFFIX],
             suite_id: HUNT_BOUNTY_SUITES.to_vec(),
             initial_pose: HUNT_BOUNTY_POSE,
+            route_id: HUNT_BOUNTY_ROUTE,
             ability_group: HUNT_ABILITY.to_owned(),
             ..HuntingMonsterRow::default()
         };

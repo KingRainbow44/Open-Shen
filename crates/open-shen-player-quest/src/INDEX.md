@@ -46,8 +46,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   level in `params[0]`), needing feature-gcg.
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
-  born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`, and the recovered
-  `PRESENT_AT_SPECIFIC_SCENE` (the player's scene is `params[0]`).
+  born avatar), `CUR_CLIMATE` (the climate area props: type, then the area id unless 0),
+  `SCENE_LEVEL_TAG_EQ` through `WorldReads`, and the recovered `PRESENT_AT_SPECIFIC_SCENE` (the
+  player's scene is `params[0]`).
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`).
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
 - `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
@@ -511,7 +512,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
-  `ARANARA_COLLECTION_STATE_EQ` accepts, an activity settle only `ACTIVITY_END` accepts, an exp overflow only `GCG_EXP_OVERFLOW`
+  `ARANARA_COLLECTION_STATE_EQ` accepts, a climate area change only `CUR_CLIMATE` accepts, an activity settle only `ACTIVITY_END` accepts, an exp overflow only `GCG_EXP_OVERFLOW`
   accepts), `lua_notify` (official `onLuaNotifyQuest`:
   the content update, then the `LUA_NOTIFY` accepts while the key is held as a number),
   `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
