@@ -61,7 +61,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   - [x] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110,
     60120, 60130 and 60140 (console); the Archive's artifact page does not list the set. Obtain
     60150; the set's one-star entry appears with the new-entry dot.
-  - [ ] **In-game:** once player-core runs `ITEM_USE_UNLOCK_CODEX` on gain, obtain book item
+  - [x] **In-game:** once player-core runs `ITEM_USE_UNLOCK_CODEX` on gain, obtain book item
     100178 (console); the Archive's books page lists entry 50001001 with the new-entry dot and
     the item is not kept in the bag.
   - [ ] **In-game:** on an account whose tutorials were viewed in the Archive before viewing paid
@@ -75,7 +75,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
     shows it with a kill count of 1.
   - [ ] **In-game:** in co-op, let one player hit a monster and another land the kill; both
     players' Archive pages show the kill.
-  - [ ] **In-game:** obtain a new weapon; the Archive's weapon page lists it; ascend it and the
+  - [x] **In-game:** obtain a new weapon; the Archive's weapon page lists it; ascend it and the
     page shows the higher ascension.
 - `src/codex/state.rs`: `Codex` and `TypeData`: unlocked and viewed ids per type, kill counts,
   weapon max promote, the last read push tip, the last official data fix run.
