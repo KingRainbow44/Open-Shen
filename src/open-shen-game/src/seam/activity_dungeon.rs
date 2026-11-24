@@ -1,16 +1,19 @@
-//! The activity dungeon starts: effigy, effigy challenge V2 and the channeller slab loop.
+//! The activity dungeon starts: effigy, effigy challenge V2, the channeller slab loop, mist trial.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::DungeonStart;
 use open_shen_feature_activity::dungeon_context::{start_effigy, start_effigy_v2, start_slab_loop};
+use open_shen_feature_activity::mist_trial::start_mist_trial;
 use open_shen_proto::game::{
     ChannellerSlabEnterLoopDungeonReq, ChannellerSlabEnterLoopDungeonRsp,
-    EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp, StartEffigyChallengeReq,
-    StartEffigyChallengeRsp,
+    EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp,
+    MistTrialSelectAvatarAndEnterDungeonReq, MistTrialSelectAvatarAndEnterDungeonRsp,
+    StartEffigyChallengeReq, StartEffigyChallengeRsp,
 };
 use open_shen_resources::{ScenePoint, ScenePointKind};
 use open_shen_types::{DungeonId, PointId, Retcode};
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use super::dungeon::enter_activity_dungeon;
@@ -19,6 +22,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(start_effigy_challenge);
     r.on_request(effigy_challenge_v2_enter_dungeon);
     r.on_request(channeller_slab_enter_loop_dungeon);
+    r.on_request(mist_trial_select_avatar_and_enter_dungeon);
 }
 
 fn enter(
@@ -100,6 +104,21 @@ fn channeller_slab_enter_loop_dungeon(
         dungeon_index: index,
         difficulty_id: req.difficulty_id,
         ..ChannellerSlabEnterLoopDungeonRsp::default()
+    }
+}
+
+/// The lending happens on joining the dungeon, in `mist_trial.rs`.
+fn mist_trial_select_avatar_and_enter_dungeon(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: MistTrialSelectAvatarAndEnterDungeonReq,
+) -> MistTrialSelectAvatarAndEnterDungeonRsp {
+    let owner = world.resource::<WorldState>().owner;
+    let start = start_mist_trial(world, ctx.player, owner, &req);
+    MistTrialSelectAvatarAndEnterDungeonRsp {
+        retcode: enter(world, ctx, start, req.enter_point_id),
+        trial_id: req.trial_id,
+        ..MistTrialSelectAvatarAndEnterDungeonRsp::default()
     }
 }
 

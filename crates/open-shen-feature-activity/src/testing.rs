@@ -15,29 +15,29 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
-    ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    AvatarTables, BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow,
-    BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow,
-    CharAmusementStageRow, CharAmusementTables, ConstValueRow, ConstValues, DropTables, DungeonRow,
-    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
-    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow,
-    FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
-    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    ItemTables, LogicType, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
-    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapTables, TreasureSeelieRegionRow, TriggerConfig, TypeName, VintageCampRow,
-    VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
-    WinterCampExploreRow, WinterCampTables,
+    ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables,
+    ActivityWatcherRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
+    BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow,
+    CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ConstValueRow,
+    ConstValues, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
+    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
+    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow,
+    FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
+    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
+    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
+    MultiTable, NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivityType,
+    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
+    SalvageTables, ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TriggerConfig, TypeName, VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
-    ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode,
-    RewardId, SceneId, Uid, UnixMillis,
+    AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId,
+    Retcode, RewardId, SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -68,7 +68,18 @@ pub(crate) const SUMMER: u32 = 2014;
 pub(crate) const MIST_TRIAL: u32 = 5022;
 /// Schedule 1's mist trial dungeon.
 pub(crate) const MIST_TRIAL_DUNGEON: DungeonId = DungeonId(7100);
+/// Day 1; lends `MIST_TRIAL_PICKS`, `MIST_TRIAL_OTHER_SCHEDULE` and `MIST_TRIAL_NO_TRIAL`.
 pub(crate) const MIST_TRIAL_LEVEL: u32 = 16;
+/// Day 3, schedule 1, on dungeon 7102.
+pub(crate) const MIST_TRIAL_LATE_LEVEL: u32 = 17;
+/// Schedule 1's mist trial avatar rows, standing for `MIST_TRIAL_AVATARS` by `MIST_TRIAL_TRIALS`.
+pub(crate) const MIST_TRIAL_PICKS: [u32; 2] = [1, 2];
+pub(crate) const MIST_TRIAL_TRIALS: [u32; 2] = [1001, 1002];
+pub(crate) const MIST_TRIAL_AVATARS: [AvatarId; 2] = [AvatarId(10_000_002), AvatarId(10_000_003)];
+/// A schedule 2 row.
+pub(crate) const MIST_TRIAL_OTHER_SCHEDULE: u32 = 3;
+/// Its trial avatar row is missing.
+pub(crate) const MIST_TRIAL_NO_TRIAL: u32 = 4;
 pub(crate) const WATCHER: u32 = 15_072_001;
 /// Auto-grant; moves only on `AUTO_PARAM`.
 pub(crate) const AUTO_WATCHER: u32 = 15_072_002;
@@ -605,16 +616,50 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![COND_HILICHURL_TWO],
         ),
     ];
-    let level = |id, schedule_id, dungeon_id| ActivityMistTrialLevelRow {
+    let level =
+        |id, schedule_id, dungeon_id, open_day, trial_avatar_id_list| ActivityMistTrialLevelRow {
+            id,
+            schedule_id,
+            dungeon_id,
+            server_global_value_key: "SGV_ABILITY_Mist_Level".to_owned(),
+            open_day,
+            trial_avatar_id_list,
+        };
+    let [first_pick, second_pick] = MIST_TRIAL_PICKS;
+    let level_picks = vec![
+        first_pick,
+        second_pick,
+        MIST_TRIAL_OTHER_SCHEDULE,
+        MIST_TRIAL_NO_TRIAL,
+    ];
+    let levels = vec![
+        level(MIST_TRIAL_LEVEL, 1, MIST_TRIAL_DUNGEON, 1, level_picks),
+        level(
+            MIST_TRIAL_LATE_LEVEL,
+            1,
+            DungeonId(7102),
+            3,
+            vec![first_pick],
+        ),
+        level(
+            18,
+            2,
+            MIST_TRIAL_DUNGEON,
+            1,
+            vec![MIST_TRIAL_OTHER_SCHEDULE],
+        ),
+    ];
+    let mist_avatar = |id, schedule_id, trial_avatar_id| ActivityMistTrialAvatarRow {
         id,
         schedule_id,
-        dungeon_id,
-        server_global_value_key: "SGV_ABILITY_Mist_Level".to_owned(),
+        trial_avatar_id,
     };
-    let levels = vec![
-        level(MIST_TRIAL_LEVEL, 1, MIST_TRIAL_DUNGEON),
-        level(17, 1, DungeonId(7102)),
-        level(18, 2, MIST_TRIAL_DUNGEON),
+    let [first_trial, second_trial] = MIST_TRIAL_TRIALS;
+    let mist_avatars = vec![
+        mist_avatar(first_pick, 1, first_trial),
+        mist_avatar(second_pick, 1, second_trial),
+        mist_avatar(MIST_TRIAL_OTHER_SCHEDULE, 2, 1003),
+        mist_avatar(MIST_TRIAL_NO_TRIAL, 1, 9999),
     ];
 
     let hilichurl = FindHilichurlRow {
@@ -640,6 +685,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     ActivityTables {
         activities: Table::from_rows("activities", activities).unwrap(),
         mist_trial_levels: Table::from_rows("mist trial levels", levels).unwrap(),
+        mist_trial_avatars: Table::from_rows("mist trial avatars", mist_avatars).unwrap(),
         conds: Table::from_rows("conds", conds).unwrap(),
         cond_groups: Table::from_rows("cond groups", vec![dig_cond_group]).unwrap(),
         watchers: Table::from_rows("watchers", watchers).unwrap(),
@@ -1150,6 +1196,23 @@ fn slab_tables() -> SlabTables {
     }
 }
 
+/// `MIST_TRIAL_TRIALS` lending `MIST_TRIAL_AVATARS`, and the schedule 2 row's 1003.
+fn trial_avatars() -> Vec<TrialAvatarRow> {
+    let trial = |trial_avatar_id, avatar: AvatarId| TrialAvatarRow {
+        trial_avatar_id,
+        trial_avatar_param_list: vec![avatar.0, 80],
+        ..TrialAvatarRow::default()
+    };
+    let [first, second] = MIST_TRIAL_AVATARS;
+    let [first_trial, second_trial] = MIST_TRIAL_TRIALS;
+
+    vec![
+        trial(first_trial, first),
+        trial(second_trial, second),
+        trial(1003, AvatarId(10_000_007)),
+    ]
+}
+
 pub(crate) fn test_pack() -> ResourcePack {
     let gem = MaterialRow {
         id: GEM,
@@ -1181,7 +1244,10 @@ pub(crate) fn test_pack() -> ResourcePack {
     };
 
     let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_avatar(AvatarTables::default());
+    pack.set_avatar(AvatarTables {
+        trials: Table::from_rows("trial avatars", trial_avatars()).unwrap(),
+        ..AvatarTables::default()
+    });
     pack.set_weapon(WeaponTables::default());
     pack.set_quest(QuestTables::default());
     pack.set_item(ItemTables {

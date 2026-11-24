@@ -34,12 +34,13 @@ and info hooks, and the moderation callout.
     `<end>`; once the activity settles, 102901 starts without a relog (its `ACTIVITY_END` on
     schedule 2013001).
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
-  `EffigyChallengeV2EnterDungeonReq` (point 0, as official) and
-  `ChannellerSlabEnterLoopDungeonReq`: feature-activity's start checks (the slab request also
+  `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
+  `ChannellerSlabEnterLoopDungeonReq` and `MistTrialSelectAvatarAndEnterDungeonReq` (with
+  `WorldState.owner`): feature-activity's start checks (the slab request also
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; each answer echoes the request with the retcode. The 7.2 client has
-  no cmd id for them, so the console's `actdungeon` drives the same path; its in-game checks are
-  on script-feature-activity's index.
+  no cmd id for the first three, so the console's `actdungeon` drives the same path; their in-game checks are
+  on script-feature-activity's index; the mist trial's are on `mist_trial.rs`.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no
   redirects), the JSON audit body, `submit`, `born_action`, `PostFailure`, the
   `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`
@@ -532,8 +533,19 @@ and info hooks, and the moderation callout.
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
   `serverGlobalValueKey` set to 1 on the owner's team entity in that scene; nothing without the
-  owner, off a dungeon, or without the activity, the row or the team entity.
-  - [ ] **In-game:** waits on 062's `MistTrialSelectAvatarAndEnterDungeonReq`, a stub: run
+  owner, off a dungeon, or without the activity, the row or the team entity. Joining a scene
+  whose context is 062's `MistTrial` lends its picks (official `checkGrantDungeonAvatars`: reason
+  4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team, all taken back when one
+  fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
+  creator goes to 062's `gallery_settled` with the lent team, a success being `LuaSuccess`.
+  - [ ] **In-game:** with the calendar below, start level 14 from its domain entrance with two
+    trial characters and one of your own; dungeon 8301 loads with exactly those three, the own one
+    at its own level and gear.
+  - [ ] **In-game:** leave that dungeon; your own team is back and the lent trial characters and
+    the copy are gone from the character list.
+  - [ ] **In-game:** clear level 14's challenge; the result screen shows the clear time and team,
+    and the event page then shows the level's first clear with that team.
+  - [ ] **In-game:** run
     `open-shen-cli activity calendar set activity 5114001 5114 2026-11-01T00:00:00Z
     2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201); when gallery 31001
     starts, the gate trace shows a `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level`

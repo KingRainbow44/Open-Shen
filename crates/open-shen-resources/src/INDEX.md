@@ -145,7 +145,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
-  `ActivityMistTrialLevelRow`, `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`,
+  `ActivityMistTrialLevelRow` (with `openDay` and `trialAvatarIdList`), `ActivityMistTrialAvatarRow`,
+  `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`,
   `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`

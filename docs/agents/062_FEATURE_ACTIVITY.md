@@ -1027,9 +1027,8 @@ pub fn level(data: &ResourcePack, schedule: ActivityScheduleId, dungeon: u32)
   `NEW_ACTIVITY_MISTTRIAL`.
 - `level` is the `ActivityMistTrialLevelDataExcelConfigData` row (017) with that `scheduleId` and
   `dungeonId`; official keys the pair at load and refuses a repeat, the 7.2 table has none.
-- Not built, the rest of official `MistTrialActivity`: the trial avatar entry request
-  (`MistTrialSelectAvatarAndEnterDungeonReq`, 7.2 9887, its avatar choice oneof in base since
-  11-24-2026; the reply has no base command or 7.2 id), its watchers, settle and exhibition.
+- The rest of official `MistTrialActivity` (the kind, the entry request, its lending and the
+  settle) is designed under "Mist trial kind and entry".
 - Tests (`mist_trial.rs`): `opening_schedule_finds_an_opening_mist_trial_record_only`,
   `level_reads_the_row_of_the_schedule_and_dungeon`.
 
@@ -1053,6 +1052,94 @@ fn start_floor_level(world: &mut World, owner: Uid, scene: Entity) -> bool;
   `GalleryMistTrialStartEvent` (watchers), which nothing reads here.
 - Tests (`seam/mist_trial.rs`): `the_start_sets_the_floor_level_on_the_owners_team`,
   `the_start_sets_nothing_without_the_activity_or_off_a_dungeon`.
+
+### Mist trial kind and entry (`mist_trial.rs`, agent, M8 sweep)
+
+Read against official 3.4 `MistTrialActivity` (`toClient`, `isTrialLevelOpen`,
+`onMistTrialSelectAvatarAndEnterDungeonReq`, `checkGrantDungeonAvatars`,
+`createMistTrialMirrorAvatar`, `checkRecallDungeonAvatars`, `onLeaveSceneEvent`,
+`onGallerySettleEvent`, `settleExhibitonData`, `sendMistTrialSettleNotify`) and its config
+manager's `rewriteMistTrialData`. Replaces the "Not built" line of "Mist trial reads" where they
+differ. 009 maps the reply, `MistTrialSelectAvatarAndEnterDungeonRsp`, at 7.2 26643 (base 1799).
+
+```rust
+// mist_trial.rs (feature-activity)
+pub(crate) const KIND: ActivityKind; // detail, on_daily_refresh: send_info, lends MIST_TRIAL_ACTIVITY
+
+/// Official `MistTrialSelectAvatarIndex`, in request order.
+pub enum MistTrialPick { Trial(u32), Formal(Guid) }
+/// Official `onMistTrialSelectAvatarAndEnterDungeonReq`'s checks; `owner` is the world's.
+pub fn start_mist_trial(world: &World, player: Entity, owner: Uid,
+    req: &MistTrialSelectAvatarAndEnterDungeonReq) -> Result<DungeonStart, Retcode>;
+/// The picks' checks after the level's, over the held formal avatars and other trial avatars.
+pub(crate) fn check_picks(data: &ResourcePack, level: &ActivityMistTrialLevelRow,
+    picks: &[MistTrialPick], held: &Held) -> Result<Vec<MistTrialLend>, Retcode>;
+/// Official `settleExhibitonData`'s level record, then `sendMistTrialSettleNotify`.
+pub fn gallery_settled(world: &mut World, player: Entity, dungeon: DungeonId,
+    settle: &MistTrialSettle);
+pub struct MistTrialSettle { pub success: bool, pub duration_s: u32,
+    pub team: Vec<MistTrialBestAvatar> }
+
+// dungeon_context.rs
+ActivityDungeon::MistTrial { level_id: u32, lends: Vec<MistTrialLend> }
+pub enum MistTrialLend { Trial(TrialId), Formal(Guid) }
+```
+
+- `start_mist_trial`, in official order: no opening `MISTTRIAL` record is `ACTIVITY_CLOSE`; a
+  player who is not `owner` is `NOT_IN_SELF_SCENE`; a level (`trial_id`, the level row's `id`)
+  not of the record's schedule or not open is `FAIL`. The picks are
+  `select_trial_avatar_id_list` when it is not empty, else `select_avatar_index_list` (a slot with
+  no `detail` is `FAIL`); none or more than four is `FAIL`. A trial pick must be in the level's
+  `trialAvatarIdList`, its `ActivityMistTrialAvatarDataExcelConfigData` row of the same schedule
+  and that row's trial avatar row present (official's load map), else `FAIL`; a held trial avatar
+  of the same avatar lent for another reason is `MIST_TRIAL_ALREADY_USING_TRIAL_AVATAR`. A formal
+  pick of guid 0 is `FAIL`, one not held `CAN_NOT_FIND_AVATAR`, one whose avatar id no trial pick
+  of the level stands for `FAIL`. A second pick of an avatar id is `FAIL`. The start is the
+  level's dungeon with the context, no revise level.
+- A level is open from its row's `openDay` of the schedule, standing in for official's
+  `NEW_ACTIVITY_ACTION_OPEN_MIST_TRIAL_DUNGEON_CHALLENGE` execs (`079#mist-trial-level-execs`).
+- The detail (official `toClient`): every level row of the record's schedule by id, with
+  `level_id` the row id, `is_open`, `open_time` (the begin of its `openDay`), `first_pass_time`,
+  `best_avatar_list` and an empty `best_hit_avatar`; resent at the daily refresh.
+- The record (`MistTrialDetailBin`): per level, `first_pass_time`, the shortest success in
+  seconds and the best avatars. Official keeps the shortest in exhibition
+  `MIST_TRIAL_SHORTEST_SUCCESS_TIME`; the record holds it instead, as the server exhibition keys
+  are not built here.
+- `gallery_settled`: with the record opening and the level of the schedule and dungeon, a
+  success sets `first_pass_time` (now, once) and, when it is the first success or shorter than
+  the shortest, the shortest and the best avatars (`team`); then `MistTrialSettleNotify`
+  (`dungeon_scene_id` the level's dungeon id, as official, `first_pass_time`, `best_avatar_list`,
+  an empty `best_hit_avatar`) whatever the outcome.
+- Game seam: the request (`seam/activity_dungeon.rs`), answered with `trial_id` echoed, calls
+  `start_mist_trial` with `WorldState.owner`, then `dungeon.rs`'s `enter_activity_dungeon` at
+  `enter_point_id`. In `seam/mist_trial.rs`, on joining a scene whose context is `MistTrial` (after 057's
+  `specified::enter_scene`), official `checkGrantDungeonAvatars`: the lent avatars again when any
+  are held, else each pick in order, a trial one through player-core's `trial::grant` with
+  `TrialGrant::MistTrial` (reason 4, never saved) and `GrantMode::Force`, a formal one through
+  056's `mirror::snapshot` of kind `MIST_TRIAL_ACTIVITY`; then `set_scene_team` with them. One
+  that cannot be lent takes the others back and leaves the player's team. Official
+  `onLeaveSceneEvent`: leaving any scene with lent avatars takes every `MistTrial` trial avatar
+  and `MIST_TRIAL_ACTIVITY` mirror back and drops the scene team. World-play's `GallerySettled`
+  of a `GALLERY_TYPE_MIST_TRIAL` gallery to the dungeon's creator goes to `gallery_settled`, a
+  success being `LuaSuccess` (official `GALLERY_STOP_LUA_INTERRUPT_SUCCESS`), with the
+  creator's lent avatars as `team`.
+- Player-core: `by_guid_with_trials` also finds the player's mirrors, so `set_scene_team` fields
+  them and the team can switch to one, as 057 asks of the first kind that fields mirrors.
+- Not built: the best hit avatar, `try_times`, `FinishMistTrialDungeonEvent` and the exhibition
+  server keys of the settle, which read official's mist trial fight statistics (050 collects
+  none, see "Stub rule for world-side activity play"); the revive of a dead current avatar on a
+  request made inside a mist trial dungeon; `delAllBuffs` at the start; `MistTrialFloorLevelNotify`
+  on entry (no 7.2 command). The level watchers official adds at `openLevel` are the activity's
+  own `watcherId` list in 7.2, which the base already registers.
+- Tests (`mist_trial.rs`): `the_detail_lists_the_schedules_levels_open_from_their_day`,
+  `a_start_refuses_a_closed_activity_another_world_and_a_shut_level`,
+  `a_start_takes_trial_picks_of_the_level_and_formal_picks_they_stand_for`,
+  `a_start_refuses_bad_counts_repeats_and_a_trial_held_for_another_reason`,
+  `a_won_gallery_records_the_first_pass_and_the_fastest_team`,
+  `a_lost_gallery_records_nothing_but_still_notifies`; 017's row test reads the new columns;
+  player-core `a_mist_trial_grant_is_reason_4_and_never_saved`,
+  `a_mirror_on_the_scene_team_is_fielded`. In-game checks on the seam's
+  entry; the lending and recall are in-game only (testing.md).
 
 ### Lantern Rite, vintage presents and luminance stone stages
 
@@ -2433,6 +2520,10 @@ entry, set through admin):
   - [x] The GM cultivation's cultivate row `taskId` (integration L review fix).
   - [ ] The other 3.4 callers (cultivation, gear, gacha, vintage hunting) and the delivery kind's
     `ACTIVITY_TRIGGER_FAILED`, each with its kind.
+- [x] The `MISTTRIAL` kind, its entry request, lending and gallery settle, as designed under
+  "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
+  - [ ] The best hit avatar, `try_times`, `FinishMistTrialDungeonEvent` and the settle's
+    exhibition keys, once 050 collects the mist trial fight statistics.
 
 ## Open questions
 
@@ -2878,3 +2969,7 @@ None.
   of its groups (`index.rs` test
   `a_blossom_pair_stands_in_only_while_the_table_lacks_the_activitys_group`); the L3-3 test stays
   green, as the harness's `SUMMER` has no table group.
+- [11-24-2026] (04:27:41) The `MISTTRIAL` kind, its entry request, lending and gallery settle built as
+  designed under "Mist trial kind and entry"; level opening by `openDay` is
+  `079#mist-trial-level-execs`; player-core fields mirrors on the scene team. Tests seen failing
+  on `todo!()` stubs, then passing; in-game checks unticked (`feat/feature-activity-mist-trial-entry`).

@@ -228,7 +228,7 @@ fn load_trial(cx: &mut LoadCx, bin: &TrialAvatarBin) -> Result<(), PartError> {
 
 fn trial_to_bin(guid: Guid, object: EntityRef) -> Option<TrialAvatarBin> {
     let trial = object.get::<TrialAvatar>()?;
-    if trial.grant == TrialGrant::Activity {
+    if matches!(trial.grant, TrialGrant::Activity | TrialGrant::MistTrial) {
         return None;
     }
     let (grant_reason, grant_id) = trial.grant.record();

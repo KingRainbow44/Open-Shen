@@ -32,6 +32,8 @@ pub enum TrialGrant {
     Quest { main: MainQuestId, quest: QuestId },
     /// The char amusement dungeon's lending; never saved, as official keeps it in the dungeon.
     Activity,
+    /// The mist trial dungeon's lending; never saved, recalled on leaving the dungeon.
+    MistTrial,
 }
 
 impl TrialGrant {
@@ -39,12 +41,15 @@ impl TrialGrant {
     const BY_QUEST: u32 = 1;
     /// The reason official `CharAmusementMultistagePlay` writes.
     const BY_ACTIVITY: u32 = 13;
+    /// Official `GRANT_REASON_BY_MIST_TRIAL_ACTIVITY`.
+    const BY_MIST_TRIAL: u32 = 4;
 
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
     pub const fn record(self) -> (u32, u32) {
         match self {
             Self::Quest { main, .. } => (Self::BY_QUEST, main.0),
             Self::Activity => (Self::BY_ACTIVITY, 0),
+            Self::MistTrial => (Self::BY_MIST_TRIAL, 0),
         }
     }
 
@@ -61,7 +66,7 @@ impl TrialGrant {
     pub const fn quest(self) -> Option<QuestId> {
         match self {
             Self::Quest { quest, .. } => Some(quest),
-            Self::Activity => None,
+            Self::Activity | Self::MistTrial => None,
         }
     }
 }
@@ -1097,6 +1102,31 @@ mod tests {
         let info = avatar_info(&harness.world, avatar).unwrap();
         let record = info.trial_avatar_info.unwrap().grant_record.unwrap();
         assert_eq!((record.grant_reason, record.from_parent_quest_id), (13, 0));
+        let envelope = harness.snapshot();
+        let bin = AvatarCompBin::decode(&envelope.components[AVATARS.tag].data).unwrap();
+        assert!(bin.trials.is_empty());
+    }
+
+    #[test]
+    fn a_mist_trial_grant_is_reason_4_and_never_saved() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let player = harness.player;
+        let mode = GrantMode::Force;
+        let lent = grant(
+            &mut harness.world,
+            player,
+            TRIAL,
+            TrialGrant::MistTrial,
+            mode,
+        );
+        let guid = lent.unwrap().unwrap();
+        harness.settle();
+
+        let avatar = by_guid(&harness.world, player, guid).unwrap();
+        let info = avatar_info(&harness.world, avatar).unwrap();
+        let record = info.trial_avatar_info.unwrap().grant_record.unwrap();
+        assert_eq!((record.grant_reason, record.from_parent_quest_id), (4, 0));
         let envelope = harness.snapshot();
         let bin = AvatarCompBin::decode(&envelope.components[AVATARS.tag].data).unwrap();
         assert!(bin.trials.is_empty());

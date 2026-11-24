@@ -100,9 +100,11 @@ pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
     by_id(world, player, avatar_id).filter(|found| *found == avatar)
 }
 
-/// `by_guid`, or one of this player's trial avatars: the avatars a team can field.
+/// `by_guid`, or one of this player's trial avatars or mirrors: the avatars a team can field.
 pub fn by_guid_with_trials(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
-    by_guid(world, player, guid).or_else(|| trial::by_guid(world, player, guid))
+    by_guid(world, player, guid)
+        .or_else(|| trial::by_guid(world, player, guid))
+        .or_else(|| mirror::by_guid(world, player, guid))
 }
 
 /// Formal avatars; 0 means the born screen has not been passed yet.

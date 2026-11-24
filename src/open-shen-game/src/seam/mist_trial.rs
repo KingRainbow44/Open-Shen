@@ -1,14 +1,29 @@
-//! With world-play and feature-activity, the mist trial gallery's floor level at its start.
+//! With world-play and feature-activity, the mist trial's lent team, floor level and settle.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_activity::mist_trial::{level, opening_schedule};
-use open_shen_types::Uid;
+use open_shen_feature_activity::ActivityDungeon;
+use open_shen_feature_activity::mist_trial::{
+    MistTrialLend, MistTrialSettle, gallery_settled, level, opening_schedule,
+};
+use open_shen_player_core::avatar::avatar_info;
+use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
+use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
+use open_shen_player_core::team::specified::set_scene_team;
+use open_shen_proto::game::{AvatarType, MistTrialBestAvatar};
+use open_shen_types::{Guid, SceneId, Uid};
 use open_shen_world_ability::values::set_server_global_value;
 use open_shen_world_dungeon::DungeonScene;
-use open_shen_world_play::{Gallery, GalleryKind, GalleryKindDef, register_gallery_kind};
+use open_shen_world_play::{
+    Gallery, GalleryKind, GalleryKindDef, GallerySettled, StopReason, register_gallery_kind,
+};
+use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::info::InfoHooks;
+use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::team::entities::TeamEntity;
-use tracing::debug;
+use tracing::{debug, warn};
+
+const KIND: SnapshotKind = SnapshotKind::MIST_TRIAL_ACTIVITY;
 
 const DEF: GalleryKindDef = GalleryKindDef {
     kind: GalleryKind::MistTrial,
@@ -24,7 +39,118 @@ const DEF: GalleryKindDef = GalleryKindDef {
 };
 
 pub(super) fn register(r: &mut Registrar) {
-    r.init_world(|world, _| register_gallery_kind(world, DEF));
+    r.init_world(|world, _| {
+        register_gallery_kind(world, DEF);
+        world.resource_mut::<InfoHooks>().joining.push(on_joining);
+    });
+    r.on_event(on_left_scene);
+    r.on_event(on_gallery_settled);
+}
+
+/// Registered after player-core's `specified::enter_scene`, which drops the scene team.
+fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
+    let scene = scene_entity(world, scene_id);
+    let context = scene.and_then(|scene| world.get::<ActivityDungeon>(scene));
+    let Some(ActivityDungeon::MistTrial { lends, .. }) = context.cloned() else {
+        return;
+    };
+    lend(world, player, &lends);
+}
+
+/// Official `checkGrantDungeonAvatars`: what is lent already is kept, the rest lent now.
+fn lend(world: &mut World, player: Entity, lends: &[MistTrialLend]) {
+    let mut guids = Vec::with_capacity(lends.len());
+    for lend in lends {
+        let Some(guid) = lend_one(world, player, *lend) else {
+            warn!("the mist trial keeps the player's team: {lend:?} was not lent");
+            recall(world, player);
+            return;
+        };
+        guids.push(guid);
+    }
+
+    set_scene_team(world, player, &guids);
+}
+
+/// A trial avatar of reason 4, or official `createMistTrialMirrorAvatar`'s snapshot.
+fn lend_one(world: &mut World, player: Entity, lend: MistTrialLend) -> Option<Guid> {
+    match lend {
+        MistTrialLend::Trial(trial_id) => {
+            let lent = TrialAvatar {
+                trial_id,
+                grant: TrialGrant::MistTrial,
+            };
+            let held = trial::trial_avatars(world, player)
+                .into_iter()
+                .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent));
+            if let Some((guid, _)) = held {
+                return Some(guid);
+            }
+            let mode = GrantMode::Force;
+            trial::grant(world, player, trial_id, TrialGrant::MistTrial, mode).ok()?
+        }
+        MistTrialLend::Formal(source) => mirror::mirror_of(world, player, source, KIND)
+            .or_else(|| mirror::snapshot(world, player, source, KIND).ok()),
+    }
+}
+
+/// Official `onLeaveSceneEvent`'s `checkRecallDungeonAvatars`: the player's own team comes back.
+fn on_left_scene(world: &mut World, event: &LeftScene) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        recall(world, player);
+    }
+}
+
+fn recall(world: &mut World, player: Entity) {
+    let trials = trial::remove_by_grant(world, player, TrialGrant::MistTrial, DelNotify::Send);
+    let mirrors = mirror::remove_kind(world, player, KIND);
+    if trials > 0 || mirrors > 0 {
+        set_scene_team(world, player, &[]);
+    }
+}
+
+/// Official `onGallerySettleEvent` of a mist trial gallery to its dungeon's creator.
+fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.dungeon().galleries.get(event.gallery_id.0);
+    let is_mist_trial =
+        row.is_some_and(|row| GalleryKind::from_name(&row.gallery_type) == GalleryKind::MistTrial);
+    let instance = world.get::<DungeonScene>(event.scene);
+    let instance = instance.filter(|instance| instance.creator == event.uid);
+    let Some(dungeon) = instance.map(|instance| instance.def.id) else {
+        return;
+    };
+    let player = world.resource::<PlayerIndex>().get(event.uid);
+    let Some(player) = player.filter(|_| is_mist_trial) else {
+        return;
+    };
+
+    let result = &event.result;
+    let duration_s = u32::try_from(result.duration.as_secs()).unwrap_or(u32::MAX);
+    let settle = MistTrialSettle {
+        success: result.reason == StopReason::LuaSuccess,
+        duration_s,
+        team: lent_team(world, player),
+    };
+    gallery_settled(world, player, dungeon, &settle);
+}
+
+/// Official `informal_avatar_guid_vec_`: the scene team as lent, in order.
+fn lent_team(world: &World, player: Entity) -> Vec<MistTrialBestAvatar> {
+    let Some(team) = world.get::<ActiveTeam>(player) else {
+        return Vec::new();
+    };
+    let best = |avatar: &Entity| {
+        let info = avatar_info(world, *avatar)?;
+        Some(MistTrialBestAvatar {
+            avatar_id: info.avatar_id,
+            avatar_type: AvatarType(i32::try_from(info.avatar_type).ok()?),
+            costume_id: info.costume_id,
+            ..MistTrialBestAvatar::default()
+        })
+    };
+
+    team.avatars.iter().filter_map(best).collect()
 }
 
 fn on_start(world: &mut World, gallery: Entity) {
@@ -116,6 +242,7 @@ mod tests {
             schedule_id: SCHEDULE,
             dungeon_id: DUNGEON,
             server_global_value_key: KEY.to_owned(),
+            ..ActivityMistTrialLevelRow::default()
         };
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![mist_trial]).unwrap(),

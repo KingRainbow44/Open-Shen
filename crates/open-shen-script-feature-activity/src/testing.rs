@@ -319,6 +319,7 @@ fn activities() -> ActivityTables {
         schedule_id: MIST_TRIAL * 1000 + 1,
         dungeon_id: MIST_DUNGEON,
         server_global_value_key: MIST_KEY.to_owned(),
+        ..ActivityMistTrialLevelRow::default()
     };
     let fungus = FungusRow {
         id: FUNGUS_ID,

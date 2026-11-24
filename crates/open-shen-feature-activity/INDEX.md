@@ -258,9 +258,17 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5079001 5079 <begin>
     <end>` with `<begin>` before today's 04:00 reset and `<end>` a month later, and log in; the
     map marks stage 1's bundle 50790101 (group 166001606, scene 6).
-- `src/mist_trial.rs`: What 053's mist trial calls read, no kind: `opening_schedule` (official
+- `src/mist_trial.rs`: Official `MistTrialActivity`: the `MISTTRIAL` kind (the detail of every
+  level of the schedule, open from its `openDay` (079), resent at the daily refresh; lends
+  `MIST_TRIAL_ACTIVITY` mirrors), `start_mist_trial` and `check_picks` (official
+  `onMistTrialSelectAvatarAndEnterDungeonReq`'s checks, the picks as `MistTrialLend`s),
+  `gallery_settled` (the level's first pass, fastest success and its team, then
+  `MistTrialSettleNotify`), and for 053 `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114 <begin>
+    <end>` with `<begin>` before today's 04:00 reset and `<end>` a month later, log in and open
+    the event page; levels 14 and 15 are open and 16 shows as opening two days later.
 - `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
   - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
     does not hang.
