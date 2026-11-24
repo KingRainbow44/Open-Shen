@@ -432,10 +432,16 @@ and info hooks, and the moderation callout.
   `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
   owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
   the requester; the 7.2 reply has no command id yet and is dropped.
-  - [x] **In-game:** in your realm, place the Fishpond (373601), save, open it and put in two
+  `HomeUpdateScenePointFishFarmingInfoReq` (22050): `fish::check_point_update`, every pond's and
+  scene point's fish against the owner's items, then `apply_point_update`,
+  `HomeScenePointFishFarmingInfoNotify` (2070) and the reply (6433).
+  - [ ] **In-game:** in your realm, place the Fishpond (373601), save, open it and put in two
     owned fish; the fish stay listed in the pond after leaving and re-entering the realm.
-  - [x] **In-game:** with the same pond, try to put in more of one fish than owned; the client
+  - [ ] **In-game:** with the same pond, try to put in more of one fish than owned; the client
     or the server refuses it and the pond keeps its earlier fish.
+  - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, fill the scene's own
+    fishpond with fish held in a pond as well, more than owned in total; the request is refused
+    and the scene pond keeps its earlier fish.
   - [ ] **In-game:** in a fresh Floating Abode realm, walk through the main house door; the
     interior's walls, floor and default furniture draw (no starfield) and the gate trace shows
     `HomeGetArrangementInfoReq` for 2202 after the jump; leave through the entrance (doors and
