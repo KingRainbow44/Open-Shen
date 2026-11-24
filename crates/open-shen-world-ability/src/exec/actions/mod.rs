@@ -2,6 +2,7 @@
 
 mod affix;
 mod buff;
+mod climate;
 mod cook;
 mod debt;
 mod hp;
@@ -27,11 +28,16 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 28] = [
+    let own: [(ActionKind, ActionFn); 32] = [
+        (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (ActionKind::AddServerBuff, buff::add_server_buff),
         (ActionKind::AttackByEnergy, hp::attack_by_energy),
         (ActionKind::AvatarSkillStart, skill::avatar_skill_start),
+        (
+            ActionKind::ChangeEnviroWeather,
+            climate::change_enviro_weather,
+        ),
         (ActionKind::ChangeTag, tag::change_tag),
         (ActionKind::DebugLog, log::log),
         (ActionKind::DeductStamina, stamina::deduct_stamina),
@@ -44,6 +50,7 @@ pub(super) fn register(executors: &mut Executors) {
         (ActionKind::HealHp, hp::heal_hp),
         (ActionKind::LoseHp, hp::lose_hp),
         (ActionKind::ReduceHpDebts, debt::reduce_hp_debts),
+        (ActionKind::RemoveServerBuff, buff::remove_server_buff),
         (
             ActionKind::RequestEscoffierFood,
             cook::request_escoffier_food,
@@ -51,6 +58,10 @@ pub(super) fn register(executors: &mut Executors) {
         (
             ActionKind::ResetAbilitySpecial,
             values::reset_ability_special,
+        ),
+        (
+            ActionKind::ResetClimateMeter,
+            climate::reset_climate_meter_of_target,
         ),
         (ActionKind::ReviveAvatar, revive::revive_avatar),
         (ActionKind::ReviveDeadAvatar, revive::revive_dead_avatar),

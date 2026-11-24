@@ -23,6 +23,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{AbilityHash, EntityCategory, FightProp, Uid};
 use open_shen_world_combat::{CreatureDied, FightProps, Layer};
+use open_shen_world_scene::climate::ClimateResistHook;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 use open_shen_world_scene::invoke::InvokeCtx;
@@ -167,6 +168,7 @@ pub(crate) fn init(world: &mut World) {
     world.init_resource::<UnimplementedStats>();
     world.init_resource::<lua::LuaCallHooks>();
     world.insert_resource(HpDebtHooks::COMBAT);
+    world.insert_resource(ClimateResistHook(Some(mixins::climate_resist_ratio)));
     damage::install(world);
 
     let mut hooks = world.resource_mut::<InfoHooks>();
