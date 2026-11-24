@@ -1040,6 +1040,10 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE`, `ANY_RELIQUARY_UPGRADE_NUM`), then the world
   kinds (`ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE`, `KILL_MONSTER_IN_AREA`); tests first. Five stay
   out (Progress, 11-24).
+- [ ] M8 activity play leaves: `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS`
+  and `VINTAGE_FINISH_CAMP` (062 reports), `GALLERY_BALLOON_REACH_SCORE` and
+  `GALLERY_FALL_REACH_SCORE` (032 reports 051's settle scores), as designed in 062 under "Play
+  watcher leaves". The other activity play kinds wait on their plays (listed there).
 
 ## Open questions
 
