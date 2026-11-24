@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{DungeonId, PointId, SceneId, Uid};
+use open_shen_types::{DungeonId, GroupId, PointId, SceneId, Uid};
 use open_shen_world_gadget::MonsterDied;
 use open_shen_world_gadget::{DungeonWorldLevel, SceneReviseLevel};
 use open_shen_world_group::challenge::ChallengeFinished;
@@ -57,6 +57,19 @@ pub struct DungeonScene {
     /// Official `is_reset_ban_`: a reset blocks way points, client and script, until the next arrival.
     pub reset_ban: bool,
     pub tower_time: TowerTime,
+    pub challenge_left_times: ChallengeLeftTimes,
+}
+
+/// Official `challenge_left_time_map_`: seconds left at each timed challenge's finish.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChallengeLeftTimes(pub BTreeMap<(GroupId, u32), u32>);
+
+impl ChallengeLeftTimes {
+    /// Official `getChallengeLeftTime`: the least over the groups, none when none finished.
+    pub fn least(&self, index: u32) -> Option<u32> {
+        let times = self.0.iter().filter(|((_, held), _)| *held == index);
+        times.map(|(_, left)| *left).min()
+    }
 }
 
 /// Scene clock ms; 0 is unset, as official.
@@ -103,6 +116,7 @@ impl DungeonScene {
             team: BTreeSet::new(),
             reset_ban: false,
             tower_time: TowerTime::default(),
+            challenge_left_times: ChallengeLeftTimes::default(),
         }
     }
 }
@@ -328,12 +342,29 @@ pub(crate) fn on_group_monsters_cleared(world: &mut World, cleared: &GroupMonste
 
 pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinished) {
     if let Some(scene) = scene_entity(world, finished.scene_id) {
+        record_left_time(world, scene, finished);
         let input = PassInput::ChallengeFinished {
             index: finished.index,
             result: finished.result,
         };
         apply_input(world, scene, &input);
     }
+}
+
+/// Official only records a challenge whose conditions keep a time limit.
+fn record_left_time(world: &mut World, scene: Entity, finished: &ChallengeFinished) {
+    if finished.left_time_s == 0 {
+        return;
+    }
+    let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
+        return;
+    };
+
+    let key = (finished.group_id, finished.index.0);
+    instance
+        .challenge_left_times
+        .0
+        .insert(key, finished.left_time_s);
 }
 
 /// A logout or a move away without `quit`; the scene itself goes with its last player.
@@ -361,6 +392,7 @@ mod tests {
     use open_shen_proto::game::SceneForceLockNotify;
     use open_shen_types::{ConfigId, GroupId};
     use open_shen_world_gadget::monster::Monster;
+    use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, ChallengeResult};
     use open_shen_world_group::group::{GroupMembers, MemberKind};
     use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
     use open_shen_world_scene::area::{scene_forces, unlock_instance_force};
@@ -383,6 +415,37 @@ mod tests {
         let slime = members.get(MemberKind::Monster, ConfigId(1)).unwrap();
         let level = harness.world.get::<Monster>(slime).unwrap().level;
         assert_eq!(level, 47);
+    }
+
+    fn finish_challenge(harness: &mut Harness, group: GroupId, index: u32, left_time_s: u32) {
+        let finished = ChallengeFinished {
+            scene_id: DUNGEON_SCENE,
+            group_id: group,
+            index: ChallengeIndex(index),
+            challenge_id: ChallengeId(1),
+            trans_no: String::new(),
+            result: ChallengeResult::Fail,
+            time_cost_s: 0,
+            left_time_s,
+            uids: vec![OWNER],
+        };
+        on_challenge_finished(&mut harness.world, &finished);
+    }
+
+    #[test]
+    fn a_challenge_left_time_is_the_least_over_its_groups_and_untimed_ones_are_left_out() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+
+        finish_challenge(&mut harness, SETTLE_GROUP_ID, 999, 360);
+        finish_challenge(&mut harness, MONSTER_GROUP_ID, 999, 200);
+        finish_challenge(&mut harness, MONSTER_GROUP_ID, 2, 0);
+        finish_challenge(&mut harness, SETTLE_GROUP_ID, 999, 410);
+
+        let times = &harness.instance().challenge_left_times;
+        assert_eq!(times.least(999), Some(200));
+        assert_eq!(times.least(2), None);
+        assert_eq!(times.0[&(SETTLE_GROUP_ID, 999)], 410);
     }
 
     fn pass(harness: &mut Harness, uid: Uid) {

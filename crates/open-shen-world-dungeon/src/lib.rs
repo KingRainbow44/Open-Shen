@@ -33,7 +33,9 @@ pub use enter::{
 };
 pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};
-pub use instance::{DungeonPhase, DungeonScene, TowerTime, apply_input, dungeon_of, pass_input};
+pub use instance::{
+    ChallengeLeftTimes, DungeonPhase, DungeonScene, TowerTime, apply_input, dungeon_of, pass_input,
+};
 pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
 pub use persistent::{PERSISTENT_ENTRY, PersistentDungeons, PersistentState};
 pub use points::activate_check_point;
