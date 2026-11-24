@@ -12,8 +12,8 @@ the avatar save part and the avatar login notifies.
 - `depot.rs`: `check_change_element_to` and `change_element` (official `changeElemType` and
   `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
   element, its state opened, the base, talent and depot sources rebuilt,
-  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan` (the caller
-  zeroes the energy first); the 7.2 `unlocked_skill_depot_id_list` in the notify, `AvatarInfo` and
+  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner, then `ElementChanged` with
+  the old and new depot's element), `DepotPlan` (the caller zeroes the energy first); the 7.2 `unlocked_skill_depot_id_list` in the notify, `AvatarInfo` and
   `AvatarSceneInfo` names every depot the avatar has used.
   - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the
     talents page; both elements' talents can be viewed and the second keeps its levels after a
@@ -21,7 +21,8 @@ the avatar save part and the avatar login notifies.
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
-  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`; a start later than
+  one-avatar `AvatarExpeditionDataNotify` and `ExpeditionFinished`, caught up silently on
+  `Spawned`; a start later than
   now, left by a clock since set back, starts again now, and a timer a live clock rewind fires
   before the end re-arms for it), `shorten_ratio` and
   `expedition_duration` (official `startExpedition` and `hourToSec`: the avatar's best

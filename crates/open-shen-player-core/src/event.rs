@@ -1,7 +1,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
-    AvatarId, DungeonId, Guid, ItemCount, ItemId, PointId, SceneId, SkillId, Uid, UnixMillis,
+    AvatarId, DungeonId, ElementType, Guid, ItemCount, ItemId, PointId, SceneId, SkillId, Uid,
+    UnixMillis,
 };
 use tracing::error;
 
@@ -115,6 +116,17 @@ pub enum PlayerEventKind {
     TalentUnlocked {
         guid: Guid,
         talent: TalentId,
+    },
+    /// Official `triggerElementTypeChange`: the energy skill's element before and after.
+    ElementChanged {
+        guid: Guid,
+        old: ElementType,
+        new: ElementType,
+    },
+    /// Official `AvatarExpeditionFinishEvent`, when the timer ends it during a session.
+    ExpeditionFinished {
+        guid: Guid,
+        expedition_id: u32,
     },
     /// Once per avatar whose slot changed, both of a swap.
     EquipChanged {
