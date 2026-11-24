@@ -2091,3 +2091,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   manager's dispatch case beside 4434 and 6893, the class's cmd id getter and its reader. Golden
   test round-trips it. A fresh regeneration also reorders fields in `cmd_dungeon.proto`,
   `cmd_fight.proto` and `cmd_item.proto` without changing a number; left out of this change.
+- [11-23-2026] (21:30:00) Battle pass purchase fields, read from the 7.2 client (064, in-game
+  T2-1): `BattlePassProduct` holds five strings, normal 1, upgrade 7 (the AstaPS-derived mapping
+  had these two swapped), extra 5, extra discount 4 and normal discount 8, the last two new base
+  fields `normal_discount_product_id` and `extra_discount_product_id`; `BattlePassSchedule`
+  `paid_platform_flags` 7 and `cur_cycle_points` 14 (the bool at 8 stays unmapped);
+  `BattlePassBuySuccNotify` `product_play_type` 2 and `add_point` 5. Overrides with how each was
+  read, and v72 goldens for the schedule and the purchase notify.

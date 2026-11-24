@@ -735,10 +735,12 @@ each recharge product's `price_tier` to a `tier_id`, and drops a product with no
 has named the products (064). V2 is answered the same; the native sdk never calls it.
 
 ```rust
-/// `Tier_N` in US cents: `N * 100 - 1` for 1 to 50, 9999 for 60, `None` for any other id
-/// (`Tier_05` and `Tier_+5` included, so they never shadow `Tier_5`).
+/// `Tier_N` and 064's battle pass discount `Tier_bp_N` in US cents: `N * 100 - 1` for 1 to 50,
+/// 9999 for 60, `None` for any other id (`Tier_05` and `Tier_+5` included, so they never shadow
+/// `Tier_5`).
 pub(crate) fn tier_cents(tier_id: &str) -> Option<u32>;
-/// One entry per distinct id, cheapest first; an id `tier_cents` cannot price is skipped with `warn!`.
+/// One entry per distinct id, cheapest first, then by id; an id `tier_cents` cannot price is
+/// skipped with `warn!`.
 pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> serde_json::Value;
 /// Blocking: `Area::Shop` of the pack, the `priceTier` of every mcoin and card product (064).
 pub(crate) fn load_tiers(pack_path: PathBuf) -> Result<serde_json::Value, LoadError>;
@@ -1147,3 +1149,11 @@ files:
   so a requested product whose tier is missing aborts the whole conversion rather than dropping
   one product. The client holds its own table of the nine tiers the pack uses with two numeric
   arrays beside it, not decoded, so the USD ladder stays an assumption.
+- [11-23-2026] (21:30:00) Battle pass discount tiers (064, in-game T2-1): the 7.2 purchase page
+  prices its cards only once all five battle pass products have a price, the two discount products
+  (`Tier_bp_5`, `Tier_bp_15`) included, and 064 now lists them in `PlayerRechargeDataNotify`.
+  `tier_cents` prices `Tier_bp_N` on the `Tier_N` ladder (agent pick: the USD price of the `bp`
+  tiers is not recovered), and `tier_list` keeps two ids of one price (`Tier_5` and `Tier_bp_5`),
+  ordered by price, then id; before, the second id of a price was dropped. Tests
+  `a_battle_pass_discount_tier_follows_the_same_ladder` and
+  `two_tiers_of_one_price_are_both_listed`.
