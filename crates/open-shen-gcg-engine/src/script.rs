@@ -399,6 +399,9 @@ pub enum Effect {
         target: Target,
         #[serde(default)]
         random: bool,
+        /// Only the summons whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
     },
     /// That many of the opponent's highest current cost hand cards move to the owner's hand.
     StealHand {

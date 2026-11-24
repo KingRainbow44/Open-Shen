@@ -92,9 +92,20 @@ impl Duel {
                 Vec::new()
             }
 
-            Effect::TriggerEndPhase { target, random } => {
+            Effect::TriggerEndPhase {
+                target,
+                random,
+                tag,
+            } => {
                 let mut summons = self.targets(ctx, *target);
                 summons.retain(|card| self.cards[card].zone == Zone::Summon);
+                if let Some(tag) = tag {
+                    summons.retain(|card| {
+                        catalog
+                            .card(self.cards[card].id)
+                            .is_some_and(|def| def.tags.contains(tag))
+                    });
+                }
                 if *random && !summons.is_empty() {
                     let bound = u32::try_from(summons.len()).expect("at most four summons");
                     summons = vec![summons[self.rng.below(bound) as usize]];
@@ -4136,5 +4147,28 @@ mod tests {
 
         assert_eq!(wrapped, [own[0]]);
         assert_eq!(skipped, [own[1]]);
+    }
+
+    #[test]
+    fn trigger_end_phase_with_a_tag_runs_only_the_summons_so_tagged() {
+        const OTHER: u32 = SUMMON + 10;
+        let body = r#""usage": {"count": 2}, "triggers": [{"point": "EndPhase", "consume": 1,
+            "then": [{"type": "Damage", "element": "Piercing", "amount": 1,
+            "target": "OpponentActive"}]}]"#;
+        let catalog = with_card(CardCatalog::for_tests(), SUMMON, GcgCardType::Summon, body);
+        let catalog = with_card(catalog, OTHER, GcgCardType::Summon, body)
+            .tags(OTHER, &["GCG_TAG_NATION_SIMULANKA"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let untagged = create(&mut duel, &catalog, Controller::A, SUMMON, OWN_SUMMON);
+        let tagged = create(&mut duel, &catalog, Controller::A, OTHER, OWN_SUMMON);
+
+        let simulanka = r#"{"type": "TriggerEndPhase", "target": "Summons", "random": true,
+            "tag": "GCG_TAG_NATION_SIMULANKA"}"#;
+        run(&mut duel, &catalog, a, effect(simulanka));
+
+        assert_eq!(token(&duel, untagged, TokenKey::LIFE), Some(2));
+        assert_eq!(token(&duel, tagged, TokenKey::LIFE), Some(1));
     }
 }
