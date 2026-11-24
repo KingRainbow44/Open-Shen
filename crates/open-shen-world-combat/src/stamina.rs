@@ -16,6 +16,7 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
 use tracing::{debug, trace};
 
+use crate::events::AvatarMotionChanged;
 use crate::hp::HpReason;
 use crate::kill::all_avatar_die;
 use crate::life::is_alive;
@@ -579,6 +580,17 @@ pub(crate) fn on_entity_move(
         next.last_sub = cost.last_sub;
     }
     world.entity_mut(avatar).insert(next);
+    if cost.is_some() {
+        let changed = AvatarMotionChanged {
+            player: ctx.player,
+            avatar,
+            sent: motion.state,
+            from: prev.state,
+            to: next.state,
+            in_dash: next.in_dash,
+        };
+        emit(world, changed);
+    }
 
     // Official keeps the new state first and charges even a zero cost: it runs the drown check.
     if let Some(cost) = cost {
@@ -938,6 +950,26 @@ mod tests {
         scene.world.entity_mut(scene.player).remove::<Alerted>();
         move_to(&mut scene, avatar, MotionState::DASH_BEFORE_SHAKE);
         assert_eq!(current(&scene), stamina(10_000 - 4_000 - 1_800, 0));
+    }
+
+    #[test]
+    fn an_accepted_motion_change_tells_the_watchers_and_a_repeat_does_not() {
+        let mut scene = Scene::new();
+        let avatar = player(&mut scene, stamina(10_000, 0), 10_000);
+        scene.events::<AvatarMotionChanged>();
+
+        move_to(&mut scene, avatar, MotionState::DASH);
+        move_to(&mut scene, avatar, MotionState::DASH);
+
+        let changed = AvatarMotionChanged {
+            player: scene.player,
+            avatar,
+            sent: MotionState::DASH,
+            from: MotionState::NONE,
+            to: MotionState::DASH,
+            in_dash: true,
+        };
+        assert_eq!(scene.events::<AvatarMotionChanged>(), [changed]);
     }
 
     #[test]

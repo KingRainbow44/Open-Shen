@@ -8,6 +8,7 @@ use open_shen_types::EntityId;
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
 
+use crate::events::AvatarFellHurt;
 use crate::guard::HpGuards;
 use crate::hp::{HpChange, HpReason, change_hp};
 use crate::props::FightProps;
@@ -98,6 +99,10 @@ pub(crate) fn on_entity_move(
     if let Some(rate) = rate {
         let hurt = (1.0 + ratio).max(0.0) * (rate * max_hp);
         change_hp(world, avatar, HpChange::new(-hurt, HpReason::SubFall));
+        if hurt > f32::EPSILON {
+            let player = ctx.player;
+            emit(world, AvatarFellHurt { player, avatar });
+        }
     }
 
     keep
@@ -190,6 +195,29 @@ mod tests {
         land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
 
         assert!((hp(&scene, avatar) - 598.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn only_a_landing_that_hurts_marks_the_owner_hurt() {
+        let (mut scene, avatar) = setup();
+        scene
+            .world
+            .entity_mut(avatar)
+            .insert(FallingDamageRatio(-1.0));
+        land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
+        assert!(scene.events::<AvatarFellHurt>().is_empty());
+
+        scene
+            .world
+            .entity_mut(avatar)
+            .remove::<FallingDamageRatio>();
+        land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
+
+        let player = scene.player;
+        assert_eq!(
+            scene.events::<AvatarFellHurt>(),
+            [AvatarFellHurt { player, avatar }]
+        );
     }
 
     #[test]

@@ -66,13 +66,15 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/error.rs`: `CombatError`.
 - `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars, with old, current and max
   HP), `AvatarHpChanged`,
-  `SkillSucceeded` (an avatar caster's `EvtDoSkillSuccNotify`).
+  `SkillSucceeded` (an avatar caster's `EvtDoSkillSuccNotify`), `AvatarMotionChanged` (an
+  accepted motion change of an owned avatar, for the watcher stats) and `AvatarFellHurt`.
 - `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
   then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
   taken only up to official's 50, and only those forwarded under a strict switch). A dropped hit
   is forwarded with its damage cleared.
 - `src/fall.rs`: `FallHurt` (`CONST_VALUE_FALL_HURT`), `FallingDamageRatio` and the `ENTITY_MOVE`
-  fall damage handler, which hurts on every `LAND_SPEED` entry with no repeat check, as official.
+  fall damage handler, which hurts on every `LAND_SPEED` entry with no repeat check, as official,
+  and emits `AvatarFellHurt` for a hurt above `f32::EPSILON`.
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar
     greys it out.
@@ -254,7 +256,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `StaminaHooks` (the
   monster alert that picks the dash cost slot), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
-  `SceneAvatarStaminaStepReq` handler. `change_avatar_stamina` (official `Avatar::changeStamina`,
+  `SceneAvatarStaminaStepReq` handler. An accepted motion change emits `AvatarMotionChanged`. `change_avatar_stamina` (official `Avatar::changeStamina`,
   for the motion change, swim dash tick and step costs here, and world-ability's ability costs and
   the console's GM stamina set outside) drowns the team (`all_avatar_die`) when a
   swimming avatar's stamina reaches zero, or any avatar's with `force_zero_die`.
