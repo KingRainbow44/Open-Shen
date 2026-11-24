@@ -186,8 +186,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     on 22947 with 5357 answered by `GetActivityInfoRsp` on 26746 holding 5357's info, retcode 0.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity <id>001 <id>
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` for each of 2004, 2010, 2016, 2017, 5014, 5099,
-    5107 and 5357, log in and open Events Overview; the sixth tab, "Invitation to Wonderland"
-    (5357's `sortPriority` 22 is the lowest), opens a page titled Wavebinder.
+    5107 and 5357, log in and open Events Overview; a Wavebinder tab is listed and opens its
+    page.
 - `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
   the runtime play counter and in-play state (`next_play_index`, `set_in_play`, `end_play`,
   cleared on a new schedule) and the personal skill gallery indexes, none without 079's data.
