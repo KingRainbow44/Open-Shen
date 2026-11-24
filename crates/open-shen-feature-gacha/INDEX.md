@@ -45,7 +45,11 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [x] **In-game:** run `open-shen-cli activity calendar set banner 1302 302 <now> <in a year>`,
     the same for `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its
     own art (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1307 307 <now> <in a year>`,
+  - [x] **In-game:** with the same four banners set, open Details on Flins' and on Ineffa's
+    banner; each lists Lan Yan, Iansan and Aino as its promotional four-stars.
+  - [ ] **In-game:** with the same four banners set, open the weapon banner (1306); its four-star
+    slot names a weapon followed by "etc.", as the 1.0 weapon banner does, instead of `A306`.
+  - [x] **In-game:** run `open-shen-cli activity calendar set banner 1307 307 <now> <in a year>`,
     then open the wish menu; Vesna's banner shows her art, When Warm Winds Cavort and Diona,
     Chongyun and Faruzan.
   - [x] **In-game:** run `open-shen-cli activity calendar set banner 1280 280 <now> <in a year>`
@@ -117,7 +121,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [ ] **In-game:** with `[game.gacha] general_restrict = true` and both character event
     banners open, make a ten-pull on each; both go through and the wish screens behave as with
     the switch off.
-  - [ ] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
+  - [x] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
     and the bag holds none left.
   - [x] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
     ten results.

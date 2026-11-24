@@ -34,7 +34,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's
     scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher
     added mid-session).
-  - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row
+  - [x] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row
     2009, a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
   - [ ] **In-game:** on an account whose burst still lists 8001 (`WIND_CRYSTAL`), walk up to an
     uncollected Anemoculus near Stormterror's Lair (scene 3 group 133007007 config 20, gadget
@@ -53,10 +53,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** log in on an account past the Deshret guide's first watchers (catalog 2,
     sync watchers 9013 to 9058 and 10046); the burst's `CataLogFinishedGlobalWatcherAllDataNotify`
     lists catalog type 2 with the finished ones, and the guide book shows those entries done.
-  - [ ] **In-game:** unlock waypoint 547 in scene 3 (global row 9013,
+  - [x] **In-game:** unlock waypoint 547 in scene 3 (global row 9013,
     `TRIGGER_UNLOCK_SPECIFIC_TRANS_POINT`) on an account that has not; the gate trace shows
     `CataLogNewFinishedGlobalWatcherNotify` with catalog type 2 and 9013.
-  - [ ] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an
+  - [x] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an
     `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the
     tip is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
   - [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client
@@ -198,12 +198,12 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at
     waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off;
     81074 completes on boarding and 81075 on getting off.
-  - [ ] **In-game:** on an account that never ran `unlockmap`, check achievement 80030
+  - [x] **In-game:** on an account that never ran `unlockmap`, check achievement 80030
     (`UNLOCK_AREA` 1;2;3;4) is open, run `unlockmap`; 80030 completes with no relog.
   - [x] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
     `tp 1394 242 -316 3` and open the common chest of group 133002424 (config 424001); 80061
     shows one more. Open a chest outside Dragonspine; it does not move.
-  - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
+  - [x] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
     unlock waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
   - [x] **In-game:** on an account that never ran `unlockmap`, note achievement 80031's count
     (Mondstadt waypoints, of 23) in the achievements menu, run `tp 2381 230 37 3` and step onto

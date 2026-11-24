@@ -108,11 +108,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `ClimateResistHook` (world-ability's resist sum, `ResistQuery`) scales each rise and fade;
   `change_climate_meter` and `reset_climate_meter` (official `changeCurClimateMeter` and
   `resetCurClimateMeter`) move the meter for 045's climate actions.
-  - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
+  - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
     and the cold debuff shows, then the second debuff once full.
-  - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
+  - [x] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
     the meter drains and the debuffs drop.
-  - [ ] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
+  - [x] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
     (climate area 4 or 5, `TransClimate`, or 7, `TsurumiMist`) and stay; once the meter fills
     the player is moved to the nearest unlocked trans point of that area with enter reason 73
     (75 in area 7), and the meter starts again from empty.
