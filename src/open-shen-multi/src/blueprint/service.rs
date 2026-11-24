@@ -2,7 +2,7 @@ use open_shen_common::proto::BlueprintBin;
 use open_shen_data::DataVersion;
 use open_shen_transport::proto::{
     DeleteBlueprintReq, DeleteBlueprintRsp, LookupBlueprintReq, LookupBlueprintRsp,
-    PublishBlueprintReq, PublishBlueprintRsp,
+    PublishBlueprintReq, PublishBlueprintRsp, UpdateBlueprintReq, UpdateBlueprintRsp,
 };
 use open_shen_transport::{Broker, ClockOffset};
 use open_shen_types::Retcode;
@@ -56,6 +56,7 @@ impl BlueprintService {
                 owner_uid: request.uid,
                 module_id: request.module_id,
                 scene_id: request.scene_id,
+                block_id: request.block_id,
                 arrangement: request.arrangement,
                 published_at_ms: self.clock.now().0,
                 ..BlueprintBin::default()
@@ -140,6 +141,41 @@ impl BlueprintService {
         Ok(Retcode::SUCC)
     }
 
+    /// The owner's copy option; an unknown or unparsable code is `HOME_BLUEPRINT_NOT_EXIST`.
+    pub(crate) async fn update(
+        &self,
+        request: UpdateBlueprintReq,
+    ) -> Result<UpdateBlueprintRsp, Fail> {
+        let retcode = self.update_owned(&request).await?;
+        Ok(UpdateBlueprintRsp {
+            retcode: retcode.0,
+            ..UpdateBlueprintRsp::default()
+        })
+    }
+
+    async fn update_owned(&self, request: &UpdateBlueprintReq) -> Result<Retcode, Fail> {
+        let Some(code) = ShareCode::parse(&request.share_code) else {
+            return Ok(Retcode::HOME_BLUEPRINT_NOT_EXIST);
+        };
+        let mut record = self
+            .store
+            .load::<BlueprintBin>(BlobKind::Blueprint, 0, code.0)
+            .await?;
+        if record.version == DataVersion(0) {
+            return Ok(Retcode::HOME_BLUEPRINT_NOT_EXIST);
+        }
+        if record.value.owner_uid != request.uid {
+            return Ok(Retcode::FAIL);
+        }
+
+        record.value.deny_copy = request.deny_copy;
+        self.store
+            .save(BlobKind::Blueprint, 0, code.0, &mut record)
+            .await?;
+
+        Ok(Retcode::SUCC)
+    }
+
     async fn find(&self, code: ShareCode) -> Result<Option<BlueprintBin>, Fail> {
         let record = self.store.load(BlobKind::Blueprint, 0, code.0).await?;
         Ok((record.version != DataVersion(0)).then_some(record.value))
@@ -178,6 +214,7 @@ mod tests {
             uid: OWNER,
             module_id: 3,
             scene_id: 2001,
+            block_id: 2,
             arrangement: vec![1; size],
             ..PublishBlueprintReq::default()
         }
@@ -204,6 +241,15 @@ mod tests {
             uid: 9,
             share_code: code.into(),
             ..LookupBlueprintReq::default()
+        }
+    }
+
+    fn update(uid: u32, code: &str, deny_copy: bool) -> UpdateBlueprintReq {
+        UpdateBlueprintReq {
+            uid,
+            share_code: code.into(),
+            deny_copy,
+            ..UpdateBlueprintReq::default()
         }
     }
 
@@ -337,5 +383,52 @@ mod tests {
             let deleted = blueprints.delete(delete(OWNER, code)).await.unwrap();
             assert_eq!(Retcode(deleted.retcode), Retcode::SUCC, "{code:?}");
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_publish_keeps_the_layouts_block() {
+        let fixture = Fixture::new().await;
+        let blueprints = service(&fixture);
+        published(&blueprints, 42).await;
+
+        let record = stored(&fixture, 42).unwrap();
+        assert_eq!(record.block_id, 2);
+        assert!(!record.deny_copy);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_update_by_its_owner_sets_the_copy_flag() {
+        let fixture = Fixture::new().await;
+        let blueprints = service(&fixture);
+        let code = published(&blueprints, 42).await;
+
+        let denied = blueprints.update(update(OWNER, &code, true)).await.unwrap();
+        assert_eq!(Retcode(denied.retcode), Retcode::SUCC);
+        let found = blueprints.lookup(lookup(&code)).await.unwrap();
+        assert!(found.blueprint.unwrap().deny_copy);
+
+        let allowed = blueprints
+            .update(update(OWNER, &code, false))
+            .await
+            .unwrap();
+        assert_eq!(Retcode(allowed.retcode), Retcode::SUCC);
+        assert!(!stored(&fixture, 42).unwrap().deny_copy);
+        assert_eq!(stored(&fixture, 42).unwrap().arrangement, vec![1; 16]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_update_of_an_unknown_or_unowned_code_is_refused() {
+        let fixture = Fixture::new().await;
+        let blueprints = service(&fixture);
+        let code = published(&blueprints, 42).await;
+
+        for unknown in ["0000000041", "not a code"] {
+            let missing = blueprints.update(update(OWNER, unknown, true)).await;
+            let retcode = Retcode(missing.unwrap().retcode);
+            assert_eq!(retcode, Retcode::HOME_BLUEPRINT_NOT_EXIST, "{unknown:?}");
+        }
+        let unowned = blueprints.update(update(9, &code, true)).await.unwrap();
+        assert_eq!(Retcode(unowned.retcode), Retcode::FAIL);
+        assert!(!stored(&fixture, 42).unwrap().deny_copy);
     }
 }

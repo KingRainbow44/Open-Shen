@@ -854,6 +854,7 @@ message PublishBlueprintReq
   field 2 module_id uint32 implicit
   field 3 scene_id uint32 implicit
   field 4 arrangement bytes implicit
+  field 5 block_id uint32 implicit
 message PublishBlueprintRsp
   field 1 retcode int32 implicit
   field 2 share_code string implicit
@@ -1140,6 +1141,12 @@ message UidStandingRsp
   field 4 purge_after_ms uint64 implicit
 message UnlockMapOp
 message UnregisterServerNotify
+message UpdateBlueprintReq
+  field 1 uid uint32 implicit
+  field 2 share_code string implicit
+  field 3 deny_copy bool implicit
+message UpdateBlueprintRsp
+  field 1 retcode int32 implicit
 message UpdateMailsReq
   field 1 uid uint32 implicit
   field 2 created_ms uint64 implicit

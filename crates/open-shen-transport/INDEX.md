@@ -28,7 +28,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get
-  requests and `ActivityChangedNotify`, blueprint publish, lookup and delete, the social calls
+  requests and `ActivityChangedNotify`, blueprint publish, lookup, delete and update (the slot
+  copy flag), the social calls
   (friends, asks, deals, blacklist, `PeerEditReq`, briefs and their peek, the show avatar details
   `GetShowAvatarsReq`, private chat and its peek) and `SocialPushNotify`, the co-op directory (`MpListingBin`, its update, remove, list and
   get) and matching (`MatchKindBin`, `MatchRemoveReason`, `MatchPlayerInfo`, the unit add,

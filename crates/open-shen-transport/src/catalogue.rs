@@ -166,8 +166,9 @@ pub mod multi {
         RemoveMatchUnitReq, RemoveMatchUnitRsp, RemoveMpStatusNotify, RevokeGlobalMailReq,
         RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp, SendMailReq, SendMailRsp,
         SendPrivateChatReq, SendPrivateChatRsp, SetCalendarEntriesReq, SetCalendarEntriesRsp,
-        SetFriendRemarkReq, SetFriendRemarkRsp, SyncMatchUnitReq, SyncMatchUnitRsp, UpdateMailsReq,
-        UpdateMailsRsp, UpdateMpStatusNotify, UpdatePlayerBriefNotify,
+        SetFriendRemarkReq, SetFriendRemarkRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
+        UpdateBlueprintReq, UpdateBlueprintRsp, UpdateMailsReq, UpdateMailsRsp,
+        UpdateMpStatusNotify, UpdatePlayerBriefNotify,
     };
     use crate::typed::{PartitionRpc, PartitionTopic, Topic};
 
@@ -258,6 +259,9 @@ pub mod multi {
     /// Partition 0 only.
     pub const BLUEPRINT_DELETE: PartitionRpc<DeleteBlueprintReq, DeleteBlueprintRsp> =
         PartitionRpc::new(MULTI, "blueprint.delete");
+    /// Partition 0 only.
+    pub const BLUEPRINT_UPDATE: PartitionRpc<UpdateBlueprintReq, UpdateBlueprintRsp> =
+        PartitionRpc::new(MULTI, "blueprint.update");
     /// Partition 0 only, like every `mp` and `match` subject.
     pub const MP_STATUS_UPDATE: PartitionTopic<UpdateMpStatusNotify> =
         PartitionTopic::new(MULTI, "mp.status.update");
@@ -478,6 +482,7 @@ mod tests {
             BLUEPRINT_PUBLISH.to(dev, 0).unwrap().subject,
             BLUEPRINT_LOOKUP.to(dev, 0).unwrap().subject,
             BLUEPRINT_DELETE.to(dev, 0).unwrap().subject,
+            BLUEPRINT_UPDATE.to(dev, 0).unwrap().subject,
             MP_STATUS_UPDATE.to(dev, 0).unwrap().subject,
             MP_STATUS_REMOVE.to(dev, 0).unwrap().subject,
             MP_STATUS_LIST.to(dev, 0).unwrap().subject,
@@ -671,6 +676,7 @@ mod tests {
             "dev.multi.p0.blueprint.publish",
             "dev.multi.p0.blueprint.lookup",
             "dev.multi.p0.blueprint.delete",
+            "dev.multi.p0.blueprint.update",
             "dev.multi.p0.mp.status.update",
             "dev.multi.p0.mp.status.remove",
             "dev.multi.p0.mp.status.list",

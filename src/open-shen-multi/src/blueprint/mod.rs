@@ -46,9 +46,16 @@ pub(crate) async fn start(
     };
     serve_rpc(broker, &multi::BLUEPRINT_LOOKUP, tag, &limit, tasks, lookup).await?;
 
+    let blueprints = Arc::clone(&service);
     let delete = move |request, _| {
-        let blueprints = Arc::clone(&service);
+        let blueprints = Arc::clone(&blueprints);
         async move { blueprints.delete(request).await }
     };
-    serve_rpc(broker, &multi::BLUEPRINT_DELETE, tag, &limit, tasks, delete).await
+    serve_rpc(broker, &multi::BLUEPRINT_DELETE, tag, &limit, tasks, delete).await?;
+
+    let update = move |request, _| {
+        let blueprints = Arc::clone(&service);
+        async move { blueprints.update(request).await }
+    };
+    serve_rpc(broker, &multi::BLUEPRINT_UPDATE, tag, &limit, tasks, update).await
 }
