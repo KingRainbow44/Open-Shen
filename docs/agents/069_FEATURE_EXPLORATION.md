@@ -206,6 +206,17 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`), `schedule_info`, `chest_plan`
   (`CreateBlossomChestByGroupId`'s checks) and
   `refresh_type`.
+- The same finish reports `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`, official
+  `FinishSpecifiedTypeBlossomClimateMeterWatcher`: params refresh type, climate type, meter (the
+  two 7.2 rows, activity watchers 1300136 and 1300146, are `["7", "1", "20"]`; no 7.2 activity
+  lists either, so neither is added on 7.2 data). A finish of
+  another refresh type adds nothing; of that type it adds 1 unless the player's meter is filling
+  for the param's climate type (`getCurJsonClimateType`) and has reached the param's meter
+  (official adds while `(float)meter_param > meter`). The meter is read from 054's props
+  `CUR_CLIMATE_TYPE` (10036) and `CUR_CLIMATE_METER` (10035, hundredths), which the seam mirrors
+  from 039's meter: hundredths below `100 * meter_param` is the same test for an integer param.
+  Player-watcher gets a `Leaf` entry for the kind. Test: the type, the other climate type, the
+  meter below and at the param.
 - Packets: `BlossomBriefInfoNotify` (login, rank 2900), and on each change that and
   `WorldOwnerBlossomBriefInfoNotify` to every player in the world; `GetBlossomBriefInfoListReq`;
   `OpenBlossomCircleCampGuideNotify`. The world answers through `BlossomReads` (a group's place,
@@ -1596,9 +1607,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST` (`ReputationRequestFinished`).
 - [x] `TRIGGER_CITY_REPUTATION_LEVEL` (5 7.2 rows, official `CityReputationLevelup`): 061's
   `Leaf` entry, the report on a reputation level-up and the refresh; tests first.
-- [ ] Not reported: `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` (climate meters) and
-  `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4; what its three params mean, as
-  `["10", "BombTypeA", "2"]`, is a client recovery).
+- [x] `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` over the climate props, with 061's
+  `Leaf` entry, as designed under `blossom`; tests first.
+- [ ] Not reported: `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4; what its three params
+  mean, as `["10", "BombTypeA", "2"]`, is a client recovery).
   `TRIGGER_CITY_LEVEL_UP` and `TRIGGER_OFFERING_LEVEL` are official refreshable watchers: on add
   (and load) they read the current city or offering level, so a plain `Leaf` loses every level
   reached before the watcher exists. They need a refresh through a read this crate or the seam
@@ -2142,3 +2154,8 @@ None.
   `is_relogin` (the seam reads `LoginInfo`) and `on_login` returns on it; test
   `a_relogin_keeps_every_bundle_and_asks_for_no_group`, seen failing first. Checks stay unticked,
   not run.
+- [11-24-2026] (05:58:00) On `feat/m8-small-leftovers-2`: `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`
+  built as designed under `blossom` (official `FinishSpecifiedTypeBlossomClimateMeterWatcher`, the
+  meter read from 054's climate props), with player-watcher's `Leaf` entry. Tests seen failing on
+  a `todo!()` stub first. In-game check on `watchers.rs`, not run (no 7.2 activity lists either
+  watcher).
