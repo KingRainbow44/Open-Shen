@@ -94,7 +94,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/effigy_v2.rs`: `room_finished`, official
   `EffigyChallengeV2Activity::onGallerySettleEvent`: with the activity open and the dungeon some
   V2 level's, the room's `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers for its gallery at its
-  difficulty or below move.
+  difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
+  `dayIndex`.
+  - [ ] **In-game:** with the entry below, log in and open Events Overview; the Hypostatic
+    Symphony: Dissonant Verse page draws its level list instead of staying blank.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 0` and win
     the room; the event page's challenge list ticks that room's finish challenge.
