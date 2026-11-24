@@ -4000,6 +4000,21 @@ fn the_real_pack_vintage_camps_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_vintage_deco_row_matches_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let decos = &resources.activity().vintage_decos;
+    assert_eq!(decos.len(), 1);
+    let booth = &decos.get(2_016_001).unwrap().furniture_ids;
+    assert_eq!(booth.len(), 14);
+    assert_eq!((booth[0], booth[13]), (ItemId(374_702), ItemId(374_715)));
+}
+
+#[test]
 fn the_real_pack_salvage_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
