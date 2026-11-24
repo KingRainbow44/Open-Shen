@@ -33,7 +33,7 @@ list).
   `GrantBlossomBagReward` (`bag_reward`: island blossoms only, as official).
   - [x] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
     shows at its camp, and after the next 04:00 it may show at another.
-  - [ ] **In-game:** with a ley line blossom on the host's Mondstadt map, have a second account
+  - [x] **In-game:** with a ley line blossom on the host's Mondstadt map, have a second account
     join the world in co-op; the guest's map shows the same blossom at once.
   - [ ] **In-game:** with activity 2005 open and its cond 2005041 met, finish island
     blossom 17 standing at its camp; its drop goes straight into the bag, and a co-op player far
@@ -89,7 +89,7 @@ list).
   `GroupBundleFinished`), `is_finished`, `set_mark_shown`, `on_activity_settled`, `clear`,
   `bundle_of_group`, the login drop of closed activities' bundles, `GroupLinkReads` and
   `GroupLinkAllNotify` (rank 5800, `world_notify` for a guest entering the owner's world).
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016
     @<uid>` (scene 3) and relog again; the Vintage camp mark near `tp 2031 230 -686 3` still
     shows on the map. The mark shown at register is unverified: it reads the 7.2
