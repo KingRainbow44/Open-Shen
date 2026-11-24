@@ -22,6 +22,7 @@ use crate::worktop::{Worktop, reset_options};
 /// Quest content `GADGET_STATE_CHANGE`; ids are 0 for a gadget outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetStateChanged {
+    pub gadget: Entity,
     pub gadget_id: GadgetId,
     pub group_id: GroupId,
     pub config_id: ConfigId,
@@ -111,6 +112,7 @@ fn change_state(
         );
     }
     let changed = GadgetStateChanged {
+        gadget,
         gadget_id,
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
@@ -293,6 +295,7 @@ mod tests {
         assert!(sent[0].1.is_enable_interact);
         assert_eq!(harness.log(), ["7 201 1 202"]);
         let changed = GadgetStateChanged {
+            gadget: gear,
             gadget_id: GEAR,
             group_id: GroupId(7),
             config_id: ConfigId(1),

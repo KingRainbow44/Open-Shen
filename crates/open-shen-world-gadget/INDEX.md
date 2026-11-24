@@ -564,8 +564,8 @@ monster weapons and the monster death pipeline.
     butterflies appear within a minute.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
-  change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the
-  `ChangeGadgetState` ability action registered in `lib.rs`.
+  change), `revert_to_script`, `GadgetStateChanged` (with the gadget entity), the
+  `GadgetStateNotify` send and the `ChangeGadgetState` ability action registered in `lib.rs`.
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a
     gadget; the gadget switches state for both players.
 - `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
