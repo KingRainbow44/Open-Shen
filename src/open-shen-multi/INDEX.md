@@ -52,7 +52,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/mod.rs`: `start`: loads `Area::Gcg` and the engine catalog, restores each partition's
   rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
 - `src/gcg/room.rs`: `Room` around an engine `Duel`: `DuelId`, `VerifyCode`, `Seat`, `Link`,
-  init, operate (packs, then the operator's answer), ask, back, `rejoin` (a seat away since a
+  init, operate (packs, then the operator's answer), ask (before the start, `START` allows each
+  player seat still loading, as official), back, `rejoin` (a seat away since a
   restore), give up, disconnects, the AI seat (the engine's `default` AI tree after the think time),
   heartbeats, settles and the operation log.
   - [ ] **In-game:** once a duel can start from the 7.2 client (834 mapped) and authored
@@ -80,7 +81,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/testing.rs`: Test-only `Region`, one partition on the in-process bus with a fake
   dbgate and node, time paused, for the service tests in `service.rs`.
 - `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
-  `GCGDuel`, `GCGGameBriefData` and `GCGOperation`; an `OpTimer` stop carries only its controller,
+  `GCGDuel` (its phase's allowed seats given by the room), `GCGGameBriefData` and
+  `GCGOperation`; an `OpTimer` stop carries only its controller,
   a `NoDamageSkillResult` names its reaction skill on no card.
   - [ ] **In-game:** once a duel runs, deal elemental damage; the client shows the element
     the engine dealt (`GCGElement` read as the dice side order, physical and piercing as 0).
