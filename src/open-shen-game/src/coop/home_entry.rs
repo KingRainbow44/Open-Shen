@@ -473,9 +473,13 @@ fn conclude(cx: &mut WorldCx<'_>, uid: Uid, owner: Uid, verdict: Result<Entry, R
     let Some(outcome) = settle(cx.world, player, owner, verdict) else {
         return debug!("home verdict for {uid} without its pending try, dropped");
     };
+    // Official replies to an asked owner's visitor only from the owner's answer.
+    if asked {
+        return;
+    }
     let allowed = outcome.is_ok();
     answer(cx.world, uid, owner, outcome);
-    if allowed && !asked {
+    if allowed {
         let home = LeaveReason::Transfer(Target::Home(owner));
         defer(cx.world, move |cx| leave_world(cx, uid, home));
     }
@@ -628,6 +632,7 @@ mod tests {
         Registrar, Registry, SaveEnvelope, SignalQueue, WorldInit, WorldRole,
     };
     use open_shen_feature_match::match_state::MatchTarget;
+    use open_shen_proto::game::MpSettingType;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
     use open_shen_transport::proto::transfer_target;
@@ -821,8 +826,26 @@ mod tests {
         assert!(saved.resume_at_prev);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_visitor_whose_owner_was_asked_gets_no_reply_until_the_owner_answers() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        let world = coop.world(GUEST);
+        let concluded = world.run(|cx| {
+            let player = cx.world.resource::<PlayerIndex>().get(GUEST).unwrap();
+            trying(cx.world, player, HOST);
+            conclude(cx, GUEST, HOST, Ok(Entry::Asked));
+            cx.world.get::<ApplyingHome>(player).map(|applying| applying.owner)
+        });
+
+        let applying = concluded.await.unwrap();
+
+        assert_eq!(applying, Some(HOST));
+        assert!(coop.none(8, MessageKind::TryEnterHomeRsp).await);
+        coop.shutdown().await;
+    }
+
     #[test]
-    fn a_verdict_that_asked_the_owner_answers_and_waits_for_the_owner() {
+    fn a_verdict_that_asked_the_owner_waits_for_the_owner() {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);

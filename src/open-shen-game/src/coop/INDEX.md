@@ -118,8 +118,12 @@ and the world chat channel.
   visitor's game, the owner's facts, which the hosting game applies before judging and counts as
   the owner online. Either side starts a home not live there from its owner's facts when the
   owner is online on that game. `judge_entry`'s `Entry::AskOwner` goes to `home_apply.rs`; an
-  asked owner's verdict (`Entry::Asked`, `QUEUED` across games) answers `TryEnterHomeRsp` 0 and
-  waits.
+  asked owner's verdict (`Entry::Asked`, `QUEUED` across games) sends no `TryEnterHomeRsp` and
+  waits, as official `NEED_CONFIRM`: the owner's answer brings the only reply.
+  - [ ] **In-game:** with two 7.2 clients and B's realm set to "friends need my approval", A
+    visits B's Serenitea Pot and B waits five seconds before accepting; A's gate trace shows one
+    `TryEnterHomeRsp`, sent after B accepts, and A's client shows no transfer starting while B
+    decides.
   - [ ] **In-game:** on an account past the Serenitea Pot quest (`quest accept 1100801 --force`,
     then its talks with Tubby up to the realm choice; sub quest 1100811 opens state 1502), use
     the Serenitea Pot; the loading screen clears in the chosen realm's exterior at its born

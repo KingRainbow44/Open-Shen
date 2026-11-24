@@ -694,8 +694,9 @@ runs on the visitor's game (A):
      `NEED_CONFIRM` a match not idle `HOST_IN_MATCH`, the owner in its own home in edit mode
      `HOST_IN_EDIT_MODE`, else the notify goes to the owner and `HomeApplies` keeps the
      applicant for 10 s (official `getApplyPlayerAppId`).
-   - O's immediate answer comes back in `MpApplyRsp`: queued, A answers `TryEnterHomeRsp` 0 and
-     marks the visitor `ApplyingHome` for 10 s (official `home_apply_timer_`, which only ends the
+   - O's immediate answer comes back in `MpApplyRsp`: queued, A sends no `TryEnterHomeRsp`
+     (official `onServerGetFriendEnterHomeOptionRsp` replies to `NEED_CONFIRM` only from the
+     owner's answer) and marks the visitor `ApplyingHome` for 10 s (official `home_apply_timer_`, which only ends the
      wait); agreed, C allows the visitor as for `DIRECT`; refused, A answers `TryEnterHomeRsp`
      9737 (9742 for `PRIOR_CHECK`). Official sends that refusal as a result notify after a
      `TryEnterHomeRsp` 0; here the notify is left out, as `HomeEnterRsp` carries no reason.
