@@ -4,6 +4,7 @@ pub mod calendar;
 mod channeller_slab;
 pub mod char_amusement;
 pub mod cond;
+mod delivery;
 pub mod dig;
 pub mod dungeon_context;
 pub mod effigy_v2;
@@ -56,7 +57,7 @@ pub use cond::set_cond_state;
 pub use dungeon_context::{ActivityDungeon, DungeonStart};
 pub use event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerUpdated,
+    ActivityTriggerFailed, ActivityTriggerUpdated,
 };
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};
@@ -86,6 +87,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
     r.on_event(watcher::on_progressed);
+    r.on_event(delivery::on_progressed);
     r.on_request(handlers::on_get_activity_info);
     r.on_request(handlers::on_take_watcher_reward);
     r.on_request(handlers::on_take_watcher_reward_batch);
