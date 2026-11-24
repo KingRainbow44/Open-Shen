@@ -833,9 +833,10 @@ Read against official 3.4 `watcher_for_activity.cpp` (`FindHilichurlFinishLevelW
 `GalleryBalloonReachScoreWatcher`, `GalleryFallReachScoreWatcher`) and the places that raise
 their events: `FindHilichurlActivity::finishLevel`, `FungusFighterActivity::fungusCapture` and
 `captureFungusByGm`, `VintageActivity::onGroupBundleFinishEvent`, `BalloonGallery::onStop` and
-`FallGallery::onStop`. Each kind reports only where its play's settle already exists here. 061's
-`HANDLERS` gains the five triggers as leaves. Slots are read off the 7.2 rows, which agree with
-the official param fields.
+`FallGallery::onStop`. Replaces the watcher event parts of the "Not built" lines under "Fungus
+fighter" and the vintage camp challenges. Each kind reports only where its play's settle already
+exists here. 061's `HANDLERS` gains the five triggers as leaves. Slots are read off the 7.2 rows,
+which agree with the official param fields.
 
 ```rust
 // find_hilichurl.rs
@@ -2639,7 +2640,7 @@ entry, set through admin):
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [ ] The best hit avatar, `try_times`, `FinishMistTrialDungeonEvent` and the settle's
     exhibition keys, once 050 collects the mist trial fight statistics.
-- [ ] The play watcher leaves `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS` and
+- [x] The play watcher leaves `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS` and
   `VINTAGE_FINISH_CAMP`, and 051's balloon and fall reach score reports, as designed under "Play
   watcher leaves"; tests first.
   - [ ] The kinds listed there as not built, each with its play or settle.
@@ -3107,3 +3108,10 @@ None.
   the trigger is the scene's level team ability `ActivityAbility_MistTrialV3_Team_47201`, which
   the team entity never held. Fixed in world-ability (044's progress, `team.rs`); nothing in this
   crate or the seam's `mist_trial.rs` changed. The floor level still waits on that gallery start.
+- [11-24-2026] (09:41:00) Built the play watcher leaves as designed under "Play watcher leaves"
+  (`feat/feature-activity-play-watchers`): `FINISH_FIND_HILICHURL_LEVEL`,
+  `FUNGUS_FIGHTER_CAPTURE_FUNGUS` and `VINTAGE_FINISH_CAMP` from this crate, the balloon and fall
+  reach scores from 051's settle through the game seam. Tests seen failing on `todo!()` steps,
+  then passing. Not built, each waiting on its play or settle: sprint boat, fungus training
+  score, both mist trial stat kinds, instable spray, coin collect, luminance score, vintage
+  hunting, market and decoration kinds. In-game checks unticked, not run.

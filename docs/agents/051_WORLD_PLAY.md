@@ -1419,7 +1419,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
 - [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
-- [ ] The balloon and fall settle scores and their watcher reports in the game seam, as designed
+- [x] The balloon and fall settle scores and their watcher reports in the game seam, as designed
   under "Stage A settle scores"; tests first.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [x] Stage B `EFFIGY_CHALLENGE_V2` in the game seam, with 062's dungeon context and excels, as
@@ -1596,3 +1596,9 @@ None.
   per slot or 0. Unit test: the prepare notify's map for a hunter, a hider and an absent hider.
   Whether the map is what the client was missing needs a runtime trace; the field numbers were
   checked against the 7.2 dump. In-game check stays unticked.
+- [11-24-2026] (09:41:00) Balloon and fall galleries settle with `SettleDetail::Balloon` and
+  `Fall` (`PlayerScores`: owner, single player at the launch, every player's score), and the game
+  seam reports the owner's score to `GALLERY_BALLOON_REACH_SCORE` and `GALLERY_FALL_REACH_SCORE`,
+  as designed under "Stage A settle scores" (`feat/feature-activity-play-watchers`). Tests seen
+  failing on `todo!()` stubs, then passing. In-game checks unticked, waiting on the Stage A
+  common module bodies.

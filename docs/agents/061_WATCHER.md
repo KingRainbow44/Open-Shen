@@ -1040,7 +1040,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE`, `ANY_RELIQUARY_UPGRADE_NUM`), then the world
   kinds (`ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE`, `KILL_MONSTER_IN_AREA`); tests first. Five stay
   out (Progress, 11-24).
-- [ ] M8 activity play leaves: `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS`
+- [x] M8 activity play leaves: `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS`
   and `VINTAGE_FINISH_CAMP` (062 reports), `GALLERY_BALLOON_REACH_SCORE` and
   `GALLERY_FALL_REACH_SCORE` (032 reports 051's settle scores), as designed in 062 under "Play
   watcher leaves". The other activity play kinds wait on their plays (listed there).
@@ -1668,3 +1668,8 @@ None.
   - The miracle ring kinds (1016) stay waiting: 7.2's miracle ring `$type` is now named (072), but
     the kind is `Activity`, answered and never built, so nothing reports them.
   - In-game checks on `src/INDEX.md` (`client.rs`, `stage.rs`), not run.
+- [11-24-2026] (09:41:00) Five activity play leaves added: `FINISH_FIND_HILICHURL_LEVEL`,
+  `FUNGUS_FIGHTER_CAPTURE_FUNGUS`, `VINTAGE_FINISH_CAMP` (062) and `GALLERY_BALLOON_REACH_SCORE`,
+  `GALLERY_FALL_REACH_SCORE` (032 from 051's settle), each step transcribed from its 3.4 class
+  (`feat/feature-activity-play-watchers`). The other 3.4 activity play kinds of the catalog keep no
+  entry until their plays exist (062 "Play watcher leaves").
