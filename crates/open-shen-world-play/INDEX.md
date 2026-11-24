@@ -44,8 +44,14 @@ mechanicus kinds.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; after
     the 40 second wait in dungeon 5311 the football room's HUD reads "Goals Scored: 0/35", and
     each goal raises the first number.
-- `src/gallery/coin_collect.rs`: Official `CoinCollectGallery`'s skill choices only:
-  `CoinCollectSkills` by uid, empty until something routes the 7.2 `CoinCollectChooseSkillReq`.
+- `src/gallery/coin_collect.rs`: Official `CoinCollectGallery`: `CoinCollectSkills` by uid,
+  empty until something routes the 7.2 `CoinCollectChooseSkillReq`; `CoinCollect` (the level
+  naming the gallery and its coin total at start, the script's coin count and last coin time,
+  both or neither, with an info notify either way), `coin_collect_info`, and the settle's
+  `CoinCollectResult` (the row's duration, or the last coin's time on a Lua success; none for a
+  gallery no level names). Its abilities stay unbuilt.
+  - [ ] **In-game:** with the coin collect activity open, start level 1 (gallery 33001, group
+    133004067) and pick coins; the HUD's coin count rises toward 40 with each pick.
 - `src/gallery/counts.rs`: Official `BulletGallery` and `BrokenFloorGallery`: `PlayerCounts` by
   uid, `add_hit_count` and `add_fall_count`, `GalleryBulletHitNotify` and
   `GalleryBrokenFloorFallNotify` to the scorer, `bullet_info` and `broken_floor_info`.
@@ -76,13 +82,15 @@ mechanicus kinds.
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
   `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial, fungus
   capture and effigy V2 kinds),
-  `ScoreUpdate` (whole numbers, booleans, the caller's uid and source entity); a type with no
+  `ScoreUpdate` (whole numbers, every number as a float, booleans, the caller's uid and source
+  entity); a type with no
   module runs on the base and warns once.
 - `src/gallery/luminance.rs`: Official `LuminanceStoneChallengeGallery`: `LuminanceStone` from the
   row's `param`, kill and mud scores through `update_player_score`, its info oneof, the stop when
   the team falls, the settle detail on a time up or client quit.
 - `src/gallery/mod.rs`: Official `BaseGallery` and `SceneGalleryComp`: `Gallery`, `GalleryId`,
-  `GalleryStage`, `StopReason`, `SettleDetail` and `PlayerScores` (the balloon and fall settles),
+  `GalleryStage`, `StopReason`, `SettleDetail` and `PlayerScores` (the balloon and fall settles; the coin
+  collect one is `CoinCollectResult`),
   `is_single`, `SceneGalleries` on the scene, `start` (every scene player, the
   scene owner's, official refusal order), `start_for` (a given uid set), `start_home` (052's home galleries), `any_running`,
   the single prepare, the duration timer on the scene clock, `stop` (the caller's interrupt flag,

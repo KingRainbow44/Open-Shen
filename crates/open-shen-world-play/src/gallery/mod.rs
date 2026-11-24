@@ -40,6 +40,7 @@ use tracing::warn;
 
 use crate::error::PlayError;
 use crate::events::{GallerySettled, GalleryStarted};
+use crate::gallery::coin_collect::CoinCollectResult;
 use crate::gallery::kinds::{GalleryKind, ScoreUpdate};
 use crate::gallery::progress::{GalleryProgress, ProgressStep, ScoreType};
 
@@ -185,13 +186,14 @@ pub enum SettleDetail {
     LuminanceStone(LuminanceStoneChallengeGallerySettleInfo),
     Balloon(PlayerScores),
     Fall(PlayerScores),
+    CoinCollect(CoinCollectResult),
 }
 
 impl SettleDetail {
     /// 0 for a kind scored per player.
     pub const fn score(&self) -> u32 {
         match self {
-            Self::None | Self::Balloon(_) | Self::Fall(_) => 0,
+            Self::None | Self::Balloon(_) | Self::Fall(_) | Self::CoinCollect(_) => 0,
             Self::LuminanceStone(info) => info.final_score,
         }
     }

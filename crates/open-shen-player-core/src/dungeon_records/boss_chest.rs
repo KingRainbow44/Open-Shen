@@ -1,0 +1,118 @@
+//! Official `PlayerSceneComp`'s weekly boss chest takes, per open-world chest.
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::{ConfigId, GroupId, SceneId};
+
+use super::DungeonRecords;
+use super::weekly_boss::same_week;
+use crate::event::{PlayerEventKind, emit_player};
+
+/// Official `refreshAndGetBossChestTakeNum`: 0 once the scene's last take is in an earlier week.
+pub fn boss_chest_takes(
+    world: &World,
+    player: Entity,
+    scene: SceneId,
+    group: GroupId,
+    config: ConfigId,
+) -> u32 {
+    let Some(records) = world.get::<DungeonRecords>(player) else {
+        return 0;
+    };
+    let Some(chests) = records.boss_chests.scenes.get(&scene) else {
+        return 0;
+    };
+    if !same_week(world, chests.last_take) {
+        return 0;
+    }
+
+    chests.takes.get(&(group, config)).copied().unwrap_or(0)
+}
+
+/// Official `addBossChestTakeNum`: one more for the chest and the total, then the watcher event.
+pub fn count_boss_chest_take(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    group: GroupId,
+    config: ConfigId,
+) {
+    let stale = world
+        .get::<DungeonRecords>(player)
+        .and_then(|records| records.boss_chests.scenes.get(&scene))
+        .is_some_and(|chests| !same_week(world, chests.last_take));
+    let now = world.resource::<WallClock>().now();
+
+    let mut entity = world.entity_mut(player);
+    let mut records = entity.entry::<DungeonRecords>().or_default().into_mut();
+    let chests = records.boss_chests.scenes.entry(scene).or_default();
+    if stale {
+        chests.takes.clear();
+    }
+    chests.last_take = now;
+    *chests.takes.entry((group, config)).or_default() += 1;
+    records.boss_chests.total += 1;
+
+    emit_player(world, player, PlayerEventKind::BossChestTaken);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::UnixMillis;
+
+    use super::*;
+    use crate::basic::testing::Harness;
+
+    /// Monday 2026-11-23, 04:00 UTC, the first weekly reset after `NOW`.
+    const MONDAY_RESET: UnixMillis = UnixMillis(1_795_406_400_000);
+    const SCENE: SceneId = SceneId(3);
+    const GROUP: GroupId = GroupId(133_003_543);
+    const CHEST: ConfigId = ConfigId(543_003);
+
+    fn takes(harness: &Harness, config: ConfigId) -> u32 {
+        boss_chest_takes(&harness.world, harness.player, SCENE, GROUP, config)
+    }
+
+    #[test]
+    fn a_take_counts_for_its_chest_and_the_total_and_raises_the_event() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+        harness.settle();
+
+        assert_eq!(
+            (takes(&harness, CHEST), takes(&harness, ConfigId(1))),
+            (2, 0)
+        );
+        let records = harness.world.get::<DungeonRecords>(player).unwrap();
+        assert_eq!(records.boss_chests.total, 2);
+        let taken = harness
+            .events()
+            .into_iter()
+            .filter(|kind| *kind == PlayerEventKind::BossChestTaken)
+            .count();
+        assert_eq!(taken, 2);
+    }
+
+    #[test]
+    fn takes_of_an_earlier_week_count_none_and_start_over_but_stay_in_the_total() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.set_now(UnixMillis(MONDAY_RESET.0 - 1));
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, ConfigId(1));
+
+        harness.set_now(MONDAY_RESET);
+        let after_reset = takes(&harness, CHEST);
+        count_boss_chest_take(&mut harness.world, player, SCENE, GROUP, CHEST);
+
+        assert_eq!(after_reset, 0);
+        assert_eq!(
+            (takes(&harness, CHEST), takes(&harness, ConfigId(1))),
+            (1, 0)
+        );
+        let records = harness.world.get::<DungeonRecords>(player).unwrap();
+        assert_eq!(records.boss_chests.total, 3);
+    }
+}

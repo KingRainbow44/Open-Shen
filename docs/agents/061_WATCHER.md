@@ -421,9 +421,13 @@ pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: M
   progress to its whole part once it is above 0, on the event and on add. The animal tag is 9001:
   official keeps `ANIMAL_FEATURE_TAG_ID` in a function static the 3.4 source does not show, and
   in the 7.2 pack 9001 is the one tag all 120 `MONSTER_ENV_ANIMAL` and `MONSTER_FISH` rows carry.
-- `ABILITY_STATE_PASS_TIME` stays unbuilt: official times a monster's state from the player of
-  its first holder's apply entity (`state_first_source_entity_id_map_`,
-  `state_start_player_time_ms_map_`), which world-ability's `AbilityStateChanged` does not carry.
+- `ABILITY_STATE_PASS_TIME` (M8): official times a monster's state from the player of its first
+  holder's apply entity; 044's `AbilityStatePassed` carries it, timed only on non-animal monsters
+  (the seam installs `is_non_animal_monster` as 044's `StateTimerHooks::timed`). The seam calls
+  `ability_state_passed(world, player, state, pass_time_ms)` (official
+  `triggerAbilityStatePassTime`): above 2999 ms and with a 3.4 bit (`state_code`) it feeds
+  `WatcherEvent::AbilityStatePassed { state, pass_time_ms }`; the `Server` entry adds 1 when
+  `pass_time_ms >= p1` and the bit is p0.
 - `motion_changed` (official `Avatar::setMotionState`, `setIsInDash`, `setIsInFly`,
   `tryTriggerFlyAndDashWatcher`): an accepted `DASH_BEFORE_SHAKE` marks a dash; a kept state that
   changed to `CLIMB` or `CLIMB_JUMP` marks a climb; the dash flag turning on marks a dash and
@@ -432,7 +436,7 @@ pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: M
   and straight distance since. On every accepted change, a running dash or fly older than 2 s
   since its last record raises the record by its time so far.
 
-`ABILITY_STATE_PASS_TIME` stays unbuilt (Progress, 11-24). M8 adds the reaction collector and the
+M8 adds the reaction collector and the
 two ability kinds on 043's server-side reactions:
 
 ```rust
@@ -468,6 +472,16 @@ pub fn hurt_by_ability(world: &mut World, player: Entity, ability: &str);
 
 `ELEMENT_REACTION` (29 7.2 rows) is no 3.4 type and no watcher row: all 29 are
 `RoleCombatExtraLevelTargetExcelConfigData` targets, outside this crate.
+
+### World boss chest takes (M8)
+
+Official `WorldBossRewardWatcher`, a `RefreshableServerWatcher` on `BossChestTakeEvent`, which
+`PlayerSceneComp::addBossChestTakeNum` raises for an open-world boss chest take (048's "World boss
+chests", 057's `count_boss_chest_take`). The step adds 1. The refresh, with p0
+(`is_trace_back`) nonzero, raises progress to the saved total of takes once it is above
+(`Step::Max`; the 3.4 decompile reads `addProgress(progress - total)`, an unsigned wrap that only
+makes sense as the other way round). `WatcherEvent::BossChestTaken` translates 057's
+`PlayerEventKind::BossChestTaken`. Tests: the step and the refresh with p0 on and off.
 
 ### Orderings
 
@@ -521,7 +535,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `KilledBySpecificAbilityEvent` | 5 | `KILLED_BY_SPECIFIC_ABILITY` 5 | 043 `AvatarDied { ability, .. }`, matched on the ability's name (route) | M5 |
 | `WeaponAwakenEvent` | 4 | `SPECIFIED_WEAPON_AWAKEN` 4 | 054 `WeaponRefined` | M5 |
 | `WearOrTakeOffEquipEvent` | 4 | `RELIQUARY_SET_NUM` 3, `WEAR_RELIQUARY` 1 | 054 `EquipChanged` | M5 |
-| `AbilityStatePassTimeEvent` | 3 | `ABILITY_STATE_PASS_TIME` 3 | 044 `AbilityStateChanged` (route) | M5 |
+| `AbilityStatePassTimeEvent` | 3 | `ABILITY_STATE_PASS_TIME` 3 | 044 `AbilityStatePassed` (route) | M8 |
 | `FetterLevelUpdateEvent` | 3 | `FETTER_LEVEL_AVATAR_NUM` 3 | 054 `FetterLevelUp` | M5 |
 | `KilledByCertainMonsterEvent` | 3 | `KILLED_BY_CERTAIN_MONSTER` 3 | 043 `AvatarDied { killer: Option<Entity>, .. }`, the killer's top owner's creature describe id (route) | M5 |
 | `PlayerLevelupEvent` | 3 | `PLAYER_LEVEL` 3 | 054 `LevelUp` | M5 |
@@ -563,7 +577,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `WeeklyBossKillEvent` | 9 | `WEEKLY_BOSS_KILL` 9 | 054 `DungeonFinished` (built); the open-world kill needs the config id on 049 `BossKilledByHate` | M7 |
 | `DoneTowerUnhurtEvent` | 3 | `DONE_TOWER_UNHURT` 3 | 070 `report` | M7 |
 | `MpDungeonSucceedEvent` | 3 | `MP_DUNGEON_TIMES` 3 | 054 `DungeonFinished` of a co-op run; built | M7 |
-| `BossChestTakeEvent` | 2 | `WORLD_BOSS_REWARD` 2 | 048 `ChestOpened` boss chest (route) | M7 |
+| `BossChestTakeEvent` | 2 | `WORLD_BOSS_REWARD` 2 | 057 `BossChestTaken`, an open-world boss chest take (M8, see "World boss chest takes") | M7 |
 | `DoneDungeonWithSameElementAvatarsEvent` | 1 | `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 1 | 050 `DungeonSettled` (route) | M7 |
 | `DoneTowerGadgetUnhurtEvent` | 1 | `DONE_TOWER_GADGET_UNHURT` 1 | 070 `report` | M7 |
 | `DungeonEntryChangeToBeExploredEvent` | 1 | `DUNGEON_ENTRY_TO_BE_EXPLORED` 1 | 050 entry state (route) | M7 |
@@ -1092,6 +1106,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `STEAL_FOOD_TIMES`, `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` and
   `UPGRADE_TALENT`'s refresh, as designed there; tests first. `WORLD_BOSS_REWARD` and
   `ABILITY_STATE_PASS_TIME` stay waiting.
+- [x] M8 `WORLD_BOSS_REWARD` ("World boss chest takes"): `WatcherEvent::BossChestTaken` from
+  057's player event, the `Server` entry with its refresh; tests first.
+- [x] M8 `ABILITY_STATE_PASS_TIME` (stats, "ABILITY_STATE_PASS_TIME"): 044's
+  `AbilityStatePassed`, `ability_state_passed` with the 3 s gate, the `Server` entry, the seam's
+  route and hook; tests first.
 
 ## Open questions
 
@@ -1770,3 +1789,13 @@ None.
   `BinOutput/Coop` keys `MAIN_COOP_*` needs (save points, `isEnd`, temp values, `isCoopVar`, every
   node class); 060's progress entry of the same day has the reading. `MAIN_COOP_*` stays unbuilt:
   no save point is reached until 060 builds the coop graph step.
+- [11-24-2026] (14:15:29) M8 `WORLD_BOSS_REWARD` on `feat/m8-sweep-e-batch-3`:
+  `WatcherEvent::BossChestTaken` from 057's player event, the `Server` entry adding one per take,
+  and its refresh raising a p0 `is_trace_back` watcher to 057's lifetime takes (official adds
+  `progress - total`, which wraps; `Step::Max` kept). Tests seen failing on `todo!()` first; the
+  in-game check on player-watcher's `table/dungeon.rs`, not run.
+- [11-24-2026] (14:25:52) M8 `ABILITY_STATE_PASS_TIME` on `feat/m8-sweep-e-batch-3`:
+  `ability_state_passed` (above 2999 ms, with a 3.4 bit), `WatcherEvent::AbilityStatePassed`, the
+  `Server` entry (p0 the bit, p1 the least ms), and the seam's route of 044's `AbilityStatePassed`
+  with `is_non_animal_monster` as its timer hook. Tests seen failing on `todo!()` first; the
+  in-game check on player-watcher's `table/stats.rs`, not run.

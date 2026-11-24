@@ -274,7 +274,7 @@ fn is_common_chest(data: &ResourcePack, script: &GadgetScript) -> bool {
         .get(created)
         .is_some_and(|row| GadgetType::from_name(&row.gadget_type) == GadgetType::Chest);
 
-    chest && !script.is_boss_chest && !script.is_blossom_chest
+    chest && script.boss_chest.is_none() && !script.is_blossom_chest
 }
 
 /// The nonzero `chest_drop_id`, as `Chest::from_script` reads it.

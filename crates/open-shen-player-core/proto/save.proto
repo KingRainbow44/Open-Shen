@@ -260,4 +260,19 @@ message DungeonRecordsCompBin {
   map<uint32, uint32> daily = 2;
   uint32 weekly_discounts_used = 3;
   fixed64 last_weekly_discount_ms = 4;
+  // Scene id to its open-world boss chest takes.
+  map<uint32, SceneBossChestsBin> boss_chests = 5;
+  uint32 total_boss_chest_takes = 6;
+}
+
+// Official `SceneBossChestBin`, its group and config maps flattened.
+message SceneBossChestsBin {
+  fixed64 last_take_ms = 1;
+  repeated BossChestTakeBin takes = 2;
+}
+
+message BossChestTakeBin {
+  uint32 group_id = 1;
+  uint32 config_id = 2;
+  uint32 count = 3;
 }

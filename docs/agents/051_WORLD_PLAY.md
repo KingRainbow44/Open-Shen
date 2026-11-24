@@ -1141,6 +1141,40 @@ pub struct PlayerScores {
   first.
 - In-game, unticked on the seam's index: waits on the Stage A blockers above.
 
+### Coin collect result (M8)
+
+Official 3.4 `CoinCollectGallery::onStart`, `updatePlayerScore`, `toClient` and `onStop`, and
+`CoinCollectResultReachWatcher`. Replaces "score and settle ... not built" under the coin collect
+kind; its abilities and the activity's best record stay unbuilt.
+
+```rust
+/// Official `coin_total_num_`, `coin_collect_num_` and `last_collect_coin_cost_time_`.
+#[derive(Component)] pub struct CoinCollect { pub level_id: u32, pub coin_total: u32,
+    pub coin_collect: u32, /** seconds, as the script sends it */ pub last_collect_s: f32 }
+/// Official `CoinCollectGalleryFinishEvent`, without its empty skill map.
+pub struct CoinCollectResult { pub level_id: u32, pub coin_num: u32, pub time_ms: u32,
+    pub coin_total: u32 }
+pub enum SettleDetail { ..., CoinCollect(CoinCollectResult) }
+// gallery/kinds.rs: every Lua number of the table, whole or not, by key.
+pub struct ScoreUpdate { ..., pub floats: BTreeMap<String, f64> }
+```
+
+- `on_start`: the level is 017's `CoinCollectLevelRow` naming the gallery (official
+  `getLevelIdByGalleryId`), 0 for none; `coin_total` its `totalBalloonsNum`.
+- `update_score` (base: started galleries only): `coin_collect_num` as a whole number and
+  `last_collect_coin_left_time` as any number; both present sets both, else neither; then the
+  info notify (`mark_info`) either way, as official.
+- `fill_info`: `SceneGalleryCoinCollectInfo { coin_collect_num, coin_total_num }`.
+- `settle_detail`: `time_ms` is the row's `duration` in ms, on `LuaSuccess` the smaller of that and
+  `1000 * last_collect_s`; level 0 settles `None`, as official raises nothing.
+- The game seam reports `COIN_COLLECT_RESULT_REACH` to each settled player standing in the
+  gallery's scene (official `Scene::findPlayer`): one step when the level is `param[0]`, the time
+  at most `param[1]` and the coins at least `param[2]` (7.2 rows `["1", "120000", "20"]`).
+- 053's binding fills `floats` with every number, so the script's `param2/1000` survives.
+- Tests (`todo!()` first): the level and total at start, an update with and without both keys, the
+  info, the settle time on success and on time up, level 0's `None`; the binding's float; 061's
+  leaf; the seam's in-scene report and its step.
+
 ### Effigy challenge V2 kind (agent, M8 sweep)
 
 Read against official 3.4 `EffigyChallengeV2Gallery` (`onStart`, `updatePlayerScore`, `toClient`,
@@ -1442,6 +1476,8 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
   receives the end.
 - [x] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
   `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
+- [x] M8 coin collect result, as designed under "Coin collect result": the kind's start, score,
+  info and settle, 053's float keys, 061's leaf and the seam's report; tests first.
 
 - [x] `INDEX.md` with in-game items; full gate.
 
@@ -1602,3 +1638,7 @@ None.
   as designed under "Stage A settle scores" (`feat/feature-activity-play-watchers`). Tests seen
   failing on `todo!()` stubs, then passing. In-game checks unticked, waiting on the Stage A
   common module bodies.
+- [11-24-2026] (14:39:22) Coin collect settles its coin count and last pickup time
+  (`CoinCollectResult`), the gallery score table passes fractional values as floats, and the game
+  seam reports the result to `COIN_COLLECT_RESULT_REACH` (`feat/m8-sweep-e-batch-3`). Tests seen
+  failing on `todo!()` stubs, then passing. In-game check unticked, not run.
