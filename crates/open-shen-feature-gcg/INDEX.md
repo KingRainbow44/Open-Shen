@@ -132,7 +132,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     exp bar rises by the reward's amount.
   - [ ] **In-game:** at the max Invokation level, win a duel whose reward carries Invokation exp;
     the level screen is unchanged and no level-up animation plays.
-  - [ ] **In-game:** on a pack without accept data for 70666's first step, gain Invokation exp
+  - [x] **In-game:** on a pack without accept data for 70666's first step, gain Invokation exp
     past level 2's bar; the level goes up to 3 as before the lock rows, and the server log names
     the skipped locks once at start.
   - [ ] **In-game:** once 70666's first step has accept data, with main quest 70666 not finished
@@ -163,7 +163,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** with the world challenge state (3307) open, log in; the world NPCs whose
     duels need no quest offer them, and a `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` watcher counts the
     finished challenges of their levels after the next world duel win.
-  - [ ] **In-game:** with the boss challenge state (3306) open, reach Invokation level 3; the boss
+  - [x] **In-game:** with the boss challenge state (3306) open, reach Invokation level 3; the boss
     challenge list shows the first boss with its normal level, without a relog.
   - [ ] **In-game:** at Invokation level 7, finish three challenges of a boss's normal level, then
     win it again; the boss's hard level opens and `GCG_FINISH_HARD_BOSS_CHALLENGE` stays; win
@@ -181,11 +181,11 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,
   the day each guest unlocks and at which level, the append on a level up, the refresh on a new
   week, `GCGWeekChallengeInfoNotify`. No week duel, settle or tavern seating yet.
-  - [ ] **In-game:** at Invokation level 2 or more, relog and open the weekly guest list; it
+  - [x] **In-game:** at Invokation level 2 or more, relog and open the weekly guest list; it
     lists four guests, those of past days unlocked and the others with their unlock day.
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without
     a relog.
-  - [ ] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
+  - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
   face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.
