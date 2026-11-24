@@ -67,7 +67,7 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** obtain a costume item (340000, Barbara's) by command, open Barbara's outfit
     page and wear it; the model changes in the menu and on the field, a co-op partner sees it,
     and it is still worn after a relog. Wear the default outfit again; the model changes back.
-  - [ ] **In-game:** use Barbara's elemental skill, then change her outfit while it cools; the
+  - [x] **In-game:** use Barbara's elemental skill, then change her outfit while it cools; the
     skill button still shows the cooldown running after the change.
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
   `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a

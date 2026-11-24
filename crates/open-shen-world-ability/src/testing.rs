@@ -12,9 +12,9 @@ use open_shen_resources::{
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
     ConfigAbility, ConfigEntity, ConfigModifier, CoolDown, DefaultAbilities, DynamicFloat,
     EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables, ItemTables,
-    LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, PathHash, PathHashIndex, PathHashRow,
-    ResourcePack, SceneRow, SceneTables, ServerBuffType, ShareCdRow, Sites, SpecialEnergyType,
-    Table, key_hash,
+    LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, OpenConfigTable, PathHash,
+    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType, ShareCdRow,
+    Sites, SpecialEnergyType, Table, TalentMixin, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -66,6 +66,10 @@ pub(crate) const SUB_CD_SKILL: SkillId = SkillId(10013);
 pub(crate) const ENERGY_CD_SKILL: SkillId = SkillId(10015);
 /// One 4 s charge.
 pub(crate) const SHARE_CD: u32 = 20050;
+/// `ModifySkillCD` on `CD_SKILL`, -1 s and a -0.2 ratio, then a -0.3 ratio.
+pub(crate) const CD_TALENT: &str = "Test_CdTalent";
+/// `ModifySkillCD` on `ENERGY_CD_SKILL` only, -5 s.
+pub(crate) const ENERGY_CD_TALENT: &str = "Test_EnergyCdTalent";
 pub(crate) const SWORD: AbilityHash = AbilityHash::of("Test_Sword");
 pub(crate) const SHIELD: AbilityHash = AbilityHash::of("Test_Shield");
 pub(crate) const GRANTED: AbilityHash = AbilityHash::of("Test_Granted");
@@ -344,6 +348,25 @@ fn cd_depot() -> AvatarSkillDepotRow {
     }
 }
 
+fn cd_talents() -> OpenConfigTable {
+    let modify = |skill_id, cd_delta, cd_ratio| TalentMixin::ModifySkillCd {
+        skill_id,
+        cd_delta,
+        cd_ratio,
+    };
+    let file = [
+        (
+            CD_TALENT.to_owned(),
+            vec![modify(CD_SKILL, -1.0, -0.2), modify(CD_SKILL, 0.0, -0.3)],
+        ),
+        (
+            ENERGY_CD_TALENT.to_owned(),
+            vec![modify(ENERGY_CD_SKILL, -5.0, 0.0)],
+        ),
+    ];
+    OpenConfigTable::from_files(vec![file.into_iter().collect()])
+}
+
 fn monster_tables() -> MonsterTables {
     let row = MonsterRow {
         id: MONSTER,
@@ -440,6 +463,7 @@ pub(crate) fn pack() -> ResourcePack {
         skill_depots: Table::from_rows("AvatarSkillDepotExcelConfigData.json", vec![cd_depot()])
             .unwrap(),
         ability_groups: ability_groups(),
+        open_configs: cd_talents(),
         ..AvatarTables::default()
     });
     let path = |hash, path: &str| PathHashRow {

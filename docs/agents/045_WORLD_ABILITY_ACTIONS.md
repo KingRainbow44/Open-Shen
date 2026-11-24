@@ -421,7 +421,8 @@ Mixins (all reached through `on_invoke` unless noted):
 | `FieldEntityCountChangeMixin`, `ScenePropSyncMixin`, `MoveStateMixin`, `WindSeedSpawnerMixin` | 79, 12, 1, 0 | S2 | gadget (048) | field entity counts, scene prop sync, move state, wind seeds |
 | `ResistClimateMixin` | 29 | S3 | ability | official `addResistClimateMixin` and `delResistClimateMixin` (also on kill): on an avatar of a player only, a `ClimateResist` (`climateTypes`, `source`, `trend`, `ratio` evaluated once, avatar stage `type`) in the player's `ClimateResists`, 101 at most; `climate_resist_ratio`, installed as 039's `ClimateResistHook`, is official `calcTotalClimateMeterResistRatio`: 1 plus the ratios of the resists of the player's field avatars that count, never below 0; a resist naming a type with no recovered code is not listed (`mixins/climate.rs`) |
 | `FireworksLauncherMixin`, `UGCTimeControlMixin`, `DeathZoneRegionalPlayMixin`, `EraseBrickActivityMixin`, `BreakoutMixin` | 1, 4, 1, 1, 1 | relay only | none | stub-only area (UGC, activities): never executed |
-| `ModifyDamageMixin`, `ModifyDamageCountMixin`, `ModifyBeHitDamageMixin`, `ClampDamageReceivedMixin`, `ElementHittingOtherPredicatedMixin`, `DamageStatisticsMixin`, `EntityDefenceMixin`, `MonsterDefendMixin`, `ModifySkillCDByModifierCountMixin`, `DoActionBySelfModifierElementDurabilityRatioMixin` | 755, 25, 21, 2, 12, 7, 1, 53, 2, 5 | S4 | ability | damage and CD modifiers, `on_being_hit` |
+| `ModifySkillCDByModifierCountMixin` | 2 | S1 | ability | official `handleMixinInvokeEntry`, per client invoke, not behind `recompute_damage` (orchestrator ruling): the skill's oldest charge changed by the evaluated `cdDelta` ("Skill cooldowns") |
+| `ModifyDamageMixin`, `ModifyDamageCountMixin`, `ModifyBeHitDamageMixin`, `ClampDamageReceivedMixin`, `ElementHittingOtherPredicatedMixin`, `DamageStatisticsMixin`, `EntityDefenceMixin`, `MonsterDefendMixin`, `DoActionBySelfModifierElementDurabilityRatioMixin` | 755, 25, 21, 2, 12, 7, 1, 53, 5 | S4 | ability | damage modifiers, `on_being_hit` |
 
 Predicates, all registered by world-ability:
 
@@ -610,13 +611,30 @@ an old depot's entries run out on their own.
   0, more than 100 queued charges logs and stops; `minus` is the avatar's
   `SKILL_CD_MINUS_RATIO` (with ability) clamped into `Actor_SkillCDMinusRatio`'s
   `overallMin..overallMax` (0 to 1 without the row), 0 under `ignoreCDMinusRatio`; the charge is
-  `(int) max(0, 1000 * (cdTime * ((1 - minus) * cdRatio)))` ms, in f32; an empty queue starts at
+  `(int) max(0, 1000 * (((1 + ratio) * (cdTime + delta)) * ((1 - minus) * cdRatio)))` ms, in
+  f32, with `delta` and `ratio` the skill's talent change (next item); an empty queue starts at
   the player clock (no 200 ms); the charge is queued. Then more queued charges than
   `maxChargeNum` plus the talents' `ModifySkillPoint` deltas (044's `GrantedTalents` through
   017's open configs) logs a throttled `warn!` (official `ANTI_CHEAT_SKILL_CD_WRONG`), cdTime 0
-  included. Official `cd_time_delta_` and `cd_time_ratio_` come only from the `ModifySkillCD`
-  talent, which is not built (nine entries in eight 7.2 talent configs), so they are 0 and not
-  stored.
+  included. The row's `cdTime` above 0 gates the charge, not the changed time, as official.
+- The `ModifySkillCD` talent mixin, official `TalentModifySkillCDMixin`: `enable` adds the
+  mixin's `cdDelta` to the depot skill's `cd_time_delta_` and its `cdRatio` to `cd_time_ratio_`
+  (`Skill::modifyCdTime`), `disable` takes them off, and a skill outside the depot is skipped
+  (`findSkill` fails). Both are plain floats in 3.4 and in 7.2: nine entries in eight 7.2 talent
+  configs (Amber, Barbara, Bennett, Kazuha twice, Razor, Tartaglia, Yun Jin, the Geo traveler),
+  `skillID`, `cdDelta` and `cdRatio` all named. Nothing is stored: `start_skill_cd` sums the
+  `ModifySkillCD` entries naming the skill over every granted talent, as `max_charge_count` sums
+  `ModifySkillPoint`, and already returns for a skill outside the depot. Agent pick: read at the
+  start, not kept from `enable`; `GrantedTalents` is rebuilt for the current depot and official
+  rebuilds its skills and their talent changes on a depot change, so both agree. 017's
+  `TalentMixin` gains `ModifySkillCd { skill_id: SkillId, cd_delta: f32, cd_ratio: f32 }`
+  (`$type` `ModifySkillCD`); `cooldown.rs` gains `talent_cd_change(world, avatar, skill) ->
+  TalentCdChange { delta_s, ratio }`. Tests: resources
+  `modify_skill_cd_reads_its_skill_and_both_changes`; `actions/cooldown.rs`
+  `a_granted_modify_skill_cd_talent_scales_and_shortens_the_skills_cooldown`,
+  `a_modify_skill_cd_talent_for_another_skill_changes_nothing`; the real-pack avatar test reads
+  Bennett's passive. In-game: Yun Jin's constellation 1 across a relog, on world-ability's
+  cooldown entry.
 - `change_skill_cd(world, avatar, skill, delta_s, ratio)`, official `changeCurrentSkillCdTime`:
   settle, take the oldest charge, put back `(int) max(0, (ratio + 1) * (1000 * delta_s +
   charge))` unless it is 0.
@@ -637,6 +655,19 @@ an old depot's entries run out on their own.
   the 4.8 toy brick gadget), no official handler: 043's new `clear_share_cd` drops `shareCDID`'s
   charges from the player owning the invoke entity's top owner (agent pick: the player whose
   share cooldown the site's entity plays for).
+- `ModifySkillCDByModifierCountMixin` (`actions/cooldown.rs`, registered in `mixins/mod.rs` as
+  invoke only), official `AbilityModifySkillCDByModifierCountMixin::handleMixinInvokeEntry`, not
+  behind `recompute_damage` (orchestrator ruling, as the rest of this section): the mixin's actor
+  (`ctx.entity`) must be an avatar, `skillID` non-zero and in its depot (official `findSkill`),
+  else a `debug!` and nothing; then `change_skill_cd(.., evaluate(cdDelta), 0)`. 3 sites in 2 7.2
+  abilities (Xingqiu's and Noelle's), `skillID`, `cdDelta`, `modifierName` and `targetType`
+  named; official reads neither `modifierName` nor `targetType`, so neither is parsed. 017:
+  `MixinKind::ModifySkillCdByModifierCount` and `MixinParams::ModifySkillCdByModifierCount(
+  ModifySkillCdByModifierCountParams { skill_id: u32, cd_delta: DynamicFloat })`. Tests:
+  resources `modify_skill_cd_by_modifier_count_reads_its_skill_and_delta`; `actions/cooldown.rs`
+  `a_modifier_count_invoke_changes_the_skills_oldest_charge_by_its_delta`,
+  `a_modifier_count_invoke_for_a_skill_outside_the_depot_changes_nothing`. In-game: Noelle's
+  passive on world-ability's cooldown entry.
 
 Saved by player-core in `AvatarBin.skill_cds` (22), official `AvatarBin.skill_map`:
 `map<uint32, SkillCdBin>`, `SkillCdBin { fixed64 cd_start_ms = 1; repeated uint32
@@ -682,8 +713,8 @@ response. Test: the seam, through a game, a costume change with a cooling skill 
 notify, the response, then the skill info notify.
 
 Not built: the share cooldown's client sync (`AllShareCDDataNotify`, which official
-`updateShareCD` sends; 7.2 keeps no field of it recovered, 043's); `ModifySkillCD` (nine 7.2 talent entries);
-`ModifySkillCDByModifierCountMixin` (2 abilities, an S4 mixin); `ReviveDeadAvatar`'s `skillID`
+`updateShareCD` sends; 7.2 keeps no field of it recovered, 043's);
+`ReviveDeadAvatar`'s `skillID`
 gate and cooldown start (the decompile hides whose top owner holds the skill).
 
 ## Persistence
@@ -1379,13 +1410,19 @@ Unit tests:
   `a_skill_outside_the_depot_queues_no_cooldown`,
   `modify_avatar_skill_cd_changes_every_skill_sharing_the_cd_slot`,
   `modify_avatar_skill_cd_by_slot_scales_the_oldest_charge_and_drops_one_cut_to_zero`,
+  `a_granted_modify_skill_cd_talent_scales_and_shortens_the_skills_cooldown`,
+  `a_modify_skill_cd_talent_for_another_skill_changes_nothing`,
+  `a_modifier_count_invoke_changes_the_skills_oldest_charge_by_its_delta`,
+  `a_modifier_count_invoke_for_a_skill_outside_the_depot_changes_nothing`,
   `a_share_cd_skill_start_takes_the_skill_rows_share_cd_once_per_charge`,
   `clear_share_cd_frees_the_share_cd_of_the_entitys_player`; open-shen-ecs `seam.rs`
   `a_settle_drops_each_charge_already_over_and_moves_the_start_past_it`,
   `the_left_time_counts_every_queued_charge_from_the_clock_and_its_lead`; resources
   `a_skill_row_reads_its_cooldown_columns_and_the_scrambled_share_cd_id`,
   `depot_skill_slots_follow_the_official_init_order`,
-  `the_skill_cd_actions_read_their_fields_and_the_scrambled_share_cd_id`; 043's
+  `the_skill_cd_actions_read_their_fields_and_the_scrambled_share_cd_id`,
+  `modify_skill_cd_reads_its_skill_and_both_changes`,
+  `modify_skill_cd_by_modifier_count_reads_its_skill_and_delta`; 043's
   `a_cleared_share_cd_passes_at_once_and_keeps_the_others`; player-core
   `skill_cooldowns_with_the_preserve_time_left_round_trip_and_shorter_ones_drop`,
   `a_cooling_skill_is_listed_with_its_passed_time_and_charges`,
@@ -1482,7 +1519,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   inventory test.
 - [x] Resources: `predicate.rs` (the 16 S1 kinds). `talent.rs` is not built: `ModifyAbility` and
   `UnlockTalentParam` landed with the talent params (11:51:21 entry); `UnlockControllerConditions`
-  stays `Other` (no official server effect, 044); `ModifySkillCD` waits on S4.
+  stays `Other` (no official server effect, 044); `ModifySkillCD` is a 017 `TalentMixin` variant (11-24-2026).
 - [x] Resources: time the 7.2 load and record it here; count gadget, monster and level configs
   for the five kinds absent from ability files. A debug test build loads the whole 7.2 pack in
   9.4 s and the ability area alone in 7.7 s; `AddServerBuff`, `ResetAbilitySpecial`,
@@ -1507,11 +1544,13 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   and the other value actions are built.
 - [x] Skill cooldowns (design above): `SkillCooldowns` in the seam, the `AvatarSkillStart`
   cooldown start, `ModifyAvatarSkillCD`, `AvatarShareCDSkillStart`, `ClearShareCD`, the save in
-  player-core's `AvatarBin` and the `skill_map` and `AvatarSkillInfoNotify` sync.
+  player-core's `AvatarBin` and the `skill_map` and `AvatarSkillInfoNotify` sync;
+  `ModifySkillCDByModifierCountMixin`, unguarded (11-24-2026).
 - [ ] S1 actions left (`RemoveServerBuff` built, 11-23-2026 22:26:48 entry;
-  `AvatarShareCDSkillStart` built, 11-24-2026 entry): `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap`,
-  `SetOvergrowDamgeToGlobalValue` and `CopyGlobalValue`, each blocked as the 17:25:00 entry says
-  (see also the 10:23:16 Progress entry).
+  `AvatarShareCDSkillStart` built, 11-24-2026 entry; `CopyGlobalValue` built, 11-24-2026
+  13:38:50 entry): `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and
+  `SetOvergrowDamgeToGlobalValue`, each blocked as the 17:25:00 entry says (see also the
+  10:23:16 Progress entry).
 - [x] Special energy (design above): the fight props, the skill row keys, the gauge in `Base`,
   `add_special_energy` and `clear_special_energy`, the `AvatarSkillStart` spend, save and
   restore, the `energy` command (034).
@@ -1520,9 +1559,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] S1 mixins: the `CostStaminaMixin` invoke.
 - [x] S1 mixins: `ReviveElemEnergyMixin`, the five shield mixins, `AvatarCombatMixin` writing
   `InCombat`, `AvatarSteerByCameraMixin` (stamina hold only) and `DebugMixin`.
-- [ ] Talent mixins: tests, then implementations. `ModifyAbility` and `UnlockTalentParam` landed
+- [x] Talent mixins: tests, then implementations. `ModifyAbility` and `UnlockTalentParam` landed
   with the talent params (044's `grant.rs`); `UnlockControllerConditions` stays `Other` (no
-  official server effect, 044); `ModifySkillCD` is not built, and eight 7.2 talent configs use it
+  official server effect, 044); `ModifySkillCD` built in `actions/cooldown.rs` ("Skill cooldowns"), used by eight 7.2 talent configs
   (Amber, Barbara, Bennett, Kazuha, Razor, Tartaglia, Yun Jin, the Geo traveler) (11-24-2026).
 - [x] HP debts: `actions/debt.rs` tests and executors through `HpDebtHooks`, and the `HealHP`
   hook for avatars.
@@ -2586,6 +2625,56 @@ avatar's add). Sucrose's second charge (L4-14): the server's values match offici
 `Skill::toClient` and `modifyMaxChargeCount`; the off-team constellation unlock left the client
 with one charge because nothing was sent when she joined the team, which `avatar_entered` now
 covers; to be re-run. Tests seen failing on stubs first. In-game checks unticked.
+
+[11-24-2026] (13:38:50) M8 recovery batch R6 (`feat/m8-recovery-r6`), `CopyGlobalValue`:
+`ElementDefine::SUFFIX_REACTION_DAMAGE` is `_BaseReactionDamage`. Official 3.4
+`JsonConfigMgr` appends the suffix to every `ElementAbility_*` ability name, and every 7.2 key
+ending in it but `Freeze_BaseReactionDamage` is such a name
+(`ElementAbility_Electric_BaseReactionDamage`, `ElementAbility_OverGrow_BaseReactionDamage` and
+13 more); the only two 7.2 copies into such a
+key are the electro-charged modifiers in `ConfigAbility_Element`, from `Applier`, exactly the
+copy official runs. The suffix is a literal the 7.2 client's encrypted metadata keeps, so the
+data, not the binary, settles it. Built: resources `ActionKind::CopyGlobalValue` with
+`CopyGlobalValueParams` (`srcTarget` default `Caster`, `srcKey`, `dstKey`) and
+`REACTION_DAMAGE_SUFFIX` (2,093 7.2 sites, the 2 reaction damage copies from `Applier` pinned);
+world-ability `ServerDynamicValues` (official `server_dynamic_value_map_`, never synced, written
+without a notify by `set_server_dynamic_value`), `read_dynamic_float` (official
+`getDynamicValue<float>`: under the switch the server copy, else 0 for an unset reaction damage
+key, else the client value), and the executor as official `CopyGlobalValueImpl::doAction`: only
+under `use_server_dynamic_value` (off, as official), only into a reaction damage key, only from
+the modifier's applier, found by its apply entity id in the target's scene. `eval` reads a held
+server copy first under the switch; it cannot apply the unset-key rule, since it sees key hashes
+only. Tests `copy_global_value_reads_its_keys_and_defaults_its_source_to_the_caster`, the real
+pack ability test, `an_unset_reaction_damage_value_reads_zero_only_under_the_server_switch`,
+`a_server_dynamic_value_sends_nothing_and_stays_out_of_the_client_maps`,
+`copy_global_value_copies_the_applier_reaction_damage_into_the_server_map`,
+`copy_global_value_copies_nothing_off_the_switch_or_its_one_rule` and
+`a_server_dynamic_value_overrides_the_client_value_only_under_the_switch`, each seen failing
+first. No in-game check: `AbilitySwitches` has no config key, so the switch cannot be turned on
+in a running server. Still blocked: `SetOvergrowDamgeToGlobalValue` (the server reaction damage
+formulas this copy reads from), `SetSystemValueToOverrideMap` and
+`SetCrystalShieldHpToOverrideMap` (official `Scene::getAreaLevel` and `getDungeonReviseLevel`,
+which no plan models, and `ElementCoeffExcelConfigData`, unloaded); the shield damage side
+(`attackee_hit_force_angle`) and 043's `amplify_reaction_type` were not reached in this batch.
+
+[11-24-2026] (13:06:20) `ModifySkillCD` on `feat/world-ability-modify-skill-cd`, as official 3.4
+`TalentModifySkillCDMixin` and `Skill::onSkillStart` ("Skill cooldowns"): 017's `TalentMixin`
+reads it (all three 7.2 fields named); `start_skill_cd` sums the granted talents' `cdDelta` and
+`cdRatio` for the skill into the charge, `(1 + ratio) * (cdTime + delta)` before the minus ratio
+and the site's `cdRatio`. Tests seen failing on a `todo!()` stub and an unnamed `$type` first.
+Agent pick: the change is read at each start from `GrantedTalents`, not kept from an enable. Not
+built: `ModifySkillCDByModifierCountMixin` (official design now under "Skill cooldowns"; whether
+it sits behind `recompute_damage` is open). In-game check on world-ability's cooldown entry,
+unticked.
+
+[11-24-2026] (13:52:00) `ModifySkillCDByModifierCountMixin` on the same branch, as official
+`AbilityModifySkillCDByModifierCountMixin::handleMixinInvokeEntry` ("Skill cooldowns"): on a
+client invoke, an avatar actor's depot skill `skillID` has its oldest charge changed by the
+evaluated `cdDelta`. Orchestrator ruling (banked for the human): not behind `recompute_damage`,
+like the rest of the skill cooldowns; the S4 mixin table row is corrected and the mixin has its
+own S1 row. 017 gains `MixinKind::ModifySkillCdByModifierCount` and its params. Tests seen failing
+on a `todo!()` stub and an unparsed kind first. In-game check (Noelle's passive) on
+world-ability's cooldown entry, unticked.
 
 [11-24-2026] (19:33:52) On `fix/game-midsession-abilities` (L4-12): the relog cooldown was still
 lost with the notify in the scene init rows, which reach the 7.2 client before its avatar's

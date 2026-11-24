@@ -36,6 +36,7 @@ pub enum ActionKind {
     ChangeGadgetState,
     ChangeTag,
     ClearShareCd,
+    CopyGlobalValue,
     CreateGadget,
     CreateMovingPlatform,
     DamageByAttackValue,
@@ -83,7 +84,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 51] = [
+    pub const SERVER: [Self; 52] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddServerBuff,
@@ -94,6 +95,7 @@ impl ActionKind {
         Self::ChangeGadgetState,
         Self::ChangeTag,
         Self::ClearShareCd,
+        Self::CopyGlobalValue,
         Self::CreateGadget,
         Self::CreateMovingPlatform,
         Self::DamageByAttackValue,
@@ -156,6 +158,7 @@ impl ActionKind {
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::ChangeTag => "ChangeTag",
             Self::ClearShareCd => "ClearShareCD",
+            Self::CopyGlobalValue => "CopyGlobalValue",
             Self::CreateGadget => "CreateGadget",
             Self::CreateMovingPlatform => "CreateMovingPlatform",
             Self::DamageByAttackValue => "DamageByAttackValue",
@@ -249,6 +252,7 @@ pub enum ActionParams {
     ServerBuff(ServerBuffParams),
     ShareCdSkillStart(ShareCdSkillStartParams),
     ClearShareCd(ClearShareCdParams),
+    CopyGlobalValue(Box<CopyGlobalValueParams>),
     ModifySkillCd(Box<ModifySkillCdParams>),
     Tag(ChangeTagParams),
     /// `ServerLuaCall` and `ServerLuaTriggerEvent`.
@@ -636,6 +640,39 @@ pub struct ClearShareCdParams {
     pub share_cd_id: u32,
 }
 
+/// Official `ElementDefine::SUFFIX_REACTION_DAMAGE`; 7.2 builds `ElementAbility_*` keys with it.
+pub const REACTION_DAMAGE_SUFFIX: &str = "_BaseReactionDamage";
+
+/// `CopyGlobalValue`: the value under `src_key` on `src_target` into `dst_key` on the target.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CopyGlobalValueParams {
+    pub src_target: ActionTarget,
+    pub src_key: String,
+    pub dst_key: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CopyGlobalValueRaw {
+    src_target: Option<String>,
+    src_key: String,
+    dst_key: String,
+}
+
+impl From<CopyGlobalValueRaw> for CopyGlobalValueParams {
+    fn from(raw: CopyGlobalValueRaw) -> Self {
+        let src_target = raw
+            .src_target
+            .map_or(ActionTarget::Caster, |name| ActionTarget::from_name(&name));
+
+        Self {
+            src_target,
+            src_key: raw.src_key,
+            dst_key: raw.dst_key,
+        }
+    }
+}
+
 /// `ModifyAvatarSkillCD`; 7.2's `LJGDCEHKPDC` and `NHNGMHMKHFE` have no recovered meaning.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -872,6 +909,9 @@ impl ActionParams {
             }
             ActionKind::AvatarShareCdSkillStart => typed(object).map(Self::ShareCdSkillStart),
             ActionKind::ClearShareCd => typed(object).map(Self::ClearShareCd),
+            ActionKind::CopyGlobalValue => typed(object).map(|raw: CopyGlobalValueRaw| {
+                Self::CopyGlobalValue(Box::new(CopyGlobalValueParams::from(raw)))
+            }),
             ActionKind::ModifyAvatarSkillCd => {
                 typed(object).map(|params| Self::ModifySkillCd(Box::new(params)))
             }
@@ -934,6 +974,7 @@ pub enum MixinKind {
     ModifyBeHitDamage,
     ModifyDamage,
     ModifyDamageCount,
+    ModifySkillCdByModifierCount,
     MonsterDefend,
     MoveState,
     ResistClimate,
@@ -950,7 +991,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 24] = [
+    pub const SERVER: [Self; 25] = [
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
         Self::ClampDamageReceived,
@@ -965,6 +1006,7 @@ impl MixinKind {
         Self::ModifyBeHitDamage,
         Self::ModifyDamage,
         Self::ModifyDamageCount,
+        Self::ModifySkillCdByModifierCount,
         Self::MonsterDefend,
         Self::MoveState,
         Self::ResistClimate,
@@ -1000,6 +1042,7 @@ impl MixinKind {
             Self::ModifyBeHitDamage => "ModifyBeHitDamageMixin",
             Self::ModifyDamage => "ModifyDamageMixin",
             Self::ModifyDamageCount => "ModifyDamageCountMixin",
+            Self::ModifySkillCdByModifierCount => "ModifySkillCDByModifierCountMixin",
             Self::MonsterDefend => "MonsterDefendMixin",
             Self::MoveState => "MoveStateMixin",
             Self::ResistClimate => "ResistClimateMixin",
@@ -1041,6 +1084,7 @@ pub enum MixinParams {
     CreateGadgetOnKill(CreateGadgetOnKillParams),
     FinishWatcher(FinishWatcherParams),
     ResistClimate(ResistClimateParams),
+    ModifySkillCdByModifierCount(ModifySkillCdByModifierCountParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1118,6 +1162,15 @@ pub struct FinishWatcherParams {
     pub watcher_id: u32,
 }
 
+/// `modifierName` and `targetType` are not read: official's invoke handler ignores both.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ModifySkillCdByModifierCountParams {
+    #[serde(rename = "skillID")]
+    pub skill_id: u32,
+    pub cd_delta: DynamicFloat,
+}
+
 /// `ResistClimateMixin`: one entry of official `climate_resist_list_`; `type` is the avatar stage.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1176,6 +1229,9 @@ impl MixinParams {
             MixinKind::ServerCreateGadgetOnKill => typed(object).map(Self::CreateGadgetOnKill),
             MixinKind::ServerFinishWatcher => typed(object).map(Self::FinishWatcher),
             MixinKind::ResistClimate => typed(object).map(Self::ResistClimate),
+            MixinKind::ModifySkillCdByModifierCount => {
+                typed(object).map(Self::ModifySkillCdByModifierCount)
+            }
             MixinKind::AvatarCombat
             | MixinKind::Debug
             | MixinKind::ElementShield
@@ -1200,6 +1256,27 @@ mod tests {
 
     fn object(json: &str) -> Value {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn copy_global_value_reads_its_keys_and_defaults_its_source_to_the_caster() {
+        let parse = |json: &str| ActionParams::parse(ActionKind::CopyGlobalValue, &object(json));
+
+        let applier = parse(
+            r#"{ "dstKey": "ElementAbility_Electric_BaseReactionDamage",
+                 "srcKey": "ElementAbility_Electric_BaseReactionDamage", "srcTarget": "Applier" }"#,
+        );
+        let expected = CopyGlobalValueParams {
+            src_target: ActionTarget::Applier,
+            src_key: "ElementAbility_Electric_BaseReactionDamage".to_owned(),
+            dst_key: "ElementAbility_Electric_BaseReactionDamage".to_owned(),
+        };
+        assert_eq!(applier, ActionParams::CopyGlobalValue(Box::new(expected)));
+        let ActionParams::CopyGlobalValue(plain) = parse(r#"{ "srcKey": "_A", "dstKey": "_B" }"#)
+        else {
+            panic!("copy without a source target");
+        };
+        assert_eq!(plain.src_target, ActionTarget::Caster);
     }
 
     #[test]
@@ -1718,6 +1795,25 @@ mod tests {
         };
         assert_eq!(tag, expected(true));
         assert_eq!(untag, expected(false));
+    }
+
+    #[test]
+    fn modify_skill_cd_by_modifier_count_reads_its_skill_and_delta() {
+        let object = object(
+            r#"{ "$type": "ModifySkillCDByModifierCountMixin", "cdDelta": "cdDelta",
+                 "modifierName": "Hurricane_Counter", "skillID": 10251, "targetType": "Self" }"#,
+        );
+        let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+
+        let expected = ModifySkillCdByModifierCountParams {
+            skill_id: 10251,
+            cd_delta: DynamicFloat::Key(key_hash("cdDelta")),
+        };
+        assert_eq!(kind, MixinKind::ModifySkillCdByModifierCount);
+        assert_eq!(
+            MixinParams::parse(kind, &object),
+            MixinParams::ModifySkillCdByModifierCount(expected)
+        );
     }
 
     #[test]
