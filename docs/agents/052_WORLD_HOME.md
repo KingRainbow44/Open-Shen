@@ -1488,3 +1488,7 @@ None.
   `on_scene_init_finish` runs on a 7.2 client and `notify_after_init` sends `HomePlantInfoNotify`,
   the custom furniture and the picture frames after home scene init, as official does. In-game
   check recorded in the v72 `INDEX.md`, not run.
+- [11-24-2026] (02:53:13) Client recovery batch R2 on `feat/proto-v72-m8-recovery-r2` (009): the 7.2
+  `HomePlantSubFieldData` carries `home_gather_id` at 5 and `seed_id` at 15 (the client looks 15
+  up in the plant table, keyed by seed id), so `plant.rs`'s fields now reach a 7.2 client.
+  In-game check in the v72 `INDEX.md`, not run.

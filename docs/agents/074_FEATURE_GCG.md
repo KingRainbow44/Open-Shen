@@ -1333,3 +1333,14 @@ None.
   grant's own `stackLimit` cut still applies per grant. Harness tests grant card, face, back and field items through the bag; the card,
   back and field ones were seen failing against the old `classify`, the face notify one against
   the old `items.rs`.
+- [11-24-2026] (02:52:57) On `feat/proto-v72-m8-recovery-r2` (009), client recovery:
+  `GCGDSCardNumChangeNotify` (7436) is `card_id` 2 and `num` 13, `GCGDSCardProficiencyNotify`
+  (7416) `card_id` 6 and `proficiency` 7, and `GCGDSCardData` `num` 4, `face_type` 6,
+  `proficiency` 8, `proficiency_reward_taken_idx_list` 10, `card_id` 11 and
+  `unlock_face_type_list` 14, so the login burst's cards and the count notify now reach a 7.2
+  client. Not recovered: which of `ANAMDHGNCEJ` and `PHMANODCJEL` is `basicScenePointList` (no
+  client code reads the seating table, and official concatenates basic first, so the order
+  matters); the tavern scene builder stays unbuilt. `GCGDeckCardExcelConfigData.limit` is not in
+  the 7.2 client (its one candidate column is 1 only on cards 330001 to 330015 and 331004 to
+  331013), so it is server-side data (`079#card-game-card-count-limits`) and the 12206 cap stays
+  unbuilt.
