@@ -119,7 +119,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     3007401 arrives and the server log has no `FinishExpeditionChallenge` failure.
   - [ ] **In-game:** with the same entry, after the next 04:00 reset, `tp -2612 200 -4089 3`;
     group 133209052 has loaded, and group 133209058 is still there.
-  - [ ] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
+  - [x] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
     5017001` while standing at group 133209058; its gadgets go at once.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017002 5017 <begin>
     <end>`, with `<begin>` eight days before today's 04:00 reset and `<end>` a month after it,
