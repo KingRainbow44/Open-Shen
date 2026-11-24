@@ -112,6 +112,7 @@ message LuminanceDetailBin {
   uint32 current_stage_id = 1;
   bool is_final_gallery_complete = 2;
   bool is_content_closed = 3;
+  uint32 best_score = 4;
 }
 
 // `ActivityRecordBin.detail` of a treasure map; what official `initAllRegionGroups` draws.

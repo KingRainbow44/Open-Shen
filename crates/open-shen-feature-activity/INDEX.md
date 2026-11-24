@@ -19,8 +19,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents and camps),
   `LanternRiteDetailBin` (salvage stages),
-  `LuminanceDetailBin`, `TreasureMapDetailBin`, the winter camp's `WinterCampDetailBin`,
-  `WinterCampExploreBin` and `WinterCampBattleBin`, `FindHilichurlDetailBin`, and the char
+  `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin`, the winter camp's
+  `WinterCampDetailBin`, `WinterCampExploreBin` and `WinterCampBattleBin`, `FindHilichurlDetailBin`, and the char
   amusement's `CharAmusementDetailBin` (best finish time by stage); pinned by
   `proto/schema.lock`.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
@@ -271,6 +271,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   bundle (the next stage, or the final gallery once at the highest), the three stage conds, the
   content closed on settle; `opening_luminance` for 053. The current stage's bundle registers
   from its `dayIndex` (079) on start, login, the daily refresh and each stage finish.
+  `final_gallery_settled` (official `onLuminanceStoneChallengeGallerySettleEvent`): a valid final
+  gallery settle keeps the best score, reports `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` on a new
+  best and resends the record; the detail shows `best_score`.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5079001 5079 <begin>
     <end>` with `<begin>` before today's 04:00 reset and `<end>` a month later, and log in; the
     map marks stage 1's bundle 50790101 (group 166001606, scene 6).
