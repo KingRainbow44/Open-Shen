@@ -8,9 +8,10 @@ use open_shen_resources::ResourcePack;
 use tracing::warn;
 
 use crate::counters::UpgradeCounters;
-use crate::proto::{RelicLevelCountsBin, WatcherCompBin, WatcherProgressBin};
+use crate::proto::{RecordValueBin, RelicLevelCountsBin, WatcherCompBin, WatcherProgressBin};
 use crate::push_tips::{PushTips, PushTipsState};
 use crate::state::{Saved, WatcherId, WatcherKind, Watchers};
+use crate::stats::Records;
 
 pub const WATCHERS: PersistEntry = PersistEntry {
     tag: "player-watcher/watchers",
@@ -66,7 +67,26 @@ pub(crate) fn to_bin(watchers: &Watchers, tips: &PushTips) -> WatcherCompBin {
             .iter()
             .map(|(&tip, &state)| (tip, state.code()))
             .collect(),
+        records: Some(records_to_bin(watchers.records)),
         ..counters_to_bin(&watchers.counters)
+    }
+}
+
+fn records_to_bin(records: Records) -> RecordValueBin {
+    RecordValueBin {
+        max_dash_time_ms: records.max_dash_ms,
+        max_fly_time_ms: records.max_fly_ms,
+        max_fly_map_distance: records.max_fly_distance,
+        ..Default::default()
+    }
+}
+
+fn records_from_bin(bin: Option<RecordValueBin>) -> Records {
+    let bin = bin.unwrap_or_default();
+    Records {
+        max_dash_ms: bin.max_dash_time_ms,
+        max_fly_ms: bin.max_fly_time_ms,
+        max_fly_distance: bin.max_fly_map_distance,
     }
 }
 
@@ -107,6 +127,7 @@ pub(crate) fn from_bin(
 ) -> Result<(Watchers, PushTips), PartError> {
     let mut watchers = Watchers {
         counters: counters_from_bin(&bin),
+        records: records_from_bin(bin.records),
         ..Watchers::default()
     };
     for saved in bin.progress {
@@ -168,6 +189,11 @@ mod tests {
         watchers.counters.add_weapon_levels(1, 3);
         watchers.counters.add_weapon_promote_levels(0, 1);
         watchers.counters.add_relic_levels(4, 1, 2);
+        watchers.records = Records {
+            max_dash_ms: 15_000.0,
+            max_fly_ms: 80_500.0,
+            max_fly_distance: 512.5,
+        };
         let tips = PushTips(BTreeMap::from([(TIP, PushTipsState::Read)]));
         (watchers, tips)
     }
@@ -197,6 +223,19 @@ mod tests {
 
         assert_eq!(loaded.counters, watchers.counters);
         assert_eq!(loaded.counters.relic_levelups(4, 2), 1);
+    }
+
+    #[test]
+    fn the_records_round_trip_and_an_old_save_loads_none() {
+        let (watchers, tips) = sample();
+        let mut old = to_bin(&watchers, &tips);
+        old.records = None;
+
+        let (loaded, _) = round_trip(to_bin(&watchers, &tips)).unwrap();
+        let (from_old, _) = round_trip(old).unwrap();
+
+        assert_eq!(loaded.records, watchers.records);
+        assert_eq!(from_old.records, Records::default());
     }
 
     #[test]

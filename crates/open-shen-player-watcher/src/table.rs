@@ -5,8 +5,10 @@ mod challenge;
 mod dungeon;
 mod equip;
 mod item;
+mod player;
 mod quest;
 mod scene;
+mod stats;
 mod world;
 
 use open_shen_ecs::prelude::*;
@@ -99,6 +101,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::TakePhoto),
     client(T::GeneralGadget),
     client(T::GeneralGadgetOr),
+    server(
+        T::WorldLevelUp,
+        On::WorldLevelLimitChanged,
+        player::world_level_up,
+        Some(player::world_level_up_refresh),
+    ),
     server(
         T::UnlockArea,
         On::AreaUnlocked,
@@ -258,7 +266,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishRoutine),
     server(
         T::WeeklyBossKill,
-        On::DungeonFinished,
+        On::WeeklyBossKilled,
         dungeon::weekly_boss_kill,
         None,
     ),
@@ -330,8 +338,20 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         world::mp_kill_monster_id_num,
         None,
     ),
+    server(
+        T::Login,
+        On::LoggedIn,
+        player::login,
+        Some(player::login_refresh),
+    ),
     server(T::CostMaterial, On::ItemsLost, item::cost_listed, None),
     server(T::UseItem, On::ItemUsed, item::use_listed, None),
+    server(
+        T::AccumulateDailyLogin,
+        On::LoggedIn,
+        player::login,
+        Some(player::login_refresh),
+    ),
     server(
         T::FinishChallenge,
         On::ChallengeSucceeded,
@@ -350,6 +370,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         quest::finish_quest_or,
         Some(quest::finish_quest_or_refresh),
     ),
+    leaf(T::DailyTaskVarEqual),
+    leaf(T::QuestGlobalVarEqual),
     server(
         T::FinishParentQuestAnd,
         On::ParentQuestFinished,
@@ -368,6 +390,35 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::killed_by_monster,
         None,
     ),
+    server(T::CurAvatarHurt, On::Interval, stats::cur_avatar_hurt, None),
+    server(
+        T::CurAvatarAbilityState,
+        On::IntervalAbilityStates,
+        stats::cur_avatar_ability_state,
+        None,
+    ),
+    leaf(T::UseEnergySkillNumTimelimit),
+    server(
+        T::MaxDashTime,
+        On::RecordRaised,
+        stats::max_dash_time,
+        Some(stats::max_dash_time_refresh),
+    ),
+    server(
+        T::MaxFlyTime,
+        On::RecordRaised,
+        stats::max_fly_time,
+        Some(stats::max_fly_time_refresh),
+    ),
+    server(
+        T::MaxFlyMapDistance,
+        On::RecordRaised,
+        stats::max_fly_map_distance,
+        Some(stats::max_fly_map_distance_refresh),
+    ),
+    server(T::Dash, On::Interval, stats::dash, None),
+    server(T::Climb, On::Interval, stats::climb, None),
+    server(T::Fly, On::Interval, stats::fly, None),
     leaf(T::CityReputationLevel),
     leaf(T::CityReputationFinishRequest),
     leaf(T::HuntingFinishNum),
@@ -546,6 +597,18 @@ mod tests {
     #[test]
     fn the_animal_codex_and_reputation_level_reports_are_leaves() {
         for kind in [T::UnlockSpecificAnimalCodex, T::CityReputationLevel] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_var_equal_kinds_and_the_energy_skill_window_are_leaves() {
+        for kind in [
+            T::DailyTaskVarEqual,
+            T::QuestGlobalVarEqual,
+            T::UseEnergySkillNumTimelimit,
+        ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

@@ -12,6 +12,7 @@ message WatcherCompBin {
   map<uint32, uint32> weapon_levels = 4;
   map<uint32, uint32> weapon_promote_levels = 5;
   repeated RelicLevelCountsBin relic_levels = 6;
+  RecordValueBin records = 7;
 }
 
 message WatcherProgressBin {
@@ -26,4 +27,11 @@ message WatcherProgressBin {
 message RelicLevelCountsBin {
   uint32 rank = 1;
   map<uint32, uint32> levels = 2;
+}
+
+// Official `RecordValue`: the best dash and fly so far, times in ms, distance in metres.
+message RecordValueBin {
+  float max_dash_time_ms = 1;
+  float max_fly_time_ms = 2;
+  float max_fly_map_distance = 3;
 }
