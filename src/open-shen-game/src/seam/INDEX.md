@@ -22,6 +22,7 @@ and info hooks, and the moderation callout.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
   calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
+  `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`).

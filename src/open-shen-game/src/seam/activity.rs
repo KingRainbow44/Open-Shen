@@ -7,7 +7,7 @@ use open_shen_feature_activity::quest_content::quest_content;
 use open_shen_feature_activity::record::{Activities, ActivityRecord, CondState};
 use open_shen_feature_activity::{
     ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId, ActivitySettled,
-    ActivityTriggerUpdated, set_cond_state,
+    ActivityTriggerFailed, ActivityTriggerUpdated, set_cond_state,
 };
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
 use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
@@ -43,6 +43,7 @@ fn general_reward_taken(world: &mut World, event: &GeneralRewardTaken) {
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(activity_settled);
     r.on_event(activity_trigger_updated);
+    r.on_event(activity_trigger_failed);
     r.on_intent(set_activity_cond_state);
     r.init_world(|world, _| install_quest_reads(world));
 }
@@ -126,6 +127,16 @@ fn activity_trigger_updated(world: &mut World, event: &ActivityTriggerUpdated) {
         key: event.key,
     };
     trigger(world, player, updated);
+}
+
+fn activity_trigger_failed(world: &mut World, event: &ActivityTriggerFailed) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let failed = QuestTrigger::ActivityTriggerFailed {
+        activity_id: event.activity_id.0,
+    };
+    trigger(world, player, failed);
 }
 
 /// Official `onQuestChangeCondState` and `setCondDefaultState`: an opening activity listing it.
