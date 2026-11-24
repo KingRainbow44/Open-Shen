@@ -278,7 +278,7 @@ fn check_use(
         }
     );
     if !ignore_cd && !retract_only {
-        let now = world.resource::<WallClock>().now();
+        let now = cooldown::now_of(world, player, data.widget(), config.group);
         let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
         cooldown::check(&cd, data.widget(), config.group, now)?;
     }

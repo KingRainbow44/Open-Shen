@@ -29,6 +29,7 @@ pub enum UseOutcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CooldownEntry {
+    /// Player game time instead of wall time for an `isUnderTimeScale` group, see `now_of`.
     pub last_use: UnixMillis,
     pub outcome: UseOutcome,
 }
@@ -58,6 +59,27 @@ pub fn ready_at(cd: &Cooldowns, tables: &WidgetTables, group: CdGroupId) -> Opti
     let entry = cd.groups.get(&group)?;
     let length = duration(tables, group, entry.outcome).as_millis() as u64;
     Some(UnixMillis(entry.last_use.0 + length))
+}
+
+/// Official `getPlayerTimeMs` for an `isUnderTimeScale` group, which the 7.2 client reads so.
+pub fn now_of(
+    world: &World,
+    player: Entity,
+    tables: &WidgetTables,
+    group: CdGroupId,
+) -> UnixMillis {
+    let scaled = tables
+        .cd_group(group.0)
+        .is_some_and(|row| row.is_under_time_scale);
+    if !scaled {
+        return world.resource::<WallClock>().now();
+    }
+
+    UnixMillis(
+        world
+            .get::<PausableClock>(player)
+            .map_or(0, PausableClock::now_ms),
+    )
 }
 
 /// Official `checkWidgetGroupCoolDown`: a group with no config row is `NOT_FOUND_CONFIG`.
@@ -146,8 +168,8 @@ pub(crate) fn all_to_client(cd: &Cooldowns, tables: &WidgetTables) -> Vec<Widget
 
 /// Official `updateWidgetGroupCoolDown`: starts the group and sends it alone.
 pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, outcome: UseOutcome) {
-    let now = world.resource::<WallClock>().now();
     let data = world.resource::<GameData>().0.clone();
+    let now = now_of(world, player, data.widget(), group);
     let mut entity = world.entity_mut(player);
     let mut cd = entity.entry::<Cooldowns>().or_default().into_mut();
     start(&mut cd, group, now, outcome);
