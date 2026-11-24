@@ -1265,7 +1265,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         drop_id: None,
         chest_drop_id: None,
         drop_count: None,
-        is_boss_chest: false,
+        boss_chest: None,
         is_blossom_chest: false,
         route_id: None,
         start_route: true,

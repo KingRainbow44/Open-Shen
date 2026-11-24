@@ -49,7 +49,7 @@ impl Chest {
             drop_tag: fixed_tag.or_else(|| script.and_then(|script| script.drop_tag.clone())),
             level: script.map_or(0, |script| script.level),
             kind: match script {
-                Some(script) if script.is_boss_chest => ChestKind::Boss,
+                Some(script) if script.boss_chest.is_some() => ChestKind::Boss,
                 Some(script) if script.is_blossom_chest => ChestKind::Blossom,
                 _ => ChestKind::Common,
             },
@@ -169,6 +169,7 @@ pub(crate) fn opened_start(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_lua::BossChestConfig;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
         GadgetBornType, GadgetStateNotify, SceneEntityDisappearNotify, VisionType,
@@ -548,8 +549,14 @@ mod tests {
 
     #[test]
     fn a_boss_chest_table_wins_over_the_blossom_flag() {
-        let script = |is_boss_chest, is_blossom_chest| GadgetScript {
-            is_boss_chest,
+        let boss_chest = BossChestConfig {
+            monster_config_id: ConfigId(1),
+            resin: 40,
+            life_time_s: 600,
+            take_num: 1,
+        };
+        let script = |is_boss_chest: bool, is_blossom_chest| GadgetScript {
+            boss_chest: is_boss_chest.then_some(boss_chest),
             is_blossom_chest,
             ..crate::testing::gadget_script()
         };

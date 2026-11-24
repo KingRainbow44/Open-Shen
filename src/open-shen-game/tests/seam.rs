@@ -334,7 +334,7 @@ fn chest_script(pos: Vec3, drop: DropId) -> GadgetScript {
         drop_id: None,
         chest_drop_id: Some(drop.0),
         drop_count: None,
-        is_boss_chest: false,
+        boss_chest: None,
         is_blossom_chest: false,
         route_id: None,
         start_route: true,
