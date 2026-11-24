@@ -12,7 +12,7 @@ use crate::binout::ability::action::{
 };
 use crate::binout::ability::non_action::NON_ACTION_TYPES;
 use crate::binout::ability::predicate::{ActionTarget, ConfigPredicate, parse_predicates};
-use Member::{Batches, List, Lists, One, States};
+use Member::{Batches, Dict, List, Lists, One, States};
 
 /// Official `ConfigAbilityImpl::iterateAbilitySubActions` order; the index is the config id.
 const ABILITY_LISTS: [&str; 13] = [
@@ -65,12 +65,14 @@ enum Member {
     States(&'static str),
     /// `ElementBatchPredicated`: each struct's `successActions`, then its `failActions`.
     Batches(&'static str),
+    /// A map of actions, one list in key order; 3.4's server skipped it, the 7.2 client does not.
+    Dict(&'static str),
 }
 
 impl Member {
     const fn key(self) -> &'static str {
         match self {
-            List(key) | Lists(key) | One(key) | States(key) | Batches(key) => key,
+            List(key) | Lists(key) | One(key) | States(key) | Batches(key) | Dict(key) => key,
         }
     }
 }
@@ -129,7 +131,10 @@ const MIXIN_NESTING: &[(&str, &[Member])] = &[
     ("AttackChainMixin", &[List("actionQueue")]),
     ("AttackChainReceiverMixin", &[List("actionQueue")]),
     ("AttackHittingSceneMixin", &[List("onHittingScene")]),
-    ("AttackReviveEnergyMixin", &[One("reviveAction")]),
+    (
+        "AttackReviveEnergyMixin",
+        &[One("reviveAction"), Dict("fireEffectActions")],
+    ),
     (
         "AvatarCombatMixin",
         &[List("onEnterCombat"), List("onExitCombat")],
@@ -502,7 +507,12 @@ struct Numbering<'n> {
 
 impl Numbering<'_> {
     /// One counter for the list and every list nested in it, as official `iterateSubActions`.
-    fn actions(&mut self, list: &[Value], counter: &mut u32, id: &dyn Fn(u32) -> LocalId) {
+    fn actions<'v>(
+        &mut self,
+        list: impl IntoIterator<Item = &'v Value>,
+        counter: &mut u32,
+        id: &dyn Fn(u32) -> LocalId,
+    ) {
         for (value, object) in objects(list) {
             *counter += 1;
             let type_name = type_of(object);
@@ -561,8 +571,10 @@ fn elements(value: Option<&Value>) -> &[Value] {
     value.and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
-fn objects(list: &[Value]) -> impl Iterator<Item = (&Value, &Map<String, Value>)> {
-    list.iter()
+fn objects<'v>(
+    list: impl IntoIterator<Item = &'v Value>,
+) -> impl Iterator<Item = (&'v Value, &'v Map<String, Value>)> {
+    list.into_iter()
         .filter_map(|value| Some((value, value.as_object()?)))
 }
 
@@ -587,7 +599,7 @@ impl Owner {
 }
 
 /// The 3.4 members of a 3.4 type, present or not, then every other action list in key order.
-fn nested_lists(object: &Map<String, Value>, owner: Owner) -> Vec<&[Value]> {
+fn nested_lists(object: &Map<String, Value>, owner: Owner) -> Vec<Vec<&Value>> {
     let known: &[Member] = owner
         .table()
         .iter()
@@ -605,39 +617,47 @@ fn nested_lists(object: &Map<String, Value>, owner: Owner) -> Vec<&[Value]> {
         if is_action_lists(key, value) {
             push_lists(value, &mut lists);
         } else if owner == Owner::Mixin && value.as_object().is_some_and(is_action) {
-            lists.push(slice::from_ref(value));
+            lists.push(vec![value]);
         }
     }
     lists
 }
 
 /// An absent `List` or `One` still takes its config id, as official counts every member.
-fn push_member<'v>(value: Option<&'v Value>, member: Member, lists: &mut Vec<&'v [Value]>) {
+fn push_member<'v>(value: Option<&'v Value>, member: Member, lists: &mut Vec<Vec<&'v Value>>) {
     match member {
-        List(_) => lists.push(elements(value)),
-        Lists(_) => lists.extend(elements(value).iter().map(|inner| elements(Some(inner)))),
-        One(_) => lists.push(value.map_or(&[], slice::from_ref)),
+        List(_) => lists.push(list(value)),
+        Lists(_) => lists.extend(elements(value).iter().map(|inner| list(Some(inner)))),
+        One(_) => lists.push(value.into_iter().collect()),
         States(_) => {
             for state in elements(value) {
-                lists.push(elements(state.get("actions")));
+                lists.push(list(state.get("actions")));
             }
         }
         Batches(_) => {
             for batch in elements(value) {
-                lists.push(elements(batch.get("successActions")));
-                lists.push(elements(batch.get("failActions")));
+                lists.push(list(batch.get("successActions")));
+                lists.push(list(batch.get("failActions")));
             }
+        }
+        Dict(_) => {
+            let dict = value.and_then(Value::as_object);
+            lists.push(dict.map_or_else(Vec::new, |dict| dict.values().collect()));
         }
     }
 }
 
+fn list(value: Option<&Value>) -> Vec<&Value> {
+    elements(value).iter().collect()
+}
+
 /// A list of lists is several lists in order, as official `getAllSubActions` flattens it.
-fn push_lists<'v>(value: &'v Value, lists: &mut Vec<&'v [Value]>) {
+fn push_lists<'v>(value: &'v Value, lists: &mut Vec<Vec<&'v Value>>) {
     let items = elements(Some(value));
     if items.iter().all(Value::is_array) {
-        lists.extend(items.iter().map(|inner| elements(Some(inner))));
+        lists.extend(items.iter().map(|inner| list(Some(inner))));
     } else {
-        lists.push(items);
+        lists.push(items.iter().collect());
     }
 }
 
@@ -772,6 +792,31 @@ mod tests {
             panic!("no ReviveElemEnergy site");
         };
         assert_eq!(revive.kind, ActionKind::ReviveElemEnergy);
+    }
+
+    #[test]
+    fn a_revive_energy_fire_effect_dict_is_one_list_after_the_revive_action() {
+        let handler = r#"{ "modifierMixins": [{ "$type": "AttackReviveEnergyMixin",
+            "reviveAction": { "$type": "ReviveElemEnergy", "value": 1 },
+            "fireEffectActions": { "Ice": { "$type": "I" }, "Electric": { "$type": "E" },
+                                   "Fire": { "$type": "F" } } }] }"#;
+        let sites = sites(&format!(
+            r#"{{ "modifiers": {{ "Bow": {handler}, "Catalyst": {handler},
+                  "Claymore": {handler}, "Pole": {handler}, "Sword": {handler} }} }}"#
+        ));
+
+        let sword = |config, action| LocalId::ModifierMixin {
+            modifier: 4,
+            mixin: 4,
+            config,
+            action,
+        };
+        assert_eq!(type_at(&sites, sword(0, 1)), "ReviveElemEnergy");
+        let effects: Vec<&str> = (2..=4).map(|id| type_at(&sites, sword(1, id))).collect();
+        assert_eq!(effects, ["E", "F", "I"]);
+        // A sword avatar's co-op invoke the 7.2 client sent; it failed before the dict counted.
+        assert_eq!(LocalId::decode(6_326_308), Some(sword(1, 3)));
+        assert!(sites.get(6_326_308).is_some());
     }
 
     #[test]
