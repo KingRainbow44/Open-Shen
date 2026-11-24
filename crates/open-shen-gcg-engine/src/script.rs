@@ -334,6 +334,13 @@ pub enum Effect {
     CopyDeckTop {
         side: Side,
     },
+    /// The top card of the owner's deck is discarded; `then` hears it, its current cost the amount.
+    DiscardDeckTop {
+        #[serde(default)]
+        then: Vec<Effect>,
+    },
+    /// A copy of the event's card goes to the owner's hand.
+    CopyEventCard,
 }
 
 const fn one() -> u8 {
@@ -351,7 +358,7 @@ impl Effect {
             Self::Conditional {
                 then, otherwise, ..
             } => (then, otherwise),
-            Self::ForEach { then, .. } => (then, &[]),
+            Self::ForEach { then, .. } | Self::DiscardDeckTop { then } => (then, &[]),
             _ => (&[], &[]),
         };
 
@@ -409,7 +416,7 @@ impl Effect {
                     effect.values(out);
                 }
             }
-            Self::ForEach { .. } => {
+            Self::ForEach { .. } | Self::DiscardDeckTop { .. } => {
                 for effect in self.inner() {
                     effect.values(out);
                 }
@@ -426,7 +433,8 @@ impl Effect {
             | Self::UseNormalAttack { .. }
             | Self::ReturnToHand { .. }
             | Self::ReclaimDice { .. }
-            | Self::CopyDeckTop { .. } => {}
+            | Self::CopyDeckTop { .. }
+            | Self::CopyEventCard => {}
         }
     }
 }

@@ -206,6 +206,47 @@ impl Duel {
                     .map(|card| self.discard(owner, card))
                     .collect()
             }
+            Effect::DiscardDeckTop { then } => {
+                let Some(top) = self.fields[owner.index()].deck.pop() else {
+                    return Vec::new();
+                };
+                let dice = self.current_dice(catalog, owner, top);
+                self.fields[owner.index()].round_vars.discards += 1;
+                self.cards.get_mut(&top).expect("deck cards exist").zone = Zone::Removed;
+                self.emit(Msg::RemoveCards {
+                    controller: owner,
+                    zone: Zone::Deck,
+                    cards: vec![top],
+                    reason: Reason::Effect,
+                });
+                let discarded = Event {
+                    card: Some(top),
+                    skill: Some(ctx.skill),
+                    amount: Some(u32::try_from(dice).unwrap_or(u32::MAX)),
+                    ..Event::at(TriggerPoint::Discard, owner)
+                };
+                let heard = ScriptCtx {
+                    event: Some(discarded.clone()),
+                    ..ctx.clone()
+                };
+                let mut actions: Vec<Action> = then
+                    .iter()
+                    .map(|effect| Action::Effect {
+                        ctx: heard.clone(),
+                        effect: effect.clone(),
+                    })
+                    .collect();
+                actions.push(Action::Fire(discarded));
+
+                actions
+            }
+            Effect::CopyEventCard => {
+                let card = ctx.event.as_ref().and_then(|event| event.card);
+                match card {
+                    Some(card) => self.create_in_hand(owner, self.cards[&card].id),
+                    None => Vec::new(),
+                }
+            }
             Effect::CopyDeckTop { side } => {
                 let from = match side {
                     Side::Own => owner,
@@ -618,6 +659,19 @@ impl Duel {
         })
     }
 
+    /// The dice `card` costs `owner` as modifiers stand now.
+    fn current_dice(&self, catalog: &CardCatalog, owner: Controller, card: CardGuid) -> usize {
+        let row = catalog
+            .card(self.cards[&card].id)
+            .and_then(|def| def.cost.clone());
+
+        row.map_or(0, |cost| {
+            self.card_cost(catalog, owner, card, &cost)
+                .cost
+                .dice_count()
+        })
+    }
+
     /// `count` of `hand` with the highest current dice cost, ties broken at random.
     fn highest_cost(
         &mut self,
@@ -629,17 +683,7 @@ impl Duel {
         self.rng.shuffle(&mut hand);
         let mut costed: Vec<(usize, CardGuid)> = hand
             .into_iter()
-            .map(|card| {
-                let row = catalog
-                    .card(self.cards[&card].id)
-                    .and_then(|def| def.cost.clone());
-                let dice = row.map_or(0, |cost| {
-                    self.card_cost(catalog, owner, card, &cost)
-                        .cost
-                        .dice_count()
-                });
-                (dice, card)
-            })
+            .map(|card| (self.current_dice(catalog, owner, card), card))
             .collect();
         costed.sort_by_key(|(dice, _)| std::cmp::Reverse(*dice));
 
@@ -2810,6 +2854,34 @@ mod tests {
             hand.iter()
                 .all(|guid| duel.cards[guid].zone == Zone::Removed)
         );
+    }
+
+    #[test]
+    fn discard_deck_top_runs_then_on_the_discarded_card_and_its_current_cost() {
+        let costly = 900_004;
+        let catalog = CardCatalog::for_tests()
+            .card(costly, GcgCardType::Event, &[(CostKind::Unaligned, 3)], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let top = duel.add_card(CardId(costly), Controller::A, Zone::Deck);
+        duel.fields[0].deck.push(top);
+        let length = duel.field(Controller::A).deck.len();
+        let discard = effect(
+            r#"{"type": "DiscardDeckTop", "then": [{"type": "CopyEventCard"},
+            {"type": "Damage", "element": "Piercing", "amount": {"event": "Amount"},
+            "target": "OpponentActive"}]}"#,
+        );
+
+        run(&mut duel, &catalog, a, discard);
+
+        let copy = *duel.field(Controller::A).hand.last().unwrap();
+        assert_eq!(duel.field(Controller::A).deck.len(), length - 1);
+        assert_eq!(duel.cards[&top].zone, Zone::Removed);
+        assert_eq!(duel.cards[&copy].id, CardId(costly));
+        assert_eq!(duel.character(b).unwrap().hp, 7);
+        assert_eq!(duel.field(Controller::A).round_vars.discards, 1);
     }
 
     #[test]
