@@ -65,6 +65,18 @@ impl EquipInit {
 
     /// Official `Reliquary::init` on first create.
     pub const NEW_RELIQUARY: Self = Self::Reliquary { level: 1 };
+
+    /// Level and promote level; an artifact has no promote level, so 0.
+    pub const fn levels(self) -> (u32, u32) {
+        match self {
+            Self::Weapon {
+                level,
+                promote_level,
+                ..
+            } => (level, promote_level),
+            Self::Reliquary { level } => (level, 0),
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
