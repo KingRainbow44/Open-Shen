@@ -197,8 +197,7 @@ pub fn owner_shop_info(
     let rolled = match (kept, copy.module_id) {
         (None, Some(module_id)) => {
             let data = world.resource::<GameData>().0.clone();
-            let mut rng = world.resource_mut::<WorldRng>();
-            roll_outside_spot(data.home(), module_id, copy.home_level, &mut rng).map(|spot| {
+            roll_outside_spot(data.home(), module_id, copy.home_level, uid, period).map(|spot| {
                 OwnerSpotRoll {
                     last_refresh,
                     module_id,
@@ -219,10 +218,17 @@ pub(crate) fn roll_outside_spot(
     tables: &HomeTables,
     module_id: u32,
     home_level: u32,
-    rng: &mut WorldRng,
+    owner: Uid,
+    week: UnixMillis,
 ) -> Option<DjinnSpot> {
     let module = ModuleState::new(tables, module_id, home_level).ok()?;
-    check_spot(&module, None, rng)
+    check_spot(&module, None, owner, week)
+}
+
+/// Official `randomModuleIndex`'s seed, so the home and the menu outside it pick the same spot.
+fn spot_seed(owner: Uid, module_id: u32, week: UnixMillis) -> u64 {
+    let week_secs = (week.0 / 1000) as u32;
+    u64::from(owner.0.wrapping_add(module_id).wrapping_add(week_secs))
 }
 
 /// Official `findWeekendDjinnPosConfig`: the spot in the scene's default save.
@@ -393,12 +399,13 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
         let rows: Vec<&HomeLimitShopRow> = data.home().limit_shop.iter().collect();
         let mut rng = world.resource_mut::<WorldRng>();
         shop.goods = roll(&rows, &pools, &mut shop.pool_record, &mut rng);
+        shop.djinn.clear();
         shop.last_refresh = period;
     }
+    let owner = world.resource::<WorldOwner>().uid;
     for module in modules.modules.values() {
         let spot = shop.djinn.get(&module.module_id).copied();
-        let mut rng = world.resource_mut::<WorldRng>();
-        match check_spot(module, spot, &mut rng) {
+        match check_spot(module, spot, owner, period) {
             Some(spot) => shop.djinn.insert(module.module_id, spot),
             None => shop.djinn.remove(&module.module_id),
         };
@@ -408,7 +415,7 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
     }
 
     let event = HomeShopRefreshed {
-        owner: world.resource::<WorldOwner>().uid,
+        owner,
         refresh: shop.last_refresh,
         djinn: shop
             .djinn
@@ -514,7 +521,8 @@ pub(crate) fn roll(
 pub(crate) fn check_spot(
     module: &ModuleState,
     spot: Option<DjinnSpot>,
-    rng: &mut WorldRng,
+    owner: Uid,
+    week: UnixMillis,
 ) -> Option<DjinnSpot> {
     let spots: Vec<DjinnSpot> = module
         .live_scenes()
@@ -537,6 +545,7 @@ pub(crate) fn check_spot(
     if spots.is_empty() {
         return None;
     }
+    let mut rng = WorldRng::from_seed(spot_seed(owner, module.module_id, week));
     Some(spots[rng.below(spots.len() as u32) as usize])
 }
 
@@ -774,18 +783,44 @@ mod tests {
     fn the_outside_roll_stays_among_the_unlocked_blocks_spots() {
         let tables = tables();
         let mut seen = BTreeSet::new();
-        for seed in 0..32 {
-            let mut rng = WorldRng::from_seed(seed);
-            let first = roll_outside_spot(&tables, 1, 1, &mut rng);
-            assert_eq!(first, Some(spot(1)));
-            let rolled = roll_outside_spot(&tables, 1, 2, &mut rng).unwrap();
+        for week in 0..32 {
+            let week = at(week * WEEK_MS);
+            assert_eq!(roll_outside_spot(&tables, 1, 1, OWNER, week), Some(spot(1)));
+            let rolled = roll_outside_spot(&tables, 1, 2, OWNER, week).unwrap();
             assert_eq!((rolled.scene_id, rolled.index), (EXTERIOR, 0));
             seen.insert(rolled.block);
         }
 
         assert_eq!(seen, BTreeSet::from([1, 2]));
-        let mut rng = WorldRng::from_seed(1);
-        assert_eq!(roll_outside_spot(&tables, 9, 2, &mut rng), None);
+        assert_eq!(roll_outside_spot(&tables, 9, 2, OWNER, MONDAY), None);
+    }
+
+    #[test]
+    fn the_home_and_the_menu_outside_it_roll_the_same_merchant_spot() {
+        let mut seen = BTreeSet::new();
+        for week in 0..16 {
+            let friday = at(week * WEEK_MS + 4 * DAY_MS + 5 * HOUR_MS);
+            let mut home = world();
+            let root = home_root(&home).unwrap();
+            home.get_mut::<HomeLevel>(root).unwrap().level = 2;
+            choose_first_module(&mut home, 1).unwrap();
+            home.resource_mut::<WallClock>().set(friday);
+            check_refresh(&mut home, friday);
+            let in_home = shop(&home).unwrap().djinn[&1];
+
+            let mut outside = world();
+            outside.resource_mut::<WallClock>().set(friday);
+            let never_rolled = OwnerShopCopy {
+                home_level: 2,
+                ..copy(UnixMillis(0), None)
+            };
+            let (_, rolled) = owner_shop_info(&mut outside, OWNER, never_rolled);
+
+            assert_eq!(rolled.map(|roll| roll.spot), Some(in_home));
+            seen.insert(in_home.block);
+        }
+
+        assert_eq!(seen, BTreeSet::from([1, 2]));
     }
 
     #[test]
@@ -1031,19 +1066,18 @@ mod tests {
     fn the_merchant_spot_is_rerolled_when_its_position_is_gone() {
         let tables = tables();
         let mut module = ModuleState::new(&tables, 1, 1).unwrap();
-        let mut rng = WorldRng::from_seed(5);
         let gone = DjinnSpot {
             scene_id: EXTERIOR,
             block: 2,
             index: 0,
         };
 
-        let spot = check_spot(&module, Some(gone), &mut rng).unwrap();
+        let spot = check_spot(&module, Some(gone), OWNER, MONDAY).unwrap();
         assert_eq!((spot.scene_id, spot.block, spot.index), (EXTERIOR, 1, 0));
-        assert_eq!(check_spot(&module, Some(spot), &mut rng), Some(spot));
+        assert_eq!(check_spot(&module, Some(spot), OWNER, MONDAY), Some(spot));
 
         let exterior = module.scenes.get_mut(&EXTERIOR).unwrap();
         exterior.blocks.get_mut(&1).unwrap().weekend_djinn.clear();
-        assert_eq!(check_spot(&module, Some(spot), &mut rng), None);
+        assert_eq!(check_spot(&module, Some(spot), OWNER, MONDAY), None);
     }
 }

@@ -683,7 +683,10 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
 - Merchant spot (official `getWeekendDjinnInfo`, `checkDjinnInfo`,
   `HomeLimitedShopCommon::randomDjinnPos`): per module, one of the `weekend_djinn` positions of
   the module's unlocked blocks, rolled when the module has none or its stored spot no longer
-  exists in the arrangement.
+  exists in the arrangement. A new week's refresh drops every stored spot (`refreshShop`). The
+  pick is seeded as official `randomModuleIndex` seeds it: owner uid plus module id plus the
+  week start in seconds (of the current window's open), wrapping in `u32`, so the same owner,
+  realm and week always pick the same spot inside the home and outside it.
 - Requests, each a 032 crossing run in the home world for the sender, owner or visitor, after
   `check_refresh`: `HomeLimitedShopInfoReq` (`check_open`'s times and the module's spot),
   `HomeLimitedShopGoodsListReq` (`check_open`, then `goods_list`), `HomeLimitedShopBuyGoodsReq {
@@ -704,14 +707,12 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
   `randomDjinnPos`) among the `weekend_djinn` positions of the realm's unlocked blocks, which
   are those `ModuleState::new` builds from the default saves at that trust rank (the exterior's
   blocks up to `outdoorUnlockBlockCount`, every room block), picked by `check_spot` with the
-  world's seeded `WorldRng` as inside the home. The pose comes from the scene's default save
+  same uid, module and week seed as inside the home. The pose comes from the scene's default save
   (`findWeekendDjinnPosConfig`), and the roll goes back to the seam with the copy's new
   `last_refresh` (the new week when the old spot was stale, else unchanged), which 075's
   `shop::on_spot_rolled` stores, so the next login sends the same spot until the next week.
-  No realm or no unlocked spot sends no pose, as official's empty roll does. Official seeds
-  its pick with uid, module and week, so the roll outside and the one in the home agree; ours
-  uses each world's own rng (the human's answer), so the home's first roll may move the
-  merchant, and its `HomeShopRefreshed` then replaces the copy.
+  No realm or no unlocked spot sends no pose, as official's empty roll does. Both rolls share
+  official's seed, so the home's first roll lands on the spot the menu showed.
 
 ```rust
 pub struct OwnerShopCopy { pub last_refresh: UnixMillis, pub module_id: Option<u32>,
@@ -721,12 +722,15 @@ pub fn owner_shop_info(world: &mut World, uid: Uid, copy: OwnerShopCopy)
     -> (HomeLimitedShopInfo, Option<OwnerSpotRoll>);
 /// The realm's spots at `home_level`, one picked; `None` with no realm row or no spot.
 pub(crate) fn roll_outside_spot(tables: &HomeTables, module_id: u32, home_level: u32,
-                                rng: &mut WorldRng) -> Option<DjinnSpot>;   // pure
+                                owner: Uid, week: UnixMillis) -> Option<DjinnSpot>;   // pure
+pub(crate) fn check_spot(module: &ModuleState, spot: Option<DjinnSpot>, owner: Uid,
+                         week: UnixMillis) -> Option<DjinnSpot>;   // pure
 ```
 
 - Tests (`shop.rs`): a missing spot rolls and is handed back with the copy's refresh; a stale
   spot rerolls with the new week's refresh; a fresh spot is kept with no roll; the roll stays
-  among the unlocked blocks' spots across seeds. In-game: log in outside the home on an account
+  among the unlocked blocks' spots across weeks; the home's roll and the one outside it pick
+  the same spot for the same owner and week. In-game: log in outside the home on an account
   whose copy has no spot, in the merchant window.
 
 ### Edit mode (`edit.rs`)
@@ -1203,6 +1207,9 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] The merchant spot rolled outside the home (human decision, "Limited shop"):
   `owner_shop_info` rolls a missing or stale spot and hands it back for 075's
   `shop::on_spot_rolled`; tests first.
+- [x] Both merchant spot rolls on official's uid, module and week seed, and a new week's refresh
+  dropping the stored spots; test
+  `the_home_and_the_menu_outside_it_roll_the_same_merchant_spot`.
 
 ## Open questions
 
@@ -1414,3 +1421,10 @@ None.
   `gathers_left`; an older save refills them. The group record requests answer no record. Tests
   written first and seen failing on `todo!()` stubs. `fish.rs` stays unbuilt (box above). In-game
   checks on the crate's `INDEX.md`, not run.
+- [11-23-2026] (22:45:00) On `feat/m8-small-leftovers`: the merchant spot is picked on official
+  `randomModuleIndex`'s seed (owner uid plus module id plus the week start in seconds) inside
+  the home and outside it, replacing each world's own rng, and `check_refresh` drops the stored
+  spots on a new week's refresh as official `refreshShop` does. Test
+  `the_home_and_the_menu_outside_it_roll_the_same_merchant_spot` failed on a `todo!()` seed and
+  on the kept spot before the drop; the outside roll test now walks weeks instead of seeds.
+  In-game check on the crate's `INDEX.md`, not run.
