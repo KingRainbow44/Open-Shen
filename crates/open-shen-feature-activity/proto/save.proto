@@ -179,6 +179,11 @@ message MistTrialLevelBin {
   // Official keeps it as exhibition `MIST_TRIAL_SHORTEST_SUCCESS_TIME`; 0 before a success.
   uint32 shortest_success_s = 2;
   repeated MistTrialBestAvatarBin best_avatars = 3;
+  uint32 try_times = 4;
+  uint32 success_times = 5;
+  MistTrialBestAvatarBin best_hit_avatar = 6;
+  // Official keeps it as exhibition `MIST_TRIAL_STRONGEST_BLOW`.
+  uint32 strongest_blow = 7;
 }
 
 message MistTrialBestAvatarBin {

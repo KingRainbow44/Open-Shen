@@ -658,6 +658,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             server_global_value_key: "SGV_ABILITY_Mist_Level".to_owned(),
             open_day,
             trial_avatar_id_list,
+            statistics_id_list: Vec::new(),
         };
     let [first_pick, second_pick] = MIST_TRIAL_PICKS;
     let level_picks = vec![

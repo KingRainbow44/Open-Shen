@@ -71,6 +71,10 @@ message MistTrialLevelBin
   field 1 first_pass_time uint32 implicit
   field 2 shortest_success_s uint32 implicit
   field 3 best_avatars MistTrialBestAvatarBin repeated
+  field 4 try_times uint32 implicit
+  field 5 success_times uint32 implicit
+  field 6 best_hit_avatar MistTrialBestAvatarBin implicit
+  field 7 strongest_blow uint32 implicit
 message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit

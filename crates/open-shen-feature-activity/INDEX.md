@@ -278,8 +278,10 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   level of the schedule, open from its `openDay` (079), resent at the daily refresh; lends
   `MIST_TRIAL_ACTIVITY` mirrors), `start_mist_trial` and `check_picks` (official
   `onMistTrialSelectAvatarAndEnterDungeonReq`'s checks, the picks as `MistTrialLend`s),
-  `gallery_settled` (the level's first pass, fastest success and its team, then
-  `MistTrialSettleNotify`), and for 053 `opening_schedule` (official
+  `gallery_settled` (the level's first pass, success count, fastest success and its team,
+  strongest blow and its avatar, then `MistTrialSettleNotify`), `dungeon_settled` (an open
+  level's try count, a win's stats to `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`), `report_stat` (to
+  `DUNGEON_MIST_TRIAL_STAT`), and for 053 `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114 <begin>
