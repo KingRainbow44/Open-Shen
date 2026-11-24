@@ -1568,6 +1568,30 @@ pub fn claim_times(cost_type: ResinCostType, times: u32) -> Result<u32, Retcode>
   `a_double_claim_pays_twice_the_row_resin_for_two_rolls`. The paid resin and the doubled drop
   are an in-game check.
 
+### Resin stand-ins (7.2)
+
+The 7.2 client's claim dialog offers Condensed, Fragile and Transient Resin and Primogems besides
+original resin, as `ResinCostType` 2, 6, 7 and 8 (the maintainer-supplied 7.2 version dump).
+
+```rust
+// reward.rs
+pub enum ClaimCost { Items(ItemCount), Primogems }
+/// `None` for a cost type that is no stand-in; else the claim's cost or its refusal.
+pub fn stand_in_cost(world: &World, cost_type: ResinCostType, original: Option<ItemCount>)
+    -> Option<Result<ClaimCost, Retcode>>;
+```
+
+- Condensed, Fragile and Transient Resin pay one item of their `[item, replaced]` const
+  (`CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT`, `CONST_VALUE_FRAGILE_RESIN_PARAM`,
+  `CONST_VALUE_TIMING_RESIN_PARAM`); Primogems are valid where one resin purchase
+  (`CONST_VALUE_RESIN_PARAM` slot 3) is `CONDENSED_ROLLS` claims of the cost. Each pays
+  `CONDENSED_ROLLS` rolls, and only where the claim costs exactly the replaced original resin
+  (`INVALID_REPLACE_RESIN_COUNT`).
+- The seam prices `Primogems` at 054's `purchase_price` (`RESIN_BOUGHT_COUNT_EXCEEDED` past the
+  day's list, `HCOIN_NOT_ENOUGH`) and counts the claim as that day's purchase (agent pick).
+- `blossom_chest::plan` and 050's `statue::plan` both call it; `BlossomChestPlan.cost` is
+  `Option<ClaimCost>`.
+
 ### Death (`death.rs`)
 
 A gadget with HP dies through 042: a hit takes its HP to zero, or a script kill
@@ -3256,3 +3280,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   needed for a skiff. The appear otherwise matches official 3.4 `createPlayerVehicle` (owner,
   meet vision, abilities, authority peer). The cause is not found statically; a runtime trace is
   requested.
+- [11-24-2026] (03:50:00) On `fix/world-dungeon-claim-and-rechallenge`: the 7.2 client sends
+  `ResinCostType` 7 (Transient Resin) and 8 (Primogems) at a ley line chest, refused 830 before.
+  The maintainer-supplied 7.2 version dump numbers 6 `FRAGILE`, 7 `TIMING`, 8 `HCOIN` (client
+  recovery, now in base and v72). `reward.rs` gains `ClaimCost` and `stand_in_cost`, shared with
+  050's statue: Fragile and Transient Resin pay one item from `CONST_VALUE_FRAGILE_RESIN_PARAM` and
+  `CONST_VALUE_TIMING_RESIN_PARAM`, Primogems the day's resin purchase price (054), each for
+  `CONDENSED_ROLLS` rolls and only where the claim costs 20 original resin, as condensed resin
+  (agent pick: the params say one item replaces 20, the 7.2 client's dialog promises the same
+  three rolls). Tests seen failing on a `todo!()` first. In-game checks on `blossom_chest.rs`, not
+  run.

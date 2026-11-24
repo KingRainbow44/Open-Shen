@@ -153,6 +153,8 @@ pub(crate) const BLOSSOM_CHEST: u32 = 1;
 /// One with no resin, as the Dragonspine chests.
 pub(crate) const FREE_BLOSSOM_CHEST: u32 = 3;
 pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220007);
+pub(crate) const FRAGILE_RESIN: ItemId = ItemId(107009);
+pub(crate) const TRANSIENT_RESIN: ItemId = ItemId(107012);
 
 /// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
 const GATHERS: [(u32, bool, bool); 3] = [
@@ -488,6 +490,18 @@ fn const_values() -> ConstValues {
         row(
             "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT",
             &["220007", "20", "", "", "", ""],
+        ),
+        row(
+            "CONST_VALUE_FRAGILE_RESIN_PARAM",
+            &["107009", "20", "", "", "", ""],
+        ),
+        row(
+            "CONST_VALUE_TIMING_RESIN_PARAM",
+            &["107012", "20", "", "", "", ""],
+        ),
+        row(
+            "CONST_VALUE_RESIN_PARAM",
+            &["2000", "200", "8", "60", "50,100,100,150,200,200", ""],
         ),
     ];
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()

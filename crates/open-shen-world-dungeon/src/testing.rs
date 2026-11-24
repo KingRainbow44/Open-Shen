@@ -369,13 +369,25 @@ fn dungeon_tables() -> DungeonTables {
     }
 }
 
-/// The 7.2 condensed resin row: item 220007 stands in for 20 original resin.
+/// The 7.2 stand-in rows: condensed 220007 and transient 107012 resin replace 20 original resin.
 fn const_values() -> ConstValues {
-    let row = ConstValueRow {
-        name: "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT".to_owned(),
-        value: vec![CONDENSED_RESIN.0.to_string(), "20".to_owned()],
+    let row = |name: &str, slots: &[&str]| ConstValueRow {
+        name: name.to_owned(),
+        value: slots.iter().map(|slot| (*slot).to_owned()).collect(),
     };
-    ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap()
+    let rows = vec![
+        row(
+            "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT",
+            &[&CONDENSED_RESIN.0.to_string(), "20"],
+        ),
+        row("CONST_VALUE_TIMING_RESIN_PARAM", &["107012", "20"]),
+        row("CONST_VALUE_DUNGEON_RESTART_INVITE_VAILD_TIME_SEC", &["10"]),
+        row(
+            "CONST_VALUE_RESIN_PARAM",
+            &["2000", "200", "8", "60", "50,100,100,150,200,200"],
+        ),
+    ];
+    ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
 
 fn avatar_tables() -> AvatarTables {

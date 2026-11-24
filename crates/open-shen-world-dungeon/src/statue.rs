@@ -3,20 +3,14 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{ResinCostType, Retcode};
-use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, Uid};
-use open_shen_world_gadget::reward::{CONDENSED_ROLLS, claim_times};
+use open_shen_types::{DropId, DungeonId, ItemCount, Uid};
+use open_shen_world_gadget::reward::{CONDENSED_ROLLS, ClaimCost, claim_times, stand_in_cost};
 use open_shen_world_gadget::{Gadget, GadgetState, GadgetStateComp, GadgetType, StatueClaims};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 
-use crate::def::StatueDef;
 use crate::events::DungeonStatueClaimed;
 use crate::instance::{DungeonScene, dungeon_of};
-
-/// `220007, 20`: the condensed resin item, and the original resin cost it stands in for.
-const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
-
-const ORIGINAL_RESIN: ItemId = ItemId(106);
 
 /// The seam pays `cost`, rolls `drop` `drop_count` times and checks the bag before `apply`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,7 +19,7 @@ pub struct StatuePlan {
     pub scene: Entity,
     pub uid: Uid,
     pub dungeon_id: DungeonId,
-    pub cost: ItemCount,
+    pub cost: ClaimCost,
     pub drop: DropId,
     pub drop_count: u32,
 }
@@ -61,20 +55,20 @@ pub fn plan(
     let statue = instance.def.statue.ok_or(Retcode::FAIL)?;
     let times = claim_times(cost_type, times)?;
 
+    let original = ItemCount {
+        item: statue.cost_item,
+        count: statue.cost_count.saturating_mul(times),
+    };
     let (cost, drop_count) = match cost_type {
-        ResinCostType::NORMAL => {
-            let cost = ItemCount {
-                item: statue.cost_item,
-                count: statue.cost_count.saturating_mul(times),
-            };
-            (cost, times)
-        }
-        ResinCostType::CONDENSE => (condensed_cost(world, statue)?, CONDENSED_ROLLS),
+        ResinCostType::NORMAL => (ClaimCost::Items(original), times),
         // Reunion privileges and op activity bonuses are not built.
         ResinCostType::REUNION_PRIVILEGE | ResinCostType::OP_ACTIVITY => {
             return Err(Retcode::FAIL);
         }
-        _ => return Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
+        _ => match stand_in_cost(world, cost_type, Some(original)) {
+            Some(stand_in) => (stand_in?, CONDENSED_ROLLS),
+            None => return Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
+        },
     };
 
     Ok(StatuePlan {
@@ -86,21 +80,6 @@ pub fn plan(
         drop: statue.drop,
         drop_count,
     })
-}
-
-/// Official `getCostItemParam`: one condensed resin, only where it replaces the exact resin cost.
-fn condensed_cost(world: &World, statue: StatueDef) -> Result<ItemCount, Retcode> {
-    let consts = &world.resource::<GameData>().0.item().const_values;
-    let item = consts.u32_at(CONDENSE_PARAM, 0);
-    let replaces = consts.u32_at(CONDENSE_PARAM, 1);
-    let original = (statue.cost_item == ORIGINAL_RESIN).then_some(statue.cost_count);
-    match (item, replaces) {
-        (Some(item), Some(replaces)) if original == Some(replaces) => Ok(ItemCount {
-            item: ItemId(item),
-            count: 1,
-        }),
-        _ => Err(Retcode::INVALID_REPLACE_RESIN_COUNT),
-    }
 }
 
 /// Official `interact` after the items: the claim, `EVENT_DUNGEON_REWARD_GET`, the claim event.
@@ -132,8 +111,13 @@ mod tests {
     use open_shen_proto::game::GadgetBornType;
     use open_shen_types::GadgetId;
 
+    use open_shen_types::ItemId;
+
     use super::*;
     use crate::testing::{CONDENSED_RESIN, DAILY, FIGHT, Harness, OWNER, STATUE_DROP};
+
+    const ORIGINAL_RESIN: ItemId = ItemId(106);
+    const TRANSIENT_RESIN: ItemId = ItemId(107_012);
 
     fn statue(harness: &mut Harness, state: u32) -> Entity {
         let gadget = Gadget {
@@ -169,7 +153,7 @@ mod tests {
         };
         assert_eq!(
             (plan.cost, plan.drop, plan.drop_count),
-            (cost, STATUE_DROP, 1)
+            (ClaimCost::Items(cost), STATUE_DROP, 1)
         );
         assert_eq!((plan.uid, plan.dungeon_id), (OWNER, FIGHT));
     }
@@ -188,7 +172,10 @@ mod tests {
             item: ORIGINAL_RESIN,
             count: 40,
         };
-        assert_eq!((double.cost, double.drop_count), (cost, 2));
+        assert_eq!(
+            (double.cost, double.drop_count),
+            (ClaimCost::Items(cost), 2)
+        );
         assert_eq!(condensed, Err(Retcode::GADGET_INTERACT_PARAM_ERROR));
     }
 
@@ -202,7 +189,39 @@ mod tests {
             item: CONDENSED_RESIN,
             count: 1,
         };
-        assert_eq!((plan.cost, plan.drop_count), (cost, 3));
+        assert_eq!((plan.cost, plan.drop_count), (ClaimCost::Items(cost), 3));
+    }
+
+    #[test]
+    fn transient_resin_and_primogems_pay_for_three_rolls_as_condensed_resin_does() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let gadget = statue(&mut harness, GadgetState::STATUE_ACTIVE);
+        let player = harness.player(OWNER);
+
+        let transient = plan(&harness.world, player, gadget, ResinCostType::TIMING, 1).unwrap();
+        let primogems = plan(&harness.world, player, gadget, ResinCostType::HCOIN, 1).unwrap();
+
+        let one = ItemCount {
+            item: TRANSIENT_RESIN,
+            count: 1,
+        };
+        let transient_cost = ClaimCost::Items(one);
+        assert_eq!((transient.cost, transient.drop_count), (transient_cost, 3));
+        let primogem_cost = ClaimCost::Primogems;
+        assert_eq!((primogems.cost, primogems.drop_count), (primogem_cost, 3));
+    }
+
+    #[test]
+    fn transient_resin_and_primogems_are_refused_where_the_cost_is_not_twenty_resin() {
+        for cost_type in [ResinCostType::TIMING, ResinCostType::HCOIN] {
+            let mut harness = Harness::new();
+
+            let refused = claim(&mut harness, DAILY, cost_type);
+
+            let invalid = Err(Retcode::INVALID_REPLACE_RESIN_COUNT);
+            assert_eq!(refused, invalid, "{cost_type:?}");
+        }
     }
 
     #[test]

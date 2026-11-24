@@ -91,9 +91,11 @@ crates/open-shen-world-dungeon/src/
   def.rs        DungeonDef, DungeonKind, SubKind, Involve, SettleCountdowns, resolve()
   pass.rs       PassRule, PassCond, PassLogic, PassTracker, PassInput, PassState
   instance.rs   DungeonScene, DungeonPhase, create(), reset(), destroy_if_empty()
-  enter.rs      EnterPlan, DungeonTeam, check_enter(), enter(), quit(), restart(), ReturnPoint
+  enter.rs      EnterPlan, DungeonTeam, check_enter(), enter(), quit(), restart(),
+                check_restart(), ReturnPoint
   candidate.rs  CandidateTeam, CandidateMember, slot_count(), the candidate team handlers
   entry.rs      dungeons_at(), recommend(), daily_entrances(): what entrances list, for 032
+  restart.rs    RestartInvite, request(), reply(): the co-op restart invite
   revive.rs     ReviveState, ReviveRule, DungeonDeath, on_all_dead(), die_option()
   settle.rs     settle(), SettleResult, DungeonOutcome, FailReason, PlayerSettle, PlayerStats
   statue.rs     StatuePlan, StatueKind, ResinChoice, plan(), apply()
@@ -333,7 +335,9 @@ every member in.
 
 `quit`: `clear_team_override`, transfer to `ReturnPoint` with `TransferDest::Pos` (or
 `TransferDest::Born { scene_id: 3 }` when absent, with a `warn!`) and `DungeonQuit`, remove
-`ReturnPoint`, emit `DungeonLeft`. `restart` refuses as official `handlePlayerReplayDungeon` and
+`ReturnPoint`, emit `DungeonLeft`. A quit from a dungeon scene with no run on it (a GM teleport
+into a dungeon scene) still sends the player to `ReturnPoint` or that born point; outside every
+dungeon scene it is `NotInDungeon`. `restart` refuses as official `handlePlayerReplayDungeon` and
 `checkRestartDungeon` do: a replay (`DieRetry`) in an `isSpecialReplayDungeon` type
 `RETCODE_FAIL`, a replay of a multi-player instance with revives left
 `RETCODE_DUNGEON_REPLAY_HAS_REVIVE_COUNT` (1115), a replay before every player's team is dead
@@ -341,6 +345,26 @@ every member in.
 never reads, refuses a daily restart only with `[game.dungeon] forbid_restart` (off by default).
 Every member must be free to transfer before anything resets. Then it runs `reset` on the instance
 (same entry point and team); group state of the run is dropped, which is how scripts reset.
+
+`DungeonRestartReq` goes through `restart.rs` (official `onDungeonRestartReq`): `check_restart`
+(the checks above for `DailyRestart`) first, then a run with one player restarts at once, as
+official, and a run with several asks everyone (official `startRestartInviteFlow`):
+
+```rust
+#[derive(Component)]   // on the dungeon scene, official `RestartInviteInfo`
+pub struct RestartInvite { pub dungeon_id: DungeonId, pub deadline_s: u32,
+    pub players: Vec<Uid>, pub agreed: Vec<Uid> }
+```
+
+`DungeonRestartInviteNotify { player_uid: owner, point_id: entry point, dungeon_id, cd }` goes to
+every player, `cd` from `CONST_VALUE_DUNGEON_RESTART_INVITE_VAILD_TIME_SEC`, the deadline `cd + 5`
+seconds on; the owner has agreed and the others get its `DungeonRestartInviteReplyNotify`. A
+guest's `DungeonRestartInviteReplyReq` (official `onRestartGuestReply`) is refused for the owner,
+another run, a player not asked, a late or a second answer. Each answer is told to everyone else;
+a no sends `DungeonRestartResultNotify { is_add_accept: false }` and drops the invite; the last
+yes sends it with the owner's `check_restart` result and restarts the run when that passed. A
+player leaving the scene ends the invite as a no (`LeftScene`), which is not official: official
+waits for the deadline, the human steering asks for a cancel.
 
 Logging out inside a dungeon: nothing here. 041 never resumes a dungeon: the next login's
 `Resume` goes to `SavedPresence.prev_*`, which `join_scene` wrote on the way in (or
@@ -515,7 +539,7 @@ pub struct StatuePlan {
     pub scene: Entity,
     pub uid: Uid,
     pub dungeon_id: DungeonId,
-    pub cost: ItemCount,
+    pub cost: ClaimCost,   // world-gadget: Items, or Primogems the seam prices
     pub drop: DropId,
     pub drop_count: u32,
 }
@@ -532,7 +556,17 @@ pub fn apply(world: &mut World, plan: &StatuePlan);
   exactly that many original resin (`INVALID_REPLACE_RESIN_COUNT`). Official 3.4 rolls two; the
   7.2 client's statue dialog promises three times the rewards and its condensed resin recipe
   (`CombineExcelConfigData` 22007) takes 60 original resin, three 20-resin claims, so the 7.2
-  value is used. World-gadget's blossom chest follows the same rule (069).
+  value is used. World-gadget's blossom chest follows the same rule (069). The 7.2 client's other
+  stand-ins (`ResinCostType` 6 `FRAGILE`, 7 `TIMING`, 8 `HCOIN`, numbered in the
+  maintainer-supplied 7.2 version dump; 3.4 has none) take the same rule through world-gadget's
+  `stand_in_cost`: Fragile and Transient Resin pay one item from `CONST_VALUE_FRAGILE_RESIN_PARAM`
+  and `CONST_VALUE_TIMING_RESIN_PARAM` (each `[item, 20]`), Primogems pay the day's `BuyResinReq`
+  price where one purchase (`CONST_VALUE_RESIN_PARAM` slot 3, 60) is three claims of the cost,
+  and count as that day's purchase (055's `resin::purchase_price`, `count_purchase`). Reunion and
+  op activity costs are not built (`FAIL`).
+- The seam answers a claim with `GadgetAutoPickDropInfoNotify` of what it granted (official
+  `ACTION_REASON_DUNGEON_STATUE_DROP` sets `is_show_gadget_auto_pick_drop_info_notify`), which the
+  7.2 client's reward panel is believed to wait on (runtime check pending).
 - The weekly boss discount never prices a statue: official applies 057's `weekly_boss_cost` only
   in `BossChestComp` (048).
 - The seam rolls `drop` `drop_count` times, checks the items with 055's `check_loose` before
@@ -875,8 +909,8 @@ pub fn relax_time(world: &mut World, player: Entity, seconds: u32);
 ## Packets
 
 Handled here (world only): `PlayerQuitDungeonReq`, `DungeonDieOptionReq`,
-`DungeonWayPointActivateReq`, `DungeonSlipRevivePointActivateReq`, `DungeonRestartReq` (single
-player; the invite flow for co-op is later), `DungeonInterruptChallengeReq` (forwards to 047), and
+`DungeonWayPointActivateReq`, `DungeonSlipRevivePointActivateReq`, `DungeonRestartReq` (alone at
+once, with others the invite flow), `DungeonRestartInviteReplyReq`, `DungeonInterruptChallengeReq` (forwards to 047), and
 the candidate team requests: `DungeonCandidateTeamCreateReq`, `DungeonCandidateTeamInviteReq`,
 `DungeonCandidateTeamReplyInviteReq`, `DungeonCandidateTeamKickReq`,
 `DungeonCandidateTeamLeaveReq`, `DungeonCandidateTeamSetReadyReq`,
@@ -1316,6 +1350,11 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   leg included.
 - [x] `INDEX.md` with the in-game items; full gate.
 - [x] `statue.rs`: condensed resin rolls the statue drop three times, the 7.2 client's promise.
+- [x] `statue.rs`: the Fragile, Transient Resin and Primogem claims; the seam's auto pick notify.
+- [x] `restart.rs`: the co-op restart invite, its reply and result.
+- [x] `enter.rs`: a quit from a dungeon scene with no run.
+- [ ] `DungeonRestartReq`'s 7.2 cmd id, unknown to the maintainer-supplied 7.2 version dump's
+  names; until a runtime trace names it the 7.2 client's Continue challenge gets no answer.
 - [x] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
   script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
   `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it (now
@@ -1741,3 +1780,17 @@ None.
   base `dungeon_id_list` (6; 7.2 1). Test
   `each_entrance_lists_the_days_dungeons_for_its_reward_previews` written before the code and seen
   failing; the in-game check on the seam's `dungeon_entry.rs` is reworded, unticked.
+- [11-24-2026] (03:50:00) `fix/world-dungeon-claim-and-rechallenge`, the domain finish flow.
+  Claims: the 7.2 client sends `ResinCostType` 7 (Transient Resin) and 8 (Primogems), refused 830
+  before; the dump numbers 6 `FRAGILE`, 7 `TIMING`, 8 `HCOIN`, now in base and v72. Statue and
+  blossom chest claims share world-gadget's `stand_in_cost` (design above); agent picks: the
+  Primogem price is the day's resin purchase and counts as one, and every stand-in pays three
+  rolls only where the cost is 20 original resin, as condensed. The statue claim now answers with
+  `GadgetAutoPickDropInfoNotify` (official statue drop reason); whether that is what the 7.2
+  reward panel waits for is a runtime question. Restart: the co-op invite (`restart.rs`) maps
+  `DungeonRestartInviteReplyReq` (27209, `is_accept` 13) and `DungeonRestartResultNotify.is_add_accept`
+  (4) from the 7.2 client, both static and likely; `DungeonRestartReq`'s 7.2 id is not recovered.
+  A domain entry refused with 170 left nothing pending: the stray instance came from a GM teleport
+  into the dungeon scene, whose quit answered `NotInDungeon`; that quit now leaves. Tests seen
+  failing on `todo!()` first. In-game checks on `statue.rs`, `restart.rs`, `enter.rs` and the
+  seam's `interact.rs` unticked, not run.

@@ -270,30 +270,44 @@ fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: Un
     }
 }
 
-/// Official `buyOnce`; the resin held after the purchase.
-pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
-    if !is_open(world, player, OPEN_STATE_RESIN) {
-        return Err(Retcode::RESIN_OPENSTATE_OFF);
-    }
-    let rules = world.resource::<ResinRules>().clone();
+/// Today's next purchase in primogems; the 7.2 primogem claim pays this in place of buying.
+pub fn purchase_price(world: &World, player: Entity) -> Result<ItemCount, Retcode> {
     let bought = world
         .get::<ResinRecord>(player)
         .map_or(0, |record| record.bought_today);
+    let rules = world.resource::<ResinRules>();
     let Some(&price) = usize::try_from(bought)
         .ok()
         .and_then(|bought| rules.buy_costs.get(bought))
     else {
         return Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED);
     };
-    let reason = ActionReasonType::BUY_RESIN;
-    let cost = Cost(vec![ItemCount {
+
+    Ok(ItemCount {
         item: Currency::Primogem.item_id(),
         count: price,
-    }]);
-    let token = check_cost(world, player, &cost, reason)?;
+    })
+}
+
+/// A 7.2 primogem claim spends today's next purchase, so the client's count moves on.
+pub fn count_purchase(world: &mut World, player: Entity) {
+    if let Some(mut record) = world.get_mut::<ResinRecord>(player) {
+        record.bought_today += 1;
+    }
+    send_change(world, player);
+}
+
+/// Official `buyOnce`; the resin held after the purchase.
+pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
+    if !is_open(world, player, OPEN_STATE_RESIN) {
+        return Err(Retcode::RESIN_OPENSTATE_OFF);
+    }
+    let price = purchase_price(world, player)?;
+    let reason = ActionReasonType::BUY_RESIN;
+    let token = check_cost(world, player, &Cost(vec![price]), reason)?;
     let bought_resin = [ItemCount {
         item: RESIN,
-        count: rules.buy_amount,
+        count: world.resource::<ResinRules>().buy_amount,
     }];
     check_grant(world, player, &bought_resin, reason.into())?;
     pay(world, token);
@@ -716,6 +730,41 @@ mod tests {
         assert_eq!(refused, Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED));
         assert_eq!(count(&harness.world, player, PRIMOGEM), 200);
         assert_eq!(resin(&harness), 360);
+    }
+
+    #[test]
+    fn a_counted_purchase_moves_the_price_on_and_tells_the_client() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        let price = |harness: &Harness| purchase_price(&harness.world, player);
+        let primogems = |count| {
+            Ok(ItemCount {
+                item: PRIMOGEM,
+                count,
+            })
+        };
+        assert_eq!(price(&harness), primogems(50));
+
+        count_purchase(&mut harness.world, player);
+
+        assert_eq!(price(&harness), primogems(100));
+        assert_eq!(record(&harness).bought_today, 1);
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 1_000);
+        let changes = resin_changes(&mut harness);
+        assert_eq!(changes.last().map(|change| change.cur_buy_count), Some(1));
+    }
+
+    #[test]
+    fn no_purchase_is_priced_past_the_daily_limit() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        for _ in 0..6 {
+            count_purchase(&mut harness.world, player);
+        }
+
+        let refused = purchase_price(&harness.world, player);
+
+        assert_eq!(refused, Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED));
     }
 
     #[test]

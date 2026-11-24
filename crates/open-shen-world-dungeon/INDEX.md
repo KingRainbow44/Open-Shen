@@ -56,9 +56,10 @@ settle and its countdown.
   `is_quit_immediately` a lone player's running run only settles and its quit countdown moves
   them; a tower level is left at once on the player's own quit, not on the die prompt's give
   up, which also comes through here),
+  a quit from a dungeon scene with no run (a GM teleport) still leaves for the return point,
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
-  member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
-  `RestartReason`.
+  member free to transfer, then the reset in place), `check_restart` (those checks alone),
+  `ReturnPoint`, `QuitReason`, `RestartReason`.
   - [x] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the
     loading screen clears inside the domain, the objective shows, and the party is the field
     party.
@@ -74,6 +75,9 @@ settle and its countdown.
     A forms the team, invites B, B accepts, swaps an avatar and readies, and A presses Start
     without closing the panel first; both load into the domain on the first press, with no
     `Retcode(170)` in the game log, and B fields the swapped avatar.
+  - [ ] **In-game:** `dungeon 4200`, then `tp 0 0.2 2 40200 @uid` into the dungeon scene, and
+    quit from the pause menu; the loading screen returns the player to the big world instead of
+    answering -1.
 - `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
   dungeons by start time, the first recommended, then the point part without them) for the game
   seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the
@@ -89,8 +93,8 @@ settle and its countdown.
   `condComb`).
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
-- `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart),
-  `DungeonDieOptionReq` and `DungeonPlayerDieReq` handlers; the last is official
+- `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (`restart.rs`),
+  `DungeonRestartInviteReplyReq`, `DungeonDieOptionReq` and `DungeonPlayerDieReq` handlers; the last is official
   `onDungeonPlayerDieReq`, the client's own void-out report: `ABYSS` only, refused during a
   transfer, the field team down through world-combat's `all_avatar_die`.
   - [ ] **In-game:** quest 381 step 38102, enter dungeon 10 (scene 1006), walk past the first
@@ -142,6 +146,20 @@ settle and its countdown.
   `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
   either are held back after a reset until an arrival; each list's newest activation second.
 - `src/proto.rs`: The generated save messages.
+- `src/restart.rs`: Official `onDungeonRestartReq`, `startRestartInviteFlow` and
+  `onRestartGuestReply`: `request` restarts a lone run at once and asks a co-op run's players
+  (`RestartInvite` on the scene, the owner agreed), `reply` tells each answer to the others, ends
+  the invite on a no and restarts once all agreed; a player leaving ends it (not official).
+  - [ ] **In-game:** clear a daily domain alone, claim the reward tree and press Continue
+    challenge; a fresh run starts with the objective reset, and no invite dialog shows. If the
+    gate logs an unknown cmd id instead, that is the 7.2 `DungeonRestartReq`.
+  - [ ] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host
+    presses Continue challenge; the guest sees the invite with a countdown, accepts, and both
+    load into a fresh run.
+  - [ ] **In-game:** as above, the guest declines; both see the restart refused and stay on the
+    result screen, and the quit countdown still takes them out.
+  - [ ] **In-game:** as above, the guest leaves the domain instead of answering; the host sees
+    the restart refused and no run starts.
 - `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used and the const
   wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `revive_by_slip` (official `reviveBySlip` for a team
   with HP left: `EVENT_DUNGEON_AVATAR_SLIP_DIE`, then a `Revival` transfer to the newest way or
@@ -167,25 +185,33 @@ settle and its countdown.
     offers the challenge again (official leaves this to the group's Lua, which resets it).
 - `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
   statue active state 401, one claim per player, the row's statue cost for one roll (twice the
-  cost for two on a 7.2 double claim) or one
-  condensed resin for three, the 7.2 client's promise, where it replaces exactly 20 original
-  resin), `apply` (world-gadget's `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with
+  cost for two on a 7.2 double claim) or a stand-in for three, the 7.2 client's promise, where it
+  replaces exactly 20 original resin: one Condensed, Fragile or Transient Resin, or the day's
+  resin purchase in Primogems), `apply` (world-gadget's `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with
   the uid, `DungeonStatueClaimed`), `StatuePlan`.
-  - [x] **In-game:** clear a domain and claim the reward tree with original resin; the reward
+  - [ ] **In-game:** clear a domain and claim the reward tree with original resin; the reward
     list shows, resin drops by the cost, and claiming again is refused.
-  - [x] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
+  - [ ] **In-game:** clear a domain alone and claim the reward tree; the reward panel opens with
+    Exit and Continue challenge, and exiting gives no "You have not claimed the rewards" warning.
+  - [ ] **In-game:** as above in co-op with two 7.2 clients; each player's own claim opens their
+    reward panel.
+  - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows three times the panel's amounts, as the dialog
     promises.
-  - [x] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original
+  - [ ] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original
     Resin to claim 2 times" at the reward tree; the resin drops by 40 and the reward list shows
     twice the panel's amounts.
   - [x] **In-game:** clear a domain holding Fragile Resin (107009) and too little Original Resin;
     the reward tree's Replenish offers it, using it spends one and adds 60 Original Resin, and
     the claim with Original Resin then goes through.
-  - [ ] **In-game:** the same with Transient Resin (107012): the tree offers it, one is spent and
-    nothing else, and the rewards arrive.
-  - [ ] **In-game:** clear a domain and pick "Use Primogems ×50 to claim 3 times" at the reward
-    tree; 50 Primogems and nothing else are spent and three times the rewards arrive.
+  - [ ] **In-game:** clear a 20-resin domain holding Transient Resin and claim with it; one
+    Transient Resin is spent and the reward list shows three times the panel's amounts.
+  - [ ] **In-game:** clear a 20-resin domain and claim with Primogems; the day's resin price (50
+    for the first) is spent, the next price shown rises, and the reward list shows three times
+    the panel's amounts.
+  - [ ] **In-game:** clear a 20-resin domain holding Fragile Resin and claim with it, if the
+    dialog offers it; one Fragile Resin is spent and the reward list shows three times the
+    panel's amounts.
   - [ ] **In-game:** after claiming the reward tree, the reward menu lists what was obtained and
     offers leaving (back to the domain door) and challenging again (the domain restarts).
   - [ ] **In-game:** in co-op, after the claim, challenging again unlocks after the client's

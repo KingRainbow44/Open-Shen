@@ -5,10 +5,10 @@ use std::slice;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state;
-use open_shen_player_core::basic::resin::OPEN_STATE_RESIN;
+use open_shen_player_core::basic::resin::{self, OPEN_STATE_RESIN};
 use open_shen_player_core::item::{
-    ActionReason, Cost, check_cost, check_grant, check_loose, classify, flush_item_notifies, grant,
-    grant_with_stack_limit, pay,
+    ActionReason, Cost, CostToken, auto_pick_drop_info, check_cost, check_grant, check_loose,
+    classify, flush_item_notifies, grant, grant_with_stack_limit, pay,
 };
 use open_shen_proto::game::{
     ActionReasonType, DropHintNotify, GadgetInteractReq, GadgetInteractRsp, InteractType,
@@ -22,7 +22,7 @@ use open_shen_world_gadget::chest::Chest;
 use open_shen_world_gadget::interact::{
     self, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit,
 };
-use open_shen_world_gadget::reward::{self as general_reward, GeneralRewardPlan};
+use open_shen_world_gadget::reward::{self as general_reward, ClaimCost, GeneralRewardPlan};
 use open_shen_world_gadget::trifle::{
     self, DropConfig, Landed, Landing, Trifle, bag_items, drop_origin, landing, split_drops,
 };
@@ -161,11 +161,13 @@ fn claim_blossom_chest(
     }
     let plan = blossom_chest::plan(world, player, gadget, cost_type, times)?;
     // Official answers 660 for condensed resin too, where `check_cost` names the material.
-    let token = match plan.cost {
-        Some(cost) => Some(
-            check_cost(world, player, &Cost(vec![cost]), BLOSSOM_REASON)
+    let payment = match plan.cost {
+        Some(ClaimCost::Items(cost)) => Some(ClaimPayment {
+            token: check_cost(world, player, &Cost(vec![cost]), BLOSSOM_REASON)
                 .map_err(|_| Retcode::RESIN_NOT_ENOUGH)?,
-        ),
+            purchase: false,
+        }),
+        Some(cost) => Some(check_claim_cost(world, player, cost, BLOSSOM_REASON)?),
         None => None,
     };
     if op == InteractOp::Start {
@@ -184,8 +186,8 @@ fn claim_blossom_chest(
     let reason = ActionReason::new(BLOSSOM_REASON);
     check_loose(world, player, &items, reason)?;
 
-    if let Some(token) = token {
-        pay(world, token);
+    if let Some(payment) = payment {
+        pay_claim(world, player, payment);
     }
     grant(world, player, &items, reason);
     flush_item_notifies(world, player);
@@ -360,7 +362,7 @@ fn claim_statue(
         return Err(Retcode::GADGET_NOT_INTERACTIVE);
     }
     let plan = statue::plan(world, player, gadget, cost_type, times)?;
-    let token = check_cost(world, player, &Cost(vec![plan.cost]), STATUE_REASON)?;
+    let payment = check_claim_cost(world, player, plan.cost, STATUE_REASON)?;
     if op == InteractOp::Start {
         return Ok(());
     }
@@ -377,12 +379,44 @@ fn claim_statue(
     let reason = ActionReason::new(STATUE_REASON);
     check_loose(world, player, &items, reason)?;
 
-    pay(world, token);
-    grant(world, player, &items, reason);
+    pay_claim(world, player, payment);
+    let report = grant(world, player, &items, reason);
     flush_item_notifies(world, player);
+    let shown = auto_pick_drop_info(world, player, &report.obtained);
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        send(world, Recipient::Player(uid), shown);
+    }
     statue::apply(world, &plan);
 
     Ok(())
+}
+
+/// A checked claim cost; a primogem claim also spends today's resin purchase.
+struct ClaimPayment {
+    token: CostToken,
+    purchase: bool,
+}
+
+/// Primogems cost today's resin purchase price, refused once the day's purchases are spent.
+fn check_claim_cost(
+    world: &World,
+    player: Entity,
+    cost: ClaimCost,
+    reason: ActionReasonType,
+) -> Result<ClaimPayment, Retcode> {
+    let (line, purchase) = match cost {
+        ClaimCost::Items(line) => (line, false),
+        ClaimCost::Primogems => (resin::purchase_price(world, player)?, true),
+    };
+    let token = check_cost(world, player, &Cost(vec![line]), reason)?;
+    Ok(ClaimPayment { token, purchase })
+}
+
+fn pay_claim(world: &mut World, player: Entity, payment: ClaimPayment) {
+    pay(world, payment.token);
+    if payment.purchase {
+        resin::count_purchase(world, player);
+    }
 }
 
 /// A full bag answers before `apply`, so a chest stays closed until there is room.
@@ -625,10 +659,10 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::{Outbox, SignalQueue, WallClock, spawn_player};
-    use open_shen_player_core::basic::resin::ResinRules;
+    use open_shen_player_core::basic::resin::{ResinRecord, ResinRules};
     use open_shen_player_core::item::BagLimits;
-    use open_shen_proto::MessageKind;
     use open_shen_proto::game::GadgetBornType;
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{
         AvatarTables, BlossomChestRow, BlossomRefreshType, ConstValueRow, ConstValues, CountRange,
         DropEntry, DropRow, DropTables, DungeonRow, DungeonTables, ExplorationTables, FurnitureRow,
@@ -678,6 +712,8 @@ mod tests {
     const RESIN_BLOSSOM_CHEST: u32 = 1;
     const RESIN: ItemId = ItemId(106);
     const CONDENSED_RESIN: ItemId = ItemId(220_007);
+    const TRANSIENT_RESIN: ItemId = ItemId(107_012);
+    const PRIMOGEM: ItemId = ItemId(201);
     /// Three ore.
     const TAKE_REWARD: RewardId = RewardId(9_000);
 
@@ -735,9 +771,25 @@ mod tests {
             stack_limit: 5,
             ..MaterialRow::default()
         };
+        let transient_resin = MaterialRow {
+            id: TRANSIENT_RESIN,
+            item_type: ItemType::Material,
+            stack_limit: 2000,
+            ..MaterialRow::default()
+        };
         let condense = ConstValueRow {
             name: "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT".into(),
             value: ["220007", "20", "", "", "", ""].map(String::from).to_vec(),
+        };
+        let timing = ConstValueRow {
+            name: "CONST_VALUE_TIMING_RESIN_PARAM".into(),
+            value: ["107012", "20", "", "", "", ""].map(String::from).to_vec(),
+        };
+        let resin_param = ConstValueRow {
+            name: "CONST_VALUE_RESIN_PARAM".into(),
+            value: ["2000", "200", "8", "60", "50,100,100,150,200,200", ""]
+                .map(String::from)
+                .to_vec(),
         };
         let relic = |id, main_prop_depot_id| ReliquaryRow {
             id,
@@ -767,10 +819,12 @@ mod tests {
                     unknown_bag_item,
                     coin,
                     condensed_resin,
+                    transient_resin,
                 ],
             )
             .unwrap(),
-            const_values: ConstValues::from_rows("consts", vec![condense]).unwrap(),
+            const_values: ConstValues::from_rows("consts", vec![condense, timing, resin_param])
+                .unwrap(),
             reliquaries: Table::from_rows("reliquaries", relics).unwrap(),
             furniture: Table::from_rows("furniture", vec![chair]).unwrap(),
             reliquary_main_props: Table::from_rows("main props", main_props).unwrap(),
@@ -1320,6 +1374,40 @@ mod tests {
     }
 
     #[test]
+    fn a_statue_claim_shows_its_roll_in_an_auto_pick_notify() {
+        let (mut world, player, statue) = statue_world();
+        world.resource_mut::<Outbox>().take();
+
+        let claimed = claim_statue(
+            &mut world,
+            player,
+            statue,
+            InteractOp::Finish,
+            ResinCostType::NORMAL,
+            1,
+        );
+
+        assert_eq!(claimed, Ok(()));
+        let shown: Vec<_> = world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .filter_map(|outbound| match outbound.packet {
+                Packet::GadgetAutoPickDropInfoNotify(notify) => Some(notify.item_list),
+                _ => None,
+            })
+            .collect();
+        let [items] = shown.as_slice() else {
+            panic!("one auto pick notify expected: {shown:?}");
+        };
+        let ore: Vec<_> = items
+            .iter()
+            .map(|item| (item.item_id, item.guid != 0))
+            .collect();
+        assert_eq!(ore, [(ORE.0, true)]);
+    }
+
+    #[test]
     fn a_statue_claim_into_a_full_bag_charges_nothing() {
         let (mut world, player, statue) = statue_world();
         world.resource_mut::<BagLimits>().material_kinds.soft = 1;
@@ -1450,6 +1538,78 @@ mod tests {
         assert_eq!(held(&world, player, RESIN), 10);
         assert_eq!(held(&world, player, ORE), 4);
         assert!(!remain(&world, chest));
+    }
+
+    #[test]
+    fn a_transient_resin_blossom_chest_claim_pays_one_transient_resin_for_three_rolls() {
+        let (mut world, player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut world, player, &[line(TRANSIENT_RESIN, 1)], reason);
+
+        let claimed = claim_blossom_chest(
+            &mut world,
+            player,
+            chest,
+            InteractOp::Finish,
+            ResinCostType::TIMING,
+            1,
+        );
+
+        assert_eq!(claimed, Ok(()));
+        assert_eq!(held(&world, player, TRANSIENT_RESIN), 0);
+        assert_eq!(held(&world, player, ORE), 6);
+    }
+
+    #[test]
+    fn a_primogem_blossom_chest_claim_pays_and_counts_todays_resin_purchase() {
+        let (mut world, player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
+        world.entity_mut(player).insert(ResinRecord::default());
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut world, player, &[line(PRIMOGEM, 1_000)], reason);
+        let claim = |world: &mut World| {
+            claim_blossom_chest(
+                world,
+                player,
+                chest,
+                InteractOp::Finish,
+                ResinCostType::HCOIN,
+                1,
+            )
+        };
+
+        assert_eq!(claim(&mut world), Ok(()));
+
+        assert_eq!(held(&world, player, PRIMOGEM), 950);
+        assert_eq!(held(&world, player, ORE), 6);
+        let bought = world
+            .get::<ResinRecord>(player)
+            .map(|record| record.bought_today);
+        assert_eq!(bought, Some(1));
+    }
+
+    #[test]
+    fn a_primogem_claim_past_the_days_purchases_is_refused_and_charges_nothing() {
+        let (mut world, player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
+        let spent = ResinRecord {
+            bought_today: 6,
+            ..ResinRecord::default()
+        };
+        world.entity_mut(player).insert(spent);
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut world, player, &[line(PRIMOGEM, 1_000)], reason);
+
+        let refused = claim_blossom_chest(
+            &mut world,
+            player,
+            chest,
+            InteractOp::Finish,
+            ResinCostType::HCOIN,
+            1,
+        );
+
+        assert_eq!(refused, Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED));
+        assert_eq!(held(&world, player, PRIMOGEM), 1_000);
+        assert!(remain(&world, chest));
     }
 
     #[test]

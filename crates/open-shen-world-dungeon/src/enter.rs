@@ -327,7 +327,9 @@ pub(crate) fn quit_request(
     departure: Departure,
     reason: QuitReason,
 ) -> Result<(), DungeonError> {
-    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let Some(scene) = dungeon_of(world, player) else {
+        return leave_bare_dungeon_scene(world, player);
+    };
     // Official `is_temp_leave_tower` is read only for a player's own exit, not a give up.
     let leaves_tower = reason == QuitReason::Client && world.get::<TowerRun>(scene).is_some();
     if departure == Departure::AfterSettle
@@ -337,6 +339,36 @@ pub(crate) fn quit_request(
         return Ok(());
     }
     quit(world, player, reason)
+}
+
+/// A dungeon scene entered with no run, by a GM teleport, still has a way out.
+fn leave_bare_dungeon_scene(world: &mut World, player: Entity) -> Result<(), DungeonError> {
+    let in_dungeon_scene = world
+        .get::<ScenePresence>(player)
+        .is_some_and(|presence| presence.kind == SceneKind::Dungeon);
+    if !in_dungeon_scene {
+        return Err(DungeonError::NotInDungeon);
+    }
+
+    let back = world.get::<ReturnPoint>(player).copied();
+    begin_transfer(world, player, way_out(back), TransferReason::DungeonQuit)
+        .map_err(|retcode| DungeonError::Refused(DungeonId(0), retcode))?;
+    world.entity_mut(player).remove::<ReturnPoint>();
+    Ok(())
+}
+
+/// The entrance a quit returns to, else scene 3's born point.
+fn way_out(back: Option<ReturnPoint>) -> TransferDest {
+    match back {
+        Some(back) => TransferDest::Pos {
+            scene_id: back.scene_id,
+            pos: back.pos,
+            rot: Some(back.rot),
+        },
+        None => TransferDest::Born {
+            scene_id: FALLBACK_SCENE,
+        },
+    }
 }
 
 /// A lone player leaving a running instance settles it first: a cancel, or a fail on giving up.
@@ -365,20 +397,10 @@ pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(),
     }
 
     let back = world.get::<ReturnPoint>(player).copied();
-    let dest = match back {
-        Some(back) => TransferDest::Pos {
-            scene_id: back.scene_id,
-            pos: back.pos,
-            rot: Some(back.rot),
-        },
-        None => {
-            warn!("{uid} quits dungeon {id} without a return point, sent to the born point");
-            TransferDest::Born {
-                scene_id: FALLBACK_SCENE,
-            }
-        }
-    };
-    begin_transfer(world, player, dest, TransferReason::DungeonQuit)
+    if back.is_none() {
+        warn!("{uid} quits dungeon {id} without a return point, sent to the born point");
+    }
+    begin_transfer(world, player, way_out(back), TransferReason::DungeonQuit)
         .map_err(|retcode| DungeonError::Refused(id, retcode))?;
 
     world.entity_mut(player).remove::<ReturnPoint>();
@@ -465,14 +487,11 @@ pub fn restart(
     player: Entity,
     reason: RestartReason,
 ) -> Result<Entity, DungeonError> {
-    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let scene = check_restart(world, player, reason)?;
     let instance = world
         .get::<DungeonScene>(scene)
         .ok_or(DungeonError::NotInDungeon)?;
     let (id, scene_id) = (instance.def.id, instance.def.scene_id);
-    if let Err(retcode) = may_restart(world, player, instance, reason) {
-        return Err(DungeonError::Refused(id, retcode));
-    }
     let players = instance.players.clone();
 
     reset(world, scene);
@@ -489,6 +508,22 @@ pub fn restart(
             warn!("{uid} is not moved by the restart of dungeon {id}: {retcode:?}");
         }
     }
+    Ok(scene)
+}
+
+/// Official `checkRestartDungeon`'s world checks alone; the dungeon scene on success.
+pub(crate) fn check_restart(
+    world: &World,
+    player: Entity,
+    reason: RestartReason,
+) -> Result<Entity, DungeonError> {
+    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let instance = world
+        .get::<DungeonScene>(scene)
+        .ok_or(DungeonError::NotInDungeon)?;
+    may_restart(world, player, instance, reason)
+        .map_err(|retcode| DungeonError::Refused(instance.def.id, retcode))?;
+
     Ok(scene)
 }
 
@@ -977,6 +1012,49 @@ mod tests {
         assert_eq!(code_of(refused), Retcode::FAIL);
         let succeeded = DungeonPhase::Settled(DungeonOutcome::Success);
         assert_eq!(harness.instance().phase, succeeded);
+    }
+
+    #[test]
+    fn a_quit_from_a_dungeon_scene_with_no_run_sends_the_player_out() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+        let gm = TransferDest::Pos {
+            scene_id: DUNGEON_SCENE,
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+        begin_transfer(&mut harness.world, player, gm, TransferReason::Gm).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        assert_eq!(dungeon_of(&harness.world, player), None);
+
+        let quit = quit_request(
+            &mut harness.world,
+            player,
+            Departure::AfterSettle,
+            QuitReason::Client,
+        );
+
+        assert!(quit.is_ok(), "{quit:?}");
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.scene_id, BIG_WORLD);
+        assert_eq!(entering.reason, TransferReason::DungeonQuit);
+    }
+
+    #[test]
+    fn a_quit_outside_any_dungeon_scene_is_refused() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+
+        let quit = quit_request(
+            &mut harness.world,
+            player,
+            Departure::Immediate,
+            QuitReason::Client,
+        );
+
+        assert!(matches!(quit, Err(DungeonError::NotInDungeon)), "{quit:?}");
+        assert!(harness.entering(OWNER).is_none());
     }
 
     #[test]
