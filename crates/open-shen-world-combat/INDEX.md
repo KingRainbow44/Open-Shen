@@ -298,8 +298,11 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `SceneAvatarStaminaStepReq` handler. An accepted motion change emits `AvatarMotionChanged`. `change_avatar_stamina` (official `Avatar::changeStamina`,
   for the motion change, swim dash tick and step costs here, and world-ability's ability costs and
   the console's GM stamina set outside) drowns the team (`all_avatar_die`) when a
-  swimming avatar's stamina reaches zero, or any avatar's with `force_zero_die`.
-  - [x] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
+  swimming avatar's stamina reaches zero, or any avatar's with `force_zero_die`. An avatar
+  leaving a scene stands and stops dashing (`clear_motion_state`, official `clearMotionState`);
+  `on_disconnect` does the same to the current avatar and stops its timer (`TimerStopped`, official
+  `stopTimer`) until it enters a scene again.
+  - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
