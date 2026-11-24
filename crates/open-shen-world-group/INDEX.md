@@ -89,7 +89,8 @@ and the save parts.
   `weathers` gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
   `scene_weather_areas`; `weather_cell` is 039's `WeatherCells` hook, which `PLUGIN`'s init
   installs, so a player's position weather needs it. Replacement takes only
-  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it. The suite pick
+  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it.
+  `last_refresh` is official `getGroupLastRefreshTime` (loaded, else saved, else 0). The suite pick
   at load picks again once the entry's `refresh_id` policy expired (official
   `findInitSuiteIndex`, 017's `RefreshPolicyRow` in the zone `RefreshZone` names; a stored suite
   with a target waits for the expiry too), and `GROUP_LOAD` carries that expiry in `param1`.
