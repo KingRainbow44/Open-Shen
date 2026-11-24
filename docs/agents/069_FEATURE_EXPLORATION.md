@@ -727,9 +727,15 @@ pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32>;
   `monsterId`, level as above, `affix`, `initialPose`) on one random point, and every
   `HuntingClueMonster` row of its `associatedMonsterGroupId` (level as above, no affixes) on
   further random points, one each, while points last; an id with no rows is -1, as official. No
-  7.2 row has an associated group (079 entry above). `routeId` (36 7.2 rows) is not built:
-  official creates the bounty on that scene route, and world-gadget routes monsters only along
-  point arrays (048). `isDisableWandering` no official server code reads.
+  7.2 row has an associated group (079 entry above). `routeId` (36 7.2 rows) rides on the bounty:
+  official `RefreshHuntingClueGroup` copies it into the monster's `MonsterParam.level_route_id`,
+  which the server only sends, as `SceneMonsterInfo.level_route_id` (field 20 in 3.4 and in the
+  7.2 client), and the client walks that level route (`BinOutput/LevelDesign/Routes`); the
+  server never moves it. `ClueSpawnKind::Monster` gains `level_route_id` (the row's `routeId` on
+  the bounty, 0 on clue and associated monsters); the binding passes it in world-group's
+  `SpawnSource::ScriptMonster`, whose world-gadget builder puts a `LevelRoute` on the monster
+  as it spawns, and `scene_monster_info` sends it. `isDisableWandering` no official
+  server code reads.
 - An interact clue group spawns nothing and answers 0, as official.
 - Tests: `a_clue_monster_group_puts_the_clue_monster_on_the_first_point_with_its_affixes`,
   `a_clue_group_draws_no_more_than_its_points_or_rows`,
@@ -1670,7 +1676,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   932 and 933 (with 061's leaves) and the bounty's `associatedMonsterGroupId`; the seam's
   ability group and final event executors and its `PlayerJoinedWorld` call
   (`src/open-shen-game/src/seam/hunting.rs`).
-- [ ] The bounty's `routeId`: blocked on monster scene routes in world-gadget (048's owner).
+- [x] The bounty's `routeId` as its `level_route_id`, which the client walks (official sends it,
+  never moves the monster); tests first.
 - [x] The seam (032's owner): fill `HuntingReads.game_hour` and `weather` (the world's game time
   hour and the owner's `PlayerWeather` climate), call `hunting::on_group_monsters_cleared` when
   the last monster of a group dies and `hunting::on_groups_replaced` once groups are replaced at
@@ -2171,3 +2178,8 @@ None.
   (official `getGroupLastRefreshTime`: loaded, else the saved bin, else 0) and the seam's policy
   from the block entry. Test seen failing on a `todo!()` stub first. In-game check on the seam's
   `exploration.rs`, not run.
+- [11-24-2026] (06:01:51) On `feat/m8-small-leftovers-2`: the bounty's `routeId` built as
+  designed under the clue spawns: 017's `HuntingMonsterRow.route_id`, `ClueSpawnKind::Monster`'s
+  `level_route_id`, world-group's `SpawnSource::ScriptMonster` field, and world-gadget's
+  `LevelRoute` sent as `SceneMonsterInfo.level_route_id`. Tests seen failing first. In-game check
+  on the script binding's `hunting.rs`, not run (no 7.2 command id takes a bounty).
