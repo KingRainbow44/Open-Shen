@@ -92,6 +92,13 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     1 HP and Satiated, and a second Fried Egg is refused that round.
   - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is
     back in your hand and the next weapon you play costs 2 dice less.
+  - [ ] **In-game:** play Bona and Cocouik with no adventure spot; the Select offer shows adventure
+    spots, the picked one appears in your support zone at 1 Adventure Experience, and a Technique
+    used later that round raises it to 2.
+  - [ ] **In-game:** play Roulette Special on a character; it gains four buffs (heals, maximum HP,
+    Battle Plan or the next hit's +1 DMG), shown on that character and the HP bar.
+  - [ ] **In-game:** play Topyas's Support; you draw 2 cards, both combat status zones show
+    Topyas's Goodwill, and each side's next card played draws or discards one card.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.

@@ -1023,6 +1023,31 @@ Mamere's pool cards need (agent, unless an official source is named):
 `RULES_REVISION` is 15. Tests first, one per item in its module, each watched failing against a
 `todo!()` stub or the old behaviour. No new deck is playable: Mamere's pool still lacks 6 cards.
 
+### Wave 15 vocabulary (stage 3)
+
+The last six of Mamere's pool cards (Adventure, Serene, Roulette Special) need (agent, unless an
+official source is named):
+
+- `Effect::Adventure { spots }` (keyword 66): when the owner holds a support whose id is in `spots`,
+  that spot's `COUNTER` (its Adventure Experience, the client's shown token) rises by one;
+  otherwise a Discover of `spots` places the picked one as the owner's support. Either way it
+  raises `TriggerPoint::Adventure` on the owner's side, about no character, the spot the cur card
+  when one rose. A spot starts at 1 from its script's `usage` in `COUNTER`, as its row's persist
+  value says; a spot hearing `Adventure` hears only rises, since a picked one enters later.
+- `Effect::PickRandom { options, times }`: `times` times, one of `options` at random, repeats
+  allowed (Roulette Special's four buffs).
+- `Target::FieldHighestHp`: the living character of either side with the most HP, the opponent's
+  first on a tie, then by position (Tide-Turning Sacred Lord).
+- `DestroyCard.random`: one of the cards it would take, at random; `CopyDeckTop.count`: that many
+  cards from the top, the top one first.
+- `Effect::RestoreLegend`: both sides may play an Arcane Legend card again (Virda's Support).
+- `Condition::CurCharacterElement { element }`: the cur character's element (Reforge the Holy
+  Blade's hit of that character's element).
+
+Tests: one per item in its module, each watched failing against a `todo!()` stub. An
+adventure spot's offer and rise, Roulette Special's buffs and a Melusine Support in the hand are
+in-game checks.
+
 ### Catalog
 
 ```rust
@@ -1944,3 +1969,38 @@ None.
   2. Weekly guest 268 Clorinde, as in the wave 12 hand-off.
   3. Guests after 270, then rule 3's reaction skills 121 to 137 (game 26).
   Known gaps left: Discover refresh is refused and the offer's other fields are unset (wave 11).
+- [11-24-2026] (18:32:39) Stage 3 wave 15 (`feat/gcg-engine-wave5-vocabulary`): 1077 scripts; the
+  last six of Mamere's pool cards and Mamere herself are scripted (all 104 pool cards), with the
+  vocabulary under "Wave 15 vocabulary (stage 3)", `RULES_REVISION` 16. No new deck is playable:
+  Serene's Melusine Supports (Food, Artifact, Weapon, Event and Arcane Legend pools), The Chasm and
+  the Floating Dendro Fungus of Hall of a Thousand Pillars create random cards from every
+  obtainable Event, Artifact, Weapon or Arcane Legend card, and 37 Events, 19 Artifacts, 19 Weapons
+  and 13 Arcane Legends are unscripted. Agent picks: a spot enters at 1 Adventure Experience, its
+  row's persist value; a spot that discards itself on completing leaves "Adventure Completed!"
+  (card 171) as a combat status, and no Adventure acts while it is in play; `Reaction_1711` is
+  empty, as the shared script of adventuring cards; Serene adds its Melusine Support at Round
+  Start; the Melusine Supports draw from the whole obtainable kind (Food, Artifact, Weapon, Event,
+  Arcane Legend, Companion), the official curated pools being server-only (079 GCG skill
+  configs); Thirona's "super awesome" card is any obtainable Event; The Chasm completes at 10
+  experience or more once two cards not in the starting deck were played that round, counted in a
+  scratch token 121; Hall of a Thousand Pillars keeps its collected dice in scratch token 122;
+  Reforge the Holy Blade and Roulette Special's next-hit +1 live in a copy of their own card made
+  as a status on the target, its `COUNTER` at 1 so the copy's own play effect does nothing;
+  Tide-Turning Sacred Lord deals its End Phase Piercing DMG to the opposing active character and
+  its 3 Piercing on any leaving; Wooden Toy Sword's dice are of different elements; Topyas's
+  Goodwill also hears the play of Topyas's Support that made it.
+- [11-24-2026] (18:32:39) Stage 3 hand-off after wave 15 (`feat/gcg-engine-wave5-vocabulary`), for
+  the next agent, in order:
+  1. The random card pools behind Mamere's pool: script the 37 obtainable Event cards (331721,
+     331801, 331804 to 331807, 332020, 332023, 332025 to 332027, 332029, 332043 to 332046, 332048
+     to 332066), the 19 Artifacts (312017, 312024, 312026, 312027, 312029, 312033 to 312041, 312043
+     to 312047), the 19 Weapons (311104, 311106 to 311109, 311111, 311112, 311205, 311208, 311209,
+     311309, 311310, 311404, 311405, 311407, 311409, 311506, 311508, 311509) and the 13 Arcane
+     Legends (330001 to 330004, 330006 to 330008, 330010 to 330015). Then Mamere and the adventure
+     cards are playable and with them 246, 248, 264 and 269; 256, 260, 261, 268 and 296 also hold
+     unscripted characters or cards of their own (Wriothesley 1111, Chevreuse 1313, Navia 1608,
+     Clorinde 1211 and 1412, Illuga 1612 and their talents).
+  2. Weekly guest 268 Clorinde, as in the wave 12 hand-off.
+  3. Guests after 270, then rule 3's reaction skills 121 to 137 (game 26).
+  Known gaps left: Discover refresh is refused and the offer's other fields are unset (wave 11);
+  an Adventure that finds no spot while one is still being offered offers another.

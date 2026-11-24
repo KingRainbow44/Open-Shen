@@ -744,6 +744,10 @@ impl Duel {
             Condition::DamagedBy { cards } => event
                 .and_then(|event| event.by.or(event.character))
                 .is_some_and(|dealer| cards.contains(&self.cards[&dealer].id)),
+            Condition::CurCharacterElement { element } => self
+                .cur_character(ctx.this)
+                .and_then(|character| self.character_element(character))
+                .is_some_and(|own| own == *element),
             Condition::EventBySummon => event
                 .and_then(|event| event.character)
                 .is_some_and(|character| self.cards[&character].zone == Zone::Summon),
@@ -1087,6 +1091,21 @@ mod tests {
 
         assert!(duel.holds(&catalog, &ctx, &energy(Cmp::Eq, 2)));
         assert!(!duel.holds(&catalog, &ctx, &energy(Cmp::Lt, 2)));
+    }
+
+    #[test]
+    fn cur_character_element_reads_the_cur_characters_element() {
+        let (catalog, duel, ctx) = ctx_on_status(any_event());
+        let a = duel.active(Controller::A).unwrap();
+        let own = duel.character_element(a).unwrap();
+        let other = Element::ALL
+            .into_iter()
+            .find(|element| *element != own)
+            .unwrap();
+        let of = |element| Condition::CurCharacterElement { element };
+
+        assert!(duel.holds(&catalog, &ctx, &of(own)));
+        assert!(!duel.holds(&catalog, &ctx, &of(other)));
     }
 
     #[test]
@@ -2264,6 +2283,7 @@ mod tests {
         let destroy = || Effect::DestroyCard {
             target: Target::This,
             card: None,
+            random: false,
         };
 
         let own = create(&mut duel, &catalog, Controller::A, summon_id, summon);
@@ -2394,6 +2414,7 @@ mod tests {
         let destroy = Effect::DestroyCard {
             target: Target::This,
             card: None,
+            random: false,
         };
 
         run(&mut duel, &catalog, gone, destroy);
