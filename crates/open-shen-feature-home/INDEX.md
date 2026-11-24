@@ -65,7 +65,9 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
   realm currency, companion talks, rewards and companionship exp, the arrangement watchers and
   the companions shown after a save, `install_refreshes` for the arrangement watchers' recount
-  on add, and `self_home_entered` and `home_room_entered` for 032).
+  on add, `self_home_entered` and `home_room_entered`, and `plant_gathered` for 032).
+  - [ ] **In-game:** with achievement 81087 (`HOME_FIELD_GATHER_COUNT`, field 372501) open,
+    harvest ripe crops from a field furnishing 372501; its progress moves by one per pick.
   - [x] **In-game:** enter your own realm from the pot; achievement 81049
     (`ENTER_SELF_HOME`) completes.
   - [ ] **In-game:** place a companion in the realm and save; achievement 81079

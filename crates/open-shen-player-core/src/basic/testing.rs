@@ -131,7 +131,7 @@ pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
 pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
 /// The ability and open config of `OTHER_AVATAR`'s promote 0 passive; it cuts city 1 expeditions.
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
-/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive.
+/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive; city 1, 4 h extra output.
 pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
 /// Open configs of the level 2 proud skills of skill 90031 and of skill 90021 (a higher id).
 pub(crate) const SKILL_LEVEL_ABILITY: &str = "Other_Skill_90031_Level_2";
@@ -992,6 +992,8 @@ fn proud_rows() -> Vec<ProudSkillRow> {
         proud(903_102, 9031, 2),
         ProudSkillRow {
             open_config: PROMOTE_PASSIVE_ABILITY.to_owned(),
+            life_effect_type: "PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT".to_owned(),
+            life_effect_params: ["1", "4", "10000", "0.25"].map(str::to_owned).to_vec(),
             ..proud(903_201, 9032, 1)
         },
         proud(930_101, 9301, 1),

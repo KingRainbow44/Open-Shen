@@ -2,10 +2,12 @@
 
 mod avatar;
 mod challenge;
+mod dungeon;
 mod equip;
 mod item;
 mod quest;
 mod scene;
+mod world;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::WatcherTriggerType;
@@ -109,7 +111,20 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::unlock_trans_point,
         Some(scene::unlock_trans_point_refresh),
     ),
+    server(
+        T::OpenChestWithGadgetId,
+        On::ChestOpened,
+        world::open_chest_with_gadget_id,
+        None,
+    ),
     leaf(T::CityLevelUp),
+    server(T::MonsterDie, On::MonsterDied, world::monster_die, None),
+    server(
+        T::GroupNotify,
+        On::GroupActionMarked,
+        world::group_notify,
+        None,
+    ),
     server(
         T::BattleForMonsterDieOr,
         On::BossKilledByHate,
@@ -127,6 +142,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         On::ChestOpened,
         scene::open_world_chest,
         None,
+    ),
+    server(
+        T::TakeDungeonFirstPassReward,
+        On::DungeonFinished,
+        dungeon::take_dungeon_first_pass_reward,
+        Some(dungeon::take_dungeon_first_pass_reward_refresh),
     ),
     server(
         T::UnlockSpecificTransPoint,
@@ -219,7 +240,14 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         item::obtain_listed,
         None,
     ),
+    server(T::DailyTask, On::DailyTaskFinished, quest::daily_task, None),
     leaf(T::FinishTowerLevel),
+    server(
+        T::FinishDungeon,
+        On::DungeonFinished,
+        dungeon::finish_dungeon,
+        None,
+    ),
     leaf(T::OpenBlossomChest),
     leaf(T::FinishBlossomProgress),
     leaf(T::DoneTowerGadgetUnhurt),
@@ -228,6 +256,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::TowerStarsNum),
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishRoutine),
+    server(
+        T::WeeklyBossKill,
+        On::DungeonFinished,
+        dungeon::weekly_boss_kill,
+        None,
+    ),
     server(
         T::BounceConjuringFinishCount,
         On::GalleryTimeUp,
@@ -260,6 +294,18 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::MpDungeonTimes,
+        On::DungeonFinished,
+        dungeon::mp_dungeon_times,
+        None,
+    ),
+    server(
+        T::MpKillMonsterNum,
+        On::MpMonsterKilled,
+        world::mp_kill_monster_num,
+        None,
+    ),
+    server(
         T::KillGroupSpecificMonster,
         On::MonsterKilled,
         scene::kill_group_specific,
@@ -276,6 +322,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::FinishChallengeLeftTime,
         On::ChallengeSucceeded,
         challenge::finish_challenge_left_time,
+        None,
+    ),
+    server(
+        T::MpKillMonsterIdNum,
+        On::MpMonsterKilled,
+        world::mp_kill_monster_id_num,
         None,
     ),
     server(T::CostMaterial, On::ItemsLost, item::cost_listed, None),
@@ -340,6 +392,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::HomeAvatarFetterGet),
     leaf(T::HomeAvatarInCount),
     leaf(T::ArrangementFurniture),
+    leaf(T::HomeGatherCount),
+    leaf(T::HomeFieldGatherCount),
     leaf(T::HomeUnlockBgmCount),
     leaf(T::FishingSuccNum),
     client(T::FishingKeepBonus),

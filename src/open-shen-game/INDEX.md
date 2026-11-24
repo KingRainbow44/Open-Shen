@@ -110,7 +110,7 @@ The game server: world tasks, login and save, offline operations.
     within a minute the overflow mail arrives once, carrying the weapon.
   - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
     mail still shows claimed.
-  - [ ] **In-game:** mail a weapon by console (`mail` with item 11101); the mail attachment and
+  - [x] **In-game:** mail a weapon by console (`mail` with item 11101); the mail attachment and
     the Obtained screen on claim show Lv. 1, and the bag holds it at level 1. Mail an artifact
     the same way; it shows +0 and level 1 in the bag.
   - [x] **In-game:** waits on 035's mail command. With the mailbox closed, send a mail to the

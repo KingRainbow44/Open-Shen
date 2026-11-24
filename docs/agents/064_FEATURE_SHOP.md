@@ -351,10 +351,12 @@ Requests:
   Official checks `isBattlePassClosed` (`FEATURE_CLOSED`) first; Open Shen has no feature switch
   (as 033 and 056), so the battle pass is never closed.
 - `SetBattlePassViewedReq { schedule_id }`: sets `viewed`.
-- `GetBattlePassProductReq`: answers the product id and price tier of the requested play type
-  from `ProductPlayDetailConfigData` (official `getFirstProductIdByPlayType`, the first
-  non-internal product id; official 3.4's play type codes 1 normal, 2 extra, 3 upgrade, so 7.2's
-  two discount types get none) with `RETCODE_SUCC`, without official's `checkCanBuyBattlePass`;
+- `GetBattlePassProductReq`: official `checkCanBuyBattlePass` (`check_purchase`) first; a refusal
+  answers its retcode (1542 for a pass already bought, `FAIL` for the upgrade without the Hymn or
+  an unknown play type) with no schedule or product. Otherwise it answers the product id and price
+  tier of the requested play type from `ProductPlayDetailConfigData` (official
+  `getFirstProductIdByPlayType`, the first non-internal product id; official 3.4's play type codes
+  1 normal, 2 extra, 3 upgrade, so 7.2's two discount types are refused) with `RETCODE_SUCC`;
   buying them goes through `RechargeReq` (Recharge, below). The schedule's `product_info`
   names the normal, extra and upgrade products the same way (v72 maps only normal and upgrade).
 
@@ -630,7 +632,7 @@ Official 3.4 over the text above, where they differ:
 - The season mail is official `internalCheckSendNotifyMail`: once, `mailDayCount` days after the
   season begin, open state 1301, the season end as its argument; no end-of-season mail.
 - `GetBattlePassProductReq` answers with official 3.4's play type codes (1 to 3), not recovered
-  from the 7.2 client; a 7.2 discount type's code answers no product. `BuyBattlePassLevelReq` is base command 1782 (7.2 4815); `on_buy_level` answers
+  from the 7.2 client; a 7.2 discount type's code is refused with `FAIL`. `BuyBattlePassLevelReq` is base command 1782 (7.2 4815); `on_buy_level` answers
   it through `buy_levels` with official's retcode-only reply.
 - Recharge: crystals go through 055's `add_mcoin` (official `addMcoin`: debt first, the props
   notify only, no item hint), since `grant` refuses Genesis as official `addVirtualItem` does. The

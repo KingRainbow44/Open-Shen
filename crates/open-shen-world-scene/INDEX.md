@@ -100,11 +100,19 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   the scene's `WeatherAreas` climate state; type 0 closes an area. `climate_area_at` (official
   `getClimateAreaIdByPos`) and the `ClimateMeter` (official `PlayerBasicComp`'s climate meter:
   1 s tick, `update_climate`, `server_buffs`), behind `[game.world] climate_meter`, emitting
-  `ClimateChanged` for the game's props and team buffs.
-  - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
+  `ClimateChanged` for the game's props and team buffs. A full meter whose type and area type
+  are both trans climates (official `isTransClimate`: `TransClimate`, `TsurumiMist`,
+  `TsurumiRegionalMist`) resets and emits `ClimateMeterFull` with official
+  `getTransClimateEnterSceneReason`'s reason; `trans_target` picks the unlocked trans point
+  nearest on the plane, else the first listed (official `checkTransferPlayerOnTransClimateFull`).
+  - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
     and the cold debuff shows, then the second debuff once full.
-  - [x] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
+  - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
     the meter drains and the debuffs drop.
+  - [ ] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
+    (climate area 4 or 5, `TransClimate`, or 7, `TsurumiMist`) and stay; once the meter fills
+    the player is moved to the nearest unlocked trans point of that area with enter reason 73
+    (75 in area 7), and the meter starts again from empty.
   - [ ] **In-game:** with `climate_meter = true`, run a group that closes the climate area the
     player stands in (`CloseClimateArea`); the area buff and the meter's type change at once.
 - `src/climate_rates.rs`: `JsonClimateType` and `ClimateRates`, the meter's rates and buffs per
@@ -130,7 +138,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** offer oculi at Mondstadt's Statue of the Seven until it reaches level 2
     (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify`
     lists force 1 with `is_add` unset, and the wind current that level unlocks is still up.
-- `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
+- `src/enter/dest.rs`: `TransferDest`, `TransferReason` (with official's three trans climate
+  reasons), `resolve` to a scene and position (a
   dummy point through `SceneDummyPoints`; a `Resume` whose saved scene is of the other world
   kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
   other world kind is skipped, so a relogin inside the own home stays there, as official
@@ -210,7 +219,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`,
   `AvatarOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
-  `WorldSceneListSent`, and the enter and team events (`EnteredScene`, `TransferFinished` and
+  `WorldSceneListSent`, `ClimateChanged`, `ClimateMeterFull`, and the enter and team events (`EnteredScene`, `TransferFinished` and
   others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (the 7.2 client's `SCENE_ENTITY_ID` names the scene root),
@@ -226,7 +235,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
-  - [ ] **In-game:** open the dressing room for an avatar that is not on the field and wear one
+  - [x] **In-game:** open the dressing room for an avatar that is not on the field and wear one
     of its outfits; the dressing room does not hang, the outfit shows as worn, and the avatar
     wears it once switched in.
   - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then

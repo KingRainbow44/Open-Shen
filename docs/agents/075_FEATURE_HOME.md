@@ -589,8 +589,12 @@ time when it is 0), and accelerates from the apply time, as official
     `HomeWorld::playerEnter`). `watchers::home_room_entered` (official
     `HomeEnterHomeRoomWatcher`): every `EnteredScene` of kind `HomeRoom`, a friend's home
     included (official `triggerEnterSceneEvent` checks the room kind outside its own home check).
-  - Not built: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` (official `HomeGatherComp` and
-    `HomePlantComp` harvest; 052 has no harvest yet), `OBTAIN_WOOD_COUNT` and `OBTAIN_WOOD_TYPE`
+  - `watchers::plant_gathered` (official `HomeGatherCountWatcher` and
+    `HomeFieldGatherCountWatcher`): 032 calls it on 052's `HomePlantGathered` for the harvester.
+    Each adds 1 when param 0 lists the crop's `home_gather_id` or the field's furniture id.
+    Official also reads an `is_check_all` flag whose parse is unrecovered; no 7.2 row leaves the
+    list empty, so only listed ids count (agent).
+  - Not built: `OBTAIN_WOOD_COUNT` and `OBTAIN_WOOD_TYPE`
     (official `PlayerSceneComp::hitTree` and the quick hit tree widget; no tree hitting is
     built), `HOME_DO_PLANT` (no 7.2 row).
 
@@ -999,3 +1003,6 @@ None.
   Tests `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot` and
   `a_spot_rolled_in_the_same_week_replaces_only_its_realms_spot`, seen failing on a `todo!()`
   first. In-game check on 052's `shop.rs` entry, not run.
+- [11-23-2026] (21:11:08) On `feat/world-home-garden-and-ponds`: `watchers::plant_gathered`
+  reports `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` on 052's harvest; test
+  `a_harvest_counts_for_the_watchers_listing_its_gather_or_field`, seen failing first.

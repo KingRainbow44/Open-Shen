@@ -2,6 +2,7 @@ use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, PointId, RewardId, S
 use serde::Deserialize;
 
 use crate::excel::item_counts;
+use crate::excel::quest::LogicType;
 use crate::excel::tower::{LocalTime, local_time};
 use crate::table::Row;
 
@@ -85,10 +86,27 @@ pub struct DungeonEntryRow {
     pub is_daily_refresh: bool,
     /// Listed on the Adventurer's Handbook Domains tab; 51 7.2 rows, all in scene 3.
     pub is_show_in_adv_handbook: bool,
+    pub cond_comb: LogicType,
+    /// `[{}, {}]` padding on the default open rows.
+    pub satisfied_cond: Vec<DungeonEntryCond>,
 }
 
 impl DungeonEntryRow {
     pub const TRIAL: &str = "DUNGEON_ENTRY_TYPE_TRIAL";
+}
+
+/// One of an entry's explore conditions; the padding reads as an empty type.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonEntryCond {
+    #[serde(rename = "type")]
+    pub cond_type: String,
+    pub param1: u32,
+}
+
+impl DungeonEntryCond {
+    pub const LEVEL: &str = "DUNGEON_ENTRY_CONDITION_LEVEL";
+    pub const QUEST: &str = "DUNGEON_ENTRY_CONDITION_QUEST";
 }
 
 impl Row for DungeonEntryRow {
@@ -340,6 +358,37 @@ mod tests {
         assert!(row.is_default_open);
         assert!(row.is_show_in_adv_handbook);
         assert!(!row.is_daily_refresh);
+        assert_eq!(row.cond_comb, LogicType::None);
+        assert!(
+            row.satisfied_cond
+                .iter()
+                .all(|cond| cond.cond_type.is_empty())
+        );
+    }
+
+    #[test]
+    fn an_entry_row_reads_its_explore_conditions_and_their_comb() {
+        let rows: Vec<DungeonEntryRow> = serde_json::from_str(
+            r#"[{"condComb": "LOGIC_OR", "dungeonEntryId": 50, "id": 2,
+                "satisfiedCond": [{"param1": 10, "type": "DUNGEON_ENTRY_CONDITION_LEVEL"},
+                    {"param1": 35802, "type": "DUNGEON_ENTRY_CONDITION_QUEST"}]}]"#,
+        )
+        .unwrap();
+        let row = &rows[0];
+
+        assert_eq!(row.cond_comb, LogicType::Or);
+        let conds: Vec<(&str, u32)> = row
+            .satisfied_cond
+            .iter()
+            .map(|cond| (cond.cond_type.as_str(), cond.param1))
+            .collect();
+        assert_eq!(
+            conds,
+            [
+                (DungeonEntryCond::LEVEL, 10),
+                (DungeonEntryCond::QUEST, 35802)
+            ]
+        );
     }
 
     #[test]

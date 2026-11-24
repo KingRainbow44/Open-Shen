@@ -43,6 +43,13 @@ impl JsonClimateType {
     pub const fn code(self) -> u32 {
         self as u32
     }
+
+    /// Official `isTransClimate`: the types whose full meter moves the player out.
+    pub const fn is_trans(code: u32) -> bool {
+        code == Self::TransClimate.code()
+            || code == Self::TsurumiMist.code()
+            || code == Self::TsurumiRegionalMist.code()
+    }
 }
 
 /// Official `ConfigClimate`'s server half, keyed by `JsonClimateType` code.

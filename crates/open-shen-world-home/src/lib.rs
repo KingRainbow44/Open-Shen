@@ -2,6 +2,7 @@
 
 pub mod arrangement;
 pub mod comfort;
+pub mod crops;
 pub mod custom_tree;
 pub mod defaults;
 pub mod edit;
@@ -27,8 +28,8 @@ use open_shen_ecs::prelude::*;
 
 pub use error::{ArrangementError, HomeError};
 pub use events::{
-    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeOwnerLeft, HomeShopRefreshed,
-    HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft, ModuleComfort,
+    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeOwnerLeft, HomePlantGathered,
+    HomeShopRefreshed, HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft, ModuleComfort,
 };
 pub use handlers::{notify_after_init, notify_field};
 pub use root::{
@@ -50,13 +51,16 @@ fn build(r: &mut Registrar) {
         r.persist(entry);
     }
     r.on_request(handlers::on_change_edit_mode);
+    r.on_request(handlers::on_clear_group_record);
     r.on_request(handlers::on_enter_edit_mode_finish);
     r.on_request(handlers::on_get_arrangement);
+    r.on_request(handlers::on_get_group_record);
     r.on_request(handlers::on_kick);
     r.on_request(handlers::on_plant_weed);
     r.on_request(handlers::on_scene_jump);
     r.on_request(handlers::on_transfer);
     r.on_request(handlers::on_update_picture_frame);
+    r.on_event(crops::on_gathered);
     r.on_event(module::on_left_scene);
     r.on_event(visitors::on_entered_scene);
     r.on_player(PlayerPhase::Leaving, visitors::on_leaving);

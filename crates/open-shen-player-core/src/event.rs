@@ -8,7 +8,7 @@ use tracing::error;
 use crate::avatar::TalentId;
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::PlayerProp;
-use crate::dungeon_records::FirstPass;
+use crate::dungeon_records::{FirstPass, RunMode};
 use crate::equip::EquipSlot;
 use crate::item::ObtainedItem;
 use crate::scene_progress::ForceState;
@@ -146,6 +146,7 @@ pub enum PlayerEventKind {
     DungeonFinished {
         dungeon_id: DungeonId,
         first_pass: FirstPass,
+        mode: RunMode,
     },
 }
 
