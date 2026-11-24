@@ -552,7 +552,7 @@ and info hooks, and the moderation callout.
     the copy are gone from the character list.
   - [ ] **In-game:** clear level 14's challenge; the result screen shows the clear time and team,
     and the event page then shows the level's first clear with that team.
-  - [ ] **In-game:** run
+  - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5114001 5114 2026-11-01T00:00:00Z
     2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201); when gallery 31001
     starts, the gate trace shows a `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level`

@@ -7,6 +7,7 @@ use open_shen_world_combat::{EnergyGain, add_energy, clear_energy, clear_special
 use tracing::debug;
 
 use crate::exec::actions::change_avatar_stamina;
+use crate::exec::actions::cooldown::start_skill_cd;
 use crate::exec::{ExecCtx, ExecError, eval};
 
 /// Official `cost_elem_val` floor below which a skill spends no energy.
@@ -21,7 +22,7 @@ pub struct AvatarSkillStarted {
 
 impl Event for AvatarSkillStarted {}
 
-/// Official `avatarSkillStartHandler`; skill cooldowns are stage 4.
+/// Official `avatarSkillStartHandler`.
 pub(super) fn avatar_skill_start(
     world: &mut World,
     ctx: &ExecCtx,
@@ -48,6 +49,8 @@ pub(super) fn avatar_skill_start(
         debug!("{avatar}: skill {} has no row", params.skill_id);
         return Ok(());
     };
+    let cd_ratio = eval(world, ctx, &action.type_name, &params.cd_ratio);
+    start_skill_cd(world, avatar, SkillId(params.skill_id), cd_ratio);
 
     let ratio = eval(world, ctx, &action.type_name, &params.cost_stamina_ratio);
     change_avatar_stamina(world, avatar, -(skill.cost_stamina * ratio), false);

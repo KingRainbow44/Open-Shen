@@ -95,7 +95,7 @@ pub use revive::{
 pub use satiation::{Satiation, SatiationParams, add_satiation, reset_satiation, satiation_full};
 pub use share_cd::{
     ShareCdBuffer, ShareCdError, ShareCdId, ShareCharge, ShareCooldowns, check_share_cd,
-    update_share_cd,
+    clear_share_cd, update_share_cd,
 };
 pub use stamina::{
     StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, change_avatar_stamina,
