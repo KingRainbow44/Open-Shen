@@ -2442,4 +2442,3 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for `preQuestId` of characters unlocked while recording; partial for
   `condQuestList` (quests never running during an invite stay unknown).
 - **Recorded:** `[11-23-2026]` plan 074, `feat/feature-gcg-tavern-matching`.
-||||||| 99560f1c3
