@@ -71,7 +71,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   mode, `DailyTaskFinished`, `MonsterDied` official `RoundMonsterDieEvent` and `MpMonsterKilled`
   official `MpKillMonsterNumEvent`, `WeeklyBossKilled` official `WeeklyBossKillEvent`, fed after a
   weekly boss domain's `DungeonFinished` or by the seam for an open-world kill, `LoggedIn`,
-  `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, and `stats.rs`'s `Interval`,
+  `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `AvatarPromoted` with the avatar's
+  element (none for the traveler), `ElementTypeChanged`, `ExpeditionFinished` with the row's city,
+  `SkillUpgraded`, and `stats.rs`'s `Interval`,
   `IntervalAbilityStates` and `RecordRaised`), `ChallengeSuccess`, `WeeklyBoss`, `EventKind`,
   `SceneClass`,
   `feed` (official `onBaseEvent`; `LoggedIn` skips a watcher an add made new during that login,
@@ -156,7 +158,19 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   character and boss challenge kinds, each with its refresh, are feature-gcg's;
   `TRIGGER_GCG_OBTAIN_COIN`, `_FINISH_WEEK_CHALLENGE` and `_CHALLENGE_PROGRESS` have no entry,
   as nothing raises them yet.
-- `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
+- `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
+  `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
+  counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
+  empty p0 or one listing the expedition's city) and `UPGRADE_TALENT` (no refresh).
+  - [ ] **In-game:** `avatar add 10000021 @<uid>`, `give 202 1000000`, `give 104003 20`,
+    `give 104111 1`, `give 100055 3`, `give 112011 3`; level Amber to 20 and ascend her once;
+    handbook row 62000 (`AVATAR_PROMOTE_EXCLUDING_PLAYER` 1, Pyro) shows done.
+  - [ ] **In-game:** resonate the traveler with Geo at a statue; achievement 80002
+    (`ELEMENT_TYPE_CHANGE` 8) completes.
+  - [ ] **In-game:** send any avatar on an expedition and wait it out; handbook row 60024
+    (`AVATAR_EXPEDITION`) shows done.
+  - [ ] **In-game:** give Mora and an avatar's talent books, then level its talents three times;
+    handbook row 60053 (`UPGRADE_TALENT` 3) counts each one.
 - `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
   `FINISH_CHALLENGE_IN_DURATION`, `FINISH_CHALLENGE_LEFT_TIME`, fed by the game seam.
   - [x] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
@@ -171,7 +185,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
-  (refreshes read the bag).
+  (refreshes read the bag), and `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE` and
+  `ANY_RELIQUARY_UPGRADE_NUM` (each enhance request, level-up or not).
+  - [ ] **In-game:** on an account in a reunion, feed one Enhancement Ore to any weapon without
+    levelling it; reunion mission 52017 (`ANY_WEAPON_UPGRADE_NUM`) completes.
+  - [ ] **In-game:** on an account in a reunion, feed one artifact to another without levelling
+    it; reunion mission 52018 (`ANY_RELIQUARY_UPGRADE_NUM`) completes.
+  - [ ] **In-game:** waits on the 7.2 web event listing watcher 5002005
+    (`ANY_RELIQUARY_UPGRADE`): with it open, enhance any artifact once; 5002005 finishes.
   - [x] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
     `give 104013 100`, `give 114001 1`, `give 114002 1`, `give 112014 5`, `give 112011 3`; level
     the new Dull Blade to 20, ascend it, level it to 40 and ascend it again; achievement 80017

@@ -1,7 +1,9 @@
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::{self, AvatarCore};
+use open_shen_player_core::avatar::{self, AvatarCore, AvatarDepots};
+use open_shen_resources::AvatarIdentityType;
+use open_shen_types::ElementType;
 
-use super::{Cx, crossed};
+use super::{Cx, crossed, id_set};
 use crate::api::Step;
 use crate::input::WatcherEvent;
 use crate::state::WatcherConfig;
@@ -29,12 +31,12 @@ pub(super) fn avatar_upgrade(_: &Cx, config: &WatcherConfig, event: &WatcherEven
 
 pub(super) fn avatar_upgrade_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let level = config.param(0)?;
-    Some(Step::Max(count_avatars(cx, |core| core.level >= level)))
+    Some(Step::Max(count_avatars(cx, |_, core| core.level >= level)))
 }
 
 /// Official `AvatarPromoteWatcher`: p0 a promote level, the main character counted too.
 pub(super) fn avatar_promote(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::AvatarPromoted { old, new } = *event else {
+    let WatcherEvent::AvatarPromoted { old, new, .. } = *event else {
         return None;
     };
     crossed(old, new, config.param(0)?).then_some(Step::Add(1))
@@ -42,19 +44,91 @@ pub(super) fn avatar_promote(_: &Cx, config: &WatcherConfig, event: &WatcherEven
 
 pub(super) fn avatar_promote_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let promote_level = config.param(0)?;
-    let count = count_avatars(cx, |core| core.promote_level >= promote_level);
+    let count = count_avatars(cx, |_, core| core.promote_level >= promote_level);
     Some(Step::Max(count))
 }
 
+/// Official `AvatarPromoteExcludingPlayerWatcher`: p0 a promote level, p1 an element code.
+pub(super) fn avatar_promote_excluding_player(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::AvatarPromoted { old, new, element } = *event else {
+        return None;
+    };
+    let counts = element == Some(config.param(1)?) && crossed(old, new, config.param(0)?);
+    counts.then_some(Step::Add(1))
+}
+
+/// Official `tryCorrectProgress` to the non-main formal avatars of p1 at p0 or above.
+pub(super) fn avatar_promote_excluding_player_refresh(
+    cx: &Cx,
+    config: &WatcherConfig,
+) -> Option<Step> {
+    let (promote_level, element) = (config.param(0)?, config.param(1)?);
+    let count = count_avatars(cx, |entity, core| {
+        core.promote_level >= promote_level && non_main_element(cx.world, entity) == Some(element)
+    });
+    Some(Step::Set(count))
+}
+
+/// Official `Avatar::getElemType`, the energy skill's element; `None` for the main character.
+pub(crate) fn non_main_element(world: &World, avatar: Entity) -> Option<u32> {
+    let tables = world.resource::<GameData>().0.clone();
+    let tables = tables.avatar();
+    let row = tables.avatars.get(world.get::<Avatar>(avatar)?.avatar_id)?;
+    if row.avatar_identity_type == AvatarIdentityType::Master {
+        return None;
+    }
+
+    let depot = tables
+        .skill_depots
+        .get(world.get::<AvatarDepots>(avatar)?.current);
+    let skill = depot.and_then(|depot| tables.skills.get(depot.energy_skill));
+    let element = skill.map_or(ElementType::None, |skill| skill.cost_elem_type);
+    Some(element.code())
+}
+
+/// Official `ElementTypeChangeWatcher`: p0 the element to change to.
+pub(super) fn element_type_change(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ElementTypeChanged { element } = *event else {
+        return None;
+    };
+    (element == config.param(0)?).then_some(Step::Add(1))
+}
+
+/// Official `AvatarExpeditionWatcher`: p0 the cities, empty any.
+pub(super) fn avatar_expedition(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::ExpeditionFinished { city_id } = *event else {
+        return None;
+    };
+    let cities = id_set(config, 0);
+    (cities.is_empty() || cities.contains(&city_id)).then_some(Step::Add(1))
+}
+
+/// Official `UpgradeTalentWatcher`'s step; its refresh is not built (plan 061, 11-24).
+pub(super) fn upgrade_talent(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    matches!(event, WatcherEvent::SkillUpgraded).then_some(Step::Add(1))
+}
+
 /// Formal avatars only: the roster hides trial and other players' avatars.
-fn count_avatars(cx: &Cx, holds: impl Fn(&AvatarCore) -> bool) -> u32 {
+fn count_avatars(cx: &Cx, holds: impl Fn(Entity, &AvatarCore) -> bool) -> u32 {
     let Some(mut query) = cx.world.try_query::<(Entity, &Avatar, &AvatarCore)>() else {
         return 0;
     };
     let mut count = 0;
     for (entity, avatar, core) in query.iter(cx.world) {
         let formal = avatar::by_id(cx.world, cx.player, avatar.avatar_id) == Some(entity);
-        if formal && holds(core) {
+        if formal && holds(entity, core) {
             count += 1;
         }
     }
@@ -63,10 +137,15 @@ fn count_avatars(cx: &Cx, holds: impl Fn(&AvatarCore) -> bool) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::prelude::*;
+    use open_shen_player_core::avatar::{self, AvatarCore};
+    use open_shen_player_core::event::PlayerEventKind;
     use open_shen_resources::WatcherTriggerType;
+    use open_shen_types::{AvatarId, Guid};
 
+    use crate::input::WatcherEvent;
     use crate::state::{WatcherId, WatcherKind};
-    use crate::testing::{Harness, config};
+    use crate::testing::{BOWMAN, FIRE, Harness, SWORDSMAN, config};
 
     const ID: WatcherId = WatcherId::new(WatcherKind::Investigation, 1);
 
@@ -94,5 +173,121 @@ mod tests {
         );
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn avatar(harness: &Harness, avatar_id: AvatarId) -> (Entity, Guid) {
+        let entity = avatar::by_id(&harness.world, harness.player, avatar_id).unwrap();
+        (entity, harness.world.get::<ObjectGuid>(entity).unwrap().0)
+    }
+
+    fn promote(harness: &mut Harness, guid: Guid, promote_level: u32) {
+        harness.emit(PlayerEventKind::AvatarPromoted {
+            guid,
+            promote_level,
+        });
+    }
+
+    fn excluding_player(promote_level: &str, element: &str) -> crate::WatcherConfig {
+        config(
+            WatcherTriggerType::AvatarPromoteExcludingPlayer,
+            [promote_level, element, "", "", ""],
+            1,
+        )
+    }
+
+    #[test]
+    fn a_promotion_of_the_element_counts_unless_it_is_the_main_character_s() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        harness.obtain_avatar(SWORDSMAN);
+        let (_, bowman) = avatar(&harness, BOWMAN);
+        let (_, swordsman) = avatar(&harness, SWORDSMAN);
+        let water = WatcherId::new(WatcherKind::Investigation, 2);
+        harness.add(ID, &excluding_player("2", &FIRE.to_string()));
+        harness.add(water, &excluding_player("2", "2"));
+
+        promote(&mut harness, bowman, 1);
+        promote(&mut harness, swordsman, 2);
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        promote(&mut harness, bowman, 2);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(water).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn the_excluding_player_refresh_counts_the_non_main_avatars_promoted_far_enough() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        harness.obtain_avatar(SWORDSMAN);
+        for avatar_id in [BOWMAN, SWORDSMAN] {
+            let (entity, _) = avatar(&harness, avatar_id);
+            harness
+                .world
+                .get_mut::<AvatarCore>(entity)
+                .unwrap()
+                .promote_level = 3;
+        }
+        let higher = WatcherId::new(WatcherKind::Investigation, 2);
+
+        harness.add(ID, &excluding_player("3", &FIRE.to_string()));
+        harness.add(higher, &excluding_player("4", &FIRE.to_string()));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(higher).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn element_type_change_counts_a_change_to_its_element() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::ElementTypeChange,
+            ["7", "", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        harness.feed(WatcherEvent::ElementTypeChanged { element: 8 });
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        harness.feed(WatcherEvent::ElementTypeChanged { element: 7 });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn avatar_expedition_counts_its_cities_or_any_when_none_are_listed() {
+        let mut harness = Harness::new();
+        let any = WatcherId::new(WatcherKind::H5Activity, 2);
+        let other = WatcherId::new(WatcherKind::H5Activity, 3);
+        let expedition = |cities| {
+            config(
+                WatcherTriggerType::AvatarExpedition,
+                [cities, "", "", "", ""],
+                9,
+            )
+        };
+        harness.add(ID, &expedition("3"));
+        harness.add(any, &expedition(""));
+        harness.add(other, &expedition("1;2"));
+
+        harness.feed(WatcherEvent::ExpeditionFinished { city_id: 3 });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(any).unwrap().cur, 1);
+        assert_eq!(harness.progress(other).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn upgrade_talent_counts_each_skill_level_up() {
+        let mut harness = Harness::new();
+        harness.add(
+            ID,
+            &config(WatcherTriggerType::UpgradeTalent, ["", "", "", "", ""], 3),
+        );
+
+        harness.feed(WatcherEvent::SkillUpgraded);
+        harness.feed(WatcherEvent::SkillUpgraded);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
     }
 }

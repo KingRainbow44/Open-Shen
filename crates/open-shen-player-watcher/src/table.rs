@@ -11,6 +11,8 @@ mod scene;
 mod stats;
 mod world;
 
+pub(crate) use avatar::non_main_element;
+
 use open_shen_ecs::prelude::*;
 use open_shen_resources::WatcherTriggerType;
 
@@ -134,6 +136,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::ElementTypeChange,
+        On::ElementTypeChanged,
+        avatar::element_type_change,
+        None,
+    ),
+    server(
         T::BattleForMonsterDieOr,
         On::BossKilledByHate,
         scene::battle_for_monster_die_or,
@@ -199,6 +207,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         equip::relic_upgrade,
         Some(equip::relic_upgrade_refresh),
     ),
+    server(
+        T::UpgradeTalent,
+        On::SkillUpgraded,
+        avatar::upgrade_talent,
+        None,
+    ),
     leaf(T::UnlockRecipe),
     server(
         T::ObtainMaterialNum,
@@ -213,6 +227,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::GachaNum),
+    server(
+        T::AnyReliquaryUpgrade,
+        On::RelicUpgraded,
+        equip::any_relic_upgrade,
+        None,
+    ),
     leaf(T::SkilledAtRecipe),
     server(
         T::ReliquaryUpgradeEqualRankLevel,
@@ -241,6 +261,18 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::ExhibitionAccumulableValue),
     leaf(T::ExhibitionReplaceableValueSettleNum),
+    server(
+        T::AnyWeaponUpgradeNum,
+        On::WeaponUpgraded,
+        equip::any_weapon_upgrade,
+        None,
+    ),
+    server(
+        T::AnyReliquaryUpgradeNum,
+        On::RelicUpgraded,
+        equip::any_relic_upgrade,
+        None,
+    ),
     leaf(T::UnlockSpecificAnimalCodex),
     server(
         T::ObtainItemNum,
@@ -248,7 +280,19 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         item::obtain_listed,
         None,
     ),
+    server(
+        T::AvatarPromoteExcludingPlayer,
+        On::AvatarPromoted,
+        avatar::avatar_promote_excluding_player,
+        Some(avatar::avatar_promote_excluding_player_refresh),
+    ),
     server(T::DailyTask, On::DailyTaskFinished, quest::daily_task, None),
+    server(
+        T::AvatarExpedition,
+        On::ExpeditionFinished,
+        avatar::avatar_expedition,
+        None,
+    ),
     leaf(T::FinishTowerLevel),
     server(
         T::FinishDungeon,

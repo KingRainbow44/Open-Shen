@@ -15,7 +15,7 @@ use crate::api::{Step, apply};
 use crate::global;
 use crate::state::{WatcherIndex, WatcherState, Watchers};
 use crate::stats::{Activity, Record};
-use crate::table::{Cx, HANDLERS, TriggerMode};
+use crate::table::{Cx, HANDLERS, TriggerMode, non_main_element};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum WatcherEvent {
@@ -43,10 +43,22 @@ pub enum WatcherEvent {
         old: u32,
         new: u32,
     },
+    /// Official `AvatarPromoteEvent`; `element` is the energy skill's, `None` for the main character.
     AvatarPromoted {
         old: u32,
         new: u32,
+        element: Option<u32>,
     },
+    /// Official `ElementTypeChangeEvent`: the new element's code.
+    ElementTypeChanged {
+        element: u32,
+    },
+    /// Official `AvatarExpeditionFinishEvent`; `city_id` is the expedition row's, 0 without one.
+    ExpeditionFinished {
+        city_id: u32,
+    },
+    /// Official `AvatarSkillOrProudSkillLevelupEvent`.
+    SkillUpgraded,
     /// Official `KillMonsterEvent`, raised for the killer only.
     MonsterKilled {
         group_id: GroupId,
@@ -198,6 +210,9 @@ pub enum EventKind {
     LevelUp,
     AvatarLevelUp,
     AvatarPromoted,
+    ElementTypeChanged,
+    ExpeditionFinished,
+    SkillUpgraded,
     MonsterKilled,
     AvatarKilled,
     BossKilledByHate,
@@ -237,6 +252,9 @@ impl WatcherEvent {
             Self::LevelUp { .. } => EventKind::LevelUp,
             Self::AvatarLevelUp { .. } => EventKind::AvatarLevelUp,
             Self::AvatarPromoted { .. } => EventKind::AvatarPromoted,
+            Self::ElementTypeChanged { .. } => EventKind::ElementTypeChanged,
+            Self::ExpeditionFinished { .. } => EventKind::ExpeditionFinished,
+            Self::SkillUpgraded => EventKind::SkillUpgraded,
             Self::MonsterKilled { .. } => EventKind::MonsterKilled,
             Self::AvatarKilled { .. } => EventKind::AvatarKilled,
             Self::BossKilledByHate { .. } => EventKind::BossKilledByHate,
@@ -421,10 +439,23 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             new: *new_level,
         },
         // Promotion only ever moves one level, so the level before is one below.
-        PlayerEventKind::AvatarPromoted { promote_level, .. } => WatcherEvent::AvatarPromoted {
+        PlayerEventKind::AvatarPromoted {
+            guid,
+            promote_level,
+        } => WatcherEvent::AvatarPromoted {
             old: promote_level.saturating_sub(1),
             new: *promote_level,
+            element: promoted_element(world, *guid),
         },
+        PlayerEventKind::ElementChanged { new, .. } => WatcherEvent::ElementTypeChanged {
+            element: new.code(),
+        },
+        PlayerEventKind::ExpeditionFinished { expedition_id, .. } => {
+            WatcherEvent::ExpeditionFinished {
+                city_id: expedition_city(world, *expedition_id),
+            }
+        }
+        PlayerEventKind::SkillUpgraded { .. } => WatcherEvent::SkillUpgraded,
         PlayerEventKind::PointUnlocked { scene_id, point_id } => WatcherEvent::PointUnlocked {
             scene_id: *scene_id,
             point_id: *point_id,
@@ -472,6 +503,18 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
     })
 }
 
+fn promoted_element(world: &World, guid: Guid) -> Option<u32> {
+    let entity = world.get_resource::<GuidIndex>()?.get(guid)?;
+    non_main_element(world, entity)
+}
+
+/// Official reads the row's `city_id` into a 0, so an unknown expedition counts as city 0.
+fn expedition_city(world: &World, expedition_id: u32) -> u32 {
+    let data = &world.resource::<GameData>().0;
+    let row = data.avatar().expeditions.get(expedition_id);
+    row.map_or(0, |row| row.city_id)
+}
+
 fn weapon_id(world: &World, guid: Guid) -> Option<ItemId> {
     let entity = world.get_resource::<GuidIndex>()?.get(guid)?;
     Some(world.get::<Weapon>(entity)?.item_id)
@@ -487,6 +530,7 @@ fn relic_rank(world: &World, guid: Guid) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::ObtainedItem;
+    use open_shen_types::ElementType;
 
     use super::*;
 
@@ -535,7 +579,40 @@ mod tests {
 
         assert_eq!(
             translate(&World::new(), &promoted),
-            Some(WatcherEvent::AvatarPromoted { old: 1, new: 2 })
+            Some(WatcherEvent::AvatarPromoted {
+                old: 1,
+                new: 2,
+                element: None
+            })
+        );
+    }
+
+    #[test]
+    fn an_element_change_reads_as_the_new_element_s_code() {
+        let changed = PlayerEventKind::ElementChanged {
+            guid: open_shen_types::Guid(1),
+            old: ElementType::None,
+            new: ElementType::Wind,
+        };
+
+        assert_eq!(
+            translate(&World::new(), &changed),
+            Some(WatcherEvent::ElementTypeChanged { element: 7 })
+        );
+    }
+
+    #[test]
+    fn an_expedition_without_a_row_finishes_in_city_0() {
+        let mut world = World::new();
+        world.insert_resource(GameData(std::sync::Arc::new(crate::testing::test_pack())));
+        let finished = PlayerEventKind::ExpeditionFinished {
+            guid: open_shen_types::Guid(1),
+            expedition_id: 9_999_999,
+        };
+
+        assert_eq!(
+            translate(&world, &finished),
+            Some(WatcherEvent::ExpeditionFinished { city_id: 0 })
         );
     }
 }
