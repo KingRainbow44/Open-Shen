@@ -2099,3 +2099,10 @@ None.
   seen failing. The fixture pack gains two catalog rows. Boxes ticked: the activity cond, reward
   point and item limit task and the catalog notify task. In-game checks on the
   feature-exploration `blossom.rs` and player-watcher `global.rs` entries, unticked, not run.
+- [11-23-2026] (23:17:21) In-game finding R12-2 on `feat/feature-exploration-blossom-conds-and-catalog`: a
+  teleport to a Mondstadt camp loaded enough groups that the 800 signal settle guard dropped the
+  queued `GroupDispatch`es, so the camp's `EVENT_GROUP_REFRESH` never created the outcrop.
+  020's `Event::COUNTS_TOWARD_CAP` and 046's per group loop cap fix it; the script binding
+  tests (the camp group's own load creates the outcrop, a 900-gadget group loading in the same
+  settle) failed first and pass on that exemption. In-game check on
+  `open-shen-script-feature-exploration`'s `blossom.rs` entry, unticked, not run.
