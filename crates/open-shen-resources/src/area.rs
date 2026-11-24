@@ -88,7 +88,7 @@ use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
 };
 use crate::excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
-use crate::excel::watcher::{GlobalWatcherRow, PushTipsRow};
+use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
@@ -315,6 +315,7 @@ const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json
 const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
 const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
+const CATALOG_EXCEL: &str = "ExcelBinOutput/CatalogExcelConfigData.json";
 const ACHIEVEMENT_EXCEL: &str = "ExcelBinOutput/AchievementExcelConfigData.json";
 const ACHIEVEMENT_GOAL_EXCEL: &str = "ExcelBinOutput/AchievementGoalExcelConfigData.json";
 const ANIMAL_CODEX_EXCEL: &str = "ExcelBinOutput/AnimalCodexExcelConfigData.json";
@@ -543,6 +544,7 @@ pub struct WorldSpawnTables {
 pub struct WatcherTables {
     pub globals: Table<GlobalWatcherRow>,
     pub push_tips: Table<PushTipsRow>,
+    pub catalogs: Table<CatalogRow>,
 }
 
 /// Achievements, their goals and the codex tables the Archive unlocks from.
@@ -1267,12 +1269,17 @@ impl WatcherTables {
         let tables = Self {
             globals: load.read_table(GLOBAL_WATCHER_EXCEL),
             push_tips: load.read_table(PUSH_TIPS_EXCEL),
+            catalogs: load.read_table(CATALOG_EXCEL),
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.globals.len(), self.push_tips.len()]
+        vec![
+            self.globals.len(),
+            self.push_tips.len(),
+            self.catalogs.len(),
+        ]
     }
 }
 
