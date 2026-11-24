@@ -8,10 +8,12 @@ use open_shen_proto::game::{
 use crate::area::{scene_forces, world_scene_info_list};
 use crate::enter::ScenePresence;
 use crate::enter::transfer::SameScene;
+use crate::info::InfoHooks;
 use crate::players::{host_player, scene_player_info, world_player_info};
 use crate::scene::players_in_scene;
 use crate::tags::{active_scene_tags, current_level_tags};
 use crate::team::notify::{player_enter_scene_info, scene_team_update, sync_team_entity};
+use crate::team::on_field;
 use crate::time::{game_time_notify, scene_time_notify};
 use crate::world::{WORLD_PROP_IS_MP, WORLD_PROP_LEVEL, WorldMode, WorldState, world_prop};
 
@@ -115,8 +117,18 @@ fn world_rows(
         rows.push(scene_time.into());
     }
     rows.push(game_time_notify(world).into());
+    rows.extend(entry_avatar_rows(world, player));
     rows.push(player_enter_scene_info(world, player).into());
     rows.into_iter().map(|row| (me.clone(), row)).collect()
+}
+
+/// Official `notifySceneAndHostData` ends with each scene team avatar's own rows.
+fn entry_avatar_rows(world: &World, player: Entity) -> Vec<Packet> {
+    let hooks = &world.resource::<InfoHooks>().entry_avatar_rows;
+    on_field(world, player)
+        .into_iter()
+        .flat_map(|avatar| hooks.iter().filter_map(move |hook| hook(world, avatar)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -124,7 +136,7 @@ mod tests {
     use open_shen_proto::Command;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
-        HostPlayerNotify, PlayerEnterSceneInfoNotify, PlayerGameTimeNotify,
+        AvatarSkillInfoNotify, HostPlayerNotify, PlayerEnterSceneInfoNotify, PlayerGameTimeNotify,
         PlayerWorldSceneInfoListNotify, ScenePlayerInfoNotify, SceneTeamUpdateNotify,
         SceneTimeNotify, SyncTeamEntityNotify, WorldPlayerInfoNotify,
     };
@@ -267,6 +279,50 @@ mod tests {
             })
             .collect();
         assert_eq!(forces, [(vec![8], false)]);
+    }
+
+    fn guid_row(world: &World, avatar: Entity) -> Option<Packet> {
+        let guid = world.get::<ObjectGuid>(avatar)?.0;
+        let notify = AvatarSkillInfoNotify {
+            guid: guid.0,
+            ..AvatarSkillInfoNotify::default()
+        };
+        Some(notify.into())
+    }
+
+    #[test]
+    fn a_full_entry_sends_each_field_avatars_rows_between_the_game_time_and_the_team() {
+        let mut harness = testing::harness();
+        let mut hooks = harness.world.resource_mut::<InfoHooks>();
+        hooks.entry_avatar_rows.push(guid_row);
+        let owner = harness.initialized_owner();
+        let guids: Vec<u64> = on_field(&harness.world, owner)
+            .into_iter()
+            .map(|avatar| harness.world.get::<ObjectGuid>(avatar).unwrap().0.0)
+            .collect();
+        assert_eq!(guids.len(), 2);
+
+        let burst = scene_init_burst(&harness.world, owner, SameScene::No);
+
+        let order = kinds(&burst);
+        let time = order
+            .iter()
+            .position(|kind| *kind == PlayerGameTimeNotify::KIND);
+        let rows: Vec<(MessageKind, u64)> = burst
+            .iter()
+            .skip(time.unwrap() + 1)
+            .take(3)
+            .map(|(_, packet)| match packet {
+                Packet::AvatarSkillInfoNotify(notify) => (packet.kind(), notify.guid),
+                _ => (packet.kind(), 0),
+            })
+            .collect();
+        let skill = AvatarSkillInfoNotify::KIND;
+        let team = (PlayerEnterSceneInfoNotify::KIND, 0);
+        assert_eq!(rows, [(skill, guids[0]), (skill, guids[1]), team]);
+
+        let same_scene = scene_init_burst(&harness.world, owner, SameScene::Yes);
+        assert!(!kinds(&same_scene).contains(&skill));
     }
 
     #[test]

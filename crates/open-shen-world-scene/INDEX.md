@@ -132,7 +132,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     (Group 199002050's worktop in scene 9 is `dynamic_load` and nothing in 7.2 registers it.)
   - [ ] **In-game:** start that cutscene and, while it plays, `tp 11 2 74 20025`; after the short
     loading screen the cutscene plays again, and its end still spawns Stormterror.
-- `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order.
+- `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order;
+  a full entry asks the `entry_avatar_rows` hooks for each field avatar after the game time.
   - [ ] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
     `quest accept 7513607 --force` and `quest finish 7513607` (its exec changes to level tag
     137), then relog; the scene loads with tag 137's look, not the default
@@ -233,8 +234,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
-  `player_leaving`, `leaving`, scene `despawning`, `may_enter`, `joining`, `joined`, `dungeon_id`
-  and `movable` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
+  the full entry's per-avatar rows, `player_leaving`, `leaving`, scene `despawning`, `may_enter`,
+  `joining`, `joined`, `dungeon_id` and `movable` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
