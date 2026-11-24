@@ -10,7 +10,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 ---
 
 - `proto/save.proto`: The `world-home/*` save messages (`HomeBasicCompBin`, `HomeSceneCompBin`,
-  `HomePlantCompBin`, `HomeLimitedShopCompBin`, `HomePictureFrameCompBin`,
+  `HomePlantCompBin`, `HomeFishCompBin`, `HomeLimitedShopCompBin`, `HomePictureFrameCompBin`,
   `HomeCustomFurnitureCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions, `arrange_counts`,
@@ -63,6 +63,12 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/events.rs`: `HomeArrangementChanged` (with the module's room and comfort parts),
   `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed`, `HomeOwnerLeft`,
   `HomePlantGathered` and the visitor events.
+- `src/fish.rs`: `HomeFish`, `Pond`, `sync_ponds` (deployed pieces of a raise fish pond type, fish
+  kept while a guid keeps its furniture), `check_update` (official order up to the owner's item
+  counts, which the seam checks), `apply_update`, `info_notify` (`HomeFishFarmingInfoNotify`) and
+  `on_arranged` (from `arrangement::apply`).
+  - [ ] **In-game:** put fish in a pond, then remove the pond in edit mode and save; placing the
+    pond again shows it empty, and the fish can go into another pond.
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
   `update_frame`, `frame_list`; `HomeCustomFurniture`, `sync_custom` (deployed
   `CustomBaseFurnitrue` pieces), `init_custom`, `check_custom_edit`, `custom_edit_items`,
@@ -78,7 +84,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     the first pot keeps its flowers.
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
   frame requests, the group record get and clear (no record kept yet, type 0),
-  `notify_after_init` (plant, custom furniture, then picture frame notify) and `notify_field`.
+  `notify_after_init` (plant, fish, custom furniture, then picture frame notify) and
+  `notify_field`.
   - [ ] **In-game:** in the realm, open the record board of a placed home gallery piece (the
     racing track or the balloon range); the board opens empty, with no error.
   - [x] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
@@ -96,7 +103,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     interior (scene 2202) loads.
   - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
     animals and teapot spirit each appear once, nothing doubled.
-- `src/persist.rs`: The six `world-home/*` save entries and their bin conversions; a sown sub
+- `src/persist.rs`: The seven `world-home/*` save entries and their bin conversions; a sown sub
   field saved without `gathers_left` loads with its crop's fresh set.
 - `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `next_change`, `fresh_gathers`
   (a tree's typed bundle points, else point 0), `sown_gathers`, `check_sow`, `apply_sow` (then
