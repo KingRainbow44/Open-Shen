@@ -465,6 +465,7 @@ mod tests {
             damage: attack.damage,
             element: ElementType::from_code(attack.element_type).unwrap_or(ElementType::None),
             critical: attack.is_crit,
+            source: Default::default(),
         };
         server_damage(&mut stage.harness.world, attack, &hit).map(|server| server.damage)
     }

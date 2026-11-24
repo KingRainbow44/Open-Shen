@@ -89,6 +89,7 @@ mod tests {
             amount: 10.0,
             element: ElementType::None,
             critical: false,
+            ability: None,
         };
         emit(&mut harness.world, damaged);
         harness.settle();
