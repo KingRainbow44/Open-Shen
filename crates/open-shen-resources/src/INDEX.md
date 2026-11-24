@@ -100,7 +100,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, `exploreRatio`, gadget, `unlocked`,
   `forbidSimpleUnlock`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
-  `BinOutput/Scene/Point/scene<N>_point.json`.
+  `BinOutput/Scene/Point/scene<N>_point.json`, whose `ConfigFishpondScenePoint` local entities
+  (`entities`) split off as `FishpondPoint`s into `SceneTables::fishpond_points`.
 - `binout/scene_point_array.rs`: `ScenePointArrays`, `PointArray` and `PlatformPoint` (the
   fields official `initByPointArray` reads) from
   `BinOutput/Scene/PointArray/scene<N>_point_array.json`, read into `SceneTables` when present.
@@ -279,8 +280,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
   furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`);
   `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
-  `FishpondConfig`, each pond's `maxFishCount` from the optional
-  `BinOutput/HomeFurniture/Fishpond/Fishpond.json` (pack format 2.11).
+  `FishpondConfig`, each pond's `maxFishCount` and `fishBornPosList` (`HomeCommonPos`, the 7.2
+  position named `eulerAngles`) from the optional `BinOutput/HomeFurniture/Fishpond/Fishpond.json`
+  (pack format 2.11).
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its `routeId`,
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and

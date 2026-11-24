@@ -79,8 +79,7 @@ list).
   `PlayerFishingDataNotify` (rank 5900) and the catch talent bonus `modify_reward_by_talent`;
   `fishing_team` (official `changeDefaultAvatar`'s pick, `FishingTeam`) and the four watcher
   reports `report_succ` (`Caught`), `report_fail`, `report_shock` and `report_empty_pool`.
-  - [ ] **In-game:** blocked on the 7.2 `FishCastRodReq` recovery (069): cast with a second rod,
-    relog and enter fishing again; that rod is preselected.
+  - [ ] **In-game:** cast with a second rod, relog and enter fishing again; that rod is preselected.
   - [ ] **In-game:** blocked as above: fish in Inazuma with the talent's avatar owned; some
     catches pay one extra fish.
 - `src/group_link.rs`: `GroupLinks` (the bundle half of official `PlayerGroupLinkComp`) on the
@@ -109,15 +108,14 @@ list).
   `HuntingOngoingNotify` (rank 3700), and the `ScriptLib` clue spawning: `clue_spawns` (the clue
   monsters, clue gather, or bounty, with its `routeId` as the level route, and its associated
   monsters a loaded group puts on its points) and `extra_suites`.
-  - [ ] **In-game:** once the seam installs `HuntingReads` and calls `on_clue_finished` and
-    `on_monster_died`, take a bounty at a city's reputation board and walk into its region; the
-    clue marker appears, each clue reveals the next until the bounty target, defeating it
-    completes the bounty and its reward can be claimed once.
-  - [ ] **In-game:** once the seam installs `HuntingReads`, take a bounty and relog; the bounty
-    still shows as taken and its tracker returns.
-  - [ ] **In-game:** blocked as above. Defeat three bounties; achievement 81026 shows as
-    complete. Take one more and let its time limit run out in the region; achievement 81032
-    shows as complete. Giving up a bounty completes neither.
+  - [ ] **In-game:** take a bounty at a city's reputation board and walk into its region; the clue
+    marker appears, each clue reveals the next until the bounty target, defeating it completes the
+    bounty and its reward can be claimed once.
+  - [ ] **In-game:** take a bounty and relog; the bounty still shows as taken and its tracker
+    returns.
+  - [ ] **In-game:** defeat three bounties; achievement 81026 shows as complete. Take one more and
+    let its time limit run out in the region; achievement 81032 shows as complete. Giving up a
+    bounty completes neither.
   - [ ] **In-game:** take a bounty and walk into its region so its clue shows,
     then enter a domain; the bounty fails and the board offers it again. Take one, enter a domain
     before reaching its region and come back; walking into the region still starts the chase.
@@ -167,9 +165,8 @@ list).
 - `src/routine.rs`: `Routines` (official `PlayerRoutineComp`): the snow mountain draw on its
   weekly policy, open and close from offerings, the kill, gather and challenge feeds, host and
   guest credit, delayed unloads, `world_notify` and `PlayerRoutineDataNotify` (rank 4600).
-  - [ ] **In-game:** once the seam feeds `on_monster_died` and sends `world_notify` on world
-    entry, raise the Dragonspine tree to its routine level; the routine markers show, clearing
-    one pays its reward and the next 04:00 Monday redraws them.
+  - [ ] **In-game:** raise the Dragonspine tree to its routine level; the routine markers show,
+    clearing one pays its reward and the next 04:00 Monday redraws them.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
   handbook, tribe, bounty, Aranara, routine, group link, death zone and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp

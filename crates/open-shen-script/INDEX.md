@@ -84,10 +84,10 @@ unbound name.
     has died; when the group loads, the heavy rain effect shows around x -3698, z -1756.
   - [ ] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759
     (its region 22012); the heavy rain effect changes as its leave region trigger resets it.
-  - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the
-    player input its script disabled comes back. Waits on 050 raising `EVENT_DUNGEON_REVIVE` in
-    scene 1032, or 058 raising `EVENT_QUEST_FINISH` 1110204 for group 201032001's `tutorial`
-    timer; nothing else disables the input or starts that timer.
+  - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the player
+    input its script disabled comes back. A dungeon revive in scene 1032 (`EVENT_DUNGEON_REVIVE`) or
+    quest 1110204 finishing (group 201032001's `tutorial` timer) starts it; nothing else disables
+    the input or starts that timer.
   - [ ] **In-game:** defeat every monster of group 133001306 (scene 3, near x 1875, z -1548);
     the horn sound `LevelHornSound001` plays at x 1868, z -1548.
   - [ ] **In-game:** start a character trial (scene 41005, group 241005003); the avatar try-out

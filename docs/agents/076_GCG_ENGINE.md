@@ -1478,7 +1478,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
 - [x] Stage 3 (pack repository): request the `Server/Gcg/Skill/` overlay in 018's format; author
   the starter deck's scripts; report which decks become playable.
-- [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
+- [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
   262 done but 246, 248, 256, 260, 261 (Mamere's pool); NPC guests 101 to 120, 263 and 265
@@ -1692,6 +1692,9 @@ None.
   tags); Aegis of Abyssal Flame has no piercing on depletion and Chains of Warding Thunder no switch
   tax. Mamere's pool (54 cards left) still blocks 246, 248, 256, 260, 261 and 296; 263 Freminet is
   next, needing draw, starting deck name, control immunity and select-from-N vocabulary.
+- [11-24-2026] (11:12:26) Sweep E: the stage 3 wave 2 box is ticked; the 04:57:21 entry and
+  `tests/pack_decks.rs` (`PLAYABLE_GAMES`, `GUEST_GAMES`) cover tavern games 40001 to 40005 and
+  weekly guests 201 to 221.
 - [11-24-2026] (11:16:32) Stage 3 wave 9 (`feat/gcg-engine-wave5-vocabulary`): 869 scripts make
   the decks of weekly guests 263 and 265 playable; the vocabulary is under "Wave 9 vocabulary
   (stage 3)", `RULES_REVISION` 11. Undone: the Mek - Pneuma are Stunned for the round after an

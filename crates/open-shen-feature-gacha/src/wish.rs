@@ -581,6 +581,22 @@ mod tests {
     }
 
     #[test]
+    fn a_chronicled_pull_counts_on_its_own_pity_record() {
+        let mut harness = Harness::new(CHRONICLED);
+        harness.give(FATE, 1);
+
+        let rsp = pull(&mut harness, SCHEDULE, 500, 1);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.gacha_type, 500);
+        let records = &harness.state().records;
+        let keys: Vec<PityKey> = records.keys().copied().collect();
+        assert_eq!(keys, [PityKey(GachaType::ActivityCity)]);
+        assert_eq!(records[&keys[0]].pity.total, 1);
+        assert_eq!(harness.appends()[0].gacha_type, GachaType::ActivityCity);
+    }
+
+    #[test]
     fn a_wish_2_pull_counts_on_its_own_record_and_on_the_shared_pity() {
         let mut harness = Harness::new(CHARACTER);
         let entries = [entry(SCHEDULE, CHARACTER), entry(11, SPECIAL)];

@@ -173,10 +173,12 @@ message HomeDjinnSpotBin {
   uint32 index = 4;
 }
 
-// Tag `world-home/fish`, official `HomeFishFarmingCompBin` without its scene point fish.
+// Tag `world-home/fish`, official `HomeFishFarmingCompBin`.
 message HomeFishCompBin {
   // Ascending by module and guid.
   repeated HomePondBin ponds = 1;
+  // Ascending by module, scene and local entity id.
+  repeated HomeScenePointFishBin points = 2;
 }
 
 message HomePondBin {
@@ -185,6 +187,13 @@ message HomePondBin {
   uint32 guid = 3;
   uint32 furniture_id = 4;
   repeated uint32 fish_ids = 5;
+}
+
+message HomeScenePointFishBin {
+  uint32 module_id = 1;
+  uint32 scene_id = 2;
+  uint32 local_entity_id = 3;
+  repeated uint32 fish_ids = 4;
 }
 
 // Tag `world-home/picture-frame`, official `HomePictureFrameCompBin`.

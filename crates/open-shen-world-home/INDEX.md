@@ -63,12 +63,22 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/events.rs`: `HomeArrangementChanged` (with the module's room and comfort parts),
   `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed`, `HomeOwnerLeft`,
   `HomePlantGathered` and the visitor events.
-- `src/fish.rs`: `HomeFish`, `Pond`, `sync_ponds` (deployed pieces of a raise fish pond type, fish
-  kept while a guid keeps its furniture), `check_update` (official order up to the owner's item
-  counts, which the seam checks), `apply_update`, `info_notify` (`HomeFishFarmingInfoNotify`) and
-  `on_arranged` (from `arrangement::apply`).
-  - [x] **In-game:** put fish in a pond, then remove the pond in edit mode and save; placing the
+- `src/fish.rs`: `HomeFish` (ponds and scene point fish per module), `Pond`, `sync_ponds`
+  (deployed pieces of a raise fish pond type, fish kept while a guid keeps its furniture),
+  `check_update` (official order up to the owner's item counts, which the seam checks),
+  `apply_update`, `info_notify` (`HomeFishFarmingInfoNotify`) and `on_arranged` (from
+  `arrangement::apply`); the scene point side `check_point_update`, `apply_point_update` and
+  `point_info_notify` (`HomeScenePointFishFarmingInfoNotify`); the fish monsters (`FishPond`,
+  `pick_born`, `place_fish`, `spawn_scene_fish` from `spawn::respawn`, one pond's refresh after
+  an update).
+  - [ ] **In-game:** put fish in a pond, then remove the pond in edit mode and save; placing the
     pond again shows it empty, and the fish can go into another pond.
+  - [ ] **In-game:** put three owned fish in a Fishpond (373601) in your realm; three fish swim in
+    the pond right away, at different spots, and after leaving and re-entering the realm.
+  - [ ] **In-game:** take one fish out of that pond; it disappears without a reload and the others
+    swim on.
+  - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, put owned fish in the scene's
+    own fishpond; they swim in it, stay listed after a relog, and a visiting friend sees them too.
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
   `update_frame`, `frame_list`; `HomeCustomFurniture`, `sync_custom` (deployed
   `CustomBaseFurnitrue` pieces), `init_custom`, `check_custom_edit`, `custom_edit_items`,
@@ -84,7 +94,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     the first pot keeps its flowers.
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
   frame requests, the group record get and clear (no record kept yet, type 0),
-  `notify_after_init` (plant, fish, custom furniture, then picture frame notify) and
+  `notify_after_init` (plant, pond fish, scene point fish, custom furniture, then picture frame
+  notify) and
   `notify_field`.
   - [ ] **In-game:** in the realm, open the record board of a placed home gallery piece (the
     racing track or the balloon range); the board opens empty, with no error.
@@ -143,8 +154,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     appears without leaving the realm, and is gone after the Monday 04:00 close.
   - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change
     the realm layout; the merchant stands in the realm both times.
-- `src/spawn.rs`: `HomeSpawned`, `respawn` (companions, animals, teapot spirit, merchant, then
-  the scene's crops).
+- `src/spawn.rs`: `HomeSpawned`, `respawn` (companions, animals, pond and scene point fish,
+  teapot spirit, merchant, then the scene's crops).
   - [ ] **In-game:** place a companion in the realm and an animal; both appear at their positions
     for the owner and for a visiting friend.
 - `src/testing.rs`: Home tables, arrangements, a bare home world, and a live one

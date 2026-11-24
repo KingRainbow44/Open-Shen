@@ -88,10 +88,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     the boss's `config_id`.
   - [ ] **In-game:** at a card game quest step that starts a quest duel, accept the duel; the
     table loads.
-  - [ ] **In-game:** once `GCGSettleNotify`'s challenge lists and `game_id` have 7.2 numbers,
-    start a world NPC duel; the start screen shows both players, the duel table loads, and a win
-    shows the settle screen with the newly finished challenges and their rewards, in the bag
-    afterwards.
+  - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
+    loads, and a win shows the settle screen with the newly finished challenges and their rewards,
+    in the bag afterwards.
   - [ ] **In-game:** fill a material stack that a world NPC duel's unfinished challenge rewards,
     start the duel past the exceeded-items dialog and win it; the settle screen shows that
     challenge as not finishable, and it stays unfinished in the challenge list.
@@ -99,15 +98,12 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     client closes the prompt and stays in the world, and a new duel can be started.
   - [ ] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the
     duel table loads again with the duel as it was.
-  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, start one duel
-    of each kind (world, character, boss); each loads dungeon 2162 at point 0 with the right table
-    art.
-  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, challenge a
-    tavern NPC; the card table loads and the first turn plays.
-  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, fill the material
-    bag, then challenge a level whose unfinished challenge reward holds a new material; the
-    exceeded-items prompt opens naming the material bag instead of the duel, and confirming it
-    starts the duel.
+  - [ ] **In-game:** start one duel of each kind (world, character, boss); each loads dungeon 2162
+    at point 0 with the right table art.
+  - [ ] **In-game:** challenge a tavern NPC; the card table loads and the first turn plays.
+  - [ ] **In-game:** fill the material bag, then challenge a level whose unfinished challenge reward
+    holds a new material; the exceeded-items prompt opens naming the material bag instead of the
+    duel, and confirming it starts the duel.
   - [ ] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722,
     `GCGSettleOptionReq` 27669); the player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
@@ -243,9 +239,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   are not raised, as official.
   - [ ] **In-game:** `give` a character card item with a `GCG_OBTAIN_CHARACTER_CARD` watcher
     open; it moves.
-  - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834), win and
-    lose a duel of a quest step that waits on `QUEST_CONTENT_GCG_LEVEL_WIN`; a win finishes the
-    step and a loss fails it where the quest fails on one.
+  - [ ] **In-game:** win and lose a duel of a quest step that waits on
+    `QUEST_CONTENT_GCG_LEVEL_WIN`; a win finishes the step and a loss fails it where the quest fails
+    on one.
   - [ ] **In-game:** with a `GCG_CHALLENGE_PROGRESS` achievement on elemental reactions open,
     trigger reactions in a duel and win; the achievement moves by the reactions made.
 - `src/week.rs`: Weekly guests (official `GCGWeekChallenge`, open state 3308): the weekly roll,

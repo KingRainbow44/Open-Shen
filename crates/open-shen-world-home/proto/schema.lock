@@ -56,6 +56,7 @@ message HomeFieldBin
   field 5 sub_fields HomePoseBin repeated
 message HomeFishCompBin
   field 1 ponds HomePondBin repeated
+  field 2 points HomeScenePointFishBin repeated
 message HomeFurnitureBin
   field 1 furniture_id uint32 implicit
   field 2 pos open_shen.common.VecBin implicit
@@ -126,6 +127,11 @@ message HomeSceneArrangementBin
 message HomeSceneCompBin
   field 1 cur_module_id uint32 implicit
   field 2 modules HomeModuleBin repeated
+message HomeScenePointFishBin
+  field 1 module_id uint32 implicit
+  field 2 scene_id uint32 implicit
+  field 3 local_entity_id uint32 implicit
+  field 4 fish_ids uint32 repeated
 message HomeShopPoolRecordBin
   field 1 pool_id uint32 implicit
   field 2 goods uint32 repeated

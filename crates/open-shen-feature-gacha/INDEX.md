@@ -111,7 +111,11 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   `switch_schedule` (a new schedule of a type with a path marks it new), `DailyCount`.
 - `src/testing.rs`: Test-only gacha tables over made-up items and a `Harness` that captures the
   append, authkey and save intents, with `OPEN_STATE_GACHA` open (`lock_wishes` closes it).
-- `src/types.rs`: `GachaType`, `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
+- `src/types.rs`: `GachaType` (the 7.2 chronicled wish as `ActivityCity`, 500, pinned to the
+  protocol's client codes), `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
+  - [ ] **In-game:** on a pack with a `GACHA_TYPE_ACTIVITY_CITY` banner row (the 7.2.0 pack has
+    none), add its calendar entry and open the wish menu; the chronicled wish shows with the row's
+    art, and a single pull plays its animation and lands in the bag.
 - `src/wish.rs`: `DoGachaReq`: checks in official order (the random moves on first; no single
   pull on the newbie banner), rolls, every pull's grant planned and its bag room checked
   (`ITEM_EXCEED_LIMIT` before paying), pay, grants with duplicate conversion (unlocked

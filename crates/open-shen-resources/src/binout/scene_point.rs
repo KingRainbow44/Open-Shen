@@ -3,11 +3,60 @@ use std::collections::BTreeMap;
 use open_shen_types::{DungeonId, GadgetId, PointId, SceneId, Vec3};
 use serde::Deserialize;
 
+use crate::excel::home::HomeCommonPos;
+
 /// `BinOutput/Scene/Point/scene<N>_point.json`: `{"points": {"<id>": {"$type": ...}}}`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct ScenePoints {
     pub points: BTreeMap<PointId, ScenePoint>,
+}
+
+const FISHPOND_POINT_TYPE: &str = "ConfigFishpondScenePoint";
+
+/// A whole scene point file: its points and the official local entities beside them.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct ScenePointFile {
+    points: BTreeMap<PointId, ScenePoint>,
+    /// By local entity id.
+    entities: BTreeMap<u32, LocalEntity>,
+}
+
+/// Official `ConfigFishpondScenePoint`: a pond of the scene itself, born points absolute.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FishpondPoint {
+    pub max_fish_count: u32,
+    pub fish_born_pos_list: Vec<HomeCommonPos>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct LocalEntity {
+    #[serde(rename = "$type")]
+    kind: String,
+    max_fish_count: u32,
+    fish_born_pos_list: Vec<HomeCommonPos>,
+}
+
+impl ScenePointFile {
+    /// The points, and the fishpond local entities by local entity id.
+    pub(crate) fn split(self) -> (ScenePoints, Vec<(u32, FishpondPoint)>) {
+        let entities = self.entities.into_iter();
+        let ponds = entities
+            .filter(|(_, entity)| entity.kind == FISHPOND_POINT_TYPE)
+            .map(|(local_id, entity)| {
+                let pond = FishpondPoint {
+                    max_fish_count: entity.max_fish_count,
+                    fish_born_pos_list: entity.fish_born_pos_list,
+                };
+                (local_id, pond)
+            });
+        let points = ScenePoints {
+            points: self.points,
+        };
+        (points, ponds.collect())
+    }
 }
 
 /// Vectors omit zero components, and `Vec3` defaults them.
@@ -212,6 +261,26 @@ mod tests {
         assert_eq!(trial.dungeon_roster_list, [1]);
         let daily = points.get(PointId(6)).unwrap();
         assert!(daily.dungeon_roster_list.is_empty());
+    }
+
+    #[test]
+    fn a_point_file_splits_off_its_fishpond_local_entities() {
+        let json = r#"{"IFNMLHIOCPN": {}, "entities": {
+            "1": {"$type": "ConfigLocalInteractEntity", "gadgetId": 77311002},
+            "2": {"$type": "ConfigFishpondScenePoint", "maxFishCount": 5, "fishBornPosList": [
+                {"position": {"x": 431.9292, "y": 345.8, "z": 475.12}, "rotation": {"y": 315.0}}]}
+        }}"#;
+
+        let file: ScenePointFile = serde_json::from_str(json).unwrap();
+        let (points, ponds) = file.split();
+
+        assert!(points.points.is_empty());
+        assert_eq!(ponds.len(), 1);
+        let (local_id, pond) = &ponds[0];
+        assert_eq!(*local_id, 2);
+        assert_eq!(pond.max_fish_count, 5);
+        assert_eq!(pond.fish_born_pos_list[0].position.x, 431.9292);
+        assert_eq!(pond.fish_born_pos_list[0].rotation.y, 315.0);
     }
 
     #[test]
