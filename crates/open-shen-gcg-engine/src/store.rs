@@ -139,6 +139,10 @@ impl Operation {
             }),
             Self::Pass => Op::Pass(proto::PassBin::default()),
             Self::Surrender => Op::Surrender(proto::SurrenderBin::default()),
+            Self::Discover { card } => Op::Discover(proto::DiscoverBin {
+                card: card.get(),
+                ..Default::default()
+            }),
         };
 
         proto::OperationBin {
@@ -173,6 +177,9 @@ impl Operation {
             },
             Op::Pass(_) => Self::Pass,
             Op::Surrender(_) => Self::Surrender,
+            Op::Discover(bin) => Self::Discover {
+                card: guid("card", bin.card)?,
+            },
         };
 
         Ok(op)
