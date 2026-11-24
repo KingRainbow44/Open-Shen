@@ -100,7 +100,7 @@ fn build(r: &mut Registrar) {
 
 /// No entry opens until the game applies the calendar.
 fn init(world: &mut World, init: &WorldInit) {
-    world.insert_resource(ActivityIndex::build(init.data.activity()));
+    world.insert_resource(ActivityIndex::build(&init.data));
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
 

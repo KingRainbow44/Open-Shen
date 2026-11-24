@@ -504,10 +504,15 @@ pub struct PlayRecord { pub entry_id: u32, pub play_type: u32, pub closed: bool,
 ```
 
 Built: the records, their save part and `play::on_play_opened` and `on_play_closed` for the seam.
-Not built: the handlers below. `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`,
-`ScenePlayOwnerCheckReq` and `ScenePlayOwnerStartInviteReq` carry no command id in the base
-protocol nor any 7.2 id, and the invite's countdown is official `getInviteValidTimeSec`, a const
-the 7.2 client lacks; with no way to start an invite, the guest reply handlers wait too.
+Not built: the handlers below. `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq` carry no
+command id in the base protocol nor any 7.2 id. `ScenePlayOwnerCheckReq` (7.2 21411) and
+`ScenePlayOwnerStartInviteReq` (22320) are mapped since 11-24-2026 (009), but official's check
+runs `PlayerMatchComp::checkMatchAvailability` and `checkSkipMatchAvailability` (the mp mode
+checks, not built here), the start with guests sends official `getInviteValidTimeSec`, a const
+the 7.2 client lacks, and a lone owner's skip-match start enables a scene play battle (051:
+listed, not designed). No 7.2 scene play opens outside an activity action, so the check would
+only ever answer `MP_PLAY_NOT_ACTIVE`. With no way to start an invite, the guest reply handlers
+wait too.
 
 Records are opened and closed by world-play (051) through events `PlayOpened` and `PlayClosed`
 (assumed names, seam-routed). Handlers: `MpPlayOwnerCheckReq` and `ScenePlayOwnerCheckReq` answer
@@ -801,8 +806,10 @@ In-game checks (need 037, 033 and 050):
 - [x] `invite.rs`, `draft.rs`, `play.rs`: tests, then the draft start handler, the draft guest
   reply logic and the play records.
 - [ ] Register the draft guest replies, and build the mp play and scene play owner check, invite
-  and guest reply handlers. Blocked: the base requests carry no command id and no 7.2 id is
-  recovered, and the invite countdown (`getInviteValidTimeSec`) is not in the 7.2 client.
+  and guest reply handlers. Blocked: the mp play requests have no command id; the scene play
+  ones are mapped (11-24-2026) but need official `checkMatchAvailability` and
+  `checkSkipMatchAvailability`, 051's scene play battles, and the invite countdown
+  (`getInviteValidTimeSec`), which is not in the 7.2 client.
 - [x] `persist.rs`; record in-game items; full gate.
 - [x] Login notifies: `ScenePlayInfoListNotify` needs a burst rank in the game's table. Built:
   `RANK_SCENE_PLAY` (4200) in the game's `login/burst.rs`, `play::notify_scene_plays`.

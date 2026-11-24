@@ -48,7 +48,11 @@ and the save parts.
   pattern id, filled only by tests until 079's recovery), refuses a second live group of one
   parent quest and pattern and allocates the scene's next id from 1 to 9999;
   `remove_pattern_group` unloads it, freeing the id. They are never saved and never unload by
-  range.
+  range. A home world registers no group of a big world scene and its login cleanup keeps their
+  saves: those belong to the owner's big world task (official `getPersonalScene`).
+  - [ ] **In-game:** with the avatar standing in the Serenitea Pot, relog; the server log shows no
+    `of scene 3 registered` (or scene 4, 5, 6) line under `world{kind=Home`, and after leaving the
+    realm the big world's dynamic groups (an open commission's, a slab camp) still load.
   - [ ] **In-game:** finish a monster commission after killing its monsters, then wait for a day
     whose commissions include it again; its monsters are all back, at the revise level of the
     adventure rank band that day.

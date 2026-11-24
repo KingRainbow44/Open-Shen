@@ -1,0 +1,32 @@
+{
+  "name": "Reaction_1061",
+  "triggers": [
+    {
+      "point": "EndPhase",
+      "then": [
+        {
+          "type": "DestroyCard",
+          "target": "This"
+        }
+      ]
+    }
+  ],
+  "modifiers": [
+    {
+      "type": "BeingHitDamageRevise",
+      "delta": 2,
+      "when": {
+        "type": "CurDamageElement",
+        "of": [
+          "Physical",
+          {
+            "Of": "Pyro"
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "count": 1
+  }
+}

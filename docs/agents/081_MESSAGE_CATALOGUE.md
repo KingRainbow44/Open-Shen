@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1195 rows over 1128 distinct messages: 928 mapped, 53 partial, 147 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1200 rows over 1133 distinct messages: 933 mapped, 53 partial, 147 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -56,7 +56,7 @@ Recovering the next message mechanically:
 |---|---|---|---|---|
 | [open-shen-game](#open-shen-game) | 196 | 179 | 8 | 9 |
 | [open-shen-player-core](#open-shen-player-core) | 120 | 114 | 5 | 1 |
-| [open-shen-player-watcher](#open-shen-player-watcher) | 8 | 8 | 0 | 0 |
+| [open-shen-player-watcher](#open-shen-player-watcher) | 10 | 10 | 0 | 0 |
 | [open-shen-ecs](#open-shen-ecs) | 0 | 0 | 0 | 0 |
 | [open-shen-bootstrap](#open-shen-bootstrap) | 0 | 0 | 0 | 0 |
 | [open-shen-crypto](#open-shen-crypto) | 0 | 0 | 0 | 0 |
@@ -91,7 +91,7 @@ Recovering the next message mechanically:
 | [open-shen-feature-craft](#open-shen-feature-craft) | 33 | 32 | 1 | 0 |
 | [open-shen-feature-achievement](#open-shen-feature-achievement) | 14 | 12 | 2 | 0 |
 | [open-shen-feature-gacha](#open-shen-feature-gacha) | 10 | 9 | 1 | 0 |
-| [open-shen-feature-gcg](#open-shen-feature-gcg) | 42 | 29 | 10 | 3 |
+| [open-shen-feature-gcg](#open-shen-feature-gcg) | 45 | 32 | 10 | 3 |
 | [open-shen-feature-mail](#open-shen-feature-mail) | 12 | 10 | 1 | 1 |
 | [open-shen-feature-match](#open-shen-feature-match) | 25 | 19 | 5 | 1 |
 | [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 31 | 1 | 2 |
@@ -479,6 +479,8 @@ Folder `crates/open-shen-player-watcher`. Watchers and push tips; registered in 
 | `GetPushTipsRewardRsp` | S->C | 9626 | push_tips_id_list, retcode | mapped | id and fields: dump name | `src/push_tips.rs` `on_get_reward` |
 | `PushTipsAllDataNotify` | S->C | 26129 | push_tips_list | mapped | id and fields: dump name | `src/push_tips.rs` `all_data`, `src/lib.rs` `login_burst` |
 | `PushTipsChangeNotify` | S->C | 22373 | push_tips_list | mapped | id and fields: dump name | `src/push_tips.rs` `start`, `read_finish`, `take_reward` |
+| `PushTipsReadFinishReq` | C->S | 23199 | push_tips_id | mapped | id: cmd id getter, sender; fields: field shape (push_tips_id) (009, 11-24-2026) | `src/push_tips.rs` `on_read_finish` |
+| `PushTipsReadFinishRsp` | S->C | 24454 | retcode, push_tips_id | mapped | id and fields: dump name | `src/push_tips.rs` `on_read_finish` |
 | `WatcherAllDataNotify` | S->C | 329 | watcher_list | mapped | id and fields: dump name | `src/client.rs` `all_data`, `src/lib.rs` `login_burst` |
 | `WatcherChangeNotify` | S->C | 682 | new_watcher_list, removed_watcher_list | mapped | id: dump name; fields: writer tags (new_watcher_list); writer tags, AstaPS (removed_watcher_list) | `src/client.rs` `announce`, `announce_added`, `announce_removed` (callers: `src/global.rs` `finish` and `on_quest_finished`; `src/api.rs`) |
 | `WatcherEventNotify` | C->S | 29994 | watcher_id, add_progress | mapped | id and fields: dump name | `src/client.rs` `on_event_notify` |
@@ -1631,6 +1633,9 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGGrowthLevelTakeRewardRsp` | S->C | 25925 | retcode, level | mapped | id: cmd id getter; fields: writer tags (retcode, level) | `src/progress.rs` `on_take_level_reward` |
 | `GCGInitFinishReq` | C->S | 28305 | none | mapped | id: field shape (likely) | `src/duel.rs` `on_init_finish` |
 | `GCGInitFinishRsp` | S->C | 6879 | retcode* | partial | id: field shape (likely); not mapped: retcode; the candidate `retcode` number comes only from an unverified export and is withheld | `src/duel.rs` `on_init_finish` |
+| `GCGInviteBattleNotify` | S->C | 9200 | confirm_end_time | mapped | id and fields: dump name | `src/invite.rs` `invite` |
+| `GCGInviteGuestBattleReq` | C->S | 8032 | uid | mapped | id: cmd id getter, AstaPS (likely); fields: field shape (uid) (009, 11-24-2026) | `src/invite.rs` `on_invite_guest` |
+| `GCGInviteGuestBattleRsp` | S->C | 27960 | uid, confirm_end_time, retcode | mapped | id and fields: dump name | `src/invite.rs` `on_invite_guest` |
 | `GCGLevelChallengeNotify` | S->C | 20732 | unlock_boss_challenge_list, level_list, unlock_world_challenge_list | mapped | id and fields: dump name | `src/login.rs` `level_challenge_notify` |
 | `GCGOperationReq` | C->S | 21496 | op_seq* | partial | id: dump name; not mapped: op_seq; the op queue keys on 0 | `src/duel.rs` `on_operation`, `src/intent.rs` `ForwardDuelOperation` (`op` and `redirect_uid` ride along to multi, unread here) |
 | `GCGSettleNotify` | S->C | 2722 | forbid_finish_challenge_list, finished_challenge_id_list, reward_item_list, win_controller_id, reason, game_id, business_type, is_win | mapped | id: cmd id getter, AstaPS; fields: writer tags, dump name (forbid_finish_challenge_list, finished_challenge_id_list, game_id); writer tags, field shape (reward_item_list, is_win); writer tags (win_controller_id, reason, business_type) | `src/duel.rs` `end_duel` |
@@ -2412,6 +2417,9 @@ Message, then every component that has it (row, or "(named)" only).
 - `GCGHeartBeatNotify`: multi, game (named), feature-gcg (named)
 - `GCGInitFinishReq`: feature-gcg
 - `GCGInitFinishRsp`: feature-gcg
+- `GCGInviteBattleNotify`: feature-gcg
+- `GCGInviteGuestBattleReq`: feature-gcg
+- `GCGInviteGuestBattleRsp`: feature-gcg
 - `GCGLevelChallengeNotify`: feature-gcg
 - `GCGMessagePackNotify`: multi
 - `GCGOperationReq`: multi, feature-gcg, game (named)
@@ -2766,6 +2774,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `PullRecentChatRsp`: feature-social
 - `PushTipsAllDataNotify`: player-watcher
 - `PushTipsChangeNotify`: player-watcher
+- `PushTipsReadFinishReq`: player-watcher
+- `PushTipsReadFinishRsp`: player-watcher
 - `QueryCodexMonsterBeKilledNumReq`: feature-achievement
 - `QueryCodexMonsterBeKilledNumRsp`: feature-achievement
 - `QueryPathReq`: game

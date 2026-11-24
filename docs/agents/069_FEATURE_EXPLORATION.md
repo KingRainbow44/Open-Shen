@@ -2120,3 +2120,8 @@ None.
   as official `notifyWorldAndOwnerData` does at every world enter (the login one stays, as
   official's `notifyAllData`); the client's notify handler clears its bundles and re-adds them,
   marks included. `is_activated` plays no part in the mark.
+- [11-24-2026] (02:26:53) In-game L3-3 on `fix/game-ingame-lead3-fails`: the broken link was 062's,
+  not this crate's: 2005041 is outside activity 2005's resolvable conds (its `condGroupId` names a
+  server-only cond group), so it never met and `on_activity_cond_changed` never ran. 062's
+  `ActivityIndex` now tracks conds a blossom refresh row pairs with an activity. This crate is
+  unchanged; its `blossom.rs` checks stay unticked, not run.

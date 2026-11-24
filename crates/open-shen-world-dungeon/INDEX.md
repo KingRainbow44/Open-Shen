@@ -173,12 +173,24 @@ settle and its countdown.
   the uid, `DungeonStatueClaimed`), `StatuePlan`.
   - [x] **In-game:** clear a domain and claim the reward tree with original resin; the reward
     list shows, resin drops by the cost, and claiming again is refused.
-  - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
+  - [x] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows three times the panel's amounts, as the dialog
     promises.
-  - [ ] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original
+  - [x] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original
     Resin to claim 2 times" at the reward tree; the resin drops by 40 and the reward list shows
     twice the panel's amounts.
+  - [x] **In-game:** clear a domain holding Fragile Resin (107009) and too little Original Resin;
+    the reward tree's Replenish offers it, using it spends one and adds 60 Original Resin, and
+    the claim with Original Resin then goes through.
+  - [ ] **In-game:** the same with Transient Resin (107012): the tree offers it, one is spent and
+    nothing else, and the rewards arrive.
+  - [ ] **In-game:** clear a domain and pick "Use Primogems ×50 to claim 3 times" at the reward
+    tree; 50 Primogems and nothing else are spent and three times the rewards arrive.
+  - [ ] **In-game:** after claiming the reward tree, the reward menu lists what was obtained and
+    offers leaving (back to the domain door) and challenging again (the domain restarts).
+  - [ ] **In-game:** in co-op, after the claim, challenging again unlocks after the client's
+    delay; every player is asked, the domain restarts only once all accept, and one decline or
+    one player leaving cancels it.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level and a revised daily domain), players entering through
   the handshake, a Lua probe on the settle, reward and slip die events, a persistent dungeon variant, two never-ending

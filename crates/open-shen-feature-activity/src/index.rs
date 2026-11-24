@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ActivityTables, NewActivityRow};
+use open_shen_resources::{
+    ActivityTables, BlossomRefreshCondType, ExplorationTables, NewActivityRow, ResourcePack,
+};
 use open_shen_types::DungeonId;
 
 use crate::ids::{ActivityCondId, ActivityId};
@@ -13,14 +15,15 @@ pub struct ActivityIndex {
     watchers: BTreeMap<u32, ActivityId>,
     dungeons: BTreeMap<DungeonId, Vec<ActivityId>>,
     conds: BTreeMap<ActivityCondId, Vec<ActivityId>>,
-    /// Official `activity_cond_set_map`: the conds an activity evaluates.
+    /// Official `activity_cond_set_map`, plus blossom pairs for an activity the group table lacks.
     activity_conds: BTreeMap<ActivityId, Vec<ActivityCondId>>,
     /// Ascending score reward ids.
     score_rewards: BTreeMap<ActivityId, Vec<u32>>,
 }
 
 impl ActivityIndex {
-    pub fn build(tables: &ActivityTables) -> Self {
+    pub fn build(data: &ResourcePack) -> Self {
+        let tables = data.activity();
         let mut index = Self::default();
         for row in tables.activities.iter() {
             let activity = ActivityId(row.activity_id);
@@ -30,11 +33,14 @@ impl ActivityIndex {
             for &dungeon in &row.dungeons {
                 index.dungeons.entry(dungeon).or_default().push(activity);
             }
-            let conds = resolve_conds(tables, row);
-            for &cond in &conds {
-                index.conds.entry(cond).or_default().push(activity);
+            for cond in resolve_conds(tables, row) {
+                index.add_cond(activity, cond);
             }
-            index.activity_conds.insert(activity, conds);
+        }
+        for (activity, cond) in blossom_activity_conds(data.exploration()) {
+            if !has_table_group(tables, activity) {
+                index.add_cond(activity, cond);
+            }
         }
         for row in tables.score_rewards.iter() {
             let rows = index.score_rewards.entry(ActivityId(row.activity_id));
@@ -51,11 +57,20 @@ impl ActivityIndex {
         self.dungeons.get(&dungeon).map_or(&[], Vec::as_slice)
     }
 
+    fn add_cond(&mut self, activity: ActivityId, cond: ActivityCondId) {
+        let listed = self.activity_conds.entry(activity).or_default();
+        if listed.contains(&cond) {
+            return;
+        }
+        listed.push(cond);
+        self.conds.entry(cond).or_default().push(activity);
+    }
+
     pub fn cond(&self, cond: ActivityCondId) -> &[ActivityId] {
         self.conds.get(&cond).map_or(&[], Vec::as_slice)
     }
 
-    pub fn conds_of(&self, activity: ActivityId) -> &[ActivityCondId] {
+    pub fn activity_conds(&self, activity: ActivityId) -> &[ActivityCondId] {
         self.activity_conds
             .get(&activity)
             .map_or(&[], Vec::as_slice)
@@ -88,9 +103,39 @@ fn resolve_conds(tables: &ActivityTables, row: &NewActivityRow) -> Vec<ActivityC
     conds
 }
 
+/// True once the cond group table resolves any of the activity's `condGroupId` entries.
+fn has_table_group(tables: &ActivityTables, activity: ActivityId) -> bool {
+    let Some(row) = tables.activities.get(activity.0) else {
+        return false;
+    };
+
+    row.cond_group
+        .iter()
+        .any(|&id| tables.cond_groups.contains(id))
+}
+
+/// Blossom refreshes' `(activity, cond)` pairs; a stand-in while the group table lacks the group.
+fn blossom_activity_conds(tables: &ExplorationTables) -> Vec<(ActivityId, ActivityCondId)> {
+    let mut pairs = Vec::new();
+    for row in tables.blossom_refreshes.iter() {
+        for cond in &row.refresh_cond_vec {
+            if cond.kind != BlossomRefreshCondType::ActivityCond {
+                continue;
+            }
+            for [activity, cond_id] in cond.param.as_chunks::<2>().0 {
+                pairs.push((ActivityId(*activity), ActivityCondId(*cond_id)));
+            }
+        }
+    }
+
+    pairs
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{ActivityCondGroupRow, ActivityCondRow, Table};
+    use open_shen_resources::{
+        ActivityCondGroupRow, ActivityCondRow, BlossomRefreshCond, BlossomRefreshRow, Table,
+    };
 
     use super::*;
 
@@ -101,6 +146,8 @@ mod tests {
     const ROWLESS_COND: u32 = 50_490_499;
     /// No group of that id; a cond row of its own.
     const BARE_COND: u32 = 2_003_001;
+    /// Paired with `ACTIVITY` by a blossom refresh row only.
+    const BLOSSOM_COND: u32 = 50_490_601;
 
     fn tables(cond_group: Vec<u32>) -> ActivityTables {
         let activity = NewActivityRow {
@@ -126,31 +173,62 @@ mod tests {
         }
     }
 
+    fn index(cond_group: Vec<u32>) -> ActivityIndex {
+        let blossom = BlossomRefreshRow {
+            id: 17,
+            refresh_cond_vec: vec![BlossomRefreshCond {
+                kind: BlossomRefreshCondType::ActivityCond,
+                param: vec![ACTIVITY, BLOSSOM_COND],
+            }],
+            ..BlossomRefreshRow::default()
+        };
+        let exploration = ExplorationTables {
+            blossom_refreshes: Table::from_rows("blossoms", vec![blossom]).unwrap(),
+            ..ExplorationTables::default()
+        };
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_activity(tables(cond_group));
+        pack.set_exploration(exploration);
+
+        ActivityIndex::build(&pack)
+    }
+
     fn ids(conds: &[u32]) -> Vec<ActivityCondId> {
         conds.iter().copied().map(ActivityCondId).collect()
     }
 
     #[test]
     fn a_cond_group_resolves_to_its_conds_with_a_row_each_once() {
-        let index = ActivityIndex::build(&tables(vec![GROUP]));
+        let index = index(vec![GROUP]);
 
-        assert_eq!(index.conds_of(ActivityId(ACTIVITY)), ids(&CONDS));
+        assert_eq!(index.activity_conds(ActivityId(ACTIVITY)), ids(&CONDS));
     }
 
     #[test]
     fn an_id_the_group_table_lacks_reads_as_a_cond_id() {
-        let index = ActivityIndex::build(&tables(vec![BARE_COND, GROUP]));
+        let index = index(vec![BARE_COND, GROUP]);
 
         let expected = ids(&[BARE_COND, CONDS[0], CONDS[1]]);
-        assert_eq!(index.conds_of(ActivityId(ACTIVITY)), expected);
+        assert_eq!(index.activity_conds(ActivityId(ACTIVITY)), expected);
     }
 
     #[test]
     fn a_group_member_finds_its_activity_and_the_group_id_does_not() {
-        let index = ActivityIndex::build(&tables(vec![GROUP]));
+        let index = index(vec![GROUP]);
 
         assert_eq!(index.cond(ActivityCondId(CONDS[1])), [ActivityId(ACTIVITY)]);
         assert!(index.cond(ActivityCondId(GROUP)).is_empty());
         assert!(index.cond(ActivityCondId(ROWLESS_COND)).is_empty());
+    }
+
+    #[test]
+    fn a_blossom_pair_stands_in_only_while_the_table_lacks_the_activitys_group() {
+        let lacking = index(vec![BARE_COND]);
+        let resolved = index(vec![GROUP]);
+
+        let stand_in = ids(&[BARE_COND, BLOSSOM_COND]);
+        assert_eq!(lacking.activity_conds(ActivityId(ACTIVITY)), stand_in);
+        assert_eq!(resolved.activity_conds(ActivityId(ACTIVITY)), ids(&CONDS));
+        assert!(resolved.cond(ActivityCondId(BLOSSOM_COND)).is_empty());
     }
 }

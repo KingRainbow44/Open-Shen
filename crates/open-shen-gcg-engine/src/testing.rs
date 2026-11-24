@@ -425,6 +425,7 @@ mod duels {
             Effect::CreateCard {
                 card: CardId(id),
                 place,
+                max_stack: None,
             },
         );
 

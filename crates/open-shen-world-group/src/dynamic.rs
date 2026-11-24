@@ -14,6 +14,7 @@ use crate::load::{
 };
 use crate::persist::BlockStore;
 use crate::scripts::SceneScripts;
+use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
 
 /// Runtime only, as official: login hooks (quest rollbacks and starts, daily tasks) register again.
@@ -62,6 +63,10 @@ pub fn register_dynamic_group(
 ) -> Result<(), GroupError> {
     if !is_dynamic_load(world, scene, group) {
         debug!("group {group} of scene {scene} is not dynamic_load, not registered");
+        return Ok(());
+    }
+    if of_other_world(world, scene) {
+        debug!("group {group} of scene {scene} belongs to the other world task, not registered");
         return Ok(());
     }
 
@@ -139,6 +144,18 @@ pub fn unregister_dynamic_group(
     }
 }
 
+/// A home world's login replays its owner's big world registrations; official keeps those apart.
+fn of_other_world(world: &World, scene: SceneId) -> bool {
+    if scene_entity(world, scene).is_some() {
+        return false;
+    }
+    let Some(row) = world.resource::<GameData>().0.scene().scenes.get(scene) else {
+        return false;
+    };
+    let kind = SceneKind::from_type(scene, row.scene_type);
+    kind.is_ok_and(|kind| kind.world_kind() != world.resource::<WorldOwner>().kind)
+}
+
 fn is_dynamic_load(world: &World, scene: SceneId, group: GroupId) -> bool {
     world
         .get_resource::<SceneScripts>()
@@ -158,6 +175,9 @@ pub fn clear_unregistered_dynamic_saves(world: &mut World) {
 
     let mut stale = Vec::new();
     for (scene, groups) in scripts.0.iter() {
+        if of_other_world(world, *scene) {
+            continue;
+        }
         for (group, (block, entry)) in &groups.entries {
             let saved = store.group(*block, *group).is_some();
             if entry.dynamic_load && saved && !registered(group) {
@@ -314,7 +334,7 @@ mod tests {
     use super::*;
     use crate::api::find_active_group;
     use crate::group::MemberKind;
-    use crate::persist::collect_dirty_blocks;
+    use crate::persist::{collect_dirty_blocks, insert_loaded_blocks};
     use crate::records::GroupRecords;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
 
@@ -486,6 +506,41 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         harness.kill(monster);
         harness.move_anchor(OWNER, FAR);
         harness.advance(Duration::from_secs(20));
+
+        clear_unregistered_dynamic_saves(&mut harness.world);
+
+        assert!(saved(&harness));
+    }
+
+    /// A home world whose block store holds the owner's saved big world group 3.
+    fn home_with_a_big_world_save() -> Harness {
+        let setup = Setup {
+            groups: &[(3, NEAR, MONSTER)],
+            entry_keys: &[(3, "dynamic_load = true")],
+            world: WorldKind::Home,
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scripts = harness.world.resource::<SceneScripts>().0.clone();
+        let block = scripts[&BIG_WORLD].entries[&THREE].0;
+        let saved = BTreeMap::from([(THREE, SaveEnvelope::default())]);
+        insert_loaded_blocks(&mut harness.world, vec![(block, saved)]);
+        harness
+    }
+
+    #[test]
+    fn a_home_world_registers_no_big_world_group() {
+        let mut harness = home_with_a_big_world_save();
+
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, 4).unwrap();
+
+        let dynamic = harness.world.resource::<DynamicGroups>();
+        assert!(!dynamic.holds(BIG_WORLD, THREE));
+    }
+
+    #[test]
+    fn a_home_world_login_keeps_the_owners_big_world_dynamic_saves() {
+        let mut harness = home_with_a_big_world_save();
 
         clear_unregistered_dynamic_saves(&mut harness.world);
 

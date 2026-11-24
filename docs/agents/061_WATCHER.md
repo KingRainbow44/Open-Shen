@@ -352,7 +352,7 @@ predicate stopped holding at login) keeps its progress dormant for a later enabl
    `PushTipsConfigData` row with its `watcherId` (1,826 rows) goes to `PushTipsState::Start`, sent
    in `PushTipsChangeNotify` (official `finishGlobalWatcher`, `internalAddPushTips`).
 3. `PushTipsReadFinishReq { push_tips_id }`: `Start` to `Read`; response after the change notify.
-   Not built: the base schema gives the request no command id, and the 7.2 client has none.
+   Base command 1796, 7.2 cmd id 23199 (009, 11-24-2026).
 4. `GetPushTipsRewardReq { push_tips_id_list }` (official `takePushTipsReward`): every id must
    have a row (else 5), a state (else 1505) and not be `Finish` (else -1), or the whole batch is
    refused; `Start` and `Read` both qualify; the rewards are checked together, every tip moves to
@@ -974,8 +974,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] `WatcherEventTypeNotify`: tests, then the handler.
 - [ ] `WatcherEventStageNotify` (reads the undecompiled parser).
 - [x] `global.rs`, `push_tips.rs`: tests, then code, the burst hook and `GetPushTipsRewardReq`.
-- [ ] `PushTipsReadFinishReq`: base command 1796 and 7.2 cmd id 23199 recovered by 009
-  (11-24-2026); the handler is not built.
+- [x] `PushTipsReadFinishReq`: base command 1796 and 7.2 cmd id 23199 recovered by 009
+  (11-24-2026); the handler, tests first.
 - [x] `stats.rs`: window tests, then collectors and records.
 - [x] `persist.rs`: round-trip tests, then the entry.
 - [x] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
@@ -1502,3 +1502,7 @@ None.
   `only_a_landing_that_hurts_marks_the_owner_hurt`, and the seam's weekly boss order and
   `the_energy_skill_is_the_current_depot_s`. In-game items on `stats.rs`, `table/stats.rs`,
   `table/player.rs` and the seam's `watcher.rs`, all unrun.
+- [11-24-2026] (09:30:00) `PushTipsReadFinishReq` handler on `feat/m8-recovered-request-handlers`:
+  `push_tips::on_read_finish` (official `onPushTipsReadFinishReq`) runs `read_finish` and answers
+  its retcode with the tip echoed. Test `the_read_reply_echoes_the_tip_with_the_read_result` seen
+  failing on a `todo!()` stub first. In-game check on `src/INDEX.md`, not run.

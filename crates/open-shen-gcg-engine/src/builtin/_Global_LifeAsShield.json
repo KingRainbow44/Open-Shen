@@ -1,0 +1,9 @@
+{
+  "name": "_Global_LifeAsShield",
+  "modifiers": [
+    {
+      "type": "AddShield",
+      "points": 1
+    }
+  ]
+}

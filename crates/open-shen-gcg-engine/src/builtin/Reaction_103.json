@@ -1,0 +1,13 @@
+{
+  "name": "Reaction_103",
+  "on_use": [
+    {
+      "type": "DamageRevise",
+      "delta": 2
+    },
+    {
+      "type": "ChangeOnstage",
+      "to": "EventCharacterNext"
+    }
+  ]
+}

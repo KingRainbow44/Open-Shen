@@ -708,7 +708,7 @@ mod tests {
         let catalog = CardCatalog::for_tests()
             .skill(
                 102,
-                "Reaction_102",
+                "Reaction_122",
                 crate::catalog::SkillTag::Passive,
                 &[],
                 0,

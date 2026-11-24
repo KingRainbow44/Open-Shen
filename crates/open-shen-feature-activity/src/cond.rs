@@ -251,7 +251,7 @@ fn evaluate(
     };
     let kind = kind_of(world, &row.activity_type);
     let hook = |item: &ActivityCondItem| (kind.cond)(world, player, activity, item);
-    let conds = world.resource::<ActivityIndex>().conds_of(activity);
+    let conds = world.resource::<ActivityIndex>().activity_conds(activity);
 
     with_ctx(world, player, activity, record, |ctx| {
         let mut changes = Vec::new();
@@ -345,6 +345,7 @@ mod tests {
     use super::*;
     use crate::ids::ActivityScheduleId;
     use crate::record::ActivityPhase;
+    use crate::testing::{COND_ISLAND, Harness, SUMMER};
 
     /// 2026-11-18 12:00 UTC; the schedule began at the 04:00 reset of that day.
     const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
@@ -581,6 +582,16 @@ mod tests {
             .insert(ActivityCondId(3), CondActive::Inactive);
 
         assert!(!group(&row(vec![level], LogicType::None), &overridden));
+    }
+
+    #[test]
+    fn a_cond_a_blossom_refresh_pairs_with_the_activity_is_tracked_outside_its_group() {
+        let harness = Harness::open(SUMMER);
+
+        let met = harness.record(SUMMER).conds_in(CondState::Met);
+        let mut changed = harness.caught().conds.iter().map(|changed| changed.cond_id);
+        assert_eq!(met, [COND_ISLAND]);
+        assert!(changed.any(|cond| cond == ActivityCondId(COND_ISLAND)));
     }
 
     #[test]

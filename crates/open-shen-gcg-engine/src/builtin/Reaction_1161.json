@@ -1,0 +1,32 @@
+{
+  "name": "Reaction_1161",
+  "modifiers": [
+    {
+      "type": "DamageRevise",
+      "delta": 2,
+      "scope": "OwnSide",
+      "when": {
+        "type": "All",
+        "of": [
+          {
+            "type": "CurDamageElement",
+            "of": [
+              {
+                "Of": "Pyro"
+              },
+              {
+                "Of": "Electro"
+              }
+            ]
+          },
+          {
+            "type": "DamageToOpponentActive"
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "count": 1
+  }
+}

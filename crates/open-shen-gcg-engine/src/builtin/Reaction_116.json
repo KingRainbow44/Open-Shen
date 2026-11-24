@@ -1,0 +1,17 @@
+{
+  "name": "Reaction_116",
+  "on_use": [
+    {
+      "type": "DamageRevise",
+      "delta": 1
+    },
+    {
+      "type": "CreateCard",
+      "card": 116,
+      "place": {
+        "type": "CombatStatus",
+        "side": "Own"
+      }
+    }
+  ]
+}

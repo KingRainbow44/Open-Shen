@@ -30,6 +30,8 @@ pub(crate) enum Action {
         skill: SkillId,
         from_seq: u32,
         use_kind: SkillUse,
+        /// The character a reaction skill reacted on, its scripts' `EventCharacter`.
+        reacted: Option<CardGuid>,
     },
     Damage(Damage),
     /// A character skill's energy gain and `UseSkillEnd`, after everything it set off.
@@ -102,7 +104,8 @@ impl Duel {
                 skill,
                 from_seq,
                 use_kind,
-            } => self.use_skill(catalog, source, skill, from_seq, use_kind),
+                reacted,
+            } => self.use_skill(catalog, source, skill, from_seq, use_kind, reacted),
             Action::Damage(damage) => self.deal(catalog, damage),
             Action::SkillEnd { source, skill } => {
                 self.end_skill(catalog, source, skill);
@@ -135,6 +138,7 @@ impl Duel {
         skill: SkillId,
         from_seq: u32,
         use_kind: SkillUse,
+        reacted: Option<CardGuid>,
     ) -> Vec<Action> {
         if use_kind == SkillUse::Active {
             self.emit(Msg::UseSkill {
@@ -171,7 +175,13 @@ impl Duel {
                 let script = catalog
                     .script(skill)
                     .expect("a script skill has its script");
+                let event = reacted.map(|character| Event {
+                    character: Some(character),
+                    skill: Some(skill),
+                    ..Event::at(TriggerPoint::Reaction, owner)
+                });
                 let ctx = ScriptCtx {
+                    event,
                     from_seq,
                     ..ScriptCtx::new(source, skill)
                 };

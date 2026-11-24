@@ -315,13 +315,15 @@ database schedule rows held only the id and the window.
 
 `NewActivityExcelConfigData.condGroupId` lists cond group ids (7.2's 5049 names `[504901]`); each
 `NewActivityCondExcelConfigData` row is a list of `{ type, param }` items combined by `condComb`.
-`ActivityIndex::conds_of` holds each activity's evaluated cond set, as official
+`ActivityIndex::activity_conds` holds each activity's evaluated cond set, as official
 `rewriteNewActivityExcelConfig` builds `activity_cond_set_map`: every group's `condIds` from 017's
 optional, server-only `Server/NewActivityCondGroupExcelConfigData.json` (`{"condGroupId": u32,
 "condIds": [u32]}`, `079#activity-schedules-and-conditions`), keeping only ids with a cond row,
 each once. A group the table lacks reads as a cond id itself, the behaviour before the table (4
-of 247 7.2 rows name a cond directly). `evaluate` and the cond reverse lookup behind
-`set_cond_state` (official `isActivityContainsCondId`) both read that set.
+of 247 7.2 rows name a cond directly). An activity none of whose groups the table holds also
+takes the conds a blossom refresh row pairs with it (the L3-3 stand-in, 2005041 for 2005); once
+the table holds one of its groups, the table alone decides. `evaluate` and the cond reverse
+lookup behind `set_cond_state` (official `isActivityContainsCondId`) both read that set.
 
 ```rust
 pub struct CondCtx<'a> {
@@ -1026,7 +1028,8 @@ pub fn level(data: &ResourcePack, schedule: ActivityScheduleId, dungeon: u32)
 - `level` is the `ActivityMistTrialLevelDataExcelConfigData` row (017) with that `scheduleId` and
   `dungeonId`; official keys the pair at load and refuses a repeat, the 7.2 table has none.
 - Not built, the rest of official `MistTrialActivity`: the trial avatar entry request
-  (`MistTrialSelectAvatarAndEnterDungeonReq`, a stub), its watchers, settle and exhibition.
+  (`MistTrialSelectAvatarAndEnterDungeonReq`, 7.2 9887, its avatar choice oneof in base since
+  11-24-2026; the reply has no base command or 7.2 id), its watchers, settle and exhibition.
 - Tests (`mist_trial.rs`): `opening_schedule_finds_an_opening_mist_trial_record_only`,
   `level_reads_the_row_of_the_schedule_and_dungeon`.
 
@@ -2066,7 +2069,7 @@ settled.
 |---|---|---|
 | `NewActivityExcelConfigData` | present, named (`activityId`, `activityType`, `condGroupId`, `watcherId`, `dungeonIdList`, `activityCoinIdList`) | activity rows, 409 |
 | `NewActivityCondExcelConfigData` | present, 3,063 rows; only `condId`, `cond` and `condComb` are present (`defaultState`, `isOnlyMeetOnce`, `meetExec`, `expireExec` are server-only and absent); the `param` key is obfuscated (`BGLJBDDGCPF` in the 7.2 dump), AstaPS reads it as `param` | cond groups; `param` read through a serde alias of the scrambled key |
-| `NewActivityCondGroupExcelConfig` | absent, server-only (`079#activity-schedules-and-conditions`); read from the optional `Server/NewActivityCondGroupExcelConfigData.json` | `ActivityIndex::conds_of`, the activity's evaluated conds |
+| `NewActivityCondGroupExcelConfig` | absent, server-only (`079#activity-schedules-and-conditions`); read from the optional `Server/NewActivityCondGroupExcelConfigData.json` | `ActivityIndex::activity_conds`, the activity's evaluated conds |
 | `NewActivityWatcherConfigData` | present, named | watchers, 4,740 |
 | `NewActivityScoreRewardExcelConfigData` | present, named | score rewards |
 | `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
@@ -2237,7 +2240,8 @@ Unit tests:
   `an_or_group_with_no_item_holding_is_not_met_until_activated`.
 - `index.rs`: `a_cond_group_resolves_to_its_conds_with_a_row_each_once`,
   `an_id_the_group_table_lacks_reads_as_a_cond_id`,
-  `a_group_member_finds_its_activity_and_the_group_id_does_not`.
+  `a_group_member_finds_its_activity_and_the_group_id_does_not`,
+  `a_blossom_pair_stands_in_only_while_the_table_lacks_the_activitys_group`.
 - `calendar.rs` and `lifecycle.rs` for open conditions:
   `an_entry_without_open_conds_opens_for_everyone`,
   `an_entry_opens_for_a_player_once_its_open_conds_hold`,
@@ -2844,9 +2848,33 @@ None.
   2400 callers stay unbuilt: gear (`onGearActivityFinishPlayPictureReq`), gacha (the robot
   gacha's `calcWeightAndProduct` and `getCanRecvRobotNum`) and vintage hunting
   (`onPostEnterSceneEvent`'s gallery start) each need their kind first, none of which is built.
+- [11-24-2026] (02:26:53) In-game L3-3 on `fix/game-ingame-lead3-fails`: island blossom 17 never
+  appeared because activity 2005's `condGroupId` is the cond group 200501, whose table is
+  server-only, so the base never evaluated 2005041 and no `ActivityCondChanged` reached 069's
+  blossom refresh. `ActivityIndex` now keeps each activity's conds (`activity_conds`): its
+  `condGroupId` entries, then every cond a blossom refresh row pairs with it
+  (`BLOSSOM_REFRESH_COND_ACTIVITY_COND` params), and `evaluate` walks that list; the cond index
+  and `set_cond_state` see the paired conds too. Agent pick standing in for the group table
+  (`079#activity-schedules-and-conditions`). Test
+  `a_cond_a_blossom_refresh_pairs_with_the_activity_is_tracked_outside_its_group` seen failing
+  first. In-game check on `index.rs`, not run.
+- [11-24-2026] (02:27:35) In-game R12-1 E (5107 page blank) on `fix/game-ingame-lead3-fails`, static
+  read of the 7.2 client, no code change: `ActivityInfo` field 1504 is the
+  `EffigyChallengeV2DetailInfo` oneof the page reads (activity type 3203), its
+  `level_data_list` is field 1, and `EffigyChallengeV2LevelData` reads `level_id` at 1 (the
+  page looks levels up by it) and its only bool, `is_level_open`, at 3. The 7.2 message has four
+  more uints, at 2, 4, 5 and 6; `best_cost_time` stays at 2 unconfirmed, and the client's red dot
+  reads field 6 as "at least 3" (a difficulty). The mapping that was guessed is right, so the
+  blank page has another cause; the page's setup first checks a client module the server does not
+  feed (runtime trace requested). The `effigy_v2.rs` check stays unticked.
 - [11-24-2026] (02:48:33) On `feat/feature-activity-cond-groups` (in-game R14-3): 017 reads the
   optional `Server/NewActivityCondGroupExcelConfigData.json` into `ActivityTables::cond_groups`,
   and `ActivityIndex` resolves each `condGroupId` through it as designed under "Cond groups";
   a group the table lacks reads as a cond id, as before. Tests seen failing first (the index
   ones on a `todo!()` stub, the bundle one on the old `evaluate`). The cond.rs in-game check now
   names the table group 504901 must be in; not run.
+- [11-24-2026] (03:15:25) Merged main's blossom stand-in into the same branch: the table is the
+  official source, and the blossom pairs join an activity's conds only while the table holds none
+  of its groups (`index.rs` test
+  `a_blossom_pair_stands_in_only_while_the_table_lacks_the_activitys_group`); the L3-3 test stays
+  green, as the harness's `SUMMER` has no table group.

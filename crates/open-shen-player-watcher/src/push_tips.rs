@@ -7,7 +7,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::{
     ActionReasonType, GetPushTipsRewardReq, GetPushTipsRewardRsp, PushTipsAllDataNotify,
-    PushTipsChangeNotify, PushTipsData, Retcode,
+    PushTipsChangeNotify, PushTipsData, PushTipsReadFinishReq, PushTipsReadFinishRsp, Retcode,
 };
 use open_shen_resources::reward;
 use open_shen_types::RewardId;
@@ -103,6 +103,21 @@ pub(crate) fn on_get_reward(
     GetPushTipsRewardRsp {
         retcode: taken.err().unwrap_or(Retcode::SUCC).0,
         push_tips_id_list: req.push_tips_id_list,
+        ..Default::default()
+    }
+}
+
+/// Official `onPushTipsReadFinishReq`: the response echoes the tip and follows the change notify.
+pub(crate) fn on_read_finish(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PushTipsReadFinishReq,
+) -> PushTipsReadFinishRsp {
+    let read = read_finish(world, ctx.player, req.push_tips_id);
+
+    PushTipsReadFinishRsp {
+        retcode: read.err().unwrap_or(Retcode::SUCC).0,
+        push_tips_id: req.push_tips_id,
         ..Default::default()
     }
 }
@@ -347,6 +362,31 @@ mod tests {
         assert_eq!(state(&harness, REWARD_TIP), PushTipsState::Finish);
         assert_eq!(state(&harness, TIP), PushTipsState::None);
         assert!(of::<PushTipsChangeNotify>(&harness.sent()).is_empty());
+    }
+
+    #[test]
+    fn the_read_reply_echoes_the_tip_with_the_read_result() {
+        let mut harness = Harness::new();
+        harness.login();
+        harness.set_tip(REWARD_TIP, PushTipsState::Start);
+        harness.sent();
+        let read = |harness: &mut Harness, push_tips_id| {
+            let req = PushTipsReadFinishReq {
+                push_tips_id,
+                ..Default::default()
+            };
+            let ctx = harness.ctx();
+            on_read_finish(&mut harness.world, &ctx, req)
+        };
+
+        let started = read(&mut harness, REWARD_TIP);
+        let unknown = read(&mut harness, TIP);
+
+        assert_eq!(started.retcode, Retcode::SUCC.0);
+        assert_eq!(started.push_tips_id, REWARD_TIP);
+        assert_eq!(state(&harness, REWARD_TIP), PushTipsState::Read);
+        assert_eq!(unknown.retcode, Retcode::PUSH_TIPS_NOT_FOUND.0);
+        assert_eq!(unknown.push_tips_id, TIP);
     }
 
     #[test]

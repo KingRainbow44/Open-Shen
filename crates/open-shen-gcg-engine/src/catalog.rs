@@ -6,6 +6,7 @@ use open_shen_resources::{
 };
 use serde::Deserialize;
 
+use crate::builtin::with_builtins;
 use crate::damage::DamageElement;
 use crate::dice::{Cost, CostItem, CostKind, Element};
 use crate::error::CatalogError;
@@ -158,7 +159,8 @@ impl CardCatalog {
     pub fn load(tables: &GcgTables) -> Result<Self, Vec<CatalogError>> {
         let mut errors = Vec::new();
 
-        let scripts = parse_scripts(&tables.scripts, &mut errors);
+        let files = with_builtins(tables);
+        let scripts = parse_scripts(&files, &mut errors);
         let skills: BTreeMap<SkillId, SkillDef> = tables
             .skills
             .iter()
@@ -237,7 +239,7 @@ impl CardCatalog {
                 .collect(),
             limits: deck_limits(tables.limits),
             scripts,
-            script_bytes: tables.scripts.clone(),
+            script_bytes: files,
             declared,
         };
 

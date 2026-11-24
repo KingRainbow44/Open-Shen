@@ -1,0 +1,17 @@
+{
+  "name": "Reaction_106",
+  "on_use": [
+    {
+      "type": "DamageRevise",
+      "delta": 1
+    },
+    {
+      "type": "CreateCard",
+      "card": 106,
+      "place": {
+        "type": "Status",
+        "on": "EventCharacter"
+      }
+    }
+  ]
+}
