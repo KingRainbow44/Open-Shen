@@ -194,9 +194,14 @@ the avatar save part and the avatar login notifies.
     screen shows and the same traveler is on the field at level 1.
 - `recommend.rs`: The 7.2 character screen's `GetAvatarRecommendationReq` and
   `GetReliquaryRecommendationReq`, answered `SUCC` with no recommendation, the reliquary answer
-  echoing the avatar id and element type.
+  echoing the avatar id and element type; the Training Guide's
+  `BatchGetGameplayRecommendationReq`, answered `SUCC` with the request echoed and each entry
+  refused `AVATAR_ID_ERROR` (official 3.4 with no recommendation config).
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler
     among them; the gate trace shows both requests answered and no undecodable frame.
+  - [ ] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press
+    its Training Guide button; the guide opens on the party and lists each avatar's talent and
+    level-up materials instead of dropping back to the Paimon menu.
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not),
   `renamed_by_quest`, `rename_by_quest` (the trimmed name), `notify_renames`
   (`AvatarRenameInfoNotify` of every rename), `rename_list`; no item rename, no audit.

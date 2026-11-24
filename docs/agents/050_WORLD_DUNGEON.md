@@ -954,6 +954,7 @@ pub struct DailyEntrance {
     pub config_id: u32,                // the `DungeonEntryExcelConfigData` id
     pub point_id: PointId,             // its `dungeonEntryId`
     pub recommend: Option<DungeonId>,
+    pub explorable: bool,              // 7.2 `is_explorable`
 }
 
 /// Err names a point that is no `DungeonEntry` of the scene (official `NOT_FOUND_CONFIG`).
@@ -963,7 +964,13 @@ pub fn daily_entrances(
     week_day: u32,
     player_level: u32,
     unlocked: impl Fn(PointId) -> bool,
+    finished: impl Fn(QuestId) -> bool,
+    roster: impl Fn(u32) -> BTreeSet<DungeonId>,
 ) -> Result<Vec<DailyEntrance>, PointId>;
+
+/// Official `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else `satisfiedCond` by `condComb`.
+pub fn is_explorable(row: &DungeonEntryRow, player_level: u32, finished: impl Fn(QuestId) -> bool)
+    -> bool;
 ```
 
 - Official walks every `DungeonEntryExcelConfigData` row with `isShowInAdvHandbook` (017's
@@ -981,8 +988,16 @@ pub fn daily_entrances(
   `NOT_FOUND_CONFIG` there); official's `getRandomDungeonList` failure (`FAIL` on the day's
   first request for a random id with no row or no dungeon that day) has no stateless
   counterpart, so `dungeons_at` ends the random part instead, as for the entrance panel.
+- `explorable` is official 3.4's `checkDungeonEntryCanBeExplore` (its login point refresh), which
+  3.4 never sends: `isDefaultOpen`, else the conditions (`DUNGEON_ENTRY_CONDITION_LEVEL`: player
+  level at least `param1`; `_QUEST`: quest `param1` finished; any other type fails) combined by
+  `condComb` (`LOGIC_NONE` the first only, none failing; `LOGIC_OR` any; `LOGIC_AND` all; any
+  other comb fails). Official's loader drops trailing empty conditions, so the 7.2 `{}` padding
+  at the end is dropped. The 7.2 Domains page lists an entry as open only when the flag or the
+  row's `isDefaultOpen` is set and files the rest apart, so without it the page stays blank.
 - Tests: fixture entrances (only handbook rows, only unlocked points, config id order, the day's
-  recommendation by level, a point off the scene as `Err`); `tests/pack.rs` on the 7.2 pack
+  recommendation by level, a point off the scene as `Err`); `is_explorable` per comb and
+  condition type, padding included; `tests/pack.rs` on the 7.2 pack
   (51 handbook entrances in scene 3; config 11 at point 131 recommends 5256 at level 40 on
   Monday). The handler is 032's and checked in game.
 
@@ -1706,3 +1721,13 @@ None.
   `StrengthenBasePointExcelConfigData` rows carry no scores, the point table is absent):
   `079#dungeon-strengthen-points`. 7.2's `StrengthenPointData` fields 1 and 4 are also still not
   told apart (client recovery, 009). The map stays empty.
+- [11-24-2026] (01:30:00) On `fix/feature-achievement-handbook-domains-training`, the blank handbook
+  Domains tab: the 7.2 page lists an entry as open only when `DailyDungeonEntryInfo` field 13 is set
+  or the row is `isDefaultOpen`, and filed 39 of the 51 entries apart (runtime trace). Field 13 is
+  base `is_explorable` (009), set from official `checkDungeonEntryCanBeExplore`: `is_explorable` and
+  `DailyEntrance.explorable` as in the design above, over 017's new `cond_comb` and
+  `satisfied_cond`. Tests seen failing on a `todo!()` first; the 7.2 pack test lists all 51 as
+  explorable at level 10 and 14 (config 1 and the trials) at level 9. The unmapped empty 23788 the
+  Domains tab also sends still gets no answer; the trace shows the page's lists filled from the 6912
+  answer alone, and 23788's response stays unidentified. In-game checks on the seam's
+  `dungeon_entry.rs` stay unticked.

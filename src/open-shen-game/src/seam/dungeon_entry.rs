@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, WeeklyBossRules, roster_dungeons};
 use open_shen_player_core::scene_progress::is_point_unlocked;
+use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
 use open_shen_proto::game::{
     DailyDungeonEntryInfo, DungeonEntryInfo, DungeonEntryInfoReq, DungeonEntryInfoRsp,
@@ -162,8 +163,10 @@ fn daily_dungeon_entry_info(
         .get::<PlayerLevel>(ctx.player)
         .map_or(0, |level| level.0);
     let unlocked = |point| is_point_unlocked(world, ctx.player, scene_id, point);
+    let finished = |quest| is_quest_finished(world, ctx.player, quest);
     let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
-    let entrances = match daily_entrances(data, scene_id, week_day, level, unlocked, roster) {
+    let listed = daily_entrances(data, scene_id, week_day, level, unlocked, finished, roster);
+    let entrances = match listed {
         Ok(entrances) => entrances,
         Err(point_id) => {
             debug!(
@@ -203,6 +206,7 @@ fn daily_info(
         dungeon_entry_config_id: entrance.config_id,
         dungeon_entry_id: entrance.point_id.0,
         recommend_dungeon_entry_info: recommended,
+        is_explorable: entrance.explorable,
         ..DailyDungeonEntryInfo::default()
     }
 }
