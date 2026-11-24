@@ -3,9 +3,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::claim_use_op;
-use open_shen_proto::game::GCGDSCardNumChangeNotify;
+use open_shen_proto::game::{GCGDSCardFaceUnlockNotify, GCGDSCardNumChangeNotify};
 use open_shen_resources::{GcgTables, ItemUseOp};
-use open_shen_types::ItemId;
+use open_shen_types::{ItemId, Uid};
 use tracing::warn;
 
 use crate::model::{GcgCardId, GcgDeckSystem};
@@ -114,14 +114,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 
     for gained in &gains {
-        if let Gained::Card(card, num) = *gained {
-            let notify = GCGDSCardNumChangeNotify {
-                num,
-                card_id: card.0,
-                ..GCGDSCardNumChangeNotify::default()
-            };
-            send(world, Recipient::Player(event.uid), notify);
-        }
+        send_gained(world, event.uid, *gained);
     }
     if gains
         .iter()
@@ -137,12 +130,37 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
+fn send_gained(world: &mut World, uid: Uid, gained: Gained) {
+    let to = Recipient::Player(uid);
+    match gained {
+        Gained::Card(card, num) => {
+            let notify = GCGDSCardNumChangeNotify {
+                num,
+                card_id: card.0,
+                ..GCGDSCardNumChangeNotify::default()
+            };
+            send(world, to, notify);
+        }
+        Gained::Face(card, face_type) => {
+            let notify = GCGDSCardFaceUnlockNotify {
+                card_id: card.0,
+                face_type,
+                ..GCGDSCardFaceUnlockNotify::default()
+            };
+            send(world, to, notify);
+        }
+        // The 7.2 client has no back or field unlock notify to send.
+        Gained::Back(_) | Gained::Field(_) => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{GcgCardFaceRow, GcgDeckCosmeticRow, Table};
 
     use super::*;
     use crate::model::OwnedCard;
+    use crate::testing::{BACK_ITEM, CARD_ITEM, FACE_ITEM, FIELD_ITEM, Harness};
 
     fn tables() -> GcgTables {
         let face = GcgCardFaceRow {
@@ -241,5 +259,55 @@ mod tests {
         assert_eq!(again, None);
         let owned = &sys.cards[&GcgCardId(1301)];
         assert_eq!((owned.count, owned.face), (0, 1));
+    }
+
+    fn deck_system(harness: &Harness) -> &GcgDeckSystem {
+        harness.world.get::<GcgDeckSystem>(harness.player).unwrap()
+    }
+
+    #[test]
+    fn a_granted_card_item_adds_the_card_and_notifies_its_count() {
+        let mut harness = Harness::new();
+
+        harness.give(CARD_ITEM, 2);
+
+        let notifies = harness.sent_of::<GCGDSCardNumChangeNotify>();
+        let expected = GCGDSCardNumChangeNotify {
+            num: 2,
+            card_id: 101,
+            ..GCGDSCardNumChangeNotify::default()
+        };
+        assert_eq!(notifies, [expected]);
+        assert_eq!(deck_system(&harness).owned(GcgCardId(101)), 2);
+    }
+
+    #[test]
+    fn a_granted_face_item_unlocks_and_wears_the_face_with_its_unlock_notify() {
+        let mut harness = Harness::new();
+
+        harness.give(FACE_ITEM, 1);
+
+        let notifies = harness.sent_of::<GCGDSCardFaceUnlockNotify>();
+        let expected = GCGDSCardFaceUnlockNotify {
+            card_id: 101,
+            face_type: GOLD_FACE,
+            ..GCGDSCardFaceUnlockNotify::default()
+        };
+        assert_eq!(notifies, [expected]);
+        let owned = &deck_system(&harness).cards[&GcgCardId(101)];
+        assert!(owned.faces.contains(&GOLD_FACE));
+        assert_eq!(owned.face, GOLD_FACE);
+    }
+
+    #[test]
+    fn granted_back_and_field_items_unlock_them() {
+        let mut harness = Harness::new();
+
+        harness.give(BACK_ITEM, 1);
+        harness.give(FIELD_ITEM, 1);
+
+        let sys = deck_system(&harness);
+        assert!(sys.card_backs.contains(&2));
+        assert!(sys.fields.contains(&3));
     }
 }

@@ -9,9 +9,10 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AvatarTables, ConstValueRow, ConstValues, GcgCardRow, GcgCharRow, GcgDeckStorageRow,
-    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgTables, GcgWorldLevelRow, ItemTables,
-    MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table, WeaponTables,
+    AvatarTables, ConstValueRow, ConstValues, GcgCardFaceRow, GcgCardRow, GcgCharRow,
+    GcgDeckCosmeticRow, GcgDeckStorageRow, GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits,
+    GcgTables, GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpenStateRow,
+    QuestTables, ResourcePack, Table, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -21,6 +22,13 @@ use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 pub(crate) const UID: Uid = Uid(10001);
 /// `CONST_VALUE_GCG_UNLOCK_CHARACTER_ITEM_ID` on 7.2, a material.
 pub(crate) const CHARACTER_UNLOCK_ITEM: ItemId = ItemId(107020);
+/// Made up, as 7.2's 330000: card 101 on gain, stack limit 2.
+pub(crate) const CARD_ITEM: ItemId = ItemId(330_001);
+/// Made up, as 7.2's 326000: card 101's gold face on gain.
+pub(crate) const FACE_ITEM: ItemId = ItemId(334_001);
+/// Made up, as 7.2's 339000 and 339500: card back 2 and field 3 on gain.
+pub(crate) const BACK_ITEM: ItemId = ItemId(339_001);
+pub(crate) const FIELD_ITEM: ItemId = ItemId(339_501);
 /// 2026-11-18 12:00 UTC.
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 
@@ -85,6 +93,17 @@ pub(crate) fn gcg_tables() -> GcgTables {
         level_id: 1,
         ..GcgWorldLevelRow::default()
     };
+    let face = GcgCardFaceRow {
+        id: 10101,
+        card_id: 101,
+        card_face_type: "GCG_CARD_FACE_GOLD".into(),
+        item_id: FACE_ITEM.0,
+    };
+    let cosmetic = |id, item: ItemId| GcgDeckCosmeticRow {
+        id,
+        item_id: item.0,
+        ..GcgDeckCosmeticRow::default()
+    };
 
     GcgTables {
         games: Table::from_rows("games", vec![game]).unwrap(),
@@ -94,6 +113,9 @@ pub(crate) fn gcg_tables() -> GcgTables {
         cards: Table::from_rows("cards", cards.collect()).unwrap(),
         levels: Table::from_rows("levels", vec![level(1, 300), level(2, 750), level(3, 0)])
             .unwrap(),
+        card_faces: Table::from_rows("faces", vec![face]).unwrap(),
+        card_backs: Table::from_rows("backs", vec![cosmetic(2, BACK_ITEM)]).unwrap(),
+        fields: Table::from_rows("fields", vec![cosmetic(3, FIELD_ITEM)]).unwrap(),
         deck_storages: Table::from_rows("storages", slots).unwrap(),
         limits: GcgLimits {
             deck_size: 4,
@@ -136,9 +158,27 @@ pub(crate) fn test_pack() -> ResourcePack {
         stack_limit: 999,
         ..MaterialRow::default()
     };
+    let gain = |id, use_op, param: &str, stack_limit| MaterialRow {
+        id,
+        item_type: ItemType::Material,
+        stack_limit,
+        use_on_gain: true,
+        item_use: vec![ItemUse {
+            use_op,
+            use_param: vec![param.to_owned()],
+        }],
+        ..MaterialRow::default()
+    };
+    let materials = vec![
+        unlock_item,
+        gain(CARD_ITEM, ItemUseOp::GainGcgCard, "101", 2),
+        gain(FACE_ITEM, ItemUseOp::GainGcgCardFace, "101", 1),
+        gain(BACK_ITEM, ItemUseOp::GainGcgCardBack, "0", 1),
+        gain(FIELD_ITEM, ItemUseOp::GainGcgCardField, "0", 1),
+    ];
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows("const", vec![init_deck, pvp_game]).unwrap(),
-        materials: Table::from_rows("materials", vec![unlock_item]).unwrap(),
+        materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
     });
     pack.set_gcg(gcg_tables());
