@@ -17,6 +17,7 @@ message AvatarBin
   field 19 trace_effect_id uint32 implicit
   field 20 weapon_skin_id uint32 implicit
   field 21 mirror MirrorBin implicit
+  field 22 skill_cds map<uint32,SkillCdBin> repeated
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
   field 2 costumes uint32 repeated
@@ -133,6 +134,9 @@ message SceneProgressCompBin
   field 3 marks MapMarkBin repeated
   field 4 gadget_chains map<uint32,uint32> repeated
   field 5 obtained_wood_types uint32 repeated
+message SkillCdBin
+  field 1 cd_start_ms fixed64 implicit
+  field 2 full_cd_time_list uint32 repeated
 message StackBin
   field 1 item_id uint32 implicit
   field 2 guid fixed64 implicit

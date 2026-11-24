@@ -1789,6 +1789,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ChangeEnviroWeather", (33, 0)),
         ("ChangeGadgetState", (2_114, 0)),
         ("ChangeTag", (1_062, 0)),
+        ("ClearShareCD", (3, 0)),
         ("ClampDamageReceivedMixin", (2, 0)),
         ("CostStaminaMixin", (46, 0)),
         ("CreateGadget", (4_409, 0)),
@@ -1813,6 +1814,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("KillServerGadget", (157, 0)),
         ("LimitHpDebtsByTagMixin", (1, 0)),
         ("LoseHP", (534, 0)),
+        ("ModifyAvatarSkillCD", (144, 0)),
         ("ModifyBeHitDamageMixin", (28, 0)),
         ("ModifyDamageCountMixin", (48, 0)),
         ("ModifyDamageMixin", (1_694, 0)),
@@ -2804,6 +2806,24 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(burst.proud_skill_group_id, 239);
     assert_eq!(burst.cost_elem_val, 80.0);
     assert_eq!(burst.max_charge_num, 1);
+    assert_eq!(burst.cd_time_s, 20.0);
+    let cooling = avatar.skills.iter().filter(|row| row.cd_time_s > 0.0);
+    assert_eq!(cooling.count(), 641);
+    let ignoring = avatar.skills.iter().filter(|row| row.ignore_cd_minus_ratio);
+    assert_eq!(ignoring.count(), 324);
+    let slotted = avatar.skills.iter().filter(|row| row.cd_slot != 0);
+    assert_eq!(slotted.count(), 29);
+    let shared: Vec<u32> = avatar
+        .skills
+        .iter()
+        .map(|row| row.share_cd_id)
+        .filter(|id| *id != 0)
+        .collect();
+    assert_eq!(shared.len(), 20);
+    assert_eq!(
+        avatar.skills.get(SkillId(20050)).unwrap().share_cd_id,
+        20050
+    );
     let with_element = avatar
         .skills
         .iter()

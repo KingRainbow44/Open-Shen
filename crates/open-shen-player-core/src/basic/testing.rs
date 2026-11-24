@@ -1432,6 +1432,7 @@ fn const_values() -> ConstValues {
             &["5", "225", "104300", "7016", "6"],
         ),
         row("CONST_VALUE_EXPEDITION_INIT_LIMIT", &["2"]),
+        row("CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME", &["5"]),
     ];
     ConstValues::from_rows("consts", rows).unwrap()
 }
