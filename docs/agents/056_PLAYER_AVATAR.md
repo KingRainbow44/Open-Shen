@@ -492,9 +492,9 @@ condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 
   `characterId == avatar_id` (`COSTUME_AVATAR_ERROR`). Updates `AvatarFashion`,
   `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054); `CostumeChanged`
   is not emitted yet (an event outside this module). world-scene sends `AvatarChangeCostumeNotify` with the entity info to
-  `Recipient::World` when the avatar is on the field (it reacts to `Changed<AvatarSceneInfo>`;
-  official `FashionComp::notifyCostumeChange` uses `World::notifyAllPlayer`), so co-op partners
-  see it; off the field only the response tells the client (agent, in-game check).
+  `Recipient::World` for every costume change, on the field or not (it reacts to
+  `Changed<AvatarSceneInfo>`; official `FashionComp::notifyCostumeChange` notifies the world
+  whatever the avatar's place, and the 7.2 dressing room waits for it), so co-op partners see it.
 - `AvatarWearFlycloakReq { avatar_guid, flycloak_id }`: owned; sends
   `AvatarFlycloakChangeNotify` to `Recipient::World` so co-op partners see it.
 - `unlock_costume` and `unlock_flycloak` (055 use ops) add to `Wardrobe` and send
@@ -546,9 +546,11 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   `AvatarDataNotify`: one info per owned skin in id order, its wearers in guid order, and every
   owned skin in the record list. Skins whose row has a use time type (an obfuscated field, value
   `USE_TIME_TYPE_LEY_LINE`) are kept without expiry until its meaning is recovered from the 7.2
-  client; `expire_time` is AstaPS's never-expiring value, 253402300799000. Whether a worn skin
-  shows on the field at all is unverified (the in-game check's job, and Open questions):
-  world-scene's look refresh covers costumes only, and `SceneWeaponInfo` carries no skin id.
+  client; `expire_time` is AstaPS's never-expiring value, 253402300799000. The worn skin rides in
+  `SceneAvatarInfo.weapon_skin_id` and in `SceneWeaponInfo.weapon_skin_id` (base 10, 7.2 field
+  11, named in the maintainer-supplied 7.2 version dump; AstaPS fills the same field), which
+  `scene_weapon` sets, so scene entry and `AvatarEquipChangeNotify` carry it. Nothing refreshes
+  an avatar already on the field when its skin changes (Open questions).
 - Trace effects: `AvatarTraceEffectExcelConfigData` rows carry `avatarId` and `itemId`; the trace
   effect id is the item id. `unlock_trace_effect` adds to `Wardrobe` and sends
   `AvatarGainTraceEffectNotify`. `AvatarChangeTraceEffectReq { avatar_guid, trace_effect_id }`:
@@ -1306,6 +1308,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] the extra level: `check_extra_level`, `extra_level` and the `AvatarExtraLevelUpgradeReq`
     handler in `crates/open-shen-player-core/src/avatar/level.rs`, the rows in 017's
     `AvatarTables.extra_levels`.
+  - [ ] In-game fixes (11-23-2026): `AvatarChangeCostumeNotify` for an off-field avatar too;
+    `SceneWeaponInfo.weapon_skin_id` from `scene_weapon`, tests first.
 - [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
   that lends one); hand 057 and 062 the contract.
   - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
@@ -1342,10 +1346,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - Answered (human, "official init order; recover and build"): each active skill's proud skill at
   its current level (`skill_talent_map`) joins the `Talent` source in official `foreachMyTalent`
   order, written into the talent order under Skills and constellations.
-- Weapon skins on the field: AstaPS's 7.1 `SceneWeaponInfo` carries `weapon_skin_id` at field 11
-  and fills it on scene entry and in `AvatarEquipChangeNotify`; base and v72 lack it. Recover from
-  the 7.2 client whether its weapon model reads the skin from there; if so, the worn skin never
-  shows on the field until world-scene sends it. Not built here.
+- Weapon skins on the field: recovered (11-23-2026). The 7.2 `SceneWeaponInfo` holds the skin
+  at 11 under the same obfuscated name as `SceneAvatarInfo.weapon_skin_id`; base and v72 now map
+  it and `scene_weapon` fills it. Still open: what refreshes a field avatar's weapon model when
+  the skin changes. No official server has skins; AstaPS replaces the entity and flashes a fake
+  weapon change, which is not built here. Recover the 7.2 client's reaction to
+  `AvatarWeaponSkinDataNotify`, or decide on a refresh.
 - `AvatarWeaponSkinDataNotify` timestamp: AstaPS's 7.1 notify has a `uint64 timestamp` at field
   20000 that base lacks. Recover from the 7.2 client whether it reads one and what it holds.
 - `WeaponSkinInfo.expire_time`: its meaning is not recovered; the year 9999 value is an agent
@@ -1993,3 +1999,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   the three 7.2 scrambled keys, 045). The saved energy (042's `cur_energy`) now holds the gauge for
   these avatars, as official `cur_elem_energy` holds an element's. Test
   `a_special_energy_burst_gives_the_gauge_size_and_the_burst_cost` added, not yet compiled.
+- [11-23-2026] (18:55:41) In-game fix agent: an off-field costume change now gets
+  `AvatarChangeCostumeNotify` like an on-field one (official `notifyCostumeChange`; the 7.2
+  dressing room hung waiting for it), and `scene_weapon` fills the new
+  `SceneWeaponInfo.weapon_skin_id` (7.2 field 11), so the field model can show a worn skin after
+  scene entry. Tests first in world-scene's `info.rs` and `skin.rs`; the live refresh stays open.
