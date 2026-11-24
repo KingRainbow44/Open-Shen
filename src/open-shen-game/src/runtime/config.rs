@@ -8,7 +8,7 @@ use serde::Deserialize;
 pub struct RuntimeConfig {
     pub tick_hz: u32,
     pub inbox_capacity: usize,
-    /// Per world: official caps one player's `EventCenter` at 800 and never group events.
+    /// The official `EventCenter` cap.
     pub max_signals: u32,
     pub max_rounds: u32,
     pub idle_unload_ms: u64,
@@ -24,7 +24,7 @@ impl Default for RuntimeConfig {
         Self {
             tick_hz: 10,
             inbox_capacity: 1024,
-            max_signals: 8000,
+            max_signals: 800,
             max_rounds: 16,
             idle_unload_ms: 30_000,
             home_idle_unload_ms: 600_000,
@@ -88,7 +88,7 @@ mod tests {
         assert_eq!(config.panic_limit, 3);
         assert_eq!(config.panic_window(), Duration::from_secs(60));
         let limits = config.settle_limits();
-        assert_eq!((limits.max_signals, limits.max_rounds), (8000, 16));
+        assert_eq!((limits.max_signals, limits.max_rounds), (800, 16));
     }
 
     #[test]
