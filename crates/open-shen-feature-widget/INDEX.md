@@ -28,7 +28,8 @@ and fireworks.
 - `src/attach_group.rs`: Attach ability group widgets (official
   `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
   second group (`WidgetUseAttachAbilityGroupChangeNotify`), leaving quick use takes it off
-  silently, `take_off` (official `takeoffUseAttachAbilityGroupWidget`, on a vehicle or scene
+  silently, the quick use pays nothing (a capture net is paid on the catch), `take_off`
+  (official `takeoffUseAttachAbilityGroupWidget`, on a vehicle or scene
   entry) and `on_avatar_changed` take it off with a notify, a loss of its own material runs
   official `onLoseItemEvent` (`ItemsLost`), and `WidgetUpdateExtraCDReq` starts the shared group
   and arms a capture widget's skill.
@@ -38,6 +39,8 @@ and fireworks.
     a second use takes it off, and switching character while it is on takes it off.
   - [ ] **In-game:** `give 220043 1` (a capture net, `$type` `BJDIOFNCDCA`), slot it and use its
     skill; the shared cooldown ring starts and a second use inside it is refused.
+  - [ ] **In-game:** `give 220043 2`, slot it and press Z twice; the bag still holds 2 nets. Press
+    Z, shoot with E: the E button counts its 10 s down instead of a huge number and unlocks.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
   (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
@@ -46,11 +49,11 @@ and fireworks.
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
   `AbilityScope` (`isTeam`).
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
-  5 s defaults), `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with
-  `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
+  5 s defaults; `now_of`: an `isUnderTimeScale` group counts the player's game time),
+  `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
   `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`),
-  `settle`/`settle_player` (on spawn, a use stamped past the clock after a rewind restarts at
-  now), `clear` (every group, anchor and bonfire cooldown, each group sent as ready).
+  `settle`/`settle_player` (at each login, a use stamped past the clock after a rewind restarts
+  at now), `clear` (every group, anchor and bonfire cooldown, each group sent as ready).
   - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then
     `time reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
 - `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
