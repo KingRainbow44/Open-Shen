@@ -302,7 +302,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   leaving a scene stands and stops dashing (`clear_motion_state`, official `clearMotionState`);
   `on_disconnect` does the same to the current avatar and stops its timer (`TimerStopped`, official
   `stopTimer`) until it enters a scene again.
-  - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
+  - [x] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
