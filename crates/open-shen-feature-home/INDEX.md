@@ -46,10 +46,14 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/snapshot.rs`: `HomeSnapshot` (with the trust exp, the current realm's room and comfort
   parts and every suite id ever saved), `ArrangementFacts`, `on_arrangement`, `on_comfort`,
   `on_level`, `LayoutChange` and `on_layout` (032 calls it after each save or realm change),
-  `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts, and `basic_info`
-  and `comfort_info` for a player outside the home.
+  `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts (also the answer to
+  `GetFurnitureCurModuleArrangeCountReq`), and `basic_info` and `comfort_info` for a player
+  outside the home.
   - [x] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
     in again outside the home; the furnishing inventory shows that piece as placed.
+  - [ ] **In-game:** enter your realm; the gate trace shows `GetFurnitureCurModuleArrangeCountReq`
+    (498) answered by `FurnitureCurModuleArrangeCountNotify` listing the realm's placed
+    furnishings, and the server log shows no unhandled 498.
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
   unregistered: 7.2 has no command id for its request).
