@@ -1,0 +1,13 @@
+{
+  "name": "Reaction_110",
+  "on_use": [
+    {
+      "type": "Damage",
+      "element": {
+        "Of": "Electro"
+      },
+      "amount": 1,
+      "target": "EventCharacterOthers"
+    }
+  ]
+}

@@ -194,7 +194,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId`, `ActivityCondId`, `ExhibitionId` (its
   series is `id / 1000`) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
-  ids to their activity.
+  ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
+  evaluates): its `condGroupId` entries, then the conds a blossom refresh row pairs with it.
+  - [ ] **In-game:** with activity 2005 open between its days 10 and 20, `quest accept 4001309`
+    then `quest finish 4001309`; the gate trace shows `ActivityCondStateChangeNotify` for 2005
+    with 2005041 among the met conds.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed)
   and the schedule list built from a record; `send_info` for a kind's detail change.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked and group

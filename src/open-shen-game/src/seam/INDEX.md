@@ -812,13 +812,17 @@ and info hooks, and the moderation callout.
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene. Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
   watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
-  `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), `AbilityStateChanged` adding a
+  `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
+  monster without feature tag 9001 (the attacker's critical record), `AbilityStateChanged` adding a
   state to an avatar, and `AvatarMotionChanged` (with game time, position and whether the player
   is entering a scene) reach the owner's `stats`. `QUEST_GLOBAL_VAR_EQUAL` and
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
   `DailyTaskVarChanged`.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play
     until quest global var 40001 reaches 3; 84506 completes with no relog.
+  - [ ] **In-game:** with achievement 82041 (`MAX_CRITICAL_DAMAGE` 5000) open, land a critical
+    hit above 5000 on a boar; 82041 does not move. Land one on a hilichurl; 82041 completes, and
+    after a relog a smaller critical hit leaves 82042's progress at the larger one.
   - [ ] **In-game:** with achievement 84519 (`DAILY_TASK_VAR_EQUAL` task 24800, var 1 at 1) open,
     take commission 24800 and reach its var; 84519 completes.
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259

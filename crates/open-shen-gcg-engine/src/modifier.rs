@@ -2,7 +2,7 @@ use crate::catalog::CardCatalog;
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{Cost, CostItem, CostKind, DieFace};
 use crate::ids::{CardGuid, Controller, SkillId};
-use crate::script::{CostDelta, Modifier, TriggerPoint};
+use crate::script::{CostDelta, Modifier, ReviseScope, TriggerPoint};
 use crate::state::{Duel, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
@@ -98,14 +98,20 @@ impl Duel {
         let event = Event {
             character: Some(damage.source),
             skill: Some(damage.skill),
+            element: Some(damage.element),
+            target: Some(damage.target),
             ..Event::at(TriggerPoint::DealDamage, source_side)
         };
         for held in self.held(catalog, source_side) {
-            let Modifier::DamageRevise { delta, when } = &held.modifier else {
+            let Modifier::DamageRevise { delta, when, scope } = &held.modifier else {
                 continue;
             };
             let ctx = self.ctx(&held, event.clone());
-            if !self.covers(held.card, damage.source) || !self.holds(catalog, &ctx, when) {
+            let covered = match scope {
+                ReviseScope::Covered => self.covers(held.card, damage.source),
+                ReviseScope::OwnSide => true,
+            };
+            if !covered || !self.holds(catalog, &ctx, when) {
                 continue;
             }
             let delta = self.value(catalog, &ctx, *delta);
@@ -120,8 +126,11 @@ impl Duel {
                 continue;
             }
             match &held.modifier {
-                Modifier::BeingHitDamageRevise { delta } => {
+                Modifier::BeingHitDamageRevise { delta, when } => {
                     let ctx = self.ctx(&held, event.clone());
+                    if !self.holds(catalog, &ctx, when) {
+                        continue;
+                    }
                     let delta = self.value(catalog, &ctx, *delta);
                     damage.amount = damage.amount.saturating_add_signed(delta);
                     used.push(held.card);
@@ -380,6 +389,59 @@ mod tests {
         assert_eq!(hp(&duel, own[0]), 8);
         assert_eq!(hp(&duel, own[1]), 7);
         assert_eq!(duel.cards[&status].tokens[&TokenKey::LIFE], 1);
+    }
+
+    #[test]
+    fn being_hit_damage_revise_applies_only_while_its_condition_holds() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "BeingHitDamageRevise", "delta": 2,
+                "when": {"type": "CurDamageElement", "of": [{"Of": "Pyro"}]}}],
+                "usage": {"count": 1}"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let b = duel.active(Controller::B).unwrap();
+        let pyro = Effect::Damage {
+            element: DamageElement::Of(Element::Pyro),
+            amount: Value::Const(1),
+            target: Target::OpponentActive,
+        };
+
+        hit_from_b(&mut duel, &catalog, Target::OpponentActive, 1);
+        let after_physical = hp(&duel, a);
+        run(&mut duel, &catalog, b, pyro);
+
+        assert_eq!(after_physical, 9);
+        assert_eq!(hp(&duel, a), 6);
+        assert_eq!(duel.cards[&status].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn an_own_side_damage_revise_covers_its_sides_summons_and_standby_characters() {
+        let catalog = holding(
+            GcgCardType::OnStage,
+            r#""modifiers": [{"type": "DamageRevise", "delta": 1, "scope": "OwnSide"}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let standby = duel.field(Controller::A).characters[1];
+        let b = duel.active(Controller::B).unwrap();
+        create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let summon = duel.add_card(CardId(1), Controller::A, Zone::Summon);
+        duel.fields[0].summons.push(summon);
+        let physical = || Effect::Damage {
+            element: DamageElement::Physical,
+            amount: Value::Const(1),
+            target: Target::OpponentActive,
+        };
+
+        run(&mut duel, &catalog, summon, physical());
+        run(&mut duel, &catalog, standby, physical());
+        hit_from_b(&mut duel, &catalog, Target::OpponentActive, 1);
+
+        assert_eq!(hp(&duel, b), 10 - 2 - 2);
+        assert_eq!(hp(&duel, duel.active(Controller::A).unwrap()), 9);
     }
 
     #[test]

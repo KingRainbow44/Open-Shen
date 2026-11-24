@@ -891,3 +891,10 @@ None.
   `a_brief_bin_from_before_the_show_avatars_decodes_without_them`,
   `a_publish_from_an_older_game_keeps_the_stored_show_avatars` and
   `a_brief_row_from_before_the_show_avatars_answers_fail` seen failing first. Not run in-game.
+- [11-24-2026] (02:23:02) In-game R13-2 on `fix/game-ingame-lead3-fails`: the 7.2 client's
+  `GetPlayerSocialDetailRsp` handler reads the detail's `birthday` before `name_card_id` and throws
+  on an absent one, so the name card page never learned the current card. Both detail builders
+  (the brief's and the server contact's) now always send `birthday`, zeroes when unset, as
+  official 3.4 `fillSocialDetail` always fills it. Test
+  `every_detail_carries_a_birthday_empty_when_unset` seen failing first. In-game check on
+  `profile.rs`, not run.

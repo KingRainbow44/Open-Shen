@@ -93,6 +93,15 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi) and `LeaveDungeon`.
+- `src/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
+  `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
+  open state, self, host enter checks, guest in the host's own world, guest open state, guest
+  enter checks reworded by `transTargetRetcode`), then `GCGInviteBattleNotify` to the guest with
+  the confirm end `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` later. The guest's answer
+  (`GCGApplyInviteBattleReq`) has no 7.2 id, so no invite is accepted yet.
+  - [ ] **In-game:** in co-op, both players past open state 3303 with a valid deck, the host
+    sends the guest a card game duel invite; the guest gets the duel prompt with a 30 s countdown
+    and the host sees no error toast.
 - `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts, faces (as face
   types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify` and
   `GCGDSCardFaceUnlockNotify` (7.2 has no back or field one); gained cards and faces report to

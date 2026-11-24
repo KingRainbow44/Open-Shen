@@ -15,24 +15,24 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondItem, ActivityCondRow, ActivityDayExec, ActivityMistTrialLevelRow,
-    ActivityPushTipsRow, ActivityTables, ActivityWatcherRow, AvatarTables,
-    BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow,
-    CharAmusementStageRow, CharAmusementTables, ConstValueRow, ConstValues, DropTables, DungeonRow,
-    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
-    ExpeditionChallengeRow, ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow,
-    FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
-    FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    ItemTables, LogicType, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
-    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapTables, TreasureSeelieRegionRow, TriggerConfig, TypeName, VintageCampRow,
-    VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
-    WinterCampExploreRow, WinterCampTables,
+    ActivityPushTipsRow, ActivityTables, ActivityWatcherRow, AvatarTables, BlossomRefreshCond,
+    BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty,
+    CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
+    ConstValueRow, ConstValues, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
+    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables,
+    FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow,
+    FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
+    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceStageRow, MaterialRow,
+    MultiTable, NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivityType,
+    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
+    SalvageTables, ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TriggerConfig, TypeName, VintageCampRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
     ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId, Retcode,
@@ -91,6 +91,8 @@ pub(crate) const COND_DAY_ONE: u32 = 5_072_001;
 pub(crate) const COND_WATCHER: u32 = 5_072_002;
 /// Before day 3.
 pub(crate) const COND_EARLY: u32 = 5_072_003;
+/// Day 1 onward; outside `SUMMER`'s cond group, only blossom refresh 17 pairs it with `SUMMER`.
+pub(crate) const COND_ISLAND: u32 = 2_014_041;
 /// `OTHER`'s: quest global var `VAR_KEY` equals 2.
 pub(crate) const COND_VAR: u32 = 5_073_001;
 pub(crate) const VAR_KEY: u32 = 9;
@@ -369,6 +371,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
         cond(
             COND_EARLY,
             vec![cond_item(NewActivityCondType::DaysLess, &["3"])],
+        ),
+        cond(
+            COND_ISLAND,
+            vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
         ),
         cond(
             COND_VAR,
@@ -1017,7 +1023,7 @@ fn fungus_tables() -> FungusTables {
     }
 }
 
-/// The fungus camps' group link bundles.
+/// The fungus camps' group link bundles and the island blossom.
 fn exploration_tables() -> ExplorationTables {
     let bundle = |id, group, revise_level| GroupLinksBundleRow {
         id,
@@ -1030,8 +1036,18 @@ fn exploration_tables() -> ExplorationTables {
         bundle(20_170_103, LATE_CAMP_GROUP, 0),
     ];
 
+    let island = BlossomRefreshRow {
+        id: 17,
+        refresh_cond_vec: vec![BlossomRefreshCond {
+            kind: BlossomRefreshCondType::ActivityCond,
+            param: vec![SUMMER, COND_ISLAND],
+        }],
+        ..BlossomRefreshRow::default()
+    };
+
     ExplorationTables {
         group_link_bundles: Table::from_rows("bundles", bundles).unwrap(),
+        blossom_refreshes: Table::from_rows("blossoms", vec![island]).unwrap(),
         ..ExplorationTables::default()
     }
 }

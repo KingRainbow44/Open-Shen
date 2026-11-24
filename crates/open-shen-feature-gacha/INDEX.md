@@ -47,8 +47,11 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     own art (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
   - [x] **In-game:** with the same four banners set, open Details on Flins' and on Ineffa's
     banner; each lists Lan Yan, Iansan and Aino as its promotional four-stars.
-  - [ ] **In-game:** with the same four banners set, open the weapon banner (1306); its four-star
-    slot names a weapon followed by "etc.", as the 1.0 weapon banner does, instead of `A306`.
+  - [ ] **In-game:** on a pack whose 1306 row's `displayUp4ItemList` holds only the weapon its
+    panel names, with the same four banners set, open the weapon banner (1306); its four-star
+    slot names that weapon followed by "etc.", as the 1.0 weapon banner does, instead of `A306`.
+    The 7.2 client fills one name per panel slot from `display_up4_item_list` and adds "etc." only
+    to the list's last entry.
   - [x] **In-game:** run `open-shen-cli activity calendar set banner 1307 307 <now> <in a year>`,
     then open the wish menu; Vesna's banner shows her art, When Warm Winds Cavort and Diona,
     Chongyun and Faruzan.

@@ -385,6 +385,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         Some(quest::finish_parent_or_refresh),
     ),
     server(
+        T::MaxCriticalDamage,
+        On::RecordRaised,
+        stats::max_critical_damage,
+        Some(stats::max_critical_damage_refresh),
+    ),
+    server(
         T::KilledByCertainMonster,
         On::AvatarKilled,
         scene::killed_by_monster,

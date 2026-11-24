@@ -85,7 +85,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `proto.rs`: Generated `open_shen.player_watcher` messages and the lock test.
 - `push_tips.rs`: `PushTipsState`, `PushTips` (`state`), `start` (official `internalAddPushTips`
   and its change notify), `read_finish` (official `onPushTipsReadFinish`: a held tip not
-  finished turns `Read` with a change notify), `PushTipsAllDataNotify`, `take_reward` and its
+  finished turns `Read` with a change notify) and its `PushTipsReadFinishReq` (the response
+  echoes the tip after the notify), `PushTipsAllDataNotify`, `take_reward` and its
   `GetPushTipsRewardReq` (official `takePushTipsReward`:
   every tip known, started and not finished or the batch is refused, the rewards checked together
   under `PUSH_TIPS_REWARD`, then every tip `Finish`, the grant, one change notify; the response
@@ -93,14 +94,17 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
     open it and claim its reward; Primogems rise by one (reward 300001), and after a relog the tip
     shows as claimed and its reward cannot be claimed again.
+  - [ ] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
+    then open the tip and close it; its new mark clears, and after a relog it stays read.
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
 - `stats.rs`: Official `PlayerWatcherComp`'s collectors, on the player's game time:
   `skill_used` (the 15 s skill window; above 2 energy skills it steps each
   `USE_ENERGY_SKILL_NUM_TIMELIMIT` watcher whose p0 the count reaches, once per 15 s), `mark` and
   `mark_ability_state` (flags the 1 s timer feeds as `Interval` and `IntervalAbilityStates`, then
-  clears), `state_code` (the five 3.4 `AbilityState` bits official names), `Records` (saved, each
-  only rises, `RecordRaised` on a rise), `raise_dash`, `raise_fly`, and `motion_changed`
+  clears), `state_code` (3.4's `ConfigElementType` bits, as the 7.2 client keeps them), `Records`
+  (saved, each only rises, `RecordRaised` on a rise), `raise_dash`, `raise_fly`,
+  `raise_critical_damage`, `is_animal` (feature tag 9001), and `motion_changed`
   (`MotionTimes` on the avatar: a dash start shake, a climb, a dash or glide starting, a stop
   raising its record, a running one raising it at most every 2 s; no fly record in a transfer).
   - [ ] **In-game:** with achievement 82061 (`USE_ENERGY_SKILL_NUM_TIMELIMIT` 5) open, cast five
@@ -110,6 +114,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** glide from a high cliff for a while and land; achievement 81021
     (`MAX_FLY_TIME` 80000) shows the glide's milliseconds, and 81020 (`MAX_FLY_MAP_DISTANCE` 500)
     the straight distance in metres. A shorter glide after leaves both unchanged.
+  - [ ] **In-game:** waits on the 7.2 activity listing watchers 5006005 to 5006010
+    (`CUR_AVATAR_ABILITY_STATE` 32768, 16777216, 32, 8388608, 4194304, 33554432): with it open,
+    get the current avatar hit by Cryo, Pyro, Hydro and Electro in turn; watchers 5006005,
+    5006006, 5006007 and 5006008 each finish within a second of their element.
 - `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
   progress and vars), `WatcherIndex`.

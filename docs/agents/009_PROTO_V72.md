@@ -2169,3 +2169,28 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `on_exchange`) now reaches the 7.2 client. None of the others has a handler yet.
   - Gap summary not regenerated: v72/proto was edited with the overrides by hand, as the
     generator stops on the sorted dump.
+- [11-24-2026] (02:52:50) `feat/proto-v72-m8-recovery-r2`, M8 recovery batch R2 from static analysis
+  of the 7.2 client and the 7.2 pack; evidence in `overrides.json`, golden tests in
+  `v72/tests/golden.rs`.
+  - `GCGDSCardNumChangeNotify` (7436): `card_id` 2, `num` 13. `GCGDSCardProficiencyNotify`
+    (7416): `card_id` 6, `proficiency` 7. Named by the obfuscated names they share with mapped
+    fields (`GCGDSChangeCardFaceReq.card_id`, `CookRecipeData.proficiency`).
+  - `GCGDSCardData`: `num` 4, `face_type` 6, `proficiency` 8, `proficiency_reward_taken_idx_list`
+    10, `card_id` 11, `unlock_face_type_list` 14. The card model copies field 14's list and the
+    face unlock handler appends a face to it, so 14 is the face list. The login burst's cards were
+    empty on 7.2 until now.
+  - The home module's realm entry routine sends `GetPlayerHomeCompInfoReq` 9546,
+    `GetFurnitureCurModuleArrangeCountReq` 498, `FurnitureMakeReq` 28799 (in that order, before
+    `GetHomeExchangeWoodInfoReq` 4386) and `HomeGetBlueprintSlotInfoReq` 1177, all fieldless; the
+    1177 sender sets the flag its reply handler (9551) clears. The first three are likely: their
+    replies are handled by the same module and AstaPS agrees.
+  - `HomePlantSubFieldData`: `home_gather_id` 5, `seed_id` 15. The client looks field 15 up in
+    the plant table keyed by seed id; 5 is the remaining field.
+  - The other undecodable realm entry requests (3486, 28013, 2280, 24181, 29625, 9469, 1419, 7253,
+    5863) and the periodic empty 2343 were tied to a sender module but not to a base message;
+    left to a runtime capture.
+- [11-24-2026] (09:45:00) `feat/m8-recovered-request-handlers`: base `SelectAvatarIndex` gains
+  the oneof `detail` (`mist_trial_avatar_id` 1, `formal_avatar_guid` 2, Starlight's declaration
+  order), so the 7.2 choices at 6 and 1 reach base; lock blessed, golden test
+  `v72_mist_trial_enter_reads_each_slot_s_trial_avatar_at_6_or_formal_guid_at_1` (fails to
+  compile without the base fields). Protocol main `e534683`.

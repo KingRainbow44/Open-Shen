@@ -384,6 +384,9 @@ impl<'a> Tick<'a> {
         let Some(def) = self.catalog.character(id) else {
             return Vec::new();
         };
+        if !self.duel.can_attack(self.catalog, character) {
+            return Vec::new();
+        }
 
         let mut skills = Vec::new();
         for skill in &def.skills {
@@ -629,11 +632,12 @@ mod tests {
     use crate::catalog::CardCatalog;
     use crate::dice::Dice;
     use crate::ids::Controller;
-    use crate::script::{Place, Side};
+    use crate::script::{Place, Side, Target};
     use crate::state::Duel;
     use crate::testing::{T0, create, in_main, with_card};
 
     const FREE_SWITCH: u32 = 900_001;
+    const BLOCKER: u32 = 900_002;
 
     fn side(element: Element) -> u32 {
         DieFace::Of(element).wire()
@@ -832,6 +836,21 @@ mod tests {
             let applied = duel.clone().apply(&catalog, Controller::A, op.clone(), T0);
             assert!(applied.is_ok(), "{op:?} refused: {applied:?}");
         }
+    }
+
+    #[test]
+    fn a_character_that_cannot_attack_gets_no_attack_plan() {
+        let catalog = with_card(CardCatalog::for_tests(), BLOCKER, GcgCardType::State, "")
+            .tags(BLOCKER, &["GCG_TAG_FORBIDDEN_ATTACK"])
+            .build();
+        let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+        let on_active = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, BLOCKER, on_active);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+        let plans = tick.attack_plans(&SkillPlanParams::default());
+
+        assert!(plans.is_empty(), "{plans:?}");
     }
 
     #[test]

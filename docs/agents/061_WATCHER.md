@@ -352,7 +352,7 @@ predicate stopped holding at login) keeps its progress dormant for a later enabl
    `PushTipsConfigData` row with its `watcherId` (1,826 rows) goes to `PushTipsState::Start`, sent
    in `PushTipsChangeNotify` (official `finishGlobalWatcher`, `internalAddPushTips`).
 3. `PushTipsReadFinishReq { push_tips_id }`: `Start` to `Read`; response after the change notify.
-   Not built: the base schema gives the request no command id, and the 7.2 client has none.
+   Base command 1796, 7.2 cmd id 23199 (009, 11-24-2026).
 4. `GetPushTipsRewardReq { push_tips_id_list }` (official `takePushTipsReward`): every id must
    have a row (else 5), a state (else 1505) and not be `Finish` (else -1), or the whole batch is
    refused; `Start` and `Read` both qualify; the rewards are checked together, every tip moves to
@@ -381,7 +381,12 @@ time (`PausableClock`, official `getPlayerTimeMs`), so a paused game expires not
 pub(crate) struct SkillStats { casts: VecDeque<(u64, bool)>, last_stepped: BTreeMap<WatcherId, u64> }
 pub fn skill_used(world: &mut World, player: Entity, is_energy: bool);
 /// Official `RecordValue`, saved; each only ever rises.
-pub struct Records { pub max_dash_ms: f32, pub max_fly_ms: f32, pub max_fly_distance: f32 }
+pub struct Records { pub max_dash_ms: f32, pub max_fly_ms: f32, pub max_fly_distance: f32,
+                     pub max_critical_damage: f32 }
+/// Official `tryUpdateMaxCriticalDamage`.
+pub fn raise_critical_damage(world: &mut World, player: Entity, damage: f32);
+/// Official `TxtConfigMgr::isMonsterAnimal`: the monster row's feature tag group holds 9001.
+pub fn is_animal(feature_tags: &FeatureTagGroups, feature_tag_group_id: u32) -> bool;
 /// Official `is_*_in_last_time_interval_` and the state set, emptied by the 1 s timer.
 pub(crate) struct Interval { last_tick_ms: u64, marks: BTreeSet<Activity>, states: BTreeSet<u32>, .. }
 pub enum Activity { Fly, Dash, Climb, Hurt }
@@ -400,11 +405,25 @@ pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: M
 - `Interval` (official `triggerAndResetStatusInLastTimeInterval`): a repeating 1 s game-time
   timer per player, started on `Login`, feeds `Interval(activity)` for each activity marked since
   the last tick, then `IntervalAbilityStates` with the set, and clears them. `FLY`, `DASH`, `CLIMB` and `CUR_AVATAR_HURT` add 1 on theirs;
-  `CUR_AVATAR_ABILITY_STATE` adds 1 when p0, a 3.4 `AbilityState` bit, is in the set.
+  `CUR_AVATAR_ABILITY_STATE` adds 1 when p0, a 3.4 `AbilityState` bit, is in the set. The bits
+  are 3.4's `ConfigElementType` name table (`ElementWet` 32, `ElementFrozen` 128, `ElementIce`
+  0x8000, `ElementFreeze` 0x10000, `ElementElectric` 0x800000, `ElementFire` 0x1000000, and so
+  on), the same values the 7.2 client's state enum keeps; a state above 32 bits or newer than 3.4
+  has none.
 - Records (official `tryUpdateDashRecord`, `tryUpdateFlyRecord`): a strictly larger value is kept
   and feeds `RecordRaised`; the fly ones are skipped while the player is in a transfer.
   `MAX_DASH_TIME` and `MAX_FLY_TIME` set progress to the record, `MAX_FLY_MAP_DISTANCE` likewise
   once it is above 0, on the event and as their refresh (official `tryCorrectProgress`).
+- `raise_critical_damage` (official `Creature::doHurt`): the seam calls it on world-combat's
+  `CreatureDamaged` with `critical` set, damage above 0 and a monster target that `is_animal`
+  refuses, for the hit's `attacker_uid` (official `findOriginalPlayer`). The record is saved in
+  `RecordValueBin.max_critical_damage` (4) and feeds `RecordRaised`; `MAX_CRITICAL_DAMAGE` sets
+  progress to its whole part once it is above 0, on the event and on add. The animal tag is 9001:
+  official keeps `ANIMAL_FEATURE_TAG_ID` in a function static the 3.4 source does not show, and
+  in the 7.2 pack 9001 is the one tag all 120 `MONSTER_ENV_ANIMAL` and `MONSTER_FISH` rows carry.
+- `ABILITY_STATE_PASS_TIME` stays unbuilt: official times a monster's state from the player of
+  its first holder's apply entity (`state_first_source_entity_id_map_`,
+  `state_start_player_time_ms_map_`), which world-ability's `AbilityStateChanged` does not carry.
 - `motion_changed` (official `Avatar::setMotionState`, `setIsInDash`, `setIsInFly`,
   `tryTriggerFlyAndDashWatcher`): an accepted `DASH_BEFORE_SHAKE` marks a dash; a kept state that
   changed to `CLIMB` or `CLIMB_JUMP` marks a climb; the dash flag turning on marks a dash and
@@ -413,8 +432,8 @@ pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: M
   and straight distance since. On every accepted change, a running dash or fly older than 2 s
   since its last record raises the record by its time so far.
 
-Element reaction collectors, `MAX_CRITICAL_DAMAGE`, `ABILITY_STATE_PASS_TIME` and
-`CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` stay unbuilt (Progress, 11-24).
+Element reaction collectors, `ABILITY_STATE_PASS_TIME` and `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`
+stay unbuilt (Progress, 11-24).
 
 ### Orderings
 
@@ -974,8 +993,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] `WatcherEventTypeNotify`: tests, then the handler.
 - [ ] `WatcherEventStageNotify` (reads the undecompiled parser).
 - [x] `global.rs`, `push_tips.rs`: tests, then code, the burst hook and `GetPushTipsRewardReq`.
-- [ ] `PushTipsReadFinishReq`: base command 1796 and 7.2 cmd id 23199 recovered by 009
-  (11-24-2026); the handler is not built.
+- [x] `PushTipsReadFinishReq`: base command 1796 and 7.2 cmd id 23199 recovered by 009
+  (11-24-2026); the handler, tests first.
 - [x] `stats.rs`: window tests, then collectors and records.
 - [x] `persist.rs`: round-trip tests, then the entry.
 - [x] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
@@ -1502,3 +1521,19 @@ None.
   `only_a_landing_that_hurts_marks_the_owner_hurt`, and the seam's weekly boss order and
   `the_energy_skill_is_the_current_depot_s`. In-game items on `stats.rs`, `table/stats.rs`,
   `table/player.rs` and the seam's `watcher.rs`, all unrun.
+- [11-24-2026] (02:53:48) On `feat/proto-v72-m8-recovery-r2`: the `AbilityState` bits are 3.4's
+  `ConfigElementType` name table, which the 7.2 client's state enum matches, so 32
+  (`ElementWet`), 32768 (`ElementIce`), 8388608 (`ElementElectric`) and 16777216 (`ElementFire`)
+  rows now count; `ElementFrozen` was wrongly 0x10000 and is 0x80 (0x10000 is `ElementFreeze`).
+  `MAX_CRITICAL_DAMAGE` is built as designed above, with `ANIMAL_FEATURE_TAG_ID` 9001 from the 7.2
+  pack (the client code holds no such constant); `ABILITY_STATE_PASS_TIME` stays unbuilt. Tests
+  `each_ability_state_takes_its_bit_from_the_3_4_name_table`,
+  `the_critical_damage_record_keeps_only_a_larger_hit_and_its_watcher_follows`,
+  `a_monster_is_an_animal_only_with_feature_tag_9001` and the seam's
+  `only_a_monster_without_the_animal_tag_keeps_a_critical_record`, each seen failing on a
+  `todo!()` first; the save round trip carries the record. In-game items on `stats.rs` and the
+  seam's `watcher.rs`, not run.
+- [11-24-2026] (09:30:00) `PushTipsReadFinishReq` handler on `feat/m8-recovered-request-handlers`:
+  `push_tips::on_read_finish` (official `onPushTipsReadFinishReq`) runs `read_finish` and answers
+  its retcode with the tip echoed. Test `the_read_reply_echoes_the_tip_with_the_read_result` seen
+  failing on a `todo!()` stub first. In-game check on `src/INDEX.md`, not run.

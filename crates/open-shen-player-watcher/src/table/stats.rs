@@ -79,6 +79,24 @@ pub(super) fn max_fly_map_distance_refresh(cx: &Cx, _: &WatcherConfig) -> Option
     follow(cx, Record::FlyDistance)
 }
 
+/// Official `MaxCriticalDamageWatcher`: as the fly distance, once the record is above 0.
+pub(super) fn max_critical_damage(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    raised(event, Record::CriticalDamage)?;
+    max_critical_damage_refresh(cx, config)
+}
+
+pub(super) fn max_critical_damage_refresh(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
+    let watchers = cx.world.get::<Watchers>(cx.player)?;
+    if watchers.records.max_critical_damage <= 0.0 {
+        return None;
+    }
+    follow(cx, Record::CriticalDamage)
+}
+
 fn raised(event: &WatcherEvent, record: Record) -> Option<()> {
     (*event == WatcherEvent::RecordRaised(record)).then_some(())
 }
@@ -181,6 +199,7 @@ mod tests {
                 max_dash_ms: 4_200.9,
                 max_fly_ms: 9_000.0,
                 max_fly_distance: 0.0,
+                max_critical_damage: 0.0,
             },
         );
         harness.feed(WatcherEvent::RecordRaised(Record::FlyTime));

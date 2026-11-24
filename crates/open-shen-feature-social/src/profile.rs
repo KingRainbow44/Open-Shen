@@ -142,18 +142,19 @@ pub(crate) fn bare_brief(uid: Uid) -> FriendBrief {
 
 pub(crate) fn social_detail(world: &World, entry: &BriefEntry) -> SocialDetail {
     let brief = &entry.brief;
-    let birthday = (brief.birthday_month != 0).then(|| Birthday {
+    // Never absent: the 7.2 client throws on a detail without one, before it takes the name card.
+    let birthday = Birthday {
         month: brief.birthday_month,
         day: brief.birthday_day,
         ..Birthday::default()
-    });
+    };
     SocialDetail {
         uid: brief.uid,
         nickname: brief.nickname.clone(),
         level: brief.level,
         avatar_id: brief.head_avatar_id,
         signature: brief.signature.clone(),
-        birthday,
+        birthday: Some(birthday),
         world_level: brief.world_level,
         online_state: online_state(entry.online),
         param: param(world, brief, entry.online),
@@ -269,6 +270,7 @@ fn contact_detail(profile: &ContactProfile, picture_id: u32) -> SocialDetail {
         is_friend: true,
         name_card_id: profile.name_card_id,
         profile_picture: Some(picture),
+        birthday: Some(Birthday::default()),
         ..SocialDetail::default()
     }
 }
@@ -456,6 +458,28 @@ mod tests {
 
         assert!(open.is_mp_mode_available);
         assert!(!closed.is_mp_mode_available);
+    }
+
+    #[test]
+    fn every_detail_carries_a_birthday_empty_when_unset() {
+        let (mut world, player) = world_with_player();
+        let own = GetPlayerSocialDetailReq {
+            uid: UID.0,
+            ..GetPlayerSocialDetailReq::default()
+        };
+        let contact = GetPlayerSocialDetailReq {
+            uid: SERVER_CONTACT_UID.0,
+            ..GetPlayerSocialDetailReq::default()
+        };
+        with_pictures(&mut world, Vec::new());
+
+        on_get_social_detail(&mut world, &ctx(player), own);
+        let own = detail_rsp(&mut world).detail_data.unwrap();
+        on_get_social_detail(&mut world, &ctx(player), contact);
+        let contact = detail_rsp(&mut world).detail_data.unwrap();
+
+        assert_eq!(own.birthday, Some(Birthday::default()));
+        assert_eq!(contact.birthday, Some(Birthday::default()));
     }
 
     fn with_pictures(world: &mut World, rows: Vec<ProfilePictureRow>) {

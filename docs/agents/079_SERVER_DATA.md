@@ -178,6 +178,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-23-2026] (22:52:33) Dated lines under the activity schedules and conditions entry (effigy V2
   level opening) and the quest accept data entry (fungus plot quest 4008206's begin exec) (062,
   `fix/game-ingame-r12-fails`).
+- [11-24-2026] (02:51:23) The card game card count limits entry (074,
+  `feat/proto-v72-m8-recovery-r2`).
 
 ## Entries
 
@@ -1096,6 +1098,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row's `dayIndex`. `ActivityInfoNotify` (down, 3191) on each day of a recorded 5107 schedule,
   `effigy_challenge_info` (7.2 field 1504), its `level_data_list` entries' `is_level_open` (field
   3), gives each level's open day.
+- `[11-24-2026]` A partial stand-in for `NewActivityCondGroupExcelConfigData` (062's
+  `ActivityIndex::activity_conds`): a cond a `BlossomRefreshExcelConfigData` row pairs with an
+  activity in its `BLOSSOM_REFRESH_COND_ACTIVITY_COND` params (2005041 with 2005, island blossom
+  17) joins that activity's conds, since official `isActivityCondMeet` could only meet it if the
+  activity's group held it. The group table itself is still missing; an
+  `ActivityCondStateChangeNotify` (down) of a recorded 2005 schedule that lists 2005041 confirms
+  the pairing.
 
 ### Sign-in, bonus and op activity schedules
 
@@ -1198,6 +1207,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   client's `ManualTextMapConfigData`, and each row's key is checked against it (063).
 - [11-23-2026] (15:30:14) Prefabs are client data too: Vesna's is `A307` and Vodyanitsa's `A308`.
   Mitya's and the six five-star weapons' are still to be found in the 7.2 client (063).
+- [11-24-2026] (02:27:24) `displayUp4ItemList` is a panel list, not the up list: official 3.4 sends the
+  row's `display_up4_item_vec` as is, and the 7.2 client writes one name per four-star slot of the
+  panel and adds "etc." only to the list's last entry. Weapon panels have one slot, so a weapon
+  row lists the one weapon its panel names (the inferred `306` lists all five, so 1306 shows the
+  first without "etc."). One `GetGachaInfoRsp` per weapon window gives the official list (063).
 
 ### Battle pass seasons
 
@@ -2477,3 +2491,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the meter rules once each case is recorded; partial for the zones
   (bounded by the crossing points).
 - **Recorded:** `[11-24-2026]` plan 045, `feat/world-ability-snezhnaya-cold`.
+
+### Card game card count limits
+
+- **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `items.rs`).
+- **Missing:** `GCGDeckCardExcelConfigData.limit`, the most copies of a card a player may own.
+  Official `addCard` refuses a grant past it with 12206; without it the server caps nothing beyond
+  the grant's own `stackLimit`.
+- **Why server-side:** the 7.2 client's deck card table has no limit column: its one candidate
+  is 1 only on cards 330001 to 330015 and 331004 to 331013 and unset elsewhere, which character
+  cards (one copy each) would contradict.
+- **Packets:**
+  - `GCGDSDataNotify` (down, 24479): login; each card's `num` (field 4).
+  - `GCGDSCardNumChangeNotify` (down, 7436): gaining a card item, repeated until the count stops
+    rising; `card_id` (2) and `num` (13).
+- **Derivation:** the highest `num` a card reaches while further grants of it are used gives its
+  limit. One recording per card kind (character, action, and each action card cap seen).
+- **Recoverable:** partial (a card never pushed to its cap keeps a guessed limit).
+- **Recorded:** `[11-24-2026]` plan 074, `feat/proto-v72-m8-recovery-r2`.

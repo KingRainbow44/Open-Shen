@@ -88,6 +88,7 @@ mod tests {
             attacker_uid: Some(GUEST),
             amount: 10.0,
             element: ElementType::None,
+            critical: false,
         };
         emit(&mut harness.world, damaged);
         harness.settle();

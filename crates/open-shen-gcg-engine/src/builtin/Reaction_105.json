@@ -1,0 +1,15 @@
+{
+  "name": "Reaction_105",
+  "on_use": [
+    {
+      "type": "DamageRevise",
+      "delta": 1
+    },
+    {
+      "type": "Damage",
+      "element": "Piercing",
+      "amount": 1,
+      "target": "EventCharacterOthers"
+    }
+  ]
+}
