@@ -361,7 +361,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
   a repeat, as official) and opens and registers the next of its stage, and the detail's
   `camp_stage_map`. Camp rewards and the camp notifies are not built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
     <end>` with `<begin>` four 04:00 resets before now and `<end>` a month later, and log in;
     the map marks the camps of bundles 20160107 and 20160112. Clear camp 20160107; the next
     camp of its stage is marked instead.

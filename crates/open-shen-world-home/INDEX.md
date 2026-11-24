@@ -67,7 +67,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   kept while a guid keeps its furniture), `check_update` (official order up to the owner's item
   counts, which the seam checks), `apply_update`, `info_notify` (`HomeFishFarmingInfoNotify`) and
   `on_arranged` (from `arrangement::apply`).
-  - [ ] **In-game:** put fish in a pond, then remove the pond in edit mode and save; placing the
+  - [x] **In-game:** put fish in a pond, then remove the pond in edit mode and save; placing the
     pond again shows it empty, and the fish can go into another pond.
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
   `update_frame`, `frame_list`; `HomeCustomFurniture`, `sync_custom` (deployed
