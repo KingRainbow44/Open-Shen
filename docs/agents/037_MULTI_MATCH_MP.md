@@ -515,8 +515,8 @@ Agent picks from the build:
   match rows ride `DungeonTables` (`matches`, `mp_play_matches`), so multi asks for no new area
   (agent). A general id without a row is answered `MP_MATCH_PLAY_NOT_OPEN`, as official
   `GeneralMatchTeam::initWithMatchUnit` fails the team; card game units still are, until the
-  duel creation below exists. The `MatchNewRuleExcelConfigData` rows wait on the 7.2 client
-  (Data). The pure pool
+  duel creation below exists. The `MatchNewRuleExcelConfigData` rows are read into
+  `MatchSizes::new_player` per dungeon (Data). The pure pool
   takes every one of these as `PoolRules` and is tested with them.
 - A match for a dungeon id missing from the pack keeps the cap of 4; official `initMaxPlayers`
   logs the missing row and keeps `MatchUnitBase`'s 4.
@@ -623,8 +623,8 @@ Room life:
    appended to the operation log before its packs go out. An AI seat whose turn it is acts when
    `ai_due` passes: `ai::decide` picks the operation, `Duel::apply` runs it, and it is logged the
    same way. The think time is `gcg.ai_think_ms` (1 s): the 3.4 rule has five `ai_*_think_time`
-   lists (`GCGGameMode::init`) and no 7.2 rule row carries a matching list (018), so the field is
-   not located. `GCGHeartBeatNotify { server_seq }` goes to each ready player every 10 s (agent).
+   lists (`GCGGameMode::init`), and the 7.2 client's rule class holds none of them, so the think
+   time is server data (`079#gcg-ai-trees-and-timing`). `GCGHeartBeatNotify { server_seq }` goes to each ready player every 10 s (agent).
 6. **Disconnect**: a node offline status for a seated uid marks it `Disconnected`; the engine keeps
    running and timeouts play its default operations. Not back within the rule's
    `disconnectTimeOut` (`GCGGameMode::init` copies it into the duel's rule): the duel ends with
@@ -782,7 +782,7 @@ gcg_team_confirm_ms = 60000
 [multi.gcg]
 shards = 4
 reconnect_window_ms = 180000    # only for a rule row without disconnectTimeOut
-ai_think_ms = 1000              # the rule's think time is not located in 7.2 (018)
+ai_think_ms = 1000              # the 7.2 client has no think time: server data (079)
 heartbeat_ms = 10000
 linger_ms = 60000
 # [multi.gcg.operation_timers]  # none by default; 076's PhaseTimers: turn_ms, start_bonus_ms,
@@ -825,12 +825,16 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
 - `DungeonExcelConfigData` `type` (`DUNGEON_CHESS` caps a match at 2) and its sub type (the
   `MatchNewRuleExcelConfigData` key): exist for 7.2.
 - `MatchNewRuleExcelConfigData`: exists for 7.2, rows keyed by dungeon sub type
-  (`BCMOHBGGMOD`, a `DUNGEON_SUB_*` string), not per dungeon. 018's candidates, still to confirm
-  against the 7.2 client (agent): `IOIILDAEIBE` as `isEnable`, `AGHPDAGFGBD` as
-  `playerLevelBoundary`, `LLMLEMBBHAE` as `timeBoundary`. They fit: AstaPS-Resource lists the
-  row's fields in the 3.4 struct's order (sub type, `is_enable`, `min_level`,
-  `player_level_boundary`, `time_boundary`), and the 7.2 values (`true`; 55 and 50; 5) match
-  that order's types. `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
+  (`BCMOHBGGMOD`, a `DUNGEON_SUB_*` string), not per dungeon. `IOIILDAEIBE` is `isEnable`,
+  `AGHPDAGFGBD` `playerLevelBoundary` and `LLMLEMBBHAE` `timeBoundary` (11-24-2026). The 7.2
+  client has no class for the table (none of its five keys is a field in the client metadata),
+  so the reading rests on the data: `isEnable` is the one bool; the level boundary must sit above
+  `minLevel` for the rule to split anyone (55 and 50 over 50 and 45, where 5 would rank every
+  eligible player experienced); and AstaPS-Resource keeps this table's columns, as it keeps the
+  other two tables no client code reads (`GCGWeekRefreshExcelConfigData`,
+  `GCGSceneDistributionExcelConfigData`), in the 3.4 declaration order: sub type, `is_enable`,
+  `min_level`, `player_level_boundary`, `time_boundary`. `MatchNewRuleSpecifiedExcelConfigData` is
+  empty in 7.2 and not read.
 - `MpPlayMatchExcelConfigData` (`maxPlayers`): exists, every row a past activity.
 - `MatchExcelConfigData`: `confirmTime` named; the player counts are scrambled. 3.4 holds
   `min_player_num` and `max_player_num`, both read (the min in `GeneralMatchPool::updateMatchTeam`,
@@ -846,8 +850,10 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
 - `GCGMatchExcelConfigData`: three rows, only `id` in the 7.2 dump; `GCGRuleExcelConfigData`:
   three rows, fields obfuscated in 7.2. 018's entries table names `NHAGNPBLKNA` as `initTimeOut`
   and `EGFNJPBJFGM` as `disconnectTimeOut`, matched by value against AstaPS-Resource's rule 1.
-  The monster think time is not found by value (3.4 has five `ai_*_think_time` lists, and no 7.2
-  rule row carries a matching list), so `gcg.ai_think_ms` stands in.
+  The think time is not in the 7.2 client: its rule class holds two lists (`elementReactionList`
+  and `PAIFIHPOAHB`, 1 to 10 on rule 1) and seventeen scalars, every one matched by value to a
+  3.4 or client column, none a think time; `gcg.ai_think_ms` stands in
+  (`079#gcg-ai-trees-and-timing`).
 - `GCGGameExcelConfigData` (`cardGroupId`, `enemyCardGroupId`, `ruleId`), `GCGDeckExcelConfigData`
   and every table 076 lists: exist; the skill logic does not (076).
 
@@ -994,9 +1000,11 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] Report to the lead: the catalogue lines for 011 in their partitioned form; for 018, the
   `GCGRuleExcelConfigData` think time field and confirmation of the `MatchNewRuleExcelConfigData`
   candidates.
-- [ ] Confirm the `MatchNewRuleExcelConfigData` candidate fields (`IOIILDAEIBE`, `AGHPDAGFGBD`,
+- [x] Confirm the `MatchNewRuleExcelConfigData` candidate fields (`IOIILDAEIBE`, `AGHPDAGFGBD`,
   `LLMLEMBBHAE`) against the 7.2 client before the dungeon pool's rule reads them; locate the
-  monster think time in the 7.2 client and make it the default over `gcg.ai_think_ms`.
+  monster think time in the 7.2 client and make it the default over `gcg.ai_think_ms`. The client
+  has neither (Data, Progress 11-24-2026): the candidates are settled from the data, the think
+  time is server data.
 - [x] `multi.proto`: mp and match messages (none carries a `GamePayload`, so no golden test).
 - [x] `multi.proto`: gcg messages; golden tests for the ones carrying `GamePayload`.
 - [x] `mp.rs`: directory tests with `todo!()`, implement, then the service loop with node status.
@@ -1007,7 +1015,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] Load `MpPlayMatchExcelConfigData` and the general counts in multi and open the mp play and
   general pools.
 - [x] Open the card game pool with the duel creation.
-- [ ] Load the dungeon sub type and `MatchNewRuleExcelConfigData` in multi once its fields are
+- [x] Load the dungeon sub type and `MatchNewRuleExcelConfigData` in multi once its fields are
   confirmed on the 7.2 client.
 - [x] `gcg/wire.rs` against 076's first stage types, with golden tests.
 - [x] `gcg/wire.rs`: rerun the golden tests written with the code against `todo!()` stubs and
@@ -1230,3 +1238,23 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   each file's tests stubbed to `todo!()`, all 7 `gcg/wire.rs` and 13 `gcg/room.rs` tests failed,
   and 7 of 8 `gcg/snapshot.rs` tests. The one that passed pins `RoomBin`'s encoding and calls no
   `snapshot.rs` fn, so it moved to `proto.rs` next to the other save message goldens.
+- [11-24-2026] (12:00:00) On `feat/m8-recovery-r4`, client recovery batch R4:
+  - `MatchNewRuleExcelConfigData`: the 7.2 client's metadata has no field named by any of the
+    table's keys, so no client code reads it. The reading under Data stands on the values and
+    on AstaPS-Resource's column order. Built: 017's `MatchNewRuleRow` (the 3.4 names, the 7.2
+    keys as aliases) in `DungeonTables::match_new_rules`, and multi's `MatchSizes::new_player`,
+    official `rewriteMatchNewRuleConfig`: a dungeon whose sub type is not `DUNGEON_SUB_NONE`, whose
+    sub type row is enabled and whose `limitLevel` reaches the row's `minLevel` gets the rule;
+    `MatchService` hands it to that dungeon's pool, whose comparator already ran it. The 7.2 boss
+    domains (limit level 50 and up) match by it at adventure rank 55 and a 5 s wait. Tests
+    `an_enabled_sub_type_rule_applies_from_its_min_level_as_official` and
+    `a_disabled_missing_or_none_sub_type_rule_leaves_the_dungeon_on_world_level` seen failing on
+    a `todo!()` stub first; the row parse test was written with the row; the real-pack test
+    checks a boss domain's rule.
+  - Think time: the 7.2 rule class (`GCGRuleExcelConfigData`'s client class) has two lists and
+    seventeen scalars, matched by value and by the client's own getters (it reads `id`,
+    `roundTime`, `clientProgressBarBufferTime`, `clientShowCountDownTimes`, the tail scale
+    factor, both 25 s columns, the 10 on `HGNEJIPHMPA` and the 500 on rule 3's `BOOJFFMELBG`); none
+    is a think time. Recorded on
+    `079#gcg-ai-trees-and-timing`; `gcg.ai_think_ms` stays.
+  - In-game check on `src/open-shen-multi/INDEX.md` (`src/limits.rs`), not run.

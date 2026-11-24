@@ -1288,3 +1288,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   the 7.2 client's enum), written in `v72/client_codes.toml` under `gacha_type`
   (`feat/m8-recovery-r3`). No `GachaType` variant yet: the pack has no banner rows of the type
   and its pool and pity rules are server-only.
+- [11-24-2026] (12:00:00) On `feat/m8-recovery-r4`: the four-stars of `304` and `305` are not
+  recoverable statically. The 7.2 client binary names no up list for a prefab (the banner
+  rows that carry one are pack data), and the four-stars appear only in the panel art, which
+  needs the client rendering it; the box stays open for an in-game look at each panel's Details
+  page.

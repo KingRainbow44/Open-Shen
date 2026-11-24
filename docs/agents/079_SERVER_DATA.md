@@ -1295,6 +1295,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
 - **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-23-2026]` 076 stage 4 (deck and card AI
   fields).
+- `[11-24-2026]` 037, `feat/m8-recovery-r4`: the think times are not in the 7.2 client. Its
+  rule class holds two lists and seventeen scalars, each matched by value to a 3.4 or client
+  column, and none is a think time, so `Recoverable` for them is partial (measured delays only).
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
@@ -2538,3 +2541,41 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `open_time` the exec's time. One login per day of a schedule.
 - **Recoverable:** full.
 - **Recorded:** `[11-24-2026]` plan 062, `feat/feature-activity-mist-trial-entry`.
+
+### GCG match punish times
+
+- **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `matching.rs`).
+- **Missing:** `GCGMatchExcelConfigData.punishTimeList`, the ban after each refused or timed out
+  card game match confirm (official `onMatchRefused`, by refuse count, the last entry repeating).
+  Without it `game.gcg.match_punish_secs` holds the list, empty by default: no punishment.
+- **Why server-side:** the 7.2 client's three match rows carry only `id`.
+- **Packets:**
+  - `PlayerGCGMatchDismissNotify` (down, 23926): a card game match the recording player refused
+    or let time out; `uid_list` (5), `match_id` (12), `reason` (6).
+  - `PlayerStartMatchRsp` (down, 21663) to the next `PlayerStartMatchReq` (up, 20106) of the same
+    card game match right after: `retcode` (3) and `punish_end_time` (14).
+- **Derivation:** `punish_end_time` minus the dismiss time is the entry at the refuse count so
+  far; refusing again and again walks the list until the ban stops growing. One recording per
+  list entry, per match row (1, 101, 102).
+- **Recoverable:** full for the entries reached while recording; the length is a guess once two
+  bans in a row are equal.
+- **Recorded:** `[11-24-2026]` plan 074, `feat/m8-recovery-r4`.
+
+### GCG week guest open conditions
+
+- **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `week.rs`).
+- **Missing:** what `GCGWeekLevelExcelConfigData.openQuestId` names on 7.2. 27 guests carry 101
+  (Inazuma characters), 102 (one Inazuma regular), 103 (Natlan characters) or 201 (Tartaglia),
+  none a quest id; read as official 3.4 reads it (a quest finished), they never come.
+- **Why server-side:** the 7.2 client loads the column but never reads it (its row class has
+  getters only for `id` and `npcId`); no client table is keyed 101 to 201 for these guests.
+- **Packets:**
+  - `GCGWeekChallengeInfoNotify` (down, 9792): login and each week refresh; each
+    `GCGWeekChallengeInfo` `npc_id` (8) is a guest that came.
+  - `FinishedParentQuestUpdateNotify` (down, 26691) and `QuestListUpdateNotify` (down, 24303) at
+    login, for the account's finished quests at the time of each notify above.
+- **Derivation:** the earliest progress (finished parent quests, opened regions) after which a
+  guest of each value first appears; one recording per account stage around the Inazuma,
+  Natlan and Snezhnaya archon chapters, over several weeks for the random draw.
+- **Recoverable:** partial: the condition is inferred from progress, not read.
+- **Recorded:** `[11-24-2026]` plan 074, `feat/m8-recovery-r4`.
