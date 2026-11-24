@@ -429,6 +429,8 @@ mod duels {
                 duration: None,
                 counter: None,
                 one_per_side: false,
+                usage: None,
+                shield: None,
             },
         );
 
