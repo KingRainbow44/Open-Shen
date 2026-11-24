@@ -112,7 +112,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   on lock-HP or prop-less defenders too), `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`,
   `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
   `HitSourceFn` (official `AttackResult::fromClient`'s ability and modifier applier, none for an
-  anim event hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`).
+  anim event hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`, with the
+  hit's attack tag for the kill).
   - [x] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
     the client shows and it dies when the bar is empty.
   - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
@@ -177,6 +178,14 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
+- `src/mist_trial.rs`: `MistTrialStats` on a mist trial dungeon's scene entity (official
+  `MistTrialDungeonStatProxy`): per-player stat values keyed from the level's statistics rows,
+  counted from avatar and monster hurts, monster kills by attack tag, heals, bursts, server
+  reactions on monsters, gear stops and won challenges, with `damage_borne`, `reaction_counts`,
+  `burst_count` and the strongest blow and its avatar; every move raises `MistTrialStatRaised`.
+  Only hurts and bursts count after `settle`.
+  - [ ] **In-game:** in a mist trial level whose challenge list asks for kills by plunging
+    attacks, kill a monster with one; that line counts up on the challenge list right away.
 - `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, HP debt,
   satiation and persistent own buffs per avatar, the persistent team buffs, each buff's pending
   avatars, the `LastDeath` die type; encoded again while a buff or satiation time runs),
