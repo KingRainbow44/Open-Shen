@@ -67,10 +67,15 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
-  numbered module wide, `change_room`), `choose_first_module`, `change_module` (old scenes
-  despawned once empty), both announcing the live scenes' arrangement and the module comfort.
+  numbered module wide, `change_room`, the room the main house opens on creation and
+  `follow_house` for a realm stored with another), `choose_first_module`, `change_module` (old
+  scenes despawned once empty), both announcing the live scenes' arrangement and the module
+  comfort.
   - [x] **In-game:** open the Serenitea Pot for the first time and choose a realm layout; the
     realm loads with the default furniture and the teapot spirit stands at its spot.
+  - [ ] **In-game:** in a Floating Abode realm (house 3750102), walk into the main house door;
+    `HomeBasicInfoNotify` names room 2202, the client sends `HomeSceneJumpReq` and the house's
+    interior (scene 2202) loads.
   - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
     animals and teapot spirit each appear once, nothing doubled.
 - `src/persist.rs`: The six `world-home/*` save entries and their bin conversions.
@@ -82,7 +87,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     offers no gather, or the server refuses it, and the owner can still harvest it.
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
-  `basic_info` and `notify_basic_info`, `restore_home`.
+  `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).
   - [ ] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
     realm screen does not change (the official server adds none for a placement).
 - `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
