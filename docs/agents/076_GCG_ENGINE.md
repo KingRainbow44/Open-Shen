@@ -920,8 +920,10 @@ Select, official Discover (agent):
 - `Operation::Discover { card }` (`GCGOperationDiscover.card_guid`, `DiscoverBin` in the store)
   creates the picked card at `place` with the effect's context, then opens the turn again; the
   default operation, and so the AI, picks the first offered card.
-- The base protocol has no message offering the cards, so a player sees the phase but not the
-  offer until one is mapped; a Discover reached in the End Phase waits for the next turn opening.
+- The phase change into `Phase::Discover` shows each offered card (`Msg::NewCard`) and carries
+  them in `Msg::PhaseChange.offered`, which `open-shen-multi` sends as the phase change's
+  `GCGPhaseDetail` discover offer; a Discover reached in the End Phase waits for the next turn
+  opening.
 
 `RULES_REVISION` is 12.
 
@@ -1732,3 +1734,9 @@ None.
   With Her Eyes Shut adds 1 to any of its side's Geo DMG twice a round; Grouchy's conversion is a
   Geo Infusion on Chiori that leaves with it; Conductor's Top Hat keeps its once a round in a flag
   token. Bond of Life (rule 3 reaction), guests 266 to 270 and Mamere's pool systems are next.
+- [11-24-2026] (13:20:48) Stage 3 wave 11 (`feat/gcg-engine-wave5-vocabulary`): the 7.2 client's
+  discover offer is recovered statically and mapped in the protocol submodule (`GCGMsgPhaseChange`:
+  the new phase at 8, the old at 11, the allowed sides at 9 and a `GCGPhaseDetail` at 14 whose
+  `Discover` at 6 lists the offered guids at 4); the engine shows the offered cards and
+  `open-shen-multi` sends the offer and the allowed side list. No new scripts (881); Bond of Life
+  and guest 270, guests 266 to 269 and Mamere's pool systems are next.
