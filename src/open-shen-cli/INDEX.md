@@ -98,7 +98,7 @@ and shells on the host.
     cause; the next login applies it and the list no longer shows it.
   - [ ] **In-game:** `open-shen-cli server quest-report` prints the live report of the lowest
     game, and `--json --main 353` prints only main quest 353 as JSON, after 034's executor.
-  - [ ] **In-game:** `open-shen-cli player unlockmap <uid>` on a fresh account in the world; the
+  - [x] **In-game:** `open-shen-cli player unlockmap <uid>` on a fresh account in the world; the
     map shows every waypoint unlocked and every area open, after 034's executor.
   - [ ] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world;
     the CLI prints `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
