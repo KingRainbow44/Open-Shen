@@ -2224,3 +2224,15 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-24-2026] (01:04:13) `JsonClimateType::ColdHideAndSeek` (14) from the 7.0 client; it has no `ConfigClimate`
   template, so its meter neither rises nor buffs. Snezhnaya's frigid is not this meter (045
   "Snezhnaya cold"; `feat/world-ability-snezhnaya-cold`).
+- [11-24-2026] (15:06:30) Co-op fix: a spawned entity's appear carried `authority_peer_id` 0. Spawn
+  placed and pushed the appears first and only then set `Authority`, silently, so neither client
+  learned the holder: the host's client moved monsters the guest held (dropped as not its own),
+  the guest's client waited for them. Official `Creature::beforeEnterPlayerView` gives an unheld
+  creature to the entering player's peer, unannounced, before the appear is built. Design:
+  `authority::claim_authority(world, entity, viewers: &[Uid])` takes the rule's peer (`Viewer`:
+  the nearest of `viewers`, else the host in its scene) when the entity holds none;
+  `aoi::system::refresh_entities` calls it for each unheld entity about to enter a view, with
+  its current viewers plus every player it is about to appear to, before any push. Nearest
+  viewer at spawn stays (agent pick above). Unit test: two viewers, the appear to each carries
+  the nearer one's peer and no `EntityAuthorityChangeNotify` follows. In-game: the co-op monster
+  check on `authority.rs`.

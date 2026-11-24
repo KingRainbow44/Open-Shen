@@ -18,7 +18,7 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 - `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now` (after
   `before_save`: world-dungeon's `persistent::snapshot_live`), `save_blocks`,
   `SaveVersions` (player and block row versions), the owner's dirty block saves with every save
-  and leave (a leave settles what its `Leaving` hooks queued first), `enter_save_wait` (every block of the owner's big world in the entry), a disconnect leaving the dungeon candidate team first, held or not, the reconnect hold (quest entities the player created removed first, the co-op directory told the session is gone), the aborted leave (peer back and scene re-entry, held
+  and leave (a leave settles what its `Leaving` hooks queued first), `enter_save_wait` (every block of the owner's big world in the entry), a disconnect leaving the dungeon candidate team and stopping the current avatar's stamina timer first, held or not, the reconnect hold (quest entities the player created removed first, the co-op directory told the session is gone), the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
   retry in a stopping world, the `PlayerLogoutReq` handler, the `PlayerForceExitReq` handler
   (answered, then the candidate team left as a disconnect and the same `Logout` leave), the

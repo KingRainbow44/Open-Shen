@@ -209,7 +209,9 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.joined.push(revive::revive_on_entry);
     hooks.joined.push(buff::recover_on_entry);
     hooks.joined.push(satiation::start_decay_on_entry);
+    hooks.avatar_entered.push(stamina::restart_timer);
     hooks.avatar_left.push(chair::on_avatar_left);
+    hooks.avatar_left.push(stamina::clear_motion_state);
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
