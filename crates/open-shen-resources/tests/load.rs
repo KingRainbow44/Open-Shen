@@ -3877,6 +3877,9 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         (6, false),
     ];
     assert_eq!(flags, expected);
+    assert_eq!(tables.coin_collect_levels.len(), 5);
+    let first = tables.coin_collect_levels.get(1).unwrap();
+    assert_eq!((first.gallery_id, first.total_balloons_num), (33001, 40));
     assert_eq!(tables.instable_spray_buffs.len(), 23);
     assert_eq!(
         tables.instable_spray_buffs.get(22).unwrap().sgv,

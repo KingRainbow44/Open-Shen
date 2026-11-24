@@ -27,6 +27,7 @@ const SCORE_REWARD_EXCEL: &str = "ExcelBinOutput/NewActivityScoreRewardExcelConf
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/NewActivityPushTipsConfigData.json";
 const TREASURE_SEELIE_REGION_EXCEL: &str =
     "ExcelBinOutput/TreasureSeelieRegionExcelConfigData.json";
+const COIN_COLLECT_LEVEL_EXCEL: &str = "ExcelBinOutput/CoinCollectExcelConfigData.json";
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
@@ -405,6 +406,23 @@ impl Row for TreasureSeelieRegionRow {
     }
 }
 
+/// `CoinCollectExcelConfigData`, one coin collect level and the gallery it runs.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CoinCollectLevelRow {
+    pub id: u32,
+    pub gallery_id: u32,
+    pub total_balloons_num: u32,
+}
+
+impl Row for CoinCollectLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `CoinCollectSkillExcelConfigData`, a coin collect player's skill choice.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -637,6 +655,8 @@ pub struct ActivityTables {
     pub score_rewards: Table<ScoreRewardRow>,
     pub push_tips: Table<ActivityPushTipsRow>,
     pub treasure_seelie_regions: Table<TreasureSeelieRegionRow>,
+    /// Read by 051's coin collect gallery.
+    pub coin_collect_levels: Table<CoinCollectLevelRow>,
     /// Read by 051's coin collect gallery binding.
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
@@ -689,6 +709,7 @@ impl ActivityTables {
             score_rewards: table(pack, SCORE_REWARD_EXCEL, &mut errors),
             push_tips: table(pack, PUSH_TIPS_EXCEL, &mut errors),
             treasure_seelie_regions: table(pack, TREASURE_SEELIE_REGION_EXCEL, &mut errors),
+            coin_collect_levels: table(pack, COIN_COLLECT_LEVEL_EXCEL, &mut errors),
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
@@ -729,6 +750,7 @@ impl ActivityTables {
             self.score_rewards.len(),
             self.push_tips.len(),
             self.treasure_seelie_regions.len(),
+            self.coin_collect_levels.len(),
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
             self.expedition_challenges.len(),
@@ -874,6 +896,19 @@ mod tests {
         let row: SummerTimeFloatSignalRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.group_id), (1, GroupId(144004071)));
+    }
+
+    #[test]
+    fn a_coin_collect_level_reads_its_gallery_and_coin_count() {
+        let json = r#"{"cutsceneId": 133004067, "galleryId": 33001, "id": 1,
+            "totalBalloonsNum": 40, "totalTime": 120, "watcherList": [1511201]}"#;
+
+        let row: CoinCollectLevelRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.gallery_id, row.total_balloons_num),
+            (1, 33001, 40)
+        );
     }
 
     #[test]

@@ -151,7 +151,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
-  scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
+  scrambled `chestGroupId` read as an alias), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow` (with `openDay` and `trialAvatarIdList`), `ActivityMistTrialAvatarRow`,
   `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`,
