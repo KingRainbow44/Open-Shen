@@ -65,14 +65,14 @@ free behind `[game.shop] free_recharge` or granted by admin.
     season's schedule lists bands 1 to 5 as `(1, t, 1), (2, t, 1), (3, f, 2), (4, f, 2),
     (5, f, 2)`, open the level page; levels 1 to 20 show plan 1's rewards and 21 to 50 plan 2's,
     and choosing plan 1 redraws every band with plan 1's rewards and keeps them after a relog.
-  - [ ] **In-game:** with a `battle-pass` calendar entry and `sdk.pack_path` set, open the
+  - [x] **In-game:** with a `battle-pass` calendar entry and `sdk.pack_path` set, open the
     "Unlock Gnostic Hymn" page; the Gnostic Hymn card shows $9.99 (`Tier_10`) and the Gnostic
     Chorus card $19.99 (`Tier_20`) instead of hourglasses, which needs all five products of the
     schedule's `product_info` priced.
   - [ ] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" if the client still
     offers it; `GetBattlePassProductRsp` answers 1542 with no product id, and no payment page or
     `RechargeReq` follows. Record what the client shows for 1542.
-  - [ ] **In-game:** with a `battle-pass` calendar entry and `free_recharge` on, buy the Gnostic
+  - [x] **In-game:** with a `battle-pass` calendar entry and `free_recharge` on, buy the Gnostic
     Hymn; the gate trace shows `BattlePassCurScheduleUpdateNotify`, then `BattlePassBuySuccNotify`
     with `product_play_type` 1, and the client's purchase popup names the Gnostic Hymn.
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
@@ -97,7 +97,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   - [x] **In-game:** on a fresh `battle-pass` season with `free_recharge` on, buy the Gnostic
     Chorus; the paid track unlocks, the pass rises 10 levels and the season's Chorus reward
     (schedule 7200: reward 1000072) arrives.
-  - [ ] **In-game:** with the Gnostic Hymn bought and `free_recharge` on, open the purchase page
+  - [x] **In-game:** with the Gnostic Hymn bought and `free_recharge` on, open the purchase page
     and buy the upgrade to the Gnostic Chorus; the Chorus card first shows the upgrade's $11.99
     (`Tier_12`), the pass rises 10 levels, the Chorus reward arrives, and the redrawn page shows
     both cards as bought with no price to pay.

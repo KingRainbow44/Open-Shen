@@ -955,6 +955,7 @@ pub struct DailyEntrance {
     pub point_id: PointId,             // its `dungeonEntryId`
     pub recommend: Option<DungeonId>,
     pub explorable: bool,              // 7.2 `is_explorable`
+    pub dungeons: Vec<DungeonId>,      // 7.2 `dungeon_id_list`, `dungeons_at` of the day
 }
 
 /// Err names a point that is no `DungeonEntry` of the scene (official `NOT_FOUND_CONFIG`).
@@ -1731,3 +1732,12 @@ None.
   Domains tab also sends still gets no answer; the trace shows the page's lists filled from the 6912
   answer alone, and 23788's response stays unidentified. In-game checks on the seam's
   `dungeon_entry.rs` stay unticked.
+- [11-23-2026] (22:46:43) `fix/game-ingame-r12-fails`: the Domains rows showed "Potential
+  Rewards" without icons. Static analysis of the 7.2 client: the row of an explorable entry looks
+  up each id of `DailyDungeonEntryInfo` field 1 (`HLLBEDHPFDM`, repeated uint32) as a dungeon and
+  merges those dungeons' reward previews into its icons; 3.4 has no such field. `DailyEntrance`
+  gains `dungeons`, the point's `dungeons_at` list of the day the recommendation picks from (agent
+  pick: official 7.2's exact list is unknown, the `prevDungeonId` filter waits as before), sent as
+  base `dungeon_id_list` (6; 7.2 1). Test
+  `each_entrance_lists_the_days_dungeons_for_its_reward_previews` written before the code and seen
+  failing; the in-game check on the seam's `dungeon_entry.rs` is reworded, unticked.

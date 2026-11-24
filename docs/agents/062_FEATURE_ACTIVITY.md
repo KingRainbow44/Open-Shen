@@ -799,6 +799,24 @@ message CharAmusementDetailBin {
   1`) shows its finish time on the event page and its stage watcher's progress; a won effigy V2
   room moves its room watcher.
 
+### Effigy V2 level list (agent, R12 in-game fix)
+
+Read against official 3.4 `EffigyChallengeV2Activity` (`onPreStart`, `toClient`). The 7.2 Events
+Overview page for 5107 stayed blank while the info carried no detail. Replaces the "detail info"
+part of the "Not built" line above.
+
+- `effigy_v2.rs` gains a `KINDS` entry for `NEW_ACTIVITY_EFFIGY_CHALLENGE_V2`. Its detail is
+  official `toClient` before any level record (official `onPreStart` makes a zeroed entry per
+  `EffigyChallengeV2LevelExcelConfigData` row): `EffigyChallengeV2DetailInfo` (7.2 field 1504) with
+  every level row in id order, `level_id` the row's id, `is_level_open` once the schedule reached
+  the row's `dayIndex` (standing in for official's server-only
+  `NEW_ACTIVITY_ACTION_OPEN_EFFIGY_CHALLENGE_V2_STAGE` execs,
+  079#activity-schedules-and-conditions), `best_cost_time` 0. A daily refresh resends the info.
+- Not built: level records (best time, challenge mode score, difficulty, skill), which need the
+  dungeon settle; 7.2's `EffigyChallengeV2LevelData` fields 4 to 6 stay unmapped.
+- Test: `effigy_v2.rs` `the_detail_lists_every_level_open_from_its_day`.
+- In-game, unticked on the crate index: the 5107 Events Overview page lists its levels.
+
 ### Exhibitions (`exhibition.rs`)
 
 Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
@@ -2803,6 +2821,9 @@ None.
   the 6.7 `FungusCultivateReq` shape (eight uint32s) has no command class in 7.2, and no rename,
   plot or select request was found. The console runtime stays the only route. In-game check for
   the cond lists recorded in the v72 `INDEX.md`, not run.
+- [11-23-2026] (22:52:33) On `fix/game-ingame-r12-fails`: the effigy V2 level list, as designed
+  under "Effigy V2 level list"; test seen failing on `todo!()` first. Fungus plot 8111's partners
+  wait on quest 4008206's begin exec (079#quest-accept-data).
 - [11-23-2026] (23:58:00) On `feat/m8-small-leftovers`: the winter camp kind registers each
   started explore and battle stage's `groupLinkID` bundle through `group_bundle::register`
   (official `tryStartNextExplore` and `tryStartNextBattle` call `registerGroupBundle`); test

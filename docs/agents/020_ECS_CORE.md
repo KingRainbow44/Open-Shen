@@ -232,7 +232,10 @@ comes from the push and subscribe signatures.
 
 ```rust
 /// A fact; any number of subscribers, run in registration order.
-pub trait Event: fmt::Debug + Send + Sync + 'static {}
+pub trait Event: fmt::Debug + Send + Sync + 'static {
+    /// False only for an event whose subscriber caps its own loops, as world-group does per group.
+    const COUNTS_TOWARD_CAP: bool = true;
+}
 /// A request for exactly one executor, usually across the seam.
 pub trait Intent: fmt::Debug + Send + Sync + 'static {}
 
@@ -288,8 +291,9 @@ pub fn settle(world: &mut World, routes: &Routes, react: &mut Schedule, limits: 
 
 `settle` algorithm:
 
-1. Pop the front signal. Count it; past `max_signals` clear the queue, record `GuardTrip::Signals`
-   with the first ten type names, stop.
+1. Pop the front signal. Count it unless its event type sets `COUNTS_TOWARD_CAP` to false; past
+   `max_signals` counted ones clear the queue, record `GuardTrip::Signals` with the first ten type
+   names, stop. `SettleReport::signals` still counts every delivered signal.
 2. Event: call each subscriber with `&payload`. Intent: move the payload into the executor. No
    route: an event is dropped at `trace!`; an intent is dropped with a throttled `warn!`, since an
    intent nobody executes is a wiring bug. A kind mismatch (pushed as intent, routed as event) is
@@ -299,7 +303,10 @@ pub fn settle(world: &mut World, routes: &Routes, react: &mut Schedule, limits: 
    reached `max_rounds`: then clear, record `GuardTrip::Rounds`, stop.
 
 800 is the official cap (`EventCenter::Context::process` gives up after 0x31F items with "maybe
-endless loop, clean pending_que_"). The rounds cap is (agent). Subscribers may push; pushes land at
+endless loop, clean pending_que_"). The rounds cap is (agent). Official group events never went
+through that center: each group caps its own loop (046), so world-group's `GroupDispatch` and
+`GroupTriggerFired` stay out of the count, else a busy scene entry drops group events official
+handles. Subscribers may push; pushes land at
 the back. A panic propagates to the runtime, which clears the queue (030).
 
 ### Clocks (`clock.rs`)
@@ -894,3 +901,7 @@ None.
 - [11-23-2026] (16:12:55) on `fix/game-integration-r-review`: `rewind_wall_clock` takes a world's clock back for a
   lowered admin offset (030), moving wall timers and `PausableClock` anchors with it; `WallClock::set`
   still ignores an earlier value. Tests written before the code; failed first and passed the gate.
+- [11-23-2026] (22:30:05) on `fix/game-ingame-r12-fails`: `Event::COUNTS_TOWARD_CAP` keeps
+  world-group's group events out of the 800 signal cap (the in-game run dropped up to 197
+  `GroupDispatch` on scene entries); 046's per group loop cap bounds them instead. Tests written
+  before the code and seen failing.
