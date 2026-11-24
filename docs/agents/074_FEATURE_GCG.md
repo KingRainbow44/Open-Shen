@@ -54,8 +54,8 @@ tavern scene's NPC placement on the world side (`046_WORLD_GROUP`, stage 3 below
   `GcgPushNotify`, `GcgOperateNotify`, `GcgAskDuelReq`, `GcgBackToDuelReq`, `GcgGiveUpReq`,
   `GCG_DUEL_NOT_FOUND`; multi refuses a deck the engine cannot play and the reply carries that
   retcode.
-- `032_GAME_SEAM`: intent `EnterDungeon { uid, dungeon_id, point_id }`; 059's
-  `RefreshGroupSuite` (stage 3), which this crate can push since it depends on player-quest.
+- `032_GAME_SEAM`: intent `EnterDungeon { uid, dungeon_id, point_id }`; the tavern scene's
+  `EnteredScene`, `DungeonLeft` and its two intents (stage 3, `seam/tavern.rs`).
 - `017_RESOURCES_TABLES`: `Area::Gcg`, the `GcgTables` rows 076 adds plus the ones listed in
   Data.
 - `071_FEATURE_MATCH`: `PlayerStartMatchReq` and `PlayerConfirmMatchReq` with `MATCH_TYPE_GCG`
@@ -94,7 +94,8 @@ crates/open-shen-feature-gcg/
   src/duel.rs          GcgDuelLink, start, forward, push handling, settle entry point
   src/invite.rs        PvP guest battle invites inside one world
   src/matching.rs      random PvP matching: check_can_match, refusals and their punishment
-  src/tavern.rs        tavern characters (stage 2); tavern scene NPCs (stage 3)
+  src/tavern.rs        tavern characters (stage 2)
+  src/scene.rs         tavern scene builder: seating, regulars, NPC notify (stage 3)
   src/week.rs          weekly guests (stage 3)
   src/items.rs         on-gain item ops
   src/login.rs         data notify burst
@@ -732,8 +733,9 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 Login burst (`login_notify` at rank 6800, the official GCG component's slot, so after 054's open
 state notify; order taken from `PlayerGCGComp::notifyAllData`, checked in-game):
 `GCGBasicDataNotify`, `GCGLevelChallengeNotify`, `GCGDSDataNotify`,
-`GCGTCTavernChallengeDataNotify`, `GCGWeekChallengeInfoNotify` (stage 3), `GCGTavernNpcInfoNotify`
-(stage 3), then `GCGGameBriefDataNotify { is_new_game: false }` if a duel is active.
+`GCGTCTavernChallengeDataNotify`, `GCGWeekChallengeInfoNotify` (stage 3), then
+`GCGGameBriefDataNotify { is_new_game: false }` if a duel is active. `GCGTavernNpcInfoNotify` is
+not in it: official sends it on entering the tavern (Tavern scene).
 
 ### Weekly guests (`week.rs`, stage 3)
 
@@ -843,11 +845,93 @@ pub fn finished_levels(week: &WeekState) -> Vec<GameId>;
 - The notify's `is_finished` is `finished_at` set.
 
 Unit tests cover every pure function above; the hooks and the notify reaching the client are
-in-game checks. Not built yet: the tavern scene builder (official `GCGTavernSceneBuilder`: the
-seating, `GCGTavernNpcInfoNotify`'s week guests and regulars with their scene points, the
-regulars' const levels and the cat suite through 059's `RefreshGroupSuite`), which no task has
-designed yet (the seating lists are named since 11-24-2026, below) and the distribution rows
-carry no weight on 7.2; and the GM start day. Until then the week guests have no seat in the tavern.
+in-game checks. Not built: the GM start day.
+
+### Tavern scene (`scene.rs`, stage 3)
+
+Official `GCGTavernSceneBuilder`: which regulars (`GCGSceneConstNpcExcelConfigData`) and week
+guests sit at which `GCGScenePointExcelConfigData` point of the tavern (scene
+`CONST_VALUE_GCG_TAVERN_SCENE_ID`, 1076), and which cat suite its group shows.
+
+```rust
+/// Saved in `GcgTavern`: official `GCGTavernSceneBuilderBin` without `last_refresh_game_time`.
+pub struct TavernScene { pub distribution_id: u32,
+                         pub regulars: BTreeMap<u32, u32> }   // regular id to its scene point
+pub struct WeekGuest { /* as above */ pub scene_point: u32 }  // 0 while unseated, saved
+/// Runtime only: official `last_refresh_time_`.
+#[derive(Component)] pub struct GcgTavernRefreshed(pub UnixMillis);
+pub enum Seat { Regular(u32), Guest(u32) }
+pub struct SceneInputs<'a> { pub tables: &'a GcgTables, pub regular_count: usize,
+                             pub quests: &'a dyn Fn(QuestId) -> QuestState }
+
+pub fn pick_distribution(tables: &GcgTables, current: u32, rng: &mut WorldRng) -> Option<u32>;
+pub fn pick_regulars(inputs: &SceneInputs, rng: &mut WorldRng) -> BTreeSet<u32>;
+pub fn seat(points: Vec<u32>, seats: BTreeSet<Seat>, tables: &GcgTables, rng: &mut WorldRng)
+    -> BTreeMap<Seat, u32>;
+/// The cat suite of the new seating; `None` keeps the scene as it was.
+pub fn refresh(tavern: &mut GcgTavern, inputs: &SceneInputs, rng: &mut WorldRng) -> Option<u32>;
+pub fn seat_new_guests(week: &mut WeekState, scene: &TavernScene, tables: &GcgTables,
+    rng: &mut WorldRng);
+pub fn npc_notify(tavern: &GcgTavern, tables: &GcgTables,
+    quests: &dyn Fn(QuestId) -> QuestState) -> GCGTavernNpcInfoNotify;
+/// The duel's custom params `[npc_id]`.
+pub fn const_start_params(scene: &TavernScene, npc_id: u32, level_id: GameId,
+    tables: &GcgTables, is_open: &dyn Fn(OpenStateId) -> bool,
+    can_start: &dyn Fn(GameId) -> bool) -> Result<Vec<u32>, StartError>;
+/// What the seam reads of an entry: the scene's players, a return from the duel dungeon.
+pub struct TavernEntry { pub players: usize, pub after_duel: bool,
+                         pub owner_in_duel_dungeon: bool }
+pub fn on_enter_tavern(world: &mut World, uid: Uid, owner: Entity, owner_uid: Uid,
+    entry: TavernEntry);
+pub fn reseat_and_broadcast(world: &mut World, owner: Entity, owner_uid: Uid);
+```
+
+- A refresh (official `refreshNpcInfo`, behind open state 3309) picks another seating than the
+  current one (`getRandomDistributionId`: official weighs each row by its own id, the 3.4 row has
+  no weight column), then `CONST_VALUE_GCG_TAVERN_CONST_NPC_COUNT` regulars (4 on 7.2): rows whose
+  `preQuestId`, when set, is finished; the free ones (no `condQuestList` quest running) first,
+  uniformly, then busy ones for the rest. Every week guest loses its point, and the regulars and
+  the unlocked guests are seated over `basicScenePointList` then `extraScenePointList`: first each
+  stand point goes to a guest whose `isUseStandScenePoint` is set, then every point left, in list
+  order, to anyone left, each pick uniform. Who finds no point stays unseated. The regulars' map
+  is replaced. The group `CONST_VALUE_GCG_TAVERN_GROUP_ID` of the tavern scene then hears
+  `EVENT_GCG_TAVERN_SCENE_REFRESH` with `param1` the row's `catSuiteIndex` (official
+  `notifyGroupRefreshSuite`, only when the group is loaded); the group's `V3_2/PubAnimal` module
+  answers it with `RefreshGroup` to that suite. Intent `RefreshTavernCats { uid, suite }`, which
+  the seam runs on the owner's tavern scene.
+- Entering the tavern (official `onEnterScene`, the seam on 040's `EnteredScene`): the scene
+  owner's builder refreshes when the entering player is the only one in the scene, did not last
+  leave the duel dungeon (official `getLastDungeonId`), and the owner's `checkCanRefreshScene`
+  holds: 12 s since the last refresh, no tavern character invited, the owner neither in the duel
+  dungeon nor in a duel. Then the entering player gets the owner's `GCGTavernNpcInfoNotify`.
+  `checkCanRefreshScene`'s game-time gate (`CONST_VALUE_GCG_TAVERN_REFRESH_INTERVAL` game hours
+  since the last refresh) is not built: the 7.2 constant table has no such row, so it reads 0 and
+  never refuses, as official reads an absent value (`079#gcg-tavern-refresh-interval`).
+- Opening 3309 while someone is in the owner's tavern scene refreshes and broadcasts (official
+  `onOpenStateChange`; the seam checks the scene).
+- A week change that seats guests (official `tryUnlockNpc` calling
+  `appendWeekNpcScenePointInfo`): every unlocked guest without a point takes one of the seating's
+  points no regular or guest holds, by the same two passes; nothing before a first seating. The
+  week's notifying changes (3308 opening, the daily refresh, a level up) also broadcast the
+  notify (official `broadNpcInfo`) to everyone in the owner's tavern scene: intent
+  `BroadcastTavernNpcs { uid, notify }`, which the seam sends.
+- The notify (official `fillNpcInfo`, empty before 3309): each seated regular whose cond quests
+  are not running with its point and `levelId` (7.2 field 9), each unlocked week guest whose cond
+  quests are not running with its point and level (field 5). `character_npc` (field 10) needs the
+  invited character's sit and stand state, which stage 2's `GCGTCTavernInfoNotify` owns: not built.
+- A `CONST` level start (`level_type` 1, `config_id` the regular, official `startConstLevel`):
+  3309 open (`OPEN_STATE_NOT_OPEN`), the regular seated, its row and its `levelId` the request's
+  (`FAIL` for each, `StartError::RegularNotSeated`), the level able to start
+  (`GCG_CONST_LEVEL_LOCKED`, 12131, `StartError::ConstLocked`), then the enter
+  checks; the duel carries the custom params `[npc_id]`. Before this a regular's level read the
+  level conds like a world level.
+- Not built: the quest-state broadcast (official `onQuestStateChangeEvent` for a regular's cond
+  quests): 7.2 regulars carry no quests (`079#gcg-tavern-character-quests` covers the
+  characters'), and the GM refresh.
+
+Unit tests cover the picks, the seating, the refresh, the seating of new guests, the notify, the
+const start and the entry gate; the seam glue, the cats and the seats the client shows are
+in-game checks.
 
 7.2's `GCGWeekRefreshExcelConfigData` and `GCGSceneDistributionExcelConfigData` keys are
 scrambled; 017 reads them through aliases, located by value against the 3.4 fields. No 7.2 client
@@ -875,7 +959,8 @@ fifth), as it does for `MatchNewRuleExcelConfigData` (037):
 3. Weekly guests and tavern scene NPC placement: `GCGWeekRefreshExcelConfigData` and the scene
    distribution tables have obfuscated fields, located through the 3.4 names of
    `gcg_week_challenge.cpp` and `gcg_tavern_scene_builder.cpp` in 018's name map; placement drives
-   the tavern group (`CONST_VALUE_GCG_TAVERN_GROUP_ID`) through 059's `RefreshGroupSuite`.
+   the tavern group (`CONST_VALUE_GCG_TAVERN_GROUP_ID`) through `EVENT_GCG_TAVERN_SCENE_REFRESH`,
+   which its Lua turns into the cat suite (Tavern scene).
 
 ## Persistence
 
@@ -915,6 +1000,7 @@ before its `GCGOperationRsp` (037 keeps them in order, this crate forwards in ar
 | `GCGLevelExcelConfigData`, `GCGProficiencyRewardExcelConfigData` | growth and proficiency rewards | exist |
 | `GCGWeekLevelExcelConfigData`, `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`, `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData` | stage 3 | exist; the refresh and seating keys scrambled, read through aliases located by value (Weekly guests); `openQuestId` holds no quest id on 7.2 and the client never reads it (`079#gcg-week-guest-open-conditions`) |
 | `MaterialExcelConfigData` (`ITEM_USE_GAIN_GCG_*`), `OpenStateConfigData`, `ConstValueExcelConfigData` (`CONST_VALUE_GCG_*`) | items, gates, limits | exist |
+| `ConstValueExcelConfigData` `CONST_VALUE_GCG_TAVERN_SCENE_ID`, `_GROUP_ID`, `_CONST_NPC_COUNT`; `GCGWeekLevelExcelConfigData.isUseStandScenePoint` | tavern scene | exist (1076, 201076002, 4; six standing guests); `CONST_VALUE_GCG_TAVERN_REFRESH_INTERVAL` is not in the 7.2 table (`079#gcg-tavern-refresh-interval`) |
 | `RewardExcelConfigData` rows with item 146 | Invokation exp | exist (254 rows) |
 | `GCGMatchExcelConfigData` | match ids, `punishTimeList` | exist, `id` only; the punish list is server data (`079#gcg-match-punish-times`), config fallback |
 | `DungeonExcelConfigData` 2162 to 2164 | the duel dungeon | `DUNGEON_GCG`, `DUNGEON_GCG_REPLAY`, `DUNGEON_GCG_WATCH`; every duel loads 2162 |
@@ -1026,6 +1112,23 @@ Unit tests:
 - `a_win_named_by_a_characters_finish_cond_grows_its_levels`
 - `only_a_refusal_or_a_timeout_of_a_card_game_match_names_its_match` (game)
 - `a_formed_push_carries_the_teams_duel_and_no_other_push_does` (game)
+- `a_new_seating_is_never_the_current_one`
+- `seatings_are_weighed_by_their_own_id`
+- `regulars_past_their_pre_quest_are_drawn_the_ones_not_in_a_quest_first`
+- `a_standing_guest_takes_a_stand_point_before_anyone_sits`
+- `seats_past_the_last_point_stay_unseated`
+- `a_refresh_reseats_the_regulars_and_the_unlocked_guests_and_names_the_cat_suite`
+- `a_refresh_without_another_seating_keeps_the_scene`
+- `new_guests_take_the_points_nobody_holds`
+- `no_guest_is_seated_before_a_first_seating`
+- `the_notify_lists_seated_regulars_and_unlocked_guests_not_busy_in_a_quest`
+- `a_const_start_needs_its_regular_seated_on_that_level`
+- `a_const_level_that_cannot_start_answers_const_level_locked`
+- `a_const_start_plays_a_seated_regulars_level_with_its_id_as_param`
+- `entering_the_tavern_alone_reseats_it_and_tells_the_player`
+- `a_lone_entry_within_12_seconds_of_the_last_reseat_keeps_the_seats`
+- `a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats`
+- `before_3309_an_entry_reseats_nothing_and_lists_nobody`
 
 In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 
@@ -1146,8 +1249,10 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   (reported to 018's owner), then `week.rs`.
 - [x] Stage 3: the week duel start and settle (official `startWeekLevel`, `onSettle`, dropping a
   finished guest's level challenges at refresh); tests first.
-- [ ] Stage 3: the tavern scene builder (`GCGTavernNpcInfoNotify`, scene points, the cat suite
-  through 059's `RefreshGroupSuite`), once the basic seating list is recovered (task below).
+- [x] Stage 3: the tavern scene builder (`GCGTavernNpcInfoNotify`, scene points, the cat suite
+  through the tavern group's `EVENT_GCG_TAVERN_SCENE_REFRESH`, the regulars' const starts); see
+  "Tavern scene". Not built: its game-time gate (`079#gcg-tavern-refresh-interval`),
+  `character_npc` and the regulars' quest broadcast.
 - [x] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
   201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
   is the basic one; record how each was obtained. The client reads none of them; the order is
