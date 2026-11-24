@@ -91,10 +91,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   every tip known, started and not finished or the batch is refused, the rewards checked together
   under `PUSH_TIPS_REWARD`, then every tip `Finish`, the grant, one change notify; the response
   echoes the list).
-  - [ ] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
+  - [x] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
     open it and claim its reward; Primogems rise by one (reward 300001), and after a relog the tip
     shows as claimed and its reward cannot be claimed again.
-  - [ ] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
+  - [x] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
     then open the tip and close it; its new mark clears, and after a relog it stays read.
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
