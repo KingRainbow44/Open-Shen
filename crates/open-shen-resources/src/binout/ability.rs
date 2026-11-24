@@ -17,7 +17,7 @@ use crate::binout::ability::dynamic::DynamicFloat;
 use crate::binout::ability::site::{Sites, TypeNames, number_sites};
 use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{
-    DefaultAbilities, ElementReactions, GLOBAL_COMBAT, GlobalCombatFile,
+    DefaultAbilities, ElementReactions, EliteShieldTable, GLOBAL_COMBAT, GlobalCombatFile,
 };
 use crate::binout::level_entity::{LEVEL_ENTITY_DIR, LevelEntity};
 use crate::error::PackError;
@@ -54,6 +54,7 @@ pub struct AbilityTables {
     pub feature_tags: FeatureTagGroups,
     /// The damage recompute's tables.
     pub reactions: ElementReactions,
+    pub elite_shield: EliteShieldTable,
     pub level_suppress: LevelSuppress,
     pub attenuations: AttackAttenuations,
 }
@@ -154,6 +155,7 @@ impl AbilityTables {
             props,
             feature_tags,
             reactions: global_combat.reactions,
+            elite_shield: global_combat.elite_shield,
             level_suppress,
             attenuations,
         })

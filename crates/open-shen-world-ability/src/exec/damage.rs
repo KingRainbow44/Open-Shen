@@ -3,26 +3,29 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AbilityIdentifier, AttackResult};
 use open_shen_resources::{
-    ActionParams, ConfigMixin, ConfigPredicate, DynamicFloat, MixinKind, MixinParams,
-    ModifyDamageParams, PredicateParams, Site, is_unnamed,
+    ActionParams, ConfigMixin, ConfigPredicate, DynamicFloat, EliteShieldTable, MixinKind,
+    MixinParams, ModifyDamageParams, PredicateParams, ShieldParams, Site, is_unnamed, key_hash,
 };
-use open_shen_types::EntityId;
+use open_shen_types::{ElementType, EntityId, FightProp};
 use open_shen_world_combat::{
     AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, HitSource, MixinHook,
 };
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
-use crate::exec::ExecCtx;
-use crate::exec::mixins::{hook_ctx, hook_eval, mixin_slots, slot_config, slot_ctx};
+use crate::exec::mixins::{
+    MixinSlot, MixinState, MixinStates, hook_ctx, hook_eval, mixin_slots, set_state, slot_config,
+    slot_ctx,
+};
 use crate::exec::predicates::{PredicateCtx, run_predicates, team_of};
+use crate::exec::{ExecCtx, prop};
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::Abilities;
 use crate::invoke::resolve;
 use crate::modifier::{ModifierScope, Modifiers};
 
-/// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`, the hit angles).
-const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
+/// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`).
+const UNREAD_PREDICATES: [&str; 1] = ["ByHitBoxType"];
 
 /// 7.2 damage mixins with no 3.4 hook, on the defender's `onBeingHit`.
 const DEFENDER_7_2: [&str; 10] = [
@@ -51,6 +54,10 @@ const AREA_LEVEL_OVERRIDE: &str = "AreaLevelOverrideMixin";
 
 /// Official `AbilityMonsterDefendMixin`: a client number under this was a blocked hit.
 const BLOCKED_DAMAGE: f32 = 0.01;
+
+/// Official `tryCostEliteShield`'s floors for the cost minus ratio and the shield ratio.
+const MIN_SHIELD_COST_MINUS: f32 = -0.999;
+const MIN_SHIELD_RATIO: f32 = 0.001;
 
 /// Official `checkConditionAndPredicates`, or `Unread` when a listed mixin hides a field.
 enum Check {
@@ -185,6 +192,7 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
     if sided && team_overrides_area_level(world, actor) {
         calc.unresolved = Some("the team's area level override is not modelled");
     }
+    let ori_damage = calc.damage;
     for slot in mixin_slots(world, actor) {
         let Some(config) = slot_config(world, actor, slot) else {
             continue;
@@ -220,6 +228,23 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
             (MixinKind::ElementShield, MixinHook::BeingHit, MixinParams::ElementShield(params)) => {
                 if calc.force_angle <= hook_eval(world, &ctx, mixin, &params.shield_angle) {
                     calc.damage = calc.damage.min(0.0);
+                }
+            }
+            (
+                MixinKind::EliteShield | MixinKind::GlobalMainShield,
+                MixinHook::BeingHit,
+                MixinParams::Shield(params),
+            ) => {
+                if calc.force_angle > hook_eval(world, &ctx, mixin, &params.shield_angle) {
+                    continue;
+                }
+                if hook_eval(world, &ctx, mixin, &params.amount_by_get_damage) != 0.0 {
+                    calc.unresolved = Some("a shield's heal by absorbed damage is not built");
+                    continue;
+                }
+                let absorbed = absorb(world, actor, slot, mixin.kind, params, ori_damage, calc);
+                if let Some(ratio) = absorbed {
+                    set_cost_ratio(world, &ctx, params, ratio);
                 }
             }
             (
@@ -311,7 +336,7 @@ fn check(
     let predicate_ctx = PredicateCtx {
         exec: &exec,
         target: Some(target),
-        attack_angle: None,
+        attack_angle: Some(calc.entity_angle),
         hit: Some(calc),
         heal_tag: None,
     };
@@ -367,6 +392,96 @@ fn modify(
     }
 }
 
+/// Official `tryCostEliteShield`: the shield it costs and the damage that cost absorbs.
+fn shield_cost(
+    table: &EliteShieldTable,
+    shield_type: &str,
+    element: ElementType,
+    minus_ratio: f32,
+    ori_damage: f32,
+    shield: f32,
+) -> (f32, f32) {
+    let minus_ratio = if minus_ratio + 1.0 < 0.0 {
+        MIN_SHIELD_COST_MINUS
+    } else {
+        minus_ratio
+    };
+    let mut ratio = 1.0 / (minus_ratio + 1.0);
+    let mut suffer = 1.0;
+    let row = table
+        .row
+        .iter()
+        .position(|name| name == element.excel_name());
+    if let (Some(row), Some(ratios)) = (row, table.ratios.get(shield_type)) {
+        ratio *= ratios.damage_ratio.get(row).copied().unwrap_or(1.0);
+        suffer = ratios
+            .damage_suffer_ratio
+            .get(row)
+            .copied()
+            .unwrap_or(suffer);
+    }
+
+    let delta_damage = ori_damage * suffer;
+    let delta_shield = delta_damage * ratio;
+    if delta_shield <= shield {
+        return (delta_shield, delta_damage);
+    }
+    let ratio = if ratio.abs() <= MIN_SHIELD_RATIO {
+        MIN_SHIELD_RATIO
+    } else {
+        ratio
+    };
+
+    (shield, shield / ratio)
+}
+
+/// Applies official `tryCostEliteShield` to the hit and the shield, giving its new cost ratio.
+fn absorb(
+    world: &mut World,
+    actor: Entity,
+    slot: MixinSlot,
+    kind: MixinKind,
+    params: &ShieldParams,
+    ori_damage: f32,
+    calc: &mut HitCalc,
+) -> Option<f32> {
+    let Some(MixinState::Shield { cur, max }) = world.get::<MixinStates>(actor)?.get(slot) else {
+        return None;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let minus_ratio = prop(world, calc.defender, FightProp::ShieldCostMinusRatio);
+    let table = &data.ability().elite_shield;
+    let (delta_shield, delta_damage) = shield_cost(
+        table,
+        &params.shield_type,
+        calc.element,
+        minus_ratio,
+        ori_damage,
+        cur,
+    );
+
+    calc.damage = (ori_damage - delta_damage).min(calc.damage);
+    let cur = (cur - delta_shield).min(max).max(0.0);
+    set_state(world, actor, slot, kind, MixinState::Shield { cur, max });
+
+    (max != 0.0).then(|| (max - cur) / max)
+}
+
+/// Official `setServerFloatParam(costShieldRatioName)` on the shield's ability.
+fn set_cost_ratio(world: &mut World, ctx: &ExecCtx, params: &ShieldParams, ratio: f32) {
+    if params.cost_shield_ratio_name.is_empty() {
+        return;
+    }
+    let instance = world
+        .get_mut::<Abilities>(ctx.caster)
+        .and_then(|abilities| abilities.into_inner().get_mut(ctx.ability));
+
+    if let Some(instance) = instance {
+        let key = key_hash(&params.cost_shield_ratio_name);
+        instance.server_overrides.set(key, ratio);
+    }
+}
+
 fn holds_unread(predicates: &[ConfigPredicate]) -> bool {
     predicates.iter().any(|predicate| match &predicate.params {
         PredicateParams::Nested(children) => holds_unread(children),
@@ -379,20 +494,28 @@ fn holds_unread(predicates: &[ConfigPredicate]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, HashMap};
     use std::sync::Arc;
 
     use open_shen_proto::game::HitCollision;
     use open_shen_resources::{
-        ActionKind, AttackInfo, AttackProperty, ClampDamageParams, ConfigTypeName, ConstValueRow,
-        ConstValues, DamageClampType, ElementShieldParams, ItemTables, LocalId, key_hash,
+        AbilityTables, ActionKind, ActionTarget, AttackInfo, AttackProperty, ClampDamageParams,
+        ConfigTypeName, ConstValueRow, ConstValues, DamageClampType, ElementReactions,
+        ElementShieldParams, EliteShieldRatios, EliteShieldTable, ForwardParams, ItemTables,
+        LocalId, PredicateKind, RelationalOperator, ShieldParams, key_hash,
     };
     use open_shen_types::{ElementType, FightProp};
     use open_shen_world_combat::hp::HpReason;
     use open_shen_world_combat::props::init::CreatureLevel;
-    use open_shen_world_combat::{AcceptedHit, server_damage};
+    use open_shen_world_combat::{AcceptedHit, DamageProps, server_damage};
 
     use super::*;
+    use crate::exec::mixins::{MixinState, MixinStates};
     use crate::exec::testing::{Stage, action, mixin, on_added};
+
+    fn close(actual: f32, expected: f32) {
+        assert!((actual - expected).abs() < 0.001, "{actual} != {expected}");
+    }
 
     const MIXIN: LocalId = LocalId::AbilityMixin {
         mixin: 0,
@@ -412,13 +535,36 @@ mod tests {
             name: name.to_owned(),
             value: value.map(str::to_owned).to_vec(),
         };
+        let mastery = ConstValueRow {
+            name: "CONST_VALUE_ELEMENT_MASTERY_PARAM".to_owned(),
+            value: ["16.00", "2000", "2.78", "1400"]
+                .map(str::to_owned)
+                .to_vec(),
+        };
         let rows = vec![
             row("CONST_VALUE_DEFENSE_RESIST_RATIO", ["5", "500", "99999999"]),
             row("CONST_VALUE_CRITICAL_LIMIT", ["0", "1", ""]),
+            mastery,
         ];
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("consts", rows).unwrap(),
             ..ItemTables::default()
+        });
+        let melt = HashMap::from([("Fire".to_owned(), 1.0), ("Ice".to_owned(), 0.5)]);
+        let half = EliteShieldRatios {
+            damage_ratio: vec![0.5],
+            ..EliteShieldRatios::default()
+        };
+        pack.set_ability(AbilityTables {
+            reactions: ElementReactions {
+                amplify: HashMap::from([("Melt".to_owned(), melt)]),
+                ..ElementReactions::default()
+            },
+            elite_shield: EliteShieldTable {
+                row: vec!["None".to_owned()],
+                ratios: HashMap::from([("Shield_Half".to_owned(), half)]),
+            },
+            ..AbilityTables::default()
         });
         let world = &mut stage.harness.world;
         world.insert_resource(GameData(Arc::new(pack)));
@@ -626,6 +772,7 @@ mod tests {
             client_damage: 0.0,
             damage: 0.0,
             force_angle: 0.0,
+            entity_angle: 0.0,
             unresolved: None,
         };
         let before = calc.clone();
@@ -684,6 +831,43 @@ mod tests {
         assert_eq!(recompute(&mut stage, other_tag), Some(100.0));
     }
 
+    /// A hit at `entity_angle` from an avatar whose damage mixin needs the angle under 90.
+    fn from_angle(entity_angle: f32) -> Option<f32> {
+        let mut stage = stage();
+        let forward = ConfigPredicate {
+            kind: PredicateKind::TargetForwardAndSelfPosition,
+            type_name: ConfigTypeName("ByTargetForwardAndSelfPosition".into()),
+            target: ActionTarget::Target,
+            params: PredicateParams::Forward(ForwardParams {
+                logic: RelationalOperator::Lesser,
+                value: DynamicFloat::Const(90.0),
+            }),
+        };
+        let mixin = Site::Mixin(ConfigMixin {
+            kind: MixinKind::ModifyDamage,
+            type_name: ConfigTypeName("ModifyDamageMixin".into()),
+            predicates: vec![forward],
+            params: MixinParams::ModifyDamage(Box::new(ratio(&["Normal"], 0.5))),
+        });
+        let ability = abilities(&mut stage, vec![mixin], Vec::new());
+        let collision = HitCollision {
+            attackee_hit_entity_angle: entity_angle,
+            ..HitCollision::default()
+        };
+        let hit = AttackResult {
+            hit_collision: Some(collision),
+            ..attack(&stage, ability, SITE)
+        };
+
+        recompute_attack(&mut stage, &hit)
+    }
+
+    #[test]
+    fn a_forward_predicate_reads_the_hit_entity_angle() {
+        assert_eq!(from_angle(30.0), Some(150.0));
+        assert_eq!(from_angle(120.0), Some(100.0));
+    }
+
     #[test]
     fn a_modify_damage_count_mixin_keeps_the_client_damage() {
         let mut stage = stage();
@@ -729,11 +913,7 @@ mod tests {
         let shields = [
             (MixinKind::ElementShield, MixinParams::Invalid),
             (MixinKind::GlobalSubShield, MixinParams::None),
-            (MixinKind::EliteShield, MixinParams::Shield(Box::default())),
-            (
-                MixinKind::GlobalMainShield,
-                MixinParams::Shield(Box::default()),
-            ),
+            (MixinKind::EliteShield, MixinParams::Invalid),
         ];
         for (kind, params) in shields {
             let mut stage = stage();
@@ -741,6 +921,107 @@ mod tests {
 
             assert_eq!(recompute(&mut stage, ability), None, "{kind:?}");
         }
+    }
+
+    fn shield_params(angle: f32, heal: f32) -> ShieldParams {
+        ShieldParams {
+            shield_hp: DynamicFloat::Const(60.0),
+            cost_shield_ratio_name: "Cost".to_owned(),
+            shield_angle: DynamicFloat::Const(angle),
+            shield_type: "Shield_Half".to_owned(),
+            amount_by_get_damage: DynamicFloat::Const(heal),
+            ..ShieldParams::default()
+        }
+    }
+
+    /// The monster's shield of 60 at `angle`, taking a half cost of each hit's damage.
+    fn shielded_by(kind: MixinKind, angle: f32, heal: f32) -> (Stage, u32) {
+        let mut stage = stage();
+        let params = MixinParams::Shield(Box::new(shield_params(angle, heal)));
+        let ability = abilities(&mut stage, Vec::new(), vec![mixin(kind, params)]);
+        (stage, ability)
+    }
+
+    fn shield_left(stage: &Stage) -> Option<(f32, f32)> {
+        let states = stage.harness.world.get::<MixinStates>(stage.monster)?;
+        states.iter().find_map(|(_, _, state)| match state {
+            MixinState::Shield { cur, max } => Some((cur, max)),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn an_elite_or_global_main_shield_absorbs_until_it_breaks() {
+        for kind in [MixinKind::EliteShield, MixinKind::GlobalMainShield] {
+            let (mut stage, ability) = shielded_by(kind, 360.0, 0.0);
+            assert_eq!(shield_left(&stage), Some((60.0, 60.0)), "{kind:?}");
+
+            assert_eq!(recompute(&mut stage, ability), Some(0.0), "{kind:?}");
+            assert_eq!(shield_left(&stage), Some((10.0, 60.0)), "{kind:?}");
+            assert_eq!(recompute(&mut stage, ability), Some(80.0), "{kind:?}");
+            assert_eq!(shield_left(&stage), Some((0.0, 60.0)), "{kind:?}");
+            assert_eq!(recompute(&mut stage, ability), Some(100.0), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn an_absorbing_shield_writes_its_cost_ratio_to_the_server_overrides() {
+        let (mut stage, ability) = shielded_by(MixinKind::EliteShield, 360.0, 0.0);
+        recompute(&mut stage, ability);
+
+        let monster = stage.monster;
+        let abilities = stage.harness.world.get::<Abilities>(monster).unwrap();
+        let cost = abilities
+            .iter()
+            .find_map(|instance| instance.server_overrides.get(key_hash("Cost")));
+        close(cost.unwrap(), 50.0 / 60.0);
+    }
+
+    #[test]
+    fn a_shield_leaves_a_hit_outside_its_angle_alone() {
+        let (mut stage, ability) = shielded_by(MixinKind::EliteShield, 60.0, 0.0);
+        let collision = HitCollision {
+            attackee_hit_force_angle: 90.0,
+            ..HitCollision::default()
+        };
+        let hit = AttackResult {
+            hit_collision: Some(collision),
+            ..attack(&stage, ability, SITE)
+        };
+
+        assert_eq!(recompute_attack(&mut stage, &hit), Some(100.0));
+        assert_eq!(shield_left(&stage), Some((60.0, 60.0)));
+    }
+
+    #[test]
+    fn a_shield_that_heals_by_absorbed_damage_keeps_the_client_damage() {
+        let (mut stage, ability) = shielded_by(MixinKind::GlobalMainShield, 360.0, 0.1);
+
+        assert_eq!(recompute(&mut stage, ability), None);
+    }
+
+    #[test]
+    fn the_shield_cost_follows_the_elite_shield_table() {
+        let half = EliteShieldRatios {
+            damage_ratio: vec![1.0, 0.5],
+            damage_suffer_ratio: vec![0.8],
+        };
+        let table = EliteShieldTable {
+            row: vec!["None".to_owned(), "Fire".to_owned()],
+            ratios: HashMap::from([("Half".to_owned(), half)]),
+        };
+        let cost =
+            |element, minus, ori, shield| shield_cost(&table, "Half", element, minus, ori, shield);
+
+        assert_eq!(cost(ElementType::None, 0.0, 100.0, 500.0), (80.0, 80.0));
+        assert_eq!(cost(ElementType::Fire, 0.0, 100.0, 500.0), (50.0, 100.0));
+        assert_eq!(cost(ElementType::Fire, 1.0, 100.0, 500.0), (25.0, 100.0));
+        assert_eq!(cost(ElementType::Fire, 0.0, 100.0, 20.0), (20.0, 40.0));
+        assert_eq!(cost(ElementType::Ice, 0.0, 100.0, 500.0), (100.0, 100.0));
+        let unlisted = shield_cost(&table, "Other", ElementType::Fire, 0.0, 100.0, 500.0);
+        assert_eq!(unlisted, (100.0, 100.0));
+        let clamped = cost(ElementType::None, -3.0, 1.0, 5000.0).0;
+        assert!((clamped - 800.0).abs() < 1.0, "{clamped}");
     }
 
     fn named(name: &str) -> Site {
@@ -895,6 +1176,50 @@ mod tests {
         };
 
         assert_eq!(recompute_attack(&mut stage, &unknown), None);
+    }
+
+    /// An `element` hit whose amplify and addhurt reactions are `reaction`.
+    fn reacting(stage: &mut Stage, element: ElementType, reaction: u32) -> Option<f32> {
+        let ability = abilities(stage, Vec::new(), Vec::new());
+        let hit = AttackResult {
+            element_type: element.code(),
+            amplify_reaction_type: reaction,
+            addhurt_reaction_type: reaction,
+            ..attack(stage, ability, SITE)
+        };
+
+        recompute_attack(stage, &hit)
+    }
+
+    #[test]
+    fn a_melt_hit_scales_by_its_amplify_rate_and_the_attacker_bonus() {
+        const MELT: u32 = 7;
+        assert_eq!(reacting(&mut stage(), ElementType::Fire, MELT), Some(200.0));
+        assert_eq!(reacting(&mut stage(), ElementType::Ice, MELT), Some(150.0));
+        assert_eq!(reacting(&mut stage(), ElementType::Fire, 0), Some(100.0));
+
+        let mut stage = stage();
+        let bonus = BTreeMap::from([("Actor_ElemReactMeltDelta", 0.5)]);
+        let avatar = stage.avatar;
+        stage
+            .harness
+            .world
+            .entity_mut(avatar)
+            .insert(DamageProps(bonus));
+        assert_eq!(reacting(&mut stage, ElementType::Fire, MELT), Some(300.0));
+    }
+
+    #[test]
+    fn an_overdose_hit_keeps_the_client_damage() {
+        const OVERDOSE_ELECTRIC: u32 = 34;
+        assert_eq!(
+            reacting(&mut stage(), ElementType::Electric, OVERDOSE_ELECTRIC),
+            None
+        );
+        assert_eq!(
+            reacting(&mut stage(), ElementType::Electric, 0),
+            Some(100.0)
+        );
     }
 
     #[test]

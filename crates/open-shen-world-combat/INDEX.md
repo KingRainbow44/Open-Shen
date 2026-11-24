@@ -252,13 +252,17 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     them, then a Pyro hit that melts and kills each); the achievement completes.
 - `src/recompute.rs`: `server_damage`, official 3.4 `Creature::onBeingHit` (defense,
   `LevelSuppressExcelConfigData`, `AttackAttenuationExcelConfigData`, the hashed critical roll,
-  rock ratios, the 0.01 floor, the 9,999,999 cap, `ClampDamageReceivedMixin`'s clamp);
+  rock ratios, the 0.01 floor, the 9,999,999 cap, `ClampDamageReceivedMixin`'s clamp, the Melt
+  and Vaporize amplify ratio with the attacker's reaction bonus and elemental mastery);
   `DamageHooks` (the attack site, the damage mixins, avatar levels and the hit's source, filled
   above this crate),
   `AttackConfig`, `HitCalc`, `DamageClamp`, `DamageProps` (`DAMAGE_PROPS`). None, so the client's
   number, for a weapon or massive defender, an unresolved site, a side without a level, an unknown
-  element, a mixin it does not model (`HitCalc.unresolved`) and every hit 7.2 hides an input of
-  (amplify and overdose elements, reaction tags without attacker props), each with a `debug!`.
+  element, a mixin it does not model (`HitCalc.unresolved`), an overdose hit, a reaction tag
+  without attacker props and an amplified gadget hit, each with a `debug!`.
+  - [ ] **In-game:** with `recompute_damage` on, melt a Cryo-affected hilichurl with Bennett's
+    Pyro normal attack; the server's HP drop for that hit matches the doubled number the client
+    shows, and the server log has no keep-the-client line for it.
 - `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
   `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `team_death`, the `InfoHooks::joined`
   entry revive (official `initEnterSceneAvatar`: a dead current avatar gives way to the first
