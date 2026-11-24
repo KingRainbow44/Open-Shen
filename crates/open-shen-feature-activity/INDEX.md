@@ -138,11 +138,16 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     shows its challenges closed.
 - `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`,
   reduced): `finish_level` for the next day's level group (no open day check, as official), its
-  `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, settle closes the content;
+  `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, its `FINISH_FIND_HILICHURL_LEVEL`
+  watcher report (the new day index; 0 or empty for any), settle closes the content;
   `opening_find_hilichurl` for 053. Assignments and the detail info are not built.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 5024.
+  - [ ] **In-game:** waits on the `V1_5/HilichurlLevel` common module body
+    (`079#common-lua-module-bodies`), which calls `FinishFindHilichurlLevel`: with the same
+    entry, `tp 1894 200 -1312 3` and clear day 1's level of group 133001603; the event page
+    shows watcher 1502401 finished without a relog.
 - `src/fleur_fair.rs`: `latest_dungeon_section`, official `getLastestDungeonSectionId` of the
   player's opening `FLEUR_FAIR`: the highest section with a dungeon row that a
   `FLEUR_FAIR_OPEN_DUNGEON_SECTION` day exec opened by the schedule's day, 0 without one. No kind

@@ -266,6 +266,10 @@ pub(crate) const HILICHURL: u32 = 5024;
 pub(crate) const HILICHURL_GROUPS: [GroupId; 2] = [GroupId(133_001_603), GroupId(133_107_170)];
 /// The find hilichurl's: exactly two levels finished.
 pub(crate) const COND_HILICHURL_TWO: u32 = 5_024_001;
+/// The find hilichurl's finish level watcher on day 2.
+pub(crate) const HILICHURL_DAY_WATCHER: u32 = 1_502_402;
+/// The find hilichurl's finish level watcher on any day (param 0), three steps long.
+pub(crate) const HILICHURL_ANY_WATCHER: u32 = 1_502_400;
 /// Fungus 1, camp 1, open on day 1; locked in both plot dungeons.
 pub(crate) const FUNGUS_ONE_MONSTER: MonsterId = MonsterId(26_090_191);
 /// Fungus 2, camp 3, open on day 2.
@@ -489,6 +493,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let settle = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
     let stage = WatcherTriggerType::CharAmusementFinishStageId;
     let room = WatcherTriggerType::EffigyChallengeV2FinishRoom;
+    let finish_level = WatcherTriggerType::FinishFindHilichurlLevel;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -501,6 +506,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(AMUSEMENT_WATCHER, stage, [AMUSEMENT_STAGE, 0], 1),
         exhibition_watcher(V2_ROOM_WATCHER, room, [V2_ROOM_GALLERY, 0], 1),
         exhibition_watcher(V2_HARD_ROOM_WATCHER, room, [V2_ROOM_GALLERY, HARD], 1),
+        exhibition_watcher(HILICHURL_DAY_WATCHER, finish_level, [2, 0], 1),
+        exhibition_watcher(HILICHURL_ANY_WATCHER, finish_level, [0, 0], 3),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -618,11 +625,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(SUMMER_TIME, NewActivityType::SummerTime),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
         kind(WINTER_CAMP, NewActivityType::WinterCamp),
-        with_conds(
-            HILICHURL,
-            NewActivityType::FindHilichurl,
-            vec![COND_HILICHURL_TWO],
-        ),
+        NewActivityRow {
+            watchers: vec![HILICHURL_DAY_WATCHER, HILICHURL_ANY_WATCHER],
+            ..with_conds(
+                HILICHURL,
+                NewActivityType::FindHilichurl,
+                vec![COND_HILICHURL_TWO],
+            )
+        },
         kind(DELIVERY, NewActivityType::Delivery),
     ];
     let level =
