@@ -16,7 +16,7 @@ use crate::duel::enter_deck;
 pub const PVP_OPEN_STATE: OpenStateId = OpenStateId(3303);
 const INVITE_TIME_EXPIRE: &str = "CONST_VALUE_GCG_INVITE_TIME_EXPIRE";
 
-/// Official `invite_uid_` and `invite_time_` on the host; runtime only, the next invite replaces it.
+/// Official `invite_uid_` and `invite_time_` on the host, runtime only; a new invite overwrites it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgGuestInvite {
     pub guest: Uid,
