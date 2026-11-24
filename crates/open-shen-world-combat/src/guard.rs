@@ -48,7 +48,7 @@ impl HpGuards {
     }
 }
 
-/// On the player entity while godmode is on; runtime only, so a relog clears it.
+/// On the player entity while godmode is on; saved with the player (`persist::GM_INVINCIBLE`).
 #[derive(Component, Clone, Copy, Debug)]
 pub struct GmInvincible;
 
