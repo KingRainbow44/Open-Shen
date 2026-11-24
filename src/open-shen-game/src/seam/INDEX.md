@@ -266,10 +266,9 @@ and info hooks, and the moderation callout.
     a second account joining in co-op sees them too.
   - [ ] **In-game:** with the snow mountain routines open, defeat a kill routine's monsters and
     finish a gather routine's gathering; each routine finishes and pays its reward once.
-  - [ ] **In-game:** once `TakeHuntingOfferReq` has a 7.2 cmd id, take a bounty and walk into its
-    region; defeating the clue monster, gathering the clue or using the clue gadget moves the
-    chase on, a second monster of a clue group does not, and the bounty monster's death completes
-    the bounty.
+  - [ ] **In-game:** take a bounty and walk into its region; defeating the clue monster, gathering
+    the clue or using the clue gadget moves the chase on, a second monster of a clue group does not,
+    and the bounty monster's death completes the bounty.
   - [ ] **In-game:** with schedule 5049 open, run `give 101582 1`, register bundle 50490101
     under activity 5049 (see `console/INDEX.md`'s `grouplink`), then `grouplink finish 50490101`;
     a second 101582 lies on the ground at the avatar and the bag still holds one.
@@ -463,10 +462,9 @@ and info hooks, and the moderation callout.
   `hunting::on_guest_entered`, `GroupMonstersCleared` and `GroupsReplaced` to the world owner's
   chase, `LeftScene` to `hunting::on_left_scene` and the owner's `EnteredScene` into their own
   main scene to `hunting::on_entered_main_scene`.
-  - [ ] **In-game:** blocked until the bounty cmd ids are in the 7.2 schema and the seam feeds
-    the chase. Take a Mondstadt bounty whose row has an `abilityGroup` (10001 has
-    `AbilityGroup_Reputation_Hunting_BowVulnerable`); the current avatar gains that group's
-    ability (`ReputationAbility_Hunting_BowVulnerable`) and loses it once the reward is claimed.
+  - [ ] **In-game:** take a Mondstadt bounty whose row has an `abilityGroup` (10001 has
+    `AbilityGroup_Reputation_Hunting_BowVulnerable`); the current avatar gains that group's ability
+    (`ReputationAbility_Hunting_BowVulnerable`) and loses it once the reward is claimed.
   - [ ] **In-game:** blocked as above. Take the Inazuma bounty 33009 and defeat it in final group
     133212187 (`tp -3517 202 -2790 3`); the group's `IS_BOSS_DEAD` turns 1 and its suite 6
     entities disappear.
@@ -972,9 +970,9 @@ and info hooks, and the moderation callout.
   rolled and bag checked (`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`); then pay, drops to the bag,
   trifles at the monster, quest's `CaptureSucc`, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
   with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
-  - [ ] **In-game:** once a capture net's kind is recovered, slot it, fire its skill at a crab
-    within reach and catch it; the crab vanishes, its loot reaches the bag, and a second catch
-    before the skill fires again is refused.
+  - [ ] **In-game:** slot a capture net, fire its skill at a crab within reach and catch it; the
+    crab vanishes, its loot reaches the bag, and a second catch before the skill fires again is
+    refused.
 - `widget/detect.rs`: The gather point search (official
   `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
   main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any
@@ -988,5 +986,4 @@ and info hooks, and the moderation callout.
     circle appears on the map. Use it again after the cooldown; it is refused and the same circle
     stays.
   - [ ] **In-game:** gather the point the hint circle marks; the circle clears.
-  - [ ] **In-game:** once the camera's kind is recovered, scan a scannable gadget with 220036; the
-    scan quest step completes.
+  - [ ] **In-game:** scan a scannable gadget with the camera 220036; the scan quest step completes.

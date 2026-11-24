@@ -46,9 +46,8 @@ is 052's.
   (fast finish, the return talent, first-make `AddHomeExp`), cancel, friend help, the finish timer.
   - [ ] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives
     in the furnishing inventory and trust rank exp rises on the first craft only.
-  - [ ] **In-game:** blocked on recovering `FurnitureMakeReq`'s 7.2 id: at each trust rank
-    reached, open the furniture craft screen; the slot count matches the level row's
-    `furnitureMakeSlotCount`.
+  - [ ] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count
+    matches the level row's `furnitureMakeSlotCount`.
 - `src/persist.rs`: The `feature-home/home` part (every module's comfort, suites with guids,
   the blueprint slots).
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -109,7 +108,7 @@ is 052's.
     target 61162 (`HOME_COMFORT_LEVEL`, level 2) completes, and on an account already past level
     2 it completes as soon as the handbook chapter opens.
 - `src/wood.rs`: `GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`.
-  - [ ] **In-game:** blocked on recovering `HomeExchangeWoodReq`'s 7.2 id: at the wood exchange,
-    trade exchange materials (ores) for a wood; the costs and gains match the row.
+  - [ ] **In-game:** at the wood exchange, trade exchange materials (ores) for a wood; the costs and
+    gains match the row.
 - `tests/pack.rs`: The open state ids, craft and blueprint slot counts and constants against the
   7.2 pack.
