@@ -15,7 +15,7 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::DeckList;
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 9;
+pub const RULES_REVISION: u32 = 10;
 
 /// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
 const CHOOSE_DEFEATED: u32 = 105;
@@ -1030,7 +1030,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0xd30a_f8ce_612f_e236;
+    const GOLDEN_FINGERPRINT: u64 = 0x1649_9612_dbaa_b186;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

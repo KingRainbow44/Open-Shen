@@ -167,8 +167,16 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     no card face is revealed until played.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
   (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 245, 247,
-  249 to 253, 255, 257 to 259 and 262) set up with no unplayable card, and the starter deck plays
-  four rounds against each, and against itself, over three seeds.
+  249 to 255, 257 to 259 and 262, every game of NPC guests 101 to 115) set up with no unplayable
+  card, and the starter deck plays four rounds against each, and against itself, over three seeds.
+  - [ ] **In-game:** challenge weekly guest Kuki Shinobu (game 2541) with Fortress of Meropide in
+    her support zone; after her active character takes damage or heals six times, one card in your
+    hand is invalidated, and playing it takes its dice but does nothing.
+  - [ ] **In-game:** against Kuki Shinobu with To Ward Weakness equipped, bring her to 0 HP; she
+    stays in play at 1 HP once that round.
+  - [ ] **In-game:** challenge NPC guest Patton (game 1013); the Cryo Abyss Mage starts with Cryo
+    Ward and Cryo applied, and the Anemoboxer's Stormwind Barrier shields 2 while it prepares
+    Avenging Squall.
   - [ ] **In-game:** with Faruzan, use her Elemental Skill, then a Charged Attack; it costs one die
     less, deals Anemo, and the target shows Pressurized Collapse, which switches it back to active
     at the End Phase.
