@@ -42,8 +42,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     the gate trace shows one `WatcherEventTypeNotify` of type 11 answered by
     `WatcherChangeNotify` removing 8001, and tip 1037 enters the tips list.
 - `counters.rs`: `UpgradeCounters` (official `PlayerItemComp`'s level-up counts): each weapon
-  level, weapon promote level and artifact rank's level a change passed, capped as official;
-  only the level kinds' refreshes read them.
+  level, weapon promote level and artifact rank's level a change passed, capped as official,
+  and each gadget's finished interacts (official `PlayerSceneComp`'s); only refreshes read them.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
 - `global.rs`: Global watchers: the login pass (official `onLogin`), `on_quest_finished` (official
   `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips and sends
@@ -68,20 +68,26 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `GalleryTimeUp` official `GalleryTimeUpEvent`, `VehicleEntered` and `VehicleExited` official
   `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `GroupActionMarked`
   official `GroupMarkPlayerActionEvent`, `DungeonFinished` from player-core's event with the run's
-  mode, `DailyTaskFinished`, `MonsterDied` official `RoundMonsterDieEvent` and `MpMonsterKilled`
+  mode, `DailyTaskFinished`, `MonsterDied` official `RoundMonsterDieEvent` (with the script area and
+  describe id) and `MpMonsterKilled`
   official `MpKillMonsterNumEvent`, `WeeklyBossKilled` official `WeeklyBossKillEvent`, fed after a
   weekly boss domain's `DungeonFinished` or by the seam for an open-world kill, `LoggedIn`,
-  `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, and `stats.rs`'s `Interval`,
+  `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `ElementEnergyItemUsed` and
+  `GadgetInteractConsumed` from the game seam, `AvatarPromoted` with the avatar's
+  element (none for the traveler), `ElementTypeChanged`, `ExpeditionFinished` with the row's city,
+  `SkillUpgraded`, and `stats.rs`'s `Interval`,
   `IntervalAbilityStates` and `RecordRaised`), `ChallengeSuccess`, `WeeklyBoss`, `EventKind`,
   `SceneClass`,
-  `feed` (official `onBaseEvent`) and the `PlayerEvent` translation (forge and furniture make
-  reasons skipped, as official; a weapon or artifact level-up counts into `UpgradeCounters`
-  before it is fed).
+  `feed` (official `onBaseEvent`; `LoggedIn` skips a watcher an add made new during that login,
+  as official raises `PlayerLoginEvent` before the later comps' logins add theirs) and the
+  `PlayerEvent` translation (forge and furniture make reasons skipped, as official); `feed` counts
+  a weapon or artifact level-up and a `GadgetInteractConsumed` into `UpgradeCounters` first.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst, the `Login` hook that
   starts the stats timer.
 - `persist.rs`: `WATCHERS`, the `player-watcher/watchers` entry: every watcher loads dormant with
   its vars, tips the pack lost are dropped, an unknown tip state loads `Finish`; the upgrade
-  counters and the records ride along (an older save loads no records).
+  counters, the interact counts and the records ride along (an older save loads none of the last
+  two).
 - `proto.rs`: Generated `open_shen.player_watcher` messages and the lock test.
 - `push_tips.rs`: `PushTipsState`, `PushTips` (`state`), `start` (official `internalAddPushTips`
   and its change notify), `read_finish` (official `onPushTipsReadFinish`: a held tip not
@@ -100,7 +106,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
 - `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
-  progress and vars), `WatcherIndex`.
+  progress and vars), `WatcherIndex`; a live watcher keeps, runtime only, when an add made it new.
 - `stats.rs`: Official `PlayerWatcherComp`'s collectors, on the player's game time:
   `skill_used` (the 15 s skill window; above 2 energy skills it steps each
   `USE_ENERGY_SKILL_NUM_TIMELIMIT` watcher whose p0 the count reaches, once per 15 s), `mark` and
@@ -155,7 +161,19 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   character and boss challenge kinds, each with its refresh, are feature-gcg's;
   `TRIGGER_GCG_OBTAIN_COIN`, `_FINISH_WEEK_CHALLENGE` and `_CHALLENGE_PROGRESS` have no entry,
   as nothing raises them yet.
-- `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
+- `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
+  `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
+  counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
+  empty p0 or one listing the expedition's city) and `UPGRADE_TALENT` (no refresh).
+  - [ ] **In-game:** `avatar add 10000021 @<uid>`, `give 202 1000000`, `give 104003 20`,
+    `give 104111 1`, `give 100055 3`, `give 112011 3`; level Amber to 20 and ascend her once;
+    handbook row 62000 (`AVATAR_PROMOTE_EXCLUDING_PLAYER` 1, Pyro) shows done.
+  - [ ] **In-game:** resonate the traveler with Geo at a statue; achievement 80002
+    (`ELEMENT_TYPE_CHANGE` 8) completes.
+  - [ ] **In-game:** send any avatar on an expedition and wait it out; handbook row 60024
+    (`AVATAR_EXPEDITION`) shows done.
+  - [ ] **In-game:** give Mora and an avatar's talent books, then level its talents three times;
+    handbook row 60053 (`UPGRADE_TALENT` 3) counts each one.
 - `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
   `FINISH_CHALLENGE_IN_DURATION`, `FINISH_CHALLENGE_LEFT_TIME`, fed by the game seam.
   - [x] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
@@ -170,15 +188,22 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
-  (refreshes read the bag).
-  - [x] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
+  (refreshes read the bag), and `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE` and
+  `ANY_RELIQUARY_UPGRADE_NUM` (each enhance request, level-up or not).
+  - [ ] **In-game:** on an account in a reunion, feed one Enhancement Ore to any weapon without
+    levelling it; reunion mission 52017 (`ANY_WEAPON_UPGRADE_NUM`) completes.
+  - [ ] **In-game:** on an account in a reunion, feed one artifact to another without levelling
+    it; reunion mission 52018 (`ANY_RELIQUARY_UPGRADE_NUM`) completes.
+  - [ ] **In-game:** waits on the 7.2 web event listing watcher 5002005
+    (`ANY_RELIQUARY_UPGRADE`): with it open, enhance any artifact once; 5002005 finishes.
+  - [ ] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
     `give 104013 100`, `give 114001 1`, `give 114002 1`, `give 112014 5`, `give 112011 3`; level
     the new Dull Blade to 20, ascend it, level it to 40 and ascend it again; achievement 80017
     (`WEAPON_PROMOTE` 2) completes.
-  - [x] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
+  - [ ] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
     4-star ring to +16; achievement 80027 (`RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` 17, rank 4)
     completes.
-  - [x] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
+  - [ ] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
     (`WEAPON_UPGRADE` 10) shows done, and still does after a relog.
   - [ ] **In-game:** `give 11406`, `give 104013 100`, `give 202 1000000`; level the new
     sword 11406 to 20; handbook row 62029 (`SPECIFIED_WEAPON_UPGRADE` 11406, 20) shows
@@ -188,8 +213,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on another reset day than the
   last; the refresh counts the login a watcher was added in), `WORLD_LEVEL_UP` (the limit crossing
   p0; the refresh reads the stored limit).
-  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log in after the 04:00
-    reset following your last login; the mission is done. Relog the same day; nothing changes.
+  - [ ] **In-game:** with battle pass mission 72001 (`LOGIN`) open, log out before the daily
+    reset and log in after it; `BattlePassAllDataNotify` and the page show 72001 at 1/1, done.
+    Relog the same day; it stays at 1. (A session left open across the reset reads 2 after the
+    next relog, as official 3.4 does.)
   - [ ] **In-game:** on an account about to reach world level 3, raise adventure rank past it
     (`prop player_level 25`, finish its ascension quest); the burst no longer lists global
     watcher 3003 (`WORLD_LEVEL_UP` 3) after a relog.
@@ -208,7 +235,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     81074 completes on boarding and 81075 on getting off.
   - [x] **In-game:** on an account that never ran `unlockmap`, check achievement 80030
     (`UNLOCK_AREA` 1;2;3;4) is open, run `unlockmap`; 80030 completes with no relog.
-  - [x] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
+  - [ ] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
     `tp 1394 242 -316 3` and open the common chest of group 133002424 (config 424001); 80061
     shows one more. Open a chest outside Dragonspine; it does not move.
   - [x] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
@@ -225,11 +252,21 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     `CUR_AVATAR_HURT`) live, climb, glide, sprint and take a hit, a second apart; each counts one.
 - `table/world.rs`: `GROUP_NOTIFY` (the action tuples, the group area's city and the listed
   areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene), `MONSTER_DIE` (a co-op kill only with
-  `可联机`), `MP_KILL_MONSTER_NUM` (describe ids) and `MP_KILL_MONSTER_ID_NUM`.
+  `可联机`), `MP_KILL_MONSTER_NUM` (describe ids), `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`,
+  `UNLOCK_GATE_TEMPLE` (the gadgets, the area's city and the listed areas; with no city its
+  refresh reads the interact counts) and `KILL_MONSTER_IN_AREA` (the script areas, describe ids).
+  - [ ] **In-game:** on a fresh account, pick up an elemental particle, then relog; the login
+    burst's `WatcherAllDataNotify` no longer lists global watcher 1019 (`ELEMENT_BALL`).
+  - [ ] **In-game:** obtain a Mondstadt Shrine of Depths key and open a Mondstadt shrine;
+    achievement 80033 (`UNLOCK_GATE_TEMPLE` 70360041, city 1) shows one more, and handbook row
+    60029 shows done, also after a relog.
+  - [ ] **In-game:** waits on the 7.2 web event listing watcher 5003020 (`KILL_MONSTER_IN_AREA`,
+    slimes in areas 100 to 103): with it open, kill a slime of a group in one of those areas;
+    5003020 counts one, and a slime killed elsewhere does not.
   - [x] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run
     `tp 1338 290 -455 3` and ride the moving platform of group 133002434 (config 434002) to its
     last point, whose action marks `2013, 3, 1`; 80058 shows one more.
-  - [x] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
+  - [ ] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
     open a common chest; it shows one more.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city

@@ -1703,3 +1703,6 @@ In-game checks:
   `_QUEST` types.
 - [11-24-2026] (01:04:13) `json_climate_type_code` reads `ColdHideAndSeek` as 14, the 7.0 client's
   `JsonClimateType` addition (045 "Snezhnaya cold", `feat/world-ability-snezhnaya-cold`).
+- [11-24-2026] (04:27:41) `ActivityMistTrialLevelRow` reads `openDay` and `trialAvatarIdList`, and
+  `ActivityMistTrialAvatarRow` loads `ActivityMistTrialAvatarDataExcelConfigData` (89 rows in 7.2)
+  as `ActivityTables.mist_trial_avatars`, for 062's mist trial kind (`feat/feature-activity-mist-trial-entry`).

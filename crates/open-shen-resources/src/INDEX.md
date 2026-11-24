@@ -56,7 +56,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/ability/site.rs`: `Site`, `Sites` (with each ability and modifier's mixin list) and
   the numbering of every action and mixin by local id: official 3.4 list orders, every 3.4
   action-holding member (absent or empty ones keep their config id), 7.2's `onBeingHealed`, key
-  order for types and fields 3.4 lacks.
+  order for types and fields 3.4 lacks, and `AttackReviveEnergyMixin`'s `fireEffectActions` map
+  as one list in key order (the 7.2 client numbers it, 3.4's server did not).
+  - [ ] **In-game:** in co-op, the guest fights a hilichurl camp with a sword avatar (Skirk:
+    skill, normal attacks, burst) until it gains energy from its hits; the host sees the energy
+    effect and the server log has no `AbilityInvocationFailNotify` for
+    `Avatar_Attack_ReviveEnergy`.
 - `binout/ability_group.rs`: `AbilityGroupTable`, every `BinOutput/AbilityGroup/**` group by
   name (a name in two files keeps the first in path order), `AbilityGroup` (target type and
   `targetAbilities`); a list file or a stray entry without `abilityGroupTargetType` is skipped,
@@ -145,7 +150,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
-  `ActivityMistTrialLevelRow`, `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`,
+  `ActivityMistTrialLevelRow` (with `openDay` and `trialAvatarIdList`), `ActivityMistTrialAvatarRow`,
+  `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`,
   `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`

@@ -64,6 +64,7 @@ pub(crate) fn insert(
     id: WatcherId,
     config: &WatcherConfig,
 ) -> bool {
+    let now = world.get_resource::<WallClock>().map(WallClock::now);
     let mut entity = world.entity_mut(player);
     let mut watchers = entity.entry::<Watchers>().or_default().into_mut();
     if let Some(live) = watchers.active.get(&id) {
@@ -72,11 +73,14 @@ pub(crate) fn insert(
         }
         return false;
     }
-    let saved = watchers.dormant.remove(&id).unwrap_or_default();
+    let saved = watchers.dormant.remove(&id);
+    let added_at = if saved.is_none() { now } else { None };
+    let saved = saved.unwrap_or_default();
     let state = WatcherState {
         config: Arc::new(config.clone()),
         cur: saved.cur,
         vars: saved.vars,
+        added_at,
     };
     let finished = state.is_finished();
     watchers.active.insert(id, state);

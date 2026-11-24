@@ -17,8 +17,16 @@ const STARTER_CARDS: [u32; 30] = [
     322001, 321004, 321006, 332001, 332002, 333008, 332004, 332006, 332012, 332013, 332014, 332008,
     332009, 333005, 332007, 332010, 332011, 332005,
 ];
-/// Game ids whose enemy deck wave 1 scripts in full: The Oceanid, and a tavern regular.
-const PLAYABLE_GAMES: [u32; 2] = [220101, 40003];
+/// Game ids whose enemy deck the pack scripts in full: The Oceanid and the five tavern regulars.
+const PLAYABLE_GAMES: [u32; 6] = [220101, 40001, 40002, 40003, 40004, 40005];
+/// One game per enemy deck of weekly guests 201 to 221 (`GCGWeekLevelExcelConfigData`).
+const GUEST_GAMES: [u32; 76] = [
+    2011, 2012, 2013, 2015, 2021, 2022, 2023, 2025, 2031, 2032, 2033, 2035, 2041, 2042, 2043, 2045,
+    2061, 2062, 2063, 2065, 2071, 2072, 2073, 2075, 2081, 2082, 2083, 2085, 2091, 2092, 2093, 2095,
+    2101, 2102, 2103, 2105, 2111, 2112, 2113, 2115, 2131, 2132, 2133, 2135, 2141, 2142, 2143, 2145,
+    2151, 2152, 2153, 2155, 2161, 2162, 2163, 2165, 2171, 2172, 2173, 2175, 2181, 2182, 2183, 2185,
+    2191, 2192, 2193, 2195, 2201, 2202, 2203, 2205, 2211, 2212, 2213, 2215,
+];
 const T0: DuelTime = DuelTime(0);
 const ROUNDS: u32 = 4;
 const SEEDS: [u64; 3] = [1, 2, 3];
@@ -169,14 +177,14 @@ fn play_out(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Duel {
 }
 
 #[test]
-fn the_starter_deck_and_the_wave_one_decks_have_every_card_playable() {
+fn the_starter_deck_and_every_scripted_deck_have_every_card_playable() {
     let Some((catalog, tables)) = catalog() else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
 
     assert_eq!(catalog.unplayable(&starter()), []);
-    for game in PLAYABLE_GAMES {
+    for game in PLAYABLE_GAMES.into_iter().chain(GUEST_GAMES) {
         let setup = against(&catalog, &tables, game);
         assert_eq!(catalog.unplayable(&setup.seats[1].deck), [], "game {game}");
         assert!(Duel::new(&catalog, setup, 1).is_ok(), "game {game}");
@@ -184,13 +192,13 @@ fn the_starter_deck_and_the_wave_one_decks_have_every_card_playable() {
 }
 
 #[test]
-fn starter_deck_duels_against_each_wave_one_deck_run_a_few_rounds() {
+fn starter_deck_duels_against_each_scripted_deck_run_a_few_rounds() {
     let Some((catalog, tables)) = catalog() else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
 
-    for game in PLAYABLE_GAMES {
+    for game in PLAYABLE_GAMES.into_iter().chain(GUEST_GAMES) {
         for seed in SEEDS {
             let duel = play_out(&catalog, against(&catalog, &tables, game), seed);
             assert!(

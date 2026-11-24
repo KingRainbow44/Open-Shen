@@ -106,6 +106,7 @@ fn counters_to_bin(counters: &UpgradeCounters) -> WatcherCompBin {
                 ..Default::default()
             })
             .collect(),
+        gadget_interacts: counters.gadget_interacts.clone(),
         ..Default::default()
     }
 }
@@ -119,6 +120,7 @@ fn counters_from_bin(bin: &WatcherCompBin) -> UpgradeCounters {
             .iter()
             .map(|relic| (relic.rank, relic.levels.clone()))
             .collect(),
+        gadget_interacts: bin.gadget_interacts.clone(),
     }
 }
 
@@ -176,6 +178,7 @@ mod tests {
             )),
             cur: 3,
             vars: Vars::from([(21_010_101, 0)]),
+            added_at: None,
         };
         watchers
             .active
@@ -191,6 +194,7 @@ mod tests {
         watchers.counters.add_weapon_levels(1, 3);
         watchers.counters.add_weapon_promote_levels(0, 1);
         watchers.counters.add_relic_levels(4, 1, 2);
+        watchers.counters.add_gadget_interact(70_360_041);
         watchers.records = Records {
             max_dash_ms: 15_000.0,
             max_fly_ms: 80_500.0,

@@ -13,9 +13,9 @@ use open_shen_types::{
 
 use crate::api::{Step, apply};
 use crate::global;
-use crate::state::{WatcherIndex, Watchers};
+use crate::state::{WatcherIndex, WatcherState, Watchers};
 use crate::stats::{Activity, Record};
-use crate::table::{Cx, HANDLERS, TriggerMode};
+use crate::table::{Cx, HANDLERS, TriggerMode, non_main_element};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum WatcherEvent {
@@ -35,6 +35,8 @@ pub enum WatcherEvent {
         item_id: ItemId,
         count: u32,
     },
+    /// Official `UseElementEnergyItemEvent`.
+    ElementEnergyItemUsed,
     LevelUp {
         old: u32,
         new: u32,
@@ -43,10 +45,22 @@ pub enum WatcherEvent {
         old: u32,
         new: u32,
     },
+    /// Official `AvatarPromoteEvent`; `element` is the energy skill's, `None` for the main character.
     AvatarPromoted {
         old: u32,
         new: u32,
+        element: Option<u32>,
     },
+    /// Official `ElementTypeChangeEvent`: the new element's code.
+    ElementTypeChanged {
+        element: u32,
+    },
+    /// Official `AvatarExpeditionFinishEvent`; `city_id` is the expedition row's, 0 without one.
+    ExpeditionFinished {
+        city_id: u32,
+    },
+    /// Official `AvatarSkillOrProudSkillLevelupEvent`.
+    SkillUpgraded,
     /// Official `KillMonsterEvent`, raised for the killer only.
     MonsterKilled {
         group_id: GroupId,
@@ -104,6 +118,11 @@ pub enum WatcherEvent {
         gadget_id: GadgetId,
         area_id: u32,
     },
+    /// Official `InteractConsumeGadgetEvent`; `area_id` is the gadget's script entry's, else 0.
+    GadgetInteractConsumed {
+        gadget_id: GadgetId,
+        area_id: u32,
+    },
     /// Official `EnterVehicleEvent`; `vehicle_type` is resources' `VehicleType::code`.
     VehicleEntered {
         vehicle_type: u32,
@@ -130,6 +149,9 @@ pub enum WatcherEvent {
     MonsterDied {
         monster_id: MonsterId,
         mode: RunMode,
+        /// The group script entry's area, `None` for a monster outside a group.
+        area_id: Option<u32>,
+        describe_id: u32,
     },
     /// Official `MpKillMonsterNumEvent`, raised only for a monster several players fought.
     MpMonsterKilled {
@@ -195,9 +217,13 @@ pub enum EventKind {
     ItemsObtained,
     ItemsLost,
     ItemUsed,
+    ElementEnergyItemUsed,
     LevelUp,
     AvatarLevelUp,
     AvatarPromoted,
+    ElementTypeChanged,
+    ExpeditionFinished,
+    SkillUpgraded,
     MonsterKilled,
     AvatarKilled,
     BossKilledByHate,
@@ -211,6 +237,7 @@ pub enum EventKind {
     RelicUpgraded,
     ChallengeSucceeded,
     ChestOpened,
+    GadgetInteractConsumed,
     VehicleEntered,
     VehicleExited,
     GroupActionMarked,
@@ -234,9 +261,13 @@ impl WatcherEvent {
             Self::ItemsObtained { .. } => EventKind::ItemsObtained,
             Self::ItemsLost { .. } => EventKind::ItemsLost,
             Self::ItemUsed { .. } => EventKind::ItemUsed,
+            Self::ElementEnergyItemUsed => EventKind::ElementEnergyItemUsed,
             Self::LevelUp { .. } => EventKind::LevelUp,
             Self::AvatarLevelUp { .. } => EventKind::AvatarLevelUp,
             Self::AvatarPromoted { .. } => EventKind::AvatarPromoted,
+            Self::ElementTypeChanged { .. } => EventKind::ElementTypeChanged,
+            Self::ExpeditionFinished { .. } => EventKind::ExpeditionFinished,
+            Self::SkillUpgraded => EventKind::SkillUpgraded,
             Self::MonsterKilled { .. } => EventKind::MonsterKilled,
             Self::AvatarKilled { .. } => EventKind::AvatarKilled,
             Self::BossKilledByHate { .. } => EventKind::BossKilledByHate,
@@ -250,6 +281,7 @@ impl WatcherEvent {
             Self::RelicUpgraded { .. } => EventKind::RelicUpgraded,
             Self::ChallengeSucceeded(_) => EventKind::ChallengeSucceeded,
             Self::ChestOpened { .. } => EventKind::ChestOpened,
+            Self::GadgetInteractConsumed { .. } => EventKind::GadgetInteractConsumed,
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
             Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,
@@ -272,6 +304,7 @@ pub fn feed(world: &mut World, player: Entity, event: &WatcherEvent) {
     if let WatcherEvent::QuestFinished { quest_id } = event {
         global::on_quest_finished(world, player, *quest_id);
     }
+    count(world, player, event);
 
     let steps = steps(world, player, event);
     for (id, step) in steps {
@@ -299,6 +332,9 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::Wat
             let Some(state) = watchers.active.get(&id) else {
                 continue;
             };
+            if missed_login(event, state) {
+                continue;
+            }
             let cx = Cx {
                 world,
                 player,
@@ -313,12 +349,19 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::Wat
     steps
 }
 
+/// Official raises `PlayerLoginEvent` before later comps' logins add watchers, so those miss it.
+fn missed_login(event: &WatcherEvent, state: &WatcherState) -> bool {
+    let WatcherEvent::LoggedIn { now, .. } = *event else {
+        return false;
+    };
+    state.added_at.is_some_and(|added_at| added_at >= now)
+}
+
 /// Official fire sites skip forge returns and costs and furniture make; so does this.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let Some(input) = translate(world, &event.kind) else {
         return;
     };
-    count_upgrade(world, event.player, &input);
     feed(world, event.player, &input);
     if is_weekly_boss_run(world, &input) {
         feed(
@@ -338,8 +381,8 @@ fn is_weekly_boss_run(world: &World, input: &WatcherEvent) -> bool {
     rules.dungeons.contains(&dungeon_id)
 }
 
-/// Official `PlayerItemComp` counts a level-up before its event reaches the watchers.
-fn count_upgrade(world: &mut World, player: Entity, input: &WatcherEvent) {
+/// Official `PlayerItemComp` and `GadgetInteractComp` count before their events reach watchers.
+fn count(world: &mut World, player: Entity, input: &WatcherEvent) {
     let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
         return;
     };
@@ -348,6 +391,9 @@ fn count_upgrade(world: &mut World, player: Entity, input: &WatcherEvent) {
         WatcherEvent::WeaponUpgraded { old, new, .. } => counters.add_weapon_levels(old, new),
         WatcherEvent::WeaponPromoted { old, new } => counters.add_weapon_promote_levels(old, new),
         WatcherEvent::RelicUpgraded { rank, old, new } => counters.add_relic_levels(rank, old, new),
+        WatcherEvent::GadgetInteractConsumed { gadget_id, .. } => {
+            counters.add_gadget_interact(gadget_id.0)
+        }
         _ => {}
     }
 }
@@ -410,10 +456,23 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             new: *new_level,
         },
         // Promotion only ever moves one level, so the level before is one below.
-        PlayerEventKind::AvatarPromoted { promote_level, .. } => WatcherEvent::AvatarPromoted {
+        PlayerEventKind::AvatarPromoted {
+            guid,
+            promote_level,
+        } => WatcherEvent::AvatarPromoted {
             old: promote_level.saturating_sub(1),
             new: *promote_level,
+            element: promoted_element(world, *guid),
         },
+        PlayerEventKind::ElementChanged { new, .. } => WatcherEvent::ElementTypeChanged {
+            element: new.code(),
+        },
+        PlayerEventKind::ExpeditionFinished { expedition_id, .. } => {
+            WatcherEvent::ExpeditionFinished {
+                city_id: expedition_city(world, *expedition_id),
+            }
+        }
+        PlayerEventKind::SkillUpgraded { .. } => WatcherEvent::SkillUpgraded,
         PlayerEventKind::PointUnlocked { scene_id, point_id } => WatcherEvent::PointUnlocked {
             scene_id: *scene_id,
             point_id: *point_id,
@@ -461,6 +520,18 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
     })
 }
 
+fn promoted_element(world: &World, guid: Guid) -> Option<u32> {
+    let entity = world.get_resource::<GuidIndex>()?.get(guid)?;
+    non_main_element(world, entity)
+}
+
+/// Official reads the row's `city_id` into a 0, so an unknown expedition counts as city 0.
+fn expedition_city(world: &World, expedition_id: u32) -> u32 {
+    let data = &world.resource::<GameData>().0;
+    let row = data.avatar().expeditions.get(expedition_id);
+    row.map_or(0, |row| row.city_id)
+}
+
 fn weapon_id(world: &World, guid: Guid) -> Option<ItemId> {
     let entity = world.get_resource::<GuidIndex>()?.get(guid)?;
     Some(world.get::<Weapon>(entity)?.item_id)
@@ -476,6 +547,7 @@ fn relic_rank(world: &World, guid: Guid) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::ObtainedItem;
+    use open_shen_types::ElementType;
 
     use super::*;
 
@@ -524,7 +596,40 @@ mod tests {
 
         assert_eq!(
             translate(&World::new(), &promoted),
-            Some(WatcherEvent::AvatarPromoted { old: 1, new: 2 })
+            Some(WatcherEvent::AvatarPromoted {
+                old: 1,
+                new: 2,
+                element: None
+            })
+        );
+    }
+
+    #[test]
+    fn an_element_change_reads_as_the_new_element_s_code() {
+        let changed = PlayerEventKind::ElementChanged {
+            guid: open_shen_types::Guid(1),
+            old: ElementType::None,
+            new: ElementType::Wind,
+        };
+
+        assert_eq!(
+            translate(&World::new(), &changed),
+            Some(WatcherEvent::ElementTypeChanged { element: 7 })
+        );
+    }
+
+    #[test]
+    fn an_expedition_without_a_row_finishes_in_city_0() {
+        let mut world = World::new();
+        world.insert_resource(GameData(std::sync::Arc::new(crate::testing::test_pack())));
+        let finished = PlayerEventKind::ExpeditionFinished {
+            guid: open_shen_types::Guid(1),
+            expedition_id: 9_999_999,
+        };
+
+        assert_eq!(
+            translate(&world, &finished),
+            Some(WatcherEvent::ExpeditionFinished { city_id: 0 })
         );
     }
 }

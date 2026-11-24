@@ -285,9 +285,9 @@ monster weapons and the monster death pipeline.
     never answers `DISTANCE_LONG`.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
   `GadgetInteractReq`, `reachable` (the visibility and distance checks alone, for the seam's
-  statue and blossom chest paths) and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
-  a gadget env animal to `env_animal.rs`, and a trifle plans its pickup (`PickItem`) with no
-  distance check; a quest gadget (`QuestGadget`) dies on a `Finish`, out of its group, and its
+  statue and blossom chest paths) and `GadgetInteracted` (with the script's interact row); a
+  monster target goes to `monster/env_animal.rs`, a gadget env animal to `env_animal.rs`, and a
+  trifle plans its pickup (`PickItem`) with no distance check; a quest gadget (`QuestGadget`) dies on a `Finish`, out of its group, and its
   `GadgetInteracted` drives 059's `INTERACT_GADGET`; a viewpoint (`View`) goes to `view.rs`.
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`

@@ -11,6 +11,8 @@ mod scene;
 mod stats;
 mod world;
 
+pub(crate) use avatar::non_main_element;
+
 use open_shen_ecs::prelude::*;
 use open_shen_resources::WatcherTriggerType;
 
@@ -102,10 +104,22 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::GeneralGadget),
     client(T::GeneralGadgetOr),
     server(
+        T::ElementBall,
+        On::ElementEnergyItemUsed,
+        world::element_ball,
+        None,
+    ),
+    server(
         T::WorldLevelUp,
         On::WorldLevelLimitChanged,
         player::world_level_up,
         Some(player::world_level_up_refresh),
+    ),
+    server(
+        T::UnlockGateTemple,
+        On::GadgetInteractConsumed,
+        world::unlock_gate_temple,
+        Some(world::unlock_gate_temple_refresh),
     ),
     server(
         T::UnlockArea,
@@ -131,6 +145,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::GroupNotify,
         On::GroupActionMarked,
         world::group_notify,
+        None,
+    ),
+    server(
+        T::ElementTypeChange,
+        On::ElementTypeChanged,
+        avatar::element_type_change,
         None,
     ),
     server(
@@ -199,6 +219,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         equip::relic_upgrade,
         Some(equip::relic_upgrade_refresh),
     ),
+    server(
+        T::UpgradeTalent,
+        On::SkillUpgraded,
+        avatar::upgrade_talent,
+        None,
+    ),
     leaf(T::UnlockRecipe),
     server(
         T::ObtainMaterialNum,
@@ -213,6 +239,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::GachaNum),
+    server(
+        T::AnyReliquaryUpgrade,
+        On::RelicUpgraded,
+        equip::any_relic_upgrade,
+        None,
+    ),
     leaf(T::SkilledAtRecipe),
     server(
         T::ReliquaryUpgradeEqualRankLevel,
@@ -241,6 +273,18 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::ExhibitionAccumulableValue),
     leaf(T::ExhibitionReplaceableValueSettleNum),
+    server(
+        T::AnyWeaponUpgradeNum,
+        On::WeaponUpgraded,
+        equip::any_weapon_upgrade,
+        None,
+    ),
+    server(
+        T::AnyReliquaryUpgradeNum,
+        On::RelicUpgraded,
+        equip::any_relic_upgrade,
+        None,
+    ),
     leaf(T::UnlockSpecificAnimalCodex),
     server(
         T::ObtainItemNum,
@@ -248,7 +292,19 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         item::obtain_listed,
         None,
     ),
+    server(
+        T::AvatarPromoteExcludingPlayer,
+        On::AvatarPromoted,
+        avatar::avatar_promote_excluding_player,
+        Some(avatar::avatar_promote_excluding_player_refresh),
+    ),
     server(T::DailyTask, On::DailyTaskFinished, quest::daily_task, None),
+    server(
+        T::AvatarExpedition,
+        On::ExpeditionFinished,
+        avatar::avatar_expedition,
+        None,
+    ),
     leaf(T::FinishTowerLevel),
     server(
         T::FinishDungeon,
@@ -274,6 +330,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::BounceConjuringFinishCount,
         On::GalleryTimeUp,
         scene::gallery_time_up,
+        None,
+    ),
+    server(
+        T::KillMonsterInArea,
+        On::MonsterDied,
+        world::kill_monster_in_area,
         None,
     ),
     server(

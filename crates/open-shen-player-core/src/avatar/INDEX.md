@@ -12,8 +12,8 @@ the avatar save part and the avatar login notifies.
 - `depot.rs`: `check_change_element_to` and `change_element` (official `changeElemType` and
   `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
   element, its state opened, the base, talent and depot sources rebuilt,
-  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan` (the caller
-  zeroes the energy first); the 7.2 `unlocked_skill_depot_id_list` in the notify, `AvatarInfo` and
+  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner, then `ElementChanged` with
+  the old and new depot's element), `DepotPlan` (the caller zeroes the energy first); the 7.2 `unlocked_skill_depot_id_list` in the notify, `AvatarInfo` and
   `AvatarSceneInfo` names every depot the avatar has used.
   - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the
     talents page; both elements' talents can be viewed and the second keeps its levels after a
@@ -21,7 +21,8 @@ the avatar save part and the avatar login notifies.
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
-  one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`; a start later than
+  one-avatar `AvatarExpeditionDataNotify` and `ExpeditionFinished`, caught up silently on
+  `Spawned`; a start later than
   now, left by a clock since set back, starts again now, and a timer a live clock rewind fires
   before the end re-arms for it), `shorten_ratio` and
   `expedition_duration` (official `startExpedition` and `hourToSec`: the avatar's best
@@ -128,14 +129,14 @@ the avatar save part and the avatar login notifies.
 - `mirror.rs`: Mirror avatars (official `MirrorAvatar::initByAvatar`): `SnapshotKind` (official
   `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only and its
   gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
-  the source and kind only once the copy exists), `mirror_of`, `mirrors`, `remove_kind` (off the
-  team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress of loaded
-  mirrors. No activity or quest takes a snapshot yet.
+  the source and kind only once the copy exists), `mirror_of`, `mirrors`, `by_guid`, `remove_kind`
+  (off the team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress
+  of loaded mirrors. The mist trial (062) lends them.
   - [ ] **In-game:** once an activity lends mirror avatars, enter it and field one; it shows its
     source's level, talents and gear, levelling the source leaves it unchanged, and it is gone
     from the character list once the activity ends.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
-  `by_guid_with_trials`, `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
+  `by_guid_with_trials` (trial avatars and mirrors too), `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
   avatars the pack lacks and repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify` (a sent one joins a
@@ -239,7 +240,7 @@ the avatar save part and the avatar login notifies.
     the picker shows it owned and worn, and after the next scene entry the effect shows on the
     field.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
-  `Activity`, reason 13, never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
+  `Activity`, reason 13, or `MistTrial`, reason 4, both never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the
   id that the trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp
   team's `AvatarTeamUpdateNotify`, then it leads), `remove` and `remove_by_grant` (off the team at

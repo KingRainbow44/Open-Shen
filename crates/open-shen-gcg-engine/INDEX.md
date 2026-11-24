@@ -66,6 +66,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     Pyro without damage; the client shows Melt on that character and the reaction's damage.
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its
     usages run out; the status appears on that character and disappears when its count reaches 0.
+  - [ ] **In-game:** with Keqing, use Stellar Restoration with no Lightning Stiletto in hand; the card
+    appears in your hand, and playing it switches to Keqing and she uses the skill.
+  - [ ] **In-game:** play Lithic Spear on a Polearm character with two Liyue party members; the weapon
+    shows 2 Shield points and absorbs the next hit without leaving.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
@@ -73,6 +77,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
   modifiers, element shells, skill, card and switch cost revisions with `apply_delta`, quick
   switches, fixed dice and extra rerolls.
+  - [ ] **In-game:** with Wagner holding a material, equip a weapon; it costs no dice and Wagner shows one
+    material less.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
   by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached), play card, tune (any
   die, Omni and own element included, as official), switch, pass, die select, surrender. A
@@ -127,6 +133,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   checks and `Value` reads.
   - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client
     shows the reactions in the order the engine resolved them, with no desync.
+  - [ ] **In-game:** with Parametric Transformer in play, let either side use skills that deal
+    elemental damage; its progress counts up on the card and at 3 it leaves and grants 3 dice.
+  - [ ] **In-game:** with Cyno, use Secret Rite and end the round; the Pactsworn Pathclearer
+    level on him rises and his Normal Attacks turn Electro from level 2.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.

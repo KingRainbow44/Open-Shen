@@ -80,10 +80,29 @@ mod tests {
             logged_in(&mut harness, NOON, hours_after(15));
             assert_eq!(harness.progress(ID).unwrap().cur, 1, "{kind:?}");
             logged_in(&mut harness, NOON, hours_after(16));
-            logged_in(&mut harness, UnixMillis(0), NOON);
+            logged_in(&mut harness, hours_after(16), hours_after(40));
 
             assert_eq!(harness.progress(ID).unwrap().cur, 3, "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_login_watcher_added_during_a_login_counts_that_login_once() {
+        let yesterday = UnixMillis(NOON.0 - 10 * 3_600_000);
+        let restored = WatcherId::new(WatcherKind::Reunion, 52002);
+        let mut harness = Harness::new();
+        harness.set_dormant(restored, 1);
+
+        for id in [ID, restored] {
+            harness.add(
+                id,
+                &config(WatcherTriggerType::Login, ["", "", "", "", ""], 7),
+            );
+        }
+        logged_in(&mut harness, yesterday, NOON);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(restored).unwrap().cur, 2);
     }
 
     #[test]

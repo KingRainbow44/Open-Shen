@@ -141,8 +141,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last three are the game seam's, as their starts enter a dungeon.
-    const HANDLED: [&str; 9] = [
+    /// The last four are the game seam's, as their starts enter a dungeon.
+    const HANDLED: [&str; 10] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeScoreRewardReq",
@@ -151,6 +151,7 @@ mod tests {
         "GetActivityInfoReq",
         "ChannellerSlabEnterLoopDungeonReq",
         "EffigyChallengeV2EnterDungeonReq",
+        "MistTrialSelectAvatarAndEnterDungeonReq",
         "StartEffigyChallengeReq",
     ];
 

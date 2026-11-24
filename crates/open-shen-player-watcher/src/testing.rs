@@ -17,17 +17,17 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, CatalogRow,
-    CatalogType, CityRow, DropTables, DungeonEntryRow, DungeonTables, EntityAbility,
-    FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow,
-    ReliquaryRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
-    SceneTables, Table, TransPointType, TriggerConfig, TypeName, WatcherPredicate,
-    WatcherPredicateType, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow,
-    WorldAreaType,
+    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarIdentityType, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, CatalogRow, CatalogType, CityRow,
+    DropTables, DungeonEntryRow, DungeonTables, EntityAbility, FeatureTagGroupRow,
+    FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow, ReliquaryRow,
+    ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables, Table,
+    TransPointType, TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables,
+    WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, DungeonId, GadgetId, Guid, ItemCount, ItemId, ItemType, PointId, QuestId,
-    RewardId, SceneId, SceneType, Uid, UnixMillis,
+    AvatarId, ClientSeq, DungeonId, ElementType, GadgetId, Guid, ItemCount, ItemId, ItemType,
+    PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis,
 };
 
 use crate::event::WatcherProgressed;
@@ -56,9 +56,13 @@ pub(crate) const TIP: u32 = 7101;
 pub(crate) const REWARD_TIP: u32 = 7102;
 pub(crate) const OTHER_REWARD_TIP: u32 = 7103;
 const REWARD: RewardId = RewardId(710_001);
-/// Holds feature tag `BOW_TAG`; `SWORDSMAN` holds none.
+/// Holds feature tag `BOW_TAG`; `SWORDSMAN` holds none and is a main character. Both are `FIRE`.
 pub(crate) const BOWMAN: AvatarId = AvatarId(10_000_901);
 pub(crate) const SWORDSMAN: AvatarId = AvatarId(10_000_902);
+const FIRE_DEPOT: SkillDepotId = SkillDepotId(9101);
+const FIRE_BURST: SkillId = SkillId(91_011);
+/// `ElementType::Fire`'s code.
+pub(crate) const FIRE: u32 = 1;
 pub(crate) const BOW_TAG: u32 = 1055;
 const BOW_TAG_GROUP: u32 = 90;
 pub(crate) const BLADE: ItemId = ItemId(11101);
@@ -279,7 +283,18 @@ fn avatar_tables() -> AvatarTables {
         id,
         initial_weapon: BLADE,
         feature_tag_group_id,
+        skill_depot_id: FIRE_DEPOT,
         ..AvatarRow::default()
+    };
+    let depot = AvatarSkillDepotRow {
+        id: FIRE_DEPOT,
+        energy_skill: FIRE_BURST,
+        ..AvatarSkillDepotRow::default()
+    };
+    let burst = AvatarSkillRow {
+        id: FIRE_BURST,
+        cost_elem_type: ElementType::Fire,
+        ..AvatarSkillRow::default()
     };
     let group = |ability: &str| AbilityGroup {
         target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
@@ -296,9 +311,18 @@ fn avatar_tables() -> AvatarTables {
     AvatarTables {
         avatars: Table::from_rows(
             "AvatarExcelConfigData.json",
-            vec![avatar(BOWMAN, BOW_TAG_GROUP), avatar(SWORDSMAN, 0)],
+            vec![
+                AvatarRow {
+                    avatar_identity_type: AvatarIdentityType::Normal,
+                    ..avatar(BOWMAN, BOW_TAG_GROUP)
+                },
+                avatar(SWORDSMAN, 0),
+            ],
         )
         .unwrap(),
+        skill_depots: Table::from_rows("AvatarSkillDepotExcelConfigData.json", vec![depot])
+            .unwrap(),
+        skills: Table::from_rows("AvatarSkillExcelConfigData.json", vec![burst]).unwrap(),
         ability_groups: AbilityGroupTable::from_files(vec![groups]),
         ..AvatarTables::default()
     }

@@ -13,6 +13,7 @@ use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::{CurrentAvatar, OnField, current_avatar};
 
+use crate::events::ElementEnergyItemUsed;
 use crate::life::is_alive;
 use crate::props::notify::{PropDiff, send_diff};
 use crate::props::{FightProps, Layer};
@@ -159,6 +160,7 @@ fn add_team_energy(
     let Some((player, _)) = owner_of(world, avatar) else {
         return 0.0;
     };
+    emit(world, ElementEnergyItemUsed { player });
     let team = scene_team(world, player);
     let ratios = world
         .get_resource::<EnergyRatios>()
@@ -566,6 +568,26 @@ mod tests {
 
         let ore = open_shen_resources::MaterialRow::default();
         assert!(!use_energy_item(&mut scene.world, player, &ore, 1));
+    }
+
+    #[test]
+    fn each_energy_gain_of_a_used_item_tells_the_watchers_once() {
+        let mut scene = Scene::new();
+        team(&mut scene, [1.0, 1.0]);
+        let dish = open_shen_resources::MaterialRow {
+            id: open_shen_types::ItemId(108_000),
+            item_use: vec![
+                item_use(ItemUseOp::AddElemEnergy, &["1", "3", "1"]),
+                item_use(ItemUseOp::AddAllEnergy, &["5"]),
+            ],
+            ..open_shen_resources::MaterialRow::default()
+        };
+        let player = scene.player;
+
+        use_energy_item(&mut scene.world, player, &dish, 1);
+
+        let used = ElementEnergyItemUsed { player };
+        assert_eq!(scene.events::<ElementEnergyItemUsed>(), [used, used]);
     }
 
     #[test]

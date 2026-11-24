@@ -1,4 +1,4 @@
-//! Effigy, effigy V2, channeller slab and char amusement dungeons: the picks on the dungeon scene.
+//! Effigy, effigy V2, slab, char amusement and mist trial dungeons: the picks on the scene.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,6 +11,7 @@ use open_shen_types::{DungeonId, GroupId, Retcode, RewardId};
 use crate::calendar::schedule_day_index;
 use crate::fungus_fighter::FungusFighterDungeon;
 use crate::ids::{ActivityId, ActivityScheduleId};
+use crate::mist_trial::MistTrialLend;
 use crate::record::Activities;
 
 /// Official `getDungeonExtraData<T>`: the activity dungeon context, on the dungeon's scene.
@@ -39,6 +40,11 @@ pub enum ActivityDungeon {
         stage_id: u32,
     },
     FungusFighter(FungusFighterDungeon),
+    /// Official `MistTrialDungeonContext` and the activity's `select_avatar_index_vec_`.
+    MistTrial {
+        level_id: u32,
+        lends: Vec<MistTrialLend>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

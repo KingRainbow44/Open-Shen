@@ -189,24 +189,24 @@ settle and its countdown.
   replaces exactly 20 original resin: one Condensed, Fragile or Transient Resin, or the day's
   resin purchase in Primogems), `apply` (world-gadget's `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with
   the uid, `DungeonStatueClaimed`), `StatuePlan`.
-  - [ ] **In-game:** clear a domain and claim the reward tree with original resin; the reward
+  - [x] **In-game:** clear a domain and claim the reward tree with original resin; the reward
     list shows, resin drops by the cost, and claiming again is refused.
   - [ ] **In-game:** clear a domain alone and claim the reward tree; the reward panel opens with
     Exit and Continue challenge, and exiting gives no "You have not claimed the rewards" warning.
   - [ ] **In-game:** as above in co-op with two 7.2 clients; each player's own claim opens their
     reward panel.
-  - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
+  - [x] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows three times the panel's amounts, as the dialog
     promises.
-  - [ ] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original
+  - [x] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original
     Resin to claim 2 times" at the reward tree; the resin drops by 40 and the reward list shows
     twice the panel's amounts.
   - [x] **In-game:** clear a domain holding Fragile Resin (107009) and too little Original Resin;
     the reward tree's Replenish offers it, using it spends one and adds 60 Original Resin, and
     the claim with Original Resin then goes through.
-  - [ ] **In-game:** clear a 20-resin domain holding Transient Resin and claim with it; one
+  - [x] **In-game:** clear a 20-resin domain holding Transient Resin and claim with it; one
     Transient Resin is spent and the reward list shows three times the panel's amounts.
-  - [ ] **In-game:** clear a 20-resin domain and claim with Primogems; the day's resin price (50
+  - [x] **In-game:** clear a 20-resin domain and claim with Primogems; the day's resin price (50
     for the first) is spent, the next price shown rises, and the reward list shows three times
     the panel's amounts.
   - [ ] **In-game:** clear a 20-resin domain holding Fragile Resin and claim with it, if the
