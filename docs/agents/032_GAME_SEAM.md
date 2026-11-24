@@ -185,6 +185,7 @@ src/open-shen-game/src/seam/
   txn.rs        transact, Rejected (mechanism 5)
   facts.rs      fact cache writers (mechanism 6)
   monster_drop.rs  death and HP drop routes: roll with 017, spawn with 048
+  tree.rs       HitTreeNotify: player-core's hit rules, the tree drop with monster_drop's roll
   scene.rs      crossing: player scene state, map_dest, map_reason, the teleport handlers
   avatar.rs     crossing: avatar as creature, team handlers, AvatarUpgradeReq, the info hooks
   revive.rs     AvatarDieAnimationEndReq, WorldPlayerReviveReq, the die invincible route
@@ -1375,6 +1376,9 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   entries (`seam/shop.rs`, `multi/calendar.rs`).
 - [x] The calendar glue's 062 call, after that plan is built.
 - [x] Create `src/open-shen-game/src/seam/INDEX.md` with the in-game items; run the full gate.
+- [x] M8 open-world tree hitting: `HitTreeNotify` (official `PlayerSceneComp::hitTree`) in
+  `tree.rs`, player-core's `hit` for the cooldown and chance, the `TreeDropExcelConfigData` drop
+  at `drop_pos` under `HIT_TREE_DROP`, then 075's `OBTAIN_WOOD_*` reports.
 
 ## Open questions
 
@@ -2100,3 +2104,11 @@ None.
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), behind `[game.world] climate_meter`;
   the preset builds 069's `DeathZoneConfigs` when the pack has no death zone overlay, and
   `seam/exploration.rs` walks the polygons each second for `PlayerDeathZoneNotify`.
+- [11-23-2026] (23:58:00) On `feat/m8-small-leftovers`: `seam/tree.rs` handles `HitTreeNotify`
+  as official `hitTree`: a valid tree type (1 to 34, the 7.2 client's `TreeType`) in a big world
+  scene, player-core's `scene_progress::hit` (tests in `trees.rs`, seen failing first) with
+  `CONST_VALUE_HIT_TREE_DROP_PARAM` and `_PROB`, then the tree type's `TreeDropExcelConfigData`
+  drop rolled once by `monster_drop::drop_for` (now returning the roll) at `drop_pos`; landed
+  items add the type to the saved `ObtainedWoodTypes` and report 075's wood watchers. Tree types
+  18 to 34 drop nothing until their drop rows are recovered (`079#drop-trees`). The 3.4 talent
+  extra drop is not built (no 7.2 column). In-game check on the seam index's `tree.rs`, not run.

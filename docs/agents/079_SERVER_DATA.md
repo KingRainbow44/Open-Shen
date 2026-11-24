@@ -408,6 +408,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `HomeWorldPlantExcelConfigData`'s gathers, 25 are missing from `Server/DropTable.json`; the 33
   present each drop the gather point's own item once, so 052 harvests through the gather row's
   item and never rolls them.
+- [11-23-2026] Open-world trees (`032_GAME_SEAM.md`, `seam/tree.rs`): `TreeDropExcelConfigData`
+  names drop ids 21300001 to 21300034, one per 7.2 tree type, but `Server/DropTable.json` has
+  only 21300001 to 21300017 (each one wood, 101301 to 101317), so trees of types 18 to 34 drop
+  nothing. To record: hit each newer tree type (`HitTreeNotify`, up, 27250, gives `tree_type`)
+  and read the wood its `DropHintNotify` (down, 24196) and `ItemAddHintNotify` (down, 5662) name;
+  the item and count fill that type's drop row.
 
 ### Chest drop tags
 
