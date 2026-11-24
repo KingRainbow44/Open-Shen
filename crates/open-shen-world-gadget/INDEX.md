@@ -70,8 +70,25 @@ monster weapons and the monster death pipeline.
     to claim 2 times"; the resin drops by 40, the rewards reach the bag twice and the chest fades.
   - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the same blossom;
     each player opens the chest once, and 10 s after the first claim the chest fades for both.
+- `src/boss_chest.rs`: `BossChest` (official `BossChestComp`, outside dungeons only): a boss's
+  death (`on_boss_died`, from the monster pipeline) activates its live chest with
+  `BossChestActivateNotify`, else waits on the group (`BossDeaths`, unsaved) for a chest made within
+  300 scene seconds (`prepare`, before the appear; a live boss leaves it locked). Qualified are the
+  drop owners and the scene owner, until the script's `life_time` (0 a week). `check` (804, 810,
+  812, 809 and 813 in official order, then the claim with the script's resin and take count and the
+  drop at the boss's level), `apply` (state 102, the last claimer destroys it with
+  `ANY_GADGET_DIE` and `VISION_DIE`), the life timer, and the appear's `boss_chest` content. The
+  seam checks the week's takes, pays and grants.
+  - [ ] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3,
+    group 133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the
+    bag once and the chest fades.
+  - [ ] **In-game:** defeat the Electro Hypostasis and leave its chest for ten minutes; the chest
+    fades unclaimed.
+  - [ ] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
+    ten minutes; the chest is still there and opens.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
-  `ChestOpened`, the chest check (boss chests refuse, and so do blossom chests `blossom_chest`
+  `ChestOpened`, the chest check (boss chests in dungeons refuse, the others claim through
+  `boss_chest`, and so do blossom chests `blossom_chest`
   did not make), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
@@ -323,7 +340,8 @@ monster weapons and the monster death pipeline.
   script `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
   killer, else the world owner), `BossKilledByHate` (the monster's group and config, engaged
   players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
-  `on_creature_died`, world-combat's `CreatureDied` subscriber; its `kill_self_type` is
+  `on_creature_died`, world-combat's `CreatureDied` subscriber. A boss chest's boss reports its
+  death to `boss_chest` before `MonsterDied`; its `kill_self_type` is
   `ANY_MONSTER_DIE`'s `param2` and its `HpReason` both death events' `param3`.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
@@ -428,7 +446,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
     stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
-  state, worktop options, platform, blossom chest): persistent gadgets, chests and blossom chests
+  state, worktop options, platform, blossom chest, boss chest): persistent gadgets, chests and blossom chests
   per group, saved from live
   members and applied once, to each member's first spawn after load. A part the main suite does
   not take (an extra suite's included) spawns its gadget at load, as official `initEntity`; the

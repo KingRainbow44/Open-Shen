@@ -18,6 +18,17 @@ message GadgetPartBin {
   PlatformPartBin platform = 102;
   BlossomChestPartBin blossom_chest = 103;
   FishPoolPartBin fish_pool = 105;
+  // Not official 102, which `platform` took first, nor 106 and 107, taken there.
+  BossChestPartBin boss_chest = 108;
+}
+
+// Official `BossChestBin`.
+message BossChestPartBin {
+  repeated uint32 remain_uid_list = 1;
+  // Unix seconds, 0 until its boss died.
+  uint32 dead_time = 2;
+  uint32 dead_level = 3;
+  repeated uint32 qualify_uid_list = 4;
 }
 
 // Official `GadgetFishPoolBin`.
