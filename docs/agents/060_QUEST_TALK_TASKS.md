@@ -411,10 +411,13 @@ pub enum Viewed { No, Yes }
   `tryFailMainCoop`, `onRollbackResetProgress`).
 - Rewards: `TakeCoopRewardReq` grants the `CoopRewardExcelConfigData` row once
   (`COOP_REWARD_HAS_TAKEN`, `TAKE_COOP_REWARD`). `SetCoopChapterViewedReq` sets `Viewed::Yes`.
-- Data: `BinOutput/Coop` holds the per-coop graphs and is fully obfuscated in animegamedata2; only
-  the excel tables are usable, and they cannot drive endings. Hangouts are blocked until 018's
-  name map names the graph keys: `StartCoopPointReq` answers `COOP_POINT_LOCKED` and chapters
-  stay `CondNotMeet`.
+- Data: `BinOutput/Coop` holds the per-coop graphs. The resource pack's name map
+  (`names/binout/7.2.0/Coop.json`) names the 3.4 `ConfigCoop` keys the server reads: the five
+  maps, both confidence values, the interaction groups, save points with `isEnd`, temp values with
+  `isCoopVar`, and every node class and node field. Still unnamed: the three top-level bools
+  (`useConfidence`, `useTemperament`, `closeAutoFail` in some order) and the select option's
+  `showCond`/`enableCond` pair. Until the graph step is built, `StartCoopPointReq` answers
+  `COOP_POINT_LOCKED` and chapters stay `CondNotMeet`.
 
 ### Personal lines (`personal_line.rs`)
 
@@ -517,7 +520,7 @@ quest notifies; `DailyTaskProgressNotify` before the reward's item notifies.
 | daily task pools (sure, possible, common, backup, refresh times) | not in animegamedata2 under a readable name | blocked: commissions issue nothing until found or seeded as a fan-made overlay |
 | `RandTaskExcelConfigData`, `RandTaskLevelConfigData`, `RandTaskRewardConfigData` | animegamedata2 | present, 34 rows |
 | `MainCoopExcelConfigData`, `CoopChapterExcelConfigData`, `CoopPointExcelConfigData`, `CoopRewardExcelConfigData` | animegamedata2 | present, 19, 19 and 415 rows |
-| `BinOutput/Coop` | animegamedata2 | 19 files, keys scrambled: hangouts blocked |
+| `BinOutput/Coop` | animegamedata2 | 19 files, keys named by the pack's name map except five; the graph step is not built |
 | `PersonalLineExcelConfigData` | animegamedata2 | present, 49 rows; two scrambled keys unused |
 | legendary key constant | `ConstValueExcelConfigData` | row name unknown: gap |
 
@@ -1102,3 +1105,10 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   - Not built: `taskCycleRefreshTimes` and the quest cycle counts (per-player saved state), the
     exclusive quest NPCs, replaced groups, closed task ids and GM weights.
   - In-game: the handbook commission checks now need a pack carrying `Server/DailyTaskPool.json`.
+- [11-24-2026] (20:05:00) Coop graph names (R7): the 19 `BinOutput/Coop` files were matched
+  against hk4e-sources `json_data_auto/ConfigCoop.cpp`. Each node `$type` sits on one
+  `coopNodeType` only; maps, groups and nodes are placed by shape and by keys that equal their
+  own ids; `isEnd` is the save point bool true on 157 end node save points in every chapter, as
+  official `finishMainCoop` needs one per ending (the other bool is true on 6 points in 2 files).
+  The evidence is in the pack repository's `names/SOURCES.md`. Not built: the coop graph step,
+  which this plan's Slice B leaves out.

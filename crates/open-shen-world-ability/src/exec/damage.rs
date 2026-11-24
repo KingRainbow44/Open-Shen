@@ -81,6 +81,7 @@ fn hit_source(world: &World, scene: Entity, id: &AbilityIdentifier) -> HitSource
         ability: Some(config),
         local_id: id.local_id,
         applier: modifier_applier(world, scene, id),
+        ..HitSource::default()
     }
 }
 
@@ -215,6 +216,11 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
             },
             (MixinKind::ModifyDamageCount, MixinHook::HittingOther, _) => {
                 calc.unresolved = Some("ModifyDamageCountMixin is not modelled");
+            }
+            (MixinKind::ElementShield, MixinHook::BeingHit, MixinParams::ElementShield(params)) => {
+                if calc.force_angle <= hook_eval(world, &ctx, mixin, &params.shield_angle) {
+                    calc.damage = calc.damage.min(0.0);
+                }
             }
             (
                 MixinKind::ElementShield
@@ -375,9 +381,10 @@ fn holds_unread(predicates: &[ConfigPredicate]) -> bool {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_proto::game::HitCollision;
     use open_shen_resources::{
         ActionKind, AttackInfo, AttackProperty, ClampDamageParams, ConfigTypeName, ConstValueRow,
-        ConstValues, DamageClampType, ItemTables, LocalId, key_hash,
+        ConstValues, DamageClampType, ElementShieldParams, ItemTables, LocalId, key_hash,
     };
     use open_shen_types::{ElementType, FightProp};
     use open_shen_world_combat::hp::HpReason;
@@ -618,6 +625,7 @@ mod tests {
             clamp: None,
             client_damage: 0.0,
             damage: 0.0,
+            force_angle: 0.0,
             unresolved: None,
         };
         let before = calc.clone();
@@ -685,10 +693,41 @@ mod tests {
         assert_eq!(recompute(&mut stage, ability), None);
     }
 
+    /// A hit from `force_angle` on a monster holding an element shield of `shield_angle`.
+    fn shielded(force_angle: f32, shield_angle: f32) -> Option<f32> {
+        let mut stage = stage();
+        let params = ElementShieldParams {
+            shield_angle: DynamicFloat::Const(shield_angle),
+        };
+        let shield = mixin(MixinKind::ElementShield, MixinParams::ElementShield(params));
+        let ability = abilities(&mut stage, Vec::new(), vec![shield]);
+        let collision = HitCollision {
+            attackee_hit_force_angle: force_angle,
+            ..HitCollision::default()
+        };
+        let hit = AttackResult {
+            hit_collision: Some(collision),
+            ..attack(&stage, ability, SITE)
+        };
+
+        recompute_attack(&mut stage, &hit)
+    }
+
+    #[test]
+    fn an_element_shield_takes_a_hit_inside_its_angle_to_no_damage() {
+        assert_eq!(shielded(30.0, 60.0), Some(0.0));
+        assert_eq!(shielded(60.0, 60.0), Some(0.0));
+    }
+
+    #[test]
+    fn an_element_shield_leaves_a_hit_outside_its_angle_to_the_formula() {
+        assert_eq!(shielded(90.0, 60.0), Some(100.0));
+    }
+
     #[test]
     fn a_shielded_defender_keeps_the_client_damage() {
         let shields = [
-            (MixinKind::ElementShield, MixinParams::None),
+            (MixinKind::ElementShield, MixinParams::Invalid),
             (MixinKind::GlobalSubShield, MixinParams::None),
             (MixinKind::EliteShield, MixinParams::Shield(Box::default())),
             (

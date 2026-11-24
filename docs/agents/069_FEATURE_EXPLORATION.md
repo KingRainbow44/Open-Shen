@@ -1622,7 +1622,13 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` over the climate props, with 061's
   `Leaf` entry, as designed under `blossom`; tests first.
 - [ ] Not reported: `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (post-3.4; what its three params
-  mean, as `["10", "BombTypeA", "2"]`, is a client recovery).
+  mean, as `["10", "BombTypeA", "2"]`, is a client recovery). R7: the four 7.2 rows (activity
+  watchers 1300126, 1200534 to 1200536) read as a `BlossomRefreshType` code (6
+  `DRAGON_SPINE_A`, whose 7.2 blossom groups declare the variable `remainingHeat` at 3, and 10
+  `ISLAND_BOMB`), a group variable name and a threshold. When the variable is read (at the
+  finish, before or after the group's own scripts change it) and whether "GT" is strict are
+  server rules the 7.2 client does not hold, so it stays unbuilt: `remainingHeat` starts at the
+  row's threshold 3, so a strict reading needs the variable to rise during the challenge.
   `TRIGGER_CITY_LEVEL_UP` and `TRIGGER_OFFERING_LEVEL` are official refreshable watchers: on add
   (and load) they read the current city or offering level, so a plain `Leaf` loses every level
   reached before the watcher exists. They need a refresh through a read this crate or the seam
@@ -1653,8 +1659,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   limits are not kept), as designed in Progress 11-23 22:11:17.
 - [x] The 7.2 field numbers of `BlossomChestInfo` (009's owner): the 7.2 client numbers it as the
   shared 3.4 message, so the chest's appear already sends the 7.2 numbers.
-- [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
-  requires; until then cities 3 to 8 show no daily blossoms.
+- [x] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
+  requires; until then cities 3 to 8 show no daily blossoms. R7, read from the client enum's
+  name: held when the player has unlocked any level 1 area of the city's `areaIdVec`, each in
+  its `WorldAreaConfigData` scene (player-core's `is_area_unlocked`, official
+  `Scene::isAreaUnlocked`); an unknown city holds nothing. `cond_met` in `blossom.rs`.
 - [x] `offering.rs`: tests, then implementation (without pari search).
 - [x] The 7.2 cmd ids of `GetBlossomBriefInfoListReq` (27168), `OpenBlossomCircleCampGuideNotify`
   (26611), `PlayerOfferingReq` (148) and `OfferingInteractReq` (8367), mapped by 009.
@@ -2228,3 +2237,12 @@ None.
   - Not reached in this batch: `ReputationLevel`'s request counts, `isDefaultShowMark`, the other
     unused `TribalReputation` fields and `LLJPGFLHBBJ`, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` and
     `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY`.
+- [11-24-2026] (20:25:00) M8 recovery batch R7 (`feat/m8-recovery-r7`), section 1b leftovers:
+  - Built: `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` in `blossom.rs` (the Tasks box above),
+    test seen failing first; in-game check on the `blossom.rs` entry, unticked.
+  - Read, not built: `FINISH_BLOSSOM_GROUP_VARIABLE_GT`'s params (the Tasks box above); when the
+    variable is read and whether the comparison is strict stay server rules.
+  - Not settled statically: `ReputationLevel`'s `LBPGCPBMBBK` and `OOHICIKJAHN` (the row getter's
+    callers read neither offset directly), `isDefaultShowMark`, the unused `TribalReputation`
+    fields and `LLJPGFLHBBJ`. Each stays a runtime read; no 7.2 behaviour differs while both
+    request counts are 3.

@@ -9,6 +9,7 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::scene_progress::is_area_unlocked;
 use open_shen_proto::game::{
     ActionReasonType, BlossomBriefInfo, BlossomBriefInfoNotify, BlossomScheduleInfo,
     GetBlossomBriefInfoListReq, GetBlossomBriefInfoListRsp, OpenBlossomCircleCampGuideNotify,
@@ -16,7 +17,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     BlossomCampRow, BlossomDrop, BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow,
-    BlossomRefreshType, BlossomRewardType, ExplorationTables, ResourcePack,
+    BlossomRefreshType, BlossomRewardType, ExplorationTables, ResourcePack, WorldAreaType,
 };
 use open_shen_types::{DropId, GroupId, QuestId, Retcode, SceneId, Uid, Vec3};
 use tracing::debug;
@@ -209,7 +210,7 @@ fn camp_by_group(world: &World, owner: Entity, group: GroupId) -> Option<(u32, C
     Some((camp_id, camp))
 }
 
-/// Official `checkRefreshCondIsMeet`; 7.2-only conds never hold here.
+/// Official `checkRefreshCondIsMeet`; 7.2's other conds never hold here.
 fn cond_met(world: &World, player: Entity, cond: &BlossomRefreshCond) -> bool {
     if cond.kind == BlossomRefreshCondType::ActivityCond {
         return activity_conds_met(world, player, &cond.param);
@@ -223,8 +224,25 @@ fn cond_met(world: &World, player: Entity, cond: &BlossomRefreshCond) -> bool {
         BlossomRefreshCondType::OpenState => is_open(world, player, OpenStateId(param)),
         BlossomRefreshCondType::QuestFinish => conds::quest_finished(world, player, QuestId(param)),
         BlossomRefreshCondType::SceneTagAdded => (reads(world).scene_tag)(world, player, param),
+        BlossomRefreshCondType::UnlockAnyAreaInCity => any_city_area_unlocked(world, player, param),
         _ => false,
     }
+}
+
+/// 7.2's city cond, read from its name: a level 1 area of the city unlocked in its scene.
+fn any_city_area_unlocked(world: &World, player: Entity, city_id: u32) -> bool {
+    let data = data(world);
+    let scene = data.scene();
+    let Some(city) = scene.cities.iter().find(|city| city.city_id == city_id) else {
+        return false;
+    };
+
+    scene
+        .world_areas
+        .iter()
+        .filter(|row| row.area_type == WorldAreaType::Level1)
+        .filter(|row| city.area_id_vec.contains(&row.area_id1))
+        .any(|row| is_area_unlocked(world, player, row.scene_id, row.area_id1))
 }
 
 /// `(activity, cond)` pairs, every one met; an odd count fails and none holds, as official.
@@ -1407,6 +1425,22 @@ mod tests {
 
         assert_eq!((asked.retcode, asked.brief_info_list.len()), (0, 1));
         assert!(other.brief_info_list.is_empty());
+    }
+
+    #[test]
+    fn a_city_area_cond_holds_once_any_level_1_area_of_the_city_is_unlocked() {
+        let mut harness = Harness::new();
+        let cond = |city| BlossomRefreshCond {
+            kind: BlossomRefreshCondType::UnlockAnyAreaInCity,
+            param: vec![city],
+        };
+
+        let locked = cond_met(&harness.world, harness.player, &cond(CITY));
+        harness.unlock_city_area();
+
+        assert!(!locked);
+        assert!(cond_met(&harness.world, harness.player, &cond(CITY)));
+        assert!(!cond_met(&harness.world, harness.player, &cond(CITY + 1)));
     }
 
     #[test]

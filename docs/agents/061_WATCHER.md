@@ -1766,3 +1766,7 @@ None.
   refresh. Tests seen failing on `todo!()` stubs, then passing. Still waiting outside this crate:
   `WORLD_BOSS_REWARD` (world-gadget's boss chests do not open) and `ABILITY_STATE_PASS_TIME`
   (world-ability keeps no state start time or first source). In-game checks unticked, not run.
+- [11-24-2026] (20:06:00) Coop graph names (R7): the resource pack's name map now names the
+  `BinOutput/Coop` keys `MAIN_COOP_*` needs (save points, `isEnd`, temp values, `isCoopVar`, every
+  node class); 060's progress entry of the same day has the reading. `MAIN_COOP_*` stays unbuilt:
+  no save point is reached until 060 builds the coop graph step.
