@@ -1540,6 +1540,34 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
   `a_general_reward_drop_goes_to_the_bag_when_auto_picked`. Whether the client shows and
   removes the gadget is an in-game check.
 
+### Multiple claims (`claim_times`, 7.2)
+
+The 7.2 client claims a ley line chest or a domain's reward tree twice for twice the original
+resin ("Use 40 Original Resin to claim 2 times"): `GadgetInteractReq.claim_times` (7.2 field 1,
+recovered, 009) is 2 with `resin_cost_type` `NORMAL`. Official 3.4 has no such field; its only
+multiple claim is condensed resin, which pays one item for `CONDENSED_ROLLS` rolls. The 7.2 one
+pays the cost `times` times and rolls the drop `times` times, so a double claim is two single
+claims at once (agent).
+
+```rust
+// reward.rs
+/// Claims one 7.2 request pays for at once; the client offers no more than two.
+pub const MAX_CLAIM_TIMES: u32 = 2;
+
+/// 0 and 1 are one claim; more only with original resin, up to `MAX_CLAIM_TIMES`.
+pub fn claim_times(cost_type: ResinCostType, times: u32) -> Result<u32, Retcode>;
+```
+
+- `claim_times` refuses more than one claim with any other cost type, and more than
+  `MAX_CLAIM_TIMES`, with `GADGET_INTERACT_PARAM_ERROR` (official's answer to a bad cost type).
+- `blossom_chest::plan` and 050's `statue::plan` take the requested times: the original resin
+  cost is multiplied by it and `drop_count` is it. A free chest stays free. General rewards keep
+  one claim (no 7.2 page offers a double take on them; the seam ignores the field there).
+- Tests (`reward.rs`): `one_claim_is_the_default_and_original_resin_allows_two`,
+  `more_claims_than_two_or_with_another_cost_type_are_refused`; (`blossom_chest.rs`):
+  `a_double_claim_pays_twice_the_row_resin_for_two_rolls`. The paid resin and the doubled drop
+  are an in-game check.
+
 ### Death (`death.rs`)
 
 A gadget with HP dies through 042: a hit takes its HP to zero, or a script kill
@@ -2226,6 +2254,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   forged rod id spares the rest, tested); an angler with no current avatar is skipped for the
   tick; `AnglerExited` carries the pool; the live fish are `PoolFish`, not a tuple;
   `CONDENSED_ROLLS` has one home in `reward.rs`, shared with 050's statue.
+
+- [ ] Multiple claims, as designed under "Multiple claims": `claim_times` in `reward.rs`, the
+  times in `blossom_chest::plan` and 050's `statue::plan`, the seam passing the request's field;
+  tests first.
 
 ## Open questions
 
