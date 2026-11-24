@@ -106,7 +106,8 @@ impl Duel {
         }
         self.now = now;
 
-        self.change_phase(Phase::Start, Vec::new());
+        // No `START` change: one allowing nobody ends the 7.2 client's wait for `DRAW`.
+        self.open_pack(ActionKind::NextPhase, None);
         self.first = match self.first_hand {
             FirstHand::Fixed(controller) => controller,
             FirstHand::Random if self.rng.below(2) == 1 => Controller::A,
@@ -117,8 +118,8 @@ impl Duel {
             kind: PerformKind::FirstHand,
             params: vec![self.first.wire()],
         });
+        self.change_phase_in_pack(Phase::Draw, Vec::new());
 
-        self.change_phase(Phase::Draw, Vec::new());
         let hands = [self.rule.first_hand, self.rule.second_hand];
         for (controller, count) in [self.first, self.first.other()].into_iter().zip(hands) {
             self.draw(
@@ -272,12 +273,6 @@ impl Duel {
             }
             _ => {}
         }
-    }
-
-    /// A `NextPhase` pack holding the change.
-    pub(crate) fn change_phase(&mut self, after: Phase, allowed: Vec<Controller>) {
-        self.open_pack(ActionKind::NextPhase, None);
-        self.change_phase_in_pack(after, allowed);
     }
 
     /// Both opening hands are kept; every opening choice is in.
@@ -598,7 +593,7 @@ mod tests {
     }
 
     #[test]
-    fn phases_run_start_draw_onstage_dice_premain_main_end_then_dice() {
+    fn phases_run_draw_onstage_dice_premain_main_end_then_dice() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = Duel::new(&catalog, setup(), 1).unwrap();
         let mut packs = duel.start(&catalog, T0);
@@ -624,7 +619,6 @@ mod tests {
         assert_eq!(
             phase_changes(&packs),
             [
-                Phase::Start,
                 Phase::Draw,
                 Phase::Redraw,
                 Phase::OnStage,
@@ -638,6 +632,27 @@ mod tests {
             ]
         );
         assert_eq!(duel.round(), 2);
+    }
+
+    #[test]
+    fn the_start_leaves_start_for_draw_without_announcing_start_again() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = Duel::new(&catalog, setup(), 1).unwrap();
+
+        let packs = duel.start(&catalog, T0);
+
+        let first_hand = Msg::ClientPerform {
+            kind: PerformKind::FirstHand,
+            params: vec![duel.current().wire()],
+        };
+        let to_draw = Msg::PhaseChange {
+            before: Phase::Start,
+            after: Phase::Draw,
+            allowed: Vec::new(),
+            offered: Vec::new(),
+        };
+        assert_eq!(packs[0].action, ActionKind::NextPhase);
+        assert_eq!(packs[0].msgs, [first_hand, to_draw], "{packs:?}");
     }
 
     #[test]

@@ -266,7 +266,12 @@ special phases entered from inside another and returned from; `Fin` is terminal.
 
 - Start: shuffle decks, decide `first` (`FirstHand::Random` or fixed). Official Start also waits
   for each client's start confirm on the rule's `initTimeOut`; 037 runs that wait before
-  `Duel::start` (its Init step), so the engine has none.
+  `Duel::start` (its Init step), so the engine has none. `Duel::start` announces no change to
+  `Start`: its first pack is the `FIRST_HAND` perform and the change from `Start` to `Draw`, as
+  official `GCGPhaseStart::onPhaseExit` sends the perform as the phase is left. Official enters
+  `Start` (allowing both controllers) when the game is created, before any client asks; a
+  `Start` change allowing nobody makes the 7.2 client stop waiting for `Draw` and never send
+  `GCGInitFinishReq` (074, duel start).
 - Draw: the first side draws the rule's `firstDrawNum`, the other `secondDrawNum` (5 and 5 in
   7.2), then `Redraw` for both. A redraw returns the chosen cards, shuffles, and draws cards
   whose id was not returned first, as official `GCGActionRedraw` with `is_redraw_same` off.

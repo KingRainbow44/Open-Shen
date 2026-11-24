@@ -159,6 +159,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     15th round starts.
   - [ ] **In-game:** use a skill or card that adds a status lasting rounds; the status shows
     its round count, which drops each End phase, and it leaves after its last round.
+  - [ ] **In-game:** start a world NPC duel fresh (no relog); the first `GCGMessagePackNotify`
+    after `GCGDuelPrepareRsp` 838 opens with the first hand perform and `START` to `DRAW`, the
+    client sends `GCGInitFinishReq` 28305 after it, and the table shows both sides' characters
+    and the opening hand with the redraw choice.
 - `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their

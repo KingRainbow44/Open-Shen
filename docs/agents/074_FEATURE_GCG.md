@@ -463,7 +463,10 @@ NPC duel (world, boss, character, quest, guide levels):
    multi starts the duel once, whichever init arrives first (agent; official 3.4 `setReady` ran on
    `GCGInitFinishReq`). Before the start, multi's asked duel shows `START` allowing each player
    seat still loading, as official `GCGPhaseStart::onInit` allows both controllers and the AI's
-   `setReady` at game start marks its own done.
+   `setReady` at game start marks its own done. The opening packs that follow carry no change to
+   `START` (076): their first phase change leaves `START` for `DRAW`. A `START` change allowing
+   nobody, which the engine used to send first, made the waiting client give up without 28305
+   and leave the table empty (the phase action at 0x14D174CC0 ran before the waiter's next step).
 6. `GCGAskDuelReq`: ctx queued in `pending_ask`; intent `AskDuel`; the reply's `GCGAskDuelRsp` is
    sent with `Outbox::respond_packet`. With no active duel it is answered `FAIL` at once, as
    official `onGCGAskDuelReq` answers when it cannot forward.
