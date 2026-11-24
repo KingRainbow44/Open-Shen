@@ -508,6 +508,14 @@ impl Duel {
         let energy = self.character(payer).map_or(0, |state| state.energy);
         let payment = self.check_payment(who, dice, &revised.cost, energy)?;
 
+        let invalidated = self.cards[&card].invalidated;
+        let placement = match invalidated {
+            true => Placement::Event {
+                targets: Vec::new(),
+            },
+            false => placement,
+        };
+
         self.open_pack(ActionKind::PlayCard, Some(who));
         self.spend(who, &payment, payer);
         self.fields[who.index()].hand.retain(|guid| *guid != card);
@@ -525,19 +533,18 @@ impl Duel {
             Placement::Event { targets } => targets,
             Placement::Support { .. } | Placement::Equip { .. } => Vec::new(),
         };
-        actions.extend(
-            catalog
-                .entry_skills(def.id)
-                .into_iter()
-                .map(|skill| Action::UseSkill {
-                    source: card,
-                    skill,
-                    from_seq: 0,
-                    use_kind: SkillUse::Effect,
-                    reacted: None,
-                    targets: targets.clone(),
-                }),
-        );
+        let skills = match invalidated {
+            true => Vec::new(),
+            false => catalog.entry_skills(def.id),
+        };
+        actions.extend(skills.into_iter().map(|skill| Action::UseSkill {
+            source: card,
+            skill,
+            from_seq: 0,
+            use_kind: SkillUse::Effect,
+            reacted: None,
+            targets: targets.clone(),
+        }));
         let event = |point| Event {
             card: Some(card),
             ..Event::at(point, who)
@@ -924,6 +931,29 @@ mod tests {
         assert_eq!(entered, 10);
         assert_eq!(duel.character(b).unwrap().hp, 9);
         assert_eq!(duel.cards[&vehicle].tokens.get(&TokenKey::LIFE), Some(&1));
+    }
+
+    #[test]
+    fn an_invalidated_card_is_paid_and_counted_as_played_but_does_nothing() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 2);
+        let b = duel.active(Controller::B).unwrap();
+        let card = add_to_hand(&mut duel, Controller::A, TestCatalog::EVENT.0);
+        duel.cards.get_mut(&card).unwrap().invalidated = true;
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+
+        assert_eq!(duel.character(b).unwrap().hp, 10);
+        assert_eq!(duel.field(Controller::A).dice.len(), 1);
+        assert!(!duel.field(Controller::A).hand.contains(&card));
+        assert_eq!(duel.field(Controller::A).round_vars.plays, 1);
     }
 
     #[test]

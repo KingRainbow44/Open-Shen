@@ -262,6 +262,9 @@ pub enum Effect {
         /// Only the targets of this element.
         #[serde(default)]
         element: Option<Element>,
+        /// Only the targets whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
         /// Only the first target left.
         #[serde(default)]
         first: bool,
@@ -343,6 +346,10 @@ pub enum Effect {
     },
     /// A copy of the event's card goes to the owner's hand.
     CopyEventCard,
+    /// One random card of `side`'s hand without Invalidation gains it.
+    Invalidate {
+        side: Side,
+    },
 }
 
 const fn one() -> u8 {
@@ -436,7 +443,8 @@ impl Effect {
             | Self::ReturnToHand { .. }
             | Self::ReclaimDice { .. }
             | Self::CopyDeckTop { .. }
-            | Self::CopyEventCard => {}
+            | Self::CopyEventCard
+            | Self::Invalidate { .. } => {}
         }
     }
 }

@@ -240,6 +240,27 @@ impl Duel {
 
                 actions
             }
+            Effect::Invalidate { side } => {
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                let open: Vec<CardGuid> = self.fields[whose.index()]
+                    .hand
+                    .iter()
+                    .copied()
+                    .filter(|card| !self.cards[card].invalidated)
+                    .collect();
+                if !open.is_empty() {
+                    let bound = u32::try_from(open.len()).expect("a hand fits u32");
+                    let card = open[self.rng.below(bound) as usize];
+                    self.cards
+                        .get_mut(&card)
+                        .expect("hand cards exist")
+                        .invalidated = true;
+                }
+                Vec::new()
+            }
             Effect::CopyEventCard => {
                 let card = ctx.event.as_ref().and_then(|event| event.card);
                 match card {
@@ -329,12 +350,20 @@ impl Duel {
                 amount: value,
                 target,
                 element,
+                tag,
                 first,
             } => {
                 let delta = self.value(catalog, ctx, *value);
                 let mut targets = self.living(ctx, *target);
                 if let Some(element) = element {
                     targets.retain(|guid| self.character_element(*guid) == Some(*element));
+                }
+                if let Some(tag) = tag {
+                    targets.retain(|guid| {
+                        catalog
+                            .character(self.cards[guid].id)
+                            .is_some_and(|def| def.tags.contains(tag))
+                    });
                 }
                 if *first {
                     targets.truncate(1);
@@ -2111,6 +2140,7 @@ mod tests {
             amount: Value::Const(amount),
             target: Target::Active,
             element: None,
+            tag: None,
             first: false,
         };
 
@@ -2885,6 +2915,43 @@ mod tests {
         assert_eq!(duel.cards[&copy].id, CardId(costly));
         assert_eq!(duel.character(b).unwrap().hp, 7);
         assert_eq!(duel.field(Controller::A).round_vars.discards, 1);
+    }
+
+    #[test]
+    fn charge_with_a_tag_charges_only_the_targets_whose_rows_carry_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let charge = r#"{"type": "Charge", "amount": 1, "target": "AllCharacters",
+            "tag": "GCG_TAG_ELEMENT_HYDRO"}"#;
+
+        run(&mut duel, &catalog, own[0], effect(charge));
+
+        let energy: Vec<u32> = own
+            .iter()
+            .map(|guid| duel.character(*guid).unwrap().energy)
+            .collect();
+        assert_eq!(energy, [0, 1, 0]);
+    }
+
+    #[test]
+    fn invalidate_marks_one_card_of_that_sides_hand_not_yet_marked() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let theirs = duel.field(Controller::B).hand.clone();
+        let invalidate = r#"{"type": "Invalidate", "side": "Opponent"}"#;
+
+        run(&mut duel, &catalog, a, effect(invalidate));
+        run(&mut duel, &catalog, a, effect(invalidate));
+
+        let marked = |hand: &[CardGuid]| {
+            hand.iter()
+                .filter(|card| duel.cards[card].invalidated)
+                .count()
+        };
+        assert_eq!(marked(&theirs), 2);
+        assert_eq!(marked(&duel.field(Controller::A).hand), 0);
     }
 
     #[test]
