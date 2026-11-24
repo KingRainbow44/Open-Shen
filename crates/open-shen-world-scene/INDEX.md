@@ -92,10 +92,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   first appear so the appear carries it).
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
-  - [ ] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
+  - [x] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
     host, then on the guest; both clients see every hilichurl, and each batch chases and hits
     both players' avatars on both screens, none standing frozen or idle on either client.
-  - [ ] **In-game:** two clients in co-op at a hilichurl camp, both fighting for ten minutes,
+  - [x] **In-game:** two clients in co-op at a hilichurl camp, both fighting for ten minutes,
     then `time shift +8h`, 20 s, `time reset` and five more minutes; the host world's
     `world stats` lines keep near 600 ticks a minute and the host's ping stays under a second.
 - `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
@@ -354,8 +354,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     A is still on the loading screen; B's party bar keeps four. A's client is then killed on the
     loading screen; after its two minute hold B's party bar still shows four.
 - `src/team/notify.rs`: `SceneTeamUpdateNotify` (`is_in_mp` and the avatar infos while a guest
-  is in the world or its host is away, official `SceneTeam::isInMpMode`),
-  `PlayerEnterSceneInfoNotify`, and the per-receiver `SyncTeamEntityNotify` builders.
+  is in the world or its host is away, official `SceneTeam::isInMpMode`; the scene avatar info
+  carries the owner's peer, as official `Avatar::toClient`), `PlayerEnterSceneInfoNotify`, and the
+  per-receiver `SyncTeamEntityNotify` builders.
+  - [x] **In-game:** in co-op, host or guest, open Party Setup and swap in an avatar not used this
+    session; within a second the gate shows a `ClientAbilityChangeNotify` of several KB for its
+    entity id, and once switched in its skill shows the cooldown ring (Noelle: the shield too).
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
 - `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,
   `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,

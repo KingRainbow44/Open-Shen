@@ -103,9 +103,8 @@ unbound name.
   - [ ] **In-game:** in scene 3, start group 133108225's challenge by walking into region 225011
     (near x -396, y 202, z -683); 5 s later its time axis adds suite 5, and entering region
     225022 calls `AssignPlayerShowTemplateReminder` with template reminder 160 (3 s) and
-    the reminder shows. Waits on the Lantern Rite salvage bundle 20104102 loading the
-    `dynamic_load` group, and on `GetLanternRiteValue` (an M8 stub returning -1, so the start
-    condition fails until it is bound).
+    the reminder shows. Needs Lantern Rite scheduled with its salvage bundle 20104102 open,
+    which loads the `dynamic_load` group.
   - [ ] **In-game:** in co-op hide and seek at group 133002121 (`tp 2068 235 -447 3`), wait for
     the `energy` time axis during the hunt (about 80 s in, then about 160 s, each give or take
     30 s); a new energy orb spawns and every player sees the energy drop tip for 3 s (param
@@ -208,8 +207,7 @@ unbound name.
     `UnfreezeGroupLimitNotify` for point 50 and a relog's `GetScenePointRsp` lists 50 in
     `group_unlimit_point_list`.
   - [ ] **In-game:** with quest 7227505 started, load group 155003001 (scene 5, near x 1153,
-    z -664); it calls `UnhideScenePoint` for points 34 and 36 and both show on the map. Waits on
-    058 raising `EVENT_QUEST_START` for its `QUEST_START_1001` trigger.
+    z -664); it calls `UnhideScenePoint` for points 34 and 36 and both show on the map.
 - `src/fns/region.rs`: `GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`.
   - [x] **In-game:** walk into region 350004 of group 133002350 (scene 3, near x 1900, z -316);
     its condition counts the avatars with `GetRegionEntityCount`, its action adds suite 2 and

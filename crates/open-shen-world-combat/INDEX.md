@@ -210,7 +210,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [ ] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball,
     `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and
     back; the HP bar shows the same value as before the hits.
-  - [ ] **In-game:** drown with a full-HP team and log out before the revive screen; after logging
+  - [x] **In-game:** drown with a full-HP team and log out before the revive screen; after logging
     back in every avatar stands a tenth of its max HP down, not at a third of max.
 - `src/props/mod.rs`: `FightProps` (base, ability, derived, current tables), `PropTable`, `Layer`,
   `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`, `special_energy` (the
@@ -252,13 +252,17 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     them, then a Pyro hit that melts and kills each); the achievement completes.
 - `src/recompute.rs`: `server_damage`, official 3.4 `Creature::onBeingHit` (defense,
   `LevelSuppressExcelConfigData`, `AttackAttenuationExcelConfigData`, the hashed critical roll,
-  rock ratios, the 0.01 floor, the 9,999,999 cap, `ClampDamageReceivedMixin`'s clamp);
+  rock ratios, the 0.01 floor, the 9,999,999 cap, `ClampDamageReceivedMixin`'s clamp, the Melt
+  and Vaporize amplify ratio with the attacker's reaction bonus and elemental mastery);
   `DamageHooks` (the attack site, the damage mixins, avatar levels and the hit's source, filled
   above this crate),
   `AttackConfig`, `HitCalc`, `DamageClamp`, `DamageProps` (`DAMAGE_PROPS`). None, so the client's
   number, for a weapon or massive defender, an unresolved site, a side without a level, an unknown
-  element, a mixin it does not model (`HitCalc.unresolved`) and every hit 7.2 hides an input of
-  (amplify and overdose elements, reaction tags without attacker props), each with a `debug!`.
+  element, a mixin it does not model (`HitCalc.unresolved`), an overdose hit, a reaction tag
+  without attacker props and an amplified gadget hit, each with a `debug!`.
+  - [ ] **In-game:** with `recompute_damage` on, melt a Cryo-affected hilichurl with Bennett's
+    Pyro normal attack; the server's HP drop for that hit matches the doubled number the client
+    shows, and the server log has no keep-the-client line for it.
 - `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
   `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `team_death`, the `InfoHooks::joined`
   entry revive (official `initEnterSceneAvatar`: a dead current avatar gives way to the first
@@ -273,11 +277,11 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     avatar revives at a statue/waypoint.
   - [x] **In-game:** let the whole team die to monsters and press revive; after the loading screen
     every avatar stands with about a third of its max HP.
-  - [ ] **In-game:** drown with a full-HP team; after the loading screen the team stands back at
+  - [x] **In-game:** drown with a full-HP team; after the loading screen the team stands back at
     the shore, each avatar a tenth of its max HP down.
-  - [ ] **In-game:** drown with the current avatar at or below a tenth of its max HP and another
+  - [x] **In-game:** drown with the current avatar at or below a tenth of its max HP and another
     above; the living one loads in as the current avatar.
-  - [ ] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina
+  - [x] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina
     wheel is about a third full, not empty.
 - `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
@@ -302,14 +306,14 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   leaving a scene stands and stops dashing (`clear_motion_state`, official `clearMotionState`);
   `on_disconnect` does the same to the current avatar and stops its timer (`TimerStopped`, official
   `stopTimer`) until it enters a scene again.
-  - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
+  - [x] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
-  - [ ] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
+  - [x] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
     logging back in the wheel starts at or above the logout value and below full, never reset to
     full.
-  - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
+  - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
     plays and the team loads back in at the shore.
 - `src/statistic.rs`: `DungeonFightStatistic` on a scene entity (official `DungeonFightStatistic`):
   avatar and monster hits from `apply_pending_hits`, monster kills from `on_killed` and skills from

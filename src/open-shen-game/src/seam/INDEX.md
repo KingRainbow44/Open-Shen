@@ -71,7 +71,7 @@ and info hooks, and the moderation callout.
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
   - [x] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
     more than 5 s left; after the load her skill button still shows the cooldown running.
-  - [ ] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
+  - [x] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
     that avatar and back while it cools; the button shows the cooldown still running, and the
     host's skill buttons do not change.
   - [x] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the
@@ -241,7 +241,7 @@ and info hooks, and the moderation callout.
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
   items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
-  loaded or saved), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
+  loaded or saved, and a boss chest's resin with the weekly boss discount), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
@@ -314,6 +314,9 @@ and info hooks, and the moderation callout.
     marked monster; the map marker moves to the next live place of that enemy, or goes away.
   - [ ] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows
     the boss as defeated with its respawn time.
+  - [ ] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
+    `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin
+    cost and, while the week's discounted claims last, the discounted cost.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every
@@ -454,7 +457,7 @@ and info hooks, and the moderation callout.
     interior's walls, floor and default furniture draw (no starfield) and the gate trace shows
     `HomeGetArrangementInfoReq` for 2202 after the jump; leave through the entrance (doors and
     stairs are still unmapped, see 052) and the exterior keeps its furniture.
-  - [ ] **In-game:** in your realm, place a companion and save, then change the realm layout
+  - [x] **In-game:** in your realm, place a companion and save, then change the realm layout
     from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and
     the change is answered with the new realm loading.
   - [ ] **In-game:** with A's home set to "allow friends directly", A enters A's realm once and
@@ -462,9 +465,9 @@ and info hooks, and the moderation callout.
     realm after A's nickname, not a blank owner.
   - [ ] **In-game:** in your realm, enter edit mode, place an owned furnishing, save;
     the save succeeds, and placing one more than owned is refused.
-  - [ ] **In-game:** enter the realm; the trust rank, realm and
+  - [x] **In-game:** enter the realm; the trust rank, realm and
     adeptal energy on the realm screen match the server's.
-  - [ ] **In-game:** in your realm, change the realm layout from the Tubby menu; the
+  - [x] **In-game:** in your realm, change the realm layout from the Tubby menu; the
     new realm loads.
   - [ ] **In-game:** visit a friend's home on a Saturday and buy from
     the merchant; the goods arrive and the count drops for the owner too.

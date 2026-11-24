@@ -274,7 +274,7 @@ pub struct BlockArrangement {
     pub npcs: Vec<PlacedNpc>,
     pub animals: Vec<PlacedAnimal>,
     pub fields: Vec<PlacedField>,
-    pub weekend_djinn: Vec<(Vec3, Vec3)>,
+    pub weekend_djinn: Vec<(Vec3, Vec3)>, // from the scene home config, server only
 }
 pub struct Furniture { pub furniture_id: ItemId, pub pos: Vec3, pub rot: Vec3,
                        pub parent: Option<u32>, pub guid: u32, pub version: u32 }
@@ -291,6 +291,11 @@ impl SceneArrangement {
     pub fn arrange_counts(&self) -> BTreeMap<ItemId, u32>;
 }
 ```
+
+`weekend_djinn` never crosses the wire: official 3.4 never fills `weekend_djinn_info_list` (the
+merchant's one spot reaches the client only as `HomeLimitedShopInfo.djinn_pos`), and the 7.2
+client spawns a Tubby on every spot it is sent. `from_client` ignores the list and `apply` keeps
+the stored block's spots, so the limited shop still rolls among them.
 
 ### Validation (`validate.rs`)
 

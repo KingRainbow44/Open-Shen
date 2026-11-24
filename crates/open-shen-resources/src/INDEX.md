@@ -83,7 +83,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
   names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
-  while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables.
+  while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables;
+  `EliteShieldTable`, the shield cost ratios per shield type and hit element.
   - [ ] **In-game:** on a pack built with 018's 7.2 binout name maps, log in fresh and enter the
     big world; the team entity's ability list holds the six `TeamAbility_*` abilities and the
     server log has no `AbilityInvocationFailNotify` for the team entity.

@@ -361,6 +361,11 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     `2026-11-20T05:00:00Z`), log in, then `tp 2006 208 -831 3`; group 133002168 (scene 3) has
     loaded its present chest beside you. Once that present is taken, `tp 1953 215 -907 3` shows
     present 2's chest (group 133002167) instead.
+- `src/vintage_booth.rs`: The `VINTAGE` kind's booth decorations, cut to the count: booth
+  furniture obtained while the schedule is open adds to `collected_item_num` and moves the
+  `VINTAGE_COLLECT_DECORATION_NUM` watchers. Decorating the booth is not built.
+  - [ ] **In-game:** with the camp entry below, run `give 374702 9`; the gate trace shows
+    `ActivityUpdateWatcherNotify` with watcher 12016016 at 1 of 1 without a relog.
 - `src/vintage_camp.rs`: The `VINTAGE` kind's camp challenges, cut to their group link bundles:
   a stage opens on its camps' `openDay` (079) with its first camp registered, a camp's
   `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on

@@ -795,10 +795,17 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   monster while the tracker stands in that scene, and on `GroupsReplaced` naming the tracked
   group, the seam recomputes the enemy's status (not for the map), tracks its best place while
   alive or stops tracking, and sends `InvestigationMonsterUpdateNotify` (26189).
-- Not built: `resin` and `weekly_boss_resin_discount_info` (the monster's `chest_config_id` and
-  the boss chest's `resin` are not in the group script model, open-shen-lua), the boss chest
-  counts (no 7.2 field carries them), `refresh_interval` (no 7.2 field), `exist_group_variable`,
-  `is_use_group_position` and the replaced-group skip.
+- `resin` and `weekly_boss_resin_discount_info` (M8 sweep F), official
+  `getInvestigationMonsterStatus`: a candidate's `resin` is the `boss_chest.resin` of its group
+  script's boss chest, 0 without one, and the discount is player-core's `discount_info` for that
+  resin when the scene and group are a world weekly boss (`WeeklyBossRules::world_groups`,
+  official `isWorldWeeklyBossGroup`). Official finds the chest by the monster's `chest_config_id`;
+  open-shen-lua reads the chest's `boss_chest.monster_config_id` instead, so the chest is the
+  script gadget naming the monster's config id, as 048's boss chests do. Test (seam):
+  `an_enemy_with_a_boss_chest_lists_its_resin_and_no_discount_outside_weekly_bosses`. In-game:
+  the handbook entry of a world weekly boss shows its resin cost and the week's discount.
+- Not built: the boss chest counts (no 7.2 field carries them), `refresh_interval` (no 7.2
+  field), `exist_group_variable`, `is_use_group_position` and the replaced-group skip.
 
 ### `routine` (stage 3)
 
@@ -1737,9 +1744,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   a loaded group's refresh time in the enemy list.
 - [x] An unloaded group's refresh time in the enemy list, from its saved last refresh
   (`load::last_refresh`); tests first.
-- [ ] Enemy list fields not built: `resin` and the weekly boss discount (open-shen-lua's group
-  script model lacks the monster's `chest_config_id` and the boss chest's `resin`), and the boss
-  chest counts, which no 7.2 field carries.
+- [ ] Enemy list fields not built: the boss chest counts, which no 7.2 field carries.
+  - [x] `resin` and the weekly boss discount, as designed under the enemy list (M8 sweep F);
+    tests first.
 - [ ] The daily investigation quest notify with its ack flag in `Investigations` (its client ack
   has no 7.2 command).
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
@@ -2246,3 +2253,10 @@ None.
     callers read neither offset directly), `isDefaultShowMark`, the unused `TribalReputation`
     fields and `LLJPGFLHBBJ`. Each stays a runtime read; no 7.2 behaviour differs while both
     request counts are 3.
+- [11-24-2026] (17:40:00) Design and build, M8 sweep F (`feat/m8-sweep-f`): the enemy list's
+  `resin` and `weekly_boss_resin_discount_info`, official 3.4 `getInvestigationMonsterStatus`, on
+  048's `boss_chest` table (`feat/m8-sweep-e-batch-3`) and player-core's `discount_info`. The
+  chest is the script gadget whose `boss_chest.monster_config_id` names the monster, since
+  open-shen-lua does not read the monster's `chest_config_id`. Test seen failing with the fields
+  at 0, then passing; in-game check unticked on the seam's `exploration.rs`, not run. The boss
+  chest counts stay out: the 7.2 `InvestigationMonsterInfo` has no field for them.

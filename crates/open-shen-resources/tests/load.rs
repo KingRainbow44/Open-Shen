@@ -1896,7 +1896,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     );
     assert_eq!(ability.attenuations.damage("Hutao_ExtraAttack", 1), 0.0);
     assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
-    assert!(ability.reactions.amplifies("Fire") && !ability.reactions.amplifies("Rock"));
+    assert_eq!(ability.reactions.amplify["Melt"]["Fire"], 1.0);
 }
 
 /// The source of each `CopyGlobalValue` into a reaction damage key, the only copies official runs.
@@ -3997,6 +3997,21 @@ fn the_real_pack_vintage_camps_match_the_7_2_data() {
     let camp = camps.get(6).unwrap();
     assert_eq!((camp.group_bundle_id, camp.open_day), (20160112, 4));
     assert_eq!((camp.open_stage_id, camp.open_order), (2, 1));
+}
+
+#[test]
+fn the_real_pack_vintage_deco_row_matches_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let decos = &resources.activity().vintage_decos;
+    assert_eq!(decos.len(), 1);
+    let booth = &decos.get(2_016_001).unwrap().furniture_ids;
+    assert_eq!(booth.len(), 14);
+    assert_eq!((booth[0], booth[13]), (ItemId(374_702), ItemId(374_715)));
 }
 
 #[test]
