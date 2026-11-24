@@ -140,7 +140,8 @@ recovered from the 7.2 data (069). `classify` reads those ids from the pack's `T
 rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
 them as `None`, reported as unknown (step 2 of `grant`). A material with `useOnGain` whose ops are
 all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN_AVATAR` or
-`ITEM_USE_ADD_WEAPON_SKIN` or `ITEM_USE_UNLOCK_CODEX` is `UsedOnGain` (054, 056, 067); one with
+`ITEM_USE_ADD_WEAPON_SKIN`, `ITEM_USE_UNLOCK_CODEX` or one of the four `ITEM_USE_GAIN_GCG_*`
+(card, face, back, field) is `UsedOnGain` (054, 056, 067, 074); one with
 any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and `grant`
 reports it unknown, rather than storing what official applies.
 
@@ -377,7 +378,8 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    profile picture, avatar card through 056's `gain_from_card` with the grant's reason, weapon
    skins through 056's `skin::unlock_weapon_skins`; a book's `ITEM_USE_UNLOCK_CODEX` runs nothing
    here, since 067 records its `BooksCodex` entry, param 0, on the `ItemUsed` below, as official
-   `internalUseItem` calls `recordBooksCodex`), and
+   `internalUseItem` calls `recordBooksCodex`; the `ITEM_USE_GAIN_GCG_*` ops likewise run in
+   074 on that `ItemUsed`, as official `internalUseItem` calls `GCGDeckSystem`), and
    the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
    `ItemUsed { item, count }` and the obtained report carry the used count. Official
    `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
@@ -1740,3 +1742,11 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   without the send first. R03.28 (no pickup popup for a GM Mora grant): reason 38 is not
   filtered by the 7.2 hint handler; a per-item skip check drops the Mora line for a reason not
   read statically, so it is left for a runtime trace. Nothing built for it.
+- [11-24-2026] (00:25:38) On `fix/player-core-gcg-use-on-gain`: the four `ITEM_USE_GAIN_GCG_*`
+  ops (card, face, back, field; 1,958 7.2 rows, all `useOnGain` with that op alone) join
+  `ON_GAIN_OPS`, so card game items classify as `UsedOnGain` instead of `None`; every bag check
+  (074's reward-checked duel start, the console `give`, shops, mail, drops) stopped refusing them
+  with `FAIL`, and `grant` uses them up to their stack limit and emits `ItemUsed` for 074. Tests
+  `every_card_game_gain_op_is_used_on_gain` and
+  `a_card_game_card_passes_both_bag_checks_and_is_used_on_gain`, seen failing first; the pack
+  test `every_7_2_card_game_gain_item_is_used_on_gain`.

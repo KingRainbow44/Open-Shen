@@ -88,8 +88,13 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi) and `LeaveDungeon`.
 - `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts, faces (as face
-  types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`; gained cards and faces
-  report to the watchers.
+  types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify` and
+  `GCGDSCardFaceUnlockNotify` (7.2 has no back or field one); gained cards and faces report to
+  the watchers.
+  - [ ] **In-game:** run `give 330019 1` from the console; the reply is not a refusal, and the
+    Oceanid character card shows in the card collection without a relog.
+  - [ ] **In-game:** `give` a card face item of an owned card; the collection lists the face as
+    unlocked at once, without a relog (7.2: `GCGDSCardFaceUnlockNotify` 25533).
   - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
   - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.
