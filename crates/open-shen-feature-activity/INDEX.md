@@ -321,7 +321,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each
   login, all unregistered at settle. Signals, races and stages are not built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp -264 202 -641 4`; group
     144004071 (scene 4) has loaded its float signal gadget (config 71001) beside you.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
