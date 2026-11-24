@@ -344,6 +344,10 @@ pub enum Effect {
         side: Side,
     },
     /// The top card of the owner's deck is discarded; `then` hears it, its current cost the amount.
+    /// That many of the highest current cost hand cards to the deck's bottom, then as many drawn.
+    CycleHand {
+        highest: Value,
+    },
     DiscardDeckTop {
         #[serde(default)]
         then: Vec<Effect>,
@@ -428,6 +432,7 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
+            Self::CycleHand { highest } => out.push(*highest),
             Self::DiscardHand { highest } | Self::ConvertDice { count: highest, .. } => {
                 out.extend(highest.iter().copied());
             }
@@ -1054,6 +1059,8 @@ pub enum DeckSpot {
         part: u8,
         parts: u8,
     },
+    /// Anywhere among the deck's top this many cards.
+    WithinTop(u8),
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
