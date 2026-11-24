@@ -2477,4 +2477,3 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the meter rules once each case is recorded; partial for the zones
   (bounded by the crossing points).
 - **Recorded:** `[11-24-2026]` plan 045, `feat/world-ability-snezhnaya-cold`.
-||||||| 99560f1c3
