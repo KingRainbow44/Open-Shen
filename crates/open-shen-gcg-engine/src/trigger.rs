@@ -189,6 +189,29 @@ impl Duel {
         actions
     }
 
+    /// The End Phase triggers of `card`, as the End Phase would collect them now.
+    pub(crate) fn end_phase_triggers(&self, catalog: &CardCatalog, card: CardGuid) -> Vec<Action> {
+        let event = Event::at(TriggerPoint::EndPhase, self.owner(card));
+        let mut actions = Vec::new();
+        for skill in self.scripted_skills(catalog, card) {
+            let script = catalog
+                .script(skill)
+                .expect("scripted skills have a script");
+            for (index, trigger) in script.triggers.iter().enumerate() {
+                if trigger.point == TriggerPoint::EndPhase {
+                    actions.push(Action::Trigger {
+                        card,
+                        skill,
+                        index,
+                        event: event.clone(),
+                    });
+                }
+            }
+        }
+
+        actions
+    }
+
     /// Whether `card` hears `event`; `either_side` also lets it hear the other side's.
     fn hears(&self, card: CardGuid, event: &Event, either_side: bool) -> bool {
         if matches!(
@@ -706,6 +729,9 @@ impl Duel {
                 self.value(catalog, ctx, *value),
                 self.value(catalog, ctx, *than),
             ),
+            Condition::DamagedBy { cards } => event
+                .and_then(|event| event.by.or(event.character))
+                .is_some_and(|dealer| cards.contains(&self.cards[&dealer].id)),
             Condition::EventBySummon => event
                 .and_then(|event| event.character)
                 .is_some_and(|character| self.cards[&character].zone == Zone::Summon),
@@ -2540,6 +2566,7 @@ mod tests {
         let two = Effect::Draw {
             count: Value::Const(2),
             filter: None,
+            side: Side::Own,
         };
 
         run(&mut duel, &catalog, own, two);
@@ -2593,5 +2620,32 @@ mod tests {
         assert!(holds_on(&duel, &catalog, &ctx, cryo));
         assert!(!holds_on(&duel, &catalog, &ctx, hydro));
         assert!(!holds_on(&duel, &catalog, &unnamed, cryo));
+    }
+
+    #[test]
+    fn damaged_by_reads_the_hits_dealer_else_the_source_of_the_damage_being_revised() {
+        let (catalog, duel, ctx) = ctx_on_status(any_event());
+        let b = duel.active(Controller::B).unwrap();
+        let taken = ScriptCtx {
+            event: Some(Event {
+                by: Some(b),
+                character: Some(duel.active(Controller::A).unwrap()),
+                ..Event::at(TriggerPoint::TakeDamage, Controller::A)
+            }),
+            ..ctx.clone()
+        };
+        let revised = ScriptCtx {
+            event: Some(Event {
+                character: Some(b),
+                ..Event::at(TriggerPoint::DealDamage, Controller::B)
+            }),
+            ..ctx
+        };
+        let cryo = r#"{"type": "DamagedBy", "cards": [1201, 1101]}"#;
+        let hydro = r#"{"type": "DamagedBy", "cards": [1201]}"#;
+
+        assert!(holds_on(&duel, &catalog, &taken, cryo));
+        assert!(!holds_on(&duel, &catalog, &taken, hydro));
+        assert!(holds_on(&duel, &catalog, &revised, cryo));
     }
 }

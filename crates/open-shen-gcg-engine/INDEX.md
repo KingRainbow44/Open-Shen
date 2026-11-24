@@ -67,6 +67,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     character and leaves your hand at once, and her side's next draw of the Small one heals.
   - [ ] **In-game:** play Glittering Gemstones on a character; its maximum HP and its HP both rise
     by 1 on both clients.
+  - [ ] **In-game:** challenge weekly guest Mualani (game 2671) until she uses Surfshark
+    Wavebreaker, then switch characters; your new active character gains Bite Target, her
+    Nightsoul points drop by one, and her next hit on it deals 2 more per stack.
+  - [ ] **In-game:** steal a card with Kinich's talent or Yumkasaurus; the opponent's costliest
+    hand card leaves their hand, a copy joins yours and the opponent draws 1.
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches
     Pyro without damage; the client shows Melt on that character and the reaction's damage.
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its
@@ -106,9 +111,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters
     and use a Normal Attack; it costs one unaligned die less and deals 1 more.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
-  by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached; a Technique of an attached
-  card too), play card, tune (any die, Omni and own element included, as official), switch, pass,
-  die select, surrender. A refused operation changes nothing.
+  by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached, or while the skill's
+  `play_when` fails; a Technique of an attached card too), play card, tune (any die, Omni and
+  own element included, as official), switch, pass, die select, surrender. A refused operation
+  changes nothing.
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use
     Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows
     one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
@@ -121,6 +127,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** equip a second weapon on a character holding one; the old weapon leaves
     and the new one shows. Equip a talent card; its energy comes off that character and the
     character uses the talent's skill.
+  - [ ] **In-game:** with Mualani in Nightsoul's Blessing, the client greys out Surfshark
+    Wavebreaker and a Sharky Surfboard from Bitey Shark switches to your previous character.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
   that reacted), `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
@@ -173,6 +181,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     elemental damage; its progress counts up on the card and at 3 it leaves and grants 3 dice.
   - [ ] **In-game:** with Cyno, use Secret Rite and end the round; the Pactsworn Pathclearer
     level on him rises and his Normal Attacks turn Electro from level 2.
+  - [ ] **In-game:** with "People of the Springs" in play, create a summon; it enters with one
+    usage more and the support shows one usage fewer.
+  - [ ] **In-game:** with Koholasaurus equipped and a summon out, use Spiritway; the summon's End
+    Phase effect runs at once and its usage drops.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.

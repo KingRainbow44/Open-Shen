@@ -415,7 +415,8 @@ impl Duel {
             return Err(OpError::SkillUnavailable(skill));
         };
         let direct = skill_def.tag != Some(SkillTag::Passive) && !skill_def.not_active;
-        if !direct || !self.can_attack(catalog, active) {
+        let source = technique.unwrap_or(active);
+        if !direct || !self.can_attack(catalog, active) || !self.may_use(catalog, source, skill) {
             return Err(OpError::SkillUnavailable(skill));
         }
         let revised = self.skill_cost(catalog, who, active, skill, cost);
@@ -430,7 +431,7 @@ impl Duel {
         }
         let mut actions = consumed(revised.used);
         actions.push(Action::UseSkill {
-            source: technique.unwrap_or(active),
+            source,
             skill,
             from_seq: 0,
             use_kind: match technique {
@@ -610,6 +611,13 @@ impl Duel {
         }
 
         Ok(())
+    }
+
+    /// The `play_when` of `skill`'s script, read on `source`, the character or Technique card.
+    pub(crate) fn may_use(&self, catalog: &CardCatalog, source: CardGuid, skill: SkillId) -> bool {
+        catalog.script(skill).is_none_or(|script| {
+            self.holds(catalog, &ScriptCtx::new(source, skill), &script.play_when)
+        })
     }
 
     /// Every `play_when` of the card's scripts, read with the chosen targets.
@@ -980,6 +988,70 @@ mod tests {
         assert_eq!(entered, 10);
         assert_eq!(duel.character(b).unwrap().hp, 9);
         assert_eq!(duel.cards[&vehicle].tokens.get(&TokenKey::LIFE), Some(&1));
+    }
+
+    #[test]
+    fn a_technique_raises_after_technique_about_its_holder_with_its_card_as_the_cur_card() {
+        const WATCHING: u32 = 900_002;
+        let technique = &[(crate::dice::CostKind::Unaligned, 1)];
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            SCRIPTED,
+            GcgCardType::Modify,
+            r#""usage": {"count": 2}"#,
+        )
+        .skill(
+            SCRIPTED * 10,
+            "Test_900001",
+            SkillTag::Vehicle,
+            technique,
+            0,
+        )
+        .tags(SCRIPTED, &["GCG_TAG_VEHICLE"]);
+        let catalog = with_card(
+            catalog,
+            WATCHING,
+            GcgCardType::State,
+            r#""triggers": [{"point": "AfterTechnique",
+                "when": {"type": "CurCardIs", "card": 900001},
+                "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let on_active = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, SCRIPTED, on_active);
+        let watching = create(&mut duel, &catalog, Controller::A, WATCHING, on_active);
+        let attack = Operation::Attack {
+            skill: SkillId(SCRIPTED * 10),
+            dice: vec![0],
+        };
+
+        duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        let count = duel.cards[&watching].tokens.get(&TokenKey(100)).copied();
+        assert_eq!(count, Some(1));
+    }
+
+    #[test]
+    fn a_skill_whose_play_when_fails_is_refused_as_an_attack() {
+        let catalog = CardCatalog::for_tests()
+            .script(
+                "Effect_Damage_Ice_3",
+                r#"{"name": "Effect_Damage_Ice_3",
+                    "play_when": {"type": "CheckParity", "of": "Round", "parity": "Even"}}"#,
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let elemental = Operation::Attack {
+            skill: SkillId(11012),
+            dice: vec![0, 1, 2],
+        };
+
+        let refused = duel.apply(&catalog, Controller::A, elemental, T0);
+
+        assert_eq!(refused, Err(OpError::SkillUnavailable(SkillId(11012))));
     }
 
     #[test]
