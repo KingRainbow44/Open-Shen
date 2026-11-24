@@ -615,7 +615,8 @@ an old depot's entries run out on their own.
   `maxChargeNum` plus the talents' `ModifySkillPoint` deltas (044's `GrantedTalents` through
   017's open configs) logs a throttled `warn!` (official `ANTI_CHEAT_SKILL_CD_WRONG`), cdTime 0
   included. Official `cd_time_delta_` and `cd_time_ratio_` come only from the `ModifySkillCD`
-  talent, which no 7.2 config uses, so they are 0 and not stored.
+  talent, which is not built (nine entries in eight 7.2 talent configs), so they are 0 and not
+  stored.
 - `change_skill_cd(world, avatar, skill, delta_s, ratio)`, official `changeCurrentSkillCdTime`:
   settle, take the oldest charge, put back `(int) max(0, (ratio + 1) * (1000 * delta_s +
   charge))` unless it is 0.
@@ -664,7 +665,7 @@ Test: the seam, an avatar with a cooling skill entering a scene sends its own pl
 one without sends nothing. In-game: the relog and domain checks on world-ability's cooldown entry.
 
 Not built: the share cooldown's client sync (`AllShareCDDataNotify`, which official
-`updateShareCD` sends; 7.2 keeps no field of it recovered, 043's); `ModifySkillCD` (no 7.2 use);
+`updateShareCD` sends; 7.2 keeps no field of it recovered, 043's); `ModifySkillCD` (nine 7.2 talent entries);
 `ModifySkillCDByModifierCountMixin` (2 abilities, an S4 mixin); `ReviveDeadAvatar`'s `skillID`
 gate and cooldown start (the decompile hides whose top owner holds the skill).
 
@@ -1504,7 +1505,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `InCombat`, `AvatarSteerByCameraMixin` (stamina hold only) and `DebugMixin`.
 - [ ] Talent mixins: tests, then implementations. `ModifyAbility` and `UnlockTalentParam` landed
   with the talent params (044's `grant.rs`); `UnlockControllerConditions` stays `Other` (no
-  official server effect, 044); `ModifySkillCD` is not built: no 7.2 config uses it (11-24-2026).
+  official server effect, 044); `ModifySkillCD` is not built, and eight 7.2 talent configs use it
+  (Amber, Barbara, Bennett, Kazuha, Razor, Tartaglia, Yun Jin, the Geo traveler) (11-24-2026).
 - [x] HP debts: `actions/debt.rs` tests and executors through `HpDebtHooks`, and the `HealHP`
   hook for avatars.
 - [x] HP debts: `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP`
@@ -2542,3 +2544,8 @@ relog and on a scene change although `AvatarInfo.skill_map` carried it. Official
 Shen sent it only after a costume change. Now sent from world-scene's `avatar_entered` hook, to
 the avatar's own player ("Skill cooldowns", Sync). The v72 mapping (guid 1, skill_map 15) is
 complete. Test seen failing on a `todo!()` first. In-game checks on the seam's `avatar.rs`, unticked.
+
+[11-24-2026] (11:12:26) Sweep E check of the talent mixins box: it stays open. `ModifySkillCD` is
+not unused in 7.2 as the box said: nine entries in eight talent configs (Amber 211, Barbara C2,
+Bennett and Razor passives, Kazuha C1, Tartaglia C1, Yun Jin C1, the Geo traveler's passive) set
+`cdRatio` or `cdDelta`. The box and the skill cooldown text now say so.
