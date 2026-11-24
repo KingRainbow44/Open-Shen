@@ -265,6 +265,7 @@ entry exists its consumer runs on its configured fallback.
 | `AvatarSkillExcelConfigData`; `Ability` (`ClearShareCD`) | `MGHCOOIHKFA` | `shareCDID` | added, located by value: every value is a `ShareCDExcelConfigData` id, and `ClearShareCD`'s field is the same identifier; 017 keeps the alias until the live pack is rebuilt with the map | 045 |
 | `BlossomChestExcelConfigData` | `KDINCOCNHKF` | `chestGadgetId` | added, recovered from the 7.2 client's chest row reader (069); 017 reads both keys | 069 |
 | `HomeWorldRaiseFishExcelConfigData` | `HKBEDFHPPID`, `BHGPIELAGNI` | pond special type, the fish special types it takes | located by value (`Fishpond`, `Fishtank`, `LavaFishpond`; `["Fish"]`, `["LavaFish"]`); post-3.4 table, no 3.4 name, not in the map, 017 reads the keys | 052 |
+| `Coop` | 36 keys and `$type` values (the pack's `names/SOURCES.md`) | the 3.4 `ConfigCoop` names, `isEnd` among them | added, located by shape and value against hk4e-sources `ConfigCoop.cpp`; the three top-level bools and the select option's two cond groups stay unnamed | 060, 061 |
 
 ### Path index
 
