@@ -1,15 +1,21 @@
 //! Avatar as creature: player fields for the scene entity and team, world fields for `AvatarInfo`.
 
-use open_shen_ecs::prelude::{Entity, Registrar, World};
+use open_shen_ecs::prelude::{Entity, Registrar, World, owner_of};
 use open_shen_player_core::avatar::{
-    AvatarCore, WorldAvatarView, avatar_info, level_prop_pair, notify_skill_info,
+    AvatarCore, WorldAvatarView, avatar_info, by_guid, level_prop_pair, notify_skill_info,
+    skill_info_notify,
 };
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_proto::Packet;
 use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
 use open_shen_types::EntityId;
 use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view};
+use open_shen_world_scene::enter::{Entering, SameScene};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::{WorldMode, WorldState};
+
+use crate::runtime::defer;
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
@@ -17,7 +23,8 @@ pub(super) fn register(r: &mut Registrar) {
         hooks.entity.push(avatar_entity_props);
         hooks.team_avatar.push(team_avatar_info);
         // Official `notifySkillInfo`; the 7.2 client ignored the login `AvatarDataNotify` map.
-        hooks.avatar_entered.push(notify_skill_info);
+        hooks.avatar_entered.push(skill_info_on_join);
+        hooks.entry_avatar_rows.push(skill_info_row);
         world.insert_resource(WorldAvatarView {
             entity_id: Some(scene_entity_id),
             fill_info: Some(world_avatar_fields),
@@ -25,6 +32,35 @@ pub(super) fn register(r: &mut Registrar) {
         });
         world.get_resource_or_init::<DamageHooks>().avatar_level = Some(avatar_level);
     });
+    r.on_event(skill_info_after_costume);
+}
+
+/// Official `onAvatarChangeCostumeReq` order; sent first, the 7.2 client lost the cooldown.
+fn skill_info_after_costume(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::CostumeChanged { guid } = event.kind else {
+        return;
+    };
+    let player = event.player;
+    defer(world, move |cx| {
+        if let Some(avatar) = by_guid(cx.world, player, guid) {
+            notify_skill_info(cx.world, avatar);
+        }
+    });
+}
+
+/// A team change or same-scene entry sends it at once; a full entry's init rows carry it.
+fn skill_info_on_join(world: &mut World, avatar: Entity) {
+    let full_entry = owner_of(world, avatar)
+        .and_then(|(player, _)| world.get::<Entering>(player))
+        .is_some_and(|entering| entering.origin.same_scene() == SameScene::No);
+    if !full_entry {
+        notify_skill_info(world, avatar);
+    }
+}
+
+/// Official `notifySceneAndHostData` sends it after the game time, ahead of the team rows.
+fn skill_info_row(world: &World, avatar: Entity) -> Option<Packet> {
+    skill_info_notify(world, avatar).map(Packet::from)
 }
 
 fn avatar_level(world: &World, avatar: Entity) -> Option<u32> {
@@ -81,9 +117,14 @@ mod tests {
         Avatar, ClockState, ObjectGuid, PausableClock, PlayerIndex, PropMap, PropSource,
         PropSources, Recipient, SkillCooldown, SkillCooldowns, owner_of,
     };
+    use std::time::Duration;
+
     use open_shen_player_core::avatar::{AddNotify, by_id, obtain};
-    use open_shen_proto::Packet;
-    use open_shen_proto::game::{ActionReasonType, PropPair, PropValue, VisionType, prop_value};
+    use open_shen_player_core::basic::open_state::{self, OpenStateId};
+    use open_shen_proto::game::{
+        ActionReasonType, AvatarChangeCostumeReq, PropPair, PropValue, VisionType, prop_value,
+    };
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_types::{
         AvatarId, EntityCategory, FightProp, Guid, LifeState, PlayerDieType, SkillId, Uid,
         UnixMillis,
@@ -92,15 +133,23 @@ mod tests {
     use open_shen_world_combat::refresh;
     use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::AuthorityRule;
-    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::enter::{
+        LoginEnter, LoginEnterKind, ScenePresence, begin_login_enter,
+    };
     use open_shen_world_scene::entity::{
         SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities,
     };
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::coop::testing::{self, GUEST, HOST};
+    use crate::coop::testing::{self, Coop, GUEST, HOST};
     use crate::login::born::tests::HERO;
+    use crate::runtime::testing::Sent;
+
+    /// The fixture hero's `isDefaultUnlock` costume, owned from the first login.
+    const HERO_SECOND_COSTUME: u32 = 290_101;
+    const OPEN_STATE_AVATAR_FASHION: OpenStateId = OpenStateId(54);
+    const SESSION: u32 = 7;
 
     /// The fixture hero's elemental skill, the one with a skill row and two charges.
     const ELEMENTAL_ART: u32 = 90102;
@@ -202,6 +251,71 @@ mod tests {
             .collect();
         let expected = [(Recipient::Player(GUEST), guid.0, vec![skill.0])];
         assert_eq!(notifies, expected);
+    }
+
+    #[test]
+    fn a_full_entry_leaves_the_skill_info_to_the_scene_init_rows() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let avatar = obtain_hero(&mut world, HOST);
+        start_cooldown(&mut world, avatar);
+        let relogin = LoginEnter {
+            kind: LoginEnterKind::Relogin,
+        };
+        begin_login_enter(&mut world, host, relogin).unwrap();
+        testing::sent(&mut world);
+
+        enter_field(&mut world, &[(avatar, HOST)]);
+
+        let skill_infos = testing::sent(&mut world)
+            .into_iter()
+            .filter(|(_, packet)| packet.kind() == MessageKind::AvatarSkillInfoNotify)
+            .count();
+        assert_eq!(skill_infos, 0);
+        let row = skill_info_row(&world, avatar).map(|packet| packet.kind());
+        assert_eq!(row, Some(MessageKind::AvatarSkillInfoNotify));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_costume_change_sends_the_skill_info_after_the_costume_notify_and_the_response() {
+        let mut coop = Coop::start().await;
+        coop.born(SESSION, HOST).await;
+        let guid = coop
+            .on(HOST, |world| {
+                let player = world.resource::<PlayerIndex>().get(HOST).unwrap();
+                open_state::set(world, player, OPEN_STATE_AVATAR_FASHION, 1);
+                let avatar = by_id(world, player, AvatarId(HERO)).unwrap();
+                start_cooldown(world, avatar);
+                world.get::<ObjectGuid>(avatar).unwrap().0
+            })
+            .await;
+
+        let req = AvatarChangeCostumeReq {
+            avatar_guid: guid.0,
+            costume_id: HERO_SECOND_COSTUME,
+            ..AvatarChangeCostumeReq::default()
+        };
+        coop.gate(SESSION).send_packet(SESSION, req.into(), 10);
+
+        let watched = [
+            MessageKind::AvatarChangeCostumeNotify,
+            MessageKind::AvatarChangeCostumeRsp,
+            MessageKind::AvatarSkillInfoNotify,
+        ];
+        let mut seen = Vec::new();
+        let collect = async {
+            while seen.last() != Some(&MessageKind::AvatarSkillInfoNotify) {
+                if let Sent::Packet(_, packet, _) = coop.gate(SESSION).next_sent().await
+                    && watched.contains(&packet.kind())
+                {
+                    seen.push(packet.kind());
+                }
+            }
+        };
+        let finished = tokio::time::timeout(Duration::from_secs(5), collect).await;
+        assert!(finished.is_ok(), "only {seen:?} arrived");
+        assert_eq!(seen, watched);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
+use open_shen_proto::Packet;
 use open_shen_proto::game::{
     AvatarChangeCostumeNotify, AvatarEnterSceneInfo, EntityAuthorityInfo, MPLevelEntityInfo,
     MotionInfo, ProtEntityType, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo,
@@ -27,6 +28,8 @@ pub struct InfoHooks {
     pub spawned: Vec<fn(&mut World, Entity, ServerEntity)>,
     /// Run on each avatar right after it gains `InScene`, as official `addAvatarAndWeaponEntity`.
     pub avatar_entered: Vec<fn(&mut World, Entity)>,
+    /// Asked for each field avatar on a full entry; sent after `PlayerGameTimeNotify`.
+    pub entry_avatar_rows: Vec<fn(&World, Entity) -> Option<Packet>>,
     /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,
     /// Run on a leaving player after its avatars disappear, while they still hold the field.
