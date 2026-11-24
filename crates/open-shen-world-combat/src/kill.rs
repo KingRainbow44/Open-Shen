@@ -1,11 +1,12 @@
 //! Deaths: `kill`, the kill events, the die records late hits resolve through, die invincible.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::MotionState;
-use open_shen_resources::{ConstValues, KillSelfType};
+use open_shen_resources::{ConfigAbility, ConstValues, KillSelfType};
 use open_shen_types::{EntityCategory, EntityId, Guid, PlayerDieType, Retcode, Uid, UnixMillis};
 use open_shen_world_scene::entity::{EntityKind, PlayerOwned};
 use open_shen_world_scene::events::AvatarOutOfBounds;
@@ -88,6 +89,8 @@ pub struct AvatarDied {
     pub die_type: PlayerDieType,
     pub scene: Entity,
     pub killer: Option<Entity>,
+    /// The killing change's ability, for official `triggerKilledBySpecificAbility`.
+    pub ability: Option<Arc<ConfigAbility>>,
 }
 
 impl Event for AvatarDied {}
@@ -189,6 +192,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
             die_type,
             scene: in_scene.scene,
             killer: change.source,
+            ability: change.ability.clone(),
         };
         emit(world, died);
         if let Some((player, _)) = owner_of(world, entity) {
@@ -512,6 +516,7 @@ mod tests {
                 die_type: PlayerDieType::Fall,
                 scene: scene.scene,
                 killer: None,
+                ability: None,
             }]
         );
     }

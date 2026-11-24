@@ -1554,6 +1554,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   resistance actions, the
   shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says),
   the damage mixins 7.2 hides a field of (15:20:00).
+- [x] M8 for 043's server-side reactions, tests first: `exec/damage.rs` fills
+  `DamageHooks.hit_source` (official `fromClient`'s ability and modifier lookups, on every hit,
+  not behind `recompute_damage`), and `LoseHP` and `AttackByEnergy` put their ability on
+  `HpChange.ability`, as official `loseHPHandler` and `attackByEnergyHandler` fill
+  `ChangeHpContext::ability_wtr`.
 
 ## Open questions
 
@@ -2554,6 +2559,11 @@ relog and on a scene change although `AvatarInfo.skill_map` carried it. Official
 Shen sent it only after a costume change. Now sent from world-scene's `avatar_entered` hook, to
 the avatar's own player ("Skill cooldowns", Sync). The v72 mapping (guid 1, skill_map 15) is
 complete. Test seen failing on a `todo!()` first. In-game checks on the seam's `avatar.rs`, unticked.
+
+- [11-24-2026] (10:52:00) M8 on `feat/world-combat-server-reactions`: `exec/damage.rs` fills
+  `DamageHooks.hit_source` on every hit (the caster's applied ability, the modifier's applier or
+  owner, ability scope only as 7.2 maps no `is_serverbuff_modifier`); a parented `LoseHP` and
+  `AttackByEnergy` name their ability on `HpChange`. Tests seen failing on `todo!()` first.
 
 [11-24-2026] (10:22:11) On `fix/player-core-skill-charges-and-costume`: the costume change sends
 the skill info after the costume notify and the response (official order; the 7.2 client lost

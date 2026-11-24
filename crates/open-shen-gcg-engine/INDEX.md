@@ -95,9 +95,12 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters
     and use a Normal Attack; it costs one unaligned die less and deals 1 more.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
-  by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached), play card, tune (any
-  die, Omni and own element included, as official), switch, pass, die select, surrender. A
-  refused operation changes nothing.
+  by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached; a Technique of an attached
+  card too), play card, tune (any die, Omni and own element included, as official), switch, pass,
+  die select, surrender. A refused operation changes nothing.
+  - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use
+    Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows
+    one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
   - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
     selected dice disappear and the rest keep their order.
   - [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
@@ -163,9 +166,56 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
-  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 245, 247 and
-  249 to 253 but 246) set up with no unplayable card, and the starter deck plays four rounds
-  against each, and against itself, over three seeds.
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 245, 247,
+  249 to 255, 257 to 259, 262, 263 and 265, every game of NPC guests 101 to 120) set up with no unplayable
+  card, and the starter deck plays four rounds against each, and against itself, over three seeds.
+  - [ ] **In-game:** challenge weekly guest Kuki Shinobu (game 2541) with Fortress of Meropide in
+    her support zone; after her active character takes damage or heals six times, one card in your
+    hand is invalidated, and playing it takes its dice but does nothing.
+  - [ ] **In-game:** against Kuki Shinobu with To Ward Weakness equipped, bring her to 0 HP; she
+    stays in play at 1 HP once that round.
+  - [ ] **In-game:** challenge NPC guest Patton (game 1013); the Cryo Abyss Mage starts with Cryo
+    Ward and Cryo applied, and the Anemoboxer's Stormwind Barrier shields 2 while it prepares
+    Avenging Squall.
+  - [ ] **In-game:** against Patton (game 1013), hit the Cryo Abyss Mage twice with reactions on
+    its Cryo; Cryo Ward takes all damage until then, breaks on the second, and the Mage is Stunned.
+  - [ ] **In-game:** with Xiao and his talent, use the Burst, then the Elemental Skill twice; each
+    costs one Anemo die less and Yaksha's Mask loses a point each time.
+  - [ ] **In-game:** challenge NPC guest Maruf (game 1165); bring the Abyss Lector to 0 HP, it heals
+    to 4 and Aegis of Abyssal Flame appears, and Electro Crystal Core saves the Electro Hypostasis.
+  - [ ] **In-game:** challenge NPC guest Eugene (game 1175); the Eremite Sunfrost's Burst prepares
+    for two actions, the second dealing 6; below 8 HP it gains Spirit of Omen's Awakening once.
+  - [ ] **In-game:** challenge NPC guest Lectoure (game 1195); after Pyro Scorpion is equipped,
+    Burning Assault deals 2 plus 1 per Scorpion Blessing stack, and the stacks leave.
+  - [ ] **In-game:** challenge NPC guest Vienne (game 1205); Ruin Drake absorbs the first element
+    that hits it, halves that element, and its Burst deals 6 of it once.
+  - [ ] **In-game:** challenge NPC guest Paban (game 1185) with an Arkhe: Ousia character; after
+    it hits a Mek - Pneuma, that Mek is Stunned and uses no skill until the round ends.
+  - [ ] **In-game:** against Maruf (game 1165), break Aegis of Abyssal Flame; every one of your
+    characters takes 1 Piercing DMG.
+  - [ ] **In-game:** against Maruf with Chains of Warding Thunder summoned, switch twice in a
+    round; the first switch costs 2 dice, the second 1.
+  - [ ] **In-game:** challenge weekly guest Freminet (game 2631); his Pressurized Floe gives Pers
+    Timer, which counts his side's draws, and Shadowhunter's Ambush cycles two hand cards after
+    his next skills.
+  - [ ] **In-game:** with Countdown to the Show: 3 discarded by a tune, the top deck card becomes
+    Countdown to the Show: 2.
+  - [ ] **In-game:** play Edict of Absolution on your active character, then get it Frozen; it can
+    still use skills.
+  - [ ] **In-game:** challenge weekly guest Rosaria (game 2651); Scope Out Soft Spots stacks, and
+    a created Strike Where It Hurts doubles the next skill hit then leaves.
+  - [ ] **In-game:** with Faruzan, use her Elemental Skill, then a Charged Attack; it costs one die
+    less, deals Anemo, and the target shows Pressurized Collapse, which switches it back to active
+    at the End Phase.
+  - [ ] **In-game:** play Taroumaru; four Taroumaru's Savings go into your deck, and after you
+    play two of them Taroumaru leaves and Taroumaru Enraged appears as your summon.
+  - [ ] **In-game:** with Xinyan, use Sweeping Fervor; the highest cost card in your hand is
+    discarded and Shield of Passion appears; with Central Laboratory Ruins in play its progress
+    counts each discard and tune.
+  - [ ] **In-game:** with Yun Jin, use Opening Flourish; she gains Shield of Swirling Clouds,
+    uses Spear Flourish on her next turn by herself, and the shield leaves with it.
+  - [ ] **In-game:** with Kaveh and a Dendro Core on your side, use Artistic Ingenuity; before the
+    next action Burst Scan discards your deck's top card and deals Dendro equal to its cost.
   - [ ] **In-game:** challenge weekly guest Yae Miko (game 2341) and let her use her Burst with
     Sesshou Sakura out; the summon leaves, Tenko Thunderbolts appears, and as her side's next turn
     opens it deals 3 Electro to your active character and leaves.

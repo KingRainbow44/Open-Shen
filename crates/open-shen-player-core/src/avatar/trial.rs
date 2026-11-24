@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AvatarAddNotify, AvatarDelNotify, AvatarTeamUpdateNotify, Retcode, TrialAvatarGrantRecord,
@@ -93,7 +94,7 @@ pub enum DelNotify {
 
 /// Off the team at once; despawned in `Phase::Player`, after the scene has taken it off the field.
 #[derive(Component, Clone, Copy, Debug)]
-struct Removing(DelNotify);
+pub(super) struct Removing(DelNotify);
 
 /// Everything a trial avatar is built from; checked whole before a guid is taken.
 #[derive(Debug)]
@@ -337,8 +338,10 @@ pub(super) fn rebuild_loaded(world: &mut World, player: Entity) {
 }
 
 /// React schedule, `Phase::Player`: removed trial avatars go, with their gear.
-pub(super) fn despawn_removed(world: &mut World) {
-    let mut removing = world.query::<(Entity, &Removing, &ObjectGuid)>();
+pub(super) fn despawn_removed(
+    world: &mut World,
+    removing: &mut QueryState<(Entity, &Removing, &ObjectGuid)>,
+) {
     let removed: Vec<(Entity, DelNotify, Guid)> = removing
         .iter(world)
         .map(|(avatar, removing, guid)| (avatar, removing.0, guid.0))

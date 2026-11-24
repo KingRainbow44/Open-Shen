@@ -7,6 +7,8 @@ mod dispatch;
 mod flush;
 mod guard;
 mod input;
+#[cfg(test)]
+mod input_cost;
 mod sessions;
 mod stats;
 mod task;

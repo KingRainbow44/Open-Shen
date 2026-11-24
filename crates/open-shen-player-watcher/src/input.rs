@@ -176,6 +176,12 @@ pub enum WatcherEvent {
     IntervalAbilityStates {
         codes: Vec<u32>,
     },
+    /// Official `TimeIntervalHurtByAbilityEvent`, once per ability name kept in the interval.
+    IntervalHurtByAbility(&'static str),
+    /// Official `KilledBySpecificAbilityEvent`: the ability behind the avatar's death.
+    KilledByAbility {
+        ability: String,
+    },
     /// Official `RecordMaxDashTimeUpdateEvent` and its fly siblings.
     RecordRaised(Record),
 }
@@ -250,6 +256,8 @@ pub enum EventKind {
     WorldLevelLimitChanged,
     Interval,
     IntervalAbilityStates,
+    IntervalHurtByAbility,
+    KilledByAbility,
     RecordRaised,
 }
 
@@ -294,6 +302,8 @@ impl WatcherEvent {
             Self::WorldLevelLimitChanged { .. } => EventKind::WorldLevelLimitChanged,
             Self::Interval(_) => EventKind::Interval,
             Self::IntervalAbilityStates { .. } => EventKind::IntervalAbilityStates,
+            Self::IntervalHurtByAbility(_) => EventKind::IntervalHurtByAbility,
+            Self::KilledByAbility { .. } => EventKind::KilledByAbility,
             Self::RecordRaised(_) => EventKind::RecordRaised,
         }
     }

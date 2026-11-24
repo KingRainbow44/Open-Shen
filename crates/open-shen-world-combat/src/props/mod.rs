@@ -165,7 +165,7 @@ impl FightProps {
             .map(|_| (FightProp::MaxSpecialEnergy, FightProp::CurSpecialEnergy))
     }
 
-    /// Every value the client sees with the ability layer, in ascending prop order.
+    /// Every value with the ability layer, in ascending prop order.
     pub fn client_map(&self) -> BTreeMap<u32, f32> {
         let mut map = BTreeMap::new();
         for (code, value) in self.base.iter().chain(self.ability.iter()) {
@@ -176,7 +176,7 @@ impl FightProps {
         map
     }
 
-    /// Official `getFightPropValueList`: base layer, except `MAX_HP` and max energy.
+    /// Official `getFightPropValueMap(false)`; the client adds the ability layer, max HP aside.
     pub fn appear_map(&self) -> BTreeMap<u32, f32> {
         let with_ability = |code: u32| {
             code == FightProp::MaxHp.code() || ENERGY.iter().any(|(_, max, _)| max.code() == code)

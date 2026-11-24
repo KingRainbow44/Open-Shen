@@ -31,7 +31,7 @@ pub struct Refresh {
 
 /// A creature with no max HP yet starts full, one at 0 HP stays there, any other keeps 1 HP.
 pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
-    let before = props.client_map();
+    let before = props.appear_map();
     let old_max = props.max_hp();
     let old_ratio = hp_ratio(props.cur_hp(), old_max);
 
@@ -71,7 +71,7 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
 
     Refresh {
         before,
-        after: props.client_map(),
+        after: props.appear_map(),
     }
 }
 
@@ -294,13 +294,13 @@ mod tests {
     }
 
     #[test]
-    fn refresh_reports_the_client_maps_before_and_after() {
+    fn refresh_reports_the_appear_maps_before_and_after() {
         let mut props = FightProps::default();
         let first = refresh(
             &mut props,
             &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 100.0)])]),
         );
-        assert!(first.before.is_empty());
+        assert_eq!(first.before[&FightProp::MaxHp.code()], 0.0);
 
         let second = refresh(
             &mut props,
@@ -310,6 +310,32 @@ mod tests {
         assert_eq!(second.before[&FightProp::MaxHp.code()], 100.0);
         assert_eq!(second.after[&FightProp::MaxHp.code()], 200.0);
         assert_eq!(second.after[&FightProp::CurHp.code()], 200.0);
+    }
+
+    #[test]
+    fn an_ability_bonus_moves_only_max_hp_in_the_reported_maps() {
+        let base: &[(FightProp, f32)] =
+            &[(FightProp::BaseAttack, 40.0), (FightProp::BaseHp, 100.0)];
+        let mut props = FightProps::default();
+        refresh(&mut props, &sources(&[(PropSource::Base, base)]));
+
+        let buffed = refresh(
+            &mut props,
+            &sources(&[
+                (PropSource::Base, base),
+                (
+                    PropSource::Ability,
+                    &[(FightProp::Attack, 228.0), (FightProp::Hp, 50.0)],
+                ),
+            ]),
+        );
+
+        let changed = diff(&buffed.before, &buffed.after);
+        let expected = BTreeMap::from([
+            (FightProp::MaxHp.code(), 150.0),
+            (FightProp::CurHp.code(), 150.0),
+        ]);
+        assert_eq!(changed.0, expected);
     }
 
     fn schedule() -> Schedule {

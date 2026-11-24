@@ -446,8 +446,15 @@ impl Duel {
             return;
         }
         let draws = usize::try_from(self.rule.draw_per_round).expect("a draw count fits usize");
+        let mut drawn = Vec::new();
         for controller in [self.first, self.first.other()] {
+            let before = self.fields[controller.index()].hand.len();
             self.draw(controller, draws);
+            drawn.extend(self.draw_events(controller, before));
+        }
+        self.run_triggers(catalog, drawn);
+        if self.outcome.is_some() {
+            return;
         }
 
         self.round += 1;

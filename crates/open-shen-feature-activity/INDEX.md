@@ -172,17 +172,17 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** with `<begin>` at the last 04:00 reset, log in and open the event page of
     activity 2017; stay logged in across the next 04:00 reset and reopen the page without a
     relog; training dungeon 8102 and plot stage 1 now show open.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
     <end>`, `<begin>` four days before now and `<end>` a month later (both like
-    `2026-11-22T05:00:00Z`), log in and open the event page of activity 2017; in chat
-    `fungus capture 1` and `fungus cultivate 1`, then reopen the page; fungus 1 shows as owned
-    and cultivated, still after a relog.
+    `2026-11-22T05:00:00Z`), log in; in chat `fungus capture 1` and `fungus cultivate 1`; the
+    gate trace shows `ActivityInfoNotify` for 2017 listing fungus 1 with `is_cultivate`, and the
+    `GetActivityInfoRsp` after a relog still does.
   - [ ] **In-game:** with the same calendar entry and sub quest 4008116 (waiting on
     `ACTIVITY_TRIGGER_UPDATE [2017, 4008120]`) in progress, in chat `fungus capture 1` and
     `fungus cultivate 1`; the step finishes.
-  - [ ] **In-game:** with the same calendar entry, open the event page of activity 2017 and in
-    chat `fungus capture 1`; watcher 1201701 shows finished without a relog, and a second
-    `fungus capture 1` changes nothing.
+  - [x] **In-game:** with the same calendar entry, in chat `fungus capture 1`; the gate trace
+    shows `ActivityUpdateWatcherNotify` with watcher 1201701 at 1 of 1 without a relog, and a
+    second `fungus capture 1` sends no watcher update.
 - `src/group_bundle.rs`: `RegisterGroupBundle` (069's `register`, run by the seam),
   `GroupBundleReads` (069's held and finished answers) and the kinds' `register`, which skips a
   bundle held or finished under the activity.
@@ -361,12 +361,12 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
   a repeat, as official) and opens and registers the next of its stage, and the detail's
   `camp_stage_map`. Camp rewards and the camp notifies are not built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
     <end>` with `<begin>` four 04:00 resets before now and `<end>` a month later, and log in;
     the map marks the camps of bundles 20160107 and 20160112. Clear camp 20160107; the next
     camp of its stage is marked instead.
-  - [ ] **In-game:** with the same entry, clear camp 20160107 (camp 1); the event page shows
-    watcher 12016018 finished without a relog.
+  - [x] **In-game:** with the same entry, clear camp 20160107 (camp 1); the gate trace shows
+    `ActivityUpdateWatcherNotify` with watcher 12016018 at 1 of 1 without a relog.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write.

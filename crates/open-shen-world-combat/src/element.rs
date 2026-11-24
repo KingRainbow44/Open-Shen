@@ -49,6 +49,32 @@ impl ElementAura {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReactionType(pub u32);
 
+/// The 3.4 codes official's attack tag map names; the 7.2 achievement rows use the same.
+impl ReactionType {
+    pub const EXPLODE: Self = Self(1);
+    pub const STREAM: Self = Self(2);
+    pub const BURNING: Self = Self(3);
+    pub const BURNED: Self = Self(4);
+    pub const WET: Self = Self(5);
+    pub const OVERGROW: Self = Self(6);
+    pub const MELT: Self = Self(7);
+    pub const FREEZE: Self = Self(8);
+    pub const ANTI_FIRE: Self = Self(9);
+    pub const ROCK: Self = Self(10);
+    pub const SLOW_DOWN: Self = Self(11);
+    pub const SHOCK: Self = Self(12);
+    pub const WIND: Self = Self(13);
+    pub const ELECTRIC: Self = Self(14);
+    pub const FIRE: Self = Self(15);
+    pub const SUPERCONDUCTOR: Self = Self(16);
+    pub const SWIRL_FIRE: Self = Self(17);
+    pub const SWIRL_WATER: Self = Self(18);
+    pub const SWIRL_ELECTRIC: Self = Self(19);
+    pub const SWIRL_ICE: Self = Self(20);
+    pub const OVERGROW_MUSHROOM_FIRE: Self = Self(36);
+    pub const OVERGROW_MUSHROOM_ELECTRIC: Self = Self(37);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ReactionReport {
     pub target: Entity,

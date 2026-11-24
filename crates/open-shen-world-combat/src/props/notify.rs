@@ -72,9 +72,9 @@ pub fn fight_prop_pairs(props: &FightProps) -> Vec<FightPropPair> {
         .collect()
 }
 
-/// `AvatarFightPropNotify` with every value, to the owner; nothing before the first recalc.
+/// `AvatarFightPropNotify` to the owner, as appear info; nothing before the first recalc.
 pub fn send_full_avatar_props(world: &mut World, avatar: Entity) {
-    let Some(map) = world.get::<FightProps>(avatar).map(FightProps::client_map) else {
+    let Some(map) = world.get::<FightProps>(avatar).map(FightProps::appear_map) else {
         return;
     };
     let Some((guid, uid)) = avatar_owner(world, avatar) else {
@@ -236,10 +236,12 @@ mod tests {
     }
 
     #[test]
-    fn the_full_avatar_notify_carries_every_client_value() {
+    fn the_full_avatar_notify_leaves_the_ability_layer_out_but_max_hp() {
         let mut scene = Scene::new();
-        let props = with_base(&[(FightProp::BaseHp, 10.0)]);
-        let expected = props.client_map();
+        let mut props = with_base(&[(FightProp::BaseHp, 10.0), (FightProp::BaseAttack, 40.0)]);
+        props.ability.add(FightProp::Attack, 228.0);
+        let expected = props.appear_map();
+        assert!(!expected.contains_key(&FightProp::Attack.code()));
         let avatar = scene.avatar(props);
 
         send_full_avatar_props(&mut scene.world, avatar);
@@ -254,7 +256,8 @@ mod tests {
         let mut scene = Scene::new();
         let mut props = with_base(&[(FightProp::BaseHp, 10.0)]);
         props.set_cur(FightProp::CurHp, 4.0);
-        let expected = props.client_map();
+        props.ability.add(FightProp::Attack, 228.0);
+        let expected = props.appear_map();
         scene.avatar(props);
         let unsummed = scene.avatar_with(Guid::new(OWNER, 8), FightProps::default());
         scene.world.entity_mut(unsummed).remove::<FightProps>();

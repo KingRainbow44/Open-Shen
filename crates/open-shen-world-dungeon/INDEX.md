@@ -151,8 +151,8 @@ settle and its countdown.
   (`RestartInvite` on the scene, the owner agreed), `reply` tells each answer to the others, ends
   the invite on a no and restarts once all agreed; a player leaving ends it (not official).
   - [ ] **In-game:** clear a daily domain alone, claim the reward tree and press Continue
-    challenge; a fresh run starts with the objective reset, and no invite dialog shows. If the
-    gate logs an unknown cmd id instead, that is the 7.2 `DungeonRestartReq`.
+    challenge; the gate decodes `DungeonRestartReq` (7857), a fresh run starts with the objective
+    reset, and no invite dialog shows.
   - [ ] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host
     presses Continue challenge; the guest sees the invite with a countdown, accepts, and both
     load into a fresh run.

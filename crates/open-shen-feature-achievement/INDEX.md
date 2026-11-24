@@ -39,7 +39,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   `tryReadPushTipsAndTakeReward`; the recent tutorials list, official
   `updateRecentViewedPushtips`, capped at `CONST_VALUE_CODEX_GUIDE_PAPAM` slot 1),
   `SetCodexPushtipsReadReq`, `CodexDataFullNotify` (login rank 3500, the recent list newest first).
-  - [ ] **In-game:** with at least one tutorial still unviewed, open tutorials A and then B in
+  - [x] **In-game:** with at least one tutorial still unviewed, open tutorials A and then B in
     Archive > Tutorials, relog and open the page; its first group lists the unviewed tutorials,
     then B, then A.
   - [x] **In-game:** open the Archive's Tutorials, click a tutorial never opened before (it has

@@ -847,6 +847,69 @@ of Meropide's Invalidation (keyword 3008, no rule text in 7.2) holds back Kuki S
 `RULES_REVISION` is 8. Tests first, one per item in its module, each watched failing against a
 `todo!()` stub; `tests/pack_decks.rs` adds one game per wave 5 guest deck.
 
+### Wave 6 vocabulary (stage 3)
+
+The weekly guests from 255 on need (agent):
+
+- `Place::Deck { side, at }` with `DeckSpot::Random`, `Top` or `Spread { part, parts }` (Taroumaru,
+  Underwater Treasure Hunt); `Effect::CopyDeckTop { side }` (Sir Arthur).
+- `Effect::DiscardHand { highest }`: the whole hand, or that many of its highest current cost cards,
+  ties at random; `Effect::DiscardDeckTop { then }` runs `then` on the discarded card, its current
+  cost as the event's amount (Burst Scan); `Effect::CopyEventCard` (The Art of Budgeting).
+- `TriggerPoint::Discard`, one per card a discard effect or a tune takes, the discarded card itself
+  hearing it too; `Count::Discards` (`RoundVars.discards`) counts both.
+- `Count::Supports`; `CountOf.side` reads the opponent's count; `DestroyCard.card` also matches
+  targets that are not characters (a combat status of that id).
+- Techniques: a skill tagged `Vehicle` of a card attached to the active character is used through
+  `Operation::Attack`, its card the skill's source (`SkillUse::Technique`, framed as a prepared
+  skill, raising no skill triggers); entering play never runs it (`CardCatalog::entry_skills`);
+  `GCG_TAG_VEHICLE` is an equip slot.
+- `PlungingAttack` also holds for a holder of a `GCG_TAG_FALL_ATTACK` card (Soaring on the Wind).
+- `TriggerPoint::GainDice`, once per die an effect gives; `Condition::Passed { side }`;
+  `Condition::CurSkillDice`, energy left out (Stormterror's Lair); `DeckTagCards.distinct`;
+  `EventOnSide` reads the event's side when it names no character.
+
+`RULES_REVISION` is 9.
+
+### Wave 7 vocabulary (stage 3)
+
+The NPC guests 101 to 115 and Fortress of Meropide need (agent):
+
+- `Effect::Invalidate { side }`: Invalidation is card 208 (keyword 3008 names it), "This card will
+  be rendered ineffective when played". A random hand card of `side` gains it
+  (`CardState.invalidated`); played, it is paid and counted but places nothing and runs no skill.
+- `TriggerPoint::WouldBeDefeated`: a hit that leaves 0 HP first looks for an attachment's trigger
+  of this point that holds and has a round use left; the holder stays alive at 0 HP for its
+  effects (Kuki Shinobu's talent, and later Fiery Rebirth and Electro Crystal Core).
+- `Effect::ConvertDice { face, count }`: the owner's dice, or that many, the non-Omni ones first.
+- `Charge.tag`: only the targets whose character rows carry the tag (the other Fatui characters).
+
+`RULES_REVISION` is 10. Mamere's 104 card pool still holds unscripted cards, so 246, 248, 261 and
+296 stay refused until all of them are scripted.
+
+### Wave 9 vocabulary (stage 3)
+
+Weekly guests 263 and 265, the Mek - Pneuma deactivation and the older gaps need (agent):
+
+- `TriggerPoint::Draw`: once per card a side keeps from a `Draw` effect, a hand cycle or the End
+  Phase draws, the cur card the drawn one (Pers Timer, Subnautical Hunter Mode).
+- `Condition::CurCardNotInStartingDeck { side }`: the cur card's id is not in that side's
+  `starting_decks` (End of the Line, the Mega Magic Sword); names are compared by card id.
+- `Event.by` and `Condition::DamagedByTag { tag }`: the character that dealt the hit carries the
+  tag (Arkhe: Ousia for the Mek - Pneuma, whose Deactivation is Stun's "cannot use Skills until
+  this Round ends").
+- `Effect::CycleHand { highest }`: that many highest current cost hand cards to the deck's bottom,
+  then as many drawn; `DeckSpot::WithinTop(n)` (Called In For Cleanup).
+- `GCG_TAG_IMMUNE_CONTROL` on a held card lets its holder attack through `FORBIDDEN_ATTACK`
+  (Edict of Absolution); its "not switched out by effects" half is not modelled.
+- `Effect::Chance { percent, times, then }` and `VarOp::Halve` (Scope Out Soft Spots).
+- `ChangeCharacterReviseCost.side`: an `Opponent` one taxes the other side's switches (Chains of
+  Warding Thunder).
+- `Field.played` takes a card after its own play triggers, so `CurCardPlayedBefore` reads earlier
+  plays only.
+
+`RULES_REVISION` is 11.
+
 ### Catalog
 
 ```rust
@@ -1418,7 +1481,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  253 done but 246, 248 (Mamere's random pool) and 254 (Invalidation); 255 Faruzan next.
+  262 done but 246, 248, 256, 260, 261 (Mamere's pool); NPC guests 101 to 120, 263 and 265
+  done; 264, 266 on next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1594,3 +1658,51 @@ None.
   row lists one script twice, so its counting trigger lives in its second script. Yelan (246) and
   Lynette (248) wait on Mamere's pool, Kuki Shinobu (254) on Invalidation, and 255 on, then the NPC
   guests, stay refused (`SetupError::Unplayable`).
+- [11-24-2026] (09:55:53) Stage 3 wave 6 (`feat/gcg-engine-wave5-vocabulary`): 663 scripts make
+  the decks of weekly guests 255, 257 to 259 and 262 playable; the vocabulary is under "Wave 6
+  vocabulary (stage 3)", `RULES_REVISION` 9. Agent picks: Dazzling Polyhedron's +1 Anemo is a
+  revise of its owner's Anemo damage, so its opposing combat status is never created; Impetuous
+  Winds' Swirl bonus revises the Swirl skills' spread hits and leaves after the skill that swirled;
+  Taroumaru spreads its Savings over fifths of the deck; Undersea Treasure and Taroumaru's Savings
+  are played from the hand; a tune is heard as a discard; Kusava counts the cards in hand before it
+  discards; Yun Jin's shield leaves with Spear Flourish; Flower of Paradise Lost hears its holder's
+  reactions only. Fortress of Meropide's Invalidation blocks 246, 248 (Mamere's pool), 254, 256,
+  260, 261, 268 and 296; 263 Freminet is next, needing draw, deck-bottom, starting deck name and
+  control immunity vocabulary, then the NPC guests.
+- [11-24-2026] (10:25:18) Stage 3 wave 7 (`feat/gcg-engine-wave5-vocabulary`): 755 scripts make
+  every game of NPC guests 101 to 115 and the decks of weekly guest 254 playable; the vocabulary is
+  under "Wave 7 vocabulary (stage 3)", `RULES_REVISION` 10. Agent picks: Invalidation shows on no
+  card (the engine keeps it as a flag); the Wards keep their element and block its damage as Hydro
+  Ward already did, so they never break and Broken Ward's Stun never comes; an Iai: Sheathed status
+  prepares the Iai strike itself, Iai: Breathing doing nothing; Kamuna Talismans and Flowfire
+  Edges spend a usage per skill that dealt their element; Craggy Greatshield takes 2 off a hit and
+  one more usage for Geo; Xiao's talent discount acts twice per round; Final Frenzy hears the other
+  Kairagi characters by id. NPC guests 116 to 120 and weekly guests 256, 260 and 263 on are next.
+- [11-24-2026] (10:47:08) Stage 3 wave 8 (`feat/gcg-engine-wave5-vocabulary`): 832 scripts make
+  every game of NPC guests 116 to 120 playable, with no new vocabulary (`RULES_REVISION` stays 10).
+  Wave 7 picks undone: a Ward now loses a usage to each hit its shell element reacts with and
+  blocks all damage while held, so it breaks after two and Broken Ward's Stun follows; Xiao's talent
+  discount spends one Yaksha's Mask point per use. Kept: Iai: Sheathed still prepares the strike
+  itself, since each Iai character has one prepare status card and Breathing re-creating it would
+  refresh the card the strike then removes. Agent picks: Eremite "once per match" is a `COUNTER` on
+  the character; Pyro Scorpion's negation and its Blessing count as two acts of a four-per-round
+  limit; Stone Drake's Guardian Stance takes 2 off once per round, refreshed each Round Start, and
+  costs the summon one usage, never the extra one for Geo; Beacon of the Reed Sea's two bonuses share
+  one twice-per-round limit; Arkhe Deactivation is unscripted (no condition reads the attacker's
+  tags); Aegis of Abyssal Flame has no piercing on depletion and Chains of Warding Thunder no switch
+  tax. Mamere's pool (54 cards left) still blocks 246, 248, 256, 260, 261 and 296; 263 Freminet is
+  next, needing draw, starting deck name, control immunity and select-from-N vocabulary.
+- [11-24-2026] (11:16:32) Stage 3 wave 9 (`feat/gcg-engine-wave5-vocabulary`): 869 scripts make
+  the decks of weekly guests 263 and 265 playable; the vocabulary is under "Wave 9 vocabulary
+  (stage 3)", `RULES_REVISION` 11. Undone: the Mek - Pneuma are Stunned for the round after an
+  Arkhe: Ousia character hits them; Aegis of Abyssal Flame deals 1 Piercing to every opposing
+  character as it leaves; Chains of Warding Thunder makes the opponent's first switch each round
+  cost one die more. Agent picks: Silver and Melus counts elements from entering play, each seen
+  element a flag token 101 to 107; Silver and Melus and the Mega Magic Sword list one script
+  twice, so their effects live in the other one; every Countdown also lists The Show Begins'
+  script, so it carries the shared play effect and the discard chain; The White Glove draws on
+  the End Phase that finds it at 1 usage; Rosaria's talent gives Changing Shifts for Ravaging
+  Confession only, not for a created Strike Where It Hurts. Still refused: Mamere's pool (38 of
+  its 104 obtainable cards unscripted: Adventure, cost and Empowerment attachments, Select,
+  Simulanka, Lunar reactions, Battle Plan), so 246, 248, 256, 260, 261 and 296; 264 (Select, a
+  player choice from N), 270 (Bond of Life, a rule 3 reaction), 266, 267, 268 and 269.

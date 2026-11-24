@@ -67,7 +67,7 @@ and info hooks, and the moderation callout.
   costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order).
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
-  - [ ] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
+  - [x] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
     more than 5 s left; after the load her skill button still shows the cooldown running.
   - [ ] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
     that avatar and back while it cools; the button shows the cooldown still running, and the
@@ -439,9 +439,9 @@ and info hooks, and the moderation callout.
   `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
   owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
   the requester; the 7.2 reply has no command id yet and is dropped.
-  - [ ] **In-game:** in your realm, place the Fishpond (373601), save, open it and put in two
+  - [x] **In-game:** in your realm, place the Fishpond (373601), save, open it and put in two
     owned fish; the fish stay listed in the pond after leaving and re-entering the realm.
-  - [ ] **In-game:** with the same pond, try to put in more of one fish than owned; the client
+  - [x] **In-game:** with the same pond, try to put in more of one fish than owned; the client
     or the server refuses it and the pond keeps its earlier fish.
   - [ ] **In-game:** in a fresh Floating Abode realm, walk through the main house door; the
     interior's walls, floor and default furniture draw (no starfield) and the gate trace shows
@@ -784,6 +784,17 @@ and info hooks, and the moderation callout.
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both.
+- `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
+  `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` hands feature-gcg's
+  `scene::on_enter_tavern` the scene's player count, whether the player last left the duel
+  dungeon (`DungeonLeft`) and whether the owner is in it; 3309 opening with someone in the
+  owner's tavern reseats it; `RefreshTavernCats` fires `EVENT_GCG_TAVERN_SCENE_REFRESH` on the
+  loaded tavern group, `BroadcastTavernNpcs` sends to everyone in the owner's tavern scene.
+  - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each
+    reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts
+    them.
+  - [ ] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both
+    see the same seats and nobody moves.
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive, a
@@ -871,7 +882,10 @@ and info hooks, and the moderation callout.
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
   monster without feature tag 9001 (the attacker's critical record), `AbilityStateChanged` adding a
   state to an avatar, and `AvatarMotionChanged` (with game time, position and whether the player
-  is entering a scene) reach the owner's `stats`. `QUEST_GLOBAL_VAR_EQUAL` and
+  is entering a scene) reach the owner's `stats`, as do a damaging `CreatureDamaged` on an avatar
+  with its ability's name, and world-combat's `WatchedReaction` for its uid (a hit's only on a
+  monster neither `MONSTER_ENV_ANIMAL` nor tagged 9001). An `AvatarDied` with an ability also
+  feeds `KilledByAbility`. `QUEST_GLOBAL_VAR_EQUAL` and
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
   `DailyTaskVarChanged`.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play

@@ -37,9 +37,9 @@ and fireworks.
     serve ability is off after the teleport.
   - [x] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on,
     a second use takes it off, and switching character while it is on takes it off.
-  - [ ] **In-game:** `give 220043 1` (a capture net, `$type` `BJDIOFNCDCA`), slot it and use its
+  - [x] **In-game:** `give 220043 1` (a capture net, `$type` `BJDIOFNCDCA`), slot it and use its
     skill; the shared cooldown ring starts and a second use inside it is refused.
-  - [ ] **In-game:** `give 220043 2`, slot it and press Z twice; the bag still holds 2 nets. Press
+  - [x] **In-game:** `give 220043 2`, slot it and press Z twice; the bag still holds 2 nets. Press
     Z, shoot with E: the E button counts its 10 s down instead of a huge number and unlocks.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
@@ -52,10 +52,13 @@ and fireworks.
   5 s defaults; `now_of`: an `isUnderTimeScale` group counts the player's game time),
   `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
   `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`),
-  `settle`/`settle_player` (at each login, a use stamped past the clock after a rewind restarts
-  at now), `clear` (every group, anchor and bonfire cooldown, each group sent as ready).
+  `Clocks` (wall and game time), `settle`/`settle_player` (at each login, a use stamped past its
+  group's clock restarts at now: a rewind, or a wall stamp left on a game time group), `clear`
+  (every group, anchor and bonfire cooldown, each group sent as ready).
   - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then
     `time reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
+  - [x] **In-game:** on an account whose capture net E button showed a huge number, relog, slot
+    220043 and press Z; E shows no ring or at most 10 s, then shoots and sends its extra CD.
 - `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
   past the cooldown) settles a one-off gather point detector's quick use from the seam's
   `GatherFound`: own world, held hint (`PREV_DETECTED_GATHER_NOT_FOUND`), avatar, all collected,

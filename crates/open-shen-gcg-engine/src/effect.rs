@@ -5,8 +5,8 @@ use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
 use crate::resolve::{Action, SkillUse};
 use crate::script::{
-    CardFilter, CardTag, DiceGen, Effect, Modifier, Place, Side, SwitchTo, Target, TriggerPoint,
-    Value, VarOp,
+    CardFilter, CardTag, DeckSpot, DiceGen, Effect, Modifier, Place, Side, SwitchTo, Target,
+    TriggerPoint, Value, VarOp,
 };
 use crate::state::{Duel, EndReason, Life, Zone};
 use crate::trigger::{Event, ScriptCtx};
@@ -192,9 +192,131 @@ impl Duel {
                 actions
             }
 
-            Effect::DiscardCard { card } => {
-                self.discard_from_hand(owner, *card);
+            Effect::DiscardHand { highest } => {
+                let hand = self.fields[owner.index()].hand.clone();
+                let picked = match highest {
+                    None => hand,
+                    Some(count) => {
+                        let count = amount(self, *count).unsigned_abs() as usize;
+                        self.highest_cost(catalog, owner, hand, count)
+                    }
+                };
+                picked
+                    .into_iter()
+                    .map(|card| self.discard(owner, card))
+                    .collect()
+            }
+            Effect::CycleHand { highest } => {
+                let count = amount(self, *highest).unsigned_abs() as usize;
+                let hand = self.fields[owner.index()].hand.clone();
+                let picked = self.highest_cost(catalog, owner, hand, count);
+                let field = &mut self.fields[owner.index()];
+                field.hand.retain(|card| !picked.contains(card));
+                field.deck.splice(0..0, picked.iter().copied());
+                for card in &picked {
+                    self.cards.get_mut(card).expect("hand cards exist").zone = Zone::Deck;
+                }
+                self.emit(Msg::MoveCard {
+                    controller: owner,
+                    from: Zone::Hand,
+                    to: Zone::Deck,
+                    cards: picked.clone(),
+                    failed: Vec::new(),
+                    reason: Reason::Effect,
+                });
+                let before = self.fields[owner.index()].hand.len();
+                self.draw(owner, picked.len());
+                let draws = self.draw_events(owner, before);
+                draws.into_iter().map(Action::Fire).collect()
+            }
+            Effect::DiscardDeckTop { then } => {
+                let Some(top) = self.fields[owner.index()].deck.pop() else {
+                    return Vec::new();
+                };
+                let dice = self.current_dice(catalog, owner, top);
+                self.fields[owner.index()].round_vars.discards += 1;
+                self.cards.get_mut(&top).expect("deck cards exist").zone = Zone::Removed;
+                self.emit(Msg::RemoveCards {
+                    controller: owner,
+                    zone: Zone::Deck,
+                    cards: vec![top],
+                    reason: Reason::Effect,
+                });
+                let discarded = Event {
+                    card: Some(top),
+                    skill: Some(ctx.skill),
+                    amount: Some(u32::try_from(dice).unwrap_or(u32::MAX)),
+                    ..Event::at(TriggerPoint::Discard, owner)
+                };
+                let heard = ScriptCtx {
+                    event: Some(discarded.clone()),
+                    ..ctx.clone()
+                };
+                let mut actions: Vec<Action> = then
+                    .iter()
+                    .map(|effect| Action::Effect {
+                        ctx: heard.clone(),
+                        effect: effect.clone(),
+                    })
+                    .collect();
+                actions.push(Action::Fire(discarded));
+
+                actions
+            }
+            Effect::ConvertDice { face, count } => {
+                let held = self.fields[owner.index()].dice.len();
+                let count = count.map_or(held, |count| amount(self, count).unsigned_abs() as usize);
+                let faces = self.dice_faces(ctx, *face, count.min(held));
+                self.convert_dice(owner, faces);
                 Vec::new()
+            }
+            Effect::Invalidate { side } => {
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                let open: Vec<CardGuid> = self.fields[whose.index()]
+                    .hand
+                    .iter()
+                    .copied()
+                    .filter(|card| !self.cards[card].invalidated)
+                    .collect();
+                if !open.is_empty() {
+                    let bound = u32::try_from(open.len()).expect("a hand fits u32");
+                    let card = open[self.rng.below(bound) as usize];
+                    self.cards
+                        .get_mut(&card)
+                        .expect("hand cards exist")
+                        .invalidated = true;
+                }
+                Vec::new()
+            }
+            Effect::CopyEventCard => {
+                let card = ctx.event.as_ref().and_then(|event| event.card);
+                match card {
+                    Some(card) => self.create_in_hand(owner, self.cards[&card].id),
+                    None => Vec::new(),
+                }
+            }
+            Effect::CopyDeckTop { side } => {
+                let from = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                match self.fields[from.index()].deck.last() {
+                    Some(top) => self.create_in_hand(owner, self.cards[top].id),
+                    None => Vec::new(),
+                }
+            }
+            Effect::DiscardCard { card } => {
+                let held = self.fields[owner.index()]
+                    .hand
+                    .iter()
+                    .copied()
+                    .find(|guid| self.cards[guid].id == *card);
+                held.map(|guid| self.discard(owner, guid))
+                    .into_iter()
+                    .collect()
             }
 
             Effect::TransferModifyCard {
@@ -227,14 +349,17 @@ impl Duel {
             Effect::Draw { count, filter } => {
                 let count = amount(self, *count).unsigned_abs() as usize;
                 let drawn = self.pick_draws(catalog, owner, count, filter.as_ref());
+                let before = self.fields[owner.index()].hand.len();
                 self.draw_cards(owner, drawn);
-                Vec::new()
+                let draws = self.draw_events(owner, before);
+                draws.into_iter().map(Action::Fire).collect()
             }
 
             Effect::GenDice { face, count } => {
                 let count = amount(self, *count).unsigned_abs() as usize;
-                self.gen_dice(ctx, *face, count);
-                Vec::new()
+                let gained = self.gen_dice(ctx, *face, count);
+                let gain = Event::at(TriggerPoint::GainDice, owner);
+                vec![Action::Fire(gain); gained]
             }
 
             Effect::Reroll { times } => {
@@ -257,12 +382,20 @@ impl Duel {
                 amount: value,
                 target,
                 element,
+                tag,
                 first,
             } => {
                 let delta = self.value(catalog, ctx, *value);
                 let mut targets = self.living(ctx, *target);
                 if let Some(element) = element {
                     targets.retain(|guid| self.character_element(*guid) == Some(*element));
+                }
+                if let Some(tag) = tag {
+                    targets.retain(|guid| {
+                        catalog
+                            .character(self.cards[guid].id)
+                            .is_some_and(|def| def.tags.contains(tag))
+                    });
                 }
                 if *first {
                     targets.truncate(1);
@@ -309,6 +442,7 @@ impl Duel {
                         VarOp::Set => value,
                         VarOp::Add => before.saturating_add(value),
                         VarOp::Sub => before.saturating_sub(value),
+                        VarOp::Halve => before / 2,
                     };
                     actions.extend(self.set_token(catalog, card, *token, after, Reason::Effect));
                 }
@@ -412,6 +546,24 @@ impl Duel {
             Effect::TransferToOpponent => {
                 self.transfer_to_opponent(ctx.this);
                 Vec::new()
+            }
+
+            Effect::Chance {
+                percent,
+                times,
+                then,
+            } => {
+                let percent = self.value(catalog, ctx, *percent);
+                let odds = percent.saturating_mul(self.value(catalog, ctx, *times));
+                if i32::try_from(self.rng.below(100)).is_ok_and(|roll| roll >= odds) {
+                    return Vec::new();
+                }
+                then.iter()
+                    .map(|effect| Action::Effect {
+                        ctx: ctx.clone(),
+                        effect: effect.clone(),
+                    })
+                    .collect()
             }
 
             Effect::Conditional {
@@ -543,12 +695,19 @@ impl Duel {
             .collect()
     }
 
-    /// The attachments of id `card` on the characters among `holders`.
+    /// Cards of id `card`: attachments of the characters among `holders`, and the rest of them.
     fn attachments_of(&self, holders: &[CardGuid], card: CardId) -> Vec<CardGuid> {
-        holders
+        let attached = holders
             .iter()
             .filter_map(|holder| self.character(*holder))
-            .flat_map(|state| state.attachments.iter().copied())
+            .flat_map(|state| state.attachments.iter().copied());
+        let loose = holders
+            .iter()
+            .copied()
+            .filter(|holder| self.character(*holder).is_none());
+
+        attached
+            .chain(loose)
             .filter(|guid| self.cards[guid].id == card)
             .collect()
     }
@@ -562,25 +721,58 @@ impl Duel {
             .find(|guid| self.cards[guid].id == card && self.life(*guid) == Some(Life::Alive))
     }
 
-    /// Takes the first copy of `card` out of `owner`'s hand.
-    fn discard_from_hand(&mut self, owner: Controller, card: CardId) {
+    /// Takes `card` out of `owner`'s hand and counts it among the round's discards.
+    pub(crate) fn discard(&mut self, owner: Controller, card: CardGuid) -> Action {
         let field = &mut self.fields[owner.index()];
-        let Some(slot) = field
-            .hand
-            .iter()
-            .position(|guid| self.cards[guid].id == card)
-        else {
-            return;
-        };
-
-        let guid = field.hand.remove(slot);
-        self.cards.get_mut(&guid).expect("hand cards exist").zone = Zone::Removed;
+        field.hand.retain(|guid| *guid != card);
+        field.round_vars.discards += 1;
+        self.cards.get_mut(&card).expect("hand cards exist").zone = Zone::Removed;
         self.emit(Msg::RemoveCards {
             controller: owner,
             zone: Zone::Hand,
-            cards: vec![guid],
+            cards: vec![card],
             reason: Reason::Effect,
         });
+
+        Action::Fire(Event {
+            card: Some(card),
+            ..Event::at(TriggerPoint::Discard, owner)
+        })
+    }
+
+    /// The dice `card` costs `owner` as modifiers stand now.
+    fn current_dice(&self, catalog: &CardCatalog, owner: Controller, card: CardGuid) -> usize {
+        let row = catalog
+            .card(self.cards[&card].id)
+            .and_then(|def| def.cost.clone());
+
+        row.map_or(0, |cost| {
+            self.card_cost(catalog, owner, card, &cost)
+                .cost
+                .dice_count()
+        })
+    }
+
+    /// `count` of `hand` with the highest current dice cost, ties broken at random.
+    fn highest_cost(
+        &mut self,
+        catalog: &CardCatalog,
+        owner: Controller,
+        mut hand: Vec<CardGuid>,
+        count: usize,
+    ) -> Vec<CardGuid> {
+        self.rng.shuffle(&mut hand);
+        let mut costed: Vec<(usize, CardGuid)> = hand
+            .into_iter()
+            .map(|card| (self.current_dice(catalog, owner, card), card))
+            .collect();
+        costed.sort_by_key(|(dice, _)| std::cmp::Reverse(*dice));
+
+        costed
+            .into_iter()
+            .take(count)
+            .map(|(_, card)| card)
+            .collect()
     }
 
     /// The first attachment with `tag` (any, without one) of the first character `from` names.
@@ -628,7 +820,7 @@ impl Duel {
                 };
                 zone.iter().map(|guid| self.cards[guid].id).collect()
             }
-            Place::Status { .. } | Place::Hand => Vec::new(),
+            Place::Status { .. } | Place::Hand | Place::Deck { .. } => Vec::new(),
         };
 
         let mut picks = Vec::new();
@@ -787,11 +979,42 @@ impl Duel {
             .collect()
     }
 
-    fn gen_dice(&mut self, ctx: &ScriptCtx, face: DiceGen, count: usize) {
+    /// Gives the owner up to `count` dice of `face` and returns how many it got.
+    fn gen_dice(&mut self, ctx: &ScriptCtx, face: DiceGen, count: usize) -> usize {
         let owner = self.owner(ctx.this);
+        let held = self.fields[owner.index()].dice.len();
+        let faces = self.dice_faces(ctx, face, DICE_MAX.saturating_sub(held).min(count));
+        let gained = faces.len();
+        self.add_dice(owner, faces);
+
+        gained
+    }
+
+    /// Turns the last of `owner`'s dice not already Omni into `faces`, then sorts and announces them.
+    fn convert_dice(&mut self, owner: Controller, faces: Vec<DieFace>) {
         let before = self.fields[owner.index()].dice.faces().to_vec();
-        let room = DICE_MAX.saturating_sub(before.len()).min(count);
-        let faces = match face {
+        let mut after = before.clone();
+        let mut slots: Vec<usize> = (0..after.len()).rev().collect();
+        slots.sort_by_key(|slot| after[*slot] == DieFace::Omni);
+        for (slot, face) in slots.into_iter().zip(faces) {
+            after[slot] = face;
+        }
+        let mut dice = Dice::new(after);
+        dice.sort(&self.dice_priority(owner));
+        let after = dice.faces().to_vec();
+        self.fields[owner.index()].dice = dice;
+        self.emit(Msg::AddDice {
+            controller: owner,
+            before,
+            after,
+            reason: Reason::Effect,
+        });
+    }
+
+    /// `room` dice of `face` for the owner of `ctx`'s card, fewer when the face has no element.
+    fn dice_faces(&mut self, ctx: &ScriptCtx, face: DiceGen, room: usize) -> Vec<DieFace> {
+        let owner = self.owner(ctx.this);
+        match face {
             DiceGen::Omni => vec![DieFace::Omni; room],
             DiceGen::Of(element) => vec![DieFace::Of(element); room],
             DiceGen::ActiveElement | DiceGen::CharacterElement | DiceGen::NextElement => {
@@ -809,8 +1032,7 @@ impl Duel {
                 elements.truncate(room);
                 elements.into_iter().map(DieFace::Of).collect()
             }
-        };
-        self.add_dice(owner, faces);
+        }
     }
 
     /// Adds `faces` to `owner`'s dice up to the limit, sorted, and announces them.
@@ -1081,6 +1303,7 @@ impl Duel {
             Place::Summon { side: which } => (side(which), Zone::Summon, None),
             Place::Support { side: which } => (side(which), Zone::Assist, None),
             Place::Hand => return self.create_in_hand(owner, id),
+            Place::Deck { side: which, at } => return self.create_in_deck(side(which), id, at),
         };
 
         let mut actions = Vec::new();
@@ -1130,10 +1353,7 @@ impl Duel {
         if life.is_some_and(|life| *life <= 0) {
             actions.extend(self.leave_play(catalog, card, Reason::Effect));
         }
-        let skills = catalog
-            .card(id)
-            .map(|def| def.skills.clone())
-            .unwrap_or_default();
+        let skills = catalog.entry_skills(id);
         actions.extend(skills.into_iter().map(|skill| Action::UseSkill {
             source: card,
             skill,
@@ -1241,6 +1461,36 @@ impl Duel {
         self.emit(Msg::AddCards {
             controller: owner,
             zone: Zone::Hand,
+            cards: vec![card],
+            reason: Reason::Effect,
+        });
+
+        Vec::new()
+    }
+
+    fn create_in_deck(&mut self, owner: Controller, id: CardId, at: DeckSpot) -> Vec<Action> {
+        let length = self.fields[owner.index()].deck.len();
+        let slot = match at {
+            DeckSpot::Top => length,
+            DeckSpot::Random => {
+                let bound = u32::try_from(length + 1).expect("a deck fits u32");
+                self.rng.below(bound) as usize
+            }
+            DeckSpot::Spread { part, parts } => {
+                length * usize::from(part) / usize::from(parts.max(1))
+            }
+            DeckSpot::WithinTop(top) => {
+                let span = u32::try_from(usize::from(top).min(length)).expect("a deck fits u32");
+                length - self.rng.below(span + 1) as usize
+            }
+        };
+        let card = self.add_card(id, owner, Zone::Deck);
+        self.fields[owner.index()].deck.insert(slot, card);
+        let snapshot = self.snapshot(card);
+        self.emit(Msg::NewCard { card: snapshot });
+        self.emit(Msg::AddCards {
+            controller: owner,
+            zone: Zone::Deck,
             cards: vec![card],
             reason: Reason::Effect,
         });
@@ -1448,7 +1698,7 @@ mod tests {
 
     use super::*;
     use crate::damage::DamageElement;
-    use crate::dice::Element;
+    use crate::dice::{CostKind, Element};
     use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};
@@ -1971,6 +2221,7 @@ mod tests {
             amount: Value::Const(amount),
             target: Target::Active,
             element: None,
+            tag: None,
             first: false,
         };
 
@@ -2132,6 +2383,49 @@ mod tests {
 
         assert_eq!(stat, Some(4));
         assert_eq!(duel.cards[&status].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn halve_rounds_down_and_a_life_halved_to_zero_removes_the_card() {
+        let catalog = status(r#""usage": {"count": 1}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let halve = |token| Effect::ChangeCardVar {
+            token,
+            op: VarOp::Halve,
+            value: Value::Const(0),
+            target: Target::This,
+            card: None,
+        };
+        duel.cards.get_mut(&status).unwrap().tokens.insert(STAT, 7);
+
+        run(&mut duel, &catalog, status, halve(STAT));
+        let stat = token(&duel, status, STAT);
+        run(&mut duel, &catalog, status, halve(TokenKey::LIFE));
+
+        assert_eq!(stat, Some(3));
+        assert_eq!(duel.cards[&status].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn chance_runs_then_at_percent_times_times_out_of_a_hundred() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let chance = |percent, times| {
+            effect(&format!(
+                r#"{{"type": "Chance", "percent": {percent}, "times": {times}, "then": [
+                {{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}}]}}"#
+            ))
+        };
+
+        for _ in 0..20 {
+            run(&mut duel, &catalog, status, chance(10, 10));
+            run(&mut duel, &catalog, status, chance(10, 0));
+            run(&mut duel, &catalog, status, chance(0, 5));
+        }
+
+        assert_eq!(token(&duel, status, STAT), Some(20));
     }
 
     #[test]
@@ -2452,7 +2746,7 @@ mod tests {
     }
 
     #[test]
-    fn destroy_card_with_an_id_takes_only_the_targets_attachments_of_that_id() {
+    fn destroy_card_with_an_id_takes_only_the_characters_attachments_of_that_id() {
         let catalog = with_card(
             with_card(CardCatalog::for_tests(), STATUS, GcgCardType::State, ""),
             SUMMON,
@@ -2469,6 +2763,28 @@ mod tests {
         run(&mut duel, &catalog, a, effect(destroy));
 
         assert_eq!(duel.character(a).unwrap().attachments, [kept]);
+        assert_eq!(duel.cards[&gone].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn destroy_card_with_an_id_takes_the_targets_of_that_id_that_are_not_characters() {
+        let catalog = with_card(
+            with_card(CardCatalog::for_tests(), STATUS, GcgCardType::OnStage, ""),
+            SUMMON,
+            GcgCardType::OnStage,
+            "",
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let combat = Place::CombatStatus { side: Side::Own };
+        let kept = create(&mut duel, &catalog, Controller::A, STATUS, combat);
+        let gone = create(&mut duel, &catalog, Controller::A, SUMMON, combat);
+
+        let destroy = r#"{"type": "DestroyCard", "target": "CombatStatuses", "card": 900002}"#;
+        run(&mut duel, &catalog, a, effect(destroy));
+
+        assert_eq!(duel.field(Controller::A).combat_statuses, [kept]);
         assert_eq!(duel.cards[&gone].zone, Zone::Removed);
     }
 
@@ -2620,6 +2936,292 @@ mod tests {
         assert_eq!(duel.field(Controller::A).hand.len(), before + 1);
         assert_eq!(duel.cards[&added].zone, Zone::Hand);
         assert_eq!(duel.cards[&added].id, CardId(330_001));
+    }
+
+    #[test]
+    fn create_card_in_a_deck_goes_on_top_into_its_stretch_or_anywhere() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let into = |side: &str, at: &str| {
+            effect(&format!(
+                r#"{{"type": "CreateCard", "card": 332001,
+                "place": {{"type": "Deck", "side": "{side}", "at": {at}}}}}"#
+            ))
+        };
+        let length = duel.field(Controller::A).deck.len();
+        let ids = |duel: &Duel, who: Controller| -> Vec<CardId> {
+            let deck = &duel.field(who).deck;
+            deck.iter().map(|guid| duel.cards[guid].id).collect()
+        };
+
+        run(&mut duel, &catalog, a, into("Own", r#""Top""#));
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            into("Own", r#"{"Spread": {"part": 1, "parts": 2}}"#),
+        );
+        run(&mut duel, &catalog, a, into("Opponent", r#""Random""#));
+
+        let own = ids(&duel, Controller::A);
+        let top = *duel.field(Controller::A).deck.last().unwrap();
+        let spread_into = length + 1;
+        assert_eq!(own.len(), length + 2);
+        assert_eq!(own[own.len() - 1], TestCatalog::UNWRITTEN);
+        assert_eq!(own[spread_into / 2], TestCatalog::UNWRITTEN);
+        assert_eq!(duel.cards[&top].zone, Zone::Deck);
+        assert!(ids(&duel, Controller::B).contains(&TestCatalog::UNWRITTEN));
+    }
+
+    #[test]
+    fn a_card_created_within_the_top_lands_among_those_cards() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let within = effect(
+            r#"{"type": "CreateCard", "card": 332001,
+            "place": {"type": "Deck", "side": "Own", "at": {"WithinTop": 2}}}"#,
+        );
+
+        for _ in 0..8 {
+            run(&mut duel, &catalog, a, within.clone());
+        }
+
+        let deck = &duel.field(Controller::A).deck;
+        let created = deck
+            .iter()
+            .filter(|guid| duel.cards[guid].id == TestCatalog::UNWRITTEN)
+            .count();
+        let from_top = deck.len() - created;
+        assert_eq!(created, 8);
+        assert!(
+            deck[..from_top.saturating_sub(2)]
+                .iter()
+                .all(|guid| duel.cards[guid].id != TestCatalog::UNWRITTEN)
+        );
+    }
+
+    #[test]
+    fn cycle_hand_puts_the_costliest_cards_at_the_bottom_and_draws_as_many() {
+        let costly = 900_004;
+        let catalog = CardCatalog::for_tests()
+            .card(costly, GcgCardType::Event, &[(CostKind::Unaligned, 3)], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hand: Vec<CardGuid> = [TestCatalog::EVENT.0, costly, costly]
+            .into_iter()
+            .map(|id| duel.add_card(CardId(id), Controller::A, Zone::Hand))
+            .collect();
+        duel.fields[0].hand = hand.clone();
+        let deck = duel.field(Controller::A).deck.clone();
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "CycleHand", "highest": 2}"#),
+        );
+
+        let field = duel.field(Controller::A);
+        assert_eq!(field.hand[0], hand[0]);
+        assert_eq!(
+            field.hand[1..],
+            [deck[deck.len() - 1], deck[deck.len() - 2]]
+        );
+        let mut bottom = field.deck[..2].to_vec();
+        bottom.sort();
+        assert_eq!(bottom, hand[1..]);
+        assert!(
+            bottom
+                .iter()
+                .all(|guid| duel.cards[guid].zone == Zone::Deck)
+        );
+    }
+
+    #[test]
+    fn discard_hand_takes_the_highest_cost_cards_or_all_and_counts_each_discard() {
+        let costly = 900_004;
+        let catalog = CardCatalog::for_tests()
+            .card(costly, GcgCardType::Event, &[(CostKind::Unaligned, 3)], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hand: Vec<CardGuid> = [
+            TestCatalog::EVENT.0,
+            costly,
+            costly,
+            TestCatalog::UNWRITTEN.0,
+        ]
+        .into_iter()
+        .map(|id| duel.add_card(CardId(id), Controller::A, Zone::Hand))
+        .collect();
+        duel.fields[0].hand = hand.clone();
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "DiscardHand", "highest": 1}"#),
+        );
+        let left = duel.field(Controller::A).hand.clone();
+        run(&mut duel, &catalog, a, effect(r#"{"type": "DiscardHand"}"#));
+
+        let ids: Vec<u32> = left.iter().map(|guid| duel.cards[guid].id.0).collect();
+        assert_eq!(left.len(), 3);
+        assert_eq!(ids.iter().filter(|id| **id == costly).count(), 1);
+        assert!(duel.field(Controller::A).hand.is_empty());
+        assert_eq!(duel.field(Controller::A).round_vars.discards, 4);
+        assert!(
+            hand.iter()
+                .all(|guid| duel.cards[guid].zone == Zone::Removed)
+        );
+    }
+
+    #[test]
+    fn discard_deck_top_runs_then_on_the_discarded_card_and_its_current_cost() {
+        let costly = 900_004;
+        let catalog = CardCatalog::for_tests()
+            .card(costly, GcgCardType::Event, &[(CostKind::Unaligned, 3)], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let top = duel.add_card(CardId(costly), Controller::A, Zone::Deck);
+        duel.fields[0].deck.push(top);
+        let length = duel.field(Controller::A).deck.len();
+        let discard = effect(
+            r#"{"type": "DiscardDeckTop", "then": [{"type": "CopyEventCard"},
+            {"type": "Damage", "element": "Piercing", "amount": {"event": "Amount"},
+            "target": "OpponentActive"}]}"#,
+        );
+
+        run(&mut duel, &catalog, a, discard);
+
+        let copy = *duel.field(Controller::A).hand.last().unwrap();
+        assert_eq!(duel.field(Controller::A).deck.len(), length - 1);
+        assert_eq!(duel.cards[&top].zone, Zone::Removed);
+        assert_eq!(duel.cards[&copy].id, CardId(costly));
+        assert_eq!(duel.character(b).unwrap().hp, 7);
+        assert_eq!(duel.field(Controller::A).round_vars.discards, 1);
+    }
+
+    #[test]
+    fn charge_with_a_tag_charges_only_the_targets_whose_rows_carry_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let charge = r#"{"type": "Charge", "amount": 1, "target": "AllCharacters",
+            "tag": "GCG_TAG_ELEMENT_HYDRO"}"#;
+
+        run(&mut duel, &catalog, own[0], effect(charge));
+
+        let energy: Vec<u32> = own
+            .iter()
+            .map(|guid| duel.character(*guid).unwrap().energy)
+            .collect();
+        assert_eq!(energy, [0, 1, 0]);
+    }
+
+    #[test]
+    fn convert_dice_turns_that_many_dice_or_all_of_them_to_the_face() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        duel.fields[0].dice = Dice::new(vec![DieFace::Of(Element::Pyro); 4]);
+        let omni = |dice: &Duel| {
+            let faces = dice.field(Controller::A).dice.faces();
+            faces.iter().filter(|face| **face == DieFace::Omni).count()
+        };
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "ConvertDice", "face": "Omni", "count": 1}"#),
+        );
+        let one = omni(&duel);
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "ConvertDice", "face": "Omni"}"#),
+        );
+
+        assert_eq!(one, 1);
+        assert_eq!(omni(&duel), 4);
+    }
+
+    #[test]
+    fn a_would_be_defeated_trigger_keeps_its_holder_alive_for_its_effects() {
+        let catalog = status(
+            r#""triggers": [{"point": "WouldBeDefeated", "then": [
+            {"type": "Heal", "amount": 4, "target": "Character"},
+            {"type": "DestroyCard", "target": "This"}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let guard = create(
+            &mut duel,
+            &catalog,
+            Controller::B,
+            STATUS,
+            Place::Status { on: Target::Active },
+        );
+        set_hp(&mut duel, b, 2);
+        let five =
+            r#"{"type": "Damage", "element": "Piercing", "amount": 5, "target": "OpponentActive"}"#;
+
+        run(&mut duel, &catalog, a, effect(five));
+        let saved = duel.character(b).unwrap().clone();
+        run(&mut duel, &catalog, a, effect(five));
+
+        assert_eq!(saved.life, Life::Alive);
+        assert_eq!(saved.hp, 4);
+        assert!(!duel.in_play(guard));
+        assert_eq!(duel.character(b).unwrap().life, Life::Defeated);
+    }
+
+    #[test]
+    fn invalidate_marks_one_card_of_that_sides_hand_not_yet_marked() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let theirs = duel.field(Controller::B).hand.clone();
+        let invalidate = r#"{"type": "Invalidate", "side": "Opponent"}"#;
+
+        run(&mut duel, &catalog, a, effect(invalidate));
+        run(&mut duel, &catalog, a, effect(invalidate));
+
+        let marked = |hand: &[CardGuid]| {
+            hand.iter()
+                .filter(|card| duel.cards[card].invalidated)
+                .count()
+        };
+        assert_eq!(marked(&theirs), 2);
+        assert_eq!(marked(&duel.field(Controller::A).hand), 0);
+    }
+
+    #[test]
+    fn copy_deck_top_adds_a_copy_of_the_top_of_that_sides_deck_to_the_owners_hand() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let theirs = duel.field(Controller::B).deck.clone();
+        let top = duel.cards[theirs.last().unwrap()].id;
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "CopyDeckTop", "side": "Opponent"}"#),
+        );
+
+        let copy = *duel.field(Controller::A).hand.last().unwrap();
+        assert_eq!(duel.cards[&copy].id, top);
+        assert_eq!(duel.field(Controller::B).deck, theirs);
     }
 
     #[test]
