@@ -56,7 +56,8 @@ fn gadget_interact(
         // Official refuses sight and reach before it sets the interact type.
         let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
             Ok(_) => {
-                let claimed = claim_statue(world, ctx.player, gadget, op, req.resin_cost_type);
+                let (cost_type, times) = (req.resin_cost_type, req.claim_times);
+                let claimed = claim_statue(world, ctx.player, gadget, op, cost_type, times);
                 (
                     claimed.err().unwrap_or(Retcode::SUCC),
                     InteractType::OPEN_STATUE,
@@ -78,8 +79,8 @@ fn gadget_interact(
         interact::record_distance(world, ctx.player, id);
         let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
             Ok(_) => {
-                let claimed =
-                    claim_blossom_chest(world, ctx.player, gadget, op, req.resin_cost_type);
+                let (cost_type, times) = (req.resin_cost_type, req.claim_times);
+                let claimed = claim_blossom_chest(world, ctx.player, gadget, op, cost_type, times);
                 (
                     claimed.err().unwrap_or(Retcode::SUCC),
                     InteractType::OPEN_CHEST,
@@ -146,6 +147,7 @@ fn claim_blossom_chest(
     gadget: Entity,
     op: InteractOp,
     cost_type: ResinCostType,
+    times: u32,
 ) -> Result<(), Retcode> {
     let enabled = world
         .get::<Interactable>(gadget)
@@ -157,7 +159,7 @@ fn claim_blossom_chest(
     if !is_open(world, player, OPEN_STATE_RESIN) {
         open_state::set(world, player, OPEN_STATE_RESIN, 1);
     }
-    let plan = blossom_chest::plan(world, player, gadget, cost_type)?;
+    let plan = blossom_chest::plan(world, player, gadget, cost_type, times)?;
     // Official answers 660 for condensed resin too, where `check_cost` names the material.
     let token = match plan.cost {
         Some(cost) => Some(
@@ -349,6 +351,7 @@ fn claim_statue(
     gadget: Entity,
     op: InteractOp,
     cost_type: ResinCostType,
+    times: u32,
 ) -> Result<(), Retcode> {
     let enabled = world
         .get::<Interactable>(gadget)
@@ -356,7 +359,7 @@ fn claim_statue(
     if !enabled {
         return Err(Retcode::GADGET_NOT_INTERACTIVE);
     }
-    let plan = statue::plan(world, player, gadget, cost_type)?;
+    let plan = statue::plan(world, player, gadget, cost_type, times)?;
     let token = check_cost(world, player, &Cost(vec![plan.cost]), STATUE_REASON)?;
     if op == InteractOp::Start {
         return Ok(());
@@ -1297,6 +1300,7 @@ mod tests {
             statue,
             InteractOp::Finish,
             ResinCostType::NORMAL,
+            1,
         );
         let again = claim_statue(
             &mut world,
@@ -1304,6 +1308,7 @@ mod tests {
             statue,
             InteractOp::Finish,
             ResinCostType::NORMAL,
+            1,
         );
 
         assert_eq!(claimed, Ok(()));
@@ -1325,6 +1330,7 @@ mod tests {
             statue,
             InteractOp::Finish,
             ResinCostType::NORMAL,
+            1,
         );
 
         assert_eq!(refused, Err(Retcode::ITEM_EXCEED_LIMIT));
@@ -1342,6 +1348,7 @@ mod tests {
             statue,
             InteractOp::Start,
             ResinCostType::NORMAL,
+            1,
         );
 
         assert_eq!(started, Ok(()));
@@ -1385,7 +1392,7 @@ mod tests {
     fn a_blossom_chest_claim_grants_the_roll_once_and_a_start_only_checks() {
         let (mut world, player, chest) = blossom_world(FREE_BLOSSOM_CHEST);
         let claim = |world: &mut World, op| {
-            claim_blossom_chest(world, player, chest, op, ResinCostType::NORMAL)
+            claim_blossom_chest(world, player, chest, op, ResinCostType::NORMAL, 1)
         };
 
         assert_eq!(claim(&mut world, InteractOp::Start), Ok(()));
@@ -1415,6 +1422,7 @@ mod tests {
             chest,
             InteractOp::Finish,
             ResinCostType::NORMAL,
+            1,
         );
 
         assert_eq!(claimed, Ok(()));
@@ -1424,12 +1432,33 @@ mod tests {
     }
 
     #[test]
+    fn a_double_blossom_chest_claim_pays_twice_the_resin_and_grants_two_rolls() {
+        let (mut world, player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut world, player, &[line(RESIN, 50)], reason);
+
+        let claimed = claim_blossom_chest(
+            &mut world,
+            player,
+            chest,
+            InteractOp::Finish,
+            ResinCostType::NORMAL,
+            2,
+        );
+
+        assert_eq!(claimed, Ok(()));
+        assert_eq!(held(&world, player, RESIN), 10);
+        assert_eq!(held(&world, player, ORE), 4);
+        assert!(!remain(&world, chest));
+    }
+
+    #[test]
     fn a_blossom_chest_claim_short_of_resin_or_condensed_resin_is_resin_not_enough() {
         let (mut world, player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut world, player, &[line(RESIN, 19)], reason);
         let claim = |world: &mut World, cost_type| {
-            claim_blossom_chest(world, player, chest, InteractOp::Finish, cost_type)
+            claim_blossom_chest(world, player, chest, InteractOp::Finish, cost_type, 1)
         };
 
         let short = claim(&mut world, ResinCostType::NORMAL);

@@ -79,6 +79,7 @@ fn seat_bin(seat: &Seat, show: &SeatShow) -> SeatBin {
         nickname: show.nickname.clone(),
         head_avatar_id: show.head_avatar_id,
         head_costume_id: show.head_costume_id,
+        forbid_finish_challenges: show.forbid_finish_challenges.clone(),
         ..SeatBin::default()
     }
 }
@@ -185,6 +186,7 @@ pub(crate) fn failed_settles(bin: &RoomBin) -> Vec<Settle> {
                 end_reason: EndReason::Disconnected.wire(),
                 custom_params: bin.custom_params.clone(),
                 stats: Some(GcgDuelStats::default()),
+                forbid_finish_challenges: seat.forbid_finish_challenges.clone(),
                 ..GcgSettle::default()
             },
         })
@@ -228,6 +230,7 @@ fn show(bin: &SeatBin) -> SeatShow {
         nickname: bin.nickname.clone(),
         head_avatar_id: bin.head_avatar_id,
         head_costume_id: bin.head_costume_id,
+        forbid_finish_challenges: bin.forbid_finish_challenges.clone(),
     }
 }
 
@@ -333,6 +336,27 @@ mod tests {
 
         assert_eq!(bin.encode_to_vec(), golden);
         assert_eq!(RoomBin::decode(&golden[..]).unwrap(), bin);
+    }
+
+    #[test]
+    fn a_seat_keeps_its_forbidden_challenges_into_its_settle_and_snapshot() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        room.meta.seats[0].forbid_finish_challenges = vec![13, 14];
+
+        let restored = replay(room_bin(&room), &catalog, now).unwrap();
+        let shown = room.ask(Uid(1), &catalog).and_then(|rsp| rsp.duel);
+        room.give_up(Uid(2), now);
+        let settles = room.take_settles();
+
+        assert_eq!(restored.meta.seats, room.meta.seats);
+        assert_eq!(shown.unwrap().forbid_finish_challenge_list, [13, 14]);
+        let forbidden: Vec<&[u32]> = settles
+            .iter()
+            .map(|settle| settle.settle.forbid_finish_challenges.as_slice())
+            .collect();
+        assert_eq!(forbidden, [&[13, 14][..], &[]]);
     }
 
     #[test]

@@ -403,6 +403,9 @@ impl Room {
                     stats: Some(stats_bin(&outcome, controller)),
                     character_cards: deck.characters.iter().map(|card| card.0).collect(),
                     winner_controller: outcome.winner.map_or(0, Controller::wire),
+                    forbid_finish_challenges: self.meta.seats[controller.index()]
+                        .forbid_finish_challenges
+                        .clone(),
                     ..GcgSettle::default()
                 },
             });

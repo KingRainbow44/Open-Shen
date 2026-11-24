@@ -191,6 +191,7 @@ fn show(player: &GcgPlayerData) -> SeatShow {
         nickname: player.nickname.clone(),
         head_avatar_id: player.head_avatar_id,
         head_costume_id: player.head_costume_id,
+        forbid_finish_challenges: player.forbid_finish_challenges.clone(),
     }
 }
 

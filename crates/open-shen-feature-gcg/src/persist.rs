@@ -305,6 +305,7 @@ fn week_bin(week: &WeekState) -> Option<GcgWeekChallengeBin> {
         id: guest.id,
         level_id: guest.level_id.0,
         unlocked: guest.unlocked,
+        finished_at_ms: guest.finished_at.0,
         ..GcgWeekGuestBin::default()
     });
     Some(GcgWeekChallengeBin {
@@ -320,6 +321,7 @@ fn week(bin: GcgWeekChallengeBin) -> WeekState {
         id: guest.id,
         level_id: GameId(guest.level_id),
         unlocked: guest.unlocked,
+        finished_at: UnixMillis(guest.finished_at_ms),
     });
     WeekState {
         refreshed_at: UnixMillis(bin.refreshed_at_ms),
@@ -435,6 +437,7 @@ mod tests {
             id: 201,
             level_id: GameId(2011),
             unlocked: true,
+            finished_at: UnixMillis(2000),
         };
         let week_part = GcgTavern {
             week: WeekState {
@@ -445,8 +448,8 @@ mod tests {
             ..GcgTavern::default()
         };
         let golden = [
-            0x1A, 0x0F, 0x08, 0xE8, 0x07, 0x10, 0x03, 0x1A, 0x08, 0x08, 0xC9, 0x01, 0x10, 0xDB,
-            0x0F, 0x18, 0x01,
+            0x1A, 0x12, 0x08, 0xE8, 0x07, 0x10, 0x03, 0x1A, 0x0B, 0x08, 0xC9, 0x01, 0x10, 0xDB,
+            0x0F, 0x18, 0x01, 0x20, 0xD0, 0x0F,
         ];
         round_trip(&week_part, tavern_bin, tavern, &golden);
 

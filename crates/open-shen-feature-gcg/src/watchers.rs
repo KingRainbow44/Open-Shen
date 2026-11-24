@@ -2,11 +2,15 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::{QuestTrigger, trigger};
-use open_shen_player_watcher::table::{Cx, RefreshFn};
-use open_shen_player_watcher::{Step, WatcherConfig, report_with_cx, set_leaf_refresh};
+use std::collections::BTreeSet;
+
+use open_shen_player_watcher::table::{Cx, RefreshFn, id_set};
+use open_shen_player_watcher::{
+    Step, WatcherConfig, report_with, report_with_cx, set_leaf_refresh,
+};
 use open_shen_resources::{GcgTables, WatcherTriggerType};
 
-use crate::challenge::Settle;
+use crate::challenge::{self, Settle};
 use crate::deck::{self, DeckLimits};
 use crate::items::GOLD_FACE;
 use crate::model::{BusinessType, GameId, GcgCardId, GcgChallenges, GcgDeckSystem, GcgTavern};
@@ -70,6 +74,13 @@ pub(crate) fn report_proficiency(world: &mut World, player: Entity) {
     );
 }
 
+/// Official `GCGFinishWeekChallengeEvent`: a week guest's last challenge done, any week.
+pub(crate) fn report_week_finished(world: &mut World, player: Entity) {
+    report_with(world, player, T::GcgFinishWeekChallenge, &(), |_, ()| {
+        Some(Step::Add(1))
+    });
+}
+
 /// Official `GCGLevelSettleEvent`: a won world, tavern or boss duel recounts its watchers.
 pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) {
     if settle.is_win {
@@ -108,6 +119,33 @@ pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) 
         won: settle.is_win,
     };
     trigger(world, player, settled);
+    report_with_cx(
+        world,
+        player,
+        T::GcgChallengeProgress,
+        settle,
+        challenge_progress_now,
+    );
+}
+
+fn challenge_progress_now(cx: &Cx, config: &WatcherConfig, settle: &Settle) -> Option<Step> {
+    let data = cx.world.resource::<GameData>();
+    challenge_progress(config, settle, data.0.gcg())
+}
+
+/// Official `GCGChallengeProgressWatcher`: param 0 asks for a win, param 1 lists challenges.
+fn challenge_progress(config: &WatcherConfig, settle: &Settle, tables: &GcgTables) -> Option<Step> {
+    let needs_win = config.param(0).is_some_and(|is_win| is_win != 0);
+    if needs_win && !settle.is_win {
+        return None;
+    }
+
+    let ids: BTreeSet<u32> = id_set(config, 1).into_iter().collect();
+    let rows = ids.into_iter().filter_map(|id| tables.challenges.get(id));
+    let total = rows
+        .filter_map(|row| challenge::progress(row, settle))
+        .fold(0, u32::saturating_add);
+    (total > 0).then_some(Step::Add(total))
 }
 
 /// The event's step is the refresh itself, as each official GCG watcher calls it.
@@ -300,11 +338,13 @@ mod tests {
 
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_resources::{
-        GcgBossLevelRow, GcgCharRow, GcgCharacterLevelRow, GcgWorldLevelRow, Table, TypeName,
+        GcgBossLevelRow, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow, GcgWorldLevelRow,
+        Table, TypeName,
     };
 
     use super::*;
     use crate::DECK_SYSTEM_OPEN_STATE;
+    use crate::challenge::DuelStats;
     use crate::deck::tests::limits;
     use crate::model::{ChallengeId, Deck, DeckSlot, OwnedCard};
     use crate::testing::Harness;
@@ -362,6 +402,74 @@ mod tests {
             character_levels: Table::from_rows("tavern", vec![tavern]).unwrap(),
             ..GcgTables::default()
         }
+    }
+
+    fn watcher(kind: WatcherTriggerType, params: [&str; 2]) -> WatcherConfig {
+        WatcherConfig {
+            trigger: TypeName::Known(kind),
+            params: [params[0], params[1], "", "", ""].map(Box::from),
+            progress: 100,
+        }
+    }
+
+    /// Challenge 901 counts reactions, 906 healing; 1 and 5 have no row.
+    fn challenge_tables() -> GcgTables {
+        let row = |id, kind: &str| GcgChallengeRow {
+            id,
+            challenge_type: kind.into(),
+            param_list: vec![String::new(); 4],
+            progress: 1,
+            is_achieve_fail: false,
+        };
+        let rows = vec![
+            row(901, "GCG_CHALLENGE_ELEMENT_REACTION_TIMES"),
+            row(906, "GCG_CHALLENGE_BEING_HEAL_SUM"),
+        ];
+
+        GcgTables {
+            challenges: Table::from_rows("challenges", rows).unwrap(),
+            ..GcgTables::default()
+        }
+    }
+
+    #[test]
+    fn a_challenge_progress_watcher_adds_its_challenges_and_may_ask_for_a_win() {
+        let settle = |is_win| Settle {
+            is_win,
+            stats: DuelStats {
+                reactions: 4,
+                healing_received: 30,
+                ..DuelStats::default()
+            },
+            ..Settle::default()
+        };
+        let tables = challenge_tables();
+        let both = watcher(T::GcgChallengeProgress, ["1", "906,901,906"]);
+        let any = watcher(T::GcgChallengeProgress, ["0", "901"]);
+        let unknown = watcher(T::GcgChallengeProgress, ["", "1;5"]);
+
+        let progress =
+            |config: &WatcherConfig, won| challenge_progress(config, &settle(won), &tables);
+
+        assert_eq!(progress(&both, true), Some(Step::Add(34)));
+        assert_eq!(progress(&both, false), None);
+        assert_eq!(progress(&any, false), Some(Step::Add(4)));
+        assert_eq!(progress(&unknown, true), None);
+    }
+
+    #[test]
+    fn a_finished_week_guest_adds_one_to_its_watcher() {
+        let mut harness = Harness::new();
+        let id = WatcherId::new(WatcherKind::Investigation, 330102);
+        let config = watcher(T::GcgFinishWeekChallenge, ["", ""]);
+        open_shen_player_watcher::add(&mut harness.world, harness.player, id, &config);
+        harness.settle();
+
+        report_week_finished(&mut harness.world, harness.player);
+        report_week_finished(&mut harness.world, harness.player);
+
+        let progress = open_shen_player_watcher::progress(&harness.world, harness.player, id);
+        assert_eq!(progress.unwrap().cur, 2);
     }
 
     #[test]

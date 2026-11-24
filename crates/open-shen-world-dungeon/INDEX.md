@@ -166,7 +166,8 @@ settle and its countdown.
     out; the challenge-failed banner shows, the domain does not settle, and the start device
     offers the challenge again (official leaves this to the group's Lua, which resets it).
 - `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
-  statue active state 401, one claim per player, the row's statue cost for one roll or one
+  statue active state 401, one claim per player, the row's statue cost for one roll (twice the
+  cost for two on a 7.2 double claim) or one
   condensed resin for three, the 7.2 client's promise, where it replaces exactly 20 original
   resin), `apply` (world-gadget's `StatueClaims` on the gadget, `EVENT_DUNGEON_REWARD_GET` with
   the uid, `DungeonStatueClaimed`), `StatuePlan`.
@@ -175,6 +176,9 @@ settle and its countdown.
   - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows three times the panel's amounts, as the dialog
     promises.
+  - [ ] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original
+    Resin to claim 2 times" at the reward tree; the resin drops by 40 and the reward list shows
+    twice the panel's amounts.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level and a revised daily domain), players entering through
   the handshake, a Lua probe on the settle, reward and slip die events, a persistent dungeon variant, two never-ending

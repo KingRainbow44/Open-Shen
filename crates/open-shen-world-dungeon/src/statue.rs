@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{ResinCostType, Retcode};
 use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, Uid};
-use open_shen_world_gadget::reward::CONDENSED_ROLLS;
+use open_shen_world_gadget::reward::{CONDENSED_ROLLS, claim_times};
 use open_shen_world_gadget::{Gadget, GadgetState, GadgetStateComp, GadgetType, StatueClaims};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -43,6 +43,7 @@ pub fn plan(
     player: Entity,
     gadget: Entity,
     cost_type: ResinCostType,
+    times: u32,
 ) -> Result<StatuePlan, Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let state = world
@@ -58,14 +59,15 @@ pub fn plan(
     let scene = dungeon_of(world, player).ok_or(Retcode::FAIL)?;
     let instance = world.get::<DungeonScene>(scene).ok_or(Retcode::FAIL)?;
     let statue = instance.def.statue.ok_or(Retcode::FAIL)?;
+    let times = claim_times(cost_type, times)?;
 
     let (cost, drop_count) = match cost_type {
         ResinCostType::NORMAL => {
             let cost = ItemCount {
                 item: statue.cost_item,
-                count: statue.cost_count,
+                count: statue.cost_count.saturating_mul(times),
             };
-            (cost, 1)
+            (cost, times)
         }
         ResinCostType::CONDENSE => (condensed_cost(world, statue)?, CONDENSED_ROLLS),
         // Reunion privileges and op activity bonuses are not built.
@@ -152,7 +154,7 @@ mod tests {
     ) -> Result<StatuePlan, Retcode> {
         harness.enter(OWNER, dungeon);
         let gadget = statue(harness, GadgetState::STATUE_ACTIVE);
-        plan(&harness.world, harness.player(OWNER), gadget, cost_type)
+        plan(&harness.world, harness.player(OWNER), gadget, cost_type, 1)
     }
 
     #[test]
@@ -170,6 +172,24 @@ mod tests {
             (cost, STATUE_DROP, 1)
         );
         assert_eq!((plan.uid, plan.dungeon_id), (OWNER, FIGHT));
+    }
+
+    #[test]
+    fn a_double_claim_pays_twice_the_row_cost_for_two_rolls() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let gadget = statue(&mut harness, GadgetState::STATUE_ACTIVE);
+        let player = harness.player(OWNER);
+
+        let double = plan(&harness.world, player, gadget, ResinCostType::NORMAL, 2).unwrap();
+        let condensed = plan(&harness.world, player, gadget, ResinCostType::CONDENSE, 2);
+
+        let cost = ItemCount {
+            item: ORIGINAL_RESIN,
+            count: 40,
+        };
+        assert_eq!((double.cost, double.drop_count), (cost, 2));
+        assert_eq!(condensed, Err(Retcode::GADGET_INTERACT_PARAM_ERROR));
     }
 
     #[test]
@@ -220,6 +240,7 @@ mod tests {
             harness.player(OWNER),
             gadget,
             ResinCostType::NORMAL,
+            1,
         );
 
         assert_eq!(refused, Err(Retcode::GADGET_STATUE_NOT_ACTIVE));
@@ -235,6 +256,7 @@ mod tests {
             harness.player(OWNER),
             gadget,
             ResinCostType::NORMAL,
+            1,
         );
 
         assert_eq!(refused, Err(Retcode::FAIL));
@@ -254,6 +276,7 @@ mod tests {
             harness.player(OWNER),
             first.gadget,
             ResinCostType::NORMAL,
+            1,
         );
 
         assert_eq!(again, Err(Retcode::GADGET_STATUE_OPENED));

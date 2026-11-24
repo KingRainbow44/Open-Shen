@@ -132,6 +132,8 @@ pub struct WeekGuest {
     /// Fixed at unlock, from the level the player had then.
     pub level_id: GameId,
     pub unlocked: bool,
+    /// Official `finish_time`: every challenge of its level done this week; 0 while not.
+    pub finished_at: UnixMillis,
 }
 
 impl WeekGuest {
@@ -140,6 +142,7 @@ impl WeekGuest {
             id,
             level_id: GameId(0),
             unlocked: false,
+            finished_at: UnixMillis(0),
         }
     }
 }
