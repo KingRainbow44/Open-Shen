@@ -67,7 +67,9 @@ impl ActivityIndex {
     }
 
     pub fn activity_conds(&self, activity: ActivityId) -> &[ActivityCondId] {
-        self.activity_conds.get(&activity).map_or(&[], Vec::as_slice)
+        self.activity_conds
+            .get(&activity)
+            .map_or(&[], Vec::as_slice)
     }
 
     pub fn score_rewards(&self, activity: ActivityId) -> &[u32] {
