@@ -1,5 +1,6 @@
 //! The player's dungeon records: first passes, today's clears and the weekly boss discounts.
 
+mod boss_chest;
 mod entry;
 mod persist;
 mod roster;
@@ -10,12 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::reward;
-use open_shen_types::{DungeonId, ItemCount, UnixMillis};
+use open_shen_types::{ConfigId, DungeonId, GroupId, ItemCount, SceneId, UnixMillis};
 use tracing::warn;
 
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, grant_or_mail};
 
+pub use boss_chest::{boss_chest_takes, count_boss_chest_take};
 pub use entry::entry_info;
 pub use persist::DUNGEON_RECORDS;
 pub use roster::roster_dungeons;
@@ -35,6 +37,22 @@ pub struct DungeonRecords {
     /// Successes since the daily reset, official `DungeonRecordBin.enter_count`.
     pub daily: BTreeMap<DungeonId, u32>,
     pub weekly_boss: WeeklyBoss,
+    pub boss_chests: BossChestTakes,
+}
+
+/// Official `PlayerSceneComp`'s boss chest takes; only open-world chests count here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BossChestTakes {
+    pub scenes: BTreeMap<SceneId, SceneBossChests>,
+    /// Every take ever, which `WORLD_BOSS_REWARD` refreshes from.
+    pub total: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SceneBossChests {
+    /// The scene's last take; once it is in an earlier week, every chest of the scene starts over.
+    pub last_take: UnixMillis,
+    pub takes: BTreeMap<(GroupId, ConfigId), u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

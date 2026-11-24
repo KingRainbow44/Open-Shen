@@ -1,7 +1,7 @@
 # Index of `dungeon_records/`
 
-The `player-core/dungeon-records` part: the dungeons a player passed, today's successes and the
-weekly boss resin discount.
+The `player-core/dungeon-records` part: the dungeons a player passed, today's successes, the
+weekly boss resin discount and the world boss chest takes.
 
 ## Notes
 
@@ -9,10 +9,14 @@ weekly boss resin discount.
 
 ---
 
+- `boss_chest.rs`: `boss_chest_takes` and `count_boss_chest_take` (official `PlayerSceneComp`'s
+  `refreshAndGetBossChestTakeNum` and `addBossChestTakeNum`): an open-world boss chest's takes this
+  week, per scene restarted once its last take is in an earlier week, the all-time total and
+  `BossChestTaken`, for the game seam's boss chest claim.
 - `entry.rs`: `entry_info` (official `fillDungeonEntryInfo`): each dungeon's id and pass, and on a
   `DUNGEON_BOSS` row with a serial row the weekly refresh time and a weekly boss's discount info,
   for the game seam's `DungeonEntryInfoReq`.
-- `mod.rs`: `DungeonRecords`, `WeeklyBoss`, `check_enter` (official `enterDungeon`'s player
+- `mod.rs`: `DungeonRecords`, `WeeklyBoss`, `BossChestTakes`, `SceneBossChests`, `check_enter` (official `enterDungeon`'s player
   side: the row and `limitLevel`), `can_multi_enter` (official `isCanMulEnter`, the row's
   `involveType`, a dynamic one once passed, for 071's matching), `settle` (official `onDungeonSucceed`: a success counts for
   the day, a single-player first pass grants the row's first pass reward through `grant_or_mail`,
@@ -30,6 +34,5 @@ weekly boss resin discount.
   (`ceil(original * ratio)` for the week's first claims), `count_weekly_discount`, the entry
   panel's `discount_info` and `next_week_start`, and `week_day` (official `getTimeWeekDay`, which
   picks an entrance's daily domains); weeks start on Monday at the daily reset hour.
-  - [ ] **In-game:** blocked on boss chests opening (world-gadget refuses every chest that is not
-    `ChestKind::Common`): claim a weekly boss reward three times in one week; each costs 30
-    resin, the fourth 60.
+  - [ ] **In-game:** defeat Andrius (scene 3, group 133002259) and claim his chest; 30 of the 60
+    resin goes (the week's first discounted claim), and the chest's dialog showed 30.
