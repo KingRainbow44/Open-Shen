@@ -121,7 +121,7 @@ fn unlock_boss(
 }
 
 /// Official `isLevelCanStart`: a level without a reward row never starts.
-fn can_start(
+pub(crate) fn can_start(
     ch: &GcgChallenges,
     tables: &GcgTables,
     progress: &GcgProgress,
@@ -133,7 +133,7 @@ fn can_start(
 }
 
 /// Official `is*ChallengeUnlockLevel`: a `FINISH_LEVEL_CHALLENGE` of one of `levels` names `won`.
-fn named_by_finish_cond(tables: &GcgTables, levels: &[u32], won: GameId) -> bool {
+pub(crate) fn named_by_finish_cond(tables: &GcgTables, levels: &[u32], won: GameId) -> bool {
     let rows = levels
         .iter()
         .filter_map(|level| tables.game_rewards.get(*level));
