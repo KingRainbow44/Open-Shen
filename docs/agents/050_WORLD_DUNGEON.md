@@ -1353,8 +1353,8 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `statue.rs`: the Fragile, Transient Resin and Primogem claims; the seam's auto pick notify.
 - [x] `restart.rs`: the co-op restart invite, its reply and result.
 - [x] `enter.rs`: a quit from a dungeon scene with no run.
-- [ ] `DungeonRestartReq`'s 7.2 cmd id, unknown to the maintainer-supplied 7.2 version dump's
-  names; until a runtime trace names it the 7.2 client's Continue challenge gets no answer.
+- [x] `DungeonRestartReq`'s 7.2 cmd id, unknown to the maintainer-supplied 7.2 version dump's
+  names: 7857, empty, mapped in the protocol's v72.
 - [x] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
   script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
   `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it (now
@@ -1794,3 +1794,18 @@ None.
   into the dungeon scene, whose quit answered `NotInDungeon`; that quit now leaves. Tests seen
   failing on `todo!()` first. In-game checks on `statue.rs`, `restart.rs`, `enter.rs` and the
   seam's `interact.rs` unticked, not run.
+- [11-24-2026] (05:46:09) `fix/world-dungeon-restart-and-claimed`, the L3-17 domain finish.
+  Static analysis of the 7.2 client: Continue Challenge sends `DungeonRestartReq` on 7857 with no
+  field (its only sender, from the reward panel's button when the run may restart), now mapped in
+  the protocol's v72 with a golden test seen failing first. The `DungeonRestartRsp` (9666) handler
+  reads only the retcode, and official `onDungeonRestartReq` sets only the retcode, so the reply
+  drops `dungeon_id`. The co-op mapping holds: `DungeonRestartInviteNotify` (452) opens the invite
+  dialog of the kind whose answer sends 27209 with its one bool at 13, and the 7794 handler reads
+  its one bool (field 4). The exit warning after a claim: the client raises it from a flag it sets
+  to the last `DungeonSettleNotify.is_success` and clears only on entering a dungeon
+  (`PlayerEnterSceneNotify` of type dungeon); no claim packet writes it, and official 3.4's statue
+  claim sends nothing beyond the items, so nothing is sent; a runtime trace is requested. Leave
+  Domain from the reward panel and the exit icon both send an empty `PlayerQuitDungeonReq` and land
+  on the stored return point, as official `quitToOtherScene` does; the beach was scene 3's born
+  point, where a GM teleport into the dungeon scene's quit put the player before the next GM
+  `dungeon` entry recorded it as the return point. No change there.

@@ -39,19 +39,15 @@ pub(crate) fn on_quit(
     }
 }
 
-/// The reward screen's challenge again button.
+/// Continue Challenge; official sets, and the 7.2 client reads, only the retcode.
 pub(crate) fn on_restart(
     world: &mut World,
     ctx: &HandlerCtx,
     _: DungeonRestartReq,
 ) -> DungeonRestartRsp {
-    let dungeon_id = dungeon_of(world, ctx.player)
-        .and_then(|scene| world.get::<DungeonScene>(scene))
-        .map_or(0, |instance| instance.def.id.0);
     let retcode = retcode(restart::request(world, ctx.player));
     DungeonRestartRsp {
         retcode: retcode.0,
-        dungeon_id,
         ..DungeonRestartRsp::default()
     }
 }

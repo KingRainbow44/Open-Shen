@@ -2206,6 +2206,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `trial_id` 11), told from the same-shaped 2608 by its reply handler's case for
   `RET_NOT_IN_SELF_SCENE`, which only the entry request returns in 3.4; the request's 9887 stands.
   Golden test `v72_mist_trial_enter_reply_writes_the_retcode_at_9_and_the_trial_at_11` (`feat/feature-activity-mist-trial-entry`).
+- [11-24-2026] (05:46:09) `fix/world-dungeon-restart-and-claimed`, from static analysis of the 7.2
+  client and the gate log (dungeon, 050): `DungeonRestartReq` on 7857, empty (cmd id getter, the
+  reward panel's only sender), which the dump leaves unnamed. Evidence in `overrides.json` and
+  `names.toml`, golden test seen failing first. Protocol main `23e70d1`.
 - [11-24-2026] (06:30:00) `v72/client_codes.toml` (147 codes: 128 `activity_type`, 1
   `activity_cond_type`, 1 `gacha_type`, 17 `watcher_trigger_type`), each read from the member's
   constant in the 7.2 client's enum, with test `v72_client_codes_hold_the_7_2_enum_values`. The
