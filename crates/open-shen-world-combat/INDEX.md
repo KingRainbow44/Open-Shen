@@ -57,7 +57,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `zero_energy` (on an avatar's death, and before the quest element change swaps its depot),
   `add_special_energy` and `clear_special_energy` (Mavuika's and Skirk's gauge, which no
   particle, item or `ReviveElemEnergy` reaches).
-  - [ ] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
+  - [x] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
     his on-field burst ring by 3 energy, so three fill about a third of it.
   - [ ] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
     Electro avatar; its burst bar rose about a fifth as much per particle as Kaeya's.

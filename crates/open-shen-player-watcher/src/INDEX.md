@@ -203,7 +203,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     handbook row 62000 (`AVATAR_PROMOTE_EXCLUDING_PLAYER` 1, Pyro) shows done.
   - [ ] **In-game:** resonate the traveler with Geo at a statue; achievement 80002
     (`ELEMENT_TYPE_CHANGE` 8) completes.
-  - [ ] **In-game:** send any avatar on an expedition and wait it out; handbook row 60024
+  - [x] **In-game:** send any avatar on an expedition and wait it out; handbook row 60024
     (`AVATAR_EXPEDITION`) shows done.
   - [x] **In-game:** give Mora and an avatar's talent books, then level its talents three times;
     handbook row 60053 (`UPGRADE_TALENT` 3) counts each one.
