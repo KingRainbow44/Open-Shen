@@ -42,11 +42,14 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls`), the select loop,
   running and sleeping, idle unload, tick and timer wakes, the AOI counter growth after each wake,
   the panic guard and schedule rebuild, deferred calls, `supervise`; a lowered admin offset takes
-  the world's clock, wall timers and save and ping stamps back with it; a stopping world leaves every
+  the world's clock, wall timers and save and ping stamps back with it, and a raised one moves the
+  ping stamps forward, so the ping timeout never reads the jump; a stopping world leaves every
   present player through `leave_stopping_world`, the owner first so its dissolve sends the guests
   home, then a home world saves its home (`home_save::on_stop`); a dead one reports them to node.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
+  - [ ] **In-game:** with two players online in one world, run `time shift +169h`; neither
+    session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [ ] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then
     `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
   - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading
