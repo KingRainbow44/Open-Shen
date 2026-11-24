@@ -13,6 +13,8 @@ message WatcherCompBin {
   map<uint32, uint32> weapon_promote_levels = 5;
   repeated RelicLevelCountsBin relic_levels = 6;
   RecordValueBin records = 7;
+  // Official `PlayerSceneComp` interact counts: gadget id to its finished interacts.
+  map<uint32, uint32> gadget_interacts = 8;
 }
 
 message WatcherProgressBin {

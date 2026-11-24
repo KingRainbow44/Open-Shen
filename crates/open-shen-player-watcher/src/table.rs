@@ -104,10 +104,22 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::GeneralGadget),
     client(T::GeneralGadgetOr),
     server(
+        T::ElementBall,
+        On::ElementEnergyItemUsed,
+        world::element_ball,
+        None,
+    ),
+    server(
         T::WorldLevelUp,
         On::WorldLevelLimitChanged,
         player::world_level_up,
         Some(player::world_level_up_refresh),
+    ),
+    server(
+        T::UnlockGateTemple,
+        On::GadgetInteractConsumed,
+        world::unlock_gate_temple,
+        Some(world::unlock_gate_temple_refresh),
     ),
     server(
         T::UnlockArea,
@@ -318,6 +330,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::BounceConjuringFinishCount,
         On::GalleryTimeUp,
         scene::gallery_time_up,
+        None,
+    ),
+    server(
+        T::KillMonsterInArea,
+        On::MonsterDied,
+        world::kill_monster_in_area,
         None,
     ),
     server(

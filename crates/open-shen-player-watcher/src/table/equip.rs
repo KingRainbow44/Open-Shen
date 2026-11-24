@@ -136,12 +136,12 @@ pub(super) fn any_relic_upgrade(_: &Cx, _: &WatcherConfig, event: &WatcherEvent)
     matches!(event, WatcherEvent::RelicUpgraded { .. }).then_some(Step::Add(1))
 }
 
-fn counters<'w>(cx: &Cx<'w>) -> Option<&'w UpgradeCounters> {
+pub(super) fn counters<'w>(cx: &Cx<'w>) -> Option<&'w UpgradeCounters> {
     Some(&cx.world.get::<Watchers>(cx.player)?.counters)
 }
 
 /// Official refreshes add the difference, so progress never drops.
-fn raise_to(cx: &Cx, reached: u32) -> Option<Step> {
+pub(super) fn raise_to(cx: &Cx, reached: u32) -> Option<Step> {
     (reached > cx.cur).then_some(Step::Max(reached))
 }
 

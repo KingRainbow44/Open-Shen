@@ -1,4 +1,4 @@
-//! Official `PlayerItemComp`'s level-up counts, which only watcher refreshes read.
+//! Official `PlayerItemComp`'s level-up and `PlayerSceneComp`'s interact counts, for refreshes.
 
 use std::collections::BTreeMap;
 
@@ -20,6 +20,8 @@ pub(crate) struct UpgradeCounters {
     pub(crate) weapon_promote_levels: LevelCounts,
     /// Artifact rank to its level counts.
     pub(crate) relic_levels: BTreeMap<u32, LevelCounts>,
+    /// Gadget id to its finished interacts, official `gadget_interact_num_map_`.
+    pub(crate) gadget_interacts: BTreeMap<u32, u32>,
 }
 
 impl UpgradeCounters {
@@ -39,6 +41,15 @@ impl UpgradeCounters {
         if rank <= MAX_RELIC_RANK && new <= MAX_RELIC_LEVEL && old < new {
             count_passed(self.relic_levels.entry(rank).or_default(), old, new);
         }
+    }
+
+    pub(crate) fn add_gadget_interact(&mut self, gadget_id: u32) {
+        let count = self.gadget_interacts.entry(gadget_id).or_default();
+        *count = count.saturating_add(1);
+    }
+
+    pub(crate) fn gadget_interacts(&self, gadget_id: u32) -> u32 {
+        self.gadget_interacts.get(&gadget_id).copied().unwrap_or(0)
     }
 
     pub(crate) fn weapon_levelups(&self, level: u32) -> u32 {

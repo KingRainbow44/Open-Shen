@@ -35,6 +35,8 @@ pub enum WatcherEvent {
         item_id: ItemId,
         count: u32,
     },
+    /// Official `UseElementEnergyItemEvent`.
+    ElementEnergyItemUsed,
     LevelUp {
         old: u32,
         new: u32,
@@ -116,6 +118,11 @@ pub enum WatcherEvent {
         gadget_id: GadgetId,
         area_id: u32,
     },
+    /// Official `InteractConsumeGadgetEvent`; `area_id` is the gadget's script entry's, else 0.
+    GadgetInteractConsumed {
+        gadget_id: GadgetId,
+        area_id: u32,
+    },
     /// Official `EnterVehicleEvent`; `vehicle_type` is resources' `VehicleType::code`.
     VehicleEntered {
         vehicle_type: u32,
@@ -142,6 +149,9 @@ pub enum WatcherEvent {
     MonsterDied {
         monster_id: MonsterId,
         mode: RunMode,
+        /// The group script entry's area, `None` for a monster outside a group.
+        area_id: Option<u32>,
+        describe_id: u32,
     },
     /// Official `MpKillMonsterNumEvent`, raised only for a monster several players fought.
     MpMonsterKilled {
@@ -207,6 +217,7 @@ pub enum EventKind {
     ItemsObtained,
     ItemsLost,
     ItemUsed,
+    ElementEnergyItemUsed,
     LevelUp,
     AvatarLevelUp,
     AvatarPromoted,
@@ -226,6 +237,7 @@ pub enum EventKind {
     RelicUpgraded,
     ChallengeSucceeded,
     ChestOpened,
+    GadgetInteractConsumed,
     VehicleEntered,
     VehicleExited,
     GroupActionMarked,
@@ -249,6 +261,7 @@ impl WatcherEvent {
             Self::ItemsObtained { .. } => EventKind::ItemsObtained,
             Self::ItemsLost { .. } => EventKind::ItemsLost,
             Self::ItemUsed { .. } => EventKind::ItemUsed,
+            Self::ElementEnergyItemUsed => EventKind::ElementEnergyItemUsed,
             Self::LevelUp { .. } => EventKind::LevelUp,
             Self::AvatarLevelUp { .. } => EventKind::AvatarLevelUp,
             Self::AvatarPromoted { .. } => EventKind::AvatarPromoted,
@@ -268,6 +281,7 @@ impl WatcherEvent {
             Self::RelicUpgraded { .. } => EventKind::RelicUpgraded,
             Self::ChallengeSucceeded(_) => EventKind::ChallengeSucceeded,
             Self::ChestOpened { .. } => EventKind::ChestOpened,
+            Self::GadgetInteractConsumed { .. } => EventKind::GadgetInteractConsumed,
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
             Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,
@@ -290,6 +304,7 @@ pub fn feed(world: &mut World, player: Entity, event: &WatcherEvent) {
     if let WatcherEvent::QuestFinished { quest_id } = event {
         global::on_quest_finished(world, player, *quest_id);
     }
+    count(world, player, event);
 
     let steps = steps(world, player, event);
     for (id, step) in steps {
@@ -347,7 +362,6 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let Some(input) = translate(world, &event.kind) else {
         return;
     };
-    count_upgrade(world, event.player, &input);
     feed(world, event.player, &input);
     if is_weekly_boss_run(world, &input) {
         feed(
@@ -367,8 +381,8 @@ fn is_weekly_boss_run(world: &World, input: &WatcherEvent) -> bool {
     rules.dungeons.contains(&dungeon_id)
 }
 
-/// Official `PlayerItemComp` counts a level-up before its event reaches the watchers.
-fn count_upgrade(world: &mut World, player: Entity, input: &WatcherEvent) {
+/// Official `PlayerItemComp` and `GadgetInteractComp` count before their events reach watchers.
+fn count(world: &mut World, player: Entity, input: &WatcherEvent) {
     let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
         return;
     };
@@ -377,6 +391,9 @@ fn count_upgrade(world: &mut World, player: Entity, input: &WatcherEvent) {
         WatcherEvent::WeaponUpgraded { old, new, .. } => counters.add_weapon_levels(old, new),
         WatcherEvent::WeaponPromoted { old, new } => counters.add_weapon_promote_levels(old, new),
         WatcherEvent::RelicUpgraded { rank, old, new } => counters.add_relic_levels(rank, old, new),
+        WatcherEvent::GadgetInteractConsumed { gadget_id, .. } => {
+            counters.add_gadget_interact(gadget_id.0)
+        }
         _ => {}
     }
 }
