@@ -147,7 +147,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify`
     lists force 1 with `is_add` unset, and the wind current that level unlocks is still up.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason` (with official's three trans climate
-  reasons), `resolve` to a scene and position (a
+  reasons and the home scene jump), `resolve` to a scene and position (a
   dummy point through `SceneDummyPoints`; a `Resume` whose saved scene is of the other world
   kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
   other world kind is skipped, so a relogin inside the own home stays there, as official
