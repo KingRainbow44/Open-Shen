@@ -1685,3 +1685,9 @@ In-game checks:
 - [11-23-2026] (18:24:03) `Server/DailyAttendanceConfig.json` loads as `DailyTaskTables::attendance`
   with built-in defaults for 060's encounter points; tests seen failing on a `todo!()` default
   first.
+- [11-24-2026] (01:30:00) For 050's `is_explorable`, on
+  `fix/feature-achievement-handbook-domains-training`: `DungeonEntryRow.cond_comb` (`condComb`,
+  `LogicType`) and `satisfied_cond` (`satisfiedCond`, a list of `DungeonEntryCond` with its `type`
+  string and `param1`; the `{}` padding reads as an empty type), official's explore conditions, with
+  a row test. 7.2 uses `LOGIC_OR` on 37 rows and only the `DUNGEON_ENTRY_CONDITION_LEVEL` and
+  `_QUEST` types.
