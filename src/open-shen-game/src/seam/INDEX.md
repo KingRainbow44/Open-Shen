@@ -14,7 +14,7 @@ and info hooks, and the moderation callout.
   `CodexInput::ViewpointUnlocked` for the viewer.
   - [ ] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the
     Archive's living beings page unlocks its entry with a kill count of 1.
-  - [ ] **In-game:** `tp 2495 245 -1413 3` and view the Starfell Lake viewpoint (scene 3, group
+  - [x] **In-game:** `tp 2495 245 -1413 3` and view the Starfell Lake viewpoint (scene 3, group
     133003635, config 635001); a `CodexDataUpdateNotify` arrives and the Archive's Scenery Spots
     page lists Starfell Lake (codex 70100001), still after a relog.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
@@ -380,7 +380,7 @@ and info hooks, and the moderation callout.
   world init and spawn hook that fetch multi's calendar into the world (`multi/calendar.rs`).
   - [ ] **In-game:** with an operator `GachaBanner` entry open, log out, remove the entry through
     admin and log back in within 20 s (the world still asleep); the wish menu no longer shows it.
-  - [ ] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
+  - [x] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
     the page lists the pull instead of the session expired message.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
   (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or

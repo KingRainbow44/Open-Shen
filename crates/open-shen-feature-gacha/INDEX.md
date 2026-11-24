@@ -40,14 +40,14 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     art, title and featured items.
   - [x] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
     with no four-star up list); the banner shows with Nicole featured and no four-star list.
-  - [ ] **In-game:** on a pack with the rows from `302` on, open the wish menu without changing
+  - [x] **In-game:** on a pack with the rows from `302` on, open the wish menu without changing
     the calendar; it shows the same banners as before.
   - [x] **In-game:** run `open-shen-cli activity calendar set banner 1302 302 <now> <in a year>`,
     the same for `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its
     own art (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
   - [x] **In-game:** with the same four banners set, open Details on Flins' and on Ineffa's
     banner; each lists Lan Yan, Iansan and Aino as its promotional four-stars.
-  - [ ] **In-game:** on a pack whose 1306 row's `displayUp4ItemList` holds only the weapon its
+  - [x] **In-game:** on a pack whose 1306 row's `displayUp4ItemList` holds only the weapon its
     panel names, with the same four banners set, open the weapon banner (1306); its four-star
     slot names that weapon followed by "etc.", as the 1.0 weapon banner does, instead of `A306`.
     The 7.2 client fills one name per panel slot from `display_up4_item_list` and adds "etc." only
@@ -90,7 +90,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     wish menu; Beginners' Wish is gone and Wanderlust Invocation stays.
   - [x] **In-game:** on a fresh account before quest 2010001, the Paimon menu's wish entry is
     locked; run `openstate 31 1` and it opens the wish menu.
-  - [ ] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
+  - [x] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
     the account never wished on, then relog; the login `GachaSimpleInfoNotify` carries `is_new`
     and the HUD's wish icon shows its red dot (the 7.2 Paimon menu's wish tile has none). On an
     account with no new schedule the icon shows no dot.
