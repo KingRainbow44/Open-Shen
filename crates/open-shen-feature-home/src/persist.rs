@@ -11,7 +11,7 @@ use crate::companion::{Companions, RewardEvent};
 use crate::make::{FurnitureMaking, HelpRecord, MakeSlot};
 use crate::proto::{
     AccrualBin, CompanionBin, DjinnSpotBin, HelpRecordBin, HomeCompBin, HomeSnapshotBin,
-    LimitedShopInfoBin, MakeSlotBin, RewardEventBin, SceneSuitesBin, SuiteBin,
+    LimitedShopInfoBin, MakeSlotBin, PlayerHomeSceneBin, RewardEventBin, SceneSuitesBin, SuiteBin,
 };
 use crate::resource::{Accrual, RealmResources};
 use crate::shop::{DjinnSpot, LimitedShopInfo};
@@ -229,8 +229,25 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         companions: companion_bins.collect(),
         pending_rewards: pending_rewards.collect(),
         snapshot: Some(snapshot_bin),
+        entered_scenes: unlock.scenes.iter().map(scene_bin).collect(),
         ..HomeCompBin::default()
     }
+}
+
+fn scene_bin(
+    ((module, scene), blocks): (&(HomeModuleId, SceneId), &BTreeSet<u32>),
+) -> PlayerHomeSceneBin {
+    PlayerHomeSceneBin {
+        module: module.0,
+        scene: scene.0,
+        granted_blocks: blocks.iter().copied().collect(),
+        ..PlayerHomeSceneBin::default()
+    }
+}
+
+fn scene_entry(bin: PlayerHomeSceneBin) -> ((HomeModuleId, SceneId), BTreeSet<u32>) {
+    let key = (HomeModuleId(bin.module), SceneId(bin.scene));
+    (key, bin.granted_blocks.into_iter().collect())
 }
 
 fn from_bin(bin: HomeCompBin) -> HomeParts {
@@ -243,6 +260,7 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         suites: bin.suites.into_iter().collect(),
         bgms: bin.bgms.into_iter().collect(),
         friend_option: FriendEnterHomeOption(bin.friend_option),
+        scenes: bin.entered_scenes.into_iter().map(scene_entry).collect(),
     };
     let slots = bin.make_slots.into_iter().map(|slot| MakeSlot {
         make_id: slot.make_id,
@@ -353,6 +371,10 @@ mod tests {
             suites: BTreeSet::from([31]),
             bgms: BTreeSet::from([101]),
             friend_option: FriendEnterHomeOption::DIRECT,
+            scenes: BTreeMap::from([
+                ((HomeModuleId(1), SceneId(2001)), BTreeSet::from([1, 2])),
+                ((HomeModuleId(1), SceneId(2201)), BTreeSet::new()),
+            ]),
         };
         let accrual = |stored| Accrual {
             stored,

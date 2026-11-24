@@ -8,6 +8,8 @@ use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::item::{ActionReason, Exceeded, grant, loose_exceeded};
+use open_shen_player_quest::api::state as quest_state;
+use open_shen_player_quest::state::QuestState;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
     ActionReasonType, GCGAskDuelReq, GCGAskDuelRsp, GCGBackToDuelReq, GCGBackToDuelRsp,
@@ -16,24 +18,25 @@ use open_shen_proto::game::{
     GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp, GCGStartChallengeByCheckRewardReq,
     GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
 };
-use open_shen_resources::{GcgTables, reward};
-use open_shen_types::{DungeonId, ItemCount, PointId, Retcode, Uid};
+use open_shen_resources::{GcgGameRow, GcgTables, reward};
+use open_shen_types::{DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
 use tracing::debug;
 
 use crate::challenge::{self, Settle, SettleResult};
-use crate::deck::{self, DeckLimits};
+use crate::deck::{self, DeckLimits, DuelDeck};
 use crate::intent::{
     AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, LeaveDungeon,
 };
 use crate::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem,
-    GcgDuelLink, GcgProgress, GcgTavern, LinkState, StartRequest,
+    GcgDuelLink, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, StartRequest,
 };
-use crate::{unlock, watchers};
+use crate::{tavern, unlock, watchers};
 
 /// The first `CONST_VALUE_GCG_DUNGEON_ID` entry, which 3.4 loaded for every duel.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
 const PROFICIENCY_LIMIT: &str = "CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT";
+const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum StartError {
@@ -51,6 +54,12 @@ pub enum StartError {
     UnknownLevel(GameId),
     #[error("activity duels are closed")]
     Closed,
+    #[error("no tavern character invited for this level")]
+    NotInvited,
+    #[error("quest {0} has no quest level")]
+    UnknownQuest(u32),
+    #[error("quest {0} is not running")]
+    QuestNotRunning(u32),
 }
 
 impl StartError {
@@ -63,6 +72,9 @@ impl StartError {
             Self::NoValidDeck => Retcode::GCG_CUR_DECK_INVALID,
             Self::UnknownLevel(_) => Retcode::GCG_GAME_ID_INVALID,
             Self::Closed => Retcode::FEATURE_CLOSED,
+            Self::NotInvited => Retcode::GCG_TC_NO_INVITE_DATA,
+            Self::UnknownQuest(_) => Retcode::GCG_QUEST_ID_ERROR,
+            Self::QuestNotRunning(_) => Retcode::GCG_QUEST_NEED_UNFINISHED,
         }
     }
 }
@@ -121,9 +133,12 @@ pub struct StartView<'a> {
     pub challenges: &'a GcgChallenges,
     pub is_open: &'a dyn Fn(OpenStateId) -> bool,
     pub in_duel: bool,
+    pub invite: Option<GcgTavernInvite>,
+    pub quest_running: &'a dyn Fn(QuestId) -> bool,
 }
 
-/// Official `startWorldLevel` and `startBossLevel` gates, then `checkCanEnterGame` and the deck.
+/// Each kind's gate (official `startWorldLevel`, `startBossLevel`, `startQuestLevel`, the tavern
+/// invite), then `checkCanEnterGame`'s duel and deck.
 pub fn plan_start(
     view: &StartView<'_>,
     level_type: GCGLevelType,
@@ -133,27 +148,94 @@ pub fn plan_start(
     limits: &DeckLimits,
 ) -> Result<DuelPlan, StartError> {
     let business = business_of(level_type).ok_or(StartError::Closed)?;
-    check_unlocked(view, business, level_id, config_id, tables)?;
+    let game_id = start_level(view, business, level_id, config_id, tables)?;
     if view.in_duel {
         return Err(StartError::InDuel);
     }
-    let game = tables.games.get(level_id.0);
-    let game = game.ok_or(StartError::UnknownLevel(level_id))?;
-    let rewards = tables.game_rewards.get(level_id.0);
-    if rewards.is_some_and(|row| !challenge::is_unlocked(row, view.progress, view.challenges)) {
-        return Err(StartError::Locked(level_id));
+
+    let game = tables.games.get(game_id.0);
+    let game = game.ok_or(StartError::UnknownLevel(game_id))?;
+    let reads_conds = !matches!(
+        business,
+        BusinessType::Quest | BusinessType::TavernChallenge
+    );
+    let rewards = tables.game_rewards.get(game_id.0);
+    let locked =
+        rewards.is_some_and(|row| !challenge::is_unlocked(row, view.progress, view.challenges));
+    if reads_conds && locked {
+        return Err(StartError::Locked(game_id));
     }
     let deck = deck::duel_deck(view.sys, game, tables, limits)?;
+    if business == BusinessType::Quest && !(view.quest_running)(QuestId(config_id)) {
+        return Err(StartError::QuestNotRunning(config_id));
+    }
 
     Ok(DuelPlan {
         business,
-        game_id: level_id,
+        game_id,
         deck: deck.deck,
         fixed_deck: deck.fixed,
         custom_params: Vec::new(),
         dungeon_id: DUEL_DUNGEON,
         point_id: PointId(0),
     })
+}
+
+/// The level a kind's own gate lets start: a quest's row level, the invited tavern level.
+fn start_level(
+    view: &StartView<'_>,
+    business: BusinessType,
+    level_id: GameId,
+    config_id: u32,
+    tables: &GcgTables,
+) -> Result<GameId, StartError> {
+    match business {
+        BusinessType::Quest => {
+            let mut rows = tables.quest_levels.iter();
+            let row = rows.find(|row| row.quest_id == config_id);
+            row.map(|row| GameId(row.level_id))
+                .ok_or(StartError::UnknownQuest(config_id))
+        }
+
+        BusinessType::TavernChallenge => {
+            let invited = view.invite.is_some_and(|invite| {
+                invite.character_id == config_id && invite.level_id == level_id
+            });
+            invited.then_some(level_id).ok_or(StartError::NotInvited)
+        }
+
+        _ => {
+            check_unlocked(view, business, level_id, config_id, tables)?;
+            Ok(level_id)
+        }
+    }
+}
+
+/// Official `checkCanEnterGame`'s duel and deck checks; no level is a built deck's match.
+pub(crate) fn enter_deck(
+    world: &World,
+    player: Entity,
+    level: Option<GameId>,
+) -> Result<DuelDeck, StartError> {
+    let entity = world.entity(player);
+    if entity.contains::<GcgActiveDuel>() || entity.contains::<GcgDuelLink>() {
+        return Err(StartError::InDuel);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
+    let sys = entity.get::<GcgDeckSystem>().cloned().unwrap_or_default();
+    let no_level = GcgGameRow::default();
+    let game = match level {
+        Some(level) => data
+            .gcg()
+            .games
+            .get(level.0)
+            .ok_or(StartError::UnknownLevel(level))?,
+        None => &no_level,
+    };
+
+    deck::duel_deck(&sys, game, data.gcg(), &limits)
 }
 
 /// A world level needs its world challenge and reward row; a boss level, its boss's unlocked set.
@@ -304,12 +386,15 @@ fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
     let challenges = player.get::<GcgChallenges>().cloned().unwrap_or_default();
     let profile = player.get::<Profile>().map(DuelProfile::of);
     let open = |id| is_open(world, ctx.player, id);
+    let quest_running = |quest| quest_state(world, ctx.player, quest) == QuestState::Unfinished;
     let view = StartView {
         sys: &sys,
         progress: &progress,
         challenges: &challenges,
         is_open: &open,
         in_duel: player.contains::<GcgActiveDuel>() || player.contains::<GcgDuelLink>(),
+        invite: player.get::<GcgTavernInvite>().copied(),
+        quest_running: &quest_running,
     };
     let (level_id, config_id) = (start.level_id(), start.config_id());
     let planned = plan_start(
@@ -403,14 +488,7 @@ pub fn on_created(world: &mut World, uid: Uid, created: Created) {
         game_id: created.plan.game_id,
         custom_params: created.plan.custom_params.clone(),
     };
-    let link = GcgDuelLink::new(LinkState::Loading, None);
-    world.entity_mut(player).insert((active, link));
-    let brief = GCGGameBriefDataNotify {
-        gcg_brief_data: created.brief,
-        is_new_game: true,
-        ..GCGGameBriefDataNotify::default()
-    };
-    send(world, Recipient::Player(uid), brief);
+    begin_duel(world, player, uid, active, created.brief);
     if let Some((ctx, start)) = start_req {
         answer_start(world, &ctx, &start, Retcode::SUCC);
     }
@@ -418,6 +496,69 @@ pub fn on_created(world: &mut World, uid: Uid, created: Created) {
         uid,
         dungeon_id: created.plan.dungeon_id,
         point_id: created.plan.point_id,
+    };
+    request(world, enter);
+}
+
+/// Official `afterSetGameInfo`: any duel but a tavern one dismisses the invited character.
+fn begin_duel(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    active: GcgActiveDuel,
+    brief: Option<GCGGameBriefData>,
+) {
+    let mut entity = world.entity_mut(player);
+    if active.business != BusinessType::TavernChallenge {
+        entity.remove::<GcgTavernInvite>();
+    }
+    entity.insert((active, GcgDuelLink::new(LinkState::Loading, None)));
+
+    let notify = GCGGameBriefDataNotify {
+        gcg_brief_data: brief,
+        is_new_game: true,
+        ..GCGGameBriefDataNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// The duel multi created for a formed card game team.
+#[derive(Clone, Debug)]
+pub struct MatchDuel {
+    pub retcode: Retcode,
+    pub duel_id: u32,
+    pub verify_code: u32,
+    pub brief: Option<GCGGameBriefData>,
+}
+
+/// As `on_created` with no request to answer: a `Match` duel of the default PvP game.
+pub fn on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return debug!("dropped the match duel {} for {uid}, gone", duel.duel_id);
+    };
+    if !duel.retcode.is_success() {
+        return debug!("multi created no match duel for {uid}: {:?}", duel.retcode);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let game_id = data
+        .item()
+        .const_values
+        .u32(DEFAULT_PVP_GAME)
+        .unwrap_or_default();
+    let active = GcgActiveDuel {
+        duel_id: duel.duel_id,
+        verify_code: duel.verify_code,
+        business: BusinessType::Match,
+        game_id: GameId(game_id),
+        custom_params: Vec::new(),
+    };
+    begin_duel(world, player, uid, active, duel.brief);
+
+    let enter = EnterDungeon {
+        uid,
+        dungeon_id: DUEL_DUNGEON,
+        point_id: PointId(0),
     };
     request(world, enter);
 }
@@ -632,6 +773,7 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         end_duel(world, player, uid, settle, &result, &rewarded);
     }
     if settle.is_win {
+        tavern::on_win(world, player, uid, settle.game_id);
         unlock::on_win(world, player, uid, settle.game_id);
     }
     watchers::report_settle(world, player, settle);
@@ -761,7 +903,7 @@ pub fn on_settle_option(
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        GcgGameRewardRow, GcgGameRow, GcgLevelCond, GcgWorldLevelRow, Table,
+        GcgGameRewardRow, GcgGameRow, GcgLevelCond, GcgQuestLevelRow, GcgWorldLevelRow, Table,
     };
 
     use open_shen_types::ItemId;
@@ -791,8 +933,10 @@ mod tests {
     }
 
     const BOSS: u32 = 7;
+    const QUEST: u32 = 7066507;
 
     /// Games 1 and 2, world challenges 10 to 30 on levels 1 to 3; level 2 needs card level 3.
+    /// Quest `QUEST` plays level 2.
     fn start_tables() -> GcgTables {
         let game = |id| GcgGameRow {
             id,
@@ -816,9 +960,14 @@ mod tests {
             ..GcgGameRewardRow::default()
         };
         let worlds = vec![world(10, 1), world(20, 2), world(30, 3)];
+        let quest = GcgQuestLevelRow {
+            level_id: 2,
+            quest_id: QUEST,
+        };
 
         GcgTables {
             games: Table::from_rows("games", vec![game(1), game(2)]).unwrap(),
+            quest_levels: Table::from_rows("quests", vec![quest]).unwrap(),
             game_rewards: Table::from_rows("rewards", vec![open, gated]).unwrap(),
             world_levels: Table::from_rows("worlds", worlds).unwrap(),
             ..tables()
@@ -827,6 +976,10 @@ mod tests {
 
     fn all_open(_: OpenStateId) -> bool {
         true
+    }
+
+    fn never(_: QuestId) -> bool {
+        false
     }
 
     /// Every world challenge, and boss `BOSS` with level 1.
@@ -865,15 +1018,17 @@ mod tests {
                 challenges: &challenges,
                 is_open: &all_open,
                 in_duel: false,
+                invite: None,
+                quest_running: &never,
             };
             plan_start(&view, kind, GameId(level), 0, &start_tables(), &limits())
         };
-        let (world, tavern) = (GCGLevelType::WORLD, GCGLevelType::CHARACTER);
+        let world = GCGLevelType::WORLD;
 
         assert_eq!(plan(&owner(), world, 2), Err(StartError::Locked(GameId(2))));
         assert_eq!(plan(&owner(), world, 1), Err(StartError::NoValidDeck));
         let unknown = Err(StartError::UnknownLevel(GameId(3)));
-        assert_eq!(plan(&owner(), tavern, 3), unknown);
+        assert_eq!(plan(&owner(), GCGLevelType::BREAK, 3), unknown);
         let started = plan(&valid_deck_owner(), world, 1).unwrap();
         assert_eq!(started.business, BusinessType::WorldChallenge);
         assert_eq!(started.dungeon_id, DUEL_DUNGEON);
@@ -889,6 +1044,8 @@ mod tests {
                 challenges,
                 is_open,
                 in_duel: false,
+                invite: None,
+                quest_running: &never,
             };
             let world = GCGLevelType::WORLD;
             plan_start(&view, world, GameId(level), 0, &start_tables(), &limits())
@@ -925,6 +1082,8 @@ mod tests {
                 challenges: &challenges,
                 is_open,
                 in_duel: false,
+                invite: None,
+                quest_running: &never,
             };
             let boss = GCGLevelType::BOSS;
             plan_start(
@@ -959,6 +1118,8 @@ mod tests {
             challenges: &GcgChallenges::default(),
             is_open: &all_open,
             in_duel: true,
+            invite: None,
+            quest_running: &never,
         };
         let pve = GCGLevelType::PVE;
 
@@ -977,6 +1138,8 @@ mod tests {
             challenges: &challenges,
             is_open: &all_open,
             in_duel: true,
+            invite: None,
+            quest_running: &never,
         };
         let world = GCGLevelType::WORLD;
 
@@ -989,12 +1152,18 @@ mod tests {
     fn a_duel_kind_without_a_recovered_dungeon_loads_2162() {
         let sys = valid_deck_owner();
         let challenges = unlocked();
+        let invite = GcgTavernInvite {
+            character_id: BOSS,
+            level_id: GameId(1),
+        };
         let view = StartView {
             sys: &sys,
             progress: &GcgProgress::default(),
             challenges: &challenges,
             is_open: &all_open,
             in_duel: false,
+            invite: Some(invite),
+            quest_running: &|_| true,
         };
         let kinds = [
             GCGLevelType::WORLD,
@@ -1005,9 +1174,182 @@ mod tests {
 
         for kind in kinds {
             let tables = start_tables();
-            let plan = plan_start(&view, kind, GameId(1), BOSS, &tables, &limits()).unwrap();
+            let config = if kind == GCGLevelType::QUEST {
+                QUEST
+            } else {
+                BOSS
+            };
+            let plan = plan_start(&view, kind, GameId(1), config, &tables, &limits()).unwrap();
             assert_eq!((plan.dungeon_id, plan.point_id), (DUEL_DUNGEON, PointId(0)));
         }
+    }
+
+    #[test]
+    fn a_quest_start_plays_its_quest_level_only_while_the_quest_runs() {
+        let (valid, invalid) = (valid_deck_owner(), owner());
+        let challenges = unlocked();
+        let progress = GcgProgress::default();
+        let plan = |sys: &GcgDeckSystem, config_id, running: bool| {
+            let quest_running = move |quest: QuestId| running && quest == QuestId(QUEST);
+            let view = StartView {
+                sys,
+                progress: &progress,
+                challenges: &challenges,
+                is_open: &all_open,
+                in_duel: false,
+                invite: None,
+                quest_running: &quest_running,
+            };
+            let quest = GCGLevelType::QUEST;
+            plan_start(
+                &view,
+                quest,
+                GameId(1),
+                config_id,
+                &start_tables(),
+                &limits(),
+            )
+        };
+
+        let unknown = plan(&valid, QUEST + 1, true);
+        assert_eq!(unknown, Err(StartError::UnknownQuest(QUEST + 1)));
+        assert_eq!(plan(&invalid, QUEST, false), Err(StartError::NoValidDeck));
+        let idle = plan(&valid, QUEST, false);
+        assert_eq!(idle, Err(StartError::QuestNotRunning(QUEST)));
+        let started = plan(&valid, QUEST, true).unwrap();
+        assert_eq!(started.business, BusinessType::Quest);
+        assert_eq!(started.game_id, GameId(2));
+        let retcodes = [
+            StartError::UnknownQuest(QUEST).retcode(),
+            StartError::QuestNotRunning(QUEST).retcode(),
+        ];
+        let expected = [
+            Retcode::GCG_QUEST_ID_ERROR,
+            Retcode::GCG_QUEST_NEED_UNFINISHED,
+        ];
+        assert_eq!(retcodes, expected);
+    }
+
+    #[test]
+    fn a_character_start_needs_the_invite_of_its_character_and_level() {
+        let sys = valid_deck_owner();
+        let challenges = unlocked();
+        let progress = GcgProgress::default();
+        let plan = |invite: Option<(u32, u32)>, config_id, level| {
+            let invite = invite.map(|(character_id, level)| GcgTavernInvite {
+                character_id,
+                level_id: GameId(level),
+            });
+            let view = StartView {
+                sys: &sys,
+                progress: &progress,
+                challenges: &challenges,
+                is_open: &all_open,
+                in_duel: false,
+                invite,
+                quest_running: &never,
+            };
+            let character = GCGLevelType::CHARACTER;
+            plan_start(
+                &view,
+                character,
+                GameId(level),
+                config_id,
+                &start_tables(),
+                &limits(),
+            )
+        };
+        let refused = Err(StartError::NotInvited);
+
+        assert_eq!(plan(None, 4, 1), refused);
+        assert_eq!(plan(Some((4, 1)), 5, 1), refused);
+        assert_eq!(plan(Some((4, 1)), 4, 2), refused);
+        let started = plan(Some((4, 1)), 4, 1).unwrap();
+        assert_eq!(started.business, BusinessType::TavernChallenge);
+        let gated = plan(Some((4, 2)), 4, 2).unwrap();
+        assert_eq!(gated.game_id, GameId(2));
+        let no_invite = StartError::NotInvited.retcode();
+        assert_eq!(no_invite, Retcode::GCG_TC_NO_INVITE_DATA);
+    }
+
+    fn plan_of(business: BusinessType) -> DuelPlan {
+        DuelPlan {
+            business,
+            game_id: GameId(1),
+            deck: GcgDeck::default(),
+            fixed_deck: false,
+            custom_params: Vec::new(),
+            dungeon_id: DUEL_DUNGEON,
+            point_id: PointId(0),
+        }
+    }
+
+    #[test]
+    fn any_other_duel_dismisses_the_invited_character() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let invite = GcgTavernInvite {
+            character_id: 4,
+            level_id: GameId(1),
+        };
+        let invited = |harness: &Harness| harness.world.get::<GcgTavernInvite>(player).copied();
+
+        harness.world.entity_mut(player).insert(invite);
+        on_created(
+            &mut harness.world,
+            UID,
+            created(plan_of(BusinessType::TavernChallenge)),
+        );
+        assert_eq!(invited(&harness), Some(invite));
+        harness.world.entity_mut(player).remove::<GcgActiveDuel>();
+        on_created(
+            &mut harness.world,
+            UID,
+            created(plan_of(BusinessType::WorldChallenge)),
+        );
+        assert_eq!(invited(&harness), None);
+    }
+
+    #[test]
+    fn a_formed_match_duel_is_active_and_briefs_the_client() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let duel = MatchDuel {
+            retcode: Retcode::SUCC,
+            duel_id: 5,
+            verify_code: 7,
+            brief: Some(GCGGameBriefData::default()),
+        };
+
+        on_match_formed(&mut harness.world, UID, duel);
+
+        let expected = GcgActiveDuel {
+            business: BusinessType::Match,
+            game_id: GameId(10),
+            ..active(5)
+        };
+        assert_eq!(harness.world.get::<GcgActiveDuel>(player), Some(&expected));
+        assert_eq!(link_state(&harness), Some(LinkState::Loading));
+        let briefs = harness.sent_of::<GCGGameBriefDataNotify>();
+        assert_eq!(briefs.len(), 1);
+        assert!(briefs[0].is_new_game);
+    }
+
+    #[test]
+    fn a_match_duel_multi_failed_to_create_starts_nothing() {
+        let mut harness = Harness::new();
+        let duel = MatchDuel {
+            retcode: Retcode::FAIL,
+            duel_id: 0,
+            verify_code: 0,
+            brief: None,
+        };
+
+        on_match_formed(&mut harness.world, UID, duel);
+
+        assert!(harness.world.get::<GcgActiveDuel>(harness.player).is_none());
+        assert_eq!(link_state(&harness), None);
+        assert!(harness.sent_of::<GCGGameBriefDataNotify>().is_empty());
     }
 
     fn active(duel_id: u32) -> GcgActiveDuel {
