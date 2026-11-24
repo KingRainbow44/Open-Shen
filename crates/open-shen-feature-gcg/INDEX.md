@@ -37,9 +37,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** in the deck builder give a deck another card back and field, make another
     deck current and delete a third, then relog; every change is kept and the deleted deck's
     slot is empty.
-  - [ ] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name
+  - [x] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name
     shows at once and is kept.
-  - [ ] **In-game:** in a deck's design settings pick another card back, then another field; the
+  - [x] **In-game:** in a deck's design settings pick another card back, then another field; the
     tick moves to each at once (7.2: `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848).
   - [x] **In-game:** switch an owned golden card face on and off in the collection; the card
     shows the chosen face, also after a relog.
@@ -138,7 +138,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
     screens show correct data without any client error.
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
-  - [ ] **In-game:** log in and open a deck's design settings; the default card back and field
+  - [x] **In-game:** log in and open a deck's design settings; the default card back and field
     show as unlocked, with no lock.
 - `src/matching.rs`: Random PvP matching: `check_can_match` (official `checkCanMatch`: 3302,
   the match ban, the match row, its punishment, then no duel and the valid current deck as the
