@@ -158,6 +158,17 @@ pub struct PlayerEnteredRegion {
 
 impl Event for PlayerEnteredRegion {}
 
+/// Official `GroupMarkPlayerActionEvent` from `MarkPlayerAction`; `area_id` 0 without one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerActionMarked {
+    pub uid: Uid,
+    pub group_id: GroupId,
+    pub area_id: u32,
+    pub params: [u32; 3],
+}
+
+impl Event for PlayerActionMarked {}
+
 #[cfg(test)]
 mod tests {
     use open_shen_types::Vec3;

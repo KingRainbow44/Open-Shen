@@ -16,7 +16,7 @@ weekly boss resin discount.
   side: the row and `limitLevel`), `can_multi_enter` (official `isCanMulEnter`, the row's
   `involveType`, a dynamic one once passed, for 071's matching), `settle` (official `onDungeonSucceed`: a success counts for
   the day, a single-player first pass grants the row's first pass reward through `grant_or_mail`,
-  then `DungeonFinished`), `DungeonOutcome`, `RunMode`, `FirstPass`, `SettleRewards`; a daily
+  then `DungeonFinished` with the run's mode), `DungeonOutcome`, `RunMode`, `FirstPass`, `SettleRewards`; a daily
   refresh clears the day's successes.
   - [ ] **In-game:** blocked until a pack has the first pass reward rows (none of the 36 7.2
     dungeon rows' `firstPassRewardPreviewID` is in `RewardExcelConfigData`): clear a domain for

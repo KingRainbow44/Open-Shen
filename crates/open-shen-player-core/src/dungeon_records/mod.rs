@@ -132,6 +132,7 @@ pub fn settle(
     let finished = PlayerEventKind::DungeonFinished {
         dungeon_id: dungeon,
         first_pass,
+        mode,
     };
     emit_player(world, player, finished);
 
@@ -237,6 +238,7 @@ mod tests {
                 PlayerEventKind::DungeonFinished {
                     dungeon_id,
                     first_pass,
+                    ..
                 } => Some((dungeon_id, first_pass)),
                 _ => None,
             })

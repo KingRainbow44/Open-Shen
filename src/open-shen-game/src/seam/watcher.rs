@@ -1,11 +1,14 @@
 //! Routes from quest and world events into player-watcher's `feed` and `add_raw`.
 
 use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, Registrar, World, WorldOwner};
+use open_shen_player_core::dungeon_records::RunMode;
 use open_shen_player_core::team::facts::WorldFacts;
-use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
+use open_shen_player_quest::event::{
+    DailyTaskFinished, ParentQuestStateChanged, QuestStateChanged,
+};
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_watcher::{ChallengeSuccess, SceneClass, WatcherEvent, add_raw, feed};
-use open_shen_types::{DungeonId, SceneId, Uid};
+use open_shen_types::{DungeonId, MonsterId, SceneId, Uid};
 use open_shen_world_combat::AvatarDied;
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::chest::ChestOpened;
@@ -15,6 +18,7 @@ use open_shen_world_gadget::{
 };
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
+use open_shen_world_group::event::PlayerActionMarked;
 use open_shen_world_group::group::Group;
 #[cfg(feature = "world-play")]
 use open_shen_world_play::{GalleryId, GallerySettled, StopReason};
@@ -23,6 +27,7 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::trace;
 
 /// Official `findTopOwner` gives up after ten owners.
@@ -31,6 +36,7 @@ const OWNER_HOPS: usize = 10;
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_state_changed);
     r.on_event(parent_quest_state_changed);
+    r.on_event(daily_task_finished);
 }
 
 pub(super) fn register_world(r: &mut Registrar) {
@@ -42,6 +48,7 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(chest_opened);
     r.on_event(vehicle_entered);
     r.on_event(watcher_progress_added);
+    r.on_event(player_action_marked);
 
     r.init_world(|world, _| {
         let mut hooks = world.resource_mut::<VehicleExitHooks>();
@@ -84,13 +91,64 @@ fn monster_died(world: &mut World, event: &MonsterDied) {
     feed_uid(world, killer, &input);
 }
 
+/// Official `Monster::onDie`: each hater's events, then the round death for the drop players.
 fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
-    let input = WatcherEvent::BossKilledByHate {
+    let data = &world.resource::<GameData>().0;
+    let describe_id = data
+        .monster()
+        .creature_describe_id(event.monster_id)
+        .unwrap_or(0);
+    let per_hater = hater_events(event.monster_id, event.uids.len(), describe_id);
+    for &uid in &event.uids {
+        for input in &per_hater {
+            feed_uid(world, uid, input);
+        }
+    }
+
+    // The haters stand in for official `getDropSurroundPlayers`, as world-gadget's drops do.
+    let died = WatcherEvent::MonsterDied {
         monster_id: event.monster_id,
+        mode: run_mode(world),
     };
     for &uid in &event.uids {
-        feed_uid(world, uid, &input);
+        feed_uid(world, uid, &died);
     }
+}
+
+/// Official `triggerMpKillMonsterNum` comes only when more than one player fought the monster.
+pub(crate) fn hater_events(
+    monster_id: MonsterId,
+    haters: usize,
+    describe_id: u32,
+) -> Vec<WatcherEvent> {
+    let mut events = vec![WatcherEvent::BossKilledByHate { monster_id }];
+    if haters > 1 {
+        events.push(WatcherEvent::MpMonsterKilled {
+            describe_id,
+            monster_id,
+        });
+    }
+    events
+}
+
+/// Official `PlayerMpComp::isInMpMode`.
+fn run_mode(world: &World) -> RunMode {
+    match world.resource::<WorldState>().mode {
+        WorldMode::Multi => RunMode::Multi,
+        WorldMode::Single => RunMode::Single,
+    }
+}
+
+fn player_action_marked(world: &mut World, event: &PlayerActionMarked) {
+    let input = WatcherEvent::GroupActionMarked {
+        area_id: event.area_id,
+        params: event.params,
+    };
+    feed_uid(world, event.uid, &input);
+}
+
+fn daily_task_finished(world: &mut World, event: &DailyTaskFinished) {
+    feed_uid(world, event.uid, &WatcherEvent::DailyTaskFinished);
 }
 
 fn watcher_progress_added(world: &mut World, event: &WatcherProgressAdded) {
@@ -345,6 +403,23 @@ mod tests {
         );
         assert_eq!(gallery_time_up(StopReason::LuaSuccess, gallery), None);
         assert_eq!(gallery_time_up(StopReason::ClientInterrupt, gallery), None);
+    }
+
+    #[test]
+    fn a_co_op_kill_follows_the_hate_kill_only_when_several_fought() {
+        let hated = WatcherEvent::BossKilledByHate {
+            monster_id: HILICHURL,
+        };
+        let co_op = WatcherEvent::MpMonsterKilled {
+            describe_id: 10101,
+            monster_id: HILICHURL,
+        };
+
+        assert_eq!(
+            hater_events(HILICHURL, 1, 10101),
+            std::slice::from_ref(&hated)
+        );
+        assert_eq!(hater_events(HILICHURL, 2, 10101), [hated, co_op]);
     }
 
     #[test]

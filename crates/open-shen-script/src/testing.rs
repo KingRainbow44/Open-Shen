@@ -17,7 +17,7 @@ use open_shen_types::{
     SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
-use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::event::{GroupEvent, GroupTarget, PlayerActionMarked, raise};
 use open_shen_world_group::group::{FromGroup, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::records::{DeathKind, on_member_died};
@@ -117,8 +117,20 @@ const TEST_PLUGIN: Plugin = Plugin {
             });
             world.resource_mut::<VmInstallers>().0.push(install_probe);
         });
+        r.on_event(log_marked_action);
     },
 };
+
+fn log_marked_action(world: &mut World, marked: &PlayerActionMarked) {
+    let PlayerActionMarked {
+        uid,
+        group_id,
+        area_id,
+        params,
+    } = *marked;
+    let line = format!("marked {uid} {group_id} {area_id} {params:?}");
+    world.resource_mut::<Log>().0.push(line);
+}
 
 fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError> {
     let (category, pos, kind) = match &spec.source {
