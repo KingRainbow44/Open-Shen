@@ -390,7 +390,8 @@ and info hooks, and the moderation callout.
   owner's current realm (else the first) at its trust rank, from the default save. After a
   successful save or realm change, `LayoutSaved` queues behind 052's facts and calls 075's
   `snapshot::on_layout`; the owner's first home scene reports 075's `self_home_entered`, and each
-  entry into any home's room, a friend's included, its `home_room_entered`.
+  entry into any home's room, a friend's included, its `home_room_entered`; 052's
+  `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
   - [ ] **In-game:** in your realm, place a companion and save, then change the realm layout
     from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and
     the change is answered with the new realm loading.
