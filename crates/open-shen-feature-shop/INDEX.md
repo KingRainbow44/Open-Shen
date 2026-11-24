@@ -38,10 +38,10 @@ free behind `[game.shop] free_recharge` or granted by admin.
     `00 Grade` placeholder, the mission tab opens, and close and Escape still work.
   - [x] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
     season intro page, and the gate log shows no undecodable cmd 21064.
-  - [ ] **In-game:** with a `battle-pass` calendar entry and enough primogems, press "Purchase
+  - [x] **In-game:** with a `battle-pass` calendar entry and enough primogems, press "Purchase
     Level" on the level page and buy one level; the gate log shows no undecodable cmd 4815, the
     level rises by one and the schedule's level price in primogems is taken.
-  - [ ] **In-game:** with a `battle-pass` calendar entry, press "Unlock Gnostic Hymn"; the gate log
+  - [x] **In-game:** with a `battle-pass` calendar entry, press "Unlock Gnostic Hymn"; the gate log
     shows no undecodable cmd 21283 and `GetBattlePassProductRsp` answers it on 20634.
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2
     on the level page; the track redraws with plan 2's rewards and keeps them after a relog, and
@@ -91,7 +91,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
     free_recharge` on, buy the Gnostic Hymn on the purchase page; the gate trace shows
     `RechargeReq` on 7780 with the product at 2, the purchase page closes, the paid track shows
     unlocked without a relog, and a reached level's paid reward can be claimed.
-  - [ ] **In-game:** on a fresh `battle-pass` season with `free_recharge` on, buy the Gnostic
+  - [x] **In-game:** on a fresh `battle-pass` season with `free_recharge` on, buy the Gnostic
     Chorus; the paid track unlocks, the pass rises 10 levels and the season's Chorus reward
     (schedule 7200: reward 1000072) arrives.
   - [ ] **In-game:** with the Gnostic Hymn bought and `free_recharge` on, buy the upgrade to the
@@ -152,7 +152,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   - [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals
     at once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template,
     which needs `card_product_type` 1.
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
     battle-pass @<uid>` on the console; the Battle Pass shows the paid track unlocked without a
     relog, and a reached level's paid reward can be claimed.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`

@@ -39,9 +39,9 @@ list).
     co-op player far from the camp gets nothing.
 - `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions,
   `city_of_area` and `fill_scene_area_rsp`.
-  - [ ] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
+  - [x] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
     stamina rises, and the level reward arrives.
-  - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
+  - [x] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
     level shows as met.
   - [ ] **In-game:** with the Mondstadt statue already at level 10, relog so the achievement
     watchers load, then open the achievements; 80032 shows as complete.
