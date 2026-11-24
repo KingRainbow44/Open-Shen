@@ -2235,3 +2235,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   the show info and at 2 in the player brief). Evidence in `overrides.json`, golden tests seen
   failing first. Regenerating still reorders fields in unrelated files with no number change;
   left out.
+- [11-24-2026] (13:33:22) `feat/m8-recovery-r4`, from static analysis of the 7.2 client: the
+  goods cost list builder adds 201 from `hcoin` 2, 202 (Mora) from `scoin` 10 and 203 (Genesis
+  Crystal) from `mcoin` 9, then `cost_item_list`, so Mora-priced goods lost their price before.
+  Still unmapped: `secondary_sheet_id` and `discount_id`, and the 7.2-only uint32 at 1473 the
+  builder turns into items 231 and 244. `AvatarInfo.skill_map` is 10 and `AvatarSkillInfo` reads a
+  uint32 at 1 and 3 and the list at 2 in the 7.2 reader; which uint32 is `pass_cd_time` follows
+  the 6.5 and 6.6 numberings (1, charges 3), so a cooldown lost after a relog is not a numbering
+  gap; a golden test pins it. Shop golden test
+  seen failing first.
