@@ -825,11 +825,14 @@ and info hooks, and the moderation callout.
 - `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
   into `add_raw` (one step): a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it
-  (with `MpMonsterKilled` when it lists several, then `MonsterDied` with the world's mode), a
+  (with `MpMonsterKilled` when it lists several, then `MonsterDied` with the world's mode, the
+  monster's script area read in the first hater's scene, and its describe id), a
   `MarkPlayerAction` (`GroupActionMarked`) and a finished commission (`DailyTaskFinished`), a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
-  and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner,
+  and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, a
+  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area) and
+  world-combat's `ElementEnergyItemUsed` to the player,
   `VehicleEntered` and (through world-gadget's `VehicleExitHooks`, inline, so a rider leaving the
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
   and with

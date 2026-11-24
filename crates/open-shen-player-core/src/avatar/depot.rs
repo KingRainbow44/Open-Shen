@@ -3,9 +3,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AvatarSkillDepotChangeNotify, Retcode};
 use open_shen_resources::AvatarTables;
-use open_shen_types::{ElementType, SkillDepotId};
+use open_shen_types::{ElementType, Guid, SkillDepotId};
 
 use super::{AvatarCore, AvatarDepots, info, props};
+use crate::event::{PlayerEventKind, emit_player};
 
 /// Built only by `check_change_element_to`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +57,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         return;
     };
     let data = world.resource::<GameData>().0.clone();
+    let old = depot_element(data.avatar(), depots.current);
     depots.current = plan.depot;
     depots.open_current(data.avatar(), core.promote_level);
     world.entity_mut(avatar).insert(depots);
@@ -65,7 +67,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
     props::rebuild_depot(world, avatar);
     info::write_scene_info(world, avatar);
 
-    let (Some(avatar_info), Some((_, owner))) =
+    let (Some(avatar_info), Some((owner_entity, owner))) =
         (info::avatar_info(world, avatar), owner_of(world, avatar))
     else {
         return;
@@ -90,6 +92,22 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         None => Recipient::Player(owner),
     };
     send(world, to, notify);
+
+    let changed = PlayerEventKind::ElementChanged {
+        guid: Guid(avatar_info.guid),
+        old,
+        new: depot_element(data.avatar(), plan.depot),
+    };
+    emit_player(world, owner_entity, changed);
+}
+
+/// Official `Avatar::getCurElementType`: the energy skill's element, `None` without one.
+fn depot_element(tables: &AvatarTables, depot: SkillDepotId) -> ElementType {
+    let skill = tables
+        .skill_depots
+        .get(depot)
+        .and_then(|depot| tables.skills.get(depot.energy_skill));
+    skill.map_or(ElementType::None, |skill| skill.cost_elem_type)
 }
 
 /// The first candidate whose energy skill costs `element`; a candidate without rows fails it all.
@@ -182,6 +200,23 @@ mod tests {
         assert_eq!(notifies[0].0, Recipient::Player(UID));
         assert_eq!(notifies[0].1.skill_depot_id, AETHER_WIND_DEPOT.0);
         assert_eq!(again, Err(Retcode::SKILL_DEPOT_IS_THE_SAME));
+    }
+
+    #[test]
+    fn changing_element_tells_the_watchers_the_old_and_new_element() {
+        let (mut harness, avatar) = born();
+        let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+
+        let plan = check_change_element_to(&harness.world, harness.player, ElementType::Wind);
+        change_element(&mut harness.world, plan.unwrap());
+        harness.settle();
+
+        let changed = PlayerEventKind::ElementChanged {
+            guid,
+            old: ElementType::None,
+            new: ElementType::Wind,
+        };
+        assert!(harness.events().contains(&changed));
     }
 
     #[test]

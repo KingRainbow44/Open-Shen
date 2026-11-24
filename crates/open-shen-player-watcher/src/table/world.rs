@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::dungeon_records::RunMode;
 
+use super::equip::{counters, raise_to};
 use super::scene::city_of_area;
 use super::{Cx, id_set};
 use crate::api::Step;
@@ -67,7 +68,10 @@ pub(super) fn open_chest_with_gadget_id(
 
 /// Official `MonsterDieWatcher`: p0 the monsters, p1 whether a co-op kill counts.
 pub(super) fn monster_die(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::MonsterDied { monster_id, mode } = *event else {
+    let WatcherEvent::MonsterDied {
+        monster_id, mode, ..
+    } = *event
+    else {
         return None;
     };
     let listed = id_set(config, 0).contains(&monster_id.0);
@@ -91,6 +95,58 @@ pub(super) fn mp_kill_monster_num(
     id_set(config, 0)
         .contains(&describe_id)
         .then_some(Step::Add(1))
+}
+
+/// Official `ElementBallWatcher`: every energy item use.
+pub(super) fn element_ball(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    matches!(event, WatcherEvent::ElementEnergyItemUsed).then_some(Step::Add(1))
+}
+
+/// Official `UnlockGateTempleWatcher`: p0 the gadgets, p1 a city (0 any), p2 the areas.
+pub(super) fn unlock_gate_temple(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::GadgetInteractConsumed { gadget_id, area_id } = *event else {
+        return None;
+    };
+    let listed = id_set(config, 0).contains(&gadget_id.0);
+
+    (listed && in_city_and_areas(cx, config, area_id)).then_some(Step::Add(1))
+}
+
+/// Official raises progress to the listed gadgets' interact counts, only with p1 at 0.
+pub(super) fn unlock_gate_temple_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    if config.param(1).unwrap_or(0) != 0 {
+        return None;
+    }
+    let counters = counters(cx)?;
+    let total = id_set(config, 0)
+        .into_iter()
+        .map(|gadget_id| counters.gadget_interacts(gadget_id))
+        .fold(0, u32::saturating_add);
+
+    raise_to(cx, total)
+}
+
+/// Official `KillMonsterByTagWatcher`: p0 the areas, p1 the describe ids.
+pub(super) fn kill_monster_in_area(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::MonsterDied {
+        area_id: Some(area_id),
+        describe_id,
+        ..
+    } = *event
+    else {
+        return None;
+    };
+    let listed = id_set(config, 0).contains(&area_id) && id_set(config, 1).contains(&describe_id);
+
+    listed.then_some(Step::Add(1))
 }
 
 /// Official `MpKillMonsterIdNumWatcher`: p0 the monster ids.
@@ -121,6 +177,7 @@ mod tests {
     const HILICHURL: MonsterId = MonsterId(21_010_101);
     /// In no city of the test pack.
     const LONE_AREA: u32 = 600;
+    const SHRINE: GadgetId = GadgetId(70_360_041);
 
     fn marked(harness: &mut Harness, area_id: u32, params: [u32; 3]) {
         harness.feed(WatcherEvent::GroupActionMarked { area_id, params });
@@ -196,7 +253,12 @@ mod tests {
     }
 
     fn died(harness: &mut Harness, monster_id: MonsterId, mode: RunMode) {
-        harness.feed(WatcherEvent::MonsterDied { monster_id, mode });
+        harness.feed(WatcherEvent::MonsterDied {
+            monster_id,
+            mode,
+            area_id: None,
+            describe_id: 0,
+        });
     }
 
     #[test]
@@ -223,6 +285,95 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 2);
         assert_eq!(harness.progress(solo).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn element_ball_counts_each_energy_item_use() {
+        let mut harness = Harness::new();
+        let watcher = config(WatcherTriggerType::ElementBall, ["", "", "", "", ""], 5);
+        harness.add(ID, &watcher);
+
+        harness.feed(WatcherEvent::ElementEnergyItemUsed);
+        harness.feed(WatcherEvent::ElementEnergyItemUsed);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+    }
+
+    fn interacted(harness: &mut Harness, gadget_id: GadgetId, area_id: u32) {
+        harness.feed(WatcherEvent::GadgetInteractConsumed { gadget_id, area_id });
+    }
+
+    #[test]
+    fn unlock_gate_temple_counts_a_listed_gadget_in_the_city_and_areas() {
+        let mut harness = Harness::new();
+        let gadgets = format!("{};70360068", SHRINE.0);
+        let watcher = config(
+            WatcherTriggerType::UnlockGateTemple,
+            [&gadgets, "1", &AREA.to_string(), "", ""],
+            10,
+        );
+        harness.add(ID, &watcher);
+
+        interacted(&mut harness, SHRINE, AREA);
+        interacted(&mut harness, SHRINE, FAR_AREA);
+        interacted(&mut harness, SHRINE, LONE_AREA);
+        interacted(&mut harness, GadgetId(70_360_001), AREA);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_gate_temple_refreshes_from_past_interacts_only_without_a_city() {
+        let mut harness = Harness::new();
+        let in_city = WatcherId::new(WatcherKind::Achievement, 2);
+        interacted(&mut harness, SHRINE, LONE_AREA);
+        interacted(&mut harness, SHRINE, AREA);
+        interacted(&mut harness, GadgetId(70_360_068), AREA);
+        interacted(&mut harness, GadgetId(70_360_001), AREA);
+
+        let gadgets = format!("{};70360068", SHRINE.0);
+        let any = config(
+            WatcherTriggerType::UnlockGateTemple,
+            [&gadgets, "", "", "", ""],
+            10,
+        );
+        let city = config(
+            WatcherTriggerType::UnlockGateTemple,
+            [&gadgets, "1", "", "", ""],
+            10,
+        );
+        harness.add(ID, &any);
+        harness.add(in_city, &city);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 3);
+        assert_eq!(harness.progress(in_city).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn kill_monster_in_area_needs_a_listed_area_and_describe_id() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::KillMonsterInArea,
+            ["100,101", "10201,00402", "", "", ""],
+            3,
+        );
+        harness.add(ID, &watcher);
+
+        for (area_id, describe_id) in [
+            (Some(100), 402),
+            (Some(102), 10201),
+            (Some(101), 10203),
+            (None, 10201),
+        ] {
+            harness.feed(WatcherEvent::MonsterDied {
+                monster_id: HILICHURL,
+                mode: RunMode::Single,
+                area_id,
+                describe_id,
+            });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 
     #[test]

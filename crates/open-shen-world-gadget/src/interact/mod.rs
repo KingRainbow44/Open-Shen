@@ -142,6 +142,8 @@ pub struct GadgetInteracted {
     pub group_id: GroupId,
     pub config_id: ConfigId,
     pub kind: InteractKind,
+    /// The script entry's interact row, official `GadgetInteractComp`'s; `None` without one.
+    pub interact_id: Option<u32>,
 }
 
 impl Event for GadgetInteracted {}
@@ -323,6 +325,9 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             .map_or(Entity::PLACEHOLDER, |in_scene| in_scene.scene),
     };
     let from = world.get::<FromGroup>(gadget).copied();
+    let interact_id = world
+        .get::<Gadget>(gadget)
+        .and_then(|held| held.interact_id);
     match plan.effect {
         InteractEffect::None => {}
         InteractEffect::SetState(state) => {
@@ -354,6 +359,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             group_id: from.map_or(GroupId(0), |from| from.group_id),
             config_id: from.map_or(ConfigId(0), |from| from.config_id),
             kind: plan.kind,
+            interact_id,
         };
         emit(world, interacted);
     }
@@ -546,6 +552,7 @@ mod tests {
         let interacted = fixture.harness.events::<GadgetInteracted>();
         assert_eq!(interacted.len(), 1);
         assert_eq!(interacted[0].config_id, ConfigId(2));
+        assert_eq!(interacted[0].interact_id, Some(1));
     }
 
     #[test]
@@ -565,6 +572,7 @@ mod tests {
         assert_eq!(interacted.len(), 1);
         assert_eq!(interacted[0].gadget_id, QUEST_HARP);
         assert_eq!(interacted[0].kind, InteractKind::QuestGadget);
+        assert_eq!(interacted[0].interact_id, None);
     }
 
     #[test]

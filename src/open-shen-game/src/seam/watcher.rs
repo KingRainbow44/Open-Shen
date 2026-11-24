@@ -20,11 +20,14 @@ use open_shen_player_watcher::{
     report_with_cx, set_leaf_refresh,
 };
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
-use open_shen_types::{DungeonId, SceneId, SkillId, Uid};
+use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, SkillId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, AvatarSkillStarted, StateChange};
-use open_shen_world_combat::{AvatarDied, AvatarFellHurt, AvatarMotionChanged, CreatureDamaged};
+use open_shen_world_combat::{
+    AvatarDied, AvatarFellHurt, AvatarMotionChanged, CreatureDamaged, ElementEnergyItemUsed,
+};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::chest::ChestOpened;
+use open_shen_world_gadget::interact::GadgetInteracted;
 use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExitHooks, VehicleExited};
 use open_shen_world_gadget::{
     BossKilledByHate, Gadget, Monster, MonsterDied, WatcherProgressAdded,
@@ -76,6 +79,8 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(avatar_died);
     r.on_event(challenge_finished);
     r.on_event(chest_opened);
+    r.on_event(gadget_interacted);
+    r.on_event(element_energy_item_used);
     r.on_event(vehicle_entered);
     r.on_event(watcher_progress_added);
     r.on_event(player_action_marked);
@@ -141,9 +146,16 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
     }
 
     // The haters stand in for official `getDropSurroundPlayers`, as world-gadget's drops do.
+    let area_id = event.uids.first().and_then(|&uid| {
+        let player = world.resource::<PlayerIndex>().get(uid)?;
+        let scene_id = WorldFacts::of(world, player).scene_id;
+        monster_area(world, scene_id, event.group_id, event.config_id)
+    });
     let died = WatcherEvent::MonsterDied {
         monster_id: event.monster_id,
         mode: run_mode(world),
+        area_id,
+        describe_id,
     };
     for &uid in &event.uids {
         feed_uid(world, uid, &died);
@@ -308,20 +320,59 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
     let input = WatcherEvent::ChestOpened {
         scene_id,
         gadget_id: event.gadget_id,
-        area_id: chest_area(world, scene_id, event).unwrap_or(0),
+        area_id: gadget_area(world, scene_id, event.group_id, event.config_id).unwrap_or(0),
     };
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
 }
 
+/// Official `GadgetInteractComp::interact`, for a gadget its script gives an interact row.
+fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
+    if event.interact_id.is_none() {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let scene_id = WorldFacts::of(world, player).scene_id;
+    let input = WatcherEvent::GadgetInteractConsumed {
+        gadget_id: event.gadget_id,
+        area_id: gadget_area(world, scene_id, event.group_id, event.config_id).unwrap_or(0),
+    };
+    feed(world, player, &input);
+}
+
+fn element_energy_item_used(world: &mut World, event: &ElementEnergyItemUsed) {
+    feed(world, event.player, &WatcherEvent::ElementEnergyItemUsed);
+}
+
 /// Official `Gadget::getAreaId`: its group script entry's area, none outside a group.
-fn chest_area(world: &World, scene_id: SceneId, event: &ChestOpened) -> Option<u32> {
+fn gadget_area(
+    world: &World,
+    scene_id: SceneId,
+    group_id: GroupId,
+    config_id: ConfigId,
+) -> Option<u32> {
     let scene = scene_entity(world, scene_id)?;
-    let group = world.get::<Group>(find_group(world, scene, event.group_id)?)?;
+    let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
     let mut gadgets = group.script.gadgets.iter();
     gadgets
-        .find(|gadget| gadget.config_id == event.config_id)?
+        .find(|gadget| gadget.config_id == config_id)?
         .area_id
+}
+
+/// The monster's script entry area, 0 when unset; `None` without the entry, which official skips.
+fn monster_area(
+    world: &World,
+    scene_id: SceneId,
+    group_id: GroupId,
+    config_id: ConfigId,
+) -> Option<u32> {
+    let scene = scene_entity(world, scene_id)?;
+    let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
+    let mut monsters = group.script.monsters.iter();
+    let entry = monsters.find(|monster| monster.config_id == config_id)?;
+    Some(entry.area_id.unwrap_or(0))
 }
 
 /// A vehicle type whose 7.2 code is unrecovered moves no watcher.

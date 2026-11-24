@@ -18,6 +18,7 @@ use tracing::{debug, error, warn};
 use super::{avatars, by_guid, choose_avatar, is_formal};
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::basic::open_state::OpenStateId;
+use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{ActionReason, check_loose, grant};
 
 const OPEN_STATE_EXPEDITION: OpenStateId = OpenStateId(39);
@@ -436,12 +437,13 @@ fn on_finish(world: &mut World, fired: Fired) {
         rearm_if_doing(world, avatar);
         return;
     }
-    let (Some((_, uid)), Some(guid)) = (owner_of(world, avatar), world.get::<ObjectGuid>(avatar))
+    let (Some((player, uid)), Some(guid)) =
+        (owner_of(world, avatar), world.get::<ObjectGuid>(avatar))
     else {
         return;
     };
     let guid = guid.0;
-    let Some(expedition) = world.get::<AvatarExpedition>(avatar) else {
+    let Some(expedition) = world.get::<AvatarExpedition>(avatar).copied() else {
         return;
     };
 
@@ -450,6 +452,12 @@ fn on_finish(world: &mut World, fired: Fired) {
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
+
+    let finished = PlayerEventKind::ExpeditionFinished {
+        guid,
+        expedition_id: expedition.id,
+    };
+    emit_player(world, player, finished);
 }
 
 fn finish_if_due(world: &mut World, avatar: Entity) -> bool {
@@ -1042,6 +1050,24 @@ mod tests {
             back.map(|back| (back.id, back.hours)),
             Some((EXPEDITION, 4))
         );
+    }
+
+    #[test]
+    fn an_expedition_the_timer_finishes_tells_the_watchers() {
+        let mut harness = Harness::spawned();
+        at_rank(&mut harness, 14);
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        sent_out(&mut harness, guid, EXPEDITION).unwrap();
+
+        harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.settle();
+
+        let finished = PlayerEventKind::ExpeditionFinished {
+            guid,
+            expedition_id: EXPEDITION,
+        };
+        assert!(harness.events().contains(&finished));
     }
 
     #[test]

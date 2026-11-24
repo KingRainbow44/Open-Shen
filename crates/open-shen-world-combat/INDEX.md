@@ -52,11 +52,12 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
   or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
-  `ITEM_USE_ADD_ALL_ENERGY` uses, from the player's current avatar), `clear_energy`,
+  `ITEM_USE_ADD_ALL_ENERGY` uses, from the player's current avatar, each gain emitting
+  `ElementEnergyItemUsed`), `clear_energy`,
   `zero_energy` (on an avatar's death, and before the quest element change swaps its depot),
   `add_special_energy` and `clear_special_energy` (Mavuika's and Skirk's gauge, which no
   particle, item or `ReviveElemEnergy` reaches).
-  - [x] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
+  - [ ] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
     his on-field burst ring by 3 energy, so three fill about a third of it.
   - [ ] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
     Electro avatar; its burst bar rose about a fifth as much per particle as Kaeya's.
@@ -67,7 +68,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars, with old, current and max
   HP), `AvatarHpChanged`,
   `SkillSucceeded` (an avatar caster's `EvtDoSkillSuccNotify`), `AvatarMotionChanged` (an
-  accepted motion change of an owned avatar, for the watcher stats) and `AvatarFellHurt`.
+  accepted motion change of an owned avatar, for the watcher stats), `AvatarFellHurt` and
+  `ElementEnergyItemUsed` (official `UseElementEnergyItemEvent`).
 - `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
   then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
   taken only up to official's 50, and only those forwarded under a strict switch). A dropped hit

@@ -69,3 +69,11 @@ pub struct AvatarFellHurt {
 }
 
 impl Event for AvatarFellHurt {}
+
+/// Official `UseElementEnergyItemEvent`: once per team energy gain of a used or picked item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ElementEnergyItemUsed {
+    pub player: Entity,
+}
+
+impl Event for ElementEnergyItemUsed {}
