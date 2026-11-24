@@ -145,6 +145,8 @@ message HomePlantSubFieldBin {
   uint32 seed_id = 1;
   uint64 planted_at_ms = 2;
   uint32 home_gather_id = 3;
+  // Official `gather_index_list`: the crop's points not yet harvested, ascending.
+  repeated uint32 gathers_left = 4;
 }
 
 // Tag `world-home/limited-shop`, official `HomeLimitedShopCompBin`.

@@ -7,11 +7,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{
     AbilityTables, AvatarTables, ConstValueRow, ConstValues, CustomConfigRow, CustomSlotRow,
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, DropTables, DungeonTables,
-    GadgetConfigs, GadgetRow, GadgetTables, HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow,
-    HomeFurnitureRow, HomeGather, HomeGroupConfig, HomeLeastShopRow, HomeLevelRow,
-    HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables, ItemTables,
-    LimitShopCond, MonsterTables, MultiTable, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table, WeaponTables,
+    GadgetConfigs, GadgetRow, GadgetTables, GatherBundlePoint, GatherBundleRow, GatherRow,
+    HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow, HomeFurnitureRow, HomeGather,
+    HomeGroupConfig, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow,
+    HomePlantRow, HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable, NpcTables,
+    ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, GadgetId, GroupId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid,
@@ -64,6 +64,15 @@ pub(crate) const FLOWER: ItemId = ItemId(373801);
 pub(crate) const KEY_PART: ItemId = ItemId(10092);
 pub(crate) const CUSTOM_PARTS_MAX: usize = 20;
 pub(crate) const SEED: ItemId = ItemId(130001);
+pub(crate) const SPROUT: GadgetId = GadgetId(77215019);
+/// `SEED`'s tree crop: bundle `TREE_BUNDLE`, fruit points 0 and 2 of gather `TREE_GATHER`.
+pub(crate) const TREE_GATHER: u32 = 7001;
+pub(crate) const TREE_BUNDLE: u32 = 150001;
+pub(crate) const TREE_BASE: GadgetId = GadgetId(77305001);
+pub(crate) const FRUIT: GadgetId = GadgetId(77304001);
+/// `SEED`'s single gadget crop.
+pub(crate) const CROP_GATHER: u32 = 7002;
+pub(crate) const CROP: GadgetId = GadgetId(77304002);
 pub(crate) const SPROUT_SECS: u32 = 86_400;
 pub(crate) const GROW_SECS: u32 = 252_000;
 pub(crate) const COMPANION: AvatarId = AvatarId(10000047);
@@ -194,18 +203,20 @@ pub(crate) fn tables() -> HomeTables {
     let plant = HomePlantRow {
         seed_id: SEED,
         field_id: FIELD,
-        sprout_gadget_id: GadgetId(77215019),
+        sprout_gadget_id: SPROUT,
         sprout_secs: SPROUT_SECS,
         grow_secs: GROW_SECS,
         gather_ids: vec![2023],
         home_gathers: vec![
             HomeGather {
-                home_gather_id: 7001,
+                home_gather_id: TREE_GATHER,
                 weight: 20,
+                bundle_id: TREE_BUNDLE,
             },
             HomeGather {
-                home_gather_id: 7002,
+                home_gather_id: CROP_GATHER,
                 weight: 10,
+                bundle_id: 0,
             },
         ],
     };
@@ -510,8 +521,60 @@ pub(crate) fn world() -> World {
     world
 }
 
+/// The sprout, the tree, its fruit and the single crop of `SEED`, with their gather rows.
+pub(crate) fn crop_gadgets() -> GadgetTables {
+    let gadget = |id: GadgetId, kind: &str| GadgetRow {
+        id,
+        gadget_type: kind.to_owned(),
+        ..GadgetRow::default()
+    };
+    let gather = |point_type, gadget_id, item| GatherRow {
+        point_type,
+        gadget_id,
+        item_id: ItemId(item),
+        is_forbid_guest: true,
+        ..GatherRow::default()
+    };
+    let point = |point_type, offset_x| GatherBundlePoint {
+        point_type,
+        offset_x,
+        ..GatherBundlePoint::default()
+    };
+    let gadgets = vec![
+        gadget(SPROUT, "Gadget"),
+        gadget(TREE_BASE, "Gadget"),
+        gadget(FRUIT, "GatherObject"),
+        gadget(CROP, "GatherObject"),
+    ];
+    let gathers = vec![
+        gather(TREE_GATHER, FRUIT, 100_029),
+        gather(CROP_GATHER, CROP, 100_012),
+    ];
+    let bundle = GatherBundleRow {
+        id: TREE_BUNDLE,
+        base_gadget_id: TREE_BASE,
+        points: vec![
+            point(TREE_GATHER, 0.0),
+            point(0, 0.0),
+            point(TREE_GATHER, 2.0),
+        ],
+    };
+
+    GadgetTables {
+        gadgets: Table::from_rows("gadgets", gadgets).unwrap(),
+        gathers: Table::from_rows("gathers", gathers).unwrap(),
+        gather_bundles: Table::from_rows("bundles", vec![bundle]).unwrap(),
+        ..GadgetTables::default()
+    }
+}
+
 /// A home world of `OWNER` built by the real plugins, so its scenes can spawn.
 pub(crate) fn live_world() -> World {
+    live_world_with(GadgetTables::default())
+}
+
+/// `live_world` with `gadgets` in its pack.
+pub(crate) fn live_world_with(gadgets: GadgetTables) -> World {
     let mut registrar = Registrar::new();
     registrar.add(crate::PLUGIN);
     let registry = Arc::new(registrar.finish().unwrap());
@@ -520,7 +583,7 @@ pub(crate) fn live_world() -> World {
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(AvatarTables::default());
     pack.set_weapon(WeaponTables::default());
-    pack.set_gadget(GadgetTables::default());
+    pack.set_gadget(gadgets);
     pack.set_monster(MonsterTables::default());
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
