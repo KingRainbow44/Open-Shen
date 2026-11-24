@@ -138,6 +138,9 @@ pub enum Effect {
     CreateCard {
         card: CardId,
         place: Place,
+        /// A copy already there adds its starting tokens up to this, instead of resetting them.
+        #[serde(default)]
+        max_stack: Option<Value>,
     },
     DestroyCard {
         target: Target,
@@ -201,8 +204,8 @@ impl Effect {
             Self::AbsorbUnusedDice { max, .. } => out.push(*max),
             Self::ChangeCardVar { value, .. } => out.push(*value),
             Self::DamageRevise { delta } => out.push(*delta),
+            Self::CreateCard { max_stack, .. } => out.extend(max_stack),
             Self::AttachElement { .. }
-            | Self::CreateCard { .. }
             | Self::DestroyCard { .. }
             | Self::TransferModifyCard { .. }
             | Self::TransferEnergy { .. }
@@ -221,12 +224,16 @@ pub enum Modifier {
     },
     BeingHitDamageRevise {
         delta: Value,
+        #[serde(default)]
+        when: Condition,
     },
     BeingHitDamageReduceToHalf,
     DamageRevise {
         delta: Value,
         #[serde(default)]
         when: Condition,
+        #[serde(default)]
+        scope: ReviseScope,
     },
     AttachPhysicDamageToElement {
         element: Element,
@@ -254,8 +261,7 @@ impl Modifier {
     fn values(&self, out: &mut Vec<Value>) {
         match self {
             Self::AddShield { points } => out.push(*points),
-            Self::BeingHitDamageRevise { delta } => out.push(*delta),
-            Self::DamageRevise { delta, when } => {
+            Self::BeingHitDamageRevise { delta, when } | Self::DamageRevise { delta, when, .. } => {
                 out.push(*delta);
                 when.values(out);
             }
@@ -269,6 +275,16 @@ impl Modifier {
             | Self::FixRerollDice { .. } => {}
         }
     }
+}
+
+/// Whose damage a `DamageRevise` adds to.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum ReviseScope {
+    /// The damage of what the card covers.
+    #[default]
+    Covered,
+    /// Any damage the owner's characters and summons deal.
+    OwnSide,
 }
 
 /// Official `ConfigGCGCondition*`, added as scripts need them.
@@ -305,6 +321,12 @@ pub enum Condition {
         parity: Parity,
     },
     CurRoundHasCharacterDie,
+    /// The damage being revised is one of `of` (official `GlobalCheckCurSkillDamageElementType`).
+    CurDamageElement {
+        of: Vec<DamageElement>,
+    },
+    /// The damage being revised goes to the active character of this card's opponent.
+    DamageToOpponentActive,
 }
 
 impl Condition {
@@ -323,7 +345,9 @@ impl Condition {
             | Self::CurSkillHasTag { .. }
             | Self::CurCardHasTag { .. }
             | Self::CheckParity { .. }
-            | Self::CurRoundHasCharacterDie => {}
+            | Self::CurRoundHasCharacterDie
+            | Self::CurDamageElement { .. }
+            | Self::DamageToOpponentActive => {}
         }
     }
 }
@@ -355,8 +379,10 @@ pub enum Target {
     OpponentActive,
     OpponentStandby,
     OpponentCharacters,
-    /// The character the firing event is about.
+    /// The character the firing event is about; a reaction skill's is the reacted one.
     EventCharacter,
+    /// The characters on the event character's side but it.
+    EventCharacterOthers,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -397,6 +423,8 @@ pub enum SwitchTo {
     Previous,
     OpponentNext,
     OpponentPrevious,
+    /// The event character's side, only while that character is its living active one.
+    EventCharacterNext,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

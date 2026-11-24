@@ -1,0 +1,13 @@
+{
+  "name": "Reaction_109",
+  "on_use": [
+    {
+      "type": "Damage",
+      "element": {
+        "Of": "Pyro"
+      },
+      "amount": 1,
+      "target": "EventCharacterOthers"
+    }
+  ]
+}

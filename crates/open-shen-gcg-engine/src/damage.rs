@@ -107,6 +107,7 @@ impl Duel {
                     skill: reaction.skill,
                     from_seq: seq,
                     use_kind: SkillUse::Effect,
+                    reacted: Some(damage.target),
                 },
                 Action::ReactionEnd {
                     skill: reaction.skill,

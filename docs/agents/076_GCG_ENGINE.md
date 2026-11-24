@@ -413,8 +413,68 @@ Pipeline, in order:
 6. HP. Piercing damage skips steps 2 to 5. HP at 0 marks `Defeated` (revive effects are triggers).
 
 `reaction.rs` holds only aura bookkeeping and the table lookup; what each reaction does (melt's
-bonus, frozen, crystallize's shield, the summons of burning) is the reaction skills' scripts
-(stage 3), so the engine carries no reaction numbers.
+bonus, frozen, crystallize's shield, the summons of burning) is the reaction skills' scripts, so
+the engine code carries no reaction numbers; the scripts themselves ship as built-ins (below).
+
+### Reaction skills (built in)
+
+The reaction skills rules 1 and 2 enable (`GCGElementReactionExcelConfigData` 101 to 117, each
+naming the skill of its own id) and the five cards they create are scripts in this crate's schema,
+shipped with the engine as `src/builtin/<skillJson>.json` because every rule 2 PvE duel needs them
+before any pack content exists. `CardCatalog::load` adds a built-in for each `skillJson` a skill row
+names that the pack's `Server/Gcg/Skill/` lacks, so a pack file of the same name replaces it; a
+built-in counts in the fingerprint like a pack script. The official configs are server-only
+(`079#gcg-skill-configs`); the scripts are Open Shen's reading of the 7.2 client's own rule text
+(client recovery: `GCGKeywordExcelConfigData` 101 to 107 and the descriptions of cards 106, 111,
+115, 116 and 117, from the text map), not recovered configs. Rule 3's 121 to 137 have no built-in
+and stay refused at setup.
+
+| Skill | Reaction | On the hit | Then |
+|---|---|---|---|
+| 101 `Reaction_101` | Melt (Cryo, Pyro) | +2 | |
+| 102 `Reaction_102` | Vaporize (Hydro, Pyro) | +2 | |
+| 103 `Reaction_103` | Overloaded (Electro, Pyro) | +2 | the target's side switches to its next character, if the target is its living active one |
+| 104 `Reaction_104` | Superconduct (Electro, Cryo) | +1 | 1 Piercing to every other character of the target's side |
+| 105 `Reaction_105` | Electro-Charged (Electro, Hydro) | +1 | as 104 |
+| 106 `Reaction_106` | Frozen (Cryo, Hydro) | +1 | status Frozen (106) on the target |
+| 107 to 110 `Reaction_107` to `Reaction_110` | Swirl of Cryo, Hydro, Pyro, Electro | none | 1 of the swirled element to every other character of the target's side |
+| 111 to 114 `Reaction_111` (one script) | Crystallize of Cryo, Hydro, Pyro, Electro | +1 | combat status Crystallize (111) for the attacker's side, 1 shield, stacking to 2 |
+| 115 `Reaction_115` | Burning (Pyro, Dendro) | +1 | summon Burning Flame (115) for the attacker's side, stacking to 2 usages |
+| 116 `Reaction_116` | Bloom (Hydro, Dendro) | +1 | combat status Dendro Core (116) for the attacker's side |
+| 117 `Reaction_117` | Quicken (Electro, Dendro) | +1 | combat status Catalyzing Field (117) for the attacker's side |
+
+The created cards: Frozen `Reaction_1061` (tag `GCG_TAG_FORBIDDEN_ATTACK`; usage 1, +2 taken from
+Physical or Pyro damage, which uses it up; leaves in the End phase), Crystallize
+`_Global_LifeAsShield` (1 shield), Burning Flame `Reaction_1151` (End phase: 1 Pyro to the opposing
+active character; usage 1), Dendro Core `Reaction_1161` (+2 to the owner's side's Pyro or Electro
+damage to the opposing active character; usage 1) and Catalyzing Field `Reaction_1171` (+1 to
+Electro or Dendro, likewise; usage 2).
+
+Vocabulary they add (agent, unless an official source is named):
+
+- A reaction skill's scripts run with an event about the reacted character (`Action::UseSkill`'s
+  `reacted`), so `Target::EventCharacter` is the target.
+- `Target::EventCharacterOthers`: the event character's side but it ("all opposing characters
+  except the target", read as the target's side).
+- `SwitchTo::EventCharacterNext`: the event character's side switches to its next living
+  character, only while the event character is that side's living active one.
+- `CreateCard.max_stack`: a copy already there adds its starting tokens up to that value instead
+  of resetting them (Crystallize's 2 shield points, Burning Flame's 2 usages).
+- `Modifier::BeingHitDamageRevise.when`, default `Always`.
+- `Modifier::DamageRevise.scope`: `Covered` (default, the coverage rule above) or `OwnSide`, any
+  damage the owner's characters and summons deal; Dendro Core and Catalyzing Field read "when you
+  deal", where character buffs read "your character deals".
+- `Condition::CurDamageElement { of }` (official `GlobalCheckCurSkillDamageElementType`) and
+  `Condition::DamageToOpponentActive`, read on the damage being revised; `Event` carries that
+  damage's `element` and `target`.
+- A character holding a card tagged `GCG_TAG_FORBIDDEN_ATTACK` cannot attack, as official
+  `GCGUtils::isCanAttack` (`common/gcg_utils.cpp`) checked by `GCGPhaseMain::attack`; the AI's
+  `usable_skills` skips such a character.
+
+Tests: one per reaction from the rule text's numbers (`builtin.rs`), one per vocabulary item in
+its module, the pack-wins and only-named loading rules, and an `OPEN_SHEN_TEST_PACK` test that the
+7.2 pack's rule 2 runs every reaction. Frozen's stack and usage display, and whether the client
+expects Frozen's removal at the End phase or at the round's end, are in-game checks.
 
 ### Script vocabulary (stage 2)
 
@@ -989,7 +1049,7 @@ resolution order; `GameOver` is the last message of the last pack.
 | `GCGGameExcelConfigData` | rule and decks per game id | exists |
 | `ConstValueExcelConfigData` | `CONST_VALUE_GCG_*` limits | exists, names clean |
 | `BinOutput/GCG/Gcg_DeclaredValueSet` | declared numbers per skill script | exists (903 files) |
-| `Server/Gcg/Skill/*.json` | skill scripts | **blocked**: does not exist, must be authored |
+| `Server/Gcg/Skill/*.json` | skill scripts | **blocked**: does not exist, must be authored; the reaction skills ship as built-ins |
 | `Server/Gcg/Ai/*.json`, `Server/Gcg/AiDecks.json` | AI trees and the deck to tree map | authored; `default` reconstructed from the official node set |
 
 Stage 1 can be built and tested with the test catalog; a real duel needs stage 3 content.
@@ -1166,7 +1226,11 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   one variant per test.
 - [x] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
 - [ ] Stage 3 (pack repository): request the `Server/Gcg/Skill/` overlay in 018's format; author
-  reaction skills and the starter deck's scripts; report which decks become playable.
+  the starter deck's scripts; report which decks become playable.
+- [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
+  with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
+- [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
+  client; until then rule 3 duels stay refused at setup.
 - [ ] Stage 3 (pack repository): build the text map extraction for the card game tables (see the
   reminder under Data), then author the remaining cards from their descriptions, one card per
   agent sitting.
@@ -1284,3 +1348,13 @@ None.
   longer refuses Omni or own-element dice, which official accepts. The never-illegal property test
   now checks the tree's own choice, also with free switches in play, and `decide` logs a refused
   choice. `AiError` carries typed sources; inlining has a node limit.
+- [11-24-2026] (02:41:51) `feat/gcg-engine-reaction-skills`: every rule 1 and 2 duel was refused
+  (12114) because skills 101 to 117 had no script. They and the five cards they create (Frozen,
+  Crystallize, Burning Flame, Dendro Core, Catalyzing Field) now ship as built-in scripts, written
+  from the client's rule text; the pack can replace any by name. Rule 3 (121 to 137) stays
+  refused. Agent picks: built-ins load only for names a skill row uses; "except the target" is
+  the target's side; Overloaded switches only a living active target; Dendro Core and Catalyzing
+  Field cover the owner's summons too (`ReviseScope::OwnSide`); Frozen holds usage 1 so the +2
+  hit uses it up, and leaves by an End phase trigger. `RULES_REVISION` stays 3: the built-ins
+  enter the fingerprint as scripts. A rule 2 duel now passes the reaction gate and stops at the
+  next one, decks with unwritten card skills (`SetupError::Unplayable`).
