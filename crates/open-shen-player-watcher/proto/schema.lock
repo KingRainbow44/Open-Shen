@@ -3,6 +3,7 @@ message RecordValueBin
   field 1 max_dash_time_ms float implicit
   field 2 max_fly_time_ms float implicit
   field 3 max_fly_map_distance float implicit
+  field 4 max_critical_damage float implicit
 message RelicLevelCountsBin
   field 1 rank uint32 implicit
   field 2 levels map<uint32,uint32> repeated

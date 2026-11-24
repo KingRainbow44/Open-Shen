@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::MotionState;
-use open_shen_resources::{AbilityState, WatcherTriggerType};
+use open_shen_resources::{AbilityState, FeatureTagGroups, WatcherTriggerType};
 use open_shen_types::Vec3;
 use tracing::warn;
 
@@ -221,6 +221,7 @@ pub struct Records {
     pub max_dash_ms: f32,
     pub max_fly_ms: f32,
     pub max_fly_distance: f32,
+    pub max_critical_damage: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +229,7 @@ pub enum Record {
     DashTime,
     FlyTime,
     FlyDistance,
+    CriticalDamage,
 }
 
 impl Records {
@@ -236,6 +238,7 @@ impl Records {
             Record::DashTime => self.max_dash_ms,
             Record::FlyTime => self.max_fly_ms,
             Record::FlyDistance => self.max_fly_distance,
+            Record::CriticalDamage => self.max_critical_damage,
         }
     }
 
@@ -244,6 +247,7 @@ impl Records {
             Record::DashTime => &mut self.max_dash_ms,
             Record::FlyTime => &mut self.max_fly_ms,
             Record::FlyDistance => &mut self.max_fly_distance,
+            Record::CriticalDamage => &mut self.max_critical_damage,
         }
     }
 }
@@ -257,6 +261,21 @@ pub fn raise_dash(world: &mut World, player: Entity, dash_ms: u32) {
 pub fn raise_fly(world: &mut World, player: Entity, fly_ms: u32, distance: f32) {
     raise(world, player, Record::FlyTime, fly_ms as f32);
     raise(world, player, Record::FlyDistance, distance);
+}
+
+/// Official `tryUpdateMaxCriticalDamage`; callers keep to critical hits on monsters, not animals.
+pub fn raise_critical_damage(world: &mut World, player: Entity, damage: f32) {
+    raise(world, player, Record::CriticalDamage, damage);
+}
+
+/// 3.4 keeps it in a function static; the one tag every 7.2 animal and fish carries.
+pub const ANIMAL_FEATURE_TAG_ID: u32 = 9001;
+
+/// Official `TxtConfigMgr::isMonsterAnimal`, given the monster row's feature tag group.
+pub fn is_animal(feature_tags: &FeatureTagGroups, feature_tag_group_id: u32) -> bool {
+    feature_tags
+        .tags(feature_tag_group_id)
+        .contains(&ANIMAL_FEATURE_TAG_ID)
 }
 
 /// Only a strictly larger value is kept and told to the watchers.
@@ -405,6 +424,7 @@ fn distance(from: Vec3, to: Vec3) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::FeatureTagGroupRow;
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -520,6 +540,43 @@ mod tests {
         assert_eq!(state_code(AbilityState::ElementGrass), Some(0x8000_0000));
         assert_eq!(state_code(AbilityState::ElementOverdose), None);
         assert_eq!(state_code(AbilityState::NyxState), None);
+    }
+
+    #[test]
+    fn the_critical_damage_record_keeps_only_a_larger_hit_and_its_watcher_follows() {
+        let mut harness = Harness::new();
+        let critical = WatcherId::new(WatcherKind::Achievement, 81030);
+        harness.add(
+            critical,
+            &config(
+                WatcherTriggerType::MaxCriticalDamage,
+                ["", "", "", "", ""],
+                10_000,
+            ),
+        );
+        assert_eq!(harness.progress(critical).unwrap().cur, 0);
+
+        harness.run(|world, player| raise_critical_damage(world, player, 1_200.5));
+        harness.run(|world, player| raise_critical_damage(world, player, 900.0));
+
+        assert_eq!(harness.progress(critical).unwrap().cur, 1_200);
+        let records = harness
+            .world
+            .get::<Watchers>(harness.player)
+            .unwrap()
+            .records;
+        assert_eq!(records.max_critical_damage, 1_200.5);
+    }
+
+    #[test]
+    fn a_monster_is_an_animal_only_with_feature_tag_9001() {
+        let row = |group_id, tag_ids| FeatureTagGroupRow { group_id, tag_ids };
+        let rows = vec![row(1, vec![9004, 9001]), row(2, vec![9004, 9200])];
+        let tags = FeatureTagGroups::from_rows("groups", rows).unwrap();
+
+        assert!(is_animal(&tags, 1));
+        assert!(!is_animal(&tags, 2));
+        assert!(!is_animal(&tags, 3));
     }
 
     #[test]
