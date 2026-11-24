@@ -154,7 +154,7 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   - [x] **In-game:** with that entry, in chat `fungus capture 4`, then `tp 0 300 0 3` and back
     with `tp -858 235 3897 3` so the group loads again; fungus 512001 (monster 26090491) no
     longer spawns, 512002 still does.
-  - [ ] **In-game:** with that entry, in chat `fungus capture 1`, `fungus cultivate 1`, then
+  - [x] **In-game:** with that entry, in chat `fungus capture 1`, `fungus cultivate 1`, then
     `actdungeon fungus 8101`; dungeon 8101 (scene 47101) loads and the server log has no
     `ScriptLib.GetCurFungusFighterTrainingParams` or `SetCurFungusFighterTrainingParams` failure
     for group 247101001, whose load picks the round 1 pools.
