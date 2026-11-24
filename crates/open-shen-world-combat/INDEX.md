@@ -300,8 +300,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
-  - [ ] **In-game:** sprint until the wheel is half empty and log out at once; after logging back
-    in the wheel starts from the same value.
+  - [ ] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
+    logging back in the wheel starts at or above the logout value and below full, never reset to
+    full.
   - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
     plays and the team loads back in at the shore.
 - `src/statistic.rs`: `DungeonFightStatistic` on a scene entity (official `DungeonFightStatistic`):

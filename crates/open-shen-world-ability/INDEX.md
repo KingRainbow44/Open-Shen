@@ -94,7 +94,7 @@ authorities read.
   - [ ] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
   - [x] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
     there after swapping avatars.
-  - [ ] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
+  - [x] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
     client's bar after release.
   - [ ] **In-game:** in Dragonspine with the cold meter partly filled, stand by a warming source
     (a lit bonfire or a Scarlet Quartz); the Sheer Cold meter drops and the props follow.
