@@ -109,6 +109,7 @@ mod tests {
     use crate::testing::OWNER;
 
     const COLD: u32 = 1;
+    const COLD_HIDE_AND_SEEK: u32 = 14;
 
     fn config(kind: ActionKind, params: ActionParams) -> ConfigAction {
         let Site::Action(action) = action(kind, params) else {
@@ -158,9 +159,19 @@ mod tests {
         let (mut stage, ctx) = metered_stage();
 
         let world = &mut stage.harness.world;
-        add_climate_meter(world, &ctx, &add("ColdHideAndSeek", 30.0)).unwrap();
+        add_climate_meter(world, &ctx, &add("Lukewarm", 30.0)).unwrap();
 
         assert_eq!(meter(&mut stage), None);
+    }
+
+    #[test]
+    fn the_hide_and_seek_cold_moves_the_meter_under_its_client_code() {
+        let (mut stage, ctx) = metered_stage();
+
+        let world = &mut stage.harness.world;
+        add_climate_meter(world, &ctx, &add("ColdHideAndSeek", 30.0)).unwrap();
+
+        assert_eq!(meter(&mut stage), Some((COLD_HIDE_AND_SEEK, 30.0)));
     }
 
     #[test]
