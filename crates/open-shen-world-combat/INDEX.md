@@ -174,7 +174,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `set_life_state`, `revive`, the life state notifies.
   - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
     party bar greys it out and a co-op partner sees the death animation.
-  - [ ] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
+  - [x] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
