@@ -2161,6 +2161,7 @@ mod tests {
             before: Phase::Reroll,
             after: Phase::PreMain,
             allowed: Vec::new(),
+            offered: Vec::new(),
         };
         assert!(!msgs(&packs).contains(&&premain));
         assert_eq!(phase, Phase::Reroll);
