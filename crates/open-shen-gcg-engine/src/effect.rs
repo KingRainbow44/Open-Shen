@@ -85,7 +85,7 @@ impl Duel {
                         continue;
                     };
                     self.stats[owner.index()].reactions += 1;
-                    self.skill_reacted = true;
+                    self.skill_reactions.push(reaction.skill);
                     self.result_seq += 1;
                     let seq = self.result_seq;
                     self.emit(Msg::NoDamageSkillResult {
@@ -1337,7 +1337,7 @@ impl Duel {
             card: Some(card),
             ..Event::at(TriggerPoint::LeavePlay, owner)
         };
-        let actions = self.collect(catalog, &event);
+        let mut actions = self.collect(catalog, &event);
 
         let state = self.cards.get_mut(&card).expect("in play");
         let zone = state.zone;
@@ -1371,6 +1371,12 @@ impl Duel {
             cards: vec![card],
             reason,
         });
+        if zone == Zone::Summon {
+            actions.push(Action::Fire(Event {
+                card: Some(card),
+                ..Event::at(TriggerPoint::SummonLeavePlay, owner)
+            }));
+        }
 
         actions
     }

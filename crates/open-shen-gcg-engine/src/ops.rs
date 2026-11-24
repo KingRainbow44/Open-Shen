@@ -783,6 +783,11 @@ impl Duel {
         self.fields[who.index()].passed = true;
         self.first_passer.get_or_insert(who);
         self.emit(Msg::Pass { controller: who });
+        let declared = Event::at(TriggerPoint::DeclareEnd, who);
+        self.resolve(catalog, vec![Action::Fire(declared)]);
+        if self.outcome.is_some() {
+            return;
+        }
 
         if self.fields[who.other().index()].passed {
             self.enter_end(catalog);

@@ -149,6 +149,12 @@ pub enum TriggerPoint {
     AddCharacter,
     /// A character of `side` gained HP from a heal; the event's `amount` is the HP gained.
     Healed,
+    /// `side` declared the end of its round (official `GCG_TRIGGER_ACTION_PASS_POST`).
+    DeclareEnd,
+    /// `side`'s turn opens in Main (official `GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`).
+    BeforeAction,
+    /// A summon of `side` left play; the event's card is the summon.
+    SummonLeavePlay,
 }
 
 /// Official `GCGExecEffect*`.
@@ -668,6 +674,10 @@ pub enum Condition {
     },
     /// The last skill a character used set off a reaction.
     SkillReacted,
+    /// The last skill a character used set off one of these reaction skills (a Swirl's element).
+    SkillReactionIn {
+        skills: Vec<SkillId>,
+    },
     /// Uses this duel of the cur skill by the cur character, the running one included.
     SkillUsesThisMatch {
         cmp: Cmp,
@@ -801,6 +811,7 @@ impl Condition {
             | Self::TargetDefeated
             | Self::SkillDealt { .. }
             | Self::SkillReacted
+            | Self::SkillReactionIn { .. }
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }

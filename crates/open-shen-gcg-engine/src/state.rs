@@ -225,8 +225,8 @@ pub struct Duel {
     pub(crate) starting_decks: [Vec<CardId>; 2],
     /// Elements of the hits the last skill a character used dealt, reactions' included.
     pub(crate) skill_hits: Vec<DamageElement>,
-    /// The last skill a character used set off a reaction.
-    pub(crate) skill_reacted: bool,
+    /// The reaction skills the last skill a character used set off.
+    pub(crate) skill_reactions: Vec<SkillId>,
     /// Uses of each skill by each character this duel, effects and talents included.
     pub(crate) match_skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
     /// The attacking side's dice before paying, while its attack resolves.
@@ -281,7 +281,7 @@ impl Duel {
             log: Vec::new(),
             starting_decks: setup.seats.clone().map(|seat| seat.deck.cards),
             skill_hits: Vec::new(),
-            skill_reacted: false,
+            skill_reactions: Vec::new(),
             match_skill_uses: BTreeMap::new(),
             attack_dice: None,
             chosen_statuses: Vec::new(),

@@ -368,6 +368,17 @@ impl Duel {
             self.use_prepared(catalog, card, skill);
             return;
         }
+        let opening = Event::at(TriggerPoint::BeforeAction, self.current);
+        if self.run_triggers(catalog, vec![opening]) {
+            if self.outcome.is_some() {
+                return;
+            }
+            // A defeat it dealt is replaced first, and the turn then opens anew.
+            if !self.die_queue.is_empty() {
+                self.hand_turn(catalog);
+                return;
+            }
+        }
 
         self.emit(Msg::UpdateController {
             allowed: vec![self.current],

@@ -48,7 +48,7 @@ impl Duel {
         };
         if let Some(reaction) = reaction {
             self.stats[source_side].reactions += 1;
-            self.skill_reacted = true;
+            self.skill_reactions.push(reaction.skill);
             let bonus = self.reaction_revise(catalog, &damage, reaction.skill);
             damage.amount = damage.amount.saturating_add_signed(bonus);
         }

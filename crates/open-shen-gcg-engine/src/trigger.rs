@@ -394,7 +394,11 @@ impl Duel {
                 cmp.holds(count(cards), self.value(catalog, ctx, *value))
             }
             Condition::SkillDealt { of } => self.skill_hits.iter().any(|hit| of.contains(hit)),
-            Condition::SkillReacted => self.skill_reacted,
+            Condition::SkillReacted => !self.skill_reactions.is_empty(),
+            Condition::SkillReactionIn { skills } => self
+                .skill_reactions
+                .iter()
+                .any(|reaction| skills.contains(reaction)),
             Condition::SkillUsesThisMatch { cmp, value } => {
                 let skill = event.and_then(|event| event.skill).unwrap_or(ctx.skill);
                 let character = event
@@ -1923,5 +1927,94 @@ mod tests {
 
         assert!(!none);
         assert!(holds_on(&duel, &catalog, &ctx, one));
+    }
+
+    #[test]
+    fn declare_end_is_heard_by_the_side_that_passed() {
+        let catalog = holding(GcgCardType::OnStage, &counting("DeclareEnd"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(count(&duel, own), 1);
+        assert_eq!(count(&duel, theirs), 0);
+    }
+
+    #[test]
+    fn before_action_is_heard_as_each_turn_of_its_side_opens() {
+        let catalog = holding(GcgCardType::OnStage, &counting("BeforeAction"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        give_omni(&mut duel, Controller::B, 8);
+        let own = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let normal = || Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+
+        duel.apply(&catalog, Controller::A, normal(), T0).unwrap();
+        let after_one = (count(&duel, own), count(&duel, theirs));
+        duel.apply(&catalog, Controller::B, normal(), T0).unwrap();
+
+        assert_eq!(after_one, (0, 1));
+        assert_eq!((count(&duel, own), count(&duel, theirs)), (1, 1));
+    }
+
+    #[test]
+    fn summon_leave_play_is_heard_by_the_owners_cards_and_either_side_ones_hear_both() {
+        let summon_id = 900_003;
+        let either = r#""triggers": [{"point": "SummonLeavePlay", "either_side": true,
+            "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            CARD,
+            GcgCardType::Assist,
+            &counting("SummonLeavePlay"),
+        );
+        let catalog = with_card(catalog, OTHER, GcgCardType::Assist, either);
+        let catalog = with_card(catalog, summon_id, GcgCardType::Summon, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let support = Place::Support { side: Side::Own };
+        let plain = create(&mut duel, &catalog, Controller::A, CARD, support);
+        let both = create(&mut duel, &catalog, Controller::A, OTHER, support);
+        let summon = Place::Summon { side: Side::Own };
+        let destroy = || Effect::DestroyCard {
+            target: Target::This,
+            card: None,
+        };
+
+        let own = create(&mut duel, &catalog, Controller::A, summon_id, summon);
+        run(&mut duel, &catalog, own, destroy());
+        let theirs = create(&mut duel, &catalog, Controller::B, summon_id, summon);
+        run(&mut duel, &catalog, theirs, destroy());
+
+        assert_eq!(count(&duel, plain), 1);
+        assert_eq!(count(&duel, both), 2);
+    }
+
+    #[test]
+    fn skill_reaction_in_reads_the_reaction_skills_the_last_skill_set_off() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let b = duel.active(Controller::B).unwrap();
+        let aura = &mut duel.character_mut(b).unwrap().aura;
+        aura.apply(Element::Pyro, catalog.reactions(), &[101]);
+        give_omni(&mut duel, Controller::A, 8);
+        let melt = r#"{"type": "SkillReactionIn", "skills": [101]}"#;
+        let vaporize = r#"{"type": "SkillReactionIn", "skills": [102]}"#;
+        let before = holds_on(&duel, &catalog, &ctx, melt);
+
+        let elemental = Operation::Attack {
+            skill: SkillId(11012),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
+
+        assert!(!before);
+        assert!(holds_on(&duel, &catalog, &ctx, melt));
+        assert!(!holds_on(&duel, &catalog, &ctx, vaporize));
     }
 }
