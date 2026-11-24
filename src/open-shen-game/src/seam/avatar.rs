@@ -1,7 +1,9 @@
 //! Avatar as creature: player fields for the scene entity and team, world fields for `AvatarInfo`.
 
 use open_shen_ecs::prelude::{Entity, Registrar, World};
-use open_shen_player_core::avatar::{AvatarCore, WorldAvatarView, avatar_info, level_prop_pair};
+use open_shen_player_core::avatar::{
+    AvatarCore, WorldAvatarView, avatar_info, level_prop_pair, notify_skill_info,
+};
 use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
 use open_shen_types::EntityId;
 use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view};
@@ -14,6 +16,8 @@ pub(super) fn register(r: &mut Registrar) {
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.entity.push(avatar_entity_props);
         hooks.team_avatar.push(team_avatar_info);
+        // Official `notifySkillInfo`; the 7.2 client ignored the login `AvatarDataNotify` map.
+        hooks.avatar_entered.push(notify_skill_info);
         world.insert_resource(WorldAvatarView {
             entity_id: Some(scene_entity_id),
             fill_info: Some(world_avatar_fields),
@@ -74,14 +78,32 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_ecs::prelude::{
-        Avatar, ClockState, ObjectGuid, PropMap, PropSource, PropSources,
+        Avatar, ClockState, ObjectGuid, PausableClock, PlayerIndex, PropMap, PropSource,
+        PropSources, Recipient, SkillCooldown, SkillCooldowns, owner_of,
     };
-    use open_shen_proto::game::{PropPair, PropValue, prop_value};
-    use open_shen_types::{AvatarId, FightProp, Guid, LifeState, PlayerDieType, Uid, UnixMillis};
+    use open_shen_player_core::avatar::{AddNotify, by_id, obtain};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::{ActionReasonType, PropPair, PropValue, VisionType, prop_value};
+    use open_shen_types::{
+        AvatarId, EntityCategory, FightProp, Guid, LifeState, PlayerDieType, SkillId, Uid,
+        UnixMillis,
+    };
     use open_shen_world_combat::props::init::SavedCombat;
     use open_shen_world_combat::refresh;
+    use open_shen_world_scene::aoi::Visibility;
+    use open_shen_world_scene::authority::AuthorityRule;
+    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::entity::{
+        SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities,
+    };
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
+    use crate::coop::testing::{self, GUEST, HOST};
+    use crate::login::born::tests::HERO;
+
+    /// The fixture hero's elemental skill, the one with a skill row and two charges.
+    const ELEMENTAL_ART: u32 = 90102;
 
     fn world_with_avatar(mode: WorldMode) -> (World, Entity) {
         let mut world = World::new();
@@ -104,6 +126,82 @@ mod tests {
         };
         let entity = world.spawn((avatar, core, ObjectGuid(Guid(7)))).id();
         (world, entity)
+    }
+
+    fn obtain_hero(world: &mut World, uid: Uid) -> Entity {
+        let player = world.resource::<PlayerIndex>().get(uid).unwrap();
+        let (hero, reason) = (AvatarId(HERO), ActionReasonType::ADD_AVATAR);
+        obtain(world, player, hero, reason, AddNotify::Skip);
+        by_id(world, player, hero).unwrap()
+    }
+
+    fn start_cooldown(world: &mut World, avatar: Entity) -> SkillId {
+        let (player, _) = owner_of(world, avatar).unwrap();
+        let now = world.get::<PausableClock>(player).unwrap().now_ms();
+        let skill = SkillId(ELEMENTAL_ART);
+
+        let cooling = SkillCooldown {
+            start_ms: now,
+            full_cd_ms: [6_000].into_iter().collect(),
+        };
+        let cooldowns = SkillCooldowns([(skill, cooling)].into());
+        world.entity_mut(avatar).insert(cooldowns);
+
+        skill
+    }
+
+    fn enter_field(world: &mut World, avatars: &[(Entity, Uid)]) {
+        let scene = world.resource::<PlayerIndex>().get(HOST).unwrap();
+        let scene = world.get::<ScenePresence>(scene).unwrap().scene;
+
+        let specs = avatars
+            .iter()
+            .map(|(avatar, uid)| {
+                let spec = SpawnSpec {
+                    scene,
+                    category: EntityCategory::Avatar,
+                    transform: Transform::default(),
+                    visibility: Visibility::Hidden,
+                    authority: AuthorityRule::Owner(*uid),
+                    id: SpawnId::Allocate,
+                };
+                (Some(*avatar), spec)
+            })
+            .collect();
+
+        let meet = VisionContext {
+            kind: VisionType::MEET,
+            param: 0,
+        };
+        spawn_entities(world, specs, meet).unwrap();
+    }
+
+    #[test]
+    fn an_avatar_joining_a_field_tells_only_its_own_player_its_cooling_skills() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        let host_avatar = obtain_hero(&mut world, HOST);
+        let guest_avatar = obtain_hero(&mut world, GUEST);
+        let skill = start_cooldown(&mut world, guest_avatar);
+        let guid = world.get::<ObjectGuid>(guest_avatar).unwrap().0;
+        testing::sent(&mut world);
+
+        enter_field(&mut world, &[(host_avatar, HOST), (guest_avatar, GUEST)]);
+
+        let notifies: Vec<(Recipient, u64, Vec<u32>)> = testing::sent(&mut world)
+            .into_iter()
+            .filter_map(|(to, packet)| match packet {
+                Packet::AvatarSkillInfoNotify(notify) => {
+                    let skills = notify.skill_map.keys().copied().collect();
+                    Some((to, notify.guid, skills))
+                }
+                _ => None,
+            })
+            .collect();
+        let expected = [(Recipient::Player(GUEST), guid.0, vec![skill.0])];
+        assert_eq!(notifies, expected);
     }
 
     #[test]

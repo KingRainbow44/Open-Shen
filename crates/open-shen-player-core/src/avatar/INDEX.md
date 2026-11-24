@@ -95,7 +95,8 @@ the avatar save part and the avatar login notifies.
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
   seam's reader of the avatar's scene entity id, 0 when unset or off field, its scene entity, and
-  its fill of the world-owned fields).
+  its fill of the world-owned fields), `notify_skill_info` (official `notifySkillInfo`:
+  `AvatarSkillInfoNotify` with the avatar's cooling skills to its own player, none when empty).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [x] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
