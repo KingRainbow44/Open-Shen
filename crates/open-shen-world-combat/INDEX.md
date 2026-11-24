@@ -275,7 +275,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     every avatar stands with about a third of its max HP.
   - [x] **In-game:** drown with a full-HP team; after the loading screen the team stands back at
     the shore, each avatar a tenth of its max HP down.
-  - [ ] **In-game:** drown with the current avatar at or below a tenth of its max HP and another
+  - [x] **In-game:** drown with the current avatar at or below a tenth of its max HP and another
     above; the living one loads in as the current avatar.
   - [x] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina
     wheel is about a third full, not empty.
