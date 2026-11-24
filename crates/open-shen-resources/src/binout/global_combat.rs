@@ -36,10 +36,27 @@ pub struct ElementReactions {
     pub amplify: HashMap<String, HashMap<String, f32>>,
 }
 
+/// `ConfigGlobalCombat.eliteShield`: per shield type, a ratio per hit element in `row` order.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EliteShieldTable {
+    pub row: Vec<String>,
+    #[serde(rename = "shieldDamageRatiosMap")]
+    pub ratios: HashMap<String, EliteShieldRatios>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EliteShieldRatios {
+    pub damage_ratio: Vec<f32>,
+    pub damage_suffer_ratio: Vec<f32>,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct GlobalCombatFile {
     pub default_abilities: DefaultAbilities,
+    pub elite_shield: EliteShieldTable,
     #[serde(flatten)]
     pub reactions: ElementReactions,
 }
@@ -75,6 +92,22 @@ mod tests {
         assert_eq!(defaults.monster_elite_ability_name, "MonsterEliteAbility");
         assert!(defaults.default_team_abilities.is_empty());
         assert_eq!(defaults.non_humanoid_move_abilities, None);
+    }
+
+    #[test]
+    fn the_elite_shield_table_reads_its_rows_and_ratios() {
+        let file: GlobalCombatFile = serde_json::from_str(
+            r#"{ "eliteShield": { "row": ["None", "Fire"], "shieldDamageRatiosMap": {
+                   "Avatar_Rock": { "damageRatio": [0.667, 0.5], "type": "default" },
+                   "Suffer": { "damageRatio": [1.0], "damageSufferRatio": [0.5] } } } }"#,
+        )
+        .unwrap();
+        let shield = file.elite_shield;
+
+        assert_eq!(shield.row, ["None", "Fire"]);
+        assert_eq!(shield.ratios["Avatar_Rock"].damage_ratio, [0.667, 0.5]);
+        assert!(shield.ratios["Avatar_Rock"].damage_suffer_ratio.is_empty());
+        assert_eq!(shield.ratios["Suffer"].damage_suffer_ratio, [0.5]);
     }
 
     #[test]

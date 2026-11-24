@@ -64,7 +64,9 @@ pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove,
 pub use binout::gadget::{
     FishingZone, GadgetCombatProperty, GadgetConfigs, LevelOption, VehicleConfig, VehicleType,
 };
-pub use binout::global_combat::{DefaultAbilities, ElementReactions};
+pub use binout::global_combat::{
+    DefaultAbilities, ElementReactions, EliteShieldRatios, EliteShieldTable,
+};
 pub use binout::level_entity::LevelEntity;
 pub use binout::quest::SubQuestRow;
 pub use binout::scene_npc_born::NpcBornGroups;
