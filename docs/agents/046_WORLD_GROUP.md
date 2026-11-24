@@ -2520,3 +2520,13 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   (with `GroupTriggerFired`) for the official per group loop cap, `event::LoopCounts` cleared by a
   react system; a 900 event burst reaches every trigger and an endless variable loop stops after
   501 events. Tests written before the code and seen failing.
+- [11-24-2026] (02:24:37) Log review on `fix/game-ingame-lead3-fails`: a login into the owner's home
+  world replayed the quest, daily task and activity registrations of big world groups (133002369
+  of scene 3 and the like) into the home world's `DynamicGroups`. `register_dynamic_group` now
+  skips a scene of the other world kind (no spawned scene here and a scene row of the other kind),
+  and `clear_unregistered_dynamic_saves` skips those scenes, so the home world's cleanup no
+  longer drops the big world saves it holds once nothing there registers them. Official runs
+  those execs on `getPersonalScene`, the player's own big world. Tests
+  `a_home_world_registers_no_big_world_group` and
+  `a_home_world_login_keeps_the_owners_big_world_dynamic_saves` seen failing first. In-game
+  check on `dynamic.rs`, not run.

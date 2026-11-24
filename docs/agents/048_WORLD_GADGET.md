@@ -3248,3 +3248,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   drop that many times. Tests seen failing on a `todo!()` stub first, then passing; the seam's
   `a_double_blossom_chest_claim_pays_twice_the_resin_and_grants_two_rolls` pays 40 and grants
   two rolls. In-game checks on the gadget and dungeon indexes, not run.
+- [11-24-2026] (02:27:35) In-game L3-4 (summoned Waverider never drawn) on
+  `fix/game-ingame-lead3-fails`, static read of the 7.2 client, no code change:
+  `SceneGadgetInfo.vehicle_info` is oneof field 46 and `VehicleInfo` reads `member_list` 1,
+  `owner_uid` 2 and `cur_stamina` 3 (a float) as mapped; 7.2 adds a uint at 4, a float at 5
+  and a uint at 6 (AstaPS names them transform entity id, phlogiston and anim hash), none of them
+  needed for a skiff. The appear otherwise matches official 3.4 `createPlayerVehicle` (owner,
+  meet vision, abilities, authority peer). The cause is not found statically; a runtime trace is
+  requested.
