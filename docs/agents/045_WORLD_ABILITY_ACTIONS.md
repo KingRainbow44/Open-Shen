@@ -1492,9 +1492,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   cooldown start, `ModifyAvatarSkillCD`, `AvatarShareCDSkillStart`, `ClearShareCD`, the save in
   player-core's `AvatarBin` and the `skill_map` and `AvatarSkillInfoNotify` sync.
 - [ ] S1 actions left (`RemoveServerBuff` built, 11-23-2026 22:26:48 entry;
-  `AvatarShareCDSkillStart` built, 11-24-2026 entry): `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap`,
-  `SetOvergrowDamgeToGlobalValue` and `CopyGlobalValue`, each blocked as the 17:25:00 entry says
-  (see also the 10:23:16 Progress entry).
+  `AvatarShareCDSkillStart` built, 11-24-2026 entry; `CopyGlobalValue` built, 11-24-2026
+  13:38:50 entry): `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and
+  `SetOvergrowDamgeToGlobalValue`, each blocked as the 17:25:00 entry says (see also the
+  10:23:16 Progress entry).
 - [x] Special energy (design above): the fight props, the skill row keys, the gauge in `Base`,
   `add_special_energy` and `clear_special_energy`, the `AvatarSkillStart` spend, save and
   restore, the `energy` command (034).
@@ -2558,3 +2559,34 @@ complete. Test seen failing on a `todo!()` first. In-game checks on the seam's `
 not unused in 7.2 as the box said: nine entries in eight talent configs (Amber 211, Barbara C2,
 Bennett and Razor passives, Kazuha C1, Tartaglia C1, Yun Jin C1, the Geo traveler's passive) set
 `cdRatio` or `cdDelta`. The box and the skill cooldown text now say so.
+
+[11-24-2026] (13:38:50) M8 recovery batch R6 (`feat/m8-recovery-r6`), `CopyGlobalValue`:
+`ElementDefine::SUFFIX_REACTION_DAMAGE` is `_BaseReactionDamage`. Official 3.4
+`JsonConfigMgr` appends the suffix to every `ElementAbility_*` ability name, and every 7.2 key
+ending in it but `Freeze_BaseReactionDamage` is such a name
+(`ElementAbility_Electric_BaseReactionDamage`, `ElementAbility_OverGrow_BaseReactionDamage` and
+13 more); the only two 7.2 copies into such a
+key are the electro-charged modifiers in `ConfigAbility_Element`, from `Applier`, exactly the
+copy official runs. The suffix is a literal the 7.2 client's encrypted metadata keeps, so the
+data, not the binary, settles it. Built: resources `ActionKind::CopyGlobalValue` with
+`CopyGlobalValueParams` (`srcTarget` default `Caster`, `srcKey`, `dstKey`) and
+`REACTION_DAMAGE_SUFFIX` (2,093 7.2 sites, the 2 reaction damage copies from `Applier` pinned);
+world-ability `ServerDynamicValues` (official `server_dynamic_value_map_`, never synced, written
+without a notify by `set_server_dynamic_value`), `read_dynamic_float` (official
+`getDynamicValue<float>`: under the switch the server copy, else 0 for an unset reaction damage
+key, else the client value), and the executor as official `CopyGlobalValueImpl::doAction`: only
+under `use_server_dynamic_value` (off, as official), only into a reaction damage key, only from
+the modifier's applier, found by its apply entity id in the target's scene. `eval` reads a held
+server copy first under the switch; it cannot apply the unset-key rule, since it sees key hashes
+only. Tests `copy_global_value_reads_its_keys_and_defaults_its_source_to_the_caster`, the real
+pack ability test, `an_unset_reaction_damage_value_reads_zero_only_under_the_server_switch`,
+`a_server_dynamic_value_sends_nothing_and_stays_out_of_the_client_maps`,
+`copy_global_value_copies_the_applier_reaction_damage_into_the_server_map`,
+`copy_global_value_copies_nothing_off_the_switch_or_its_one_rule` and
+`a_server_dynamic_value_overrides_the_client_value_only_under_the_switch`, each seen failing
+first. No in-game check: `AbilitySwitches` has no config key, so the switch cannot be turned on
+in a running server. Still blocked: `SetOvergrowDamgeToGlobalValue` (the server reaction damage
+formulas this copy reads from), `SetSystemValueToOverrideMap` and
+`SetCrystalShieldHpToOverrideMap` (official `Scene::getAreaLevel` and `getDungeonReviseLevel`,
+which no plan models, and `ElementCoeffExcelConfigData`, unloaded); the shield damage side
+(`attackee_hit_force_angle`) and 043's `amplify_reaction_type` were not reached in this batch.

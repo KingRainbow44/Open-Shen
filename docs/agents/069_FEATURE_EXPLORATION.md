@@ -1782,10 +1782,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Recovery: the unused `TribalReputation` fields (`AAJDGNCEFMG`, `CADGKKNAGKF`, `OAOIJDKDCHM`,
   `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`) and the Natlan `ReputationCityTotalReward` rows'
   `LLJPGFLHBBJ` with the request that claims them; each is built once recovered.
-- [ ] Recovery: the open state ids of `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>` and their `_02` pair,
-  which retire the `tribal_open_when_unresolved` fallback once resolved, and which requests the
-  7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL` (7210) and
-  `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203). Verify the fallback in-game until then.
+- [x] Recovery: the open state ids of `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>` and their `_02` pair
+  (Progress 11-24-2026 13:38:50); `open_state.rs` resolves all twelve, so the
+  `tribal_open_when_unresolved` fallback no longer fires on 7.2 data.
+- [ ] Recovery: which requests the 7.2 client expects to fail with `TRIBAL_REPUTATION_LEVEL_FULL`
+  (7210) and `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203).
 - [x] Recovery: `BlossomChest`'s `chestGadgetId` is `KDINCOCNHKF` (Progress 11-24-2026
   06:30:00); `BlossomChestRow` reads it. Pointing the blossom chest in-game checks at the row's
   gadget is left to the blossom owner.
@@ -2202,3 +2203,28 @@ None.
   No `BinOutput` file holds the key (the death zone abilities and gadgets name zones only through
   global values), and the sector volumes are scene assets outside the dump, so the polygon id
   assumption stays unconfirmed and is left to a runtime read of the client's loaded sectors.
+- [11-24-2026] (13:38:50) M8 recovery batch R6 (`feat/m8-recovery-r6`), from the 7.2 client's
+  metadata and code:
+  - Tribal open states, the client's `OpenStateType` constants: `HOOKWALKER` 5006,
+    `MOSASAURUS` 5007, `DRILLHEAD` 5008, `FLAMINGO` 5208, `SHAMANSAURUS` 5209, `BISONSAURUS`
+    5502; `_02`: `FLAMINGO` 5210, `SHAMANSAURUS` 5211, `HOOKWALKER` 5213, `MOSASAURUS` 5214,
+    `DRILLHEAD` 5215, `BISONSAURUS` 5503. The 7.2 open state table agrees: the six tribe states
+    open on quest 500119, the six `_02` states have no cond and set `KEOKMMKAPGD`. Built into
+    `open_state.rs` with test `tribal_reputation_names_resolve_to_their_7_2_ids`, seen failing
+    first; the tribal in-game check now expects the quest gate instead of the fallback.
+  - `TribalReputation`'s `AAJDGNCEFMG` is typed `OpenStateType` in the client row class and holds
+    each tribe's `_02` state; what opens or reads that state is not recovered, so it stays unread.
+    The retcode enum confirms 7210 `RetTribalReputationLevelFull` and 7203
+    `RetCityReputationNotOpenTribal`; which requests answer them is a server rule the client
+    does not hold.
+  - `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` is cond type 7 of the client's open state cond
+    enum; 7.2 row 5016 is its only use (`param` 6, `param2` 1). The client's check for it was
+    not located, so the params' meaning stays the design's reading.
+  - `RoutineType`: the client shows the snow mountain progress as `finished_num` over
+    `AGOEELJPFGM` (offset 0x20) on the routine page, and after a finish raises its progress tip
+    only while `finished_num` is below `JBCBBJKPJNC` (0x28). Official 3.4 compares `finished_num`
+    with `reward_limit_num` for the reward and draws `refresh_num` routines; both readings fit
+    either order, so the name map is unchanged and the agent pick stands.
+  - Not reached in this batch: `ReputationLevel`'s request counts, `isDefaultShowMark`, the other
+    unused `TribalReputation` fields and `LLJPGFLHBBJ`, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` and
+    `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY`.
