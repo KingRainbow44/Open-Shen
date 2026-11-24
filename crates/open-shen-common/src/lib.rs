@@ -292,6 +292,7 @@ mod tests {
     fn blueprint_bin_encoding_matches_the_golden_bytes() {
         let bytes = [
             0x08, 0x07, 0x10, 0x03, 0x18, 0xd1, 0x0f, 0x22, 0x02, 0x01, 0x02, 0x28, 0xe8, 0x07,
+            0x30, 0x02, 0x38, 0x01,
         ];
         let expected = proto::BlueprintBin {
             owner_uid: 7,
@@ -299,6 +300,8 @@ mod tests {
             scene_id: 2001,
             arrangement: vec![0x01, 0x02],
             published_at_ms: 1000,
+            block_id: 2,
+            deny_copy: true,
             ..proto::BlueprintBin::default()
         };
 

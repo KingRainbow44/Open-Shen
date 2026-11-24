@@ -13,12 +13,13 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarRow, AvatarTables, ConstValueRow, ConstValues, DropTables, FetterLevelRow,
-    FurnitureMakeRow, FurnitureRow, HomeComfortLevelRow, HomeEventRow, HomeEventType,
-    HomeFurnitureRow, HomeFurnitureTypeRow, HomeLevelRow, HomeModuleRow, HomeNpcRow, HomeTables,
-    HomeWoodRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpenStateRow, ProudSkillRow,
-    ResourcePack, RewardRow, Table, WeaponRow, WeaponTables, WoodMaterial,
+    FurnitureMakeRow, FurnitureRow, HomeAnimalRow, HomeBlueprintSlotRow, HomeComfortLevelRow,
+    HomeEventRow, HomeEventType, HomeFurnitureRow, HomeFurnitureTypeRow, HomeLevelRow,
+    HomeModuleRow, HomeNpcRow, HomeTables, HomeWoodRow, ItemTables, ItemUse, ItemUseOp,
+    MaterialRow, OpenStateRow, ProudSkillRow, ResourcePack, RewardRow, Table, WeaponRow,
+    WeaponTables, WoodMaterial,
 };
-use open_shen_types::{AvatarId, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
+use open_shen_types::{AvatarId, ItemCount, ItemId, ItemType, RewardId, SceneId, Uid, UnixMillis};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -38,6 +39,10 @@ pub(crate) const CHAIR_FORMULA: ItemId = ItemId(380101);
 pub(crate) const TABLE_FORMULA: ItemId = ItemId(380102);
 pub(crate) const SUITE_SCROLL: ItemId = ItemId(350001);
 pub(crate) const BGM_SCROLL: ItemId = ItemId(141001);
+pub(crate) const ANIMAL: ItemId = ItemId(370001);
+/// Special furniture types `NPC` and `Paimon`.
+pub(crate) const NPC_PIECE: ItemId = ItemId(370101);
+pub(crate) const PAIMON_PIECE: ItemId = ItemId(370102);
 
 pub(crate) const COMPANION: AvatarId = AvatarId(10000003);
 /// Holds the furniture return material talent.
@@ -49,6 +54,9 @@ const RETURN_SKILL: u32 = 492301;
 pub(crate) const FREE_MODULE: u32 = 1;
 pub(crate) const OTHER_FREE_MODULE: u32 = 2;
 pub(crate) const PAID_MODULE: u32 = 4;
+/// `FREE_MODULE`'s exterior, and a room of it.
+pub(crate) const EXTERIOR: SceneId = SceneId(2001);
+pub(crate) const ROOM: SceneId = SceneId(2201);
 pub(crate) const SUITE: u32 = 31;
 pub(crate) const SUITE_GUID: u32 = 4411;
 pub(crate) const BGM: u32 = 101;
@@ -172,6 +180,7 @@ fn home_tables() -> HomeTables {
     let module = |id, is_free| HomeModuleRow {
         id,
         is_free,
+        world_scene_id: SceneId(2000 + id),
         ..HomeModuleRow::default()
     };
     let level = |level, coin_cap, slots, reward_id| HomeLevelRow {
@@ -218,6 +227,16 @@ fn home_tables() -> HomeTables {
         furn_types: vec![9002],
         ..HomeFurnitureRow::default()
     };
+    let special = |id, kind: &str| HomeFurnitureRow {
+        id,
+        special_furniture_type: kind.to_owned(),
+        ..HomeFurnitureRow::default()
+    };
+    let animal = HomeAnimalRow {
+        furniture_id: ANIMAL,
+        ..HomeAnimalRow::default()
+    };
+    let blueprint_slots = (1..=3).map(|slot_id| HomeBlueprintSlotRow { slot_id });
     let furniture_type = HomeFurnitureTypeRow {
         type_id: 9002,
         type_category_id: 1,
@@ -268,7 +287,17 @@ fn home_tables() -> HomeTables {
         )
         .unwrap(),
         npcs: Table::from_rows("npcs", vec![npc]).unwrap(),
-        furniture: Table::from_rows("furniture", vec![furniture]).unwrap(),
+        furniture: Table::from_rows(
+            "furniture",
+            vec![
+                furniture,
+                special(NPC_PIECE, "NPC"),
+                special(PAIMON_PIECE, "Paimon"),
+            ],
+        )
+        .unwrap(),
+        animals: Table::from_rows("animals", vec![animal]).unwrap(),
+        blueprint_slots: Table::from_rows("blueprint slots", blueprint_slots.collect()).unwrap(),
         furniture_types: Table::from_rows("types", vec![furniture_type]).unwrap(),
         woods: Table::from_rows("woods", vec![wood]).unwrap(),
         ..HomeTables::default()
@@ -325,6 +354,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.add(crate::PLUGIN);
         registrar.on_intent(record::<crate::AddHomeExp>);
         registrar.on_intent(record::<crate::EnterHome>);
+        registrar.on_intent(record::<crate::blueprint::BlueprintCall>);
         registrar.on_event(record_event::<crate::HomeCreated>);
         registrar.on_event(record_event::<crate::HomeUnlocksChanged>);
         registrar.on_event(record_event::<crate::FriendEnterHomeOptionChanged>);
@@ -347,6 +377,11 @@ impl Harness {
     /// The owner standing in its own home world.
     pub fn at_home() -> Self {
         Self::with_kind(WorldKind::Home, UID)
+    }
+
+    /// The player visiting `owner`'s home world.
+    pub fn in_home_of(owner: Uid) -> Self {
+        Self::with_kind(WorldKind::Home, owner)
     }
 
     fn with_kind(kind: WorldKind, owner: Uid) -> Self {

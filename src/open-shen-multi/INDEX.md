@@ -30,13 +30,14 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
 - `src/blueprint/index.rs`: `ShareCode` (ten ASCII digits, zero padded, the record key) and the
   256 KiB layout cap.
-- `src/blueprint/mod.rs`: `start`: serves `blueprint.publish`, `blueprint.lookup` and
-  `blueprint.delete` on partition 0.
+- `src/blueprint/mod.rs`: `start`: serves `blueprint.publish`, `blueprint.lookup`,
+  `blueprint.delete` and `blueprint.update` on partition 0.
 - `src/blueprint/service.rs`: `BlueprintService`: publish (a random free key, redrawn when taken,
-  deleted again, best effort, when its save fails), lookup (`HOME_BLUEPRINT_NOT_EXIST`) and
-  owner-only delete over `BlobKind::Blueprint`, no cache.
-  - [ ] **In-game:** once the game glue sends blueprint calls, publish a home blueprint on
-    account A and search its share code from account B; B sees A's layout in the preview.
+  deleted again, best effort, when its save fails), lookup (`HOME_BLUEPRINT_NOT_EXIST`),
+  owner-only delete and owner-only update of the copy flag (`deny_copy`) over
+  `BlobKind::Blueprint`, no cache.
+  - [ ] **In-game:** publish a home blueprint on account A and search its share code from
+    account B; B sees A's layout in the preview.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap), `[multi.mail]` (`MailConfig`), `[multi.social]` (`SocialConfig`: friend, ask and
   blacklist caps over the pack's, `BlacklistCap` with `"unlimited"`, chat history,

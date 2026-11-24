@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_home::HomeSnapshot;
+use open_shen_feature_home::blueprint::{self, PreviewHome};
 use open_shen_feature_home::companion;
 use open_shen_feature_home::snapshot::{self, LayoutChange};
 use open_shen_feature_home::unlock::{self, HomeModuleId, unlocks};
@@ -16,14 +17,14 @@ use open_shen_proto::game::{
     ActionReasonType, HomeChangeModuleReq, HomeChangeModuleRsp, HomeEditCustomFurnitureReq,
     HomeEditCustomFurnitureRsp, HomeLimitedShop, HomeLimitedShopBuyGoodsReq,
     HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp,
-    HomePlantSeedReq, HomePlantSeedRsp, HomeSceneInitFinishReq, HomeSceneInitFinishRsp,
-    HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, Retcode,
+    HomePlantSeedReq, HomePlantSeedRsp, HomePreviewBlueprintReq, HomeSceneInitFinishReq,
+    HomeSceneInitFinishRsp, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
 use open_shen_world_home::arrangement::{self, SceneArrangement};
 use open_shen_world_home::defaults::default_grant;
-use open_shen_world_home::edit::check_update;
+use open_shen_world_home::edit::{EditMode, EditState, check_update};
 use open_shen_world_home::frames::{apply_custom_edit, check_custom_edit, custom_edit_items};
 use open_shen_world_home::module::{
     HomeModules, change_module, choose_first_module, current_module,
@@ -35,6 +36,7 @@ use open_shen_world_home::{
     HomeLevelChanged, HomePlantGathered, comfort, home_root, notify_after_init, notify_basic_info,
     notify_field, plant,
 };
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::warn;
@@ -55,6 +57,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_scene_init_finish);
     r.on_request(on_goods_list);
     r.on_request(on_buy_goods);
+    r.on_notify(on_preview_blueprint);
 }
 
 fn retcode(result: Result<(), Rejected>) -> i32 {
@@ -431,7 +434,34 @@ fn on_scene_init_finish(
         companion::notify_event_data(world, ctx.player);
     }
     notify_after_init(world, ctx.uid);
+    blueprint::notify_info(world, ctx.player);
     HomeSceneInitFinishRsp::default()
+}
+
+fn on_preview_blueprint(world: &mut World, ctx: &HandlerCtx, req: HomePreviewBlueprintReq) {
+    let home = preview_home(world, ctx.player);
+    blueprint::preview(world, ctx, req, &home);
+}
+
+/// 052's part of official `onPreviewBlueprintReq`: edit mode, the realm and its open blocks.
+fn preview_home(world: &World, player: Entity) -> PreviewHome {
+    let root = home_root(world);
+    let state = root.and_then(|root| world.get::<EditState>(root));
+    let module = current_module(world);
+    let exterior = module.and_then(|module| module.scenes.get(&module.exterior));
+    let unlocked = exterior.into_iter().flat_map(|scene| scene.blocks.values());
+
+    PreviewHome {
+        editing: state.is_some_and(|state| state.mode != EditMode::Normal),
+        scene: world
+            .get::<ScenePresence>(player)
+            .map_or(SceneId(0), |presence| presence.scene_id),
+        module: module.map(|module| HomeModuleId(module.module_id)),
+        exterior_unlocked: unlocked
+            .filter(|block| block.unlocked)
+            .map(|block| block.block_id)
+            .collect(),
+    }
 }
 
 fn on_goods_list(

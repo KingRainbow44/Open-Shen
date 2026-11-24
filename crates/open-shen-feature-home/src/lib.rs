@@ -1,5 +1,6 @@
 //! The owner's Serenitea Pot, player side: realms, formulas, trust rewards, currency, crafting.
 
+pub mod blueprint;
 pub mod companion;
 pub mod enter;
 pub mod make;
@@ -64,9 +65,14 @@ fn build(r: &mut Registrar) {
     r.on_request(companion::on_reward_get);
     r.on_request(wood::on_info);
     r.on_request(wood::on_exchange);
+    r.on_request(blueprint::on_slot_info);
     r.on_notify(unlock::on_get_comp_info);
     r.on_notify(snapshot::on_get_arrange_count);
     r.on_notify(enter::on_try_enter);
+    r.on_notify(blueprint::on_create);
+    r.on_notify(blueprint::on_set_option);
+    r.on_notify(blueprint::on_delete);
+    r.on_notify(blueprint::on_search);
     r.login_notify(RANK_HOME, unlock::notify_comp_info);
     r.login_notify(RANK_HOME_DATA, notify_all);
 }

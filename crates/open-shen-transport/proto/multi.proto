@@ -98,12 +98,16 @@ message PublishBlueprintReq {
   uint32 module_id = 2;
   uint32 scene_id = 3;
   bytes arrangement = 4;           // HomeSceneArrangementInfo, base encoding, never decoded here
+  uint32 block_id = 5;
 }
 message PublishBlueprintRsp { int32 retcode = 1; string share_code = 2; }
 message LookupBlueprintReq { uint32 uid = 1; string share_code = 2; }
 message LookupBlueprintRsp { int32 retcode = 1; open_shen.common.BlueprintBin blueprint = 2; }
 message DeleteBlueprintReq { uint32 uid = 1; string share_code = 2; }
 message DeleteBlueprintRsp { int32 retcode = 1; }
+// The owner's slot copy option; an unknown code answers `HOME_BLUEPRINT_NOT_EXIST`.
+message UpdateBlueprintReq { uint32 uid = 1; string share_code = 2; bool deny_copy = 3; }
+message UpdateBlueprintRsp { int32 retcode = 1; }
 
 // Social: a pair operation goes to the lower uid's partition, a one-record edit to its owner's.
 // A refused social operation is an OK reply carrying its retcode.

@@ -5,6 +5,8 @@ message BlueprintBin
   field 3 scene_id uint32 implicit
   field 4 arrangement bytes implicit
   field 5 published_at_ms uint64 implicit
+  field 6 block_id uint32 implicit
+  field 7 deny_copy bool implicit
 message BriefStat
   field 1 kind uint32 implicit
   field 2 value uint32 implicit

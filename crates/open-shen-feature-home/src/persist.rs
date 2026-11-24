@@ -7,11 +7,13 @@ use open_shen_proto::game::FriendEnterHomeOption;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, ItemId, SceneId, Uid, UnixMillis};
 
+use crate::blueprint::{BlueprintSlot, BlueprintSlotId, Blueprints, CopyOption, Placement};
 use crate::companion::{Companions, RewardEvent};
 use crate::make::{FurnitureMaking, HelpRecord, MakeSlot};
 use crate::proto::{
-    AccrualBin, CompanionBin, DjinnSpotBin, HelpRecordBin, HomeCompBin, HomeSnapshotBin,
-    LimitedShopInfoBin, MakeSlotBin, PlayerHomeSceneBin, RewardEventBin, SceneSuitesBin, SuiteBin,
+    AccrualBin, BlueprintSlotBin, CompanionBin, DjinnSpotBin, HelpRecordBin, HomeCompBin,
+    HomeSnapshotBin, LimitedShopInfoBin, MakeSlotBin, PlayerHomeSceneBin, RewardEventBin,
+    SceneSuitesBin, SuiteBin,
 };
 use crate::resource::{Accrual, RealmResources};
 use crate::shop::{DjinnSpot, LimitedShopInfo};
@@ -32,6 +34,7 @@ pub const HOME: PersistEntry = PersistEntry {
             || changed_on_root::<LimitedShopInfo>(cx)
             || changed_on_root::<Companions>(cx)
             || changed_on_root::<HomeSnapshot>(cx)
+            || changed_on_root::<Blueprints>(cx)
     },
     save,
     load,
@@ -47,6 +50,7 @@ struct HomeParts {
     shop: LimitedShopInfo,
     companions: Companions,
     snapshot: HomeSnapshot,
+    blueprints: Blueprints,
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -59,6 +63,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         shop: root.get::<LimitedShopInfo>().cloned().unwrap_or_default(),
         companions: root.get::<Companions>().cloned().unwrap_or_default(),
         snapshot: root.get::<HomeSnapshot>().cloned().unwrap_or_default(),
+        blueprints: root.get::<Blueprints>().cloned().unwrap_or_default(),
     };
     to_bin(&parts).encode(out);
     Ok(())
@@ -75,6 +80,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         parts.shop,
         parts.companions,
         parts.snapshot,
+        parts.blueprints,
     ));
     Ok(())
 }
@@ -114,6 +120,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         shop,
         companions,
         snapshot,
+        blueprints,
     } = parts;
     let make_slots = making.slots.iter().map(|slot| MakeSlotBin {
         make_id: slot.make_id,
@@ -230,6 +237,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         pending_rewards: pending_rewards.collect(),
         snapshot: Some(snapshot_bin),
         entered_scenes: unlock.scenes.iter().map(scene_bin).collect(),
+        blueprint_slots: blueprints.slots.iter().map(blueprint_bin).collect(),
         ..HomeCompBin::default()
     }
 }
@@ -243,6 +251,34 @@ fn scene_bin(
         granted_blocks: blocks.iter().copied().collect(),
         ..PlayerHomeSceneBin::default()
     }
+}
+
+fn blueprint_bin((slot, filled): (&BlueprintSlotId, &BlueprintSlot)) -> BlueprintSlotBin {
+    BlueprintSlotBin {
+        slot_id: slot.0,
+        share_code: filled.share_code.clone(),
+        module: filled.placement.module.0,
+        scene: filled.placement.scene.0,
+        block: filled.placement.block,
+        created_secs: filled.created_secs,
+        deny_copy: !filled.copy.allowed(),
+        ..BlueprintSlotBin::default()
+    }
+}
+
+fn blueprint_entry(bin: BlueprintSlotBin) -> (BlueprintSlotId, BlueprintSlot) {
+    let placement = Placement {
+        module: HomeModuleId(bin.module),
+        scene: SceneId(bin.scene),
+        block: bin.block,
+    };
+    let filled = BlueprintSlot {
+        share_code: bin.share_code,
+        placement,
+        created_secs: bin.created_secs,
+        copy: CopyOption::from_allowed(!bin.deny_copy),
+    };
+    (BlueprintSlotId(bin.slot_id), filled)
 }
 
 fn scene_entry(bin: PlayerHomeSceneBin) -> ((HomeModuleId, SceneId), BTreeSet<u32>) {
@@ -354,6 +390,13 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         shop,
         companions,
         snapshot,
+        blueprints: Blueprints {
+            slots: bin
+                .blueprint_slots
+                .into_iter()
+                .map(blueprint_entry)
+                .collect(),
+        },
     }
 }
 
@@ -406,6 +449,16 @@ mod tests {
             guid: 4411,
         };
         let companion = AvatarId(10000003);
+        let blueprint = BlueprintSlot {
+            share_code: "0000000042".to_owned(),
+            placement: Placement {
+                module: HomeModuleId(1),
+                scene: SceneId(2001),
+                block: 2,
+            },
+            created_secs: 1_795_000_200,
+            copy: CopyOption::Denied,
+        };
         HomeParts {
             unlock,
             rewards: TrustRewards {
@@ -447,6 +500,9 @@ mod tests {
                 block_comfort: vec![1100, 0, 40],
                 room_comfort: 60,
                 arranged_suites: BTreeSet::from([31, 32]),
+            },
+            blueprints: Blueprints {
+                slots: BTreeMap::from([(BlueprintSlotId(3), blueprint)]),
             },
         }
     }

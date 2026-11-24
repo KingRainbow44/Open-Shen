@@ -393,62 +393,112 @@ an arrangement update) and reruns the reward check; a level up reports watcher `
 
 ### Blueprints (`blueprint.rs`, stage 2)
 
+From 3.4 `player_home_comp.cpp` (`handle*BlueprintReq`, `onServerHome*BlueprintDataRsp`),
+`player_home_handler.cpp` (`onHome*BlueprintReq`, `checkBlueprintArrangementInfo`) and
+`home_blueprint_comp.cpp` (`onSearchBlueprintReq`, `onPreviewBlueprintReq` and their replies).
+Officially the slot's brief (realm, scene, block, time, copy option) lives in multiserver and the
+player keeps only slot to share code; here the slot keeps its brief, since only its owner writes
+it, so the slot list needs no call and never has slots to drop (`delete_slot_id_list` stays
+empty).
+
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlueprintSlotId(pub u32);
 
-#[derive(Component, Debug, Default)]
-pub struct Blueprints {
-    pub slots: BTreeMap<BlueprintSlotId, BlueprintSlot>,
-    pub friend_copy: FriendCopy,
-    pub owner_confirm: OwnerConfirm,
-}
-pub struct BlueprintSlot { pub share_code: String, pub module: HomeModuleId, pub scene: SceneId,
-                           pub block: u32, pub created_at: UnixMillis, pub copy: CopyOption,
-                           pub source: BlueprintSource }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FriendCopy { #[default] Denied, Allowed }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum OwnerConfirm { #[default] NotNeeded, Needed }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CopyOption { Allowed, Denied }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BlueprintSource { Own, SavedFromOther }
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Blueprints { pub slots: BTreeMap<BlueprintSlotId, BlueprintSlot> }   // filled slots only
 
-#[derive(Debug)]
-pub enum BlueprintCall {
-    Publish { uid: Uid, slot: BlueprintSlotId, arrangement: Vec<u8> },
-    Lookup { uid: Uid, share_code: String, purpose: LookupPurpose },
-    Delete { uid: Uid, share_code: String },
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LookupPurpose { Search, Preview, SaveToSlot }
+pub struct BlueprintSlot { pub share_code: String, pub placement: Placement, pub created_secs: u32,
+                           pub copy: CopyOption }
+/// The realm, its scene, and the exterior block (0 for a room).
+pub struct Placement { pub module: HomeModuleId, pub scene: SceneId, pub block: u32 }
+pub enum CopyOption { #[default] Allowed, Denied }   // a new slot is Allowed, as official
+
+/// Runtime only: the last code a search found, which a preview may then name.
+#[derive(Component)] struct LastSearch { share_code: String, placement: Placement }
+
+pub struct BlueprintCall { pub uid: Uid, pub ctx: HandlerCtx, pub request: BlueprintRequest }
 impl Intent for BlueprintCall {}
-pub fn on_blueprint_reply(world: &mut World, uid: Uid, reply: BlueprintReply);
+pub enum BlueprintRequest {
+    Publish { slot: BlueprintSlotId, placement: Placement, arrangement: Vec<u8> },
+    Lookup { share_code: String, purpose: LookupPurpose },
+    SetCopy { slot: BlueprintSlotId, share_code: String, copy: CopyOption },
+    Delete { slot: BlueprintSlotId, share_code: String },
+}
+pub enum LookupPurpose { Search, Preview }
+pub enum BlueprintReply { Published { share_code: String }, Found(Found), Done }
+pub struct Found { pub owner: Uid, pub placement: Placement, pub copy: CopyOption,
+                   pub arrangement: Vec<u8> }
+/// What a preview checks that only the home world knows; the game's seam reads it from 052.
+pub struct PreviewHome { pub editing: bool, pub scene: SceneId, pub module: Option<HomeModuleId>,
+                         pub exterior_unlocked: BTreeSet<u32> }
+pub fn on_blueprint_reply(world: &mut World, player: Entity, ctx: HandlerCtx,
+                          request: BlueprintRequest, reply: Result<BlueprintReply, Retcode>);
+pub fn preview(world: &mut World, ctx: &HandlerCtx, req: HomePreviewBlueprintReq,
+               home: &PreviewHome);
+pub fn notify_info(world: &mut World, player: Entity);
 ```
 
-The layout itself is the client's `HomeSceneArrangementInfo`, stored as bytes in the share-code
-index (036), so this crate never reads 052's `SceneArrangement`; applying a previewed layout is
-the client's ordinary arrangement save, which 052 validates. Handlers, all `on_notify` with
-`Outbox::respond` after the reply when they call multi:
+The layout is the client's `HomeSceneArrangementInfo` in base encoding, stored in the share-code
+index (036) and decoded again only for the preview answer; applying a previewed layout is the
+client's ordinary arrangement save, which 052 validates. Each call answers its request through
+`Outbox::respond` once the game hands back the reply, so the requests are `on_notify`.
 
-- `HomeGetBlueprintSlotInfoReq`: the slots (no call).
-- `HomeSetBlueprintSlotOptionReq`, `HomeSetBlueprintFriendOptionReq`: set the option, send
-  `HomeBlueprintInfoNotify` for the friend option (no call).
-- `HomeCreateBlueprintReq { slot_id, scene_arrangement_info }`: slot empty
-  (`HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE`), not in edit mode (from the snapshot); pushes
-  `Publish`; the reply's share code fills the slot.
-- `HomeDeleteBlueprintReq`: pushes `Delete`, clears the slot.
-- `HomeSearchBlueprintReq`, `HomePreviewBlueprintReq`, `HomeSaveBlueprintToSlotReq`: push
-  `Lookup` with the purpose; an unknown code answers `HOME_BLUEPRINT_NOT_EXIST`, a friend's
-  layout that denies copies `HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY`. Save to slot stores the
-  found layout under a new code as `SavedFromOther`.
-- The owner-confirm flow for a friend's copy (`PlayerApplyCreateBlueprintNotify`,
-  `PlayerApplyCreateBlueprintResultReq`) answers `HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY` until
-  stage 3.
+- "In a home" is any home world (`HOME_PLAYER_NOT_IN_HOME_WORLD` otherwise, official
+  `getCurHomeWorldAndHome`); "in the own home" is the player's own home world
+  (`HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`).
+- `HomeGetBlueprintSlotInfoReq` (in a home): every row of `HomeWorldBlueprintSlotExcelConfigData`
+  in slot order, a filled one with its brief (official `tryInitBlueprintData` and
+  `fillBlueprintSlotInfo`). Answered at once.
+- `HomeCreateBlueprintReq` (in a home), in official order: a friend's home answers
+  `HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY`, since the friend option is off by default and the 7.2
+  client cannot set it; the layout check (below); a slot outside the table `FAIL`; a filled slot
+  `HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE`; an exterior layout with other than one block `FAIL`.
+  Pushes `Publish` with the snapshot's current realm, the layout's scene and its block (0 for a
+  room). The reply fills the slot (now, `Allowed`) and answers its slot info; a slot filled
+  meanwhile answers `HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE` and leaves the published record,
+  as official `onServerHomeSaveBlueprintDataRsp`.
+- The layout check, the part of official `checkBlueprintArrangementInfo` this side can read:
+  the scene is the current realm's exterior (its module row's `worldSceneId`) or the snapshot's
+  room, no block id twice, and no deployed furniture that is an animal or of special type `NPC`
+  or `Paimon`, each else `HOME_INVALID_CLIENT_PARAM`. Its die-height, parse and no-player checks
+  need 052's arrangement and the scene script config and are not built.
+- `HomeSetBlueprintSlotOptionReq` (in a home): a slot outside the table `FAIL`, an empty one
+  `HOME_BLUEPRINT_SLOT_NOT_EXIST_SHARE_CODE`; pushes `SetCopy`; the reply sets the slot's option
+  and answers it.
+- `HomeDeleteBlueprintReq` (in a home): the same two refusals; pushes `Delete`; the reply clears
+  the slot when it still holds that code (`FAIL` otherwise) and answers the slot id.
+- `HomeSearchBlueprintReq` (in the own home): a code that does not parse as multi's ten-digit
+  `ShareCode` `HOME_BLUEPRINT_SHARE_CODE_INVALID` (official's zero-`guid_idx` check is not
+  ported, see 036), one of the player's own slots `HOME_BLUEPRINT_SEARCH_SELF`; pushes `Lookup`
+  (`Search`). An unknown code (`HOME_BLUEPRINT_NOT_EXIST` from multi) or one whose slot denies
+  copies answers `HOME_BLUEPRINT_SHARE_CODE_INVALID`; a found one is kept as `LastSearch` and
+  answers its realm, scene and block.
+- `HomePreviewBlueprintReq`, registered by the game's seam (it reads 052's edit mode), in
+  official order: in the own home, in edit mode (`HOME_NOT_IN_EDIT_MODE`), a non-empty code
+  (`FAIL`); the code is `LastSearch`'s, else one of the player's slots, else
+  `HOME_BLUEPRINT_SLOT_NOT_EXIST_SHARE_CODE`; the player stands in the layout's scene, and for an
+  exterior layout the home's current realm is the layout's (`HOME_BLUEPRINT_PREVIEW_SCENE_NOT_MATCH`
+  for either) and its block is unlocked (`HOME_BLOCK_NOT_UNLOCKED`). Pushes `Lookup` (`Preview`);
+  the reply answers the code and the decoded layout, or the lookup's retcode
+  (`HOME_BLUEPRINT_NOT_EXIST` for a deleted code).
+- `HomeBlueprintInfoNotify` goes in 052's after-init order (`notify_info`): the 7.2 message
+  carries no field, and official sends the home's friend options, off by default.
+- Not built: `HomeSaveBlueprintToSlotReq` (open question 1: 3.4 has no such request);
+  `HomeSetBlueprintFriendOptionReq` and the owner-confirm flow
+  (`PlayerApplyCreateBlueprintResultReq`), which have no 7.2 command id; the create, option,
+  search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
+  `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) are not recovered (client recovery
+  below); the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
+  service.
+
+The game executes `BlueprintCall` in its multi glue (`multi/blueprint.rs`) on partition 0:
+`Publish` is `blueprint.publish` with the block, `Lookup` is `blueprint.lookup`, `SetCopy` is
+036's `blueprint.update` and `Delete` is `blueprint.delete`; a call that fails in transport answers
+`FAIL`. A reply for a player who left is dropped.
 
 The slots are the rows of `HomeWorldBlueprintSlotExcelConfigData` (`slotId` 1 to 20 in 7.2; the
-3.4 `blueprint_slot_excel_config_map`); a slot id outside the table is refused.
+3.4 `blueprint_slot_excel_config_map`), read into 017's `HomeTables::blueprint_slots`.
 
 ### Entering (`enter.rs`)
 
@@ -523,7 +573,9 @@ message SceneSuitesBin { uint32 scene = 1; reserved 2; repeated SuiteBin summon_
 message SuiteBin { uint32 suite_id = 1; uint32 guid = 2; }
 ```
 
-Stage 2's blueprints take the next free `HomeCompBin` field, 18. `HomeUnlock::scenes` is
+Stage 2's blueprints are `repeated BlueprintSlotBin blueprint_slots = 18` (`slot_id = 1`,
+`share_code = 2`, `module = 3`, `scene = 4`, `block = 5`, `fixed32 created_secs = 6`,
+`bool deny_copy = 7`, so an absent flag reads as official's default, allowed). `HomeUnlock::scenes` is
 `repeated PlayerHomeSceneBin entered_scenes = 19` (`module = 1`, `scene = 2`,
 `repeated uint32 granted_blocks = 3`). `HomeSnapshotBin` carries
 `trust_level`, the level of the official `HomeSnapshotBin.basic_snapshot`
@@ -609,15 +661,16 @@ time when it is 0), and accelerates from the apply time, as official
 `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq`, `FurnitureMakeReq`,
 `FurnitureMakeStartReq`, `TakeFurnitureMakeReq`, `FurnitureMakeCancelReq`,
 `FurnitureMakeHelpReq`, `HomeAvatarTalkReq`, `HomeAvatarRewardEventGetReq`,
-`GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`, `HomeGetBlueprintSlotInfoReq`,
-`HomeSetBlueprintSlotOptionReq`, `HomeSetBlueprintFriendOptionReq`,
-`PlayerApplyCreateBlueprintResultReq`. `on_notify`: `TryEnterHomeReq` (`Outbox::respond` only for
+`GetHomeExchangeWoodInfoReq`, `HomeExchangeWoodReq`, `HomeGetBlueprintSlotInfoReq`
+(`HomeSetBlueprintFriendOptionReq` and `PlayerApplyCreateBlueprintResultReq` are not built: no
+7.2 command id). `on_notify`: `TryEnterHomeReq` (`Outbox::respond` only for
 a player-side refusal; 033 sends every other `TryEnterHomeRsp`) and
 `GetFurnitureCurModuleArrangeCountReq` (no response type; official
 `onGetFurnitureCurModuleArrangeCountReq` only sends `FurnitureCurModuleArrangeCountNotify`, here
 from the snapshot; the 7.2 client sends it on realm entry). `on_notify` with
-`Outbox::respond`: `HomeCreateBlueprintReq`, `HomeDeleteBlueprintReq`, `HomeSearchBlueprintReq`,
-`HomePreviewBlueprintReq`, `HomeSaveBlueprintToSlotReq`. The limited shop requests are 052's
+`Outbox::respond`: `HomeSetBlueprintSlotOptionReq`, `HomeCreateBlueprintReq`,
+`HomeDeleteBlueprintReq`, `HomeSearchBlueprintReq`; `HomePreviewBlueprintReq` is the game seam's
+(`seam/home_world.rs`), which calls `blueprint::preview` with 052's facts. The limited shop requests are 052's
 home world crossings (above).
 
 Login burst (031), in this order: `PlayerHomeCompInfoNotify` (rank 5300), outside a home 032's
@@ -717,10 +770,26 @@ Unit tests:
   `pieces_placed_before_the_add_count_by_type`, `realm_comfort_reached_before_the_add_counts`,
   `listed_furniture_placed_before_the_add_counts`,
   `wood_adds_its_count_and_sets_the_types_obtained`, `wood_types_obtained_before_the_add_count`.
-- `blueprint.rs` (stage 2): `creating_into_a_filled_slot_is_refused`,
-  `a_slot_id_outside_the_slot_table_is_refused`,
+- `blueprint.rs` (stage 2): `the_slot_list_names_every_table_slot_and_fills_the_saved_ones`,
+  `blueprint_requests_outside_a_home_are_refused`,
+  `creating_in_a_friends_home_is_refused_while_friends_may_not_copy`,
+  `a_layout_the_current_realm_cannot_hold_is_refused`,
+  `a_slot_id_outside_the_slot_table_is_refused`, `creating_into_a_filled_slot_is_refused`,
+  `an_exterior_layout_publishes_its_one_block_and_a_room_block_zero`,
   `a_publish_reply_fills_the_slot_with_its_share_code`,
-  `a_lookup_of_an_unknown_code_answers_not_exist`.
+  `a_publish_reply_for_a_slot_filled_meanwhile_is_refused`,
+  `a_failed_publish_answers_its_retcode_and_leaves_the_slot_empty`,
+  `an_empty_slot_has_no_option_and_nothing_to_delete`,
+  `an_option_reply_sets_the_slot_option`, `a_delete_reply_clears_the_slot`,
+  `searching_needs_the_own_home_and_a_well_formed_code`,
+  `searching_an_own_code_answers_search_self`,
+  `a_lookup_of_an_unknown_or_uncopyable_code_answers_share_code_invalid`,
+  `a_found_code_answers_its_search_info`, `previewing_needs_edit_mode_and_a_known_code`,
+  `previewing_needs_the_layouts_scene_realm_and_block`, `a_preview_reply_answers_the_layout`,
+  `a_preview_of_a_deleted_code_answers_not_exist`.
+- multi's `blueprint/service.rs`: `a_publish_keeps_the_layouts_block`,
+  `an_update_by_its_owner_sets_the_copy_flag`,
+  `an_update_of_an_unknown_or_unowned_code_is_refused`.
 - `persist.rs`: `home_state_round_trips`, `an_empty_save_loads_as_no_home`; `proto.rs`:
   `schema_matches_the_lock_file`; `lib.rs`: `the_burst_rank_matches_the_game_table`;
   `tests/pack.rs` (real pack): `the_home_open_states_exist_in_7_2`,
@@ -779,6 +848,16 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
   it completes as soon as the handbook chapter opens.
 - [ ] **In-game:** in your realm, place a companion and save, then change the realm layout from
   the Tubby menu; achievement 81079 completes on the save, and the new realm loads.
+- [ ] **In-game:** in your realm, open the blueprint page from the Tubby menu; it lists 20 empty
+  slots, and the server log shows no unhandled 1177.
+- [ ] **In-game:** in your realm's exterior, create a blueprint from the current layout into a
+  slot; the slot shows a ten-digit share code, this realm and the block; relog and it is still
+  there.
+- [ ] **In-game:** on a second account, search the first account's share code in its own realm,
+  enter edit mode in the same block and preview it; the layout shows as a preview.
+- [ ] **In-game:** turn a slot's copy option off, then search its code from the second account;
+  the search answers the invalid share code message.
+- [ ] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
 
 ## References
 
@@ -826,8 +905,9 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
   to the lead for 032 and 033.
 - [x] The `FurnitureMakeHelp` offline op as 015's oneof field 3, applied by the game's handler,
   with its tests (no `offline.rs`: the handler is game glue in `seam/home.rs`).
-- [ ] `blueprint.rs` (stage 2): tests, then handlers; report the share-code index service and
-  its subjects to the lead for 036.
+- [x] `blueprint.rs` (stage 2): tests, then handlers; report the share-code index service and
+  its subjects to the lead for 036. Built with 036's `blueprint.update` and the game's executor;
+  save to slot is open question 1.
   The 7.2 ids are recovered (009, 11-24-2026): `HomeSearchBlueprintReq` 1311,
   `HomePreviewBlueprintReq` 21622, `HomeSaveBlueprintToSlotReq` 2900 and its reply 22291 (base
   commands 1793 and 1794) and `HomeGetBlueprintSlotInfoReq` 1177 (009, R2).
@@ -855,6 +935,13 @@ single-file export):
 - The game seam's `HomeSceneInitFinishReq`, `HomePlantSeedReq`, `HomeLimitedShopGoodsListReq`
   and `HomeLimitedShopInfoReq` (the last has no base id either, so it is not registered).
 
+Client values not yet read: the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (7.2: 5, 10, 1,
+3) between the blueprint create, option, search and preview cooldowns (3.4 reads them through
+getters whose bodies are not in the sources); the cooldowns are built once the client's own use
+of the constant names them. `HomeSetBlueprintFriendOptionReq` and
+`PlayerApplyCreateBlueprintResultReq` have no 7.2 command id, so the friend copy option stays at
+its official default (off).
+
 Fields the 7.2 dump lacks, so the client never reads them: `TakeFurnitureMakeRsp`'s output and
 return item lists, and `HomeExchangeWoodInfo`'s `wood_id`, `exchange_limit` and
 `exchanged_count` (7.2 keeps only `next_refresh_time`). `PlayerHomeCompInfo` does carry
@@ -866,7 +953,9 @@ marked blocked in the crate's `INDEX.md`.
 1. `HomeSaveBlueprintToSlotReq` (7.2 2900, base 1793) carries only a share code and has no 3.4
    counterpart: which slot the saved layout fills (the first free slot id of
    `HomeWorldBlueprintSlotExcelConfigData`, or another rule), and what a full set of slots
-   answers, are not decided. The client checks the capacity before sending (009).
+   answers, are not decided. The client checks the capacity before sending (009). The 3.4 game and multi servers
+   neither handle the request nor answer 9816 (`HOME_BLUEPRINT_SLOT_FULL`, base enum) anywhere,
+   so stage 2 does not build it; it needs a human ruling (11-24-2026).
 
 ## Progress
 
@@ -1037,3 +1126,18 @@ marked blocked in the crate's `INDEX.md`.
   realm entry recovery; the submodule is bumped to it) with the snapshot's
   `FurnitureCurModuleArrangeCountNotify`, as official 3.4. A one-line handler, so no unit test;
   in-game check on the crate's `snapshot.rs` entry, not run.
+- [11-24-2026] (04:32:10) Stage 2 blueprints on `feat/feature-home-blueprints` (Blueprints above),
+  from 3.4 `player_home_comp.cpp`, `player_home_handler.cpp` and `home_blueprint_comp.cpp`:
+  `blueprint.rs` (slot list, create, slot option, delete, search, preview, `HomeBlueprintInfoNotify`
+  after the home's scene init), `HomeCompBin.blueprint_slots` (18), 017's
+  `HomeTables::blueprint_slots`, 036's `blueprint.update` and the layout's block on
+  `BlueprintBin`, the game's `multi/blueprint.rs` executor and the seam's preview handler. Agent
+  picks: the slot keeps its brief here (official caches multiserver's), so the slot list needs no
+  call and `delete_slot_id_list` stays empty; the copy option lives in multi's record as
+  `deny_copy` so a search sees it; a reply that does not match its call, or a call lost in
+  transport, answers `FAIL`; a preview counts entering edit mode as edit mode (052's reading of
+  official `is_in_edit_mode`). Not built: save to slot (open question 1), the friend option and
+  owner confirm (no 7.2 ids), the cooldowns (client recovery above), the audit refusal, and the
+  die-height, parse and no-player parts of `checkBlueprintArrangementInfo` (052's). The 21
+  blueprint tests, the extended `home_state_round_trips` and multi's three new tests were seen
+  failing on `todo!()` first. In-game checks on the crate's `blueprint.rs` entry, not run.

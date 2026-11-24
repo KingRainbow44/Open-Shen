@@ -22,8 +22,20 @@ message HomeCompBin {
   repeated CompanionBin companions = 15;
   repeated RewardEventBin pending_rewards = 16;
   HomeSnapshotBin snapshot = 17;
-  // 18 is kept for stage 2's blueprints.
+  repeated BlueprintSlotBin blueprint_slots = 18;
   repeated PlayerHomeSceneBin entered_scenes = 19;
+}
+
+// A filled blueprint slot with its brief, which officially multiserver holds.
+message BlueprintSlotBin {
+  uint32 slot_id = 1;
+  string share_code = 2;
+  uint32 module = 3;
+  uint32 scene = 4;
+  uint32 block = 5;
+  fixed32 created_secs = 6;
+  // Absent is official's default, copies allowed.
+  bool deny_copy = 7;
 }
 
 // A scene of the owner's home entered, after official `PlayerHomeSceneBin`.

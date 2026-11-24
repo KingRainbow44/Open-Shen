@@ -1208,14 +1208,18 @@ message BlueprintBin {          // common.proto, BlobKind::Blueprint
   uint32 owner_uid = 1; uint32 module_id = 2; uint32 scene_id = 3;
   bytes arrangement = 4;        // HomeSceneArrangementInfo, base encoding, never decoded here
   uint64 published_at_ms = 5;
+  uint32 block_id = 6;          // the exterior block the layout fills, 0 for a room
+  bool deny_copy = 7;           // the owner's slot option; absent is official's default, allowed
 }
 message PublishBlueprintReq { uint32 uid = 1; uint32 module_id = 2; uint32 scene_id = 3;
-                              bytes arrangement = 4; }
+                              bytes arrangement = 4; uint32 block_id = 5; }
 message PublishBlueprintRsp { int32 retcode = 1; string share_code = 2; }
 message LookupBlueprintReq { uint32 uid = 1; string share_code = 2; }
 message LookupBlueprintRsp { int32 retcode = 1; open_shen.common.BlueprintBin blueprint = 2; }
 message DeleteBlueprintReq { uint32 uid = 1; string share_code = 2; }
 message DeleteBlueprintRsp { int32 retcode = 1; }
+message UpdateBlueprintReq { uint32 uid = 1; string share_code = 2; bool deny_copy = 3; }
+message UpdateBlueprintRsp { int32 retcode = 1; }
 ```
 
 - `publish`: draw a random `u32` key with `rand` until `load_multi_blob` finds none (agent: with
@@ -1225,6 +1229,9 @@ message DeleteBlueprintRsp { int32 retcode = 1; }
   Whether a friend may copy it is 075's check, from the owner uid in the record.
 - `delete`: only the owner (`uid == owner_uid`), else `FAIL`; an unknown code is `SUCC`, and so
   is an unparsable one, which no record can have (agent).
+- `update` (075's slot option, official `ServerHomeUpdateBlueprintBriefDataReq`): an unparsable
+  or unknown code answers `HOME_BLUEPRINT_NOT_EXIST` (official 9803 on this path), another
+  owner's `FAIL`; otherwise the record's `deny_copy` is saved.
 - No cache (lookups are rare); every call goes to dbgate.
 - `publish` draws at most 8 keys; eight taken keys answer `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`
   (9812), so a full or broken index never loops (agent). The 256 KiB cap is on `arrangement`.
@@ -1288,6 +1295,7 @@ marked `(0)`. Routes come from 011's `PartitionRpc` and `PartitionTopic`. New li
   R.multi.{part}.blueprint.publish         rpc    Q  game -> multi        PublishBlueprintReq (0)
   R.multi.{part}.blueprint.lookup          rpc    Q  game -> multi        LookupBlueprintReq (0)
   R.multi.{part}.blueprint.delete          rpc    Q  game -> multi        DeleteBlueprintReq (0)
++ R.multi.{part}.blueprint.update          rpc    Q  game -> multi        UpdateBlueprintReq (0)
   R.game.{id}.push.mail                    topic  F  multi -> game        NewMailNotify
   R.game.{id}.push.social                  topic  F  multi -> game        SocialPushNotify
   R.game.{id}.push.offline_op              topic  F  multi -> game        OfflineOpNotify
@@ -1560,6 +1568,8 @@ and the offline op subjects (time paused):
 - `a_timed_out_append_is_retried_with_the_same_request_id_and_grants_once`
 - `a_claim_left_claiming_resends_its_stored_request_id`
 - `the_retry_task_settles_a_stuck_claim_without_a_player_request`
+- `a_publish_keeps_the_layouts_block`, `an_update_by_its_owner_sets_the_copy_flag`,
+  `an_update_of_an_unknown_or_unowned_code_is_refused`
 - `a_mailbox_loaded_with_a_claiming_mail_joins_the_retry_set`
 - `a_claim_that_settles_part_of_its_mails_answers_what_it_confirmed`
 - `a_mail_over_a_limit_is_answered_with_its_retcode_so_the_op_parks`
@@ -1690,14 +1700,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] The glue's `Activity` split into 062's `feature_activity::apply_calendar`.
 - [x] `metrics.rs` on the bootstrap registry. Duplicate of the ticked line below; built:
   `src/open-shen-multi/src/metrics.rs`.
-- [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
-  `BlueprintCall` in the multi glue (032 lists it).
+- [x] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
+  `BlueprintCall` in the multi glue (032 lists it). Duplicate of the ticked line below; built:
+  `src/open-shen-game/src/multi/blueprint.rs`.
 - [x] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031);
   `push.social` is subscribed and decoded, its delivery comes with 066's feature-social hook.
 - [x] `metrics.rs` on the bootstrap registry.
 - [x] `blueprint/index.rs` tests, then `blueprint/service.rs`.
-  - [ ] The game executor of 075's `BlueprintCall` in the multi glue (032 lists it); waits on
-    075's `BlueprintCall`, which is not built.
+  - [x] The game executor of 075's `BlueprintCall` in the multi glue (032 lists it), with
+    `blueprint.update` for the slot copy option and the layout's block on `BlueprintBin`.
 - [x] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
   Duplicate of the ticked line above; built: `src/open-shen-game/src/multi/mod.rs`.
 - [x] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
@@ -2000,3 +2011,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   read wall time through its `ClockOffset`; sdk lets multi list settings. Test for the pure part in
   transport's `region_clock.rs`; failed first and passed the gate. In-game check recorded in
   `INDEX.md`, not run.
+- [11-24-2026] (04:32:10) With 075's stage 2 blueprints: `BlueprintBin` gains `block_id` (6) and
+  `deny_copy` (7), `PublishBlueprintReq` the block (5), and `blueprint.update`
+  (`UpdateBlueprintReq`, owner only, `HOME_BLUEPRINT_NOT_EXIST` for an unknown code) carries the
+  slot copy option; the game's `multi/blueprint.rs` executes 075's `BlueprintCall`. Tests
+  `a_publish_keeps_the_layouts_block`, `an_update_by_its_owner_sets_the_copy_flag` and
+  `an_update_of_an_unknown_or_unowned_code_is_refused`, seen failing on `todo!()` first.
