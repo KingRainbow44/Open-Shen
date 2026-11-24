@@ -862,8 +862,11 @@ and info hooks, and the moderation callout.
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, a
-  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area) and
-  world-combat's `ElementEnergyItemUsed` to the player,
+  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area),
+  world-combat's `ElementEnergyItemUsed`, and a `Gathered` in another player's world or dungeon as
+  `MpAreaGathered` (the gather row's area) to the player, a won `DungeonSettled` to each settled
+  player as the `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` report (p0 the dungeon,
+  p1 the challenge index, p2 at most the least seconds left at its finish, 0 when none),
   `VehicleEntered` and (through world-gadget's `VehicleExitHooks`, inline, so a rider leaving the
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
   and with
@@ -883,6 +886,12 @@ and info hooks, and the moderation callout.
   `DailyTaskVarChanged`.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play
     until quest global var 40001 reaches 3; 84506 completes with no relog.
+  - [ ] **In-game:** in co-op as the guest, pick a gather point whose row has area 2 (item
+    100028, gadget 70520018) in the host's world; the `STEAL_FOOD_TIMES` achievements' progress
+    rises by one, and the same pick in your own world does not move it.
+  - [ ] **In-game:** with the mist trial schedule whose watchers name dungeon 7100 open, clear
+    7100 with more than 360 seconds left on its challenge 999; that watcher's line on the event
+    page completes.
   - [ ] **In-game:** with achievement 82041 (`MAX_CRITICAL_DAMAGE` 5000) open, land a critical
     hit above 5000 on a boar; 82041 does not move. Land one on a hilichurl; 82041 completes, and
     after a relog a smaller critical hit leaves 82042's progress at the larger one.

@@ -13,13 +13,11 @@ use open_shen_player_quest::event::{
 };
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::vars::quest_global_var;
-#[cfg(feature = "world-play")]
-use open_shen_player_watcher::report_with;
 use open_shen_player_watcher::stats::{self, Activity, MotionStep};
 use open_shen_player_watcher::table::{Cx, RefreshFn};
 use open_shen_player_watcher::{
     ChallengeSuccess, SceneClass, Step, WatcherConfig, WatcherEvent, WeeklyBoss, add_raw, feed,
-    report_with_cx, set_leaf_refresh,
+    report_with, report_with_cx, set_leaf_refresh,
 };
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
 use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, SkillId, Uid};
@@ -28,8 +26,9 @@ use open_shen_world_combat::{
     AvatarDied, AvatarFellHurt, AvatarMotionChanged, CreatureDamaged, ElementEnergyItemUsed,
     ReactionSite, WatchedReaction,
 };
-use open_shen_world_dungeon::DungeonScene;
+use open_shen_world_dungeon::{ChallengeLeftTimes, DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_gadget::chest::ChestOpened;
+use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::GadgetInteracted;
 use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExitHooks, VehicleExited};
 use open_shen_world_gadget::{
@@ -41,9 +40,7 @@ use open_shen_world_group::event::PlayerActionMarked;
 use open_shen_world_group::group::Group;
 #[cfg(feature = "world-play")]
 use open_shen_world_play::{GalleryId, GallerySettled, SettleDetail, StopReason};
-#[cfg(feature = "world-play")]
-use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::enter::is_entering;
+use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
@@ -93,6 +90,8 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(avatar_fell_hurt);
     r.on_event(ability_state_changed);
     r.on_event(avatar_motion_changed);
+    r.on_event(gathered);
+    r.on_event(dungeon_settled);
 
     r.init_world(|world, _| {
         let mut hooks = world.resource_mut::<VehicleExitHooks>();
@@ -339,6 +338,70 @@ fn gallery_time_up(reason: StopReason, gallery_id: GalleryId) -> Option<WatcherE
         gallery_id: gallery_id.0,
     };
     (reason == StopReason::TimeUp).then_some(input)
+}
+
+/// Official `triggerMpAreaGatherTimes`, for a gather in someone else's world or scene.
+fn gathered(world: &mut World, event: &Gathered) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    if !in_other_world_or_scene(world, player, event.uid) {
+        return;
+    }
+
+    let input = WatcherEvent::MpAreaGathered {
+        area_id: event.area_id,
+    };
+    feed(world, player, &input);
+}
+
+/// Official `isInOtherWorldOrScene`: the scene's owner (a dungeon's creator) or the world's.
+fn in_other_world_or_scene(world: &World, player: Entity, uid: Uid) -> bool {
+    let scene = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene);
+    let dungeon = scene.and_then(|scene| world.get::<DungeonScene>(scene));
+    let other_scene = dungeon.is_some_and(|dungeon| dungeon.creator != uid);
+
+    other_scene || world.resource::<WorldOwner>().uid != uid
+}
+
+/// A won dungeon, as `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` reads it.
+#[derive(Debug)]
+struct WonDungeon {
+    dungeon_id: DungeonId,
+    left_times: ChallengeLeftTimes,
+}
+
+/// Official `FinishDungeonEvent` of a win, to each player the dungeon settles.
+fn dungeon_settled(world: &mut World, event: &DungeonSettled) {
+    if event.result.outcome != DungeonOutcome::Success {
+        return;
+    }
+    let Some(instance) = world.get::<DungeonScene>(event.scene) else {
+        return;
+    };
+    let won = WonDungeon {
+        dungeon_id: event.dungeon_id,
+        left_times: instance.challenge_left_times.clone(),
+    };
+
+    let kind = WatcherTriggerType::FinishDungeonAndChallengeRemainTimeGreaterThan;
+    for settle in &event.players {
+        if let Some(player) = world.resource::<PlayerIndex>().get(settle.uid) {
+            report_with(world, player, kind, &won, remain_time_step);
+        }
+    }
+}
+
+/// Official `FinishDungeonAndChallengeRemainTimeGreaterWatcher`: dungeon, challenge index, seconds.
+fn remain_time_step(config: &WatcherConfig, won: &WonDungeon) -> Option<Step> {
+    if config.param(0) != Some(won.dungeon_id.0) {
+        return None;
+    }
+    let left = won.left_times.least(config.param(1)?).unwrap_or(0);
+
+    (config.param(2)? <= left).then_some(Step::Add(1))
 }
 
 /// Official `ChallengeFinishEvent` and `DungeonChallengeSuccessEvent` reach the group's owner.
@@ -846,6 +909,36 @@ mod tests {
 
         let one = Some(Step::Add(1));
         assert_eq!(steps, [one, one, one, None, None]);
+    }
+
+    #[test]
+    fn a_remain_time_watcher_needs_its_dungeon_and_no_more_seconds_than_were_left() {
+        use open_shen_resources::TypeName;
+
+        let config = |dungeon: &str, index: &str, seconds: &str| WatcherConfig {
+            trigger: TypeName::Known(
+                WatcherTriggerType::FinishDungeonAndChallengeRemainTimeGreaterThan,
+            ),
+            params: [dungeon, index, seconds, "", ""].map(Box::from),
+            progress: 1,
+        };
+        let left = [((GroupId(7), 999), 360), ((GroupId(8), 999), 400)];
+        let won = WonDungeon {
+            dungeon_id: DungeonId(7100),
+            left_times: ChallengeLeftTimes(left.into_iter().collect()),
+        };
+
+        let steps = [
+            config("7100", "999", "360"),
+            config("7100", "999", "361"),
+            config("7102", "999", "360"),
+            config("7100", "2", "0"),
+            config("7100", "2", "1"),
+        ]
+        .map(|config| remain_time_step(&config, &won));
+
+        let one = Some(Step::Add(1));
+        assert_eq!(steps, [one, None, None, one, None]);
     }
 
     #[test]
