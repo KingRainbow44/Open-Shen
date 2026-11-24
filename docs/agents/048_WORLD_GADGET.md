@@ -3209,3 +3209,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `a_viewpoint_without_one_off_stays_gone_after_a_reload_but_not_a_suite_refresh`, which pins the
   re-read and passed from the start. The 7.2.0 pack does not carry the overlay yet: its generator
   is the pack repository's (018). In-game check on the crate's `INDEX.md`, not run.
+- [11-24-2026] (02:27:35) In-game L3-4 (summoned Waverider never drawn) on
+  `fix/game-ingame-lead3-fails`, static read of the 7.2 client, no code change:
+  `SceneGadgetInfo.vehicle_info` is oneof field 46 and `VehicleInfo` reads `member_list` 1,
+  `owner_uid` 2 and `cur_stamina` 3 (a float) as mapped; 7.2 adds a uint at 4, a float at 5
+  and a uint at 6 (AstaPS names them transform entity id, phlogiston and anim hash), none of them
+  needed for a skiff. The appear otherwise matches official 3.4 `createPlayerVehicle` (owner,
+  meet vision, abilities, authority peer). The cause is not found statically; a runtime trace is
+  requested.

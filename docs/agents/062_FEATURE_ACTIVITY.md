@@ -2832,3 +2832,22 @@ None.
   2400 callers stay unbuilt: gear (`onGearActivityFinishPlayPictureReq`), gacha (the robot
   gacha's `calcWeightAndProduct` and `getCanRecvRobotNum`) and vintage hunting
   (`onPostEnterSceneEvent`'s gallery start) each need their kind first, none of which is built.
+- [11-24-2026] (02:26:53) In-game L3-3 on `fix/game-ingame-lead3-fails`: island blossom 17 never
+  appeared because activity 2005's `condGroupId` is the cond group 200501, whose table is
+  server-only, so the base never evaluated 2005041 and no `ActivityCondChanged` reached 069's
+  blossom refresh. `ActivityIndex` now keeps each activity's conds (`activity_conds`): its
+  `condGroupId` entries, then every cond a blossom refresh row pairs with it
+  (`BLOSSOM_REFRESH_COND_ACTIVITY_COND` params), and `evaluate` walks that list; the cond index
+  and `set_cond_state` see the paired conds too. Agent pick standing in for the group table
+  (`079#activity-schedules-and-conditions`). Test
+  `a_cond_a_blossom_refresh_pairs_with_the_activity_is_tracked_outside_its_group` seen failing
+  first. In-game check on `index.rs`, not run.
+- [11-24-2026] (02:27:35) In-game R12-1 E (5107 page blank) on `fix/game-ingame-lead3-fails`, static
+  read of the 7.2 client, no code change: `ActivityInfo` field 1504 is the
+  `EffigyChallengeV2DetailInfo` oneof the page reads (activity type 3203), its
+  `level_data_list` is field 1, and `EffigyChallengeV2LevelData` reads `level_id` at 1 (the
+  page looks levels up by it) and its only bool, `is_level_open`, at 3. The 7.2 message has four
+  more uints, at 2, 4, 5 and 6; `best_cost_time` stays at 2 unconfirmed, and the client's red dot
+  reads field 6 as "at least 3" (a difficulty). The mapping that was guessed is right, so the
+  blank page has another cause; the page's setup first checks a client module the server does not
+  feed (runtime trace requested). The `effigy_v2.rs` check stays unticked.

@@ -1277,3 +1277,10 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
     has no red point. Seen on client 2: the dot showed after the 04:25Z relog with `is_new` true
     and was gone after the 04:35Z and 04:51Z logins with `{}`. No server change; the check names
     the HUD icon.
+- [11-24-2026] (02:27:24) In-game L3-1 on `fix/game-ingame-lead3-fails` (no code change): the 7.2
+  client fills the banner panel's four-star names from `display_up4_item_list` (7.2 field 57),
+  one per text slot of the panel, and appends its "etc." text only to the list's last entry. The
+  A306 panel has one slot and the inferred row `306` lists five weapons, so it names 11403
+  without "etc.". Official sends the row's `displayUp4ItemList` as is, so the fix is pack data:
+  row `306` (and any weapon row inferred the same way) lists only the weapon its panel names
+  (079 "Gacha banners and pools"). The 1306 check is reworded for the pack change, not run.
