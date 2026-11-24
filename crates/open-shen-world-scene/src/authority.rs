@@ -32,14 +32,33 @@ struct ForcedAuthority;
 
 /// The authority a new entity starts with, or None while no player holds a peer.
 pub(crate) fn initial_authority(world: &World, entity: Entity) -> Option<PeerId> {
+    let players = Players::read(world);
+    let viewers = players.viewers_of(world, entity);
+    starting_authority(world, &players, entity, &viewers)
+}
+
+/// Official `beforeEnterPlayerView`: an unheld entity takes its holder, unannounced, pre-appear.
+pub(crate) fn claim_authority(world: &mut World, entity: Entity, viewers: &[Uid]) {
+    if world.get::<Authority>(entity).is_some() {
+        return;
+    }
+
+    let players = Players::read(world);
+    if let Some(peer) = starting_authority(world, &players, entity, viewers) {
+        world.entity_mut(entity).insert(Authority(peer));
+    }
+}
+
+fn starting_authority(
+    world: &World,
+    players: &Players,
+    entity: Entity,
+    viewers: &[Uid],
+) -> Option<PeerId> {
     match *world.get::<AuthorityRule>(entity)? {
         AuthorityRule::Owner(uid) => peer_of(world, uid),
         AuthorityRule::Host => host_peer(world),
-        AuthorityRule::Viewer => {
-            let players = Players::read(world);
-            let viewers = players.viewers_of(world, entity);
-            nearest_viewer(world, &players, entity, &viewers)
-        }
+        AuthorityRule::Viewer => nearest_viewer(world, players, entity, viewers),
     }
 }
 
@@ -261,15 +280,48 @@ fn host_in_scene(world: &World, players: &Players, entity: Entity) -> Option<Pee
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::EntityAuthorityChangeNotify;
+    use open_shen_proto::game::{
+        EntityAuthorityChangeNotify, SceneEntityAppearNotify, SceneEntityInfo, SceneMonsterInfo,
+        scene_entity_info,
+    };
     use open_shen_types::{EntityCategory, Vec3};
 
     use super::*;
     use crate::aoi::{Visibility, VisionLevel, viewers_of};
     use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
     use crate::ids::InScene;
+    use crate::info::InfoHooks;
     use crate::peer::release_peer;
     use crate::testing;
+
+    /// What world-gadget's monster hook writes into `SceneMonsterInfo`.
+    fn monster_authority(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
+        let monster = SceneMonsterInfo {
+            authority_peer_id: world.get::<Authority>(entity).map_or(0, |held| held.0.0),
+            ..SceneMonsterInfo::default()
+        };
+        info.entity = Some(scene_entity_info::Entity::Monster(monster));
+    }
+
+    /// Each appear of `entity` in send order, with the `authority_peer_id` it carried.
+    fn appeared_authority(harness: &mut testing::Harness, entity: Entity) -> Vec<(Recipient, u32)> {
+        let id = harness.world.get::<InScene>(entity).unwrap().id.raw();
+        let mut shown = Vec::new();
+        for (to, notify) in harness.sent::<SceneEntityAppearNotify>() {
+            for info in notify.entity_list {
+                if info.entity_id != id {
+                    continue;
+                }
+                let peer = match info.entity {
+                    Some(scene_entity_info::Entity::Monster(monster)) => monster.authority_peer_id,
+                    _ => 0,
+                };
+                shown.push((to.clone(), peer));
+            }
+        }
+
+        shown
+    }
 
     fn spawn_viewer_monster(harness: &mut testing::Harness, scene: Entity, pos: Vec3) -> Entity {
         let spec = SpawnSpec {
@@ -391,6 +443,34 @@ mod tests {
             harness.world.get::<Authority>(monster),
             Some(&Authority(PeerId(2)))
         );
+    }
+
+    #[test]
+    fn a_spawned_monster_appears_to_every_viewer_with_the_nearest_viewers_peer() {
+        let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(monster_authority);
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(30.0, 0.0, 0.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        harness.sent::<SceneEntityAppearNotify>();
+
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+
+        let shown = appeared_authority(&mut harness, monster);
+        assert_eq!(
+            shown,
+            [
+                (Recipient::Player(harness.owner), 2),
+                (Recipient::Player(Uid(20)), 2)
+            ]
+        );
+        harness.tick();
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
     }
 
     #[test]
