@@ -26,6 +26,9 @@ const ORIGINAL_RESIN: ItemId = ItemId(106);
 /// Rolls a condensed resin claim pays: 7.2's recipe takes 60 resin, three claims; 3.4 rolled two.
 pub const CONDENSED_ROLLS: u32 = 3;
 
+/// Claims one 7.2 request pays for at once; the client offers no more than two.
+pub const MAX_CLAIM_TIMES: u32 = 2;
+
 /// Official's slab camp, Aster mid and treasure map spot creators all pass 10.
 const SCRIPT_DESTROY_CD: u32 = 10;
 
@@ -137,6 +140,22 @@ pub fn plan(
         drop: reward.drop.clone(),
         auto_pick: auto_pick(world, gadget),
     })
+}
+
+/// 0 and 1 are one claim; more only with original resin, up to `MAX_CLAIM_TIMES`.
+pub fn claim_times(cost_type: ResinCostType, times: u32) -> Result<u32, Retcode> {
+    let times = times.max(1);
+    let allowed = if cost_type == ResinCostType::NORMAL {
+        MAX_CLAIM_TIMES
+    } else {
+        1
+    };
+
+    if times > allowed {
+        return Err(Retcode::GADGET_INTERACT_PARAM_ERROR);
+    }
+
+    Ok(times)
 }
 
 /// Official copies the script config's `is_auto_pick` onto the reward at creation.
@@ -519,5 +538,24 @@ mod tests {
             harness.log().last().map(String::as_str),
             Some("7 reward die 1")
         );
+    }
+
+    #[test]
+    fn one_claim_is_the_default_and_original_resin_allows_two() {
+        let normal = ResinCostType::NORMAL;
+
+        assert_eq!(claim_times(normal, 0), Ok(1));
+        assert_eq!(claim_times(normal, 1), Ok(1));
+        assert_eq!(claim_times(normal, 2), Ok(2));
+        assert_eq!(claim_times(ResinCostType::CONDENSE, 1), Ok(1));
+    }
+
+    #[test]
+    fn more_claims_than_two_or_with_another_cost_type_are_refused() {
+        let refused = Err(Retcode::GADGET_INTERACT_PARAM_ERROR);
+
+        assert_eq!(claim_times(ResinCostType::NORMAL, 3), refused);
+        assert_eq!(claim_times(ResinCostType::CONDENSE, 2), refused);
+        assert_eq!(claim_times(ResinCostType::MATERIAL, 2), refused);
     }
 }

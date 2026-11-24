@@ -1374,8 +1374,9 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [x] Stage B `EFFIGY_CHALLENGE_V2` in the game seam, with 062's dungeon context and excels, as
   designed under "Effigy challenge V2 kind".
-- [ ] Stage B `MIST_TRIAL` past the seam's floor level, once
-  `MistTrialSelectAvatarAndEnterDungeonReq` has a 7.2 command id.
+- [ ] Stage B `MIST_TRIAL` past the seam's floor level; `MistTrialSelectAvatarAndEnterDungeonReq`
+  is 9887 since 11-24-2026 (009). Its 7.2 avatar choices are a oneof of `mist_trial_avatar_id`
+  and `formal_avatar_guid` per slot, which base's empty `SelectAvatarIndex` does not carry yet.
 - [x] `multistage/` base and the char amusement kind, for 053 batch 12.
 - [x] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
   (mechanicus, chess, Irodori).
