@@ -94,6 +94,8 @@ pub struct HitCalc {
     pub client_damage: f32,
     /// Official `server_damage` as the defender's `onBeingHit` mixins see it.
     pub damage: f32,
+    /// The hit's `attackee_hit_force_angle`; 0 without a hit collision.
+    pub force_angle: f32,
     /// A mixin the recompute does not model is in play; the hit keeps the client number.
     pub unresolved: Option<&'static str>,
 }
@@ -230,6 +232,10 @@ pub fn server_damage(
         clamp: None,
         client_damage: hit.damage,
         damage: 0.0,
+        force_angle: attack
+            .hit_collision
+            .as_ref()
+            .map_or(0.0, |collision| collision.attackee_hit_force_angle),
         unresolved: None,
     };
     calc.attack.defense_ignore_ratio = prop(world, attacker, FightProp::DefenceIgnoreRatio);

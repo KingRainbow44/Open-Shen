@@ -45,8 +45,8 @@ impl ElementAura {
     }
 }
 
-/// The client's `ElementReactionType` code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The client's `ElementReactionType` code; 0 is none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReactionType(pub u32);
 
 /// The 3.4 codes official's attack tag map names; the 7.2 achievement rows use the same.

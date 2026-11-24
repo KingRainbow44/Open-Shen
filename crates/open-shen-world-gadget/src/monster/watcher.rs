@@ -63,6 +63,7 @@ fn killer_passes(world: &World, ctx: &ExecCtx, mixin: &ConfigMixin, died: &Creat
         clamp: None,
         client_damage: 0.0,
         damage: 0.0,
+        force_angle: 0.0,
         unresolved: None,
     };
     let predicate_ctx = PredicateCtx {

@@ -45,7 +45,7 @@ authorities read.
   - [ ] **In-game:** with Yun Jin at constellation 1 (an 18% shorter skill cooldown, her
     `ModifySkillCD`), use her elemental skill, note when the client's countdown would end, then
     relog at once; after the relog the cooldown ends at that same moment, not later.
-  - [ ] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
+  - [x] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
     than 5 s left, and log back in; the skill button shows the cooldown still running from where
     it was, and the skill cannot be used again until it ends.
   - [x] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show
@@ -100,10 +100,10 @@ authorities read.
   - [ ] **In-game:** with Mavuika on the field and Fighting Spirit filled to 200 by the `energy`
     command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties
     when it starts.
-  - [ ] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
+  - [x] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
   - [x] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
     there after swapping avatars.
-  - [ ] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
+  - [x] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
     client's bar after release.
   - [ ] **In-game:** in Dragonspine with the cold meter partly filled, stand by a warming source
     (a lit bonfire or a Scarlet Quartz); the Sheer Cold meter drops and the props follow.
@@ -116,10 +116,11 @@ authorities read.
   event, a modifier attack, a level element ability, `canHitHead` or `bulletWane`) and
   `DamageHooks.mixins` (an actor's mixins in official `foreachMixin` order: `ModifyDamageMixin`
   on `onHittingOther`, `ModifyBeHitDamageMixin` on `onBeHittingOther`, `MonsterDefendMixin` and
-  `ClampDamageReceivedMixin` on `onBeingHit`). The hit keeps the client number when a listed
+  `ClampDamageReceivedMixin` on `onBeingHit`, and `ElementShieldMixin` there, which takes a hit
+  inside its `shieldAngle` of the hit's force angle to no damage). The hit keeps the client number when a listed
   damage mixin holds an unread key or predicate (`ByHitBoxType`,
   `ByTargetForwardAndSelfPosition`), an attacker holds `ModifyDamageCountMixin`, the defender
-  holds a shield mixin, or either holds a 7.2 mixin with no 3.4 hook that changes, absorbs or
+  holds an elite or global shield mixin, or either holds a 7.2 mixin with no 3.4 hook that changes, absorbs or
   rejects a hit (`DEFENDER_7_2`, `ATTACKER_7_2`, audited against the whole 7.2 pack), or the
   attacker's or defender's team entity holds `AreaLevelOverrideMixin` (walked as official
   `AbilityGlobalSubShieldMixin` walks it). `DamageHooks.hit_source` runs whatever the switch: the
@@ -133,6 +134,9 @@ authorities read.
     the `LaSignora_Harbinger` monster), as the client shows.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true`, hit a shield hilichurl's
     shield from the front; the client shows the block and its HP bar does not move.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true`, hit an Abyss Mage while its
+    elemental shield is up; its HP bar does not move until the shield breaks, then drops by the
+    client's numbers.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true`, put up Zhongli's Jade Shield
     and take hits from a hilichurl; the avatar's HP bar holds while the shield absorbs them.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true`, put up Dehya's E field and

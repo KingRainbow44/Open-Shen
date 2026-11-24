@@ -493,13 +493,13 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `OPEN_STATE_EQUAL` | 0 | 5 | open state, value | 054 `OpenStates` | M5 | GA |
 | `LUA_NOTIFY` | 0 | 3 | `param[0]` number | the raised key parsed as a number (`LuaNotifyParam`), 0 outside a notify | M5 | GA |
 | `SCENE_LEVEL_TAG_EQ` | 0 | 2 | level tag id | fact `level_tags` | M5 | - |
-| `AVATAR_CAN_CHANGE_ELEMENT` | 0 | 0 | element | 056 traveller element unlocks | M5 | - |
-| `AVATAR_ELEMENT_EQUAL` | 0 | 0 | element | 056 current avatar element | M5 | - |
-| `AVATAR_ELEMENT_NOT_EQUAL` | 0 | 0 | element | 056 current avatar element | M5 | - |
+| `AVATAR_CAN_CHANGE_ELEMENT` | 0 | 0 | 1 or 0: whether the current avatar's row has candidate skill depots | 056 current avatar | M5 | - |
+| `AVATAR_ELEMENT_EQUAL` | 0 | 0 | element | 056 current avatar's energy skill `costElemType` | M5 | - |
+| `AVATAR_ELEMENT_NOT_EQUAL` | 0 | 0 | element | 056 current avatar's energy skill `costElemType` | M5 | - |
 | `COMPLETE_TALK` | 0 | 0 | talk id | 060 current talk (client-accept cond) | M5 | GA |
 | `CUR_CLIMATE` | 0 | 0 | climate type, climate area (0 any) | 054 climate area props | M8 | - |
 | `HISTORY_GOT_ANY_ITEM` | 0 | 0 | item id | 055 obtain history | M5 | GA |
-| `PLAYER_ENTER_REGION` | 0 | 0 | region id | fact `regions` | M5 | - |
+| `PLAYER_ENTER_REGION` | 0 | 0 | group id, region config id | the current avatar inside that region of the active group | M5 | - |
 | `TIME_VAR_GT_EQ` | 0 | 0 | main quest id, index, hours | time var, wall clock | M5 | GA |
 | `TIME_VAR_PASS_DAY` | 0 | 0 | main quest id, index, days | time var, 054 `DailyRules` | M5 | GA |
 | `ITEM_GIVING_FINISHED` | 2 | 26 | giving id | 060 giving | M5+ | GA |
@@ -1077,7 +1077,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [x] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups whose driver is
   built, `LUA_NOTIFY` included, each test-first.
 - [ ] The M5 conds with no driver on main: `PLAYER_ENTER_REGION`, `AVATAR_CAN_CHANGE_ELEMENT`,
-  `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`.
+  `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`. Recovered from official 3.4 (Progress,
+  11-24); not built while no 7.2 row uses them and no region enter event reaches this crate.
   - [x] `CUR_CLIMATE` on 039's climate meter, as designed under "Climate cond"; tests first.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [x] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
@@ -2242,3 +2243,16 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   "Climate cond": the cond over the climate area props, `QuestTrigger::ClimateArea` and 039's new
   `ClimateAreaChanged`, routed by the seam. Tests seen failing on `todo!()` stubs first. In-game
   check on the seam index, not run.
+- [11-24-2026] (20:20:00) R7, the four waiting M5 conds read from official 3.4 `checkCond`:
+  - `AVATAR_ELEMENT_EQUAL` and `_NOT_EQUAL`: param 0 against the current avatar's element, a
+    virtual call whose result keys an `ElementType` map elsewhere and which `Avatar` overrides with
+    `getElemType`, the energy skill's `costElemType` (as `getCurElementType` also reads). No
+    params or no current avatar: false for both.
+  - `AVATAR_CAN_CHANGE_ELEMENT`: param 0 as a bool against whether the current avatar's
+    `AvatarExcelConfigData` row has `candSkillDepotIds`. No params or no avatar: false.
+  - `PLAYER_ENTER_REGION`: param 0 the group id, param 1 the region config id; true while the
+    current avatar is inside that region of the scene's active group, false with fewer than two
+    params. Accept checks run on region enter for a region some quest names
+    (`isQuestGroupRegionConfigID`); the element conds run on a current avatar change, the two
+    element ones also on `changeElemType`.
+  - Not built: no 7.2 row uses any of the four, and no region enter event reaches player-quest.

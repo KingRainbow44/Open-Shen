@@ -73,16 +73,25 @@ pub(crate) struct HitReaction {
     reaction: ReactionType,
 }
 
-/// Official `tryTriggerElementReactionByAttackTag`'s lookups, cheapest first.
+/// Official `tryTriggerElementReactionByHurt`'s lookups, cheapest first.
 pub(crate) fn resolve(world: &World, hit: &AcceptedHit) -> Option<HitReaction> {
     let attacker = hit.attacker?;
-    let reaction = reaction_by_attack_tag(hit.source.attack_tag()?)?;
+    let amplified = matches!(
+        hit.source.amplify_reaction,
+        ReactionType::MELT | ReactionType::STREAM
+    );
+    let reaction = if amplified {
+        hit.source.amplify_reaction
+    } else {
+        reaction_by_attack_tag(hit.source.attack_tag()?)?
+    };
     let target = hit.defender;
     if world.get::<EntityKind>(target).map(|kind| kind.0) != Some(EntityCategory::Monster) {
         return None;
     }
 
     let source = match reaction {
+        _ if amplified => attacker,
         ReactionType::OVERGROW_MUSHROOM_FIRE | ReactionType::OVERGROW_MUSHROOM_ELECTRIC => attacker,
         _ => {
             let scene = world.get::<InScene>(target)?.scene;
@@ -212,8 +221,16 @@ pub(crate) mod tests {
                     ability: Some(ability(tag)),
                     local_id: SITE.encode(),
                     applier: applier.map(|entity| self.id(entity)),
+                    amplify_reaction: ReactionType::default(),
                 },
             }
+        }
+
+        /// The avatar's `tag` hit on `defender`, unapplied, with the client's `amplify`.
+        fn amplified(&self, defender: Entity, tag: &str, amplify: ReactionType) -> AcceptedHit {
+            let mut hit = self.hit(defender, tag, None, 10.0);
+            hit.source.amplify_reaction = amplify;
+            hit
         }
 
         fn found(&self, hit: &AcceptedHit) -> Option<HitReaction> {
@@ -303,6 +320,51 @@ pub(crate) mod tests {
         for hit in [on_avatar, unknown, unapplied, no_ability] {
             assert_eq!(fight.found(&hit), None, "{hit:?}");
         }
+    }
+
+    #[test]
+    fn a_melt_or_vaporize_counts_for_the_attacker_s_player_over_the_attack_tag() {
+        let fight = Fight::new();
+
+        for amplify in [ReactionType::MELT, ReactionType::STREAM] {
+            let untagged = fight.amplified(fight.monster, "Normal", amplify);
+            let tagged = fight.amplified(fight.monster, "ExplodeDamage", amplify);
+
+            let expected = HitReaction {
+                uid: OWNER,
+                target: fight.monster,
+                reaction: amplify,
+            };
+            assert_eq!(fight.found(&untagged), Some(expected), "{amplify:?}");
+            assert_eq!(fight.found(&tagged), Some(expected), "{amplify:?}");
+        }
+    }
+
+    #[test]
+    fn another_amplify_leaves_the_hit_to_its_attack_tag() {
+        const OVERDOSE_ELECTRIC: ReactionType = ReactionType(34);
+        let fight = Fight::new();
+        let mut tagged = fight.amplified(fight.monster, "ExplodeDamage", OVERDOSE_ELECTRIC);
+        tagged.source.applier = Some(fight.id(fight.avatar));
+        let untagged = fight.amplified(fight.monster, "Normal", OVERDOSE_ELECTRIC);
+
+        let found = fight.found(&tagged).map(|found| found.reaction);
+
+        assert_eq!(found, Some(ReactionType::EXPLODE));
+        assert_eq!(fight.found(&untagged), None);
+    }
+
+    #[test]
+    fn a_melt_on_an_avatar_or_without_an_attacker_counts_nothing() {
+        let fight = Fight::new();
+        let on_avatar = fight.amplified(fight.avatar, "Normal", ReactionType::MELT);
+        let unattributed = AcceptedHit {
+            attacker: None,
+            ..fight.amplified(fight.monster, "Normal", ReactionType::MELT)
+        };
+
+        assert_eq!(fight.found(&on_avatar), None);
+        assert_eq!(fight.found(&unattributed), None);
     }
 
     #[test]

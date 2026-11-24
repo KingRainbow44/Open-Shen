@@ -16,6 +16,7 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict, controls};
 use tracing::{debug, warn};
 
+use crate::element::ReactionType;
 use crate::guard::HpGuards;
 use crate::hp::{HpChange, HpOutcome, HpReason, change_hp};
 use crate::kill::{DieRecord, DieRecords, attacker_reason, is_die_invincible, original_player};
@@ -78,7 +79,7 @@ pub struct AcceptedHit {
     pub source: HitSource,
 }
 
-/// Official `AttackResult::ability_ptr` and its modifier's applier, as `fromClient` finds them.
+/// What official `fromClient` reads off a hit: its ability, modifier applier and amplify.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HitSource {
     pub ability: Option<Arc<ConfigAbility>>,
@@ -86,6 +87,8 @@ pub struct HitSource {
     pub local_id: i32,
     /// Official `ActorModifier::getApplyEntityId`, else the modifier's owner.
     pub applier: Option<EntityId>,
+    /// The hit's `amplify_reaction_type`, read for anim event hits too.
+    pub amplify_reaction: ReactionType,
 }
 
 impl HitSource {
@@ -235,7 +238,10 @@ fn accept(
         damage: attack.damage,
         element: ElementType::from_code(attack.element_type).unwrap_or(ElementType::None),
         critical: attack.is_crit,
-        source: hit_source(world, scene, attack),
+        source: HitSource {
+            amplify_reaction: ReactionType(attack.amplify_reaction_type),
+            ..hit_source(world, scene, attack)
+        },
     }
 }
 
@@ -966,6 +972,7 @@ mod tests {
                 .as_ref()
                 .map_or(0, |id| id.local_id),
             applier: None,
+            amplify_reaction: ReactionType::default(),
         }
     }
 
@@ -974,6 +981,21 @@ mod tests {
             ability_identifier: Some(id.clone()),
             ..AttackResult::default()
         })
+    }
+
+    #[test]
+    fn an_accepted_hit_carries_its_amplify_reaction_even_from_an_anim_event() {
+        let hit = Hit::new();
+        let attack = AttackResult {
+            anim_event_id: "Attack01".to_owned(),
+            amplify_reaction_type: ReactionType::MELT.0,
+            ..hit.attack(hit.avatar, hit.monster, 10.0)
+        };
+
+        let source = accepted(hit.validate(&attack, CombatLimits::default())).source;
+
+        assert_eq!(source.amplify_reaction, ReactionType::MELT);
+        assert_eq!(source.ability, None);
     }
 
     #[test]

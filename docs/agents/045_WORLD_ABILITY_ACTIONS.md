@@ -1598,7 +1598,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   tick, `ResistSnezhnayaFrigidMixin` and the zone attach, blocked on `079#snezhnaya-frigid`.
 - [ ] S4 left (`ModifyAvatarSkillCD` and skill cooldown tracking built, 11-24-2026): the
   resistance actions, the
-  shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says),
+  shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says;
+  `ElementShieldMixin`'s side built in R7, the elite and global shields left),
   the damage mixins 7.2 hides a field of (15:20:00).
 - [x] M8 for 043's server-side reactions, tests first: `exec/damage.rs` fills
   `DamageHooks.hit_source` (official `fromClient`'s ability and modifier lookups, on every hit,
@@ -2681,3 +2682,22 @@ lost with the notify in the scene init rows, which reach the 7.2 client before i
 `SceneEntityAppearNotify`. The game seam now sends each field avatar's notify again on
 `EnteredScene` (`PostEnterScene` of a full entry); the rows' copy stays. Test seen failing first.
 The domain check on the seam's `avatar.rs` is unticked again.
+
+[11-24-2026] (15:05:00) M8 recovery batch R7 (`feat/m8-recovery-r7`), the shield damage side:
+7.2 maps `HitCollision.attackee_hit_force_angle` at 7 and `attackee_hit_entity_angle` at 14. The
+7.2 client's hit to proto copy writes the collision's three floats as 14 from its collision
+struct's second float, 7 from the first, then 2 from a new third; the 5.8 client's copy writes
+`attackee_hit_entity_angle` then `attackee_hit_force_angle` from the same second and first
+floats, which the 2.8 dump names `attackeeHitForceAngle` then `attackeeHitEntityAngle`. Design
+and build, as official `AbilityElementShieldMixin::onBeingHit`: resources
+`MixinParams::ElementShield(ElementShieldParams { shield_angle })` (`shieldAngle`, named on all
+249 7.2 uses), world-combat `HitCalc.force_angle` (0 without a hit collision, as official's
+default), and in `run_mixins` a hit whose force angle is at most the evaluated `shieldAngle`
+has its server damage set to `min(damage, 0)`. An element shield whose params fail to parse
+still keeps the client number. Tests `element_shield_mixin_reads_its_shield_angle`,
+`an_element_shield_takes_a_hit_inside_its_angle_to_no_damage` and
+`an_element_shield_leaves_a_hit_outside_its_angle_to_the_formula`, the last two seen failing
+first. Not built: the elite, global main and global sub shield sides and `ShieldAbsorbed` (their
+absorb bookkeeping is a separate slice; they no longer wait on a client value), and
+`ByTargetForwardAndSelfPosition`, whose `attackee_hit_entity_angle` is now mapped. In-game check
+on `exec/damage.rs` (Abyss Mage shield), unticked.

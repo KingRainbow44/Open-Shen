@@ -69,12 +69,12 @@ and info hooks, and the moderation callout.
   costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order).
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
-  - [ ] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
+  - [x] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
     more than 5 s left; after the load her skill button still shows the cooldown running.
   - [ ] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
     that avatar and back while it cools; the button shows the cooldown still running, and the
     host's skill buttons do not change.
-  - [ ] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the
+  - [x] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the
     load her skill button still shows the cooldown running.
   - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
@@ -991,7 +991,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
-  - [ ] **In-game:** with the teapot placed, walk 20 m away and Place it again after 5 s; the old
+  - [x] **In-game:** with the teapot placed, walk 20 m away and Place it again after 5 s; the old
     teapot vanishes and the new one stands in front of the avatar.
   - [ ] **In-game:** Place the teapot twice within 5 s; the second is refused and the gadget's
     cooldown ring counts down.
@@ -1008,11 +1008,11 @@ and info hooks, and the moderation callout.
     of dying.
   - [x] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack;
     when the character enters combat the bonfire vanishes.
-  - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
+  - [x] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
   - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the
     teapot vanishes.
-  - [ ] **In-game:** Place the teapot, `spawn monster 21010101 1` within 40 m of it and attack;
+  - [x] **In-game:** Place the teapot, `spawn monster 21010101 1` within 40 m of it and attack;
     when the character enters combat the teapot vanishes.
   - [x] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
     6 s; the gadget vanishes without another use.

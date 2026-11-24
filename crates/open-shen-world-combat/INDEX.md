@@ -112,7 +112,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   on lock-HP or prop-less defenders too), `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`,
   `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
   `HitSourceFn` (official `AttackResult::fromClient`'s ability and modifier applier, none for an
-  anim event hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`, with the
+  anim event hit, and the hit's `amplify_reaction` for every hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`, with the
   hit's attack tag for the kill).
   - [x] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
     the client shows and it dies when the bar is empty.
@@ -240,13 +240,16 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `last_shock_modifier_ori_src_entity_id_`), `WatchedReaction` and `ReactionSite`; a hit's attack
   tag on a monster with an attacker resolves its source (the attacker for the mushroom tags, the
   shock source for Shock, else the modifier's applier) up to its player, and reports the HP drop
-  and death after the damage. The animal checks are the watchers'.
+  and death after the damage. The animal checks are the watchers'. A hit whose
+  `amplify_reaction` is Melt or Vaporize counts that for the attacker's player instead.
   - [ ] **In-game:** with achievement 82028 open, superconduct-kill four hilichurls within 2 s
     (Cryo on them, then an Electro hit that kills); the achievement completes.
   - [ ] **In-game:** with achievement 82022 open, swirl Pyro, Hydro, Electro and Cryo within 2 s;
     the achievement completes.
   - [x] **In-game:** with achievement 82025 open, freeze four hilichurls within 2 s; the
     achievement completes.
+  - [ ] **In-game:** with achievement 82034 open, melt-kill four hilichurls within 2 s (Cryo on
+    them, then a Pyro hit that melts and kills each); the achievement completes.
 - `src/recompute.rs`: `server_damage`, official 3.4 `Creature::onBeingHit` (defense,
   `LevelSuppressExcelConfigData`, `AttackAttenuationExcelConfigData`, the hashed critical roll,
   rock ratios, the 0.01 floor, the 9,999,999 cap, `ClampDamageReceivedMixin`'s clamp);
@@ -303,8 +306,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
-  - [ ] **In-game:** sprint until the wheel is half empty and log out at once; after logging back
-    in the wheel starts at or above the logout value and below full, and only refills.
+  - [ ] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
+    logging back in the wheel starts at or above the logout value and below full, never reset to
+    full.
   - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
     plays and the team loads back in at the shore.
 - `src/statistic.rs`: `DungeonFightStatistic` on a scene entity (official `DungeonFightStatistic`):
