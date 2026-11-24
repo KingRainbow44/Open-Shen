@@ -15,9 +15,9 @@ use open_shen_proto::game::{
     ActionReasonType, GCGAskDuelReq, GCGAskDuelRsp, GCGBackToDuelReq, GCGBackToDuelRsp,
     GCGDSCardProficiencyNotify, GCGDuelPrepareReq, GCGDuelPrepareRsp, GCGEndReason,
     GCGGameBriefData, GCGGameBriefDataNotify, GCGInitFinishReq, GCGInitFinishRsp, GCGLevelType,
-    GCGOperationReq, GCGSettleNotify, GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp,
-    GCGStartChallengeByCheckRewardReq, GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq,
-    GCGStartChallengeRsp, ItemParam,
+    GCGOperationReq, GCGOperationRsp, GCGSettleNotify, GCGSettleOption, GCGSettleOptionReq,
+    GCGSettleOptionRsp, GCGStartChallengeByCheckRewardReq, GCGStartChallengeByCheckRewardRsp,
+    GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgGameRow, GcgTables, reward};
 use open_shen_types::{DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
@@ -790,7 +790,7 @@ pub struct OpAnswer {
     pub retcode: Retcode,
 }
 
-/// Packets go out in arrival order; the answer then finds the request it belongs to.
+/// Packets go out in arrival order, then the answer replies to its request, as official.
 pub fn on_push(world: &mut World, uid: Uid, packets: Vec<Packet>, answer: Option<OpAnswer>) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         debug!("dropped {} duel packets for {uid}, gone", packets.len());
@@ -804,14 +804,17 @@ pub fn on_push(world: &mut World, uid: Uid, packets: Vec<Packet>, answer: Option
     let Some(answer) = answer else { return };
     let mut link = world.get_mut::<GcgDuelLink>(player);
     let asked = link.as_mut().and_then(|link| link.take_op(answer.op_seq));
-    // Only retires the op: nothing sends `GCGOperationRsp` yet.
-    match asked {
-        Some(ctx) => debug!(
-            "op {} of {uid} answered {} for client seq {:?}",
-            answer.op_seq, answer.retcode.0, ctx.client_seq
-        ),
-        None => debug!("dropped an answer to unknown op {} of {uid}", answer.op_seq),
-    }
+    let Some(ctx) = asked else {
+        return debug!("dropped an answer to unknown op {} of {uid}", answer.op_seq);
+    };
+
+    // The 7.2 client stalls until this clears its pending op, else resyncs 15 s later.
+    let rsp = GCGOperationRsp {
+        retcode: answer.retcode.0,
+        op_seq: answer.op_seq,
+        ..GCGOperationRsp::default()
+    };
+    world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
 /// Every settle rewards; only the one matching the active duel notifies and ends it, as official.
@@ -1028,7 +1031,7 @@ mod tests {
         GcgWorldLevelRow, Table,
     };
 
-    use open_shen_types::ItemId;
+    use open_shen_types::{ClientSeq, ItemId};
 
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
@@ -1696,7 +1699,7 @@ mod tests {
     }
 
     #[test]
-    fn pushed_packets_go_out_in_order_before_the_answer_retires_its_op() {
+    fn pushed_packets_go_out_in_order_before_the_answer_replies_to_its_op() {
         let mut harness = Harness::new();
         let player = harness.player;
         let mut link = GcgDuelLink::new(LinkState::Running, None);
@@ -1721,12 +1724,23 @@ mod tests {
             Some(answer),
         );
 
-        let seqs: Vec<u32> = harness
-            .sent_of::<open_shen_proto::game::GCGHeartBeatNotify>()
-            .iter()
-            .map(|beat| beat.server_seq)
+        let sent: Vec<_> = harness
+            .world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| (outbound.client_seq, outbound.packet))
             .collect();
-        assert_eq!(seqs, [1, 2]);
+        let rsp = GCGOperationRsp {
+            op_seq: 4,
+            ..GCGOperationRsp::default()
+        };
+        let expected = [
+            (None, beat(1)),
+            (None, beat(2)),
+            (Some(ClientSeq(40)), Packet::from(rsp)),
+        ];
+        assert_eq!(sent, expected);
         let link = harness.world.get::<GcgDuelLink>(player).unwrap();
         let left: Vec<u32> = link.pending_ops.iter().map(|(seq, _)| *seq).collect();
         assert_eq!(left, [3]);
