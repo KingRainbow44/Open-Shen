@@ -144,6 +144,7 @@ impl Duel {
         }));
         actions.push(Action::Fire(Event {
             character: Some(damage.target),
+            by: actor,
             ..event(TriggerPoint::TakeDamage, self.owner(damage.target))
         }));
         if let Some(reaction) = reaction {

@@ -326,8 +326,10 @@ impl Duel {
             Effect::Draw { count, filter } => {
                 let count = amount(self, *count).unsigned_abs() as usize;
                 let drawn = self.pick_draws(catalog, owner, count, filter.as_ref());
+                let before = self.fields[owner.index()].hand.len();
                 self.draw_cards(owner, drawn);
-                Vec::new()
+                let draws = self.draw_events(owner, before);
+                draws.into_iter().map(Action::Fire).collect()
             }
 
             Effect::GenDice { face, count } => {

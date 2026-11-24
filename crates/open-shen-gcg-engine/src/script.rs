@@ -161,6 +161,8 @@ pub enum TriggerPoint {
     GainDice,
     /// The holder of this card would be defeated; the first that holds keeps it alive at 0 HP.
     WouldBeDefeated,
+    /// `side` drew a card; heard once per card kept, the cur card that card.
+    Draw,
 }
 
 /// Official `GCGExecEffect*`.
@@ -789,6 +791,14 @@ pub enum Condition {
     CurCharacterHasTag {
         tag: CardTag,
     },
+    /// The cur card's id is not in `side`'s starting deck.
+    CurCardNotInStartingDeck {
+        side: Side,
+    },
+    /// The character that dealt the hit heard carries `tag`.
+    DamagedByTag {
+        tag: CardTag,
+    },
     /// The owner's characters, defeated ones included, whose rows carry `tag`.
     CharactersWithTag {
         tag: CardTag,
@@ -922,6 +932,8 @@ impl Condition {
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }
+            | Self::CurCardNotInStartingDeck { .. }
+            | Self::DamagedByTag { .. }
             | Self::EventCharacterIs { .. }
             | Self::EventByCharacter
             | Self::CardInHand { .. }
