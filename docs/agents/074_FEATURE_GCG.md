@@ -449,6 +449,11 @@ NPC duel (world, boss, character, quest, guide levels):
    `level_id` and `config_id`.
 5. The client loads the duel table and sends `GCGInitFinishReq`: answered at once with
    `GCGInitFinishRsp`; intent `ForwardDuelInit` publishes `R.multi.gcg.duel.init`. `Running`.
+   Before it, the 7.2 client sends the empty `GCGDuelPrepareReq` (21398, an Open Shen name;
+   3.4 has no such step) every 5 s after its `GCGAskDuelRsp` and stays on the VS screen's
+   "Preparing..." until `GCGDuelPrepareRsp` (838) answers retcode 0; a non-zero retcode is its
+   error 3005, no answer its error 3004. `duel::on_prepare` answers it at once: retcode 0 while a
+   duel is active, `GCG_GAME_NOT_RUNNING` otherwise, as `GCGInitFinishReq` (agent).
 6. `GCGAskDuelReq`: ctx queued in `pending_ask`; intent `AskDuel`; the reply's `GCGAskDuelRsp` is
    sent with `Outbox::respond_packet`. With no active duel it is answered `FAIL` at once, as
    official `onGCGAskDuelReq` answers when it cannot forward.
@@ -721,6 +726,7 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 | `GCGStartChallengeByCheckRewardReq` (`on_notify`; base 1775, 7.2 834) | `GCGStartChallengeByCheckRewardRsp`: a refusal at once, else after multi, step 4 |
 | `GCGStartChallengeReq`, `GCGTCInviteReq` (`on_notify`) | answered after multi, step 4 |
 | `GCGInitFinishReq` | `GCGInitFinishRsp` |
+| `GCGDuelPrepareReq` (7.2 21398) | `GCGDuelPrepareRsp` (7.2 838) at once |
 | `GCGAskDuelReq`, `GCGBackToDuelReq` (`on_notify`) | multi's `GCGAskDuelRsp`, `GCGBackToDuelRsp`; a refusal at once |
 | `GCGOperationReq` (`on_notify`) | multi's packs, then multi's `GCGOperationRsp` |
 | `GCGSkillPreviewAskReq` (`on_notify`) | `GCGSkillPreviewAskRsp`; preview notify (076 stage 5) |
@@ -1533,3 +1539,16 @@ None.
     never reaches the give up). Not built: the tavern leave (needs the transfer destination on
     040's `LeftScene`), `onGiveUp` and the match start's give up.
   - In-game check on this crate's `INDEX.md` (`src/duel.rs`), not run.
+- [11-24-2026] (10:56:10) On `fix/feature-gcg-duel-prepare`: the 7.2 VS screen stayed on
+  "Preparing..." because the client sends an empty 21398 after `GCGAskDuelRsp` and holds the duel
+  start until 838 answers it (static: the start coroutine's step resends it every 5 s, error 3004
+  on timeout, 3005 on a non-zero retcode, and only then goes on towards `GCGInitFinishReq`).
+  3.4 has no such step; the protocol names the pair `GCGDuelPrepareReq` / `GCGDuelPrepareRsp`
+  (guessed) and `duel::on_prepare` answers at once (step 5). The relog's "Failed to connect to
+  match / ErrorCode-3004" was that step's timeout, not the login brief: the login brief carries
+  no player list, which the 7.2 brief handler needs, so it drops it. Not built: official sends
+  the stored brief (game id, business type, player briefs, no uid or verify code) after each scene
+  entry outside the duel dungeon (`onPostEnterSceneEvent`), not in the login burst; that needs the
+  player briefs kept in `GcgActiveDuel`. A duel never initialised still ends by multi's init
+  timeout (official `onInitTimeout`). In-game checks on this crate's `INDEX.md` (`src/duel.rs`)
+  and protocol v72, not run.

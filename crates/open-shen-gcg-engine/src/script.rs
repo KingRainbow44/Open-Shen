@@ -161,6 +161,8 @@ pub enum TriggerPoint {
     GainDice,
     /// The holder of this card would be defeated; the first that holds keeps it alive at 0 HP.
     WouldBeDefeated,
+    /// `side` drew a card; heard once per card kept, the cur card that card.
+    Draw,
 }
 
 /// Official `GCGExecEffect*`.
@@ -313,6 +315,13 @@ pub enum Effect {
         #[serde(default)]
         otherwise: Vec<Effect>,
     },
+    /// Runs `then` with a chance of `percent` times `times` out of a hundred.
+    Chance {
+        percent: Value,
+        #[serde(default = "once")]
+        times: Value,
+        then: Vec<Effect>,
+    },
     /// Runs `then` once for each living character `target` names, as its `Selected` one.
     ForEach {
         target: Target,
@@ -342,6 +351,10 @@ pub enum Effect {
         side: Side,
     },
     /// The top card of the owner's deck is discarded; `then` hears it, its current cost the amount.
+    /// That many of the highest current cost hand cards to the deck's bottom, then as many drawn.
+    CycleHand {
+        highest: Value,
+    },
     DiscardDeckTop {
         #[serde(default)]
         then: Vec<Effect>,
@@ -364,6 +377,10 @@ const fn one() -> u8 {
     1
 }
 
+const fn once() -> Value {
+    Value::Const(1)
+}
+
 const fn this() -> Target {
     Target::This
 }
@@ -375,7 +392,9 @@ impl Effect {
             Self::Conditional {
                 then, otherwise, ..
             } => (then, otherwise),
-            Self::ForEach { then, .. } | Self::DiscardDeckTop { then } => (then, &[]),
+            Self::ForEach { then, .. }
+            | Self::DiscardDeckTop { then }
+            | Self::Chance { then, .. } => (then, &[]),
             _ => (&[], &[]),
         };
 
@@ -426,6 +445,7 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
+            Self::CycleHand { highest } => out.push(*highest),
             Self::DiscardHand { highest } | Self::ConvertDice { count: highest, .. } => {
                 out.extend(highest.iter().copied());
             }
@@ -436,6 +456,12 @@ impl Effect {
                 }
             }
             Self::ForEach { .. } | Self::DiscardDeckTop { .. } => {
+                for effect in self.inner() {
+                    effect.values(out);
+                }
+            }
+            Self::Chance { percent, times, .. } => {
+                out.extend([*percent, *times]);
                 for effect in self.inner() {
                     effect.values(out);
                 }
@@ -543,6 +569,9 @@ pub enum Modifier {
         delta: CostDelta,
         #[serde(default)]
         when: Condition,
+        /// Whose switches it revises, from the holder's side.
+        #[serde(default)]
+        side: Side,
     },
     /// A card whose dice cost this card's `token` holds is free; the token pays that cost.
     PlayCardCostFromToken {
@@ -789,6 +818,14 @@ pub enum Condition {
     CurCharacterHasTag {
         tag: CardTag,
     },
+    /// The cur card's id is not in `side`'s starting deck.
+    CurCardNotInStartingDeck {
+        side: Side,
+    },
+    /// The character that dealt the hit heard carries `tag`.
+    DamagedByTag {
+        tag: CardTag,
+    },
     /// The owner's characters, defeated ones included, whose rows carry `tag`.
     CharactersWithTag {
         tag: CardTag,
@@ -922,6 +959,8 @@ impl Condition {
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }
+            | Self::CurCardNotInStartingDeck { .. }
+            | Self::DamagedByTag { .. }
             | Self::EventCharacterIs { .. }
             | Self::EventByCharacter
             | Self::CardInHand { .. }
@@ -1042,6 +1081,8 @@ pub enum DeckSpot {
         part: u8,
         parts: u8,
     },
+    /// Anywhere among the deck's top this many cards.
+    WithinTop(u8),
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -1093,6 +1134,8 @@ pub enum VarOp {
     Set,
     Add,
     Sub,
+    /// Half the token, rounded down; the value is ignored.
+    Halve,
 }
 
 /// Dice added to a cost; a negative delta takes element, then matching, then unaligned dice.

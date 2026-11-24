@@ -206,6 +206,29 @@ impl Duel {
                     .map(|card| self.discard(owner, card))
                     .collect()
             }
+            Effect::CycleHand { highest } => {
+                let count = amount(self, *highest).unsigned_abs() as usize;
+                let hand = self.fields[owner.index()].hand.clone();
+                let picked = self.highest_cost(catalog, owner, hand, count);
+                let field = &mut self.fields[owner.index()];
+                field.hand.retain(|card| !picked.contains(card));
+                field.deck.splice(0..0, picked.iter().copied());
+                for card in &picked {
+                    self.cards.get_mut(card).expect("hand cards exist").zone = Zone::Deck;
+                }
+                self.emit(Msg::MoveCard {
+                    controller: owner,
+                    from: Zone::Hand,
+                    to: Zone::Deck,
+                    cards: picked.clone(),
+                    failed: Vec::new(),
+                    reason: Reason::Effect,
+                });
+                let before = self.fields[owner.index()].hand.len();
+                self.draw(owner, picked.len());
+                let draws = self.draw_events(owner, before);
+                draws.into_iter().map(Action::Fire).collect()
+            }
             Effect::DiscardDeckTop { then } => {
                 let Some(top) = self.fields[owner.index()].deck.pop() else {
                     return Vec::new();
@@ -326,8 +349,10 @@ impl Duel {
             Effect::Draw { count, filter } => {
                 let count = amount(self, *count).unsigned_abs() as usize;
                 let drawn = self.pick_draws(catalog, owner, count, filter.as_ref());
+                let before = self.fields[owner.index()].hand.len();
                 self.draw_cards(owner, drawn);
-                Vec::new()
+                let draws = self.draw_events(owner, before);
+                draws.into_iter().map(Action::Fire).collect()
             }
 
             Effect::GenDice { face, count } => {
@@ -417,6 +442,7 @@ impl Duel {
                         VarOp::Set => value,
                         VarOp::Add => before.saturating_add(value),
                         VarOp::Sub => before.saturating_sub(value),
+                        VarOp::Halve => before / 2,
                     };
                     actions.extend(self.set_token(catalog, card, *token, after, Reason::Effect));
                 }
@@ -520,6 +546,24 @@ impl Duel {
             Effect::TransferToOpponent => {
                 self.transfer_to_opponent(ctx.this);
                 Vec::new()
+            }
+
+            Effect::Chance {
+                percent,
+                times,
+                then,
+            } => {
+                let percent = self.value(catalog, ctx, *percent);
+                let odds = percent.saturating_mul(self.value(catalog, ctx, *times));
+                if i32::try_from(self.rng.below(100)).is_ok_and(|roll| roll >= odds) {
+                    return Vec::new();
+                }
+                then.iter()
+                    .map(|effect| Action::Effect {
+                        ctx: ctx.clone(),
+                        effect: effect.clone(),
+                    })
+                    .collect()
             }
 
             Effect::Conditional {
@@ -1435,6 +1479,10 @@ impl Duel {
             DeckSpot::Spread { part, parts } => {
                 length * usize::from(part) / usize::from(parts.max(1))
             }
+            DeckSpot::WithinTop(top) => {
+                let span = u32::try_from(usize::from(top).min(length)).expect("a deck fits u32");
+                length - self.rng.below(span + 1) as usize
+            }
         };
         let card = self.add_card(id, owner, Zone::Deck);
         self.fields[owner.index()].deck.insert(slot, card);
@@ -2338,6 +2386,49 @@ mod tests {
     }
 
     #[test]
+    fn halve_rounds_down_and_a_life_halved_to_zero_removes_the_card() {
+        let catalog = status(r#""usage": {"count": 1}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let halve = |token| Effect::ChangeCardVar {
+            token,
+            op: VarOp::Halve,
+            value: Value::Const(0),
+            target: Target::This,
+            card: None,
+        };
+        duel.cards.get_mut(&status).unwrap().tokens.insert(STAT, 7);
+
+        run(&mut duel, &catalog, status, halve(STAT));
+        let stat = token(&duel, status, STAT);
+        run(&mut duel, &catalog, status, halve(TokenKey::LIFE));
+
+        assert_eq!(stat, Some(3));
+        assert_eq!(duel.cards[&status].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn chance_runs_then_at_percent_times_times_out_of_a_hundred() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let chance = |percent, times| {
+            effect(&format!(
+                r#"{{"type": "Chance", "percent": {percent}, "times": {times}, "then": [
+                {{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}}]}}"#
+            ))
+        };
+
+        for _ in 0..20 {
+            run(&mut duel, &catalog, status, chance(10, 10));
+            run(&mut duel, &catalog, status, chance(10, 0));
+            run(&mut duel, &catalog, status, chance(0, 5));
+        }
+
+        assert_eq!(token(&duel, status, STAT), Some(20));
+    }
+
+    #[test]
     fn finish_duel_ends_the_duel_for_the_named_side_with_effect() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);
@@ -2881,6 +2972,72 @@ mod tests {
         assert_eq!(own[spread_into / 2], TestCatalog::UNWRITTEN);
         assert_eq!(duel.cards[&top].zone, Zone::Deck);
         assert!(ids(&duel, Controller::B).contains(&TestCatalog::UNWRITTEN));
+    }
+
+    #[test]
+    fn a_card_created_within_the_top_lands_among_those_cards() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let within = effect(
+            r#"{"type": "CreateCard", "card": 332001,
+            "place": {"type": "Deck", "side": "Own", "at": {"WithinTop": 2}}}"#,
+        );
+
+        for _ in 0..8 {
+            run(&mut duel, &catalog, a, within.clone());
+        }
+
+        let deck = &duel.field(Controller::A).deck;
+        let created = deck
+            .iter()
+            .filter(|guid| duel.cards[guid].id == TestCatalog::UNWRITTEN)
+            .count();
+        let from_top = deck.len() - created;
+        assert_eq!(created, 8);
+        assert!(
+            deck[..from_top.saturating_sub(2)]
+                .iter()
+                .all(|guid| duel.cards[guid].id != TestCatalog::UNWRITTEN)
+        );
+    }
+
+    #[test]
+    fn cycle_hand_puts_the_costliest_cards_at_the_bottom_and_draws_as_many() {
+        let costly = 900_004;
+        let catalog = CardCatalog::for_tests()
+            .card(costly, GcgCardType::Event, &[(CostKind::Unaligned, 3)], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hand: Vec<CardGuid> = [TestCatalog::EVENT.0, costly, costly]
+            .into_iter()
+            .map(|id| duel.add_card(CardId(id), Controller::A, Zone::Hand))
+            .collect();
+        duel.fields[0].hand = hand.clone();
+        let deck = duel.field(Controller::A).deck.clone();
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "CycleHand", "highest": 2}"#),
+        );
+
+        let field = duel.field(Controller::A);
+        assert_eq!(field.hand[0], hand[0]);
+        assert_eq!(
+            field.hand[1..],
+            [deck[deck.len() - 1], deck[deck.len() - 2]]
+        );
+        let mut bottom = field.deck[..2].to_vec();
+        bottom.sort();
+        assert_eq!(bottom, hand[1..]);
+        assert!(
+            bottom
+                .iter()
+                .all(|guid| duel.cards[guid].zone == Zone::Deck)
+        );
     }
 
     #[test]

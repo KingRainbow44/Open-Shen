@@ -869,7 +869,10 @@ and info hooks, and the moderation callout.
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
   monster without feature tag 9001 (the attacker's critical record), `AbilityStateChanged` adding a
   state to an avatar, and `AvatarMotionChanged` (with game time, position and whether the player
-  is entering a scene) reach the owner's `stats`. `QUEST_GLOBAL_VAR_EQUAL` and
+  is entering a scene) reach the owner's `stats`, as do a damaging `CreatureDamaged` on an avatar
+  with its ability's name, and world-combat's `WatchedReaction` for its uid (a hit's only on a
+  monster neither `MONSTER_ENV_ANIMAL` nor tagged 9001). An `AvatarDied` with an ability also
+  feeds `KilledByAbility`. `QUEST_GLOBAL_VAR_EQUAL` and
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
   `DailyTaskVarChanged`.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play

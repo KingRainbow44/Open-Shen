@@ -2,7 +2,9 @@ use crate::catalog::CardCatalog;
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{Cost, CostItem, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, Controller, SkillId, TokenKey};
-use crate::script::{CostDelta, CostSlot, DiceGen, HitScope, Modifier, ReviseScope, TriggerPoint};
+use crate::script::{
+    CostDelta, CostSlot, DiceGen, HitScope, Modifier, ReviseScope, Side, TriggerPoint,
+};
 use crate::state::{Duel, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
@@ -414,15 +416,21 @@ impl Duel {
             character: to,
             ..Event::at(TriggerPoint::AfterSwitch, who)
         };
-        let mut revised =
-            self.revise_cost(catalog, who, &base, |duel, held, _| match &held.modifier {
-                Modifier::ChangeCharacterReviseCost { delta, when } => {
-                    let ctx = duel.ctx(held, event.clone());
+        let at = &event;
+        let revise = |of: Side| {
+            move |duel: &Self, held: &Held, _: &Cost| match &held.modifier {
+                Modifier::ChangeCharacterReviseCost { delta, when, side } if *side == of => {
+                    let ctx = duel.ctx(held, at.clone());
                     duel.holds(catalog, &ctx, when)
                         .then_some(CostChange::of(*delta, None))
                 }
                 _ => None,
-            });
+            }
+        };
+        let mut revised = self.revise_cost(catalog, who, &base, revise(Side::Own));
+        let taxed = self.revise_cost(catalog, who.other(), &revised.cost, revise(Side::Opponent));
+        revised.cost = taxed.cost;
+        revised.used.extend(taxed.used);
         let quick = self
             .held(catalog, who)
             .iter()
@@ -1267,6 +1275,25 @@ mod tests {
 
         assert_eq!(on_standby.cost.dice_count(), 1);
         assert_eq!(on_active.cost.dice_count(), 2);
+    }
+
+    #[test]
+    fn an_opponent_side_switch_cost_revise_taxes_only_the_other_sides_switches() {
+        let catalog = holding(
+            GcgCardType::Summon,
+            r#""modifiers": [{"type": "ChangeCharacterReviseCost", "delta": 1, "side": "Opponent"}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let summons = Place::Summon {
+            side: crate::script::Side::Own,
+        };
+        create(&mut duel, &catalog, Controller::A, CARD, summons);
+
+        let (own, _) = duel.switch_cost(&catalog, Controller::A, None);
+        let (theirs, _) = duel.switch_cost(&catalog, Controller::B, None);
+
+        assert_eq!(own.cost.dice_count(), 1);
+        assert_eq!(theirs.cost.dice_count(), 2);
     }
 
     fn physical_from_a(duel: &mut Duel, catalog: &CardCatalog, amount: i32) {
