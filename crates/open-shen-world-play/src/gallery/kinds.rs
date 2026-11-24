@@ -338,10 +338,13 @@ pub(crate) fn def_or_warn(
     def
 }
 
-/// The Lua table of `UpdatePlayerGalleryScore`: its whole numbers and its booleans, by key.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The Lua table of `UpdatePlayerGalleryScore`: its numbers and its booleans, by key.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ScoreUpdate {
+    /// The whole numbers.
     pub numbers: BTreeMap<String, i64>,
+    /// Every number, whole or not.
+    pub floats: BTreeMap<String, f64>,
     pub flags: BTreeMap<String, bool>,
     /// The calling event's player, official `context.uid`.
     pub uid: Option<Uid>,
