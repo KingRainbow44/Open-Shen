@@ -15,6 +15,7 @@ use crate::trigger::{Event, ScriptCtx};
 
 /// Official `GCGUtils::isCardBlockAttack`'s tag, on Frozen among others.
 const FORBIDDEN_ATTACK: &str = "GCG_TAG_FORBIDDEN_ATTACK";
+const IMMUNE_CONTROL: &str = "GCG_TAG_IMMUNE_CONTROL";
 /// A played card with this tag is a combat action.
 const SLOWLY: &str = "GCG_TAG_SLOWLY";
 /// A character holds at most one card of each; equipping another replaces it.
@@ -420,17 +421,19 @@ impl Duel {
         })
     }
 
-    /// Official `GCGUtils::isCanAttack`: alive and holding no `FORBIDDEN_ATTACK` card.
+    /// Official `GCGUtils::isCanAttack`: alive, no `FORBIDDEN_ATTACK` card unless `IMMUNE_CONTROL`.
     pub(crate) fn can_attack(&self, catalog: &CardCatalog, character: CardGuid) -> bool {
         let Some(state) = self.character(character) else {
             return false;
         };
-        let blocks = |card: &CardGuid| {
-            catalog
-                .card(self.cards[card].id)
-                .is_some_and(|def| def.tags.iter().any(|tag| tag.0 == FORBIDDEN_ATTACK))
+        let holds = |tag: &str| {
+            state.attachments.iter().any(|card| {
+                catalog
+                    .card(self.cards[card].id)
+                    .is_some_and(|def| def.tags.iter().any(|held| held.0 == tag))
+            })
         };
-        state.life == Life::Alive && !state.attachments.iter().any(blocks)
+        state.life == Life::Alive && (holds(IMMUNE_CONTROL) || !holds(FORBIDDEN_ATTACK))
     }
 
     fn check_payment(
@@ -528,7 +531,6 @@ impl Duel {
         }
         self.stats[who.index()].cards_played += 1;
         self.fields[who.index()].round_vars.plays += 1;
-        self.fields[who.index()].played.insert(def.id);
         let targets = match placement {
             Placement::Event { targets } => targets,
             Placement::Support { .. } | Placement::Equip { .. } => Vec::new(),
@@ -554,6 +556,7 @@ impl Duel {
         }
         actions.push(Action::Fire(event(TriggerPoint::AfterPlayCard)));
         self.resolve(catalog, actions);
+        self.fields[who.index()].played.insert(def.id);
         if slowly {
             self.after_combat_action(catalog, who);
         } else {
@@ -1176,6 +1179,24 @@ mod tests {
             OpError::SkillUnavailable(SkillId(11011))
         );
         assert_eq!(duel.current(), Controller::B);
+    }
+
+    #[test]
+    fn a_holder_of_an_immune_control_card_attacks_through_a_forbidden_attack_card() {
+        let catalog = with_card(CardCatalog::for_tests(), 900_001, GcgCardType::State, "")
+            .tags(900_001, &["GCG_TAG_FORBIDDEN_ATTACK"])
+            .card(900_002, GcgCardType::State, &[], &[])
+            .tags(900_002, &["GCG_TAG_IMMUNE_CONTROL"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let on_active = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, 900_001, on_active);
+        assert!(!duel.can_attack(&catalog, a));
+
+        create(&mut duel, &catalog, Controller::A, 900_002, on_active);
+
+        assert!(duel.can_attack(&catalog, a));
     }
 
     #[test]
