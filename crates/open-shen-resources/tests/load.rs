@@ -1839,6 +1839,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ModifyBeHitDamageMixin", (28, 0)),
         ("ModifyDamageCountMixin", (48, 0)),
         ("ModifyDamageMixin", (1_694, 0)),
+        ("ModifySkillCDByModifierCountMixin", (3, 0)),
         ("MonsterDefendMixin", (68, 0)),
         ("MoveStateMixin", (1, 0)),
         ("ReduceHPDebts", (1, 0)),
@@ -2768,6 +2769,15 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         extra_level: 3,
     };
     assert_eq!(third, [extra]);
+    let passive = TalentMixin::ModifySkillCd {
+        skill_id: SkillId(10322),
+        cd_delta: -1.0,
+        cd_ratio: 0.0,
+    };
+    assert_eq!(
+        avatar.open_configs.get("Bennett_PermanentSkill_1"),
+        [passive]
+    );
     assert_eq!(avatar.trace_effects.len(), 25);
     assert_eq!(avatar.weapon_skins.len(), 26);
     let skin = avatar.weapon_skins.get(310001).unwrap();

@@ -39,7 +39,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ElemBallParams` with `DropElemBallType` for
   `GenerateElemBall`, `SubfieldParams` for `DropSubfield`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
   damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`, `ClearShareCdParams`,
-  `ModifySkillCdParams`,
+  `ModifySkillCdParams`, `ModifySkillCdByModifierCountParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
@@ -113,7 +113,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   scene fails, and the folder is read into `SceneTables` when present.
 - `binout/talent.rs`: `OpenConfigTable`, the `BinOutput/Talent/**` open configs by name (a name in
   two files keeps the first in path order), `TalentMixin` (`AddAbility`, `ModifyAbility` with
-  7.2's unnamed `Hexenzirkel` condition, `UnlockTalentParam`, `AddTalentExtraLevel`, `ModifySkillPoint`, `Other` for the rest),
+  7.2's unnamed `Hexenzirkel` condition, `UnlockTalentParam`, `AddTalentExtraLevel`, `ModifySkillPoint`, `ModifySkillCD`, `Other` for the rest),
   `TalentArg` (`%n` params resolved as official `evaluateParam`) and `TalentType`, read into
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
