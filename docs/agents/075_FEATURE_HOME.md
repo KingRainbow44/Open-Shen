@@ -827,7 +827,7 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
   its subjects to the lead for 036.
   The 7.2 ids are recovered (009, 11-24-2026): `HomeSearchBlueprintReq` 1311,
   `HomePreviewBlueprintReq` 21622, `HomeSaveBlueprintToSlotReq` 2900 and its reply 22291 (base
-  commands 1793 and 1794); `HomeGetBlueprintSlotInfoReq` is still unrecovered (runtime).
+  commands 1793 and 1794) and `HomeGetBlueprintSlotInfoReq` 1177 (009, R2).
 - [x] Report to the lead for 032: the routes of 052's `HomeArrangementChanged`,
   `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and `HomeSummonFinished` into
   this crate's calls.
@@ -1022,3 +1022,10 @@ marked blocked in the crate's `INDEX.md`.
   tree drops; tests `wood_adds_its_count_and_sets_the_types_obtained` and
   `wood_types_obtained_before_the_add_count`, seen failing on a `todo!()` first. In-game check on
   032's `tree.rs` entry, not run.
+- [11-24-2026] (02:53:13) Client recovery batch R2 on `feat/proto-v72-m8-recovery-r2` (009): the
+  home module's realm entry routine sends `GetPlayerHomeCompInfoReq` 9546,
+  `GetFurnitureCurModuleArrangeCountReq` 498 and `FurnitureMakeReq` 28799, in that order (likely:
+  their replies share the module and AstaPS agrees), and `HomeGetBlueprintSlotInfoReq` 1177, whose
+  sender sets the flag the 9551 reply clears. `unlock.rs` and `make.rs` already answer the first
+  and third; `GetFurnitureCurModuleArrangeCountReq` and `HomeGetBlueprintSlotInfoReq` have no
+  handler yet (the latter is `blueprint.rs` stage 2). In-game check in the v72 `INDEX.md`, not run.

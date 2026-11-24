@@ -257,7 +257,7 @@ pub enum DropHit { NonFinite, NegativeDamage, OverLimit }
 
 pub struct AcceptedHit { pub defender: Entity, pub attacker: Option<Entity>,
     pub attacker_uid: Option<Uid>, pub reason: HpReason, pub damage: f32,
-    pub element: ElementType }
+    pub element: ElementType, pub critical: bool }
 
 /// `[game.combat]`; both fields default to the official behaviour (off, no cap).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
@@ -351,12 +351,14 @@ for the standalone notifies that forward it anyway), and returns `Forward { abou
 or `Drop` for `Drop(_)`.
 A missing defender forwards about `None` (039 then sends to the whole scene; the official server
 uses the sender's current avatar's viewers, close enough for an entry every client ignores).
-`Apply` also pushes an `AcceptedHit { defender, attacker, attacker_uid, reason, damage, element }`
+`Apply` also pushes an `AcceptedHit { defender, attacker, attacker_uid, reason, damage, element,
+critical }` (`critical` is `attack_result.is_crit`, or the recomputed one when recomputing)
 to `PendingHits`. `apply_pending_hits` skips a defender an earlier hit killed, emits
-`CreatureDamaged { target, attacker, attacker_uid, amount, element }`, and for an avatar defender
-also `AvatarBeaten { uid, scene, avatar, attacker }`, then calls `change_hp(defender, HpChange {
-delta: -damage, reason, source: attacker, .. })` per hit in arrival order. `reason` follows
-`getAttackerChangeHpReason`: `SubAvatar` for an avatar, `SubMonster` for a monster, `SubEnvir` for
+`CreatureDamaged { target, attacker, attacker_uid, amount, element, critical }`, and for an
+avatar defender also `AvatarBeaten { uid, scene, avatar, attacker }`, then calls
+`change_hp(defender, HpChange { delta: -damage, reason, source: attacker, .. })` per hit in
+arrival order. `reason` follows `getAttackerChangeHpReason`: `SubAvatar` for an avatar,
+`SubMonster` for a monster, `SubEnvir` for
 a `Lightning` gadget, any other gadget its owner's (an avatar's or a monster's), else `SubGear`; a
 dead attacker's comes from its die record. A killing hit reaches
 `on_killed` through `change_hp` (042), as every other HP loss does.
@@ -837,8 +839,8 @@ Published (world-side subscribers register directly; player-side ones through 03
   shield's value drops (047). Frozen avatars are 044's `AbilityStateChanged` with
   `AbilityState::ElementFrozen`.
 - `CreatureDamaged { target, attacker: Option<Entity>, attacker_uid: Option<Uid>, amount: f32,
-  element: ElementType }` (049 hate lists, 047 challenges). 051 assumed the name `CreatureHurt`;
-  this plan keeps 049's name.
+  element: ElementType, critical: bool }` (049 hate lists, 047 challenges, 061's critical damage
+  record). 051 assumed the name `CreatureHurt`; this plan keeps 049's name.
 - `ElementReactionTriggered { target, source: Entity, reaction: ReactionType,
   source_uid: Option<Uid> }` (047 challenges, watchers through the seam; no subscriber yet).
 - `SkillCast { avatar: Entity, skill_id: u32 }` (not emitted until a consumer is built),
@@ -1572,3 +1574,7 @@ None.
   the whole scene, and are dropped without a current avatar. Not built: the sit-down watcher
   trigger, the matched dungeon team's co-op mode. The 7.2 request's unnamed field 11 is not
   mapped. Not run in-game.
+- [11-24-2026] (02:53:20) On `feat/proto-v72-m8-recovery-r2`: `AcceptedHit` and
+  `CreatureDamaged` carry `critical` (the hit's `is_crit`, or the recomputed one), for 061's
+  critical damage record. Constructors in world-ability, world-gadget and world-group tests
+  updated. No new check here; 061's record carries the in-game item.

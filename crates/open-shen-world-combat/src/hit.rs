@@ -67,6 +67,7 @@ pub struct AcceptedHit {
     pub reason: HpReason,
     pub damage: f32,
     pub element: ElementType,
+    pub critical: bool,
 }
 
 /// An accepted hit that reached a living creature; 047's challenges read it.
@@ -77,6 +78,7 @@ pub struct CreatureDamaged {
     pub attacker_uid: Option<Uid>,
     pub amount: f32,
     pub element: ElementType,
+    pub critical: bool,
 }
 
 impl Event for CreatureDamaged {}
@@ -195,6 +197,7 @@ fn accept(
         reason,
         damage: attack.damage,
         element: ElementType::from_code(attack.element_type).unwrap_or(ElementType::None),
+        critical: attack.is_crit,
     }
 }
 
@@ -327,6 +330,7 @@ pub(crate) fn take_hit(
                     );
                 }
                 hit.damage = server.damage;
+                hit.critical = server.critical;
                 attack.damage = server.damage;
                 attack.is_crit = server.critical;
             }
@@ -366,6 +370,7 @@ fn take_damage(world: &mut World, hit: &AcceptedHit) {
         attacker_uid: hit.attacker_uid,
         amount: hit.damage,
         element: hit.element,
+        critical: hit.critical,
     };
     emit(world, damaged);
     let scene = world.get::<InScene>(hit.defender).map(|at| at.scene);

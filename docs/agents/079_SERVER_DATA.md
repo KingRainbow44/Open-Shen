@@ -178,6 +178,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-23-2026] (22:52:33) Dated lines under the activity schedules and conditions entry (effigy V2
   level opening) and the quest accept data entry (fungus plot quest 4008206's begin exec) (062,
   `fix/game-ingame-r12-fails`).
+- [11-24-2026] (02:51:23) The card game card count limits entry (074,
+  `feat/proto-v72-m8-recovery-r2`).
 
 ## Entries
 
@@ -2489,3 +2491,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the meter rules once each case is recorded; partial for the zones
   (bounded by the crossing points).
 - **Recorded:** `[11-24-2026]` plan 045, `feat/world-ability-snezhnaya-cold`.
+
+### Card game card count limits
+
+- **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `items.rs`).
+- **Missing:** `GCGDeckCardExcelConfigData.limit`, the most copies of a card a player may own.
+  Official `addCard` refuses a grant past it with 12206; without it the server caps nothing beyond
+  the grant's own `stackLimit`.
+- **Why server-side:** the 7.2 client's deck card table has no limit column: its one candidate
+  is 1 only on cards 330001 to 330015 and 331004 to 331013 and unset elsewhere, which character
+  cards (one copy each) would contradict.
+- **Packets:**
+  - `GCGDSDataNotify` (down, 24479): login; each card's `num` (field 4).
+  - `GCGDSCardNumChangeNotify` (down, 7436): gaining a card item, repeated until the count stops
+    rising; `card_id` (2) and `num` (13).
+- **Derivation:** the highest `num` a card reaches while further grants of it are used gives its
+  limit. One recording per card kind (character, action, and each action card cap seen).
+- **Recoverable:** partial (a card never pushed to its cap keeps a guessed limit).
+- **Recorded:** `[11-24-2026]` plan 074, `feat/proto-v72-m8-recovery-r2`.

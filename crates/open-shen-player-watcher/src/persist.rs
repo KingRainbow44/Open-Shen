@@ -77,6 +77,7 @@ fn records_to_bin(records: Records) -> RecordValueBin {
         max_dash_time_ms: records.max_dash_ms,
         max_fly_time_ms: records.max_fly_ms,
         max_fly_map_distance: records.max_fly_distance,
+        max_critical_damage: records.max_critical_damage,
         ..Default::default()
     }
 }
@@ -87,6 +88,7 @@ fn records_from_bin(bin: Option<RecordValueBin>) -> Records {
         max_dash_ms: bin.max_dash_time_ms,
         max_fly_ms: bin.max_fly_time_ms,
         max_fly_distance: bin.max_fly_map_distance,
+        max_critical_damage: bin.max_critical_damage,
     }
 }
 
@@ -193,6 +195,7 @@ mod tests {
             max_dash_ms: 15_000.0,
             max_fly_ms: 80_500.0,
             max_fly_distance: 512.5,
+            max_critical_damage: 3_004.25,
         };
         let tips = PushTips(BTreeMap::from([(TIP, PushTipsState::Read)]));
         (watchers, tips)
