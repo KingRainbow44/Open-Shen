@@ -887,6 +887,29 @@ The NPC guests 101 to 115 and Fortress of Meropide need (agent):
 `RULES_REVISION` is 10. Mamere's 104 card pool still holds unscripted cards, so 246, 248, 261 and
 296 stay refused until all of them are scripted.
 
+### Wave 9 vocabulary (stage 3)
+
+Weekly guests 263 and 265, the Mek - Pneuma deactivation and the older gaps need (agent):
+
+- `TriggerPoint::Draw`: once per card a side keeps from a `Draw` effect, a hand cycle or the End
+  Phase draws, the cur card the drawn one (Pers Timer, Subnautical Hunter Mode).
+- `Condition::CurCardNotInStartingDeck { side }`: the cur card's id is not in that side's
+  `starting_decks` (End of the Line, the Mega Magic Sword); names are compared by card id.
+- `Event.by` and `Condition::DamagedByTag { tag }`: the character that dealt the hit carries the
+  tag (Arkhe: Ousia for the Mek - Pneuma, whose Deactivation is Stun's "cannot use Skills until
+  this Round ends").
+- `Effect::CycleHand { highest }`: that many highest current cost hand cards to the deck's bottom,
+  then as many drawn; `DeckSpot::WithinTop(n)` (Called In For Cleanup).
+- `GCG_TAG_IMMUNE_CONTROL` on a held card lets its holder attack through `FORBIDDEN_ATTACK`
+  (Edict of Absolution); its "not switched out by effects" half is not modelled.
+- `Effect::Chance { percent, times, then }` and `VarOp::Halve` (Scope Out Soft Spots).
+- `ChangeCharacterReviseCost.side`: an `Opponent` one taxes the other side's switches (Chains of
+  Warding Thunder).
+- `Field.played` takes a card after its own play triggers, so `CurCardPlayedBefore` reads earlier
+  plays only.
+
+`RULES_REVISION` is 11.
+
 ### Catalog
 
 ```rust
@@ -1458,7 +1481,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  262 done but 246, 248, 256, 260, 261 (Mamere's pool); NPC guests 101 to 120 done; 263 next.
+  262 done but 246, 248, 256, 260, 261 (Mamere's pool); NPC guests 101 to 120, 263 and 265
+  done; 264, 266 on next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1668,3 +1692,17 @@ None.
   tags); Aegis of Abyssal Flame has no piercing on depletion and Chains of Warding Thunder no switch
   tax. Mamere's pool (54 cards left) still blocks 246, 248, 256, 260, 261 and 296; 263 Freminet is
   next, needing draw, starting deck name, control immunity and select-from-N vocabulary.
+- [11-24-2026] (11:16:32) Stage 3 wave 9 (`feat/gcg-engine-wave5-vocabulary`): 869 scripts make
+  the decks of weekly guests 263 and 265 playable; the vocabulary is under "Wave 9 vocabulary
+  (stage 3)", `RULES_REVISION` 11. Undone: the Mek - Pneuma are Stunned for the round after an
+  Arkhe: Ousia character hits them; Aegis of Abyssal Flame deals 1 Piercing to every opposing
+  character as it leaves; Chains of Warding Thunder makes the opponent's first switch each round
+  cost one die more. Agent picks: Silver and Melus counts elements from entering play, each seen
+  element a flag token 101 to 107; Silver and Melus and the Mega Magic Sword list one script
+  twice, so their effects live in the other one; every Countdown also lists The Show Begins'
+  script, so it carries the shared play effect and the discard chain; The White Glove draws on
+  the End Phase that finds it at 1 usage; Rosaria's talent gives Changing Shifts for Ravaging
+  Confession only, not for a created Strike Where It Hurts. Still refused: Mamere's pool (38 of
+  its 104 obtainable cards unscripted: Adventure, cost and Empowerment attachments, Select,
+  Simulanka, Lunar reactions, Battle Plan), so 246, 248, 256, 260, 261 and 296; 264 (Select, a
+  player choice from N), 270 (Bond of Life, a rule 3 reaction), 266, 267, 268 and 269.
