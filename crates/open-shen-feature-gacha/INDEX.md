@@ -31,7 +31,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [x] **In-game:** with a player in the world, run `open-shen-cli activity calendar
     disable-banner 893 22`, then open the wish menu; Wanderlust Invocation is gone without a
     restart. Run `open-shen-cli activity calendar remove banner 893` and reopen; it is back.
-  - [ ] **In-game:** on a fresh account, run `open-shen-cli activity calendar disable-banner 803
+  - [x] **In-game:** on a fresh account, run `open-shen-cli activity calendar disable-banner 803
     16`, then open the wish menu; Beginners' Wish is gone. Run `open-shen-cli activity calendar
     enable-banner 803 16` and reopen; it is back in its usual place, without a restart.
   - [x] **In-game:** on a pack with the script-written event rows, run `open-shen-cli activity
@@ -76,9 +76,9 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   - [ ] **In-game:** on a pack without the `Server/Gacha*` overlay rows, open the wish menu from
     the Paimon menu; it stops loading at once with the client's wish-unavailable result (retcode
     1401), and the game stays responsive in the world, no relog needed.
-  - [ ] **In-game:** on a fresh account, make two ten-pulls on Beginners' Wish, then reopen the
+  - [x] **In-game:** on a fresh account, make two ten-pulls on Beginners' Wish, then reopen the
     wish menu; Beginners' Wish is gone and Wanderlust Invocation stays.
-  - [ ] **In-game:** on a fresh account before quest 2010001, the Paimon menu's wish entry is
+  - [x] **In-game:** on a fresh account before quest 2010001, the Paimon menu's wish entry is
     locked; run `openstate 31 1` and it opens the wish menu.
   - [ ] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
     the account never wished on, then relog; the Paimon menu's wish entry shows the new mark.
@@ -108,7 +108,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   the save request; a refusal still carries the moved-on random, a locked wish state a bare 141.
   - [ ] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through
     and the bag holds none left.
-  - [ ] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
+  - [x] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
     ten results.
   - [x] **In-game:** open the wish menu, close it, open it again, then make a single pull on
     Wanderlust Invocation; it goes through, so the client follows the random the menu moved on.
