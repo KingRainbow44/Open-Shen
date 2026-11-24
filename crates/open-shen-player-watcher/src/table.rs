@@ -323,6 +323,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::FinishTowerLevel),
     server(
+        T::WorldBossReward,
+        On::BossChestTaken,
+        dungeon::world_boss_reward,
+        Some(dungeon::world_boss_reward_refresh),
+    ),
+    server(
         T::FinishDungeon,
         On::DungeonFinished,
         dungeon::finish_dungeon,

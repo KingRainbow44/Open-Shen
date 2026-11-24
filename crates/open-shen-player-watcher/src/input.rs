@@ -160,6 +160,8 @@ pub enum WatcherEvent {
     },
     /// Official `WeeklyBossKillEvent`.
     WeeklyBossKilled(WeeklyBoss),
+    /// Official `BossChestTakeEvent`, once per open-world boss chest take.
+    BossChestTaken,
     /// Official `PlayerLoginEvent`; `last` is 0 before the first login.
     LoggedIn {
         last: UnixMillis,
@@ -252,6 +254,7 @@ pub enum EventKind {
     MonsterDied,
     MpMonsterKilled,
     WeeklyBossKilled,
+    BossChestTaken,
     LoggedIn,
     WorldLevelLimitChanged,
     Interval,
@@ -298,6 +301,7 @@ impl WatcherEvent {
             Self::MonsterDied { .. } => EventKind::MonsterDied,
             Self::MpMonsterKilled { .. } => EventKind::MpMonsterKilled,
             Self::WeeklyBossKilled(_) => EventKind::WeeklyBossKilled,
+            Self::BossChestTaken => EventKind::BossChestTaken,
             Self::LoggedIn { .. } => EventKind::LoggedIn,
             Self::WorldLevelLimitChanged { .. } => EventKind::WorldLevelLimitChanged,
             Self::Interval(_) => EventKind::Interval,
@@ -526,6 +530,7 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             first_pass: *first_pass,
             mode: *mode,
         },
+        PlayerEventKind::BossChestTaken => WatcherEvent::BossChestTaken,
         _ => return None,
     })
 }

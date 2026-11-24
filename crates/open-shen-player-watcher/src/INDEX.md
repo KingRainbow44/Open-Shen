@@ -227,9 +227,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/dungeon.rs`: `FINISH_DUNGEON`, `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads
   player-core's passed dungeons) and `MP_DUNGEON_TIMES` (co-op runs), on `DungeonFinished`, and
   `WEEKLY_BOSS_KILL` (any weekly boss domain run, or an open-world kill whose `group:config` p0
-  lists).
+  lists), and `WORLD_BOSS_REWARD` (each open-world boss chest take; with p0 set its refresh raises
+  it to player-core's lifetime takes).
   - [x] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain;
     the mission's count rises by one.
+  - [ ] **In-game:** with the Adventurer Handbook's boss reward target 60055 (`WORLD_BOSS_REWARD`
+    10) open, claim a world boss chest such as the Electro Hypostasis's; the target's count rises
+    by one.
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
