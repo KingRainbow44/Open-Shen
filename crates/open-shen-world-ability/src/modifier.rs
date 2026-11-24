@@ -34,7 +34,7 @@ impl Default for AbilityConfig {
 /// Switches `[game.ability]` does not carry yet; both off, as official runs.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct AbilitySwitches {
-    /// Official `is_use_server_dynamic_value`, minus its reaction-damage key rule (suffix unknown).
+    /// Official `is_use_server_dynamic_value`; hashed evals skip its unset reaction damage rule.
     pub use_server_dynamic_value: bool,
     /// Expire a modifier `MODIFIER_GRACE` past its config `duration`; official never does.
     pub expire_modifiers: bool,

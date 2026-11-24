@@ -20,6 +20,7 @@ use open_shen_resources::{ConfigAbility, ConfigMixin, DynamicFloat, MixinKind, S
 use open_shen_world_combat::CreatureDied;
 use tracing::debug;
 
+use crate::exec::actions::modify_skill_cd_by_modifier_count;
 use crate::exec::{ExecCtx, Executors, MixinFn, MixinHooks, eval_with};
 use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
@@ -28,7 +29,7 @@ use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 pub(crate) use climate::climate_resist_ratio;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 13] = [
+    let own: [(MixinKind, MixinHooks); 14] = [
         (MixinKind::AvatarCombat, combat::HOOKS),
         (MixinKind::AvatarSteerByCamera, steer::HOOKS),
         (MixinKind::CostStamina, invoke_only(stamina::cost_stamina)),
@@ -38,6 +39,10 @@ pub(super) fn register(executors: &mut Executors) {
         (MixinKind::GlobalMainShield, shield::GLOBAL_MAIN),
         (MixinKind::GlobalSubShield, shield::GLOBAL_SUB),
         (MixinKind::LimitHpDebtsByTag, debt::LIMIT),
+        (
+            MixinKind::ModifySkillCdByModifierCount,
+            invoke_only(modify_skill_cd_by_modifier_count),
+        ),
         (MixinKind::ResistClimate, climate::HOOKS),
         (
             MixinKind::ReviveElemEnergy,

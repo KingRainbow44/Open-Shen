@@ -96,8 +96,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   describe id) and `MpMonsterKilled`
   official `MpKillMonsterNumEvent`, `WeeklyBossKilled` official `WeeklyBossKillEvent`, fed after a
   weekly boss domain's `DungeonFinished` or by the seam for an open-world kill, `LoggedIn`,
-  `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `ElementEnergyItemUsed` and
-  `GadgetInteractConsumed` from the game seam, `AvatarPromoted` with the avatar's
+  `WorldLevelLimitChanged` from the `WorldLevelLimit` prop, `ElementEnergyItemUsed`,
+  `GadgetInteractConsumed` and `MpAreaGathered` (official `MpAreaGatherTimesEvent`) from the game
+  seam, `AvatarPromoted` with the avatar's
   element (none for the traveler), `ElementTypeChanged`, `ExpeditionFinished` with the row's city,
   `SkillUpgraded`, and `stats.rs`'s `Interval`,
   `IntervalAbilityStates`, `IntervalHurtByAbility` and `RecordRaised`, `KilledByAbility` official
@@ -186,10 +187,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`,
   reported by feature-activity, which installs the first's refresh;
   `TRIGGER_EFFIGY_CHALLENGE_V2_FINISH_ROOM`, `TRIGGER_CHAR_AMUSEMENT_FINISH_STAGE_ID`,
-  `TRIGGER_FINISH_FIND_HILICHURL_LEVEL`, `TRIGGER_FUNGUS_FIGHTER_CAPTURE_FUNGUS` and
-  `TRIGGER_VINTAGE_FINISH_CAMP`, reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
+  `TRIGGER_FINISH_FIND_HILICHURL_LEVEL`, `TRIGGER_FUNGUS_FIGHTER_CAPTURE_FUNGUS`,
+  `TRIGGER_VINTAGE_FINISH_CAMP`, `TRIGGER_DUNGEON_MIST_TRIAL_STAT`,
+  `TRIGGER_FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` and
+  `TRIGGER_LUMINANCE_STONE_CHALLENGE_SCORE_REACH`, reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
   `TRIGGER_DAILY_TASK_VAR_EQUAL`, `TRIGGER_GALLERY_BALLOON_REACH_SCORE`,
-  `TRIGGER_GALLERY_FALL_REACH_SCORE` and `TRIGGER_COIN_COLLECT_RESULT_REACH` are the game seam's, which installs the first two's refreshes; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` and
+  `TRIGGER_GALLERY_FALL_REACH_SCORE`, `TRIGGER_COIN_COLLECT_RESULT_REACH` and
+  `TRIGGER_FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` are the game seam's, which installs the first two's refreshes; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` and
   the three `TRIGGER_ELEMENT_REACTION_TIMELIMIT_*` kinds are moved by `stats.rs`. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
   `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
@@ -210,12 +214,16 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE`,
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
-  empty p0 or one listing the expedition's city) and `UPGRADE_TALENT` (no refresh).
+  empty p0 or one listing the expedition's city) and `UPGRADE_TALENT` (its refresh: every skill
+  and core proud skill level past the first over the formal avatars' depots, the core proud
+  level being the talent count).
   - [x] **In-game:** `avatar add 10000021 @<uid>`, `give 202 1000000`, `give 104003 20`,
     `give 104111 1`, `give 100055 3`, `give 112011 3`; level Amber to 20 and ascend her once;
     handbook row 62000 (`AVATAR_PROMOTE_EXCLUDING_PLAYER` 1, Pyro) shows done.
   - [ ] **In-game:** resonate the traveler with Geo at a statue; achievement 80002
     (`ELEMENT_TYPE_CHANGE` 8) completes.
+  - [ ] **In-game:** on an account with three talent levels already raised, open handbook
+    chapter 10007; target 60053 (`UPGRADE_TALENT` 3) shows done without a new level-up.
   - [x] **In-game:** send any avatar on an expedition and wait it out; handbook row 60024
     (`AVATAR_EXPEDITION`) shows done.
   - [x] **In-game:** give Mora and an avatar's talent books, then level its talents three times;
@@ -311,11 +319,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
 - `table/world.rs`: `GROUP_NOTIFY` (the action tuples, the group area's city and the listed
   areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene), `MONSTER_DIE` (a co-op kill only with
-  `可联机`), `MP_KILL_MONSTER_NUM` (describe ids), `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`,
-  `UNLOCK_GATE_TEMPLE` (the gadgets, the area's city and the listed areas; with no city its
+  `可联机`), `MONSTER_CATEGORY_DIE` (the handbook category code, the same co-op rule),
+  `STEAL_FOOD_TIMES` (`MpAreaGathered` in a listed area), `MP_KILL_MONSTER_NUM` (describe ids),
+  `MP_KILL_MONSTER_ID_NUM`, `ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE` (the gadgets, the area's city and the listed areas; with no city its
   refresh reads the interact counts) and `KILL_MONSTER_IN_AREA` (the script areas, describe ids).
   - [ ] **In-game:** on a fresh account, pick up an elemental particle, then relog; the login
     burst's `WatcherAllDataNotify` no longer lists global watcher 1019 (`ELEMENT_BALL`).
+  - [ ] **In-game:** with a reunion watcher of `MONSTER_CATEGORY_DIE` p0 3 open, defeat a
+    handbook boss (Andrius, 29020102); its progress rises by one, and an elite does not move it.
   - [ ] **In-game:** obtain a Mondstadt Shrine of Depths key and open a Mondstadt shrine;
     achievement 80033 (`UNLOCK_GATE_TEMPLE` 70360041, city 1) shows one more, and handbook row
     60029 shows done, also after a relog.

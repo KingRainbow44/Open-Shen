@@ -1431,6 +1431,7 @@ mod tests {
             item: ORE,
             forbid_guest: false,
             born: GadgetBornType::NONE,
+            area_id: 0,
         };
         let gadget = Gadget {
             gadget_id: GadgetId(70_590_004),

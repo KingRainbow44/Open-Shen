@@ -74,9 +74,9 @@ and info hooks, and the moderation callout.
     host's skill buttons do not change.
   - [ ] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the
     load her skill button still shows the cooldown running.
-  - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
+  - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
-  - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
+  - [x] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
   - [x] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as
     unlocked on the talents page without a relog.
@@ -573,6 +573,12 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>,
     killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads
     exactly 100.
+- `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
+  luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
+  official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
+  - [ ] **In-game:** with activity 5079 at its final stage, finish final gallery 19001 by time
+    up in your own world with 2000 points or more; the event page shows the best score and the
+    2000 point watcher (1507905) completes, and a lower score later keeps the best.
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
@@ -581,7 +587,12 @@ and info hooks, and the moderation callout.
   whose context is 062's `MistTrial` lends its picks (official `checkGrantDungeonAvatars`: reason
   4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team, all taken back when one
   fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
-  creator goes to 062's `gallery_settled` with the lent team, a success being `LuaSuccess`.
+  creator goes to 062's `gallery_settled` with the lent team, the strongest blow and the avatar
+  that dealt it, a success being `LuaSuccess`. The first joining enables world-combat's mist
+  trial stats with the level's `statisticsIdList`; `MistTrialStatRaised` of a player in the scene
+  reports 062's `DUNGEON_MIST_TRIAL_STAT`; `WatchedReaction`, `GadgetStateChanged` and
+  `ChallengeFinished` feed the counts; `DungeonSettled` settles them and calls 062's
+  `dungeon_settled` per settled player.
   - [x] **In-game:** with the calendar below, start level 14 from its domain entrance with two
     trial characters and one of your own; dungeon 8301 loads with exactly those three, the own one
     at its own level and gear.
@@ -594,6 +605,11 @@ and info hooks, and the moderation callout.
     2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201); when gallery 31001
     starts, the gate trace shows a `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level`
     with value 1 on the team entity, before any floor level rise.
+  - [ ] **In-game:** clear level 14 with a Melt and a burst landed; the level's reaction and burst
+    lines on the event page's challenge list count them, and the result screen and event page
+    show the avatar of the biggest hit.
+  - [ ] **In-game:** fail level 14 once, then clear it; a challenge line asking for a clear with
+    a stat under a bound completes only when the clear meets it.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
@@ -891,8 +907,11 @@ and info hooks, and the moderation callout.
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, a
-  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area) and
-  world-combat's `ElementEnergyItemUsed` to the player,
+  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area),
+  world-combat's `ElementEnergyItemUsed`, and a `Gathered` in another player's world or dungeon as
+  `MpAreaGathered` (the gather row's area) to the player, a won `DungeonSettled` to each settled
+  player as the `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` report (p0 the dungeon,
+  p1 the challenge index, p2 at most the least seconds left at its finish, 0 when none),
   `VehicleEntered` and (through world-gadget's `VehicleExitHooks`, inline, so a rider leaving the
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
   and with
@@ -918,6 +937,12 @@ and info hooks, and the moderation callout.
     least 20 coins; activity watcher 1511201 counts one, and 1511203 only with 30 or more.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play
     until quest global var 40001 reaches 3; 84506 completes with no relog.
+  - [ ] **In-game:** in co-op as the guest, pick a gather point whose row has area 2 (item
+    100028, gadget 70520018) in the host's world; the `STEAL_FOOD_TIMES` achievements' progress
+    rises by one, and the same pick in your own world does not move it.
+  - [ ] **In-game:** with the mist trial schedule whose watchers name dungeon 7100 open, clear
+    7100 with more than 360 seconds left on its challenge 999; that watcher's line on the event
+    page completes.
   - [ ] **In-game:** with achievement 82041 (`MAX_CRITICAL_DAMAGE` 5000) open, land a critical
     hit above 5000 on a boar; 82041 does not move. Land one on a hilichurl; 82041 completes, and
     after a relog a smaller critical hit leaves 82042's progress at the larger one.
@@ -991,13 +1016,14 @@ and info hooks, and the moderation callout.
     Place inside the domain is refused.
   - [ ] **In-game:** `give 220028 1`, then use the buff toy from the gadget bag; the buff icon
     shows on the current character.
-  - [ ] **In-game:** `give 220017 2`, slot the gadget builder in quick use, use it, wait out the
+  - [x] **In-game:** `give 220017 2`, slot the gadget builder in quick use, use it, wait out the
     cooldown and use it again; the first gadget is gone and the second stands where aimed.
   - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
     then remove it from the map; the waypoint gadget vanishes with it.
-  - [ ] **In-game:** `give 220006 1`, slot the bonfire in quick use and use it; it stands where
-    aimed and burns, and after its 300 s lasting time it fades out (`MISS`) instead of dying.
-  - [ ] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack;
+  - [x] **In-game:** `give 220006 1`, use the stove from the gadget bag (7.2 offers no quick-use slot);
+    it stands where aimed and burns, and after its 300 s lasting time it fades out (`MISS`) instead
+    of dying.
+  - [x] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack;
     when the character enters combat the bonfire vanishes.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
@@ -1005,7 +1031,7 @@ and info hooks, and the moderation callout.
     teapot vanishes.
   - [ ] **In-game:** Place the teapot, `spawn monster 21010101 1` within 40 m of it and attack;
     when the character enters combat the teapot vanishes.
-  - [ ] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
+  - [x] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
     6 s; the gadget vanishes without another use.
   - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
     `AllWidgetDataNotify`.

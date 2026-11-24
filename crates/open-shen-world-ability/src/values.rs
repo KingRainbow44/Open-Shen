@@ -6,13 +6,14 @@ use open_shen_proto::game::{
     AbilityScalarType, AbilityScalarValueEntry, AbilityString, ServerGlobalValueChangeNotify,
     ServerUpdateGlobalValueNotify, ability_scalar_value_entry, ability_string,
 };
-use open_shen_resources::{AbilityKey, key_hash};
+use open_shen_resources::{AbilityKey, REACTION_DAMAGE_SUFFIX, key_hash};
 use open_shen_types::AbilityHash;
 use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
 use open_shen_world_scene::scene::SceneRoot;
 use tracing::debug;
 
 use crate::error::AbilityError;
+use crate::modifier::AbilitySwitches;
 
 /// Official `isServerGlobalValueKey`: the client never writes these.
 const SERVER_GLOBAL_PREFIX: &str = "SGV_";
@@ -72,6 +73,52 @@ impl ServerGlobalValues {
 
     pub fn iter(&self) -> impl Iterator<Item = (AbilityKey, f32)> + '_ {
         self.0.iter().map(|(key, value)| (*key, *value))
+    }
+}
+
+/// Official `server_dynamic_value_map_`: read only under `use_server_dynamic_value`, never synced.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct ServerDynamicValues(BTreeMap<AbilityKey, f32>);
+
+impl ServerDynamicValues {
+    pub fn get(&self, key: AbilityKey) -> Option<f32> {
+        self.0.get(&key).copied()
+    }
+}
+
+/// Official `createOrSetServerDynamicValue`: no notify, the client never sees this map.
+pub(crate) fn set_server_dynamic_value(
+    world: &mut World,
+    entity: Entity,
+    key: AbilityKey,
+    value: f32,
+) {
+    let mut entity = world.entity_mut(entity);
+    let mut values = entity
+        .entry::<ServerDynamicValues>()
+        .or_default()
+        .into_mut();
+    values.0.insert(key, value);
+}
+
+/// Official `getDynamicValue<float>`; under the switch an unset reaction damage key reads 0.
+pub(crate) fn read_dynamic_float(world: &World, entity: Entity, key: &str) -> f32 {
+    let hash = key_hash(key);
+    let client = dynamic_value(world, entity, hash).unwrap_or(0.0);
+    let switched = world
+        .get_resource::<AbilitySwitches>()
+        .is_some_and(|switches| switches.use_server_dynamic_value);
+    if !switched {
+        return client;
+    }
+
+    let server = world
+        .get::<ServerDynamicValues>(entity)
+        .and_then(|values| values.get(hash));
+    match server {
+        Some(value) => value,
+        None if key.ends_with(REACTION_DAMAGE_SUFFIX) => 0.0,
+        None => client,
     }
 }
 
@@ -554,6 +601,44 @@ mod tests {
             values.iter().collect::<Vec<_>>(),
             [(key_hash("SGV_Ambush"), 2.0)]
         );
+    }
+
+    #[test]
+    fn an_unset_reaction_damage_value_reads_zero_only_under_the_server_switch() {
+        let mut world = World::new();
+        let entity = world.spawn_empty().id();
+        let damage = "ElementAbility_Electric_BaseReactionDamage";
+        set_dynamic_value(&mut world, entity, key_hash(damage), 40.0);
+        set_dynamic_value(&mut world, entity, key_hash("_Charge"), 2.0);
+
+        assert_eq!(read_dynamic_float(&world, entity, damage), 40.0);
+        world.insert_resource(AbilitySwitches {
+            use_server_dynamic_value: true,
+            ..AbilitySwitches::default()
+        });
+        assert_eq!(read_dynamic_float(&world, entity, damage), 0.0);
+        assert_eq!(read_dynamic_float(&world, entity, "_Charge"), 2.0);
+        set_server_dynamic_value(&mut world, entity, key_hash(damage), 55.0);
+        assert_eq!(read_dynamic_float(&world, entity, damage), 55.0);
+    }
+
+    #[test]
+    fn a_server_dynamic_value_sends_nothing_and_stays_out_of_the_client_maps() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.clear_sent();
+
+        set_server_dynamic_value(&mut harness.world, avatar, key_hash("_Damage"), 9.0);
+
+        assert!(harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
+        assert!(harness.sent::<ServerUpdateGlobalValueNotify>().is_empty());
+        assert_eq!(
+            dynamic_value(&harness.world, avatar, key_hash("_Damage")),
+            None
+        );
+        let held = harness.world.get::<ServerDynamicValues>(avatar).unwrap();
+        assert_eq!(held.get(key_hash("_Damage")), Some(9.0));
     }
 
     #[test]

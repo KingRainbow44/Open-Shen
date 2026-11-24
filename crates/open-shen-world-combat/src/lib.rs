@@ -18,6 +18,7 @@ pub mod hp;
 pub mod invoke;
 pub mod kill;
 pub mod life;
+pub mod mist_trial;
 pub mod persist;
 pub mod props;
 pub mod proto;
@@ -77,6 +78,7 @@ pub use kill::{
     LastDeath, all_avatar_die, is_die_invincible, kill, original_player, start_die_invincible,
 };
 pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
+pub use mist_trial::{MistTrialStatRaised, MistTrialStats};
 pub use props::gadget::{GadgetCombat, gadget_combat, init_gadget_props};
 pub use props::init::{
     CreatureLevel, MpScale, adjust_monster_level, init_avatar_combat, init_monster_props,

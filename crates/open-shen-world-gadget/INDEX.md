@@ -274,7 +274,8 @@ monster weapons and the monster death pipeline.
   - [x] **In-game:** clear a domain, claim the reward statue, leave its view range and come back
     (or relog into the domain); the statue shows as already claimed and pressing F does not
     offer a second claim.
-- `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
+- `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered` (with the gather row's area),
+  `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
   gatherer first, then dead and gone with `VISION_DIE`), the respawn timer (main suite points
   only, as the load) and the load-time
@@ -582,8 +583,8 @@ monster weapons and the monster death pipeline.
     butterflies appear within a minute.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
-  change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the
-  `ChangeGadgetState` ability action registered in `lib.rs`.
+  change), `revert_to_script`, `GadgetStateChanged` (with the gadget entity), the
+  `GadgetStateNotify` send and the `ChangeGadgetState` ability action registered in `lib.rs`.
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a
     gadget; the gadget switches state for both players.
 - `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's

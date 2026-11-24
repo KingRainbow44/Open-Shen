@@ -1,9 +1,12 @@
 //! Official `LuminanceStoneChallengeActivity`'s stage track, moved on by each stage's bundle.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::LuminanceStoneChallengeActivityDetailInfo;
 use open_shen_proto::game::activity_info::Detail;
-use open_shen_resources::{ActivityCondItem, NewActivityCondType, NewActivityType, TypeName};
+use open_shen_resources::{
+    ActivityCondItem, NewActivityCondType, NewActivityType, TypeName, WatcherTriggerType,
+};
 use tracing::debug;
 
 use crate::cond::{Notify, update_record_conds};
@@ -25,6 +28,17 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
     ..ActivityKind::base(NewActivityType::LuminanceStoneChallenge)
 };
+
+/// A luminance stone gallery's settle, as official's settle event and the player's world give it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FinalGallerySettle {
+    pub gallery_id: u32,
+    pub final_score: u32,
+    /// Official `GALLERY_STOP_CLIENT_INTERRUPT`.
+    pub interrupted: bool,
+    /// Official `isInMyPlayerWorld`.
+    pub in_own_world: bool,
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum StageRefusal {
@@ -93,6 +107,53 @@ pub fn finish_stage(
     register_stage_bundle(world, player, activity);
 
     Ok(())
+}
+
+/// Official `onLuminanceStoneChallengeGallerySettleEvent`: a valid final settle keeps the best.
+pub fn final_gallery_settled(world: &mut World, player: Entity, settle: &FinalGallerySettle) {
+    let Some(activity) = opening_luminance(world, player) else {
+        return;
+    };
+    let Some(mut detail) = read_detail::<LuminanceDetailBin>(world, player, activity) else {
+        return;
+    };
+    if !is_final_settle_valid(world, activity, &detail, settle) {
+        debug!("luminance {activity:?}: settle {settle:?} is not the final gallery's");
+        return;
+    }
+
+    if settle.final_score > detail.best_score {
+        detail.best_score = settle.final_score;
+        write_detail(world, player, activity, &detail);
+        let kind = WatcherTriggerType::LuminanceStoneChallengeScoreReach;
+        watcher::report_with(world, player, kind, &detail.best_score, score_step);
+    }
+    send_info(world, player, activity);
+}
+
+/// Official `isFinalGalleryStartOrSettleValid`, the final stage being the highest stage id.
+fn is_final_settle_valid(
+    world: &World,
+    activity: ActivityId,
+    detail: &LuminanceDetailBin,
+    settle: &FinalGallerySettle,
+) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.activity();
+    let mut overalls = tables.luminance_overalls.iter();
+    let Some(overall) = overalls.find(|row| row.activity_id == activity.0) else {
+        return false;
+    };
+    let last = tables.luminance_stages.iter().map(|row| row.stage_id).max();
+    let at_final = !detail.is_content_closed && last == Some(detail.current_stage_id);
+    let early_quit = settle.interrupted && !detail.is_final_gallery_complete;
+
+    at_final && overall.final_gallery_id == settle.gallery_id && settle.in_own_world && !early_quit
+}
+
+/// Official `LuminanceStoneChallengeReachScoreWatcher`: the new best against `param[0]`.
+fn score_step(config: &WatcherConfig, best_score: &u32) -> Option<Step> {
+    (*best_score >= config.param(0)?).then_some(Step::Add(1))
 }
 
 /// Official `onPreStart`.
@@ -188,6 +249,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             current_stage_id: detail.current_stage_id,
             is_final_gallery_complete: detail.is_final_gallery_complete,
             is_content_closed: detail.is_content_closed,
+            best_score: detail.best_score,
             ..LuminanceStoneChallengeActivityDetailInfo::default()
         },
     ))
@@ -368,5 +430,100 @@ mod tests {
             (detail.current_stage_id, detail.is_final_gallery_complete),
             (3, true)
         );
+    }
+
+    fn at_final_stage(harness: &mut Harness) {
+        let [first, second, _] = STAGE_BUNDLES;
+        finish(harness, first).unwrap();
+        finish(harness, second).unwrap();
+        harness.sent();
+    }
+
+    fn final_settle(final_score: u32) -> FinalGallerySettle {
+        FinalGallerySettle {
+            gallery_id: LUMINANCE_FINAL_GALLERY,
+            final_score,
+            interrupted: false,
+            in_own_world: true,
+        }
+    }
+
+    fn settle_gallery(harness: &mut Harness, settle: FinalGallerySettle) -> usize {
+        let player = harness.player;
+        final_gallery_settled(&mut harness.world, player, &settle);
+        harness.settle();
+        harness.sent_of::<ActivityInfoNotify>().len()
+    }
+
+    #[test]
+    fn the_final_gallery_keeps_the_best_score_and_resends_the_record() {
+        let mut harness = Harness::open(LUMINANCE);
+        at_final_stage(&mut harness);
+
+        assert_eq!(settle_gallery(&mut harness, final_settle(2500)), 1);
+        assert_eq!(settle_gallery(&mut harness, final_settle(1800)), 1);
+        harness.relog();
+
+        assert_eq!(state(&harness).best_score, 2500);
+        let info = activity_info(&harness.world, harness.player, ActivityId(LUMINANCE)).unwrap();
+        let Some(Detail::LuminanceStoneChallengeInfo(detail)) = info.detail else {
+            panic!("no luminance detail");
+        };
+        assert_eq!(detail.best_score, 2500);
+    }
+
+    #[test]
+    fn a_score_counts_only_from_the_final_gallery_of_the_final_stage_at_home() {
+        let mut harness = Harness::open(LUMINANCE);
+        let early = settle_gallery(&mut harness, final_settle(900));
+        at_final_stage(&mut harness);
+
+        let other_gallery = FinalGallerySettle {
+            gallery_id: 19_002,
+            ..final_settle(1000)
+        };
+        let away = FinalGallerySettle {
+            in_own_world: false,
+            ..final_settle(1100)
+        };
+        let quit = FinalGallerySettle {
+            interrupted: true,
+            ..final_settle(1200)
+        };
+        let refused =
+            [other_gallery, away, quit].map(|settle| settle_gallery(&mut harness, settle));
+
+        assert_eq!((early, refused), (0, [0, 0, 0]));
+        assert_eq!(state(&harness).best_score, 0);
+    }
+
+    #[test]
+    fn a_quit_counts_once_the_final_gallery_is_complete() {
+        let mut harness = Harness::open(LUMINANCE);
+        at_final_stage(&mut harness);
+        finish(&mut harness, STAGE_BUNDLES[2]).unwrap();
+        let quit = FinalGallerySettle {
+            interrupted: true,
+            ..final_settle(1300)
+        };
+
+        settle_gallery(&mut harness, quit);
+
+        assert_eq!(state(&harness).best_score, 1300);
+    }
+
+    #[test]
+    fn the_score_watcher_counts_a_best_at_or_over_its_target() {
+        let mut params: [Box<str>; 5] = Default::default();
+        params[0] = "3000".into();
+        let config = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::LuminanceStoneChallengeScoreReach),
+            params,
+            progress: 1,
+        };
+
+        let steps = [2999, 3000, 4100].map(|best| score_step(&config, &best));
+
+        assert_eq!(steps, [None, Some(Step::Add(1)), Some(Step::Add(1))]);
     }
 }

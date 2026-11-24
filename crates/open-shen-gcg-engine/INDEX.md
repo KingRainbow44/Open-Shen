@@ -62,6 +62,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   entering play (`CreateCard`, starting `LIFE` and `SHIELD`) and leaving it, `set_token` and
   `consume`; an `AttachElement` that reacts sends `NoDamageSkillResult` first, and its reaction's
   hits name that result as their origin.
+  - [ ] **In-game:** challenge weekly guest Sigewinne (game 2661) until she uses Rebound
+    Hydrotherapy and you draw the Medium Bolstering Bubblebalm; it deals 2 Hydro to your active
+    character and leaves your hand at once, and her side's next draw of the Small one heals.
+  - [ ] **In-game:** play Glittering Gemstones on a character; its maximum HP and its HP both rise
+    by 1 on both clients.
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches
     Pyro without damage; the client shows Melt on that character and the reaction's damage.
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its
@@ -84,7 +89,13 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/lib.rs`: Re-exports only.
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
   modifiers, element shells, skill, card and switch cost revisions with `apply_delta`, quick
-  switches, fixed dice, extra rerolls and `NoEnergyGain`.
+  switches, fixed dice, extra rerolls and `NoEnergyGain`; `revise_heal` for `NoHealing` and
+  `NegateHealing`.
+  - [ ] **In-game:** challenge weekly guest Arlecchino (game 2701) and let All Is Ash hit you;
+    your hit character and Arlecchino both show Bond of Life, and a heal on yours restores 1 HP
+    less per stack while the stacks shown drop by as much.
+  - [ ] **In-game:** with Arlecchino on your side holding Bond of Life, heal her with a card;
+    nothing is healed, and her Balemoon Rising removes the stacks and heals 1 HP per stack.
   - [ ] **In-game:** with Klee holding Explosive Spark and an even number of dice, use her Normal
     Attack; it costs one Pyro die less, deals 1 more and Explosive Spark leaves.
   - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental
@@ -167,8 +178,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     no card face is revealed until played.
 - `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
   (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 245, 247,
-  249 to 255, 257 to 259, 262, 263 and 265, every game of NPC guests 101 to 120) set up with no unplayable
-  card, and the starter deck plays four rounds against each, and against itself, over three seeds.
+  249 to 255, 257 to 259, 262, 263, 265, 266 and 270, every game of NPC guests 101 to 120) set up
+  with no unplayable card, and the starter deck plays four rounds against each, and against
+  itself, over three seeds.
   - [ ] **In-game:** challenge weekly guest Kuki Shinobu (game 2541) with Fortress of Meropide in
     her support zone; after her active character takes damage or heals six times, one card in your
     hand is invalidated, and playing it takes its dice but does nothing.

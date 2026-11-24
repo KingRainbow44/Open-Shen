@@ -5,15 +5,16 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
-    AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType, BuffStackType,
-    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DailyAttendanceConfig,
-    DailyTaskConditionType, DestroyRule, DropEntry, DungeonEntryRow, DynamicFloat,
-    ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty,
-    HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
-    LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op,
-    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
-    PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
+    AbilityState, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalCodexCountType,
+    AnimalEntity, Area, AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType,
+    BuffStackType, CombatProperty, ConfigPredicate, CookFoodType, CountRange,
+    DailyAttendanceConfig, DailyTaskConditionType, DestroyRule, DropEntry, DungeonEntryRow,
+    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot,
+    HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
+    LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams,
+    MonsterCategory, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource,
+    PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType,
+    QuestCondType, QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX,
     RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
     ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
     TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
@@ -1810,6 +1811,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ChangeTag", (1_062, 0)),
         ("ClearShareCD", (3, 0)),
         ("ClampDamageReceivedMixin", (2, 0)),
+        ("CopyGlobalValue", (2_093, 0)),
         ("CostStaminaMixin", (46, 0)),
         ("CreateGadget", (4_409, 0)),
         ("CreateMovingPlatform", (2, 0)),
@@ -1837,6 +1839,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ModifyBeHitDamageMixin", (28, 0)),
         ("ModifyDamageCountMixin", (48, 0)),
         ("ModifyDamageMixin", (1_694, 0)),
+        ("ModifySkillCDByModifierCountMixin", (3, 0)),
         ("MonsterDefendMixin", (68, 0)),
         ("MoveStateMixin", (1, 0)),
         ("ReduceHPDebts", (1, 0)),
@@ -1875,6 +1878,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         .map(|(name, counts)| (name.to_owned(), counts))
         .collect();
     assert_eq!(kinds, expected);
+    assert_eq!(reaction_damage_copies(ability), [ActionTarget::Applier; 2]);
     let arlecchino = LimitHpDebtsParams {
         max_hp_debt_ratio: Some(DynamicFloat::Key(key_hash("Max_Mark_HpDebts_Ratio"))),
         hp_debt_tags: vec!["Arlecchino_HpDebtsMark".to_owned()],
@@ -1893,6 +1897,22 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(ability.attenuations.damage("Hutao_ExtraAttack", 1), 0.0);
     assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
     assert!(ability.reactions.amplifies("Fire") && !ability.reactions.amplifies("Rock"));
+}
+
+/// The source of each `CopyGlobalValue` into a reaction damage key, the only copies official runs.
+fn reaction_damage_copies(ability: &AbilityTables) -> Vec<ActionTarget> {
+    let mut sources = Vec::new();
+    for config in ability.configs.iter() {
+        for (_, site) in config.sites.iter() {
+            if let Site::Action(action) = site
+                && let ActionParams::CopyGlobalValue(copy) = &action.params
+                && copy.dst_key.ends_with(REACTION_DAMAGE_SUFFIX)
+            {
+                sources.push(copy.src_target);
+            }
+        }
+    }
+    sources
 }
 
 #[test]
@@ -2410,6 +2430,7 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
     let flower = gadget.gathers.get(1001).unwrap();
     assert_eq!(flower.gadget_id, GadgetId(70520001));
     assert!(flower.init_disable_interact);
+    assert_eq!(flower.area_id, 998);
     assert_eq!(gadget.interacts.len(), 370);
     assert_eq!(
         gadget.interacts.get(1).unwrap().action_list[0].param,
@@ -2748,6 +2769,15 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         extra_level: 3,
     };
     assert_eq!(third, [extra]);
+    let passive = TalentMixin::ModifySkillCd {
+        skill_id: SkillId(10322),
+        cd_delta: -1.0,
+        cd_ratio: 0.0,
+    };
+    assert_eq!(
+        avatar.open_configs.get("Bennett_PermanentSkill_1"),
+        [passive]
+    );
     assert_eq!(avatar.trace_effects.len(), 25);
     assert_eq!(avatar.weapon_skins.len(), 26);
     let skin = avatar.weapon_skins.get(310001).unwrap();
@@ -3444,6 +3474,8 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
         tables.investigation_monsters.len(),
     );
     assert_eq!(handbook, (22, 254, 105));
+    let fatui = tables.monster_category(MonsterId(23040101));
+    assert_eq!(fatui.map(MonsterCategory::code), Some(2));
     assert_eq!(tables.explore_totals.get(1).unwrap().total_exp, 273);
     assert_eq!(
         tables.explore_totals.get(11).unwrap().reputation_ratio,
@@ -3926,6 +3958,11 @@ fn the_real_pack_vintage_presents_and_luminance_stages_match_the_7_2_data() {
     );
     let stage = tables.luminance_stages.get(1).unwrap();
     assert_eq!((stage.bundle_id, stage.day_index), (50790101, 1));
+    let overall = tables.luminance_overalls.get(1).unwrap();
+    assert_eq!(
+        (overall.activity_id, overall.final_gallery_id),
+        (5079, 19001)
+    );
 }
 
 #[test]
@@ -4039,6 +4076,15 @@ fn the_real_pack_gallery_ability_lists_and_mist_trial_levels_match_the_7_2_data(
     );
     let avatar = resources.activity().mist_trial_avatars.get(62).unwrap();
     assert_eq!(avatar.schedule_id, 5_167_001);
+    assert_eq!(level.statistics_id_list, [27]);
+    let stats = &resources.activity().mist_trial_stats;
+    assert_eq!(stats.len(), 38);
+    let reaction = stats.get(29).unwrap();
+    assert_eq!(
+        reaction.stat_name.known(),
+        Some(MistTrialStatType::ElementReactionCount)
+    );
+    assert_eq!(reaction.param[0], "33,34,35,6,36,37");
 }
 
 #[test]

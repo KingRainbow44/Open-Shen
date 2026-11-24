@@ -103,7 +103,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     stealth or dive skill); the guest sees the model hide and return with the host's.
 - `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
   lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
-  - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
+  - [x] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
     Run `godmode off`; the next hit lowers it.
 - `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, `recompute_damage`, all
   off), `HitVerdict`, `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds),
@@ -112,7 +112,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   on lock-HP or prop-less defenders too), `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`,
   `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
   `HitSourceFn` (official `AttackResult::fromClient`'s ability and modifier applier, none for an
-  anim event hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`).
+  anim event hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`, with the
+  hit's attack tag for the kill).
   - [x] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
     the client shows and it dies when the bar is empty.
   - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
@@ -161,14 +162,14 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     above a hilichurl shows that level.
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
     traveler's real max HP from level and weapon, both numbers equal.
-  - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
+  - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each
     still reacts to the interaction or the hit.
-  - [ ] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
-  - [ ] **In-game:** walk up to a town NPC; it shows, plays its idle animation and opens its
+  - [x] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
+  - [x] **In-game:** walk up to a town NPC; it shows, plays its idle animation and opens its
     dialogue when talked to.
-  - [ ] **In-game:** stand next to a town NPC and attack near it; no HP bar shows above the NPC.
+  - [x] **In-game:** stand next to a town NPC and attack near it; no HP bar shows above the NPC.
 - `src/life.rs`: `Life`, `DieInfo`, `ReviveHp` (`Kept` revives without an HP write),
   `set_life_state`, `revive`, the life state notifies.
   - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
@@ -177,6 +178,14 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
+- `src/mist_trial.rs`: `MistTrialStats` on a mist trial dungeon's scene entity (official
+  `MistTrialDungeonStatProxy`): per-player stat values keyed from the level's statistics rows,
+  counted from avatar and monster hurts, monster kills by attack tag, heals, bursts, server
+  reactions on monsters, gear stops and won challenges, with `damage_borne`, `reaction_counts`,
+  `burst_count` and the strongest blow and its avatar; every move raises `MistTrialStatRaised`.
+  Only hurts and bursts count after `settle`.
+  - [ ] **In-game:** in a mist trial level whose challenge list asks for kills by plunging
+    attacks, kill a monster with one; that line counts up on the challenge list right away.
 - `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, HP debt,
   satiation and persistent own buffs per avatar, the persistent team buffs, each buff's pending
   avatars, the `LastDeath` die type; encoded again while a buff or satiation time runs),
