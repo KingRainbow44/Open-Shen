@@ -42,7 +42,7 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
     with no four-star up list); the banner shows with Nicole featured and no four-star list.
   - [ ] **In-game:** on a pack with the rows from `302` on, open the wish menu without changing
     the calendar; it shows the same banners as before.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1302 302 <now> <in a year>`,
+  - [x] **In-game:** run `open-shen-cli activity calendar set banner 1302 302 <now> <in a year>`,
     the same for `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its
     own art (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
   - [ ] **In-game:** run `open-shen-cli activity calendar set banner 1307 307 <now> <in a year>`,
