@@ -354,8 +354,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     A is still on the loading screen; B's party bar keeps four. A's client is then killed on the
     loading screen; after its two minute hold B's party bar still shows four.
 - `src/team/notify.rs`: `SceneTeamUpdateNotify` (`is_in_mp` and the avatar infos while a guest
-  is in the world or its host is away, official `SceneTeam::isInMpMode`),
-  `PlayerEnterSceneInfoNotify`, and the per-receiver `SyncTeamEntityNotify` builders.
+  is in the world or its host is away, official `SceneTeam::isInMpMode`; the scene avatar info
+  carries the owner's peer, as official `Avatar::toClient`), `PlayerEnterSceneInfoNotify`, and the
+  per-receiver `SyncTeamEntityNotify` builders.
+  - [ ] **In-game:** in co-op, host or guest, open Party Setup and swap in an avatar not used this
+    session; within a second the gate shows a `ClientAbilityChangeNotify` of several KB for its
+    entity id, and once switched in its skill shows the cooldown ring (Noelle: the shield too).
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
 - `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,
   `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,

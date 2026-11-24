@@ -1176,6 +1176,12 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   `AvatarDied`; the amplify half waits on `amplify_reaction_type`.
 - [x] R7 amplify half (design item 4 above): tests on the unchanged `resolve` seen failing, then
   `HitSource.amplify_reaction` and the `Melt`/`Stream` branch.
+- [x] R8 amplify in `recompute.rs`: tests on `todo!()` stubs seen failing, then official
+  `getElementAmplifyRatio` in `server_damage` and the overdose-only keep in `resolvable`.
+- [ ] `recompute.rs`: the attacks whose inputs 7.2 now maps but the server does not model yet:
+  anim event attacks (`hashed_anim_event_id` 155), gadget damage actions
+  (`use_gadget_damage_action` 938, `gadget_damage_action_idx` 975), `TriggerAttackTargetMapEvent`
+  (`target_type` 1900) and `bulletWane` (`bullet_fly_time_ms` 1496).
 - [x] Route the four other official `Avatar::changeStamina` callers through
   `change_avatar_stamina`: world-ability's `deductStaminaHandler` action and its
   `AbilityCostStaminaMixin` cost (`cost_stamina`), each with its `is_swim` as `force_zero_die`;
@@ -1656,3 +1662,23 @@ None.
   `reaction::resolve` (design item 4). Tests seen failing first. In-game check on the
   `reaction.rs` entry (achievement 82034), unticked. `server_damage` still keeps the client
   number for elemental attacks; reading the two fields there is a follow-up.
+- [11-24-2026] (23:40:00) M8 recovery batch R8 (`feat/m8-recovery-r8`):
+  - 7.2 maps eleven more `AttackResult` fields, from the 7.2 client's `AttackResult` reader and its
+    hit to proto copy and back: `target_type` 1900, `hashed_anim_event_id` 155,
+    `element_durability_attenuation` 1384, `use_gadget_damage_action` 938,
+    `gadget_damage_action_idx` 975, `element_amplify_rate` 409, `is_resist_text` 1847,
+    `mute_element_hurt` 1826, `endure_delta` 801, `resolved_dir` 8 and `bullet_fly_time_ms` 1496,
+    each with a golden test. The reader gives each number its type and slot; the copy writes the
+    anim event id's hash at 155 and the bullet fly time times 1000 at 1496, and reads 1496 back
+    times 0.001. `damage_shield` stays unmapped: 778 and 897 are the copy's two floats right after
+    `damage`, and the reverse copy also reads them in that order, so neither side tells them
+    apart (runtime request).
+  - `recompute.rs` reads the amplify and addhurt reactions as official `getElementAmplifyRatio`:
+    the rate from `elemAmplifyDamage` (Melt and Stream), and above 0 the attacker's reaction add
+    hurt (official's 17 `Actor_ElemReact*Delta` ability props, now in `DAMAGE_PROPS`) plus its
+    elemental mastery bonus (`CONST_VALUE_ELEMENT_MASTERY_PARAM` slots 2 and 3), giving
+    `bonus * rate + rate + bonus`; the damage is scaled by `1 + ratio` before the cap. A Fire,
+    Water or Ice hit is no longer kept, and a Grass or Electric hit is kept only with an overdose
+    reaction (its level coefficient is not modelled). An amplified gadget hit keeps the client
+    number (official copies the owner's reaction bonuses onto a gadget). Tests seen failing on
+    `todo!()` stubs first; in-game check on the `recompute.rs` entry, unticked.

@@ -1599,7 +1599,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [ ] S4 left (`ModifyAvatarSkillCD` and skill cooldown tracking built, 11-24-2026): the
   resistance actions, the
   shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says;
-  `ElementShieldMixin`'s side built in R7, the elite and global shields left),
+  `ElementShieldMixin`'s side built in R7, the elite and global main shields in R8; the global
+  sub shield, the heal by absorbed damage and `ShieldAbsorbed` left),
   the damage mixins 7.2 hides a field of (15:20:00).
 - [x] M8 for 043's server-side reactions, tests first: `exec/damage.rs` fills
   `DamageHooks.hit_source` (official `fromClient`'s ability and modifier lookups, on every hit,
@@ -2701,3 +2702,29 @@ first. Not built: the elite, global main and global sub shield sides and `Shield
 absorb bookkeeping is a separate slice; they no longer wait on a client value), and
 `ByTargetForwardAndSelfPosition`, whose `attackee_hit_entity_angle` is now mapped. In-game check
 on `exec/damage.rs` (Abyss Mage shield), unticked.
+
+[11-24-2026] (23:40:00) M8 recovery batch R8 (`feat/m8-recovery-r8`), the shield damage side and
+the forward check, as official 3.4 `AbilityEliteShieldMixin::onBeingHit`,
+`AbilityGlobalMainShieldMixin::onBeingHit` and `ByTargetForwardAndSelfPositionImpl::check`:
+- A hit whose force angle is at most the evaluated `shieldAngle` is absorbed by official
+  `tryCostEliteShield`: the cost ratio `1 / (1 + ShieldCostMinusRatio)` (the minus ratio floored
+  at -0.999) times the `ConfigGlobalCombat.eliteShield` damage ratio of the mixin's `shieldType`
+  at the hit element's row, the suffer ratio (1 unless listed) times the damage before the
+  shields; a shield too small absorbs what it holds. The hit's damage becomes
+  `min(damage before the shields - absorbed, damage)`, the shield's `MixinState::Shield` value
+  drops, clamped at 0, and `costShieldRatioName` takes `(max - cur) / max` in the shield
+  ability's server overrides. All behind `recompute_damage`, as the rest of S4.
+- Resources: `ShieldParams` reads `shieldAngle`, `shieldType` and `amountByGetDamage` (all named
+  in 7.2); `AbilityTables.elite_shield` reads `ConfigGlobalCombat.eliteShield`.
+- Not built, each keeping the client number: a shield whose `amountByGetDamage` is not 0 (the
+  heal by absorbed damage, official `FIGHT_PROP_HEAL_ADD`, `HEALED_ADD` and the caster's or local
+  creature's max HP limit), and `GlobalSubShieldMixin` (its hit goes to the team's main shield).
+  `ShieldAbsorbed` and 047's `SHEILD_ABSORB_DAMAGE_COUNT` (official
+  `ChallengeComp::onShieldAbsorbDamage` on the attacking monster's group) stay unbuilt.
+- `ByTargetForwardAndSelfPosition` in a damage mixin reads the hit's `attackee_hit_entity_angle`
+  and is no longer an unread predicate; no 7.2 damage mixin carries it, so no in-game check.
+- Tests seen failing first: `the_shield_cost_follows_the_elite_shield_table`,
+  `an_elite_or_global_main_shield_absorbs_until_it_breaks`,
+  `an_absorbing_shield_writes_its_cost_ratio_to_the_server_overrides`,
+  `a_shield_leaves_a_hit_outside_its_angle_alone`, `a_forward_predicate_reads_the_hit_entity_angle`.
+  In-game check (Noelle's Breastplate) on `exec/damage.rs`, unticked.
