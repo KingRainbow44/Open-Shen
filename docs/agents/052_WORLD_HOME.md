@@ -992,7 +992,7 @@ Unit tests:
   `sowing_fills_the_gathers_of_the_picked_crop`.
 - `crops.rs`: `a_sprouting_sub_field_shows_its_sprout_gadget`,
   `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`,
-  `a_respawn_brings_the_scenes_crops_back`,
+  `a_respawn_brings_the_scenes_crops_back`, `a_respawn_drops_the_crops_of_a_removed_field`,
   `the_crop_timer_swaps_the_sprout_for_the_crop_and_tells_the_home`,
   `a_harvest_takes_one_point_and_reports_the_field_and_gather`,
   `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`,

@@ -53,7 +53,7 @@ pub struct HomeCrops {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refresh {
-    /// Every sown sub field's gadgets again, as official `refreshHomePlant(true)`.
+    /// Official `refreshHomePlant(true)`: every sub field anew, a removed field's crops gone.
     All,
     /// Only the sub fields whose status moved since their gadgets spawned.
     Changed,
@@ -71,9 +71,21 @@ pub fn refresh_crops(world: &mut World, scene_id: SceneId, refresh: Refresh) -> 
     else {
         return changed;
     };
+    let in_scene = |key: &SubKey| (key.field.0, key.field.1) == (module_id, scene_id);
+    let was: BTreeMap<SubKey, SubFieldStatus> = world
+        .get::<HomeCrops>(root)
+        .map(|crops| {
+            let shown = crops.shown.iter().filter(|(key, _)| in_scene(key));
+            shown.map(|(key, status)| (*key, *status)).collect()
+        })
+        .unwrap_or_default();
     if refresh == Refresh::All {
         forget_dead(world, root);
+        for key in was.keys() {
+            clear_sub_with(world, *key, MISS);
+        }
     }
+
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
     let subs: Vec<(SubKey, SubField)> = world
@@ -95,10 +107,7 @@ pub fn refresh_crops(world: &mut World, scene_id: SceneId, refresh: Refresh) -> 
     for (key, sub) in subs {
         let row = sub.seed.and_then(|seed| data.home().plants.get(seed));
         let now_status = row.map_or(SubFieldStatus::None, |row| status(&sub, row, now));
-        let was = world
-            .get::<HomeCrops>(root)
-            .and_then(|crops| crops.shown.get(&key).copied())
-            .unwrap_or(SubFieldStatus::None);
+        let was = was.get(&key).copied().unwrap_or(SubFieldStatus::None);
         if was != now_status {
             changed.insert(key.field.2);
         } else if refresh == Refresh::Changed {
@@ -522,6 +531,19 @@ mod tests {
         crate::spawn::respawn(&mut world, EXTERIOR);
 
         assert_eq!(ids(&mut world), [CROP]);
+    }
+
+    #[test]
+    fn a_respawn_drops_the_crops_of_a_removed_field() {
+        let mut world = crop_world(CROP_GATHER, &[0], GROW_SECS);
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+        let root = home_root(&world).unwrap();
+        let mut fields = world.get_mut::<HomeFields>(root).unwrap();
+        fields.0.clear();
+
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+
+        assert!(ids(&mut world).is_empty());
     }
 
     #[test]
