@@ -2121,3 +2121,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   is 7.2 9118, the fieldless class whose cmd id getter returns 9118; the home module sends it from
   its scene init when the entered scene is a home scene, and logged sessions send an empty 9118
   right after every home `SceneInitFinishReq`. Golden test: the empty body round-trips on 9118.
+- [11-23-2026] (23:41:02) `fix/game-ingame-t2-r14-fails`, client recovery:
+  `QueryCodexMonsterBeKilledNumRsp.be_killed_num_list` is 7.2 field 3 and `be_captured_num_list`
+  field 10. The codex module's handler pairs each with `codex_id_list` (9) into a count map; the
+  Living Beings page reads the field 3 map for kill and capture count entries and the field 10 map
+  for fish entries. Golden test: both lists round-trip beside the codex ids.
