@@ -2812,9 +2812,10 @@ mod tests {
 
         let own = ids(&duel, Controller::A);
         let top = *duel.field(Controller::A).deck.last().unwrap();
+        let spread_into = length + 1;
         assert_eq!(own.len(), length + 2);
         assert_eq!(own[own.len() - 1], TestCatalog::UNWRITTEN);
-        assert_eq!(own[(length + 1) / 2], TestCatalog::UNWRITTEN);
+        assert_eq!(own[spread_into / 2], TestCatalog::UNWRITTEN);
         assert_eq!(duel.cards[&top].zone, Zone::Deck);
         assert!(ids(&duel, Controller::B).contains(&TestCatalog::UNWRITTEN));
     }
