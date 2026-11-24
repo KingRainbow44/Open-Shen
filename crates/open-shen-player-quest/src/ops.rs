@@ -11,7 +11,7 @@ use crate::gate::Gate;
 /// Ops one drain may run before the queue is dropped, as the settle cap does for events.
 pub(crate) const DRAIN_CAP: usize = 2000;
 
-/// Why a quest is being accepted; only `Gm` skips the accept conds.
+/// Why a quest is being accepted; `Gm` and `Coop` (official `is_force`) skip the accept conds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AcceptSource {
     Cond,

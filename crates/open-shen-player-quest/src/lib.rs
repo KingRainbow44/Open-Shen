@@ -93,6 +93,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Login, lifecycle::unlock_finished_pictures);
     registrar.on_player(PlayerPhase::Login, daily::on_login);
     registrar.on_player(PlayerPhase::Login, personal_line::on_login);
+    registrar.on_player(PlayerPhase::Login, coop::on_login);
     registrar.on_player(PlayerPhase::Leaving, daily::on_leaving);
     registrar.login_notify(BURST_RANK, notify::notify_all);
     registrar.login_notify(TALK_RANK, talk::notify_all);
@@ -170,6 +171,7 @@ fn on_quest_state_changed(world: &mut World, event: &event::QuestStateChanged) {
     };
     daily::on_quest_finished(world, player, event.quest_id);
     personal_line::on_quest_finished(world, player, event.quest_id);
+    coop::on_quest_finished(world, player, event.quest_id);
     coop::refresh(world, player);
 }
 

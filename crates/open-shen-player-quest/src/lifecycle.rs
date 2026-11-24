@@ -126,7 +126,7 @@ fn check_accept_again(
     if main.active_mode == PlayMode::Single && players(world, player) > 1 {
         return Err(QuestError::SingleMode(quest));
     }
-    if source == AcceptSource::Gm {
+    if matches!(source, AcceptSource::Gm | AcceptSource::Coop) {
         return Ok(());
     }
 

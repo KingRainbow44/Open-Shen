@@ -388,6 +388,12 @@ mod tests {
         QuestCondType::MainCoopEnterSavePoint,
     ];
 
+    /// Plan 060's coop graph step rows.
+    const COOP_CONTENTS: [QuestContentType; 2] = [
+        QuestContentType::MainCoopEnterSavePoint,
+        QuestContentType::MainCoopEnterAnySavePoint,
+    ];
+
     const TASK_EXECS: [QuestExecType; 5] = [
         QuestExecType::NotifyDailyTask,
         QuestExecType::SetDailyTaskVar,
@@ -530,6 +536,9 @@ mod tests {
         for kind in LEAF_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
+        for kind in COOP_CONTENTS {
+            assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
+        }
         assert_eq!(
             CONTENTS.len(),
             M5_CONTENTS.len()
@@ -542,6 +551,7 @@ mod tests {
                 + LEAF_CONTENTS.len()
                 + GCG_CONTENTS.len()
                 + ACTIVITY_CONTENTS.len()
+                + COOP_CONTENTS.len()
         );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
