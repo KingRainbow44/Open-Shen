@@ -991,7 +991,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] `client.rs`: tests, then `WatcherEventNotify`, the change and all-data notifies and the
   `COMBAT_CONFIG_COMMON` ability grant under `AbilitySource::Watcher`.
 - [x] `WatcherEventTypeNotify`: tests, then the handler.
-- [ ] `WatcherEventStageNotify` (reads the undecompiled parser).
+- [x] `WatcherEventStageNotify`: official 3.4 `CombatMulticondConfigCommonWatcher` (the 7.2
+  message is 6245, `watcher_id` 6, `stage` 12, `add_progress` 14), `stage.rs`; tests first.
 - [x] `global.rs`, `push_tips.rs`: tests, then code, the burst hook and `GetPushTipsRewardReq`.
 - [x] `PushTipsReadFinishReq`: base command 1796 and 7.2 cmd id 23199 recovered by 009
   (11-24-2026); the handler, tests first.
@@ -1000,6 +1001,11 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
 - [ ] Recover the post-3.4 types in the work list order: evidence note, test, `Recovered` entry and
   in-game item for each; list every type found ambiguous in this plan, with why.
+  - [x] The 17 post-3.4 types the 7.2 client runs and reports by code in
+    `WatcherEventTypeNotify` (Progress 11-24-2026 06:30:00).
+  - [ ] The server-mode post-3.4 types (`ACTIVITY_PLAY_LEVEL_SUCC_SCORE_REACH`,
+    `FINISH_ACTIVITY_PLAY_LEVEL`, `GCG_PVE_*`, `FINISH_CHAPTER` and the rest): the 7.2 client
+    holds their codes, not what the server counts for them.
 - [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
   `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened`,
@@ -1636,3 +1642,25 @@ None.
     start), and `UPGRADE_TALENT`'s refresh (the core proud skill level).
   - The chest area lookup, the counters' call site and the team energy path changed, so their
     ticked chest, level counter and particle checks are unticked until rerun.
+- [11-24-2026] (06:30:00) Post-3.4 client types and the stage watcher (`feat/m8-recovery-r3`):
+  - The 7.2 client's watcher trigger enum (dump constants) agrees with every 3.4 code. Its members
+    with no 3.4 code that the client itself runs (a `TRIGGER_*` the 7.2 pack lists on a watcher
+    row and the client sends in `WatcherEventTypeNotify`) are 17, written in Open-Shen-Protocol's
+    `v72/client_codes.toml` under `watcher_trigger_type`: `NATLAN_RELATION_COMPLETE` 18, the
+    music game book kinds 19 to 22, 27 and 28, `RELIC_DUST_PAGE` 23,
+    `OPEN_INSTRUMENT_WIDGET_PAGE` 24, `DUNGEON_REWIND_HINT` 29, `ADVENTURE_GLOSSARY_UNLOCK` 30,
+    `ROLE_COMBAT_OPEN_SHOP` 4711, `ROLE_COMBAT_OPEN_BUILD_EVENT_DETAIL` 4714,
+    `CHAR_MASTER_OPEN_DETAIL_PAGE` 4807, `OPEN_TEAM_SIDE_SELECT_DIALOG` 5031,
+    `CLIENT_SUBSCRIBE_BEYOND_LEVEL` 6111, `CLIENT_OPEN_EDIT_BEYOND_PERSONAL` 6113. Each is a
+    `Recovered` client entry; `client.rs` maps a type report by its 7.2 code when it is not a 3.4
+    code. `MONSTER_WITH_GV` (17) and `GENERAL_GADGET_WITH_GV_OR` (25) stay out: no evidence the
+    client reports them by type. Tests `a_recovered_code_names_its_post_3_4_type`,
+    `a_type_report_by_its_7_2_code_steps_a_recovered_client_watcher`,
+    `every_recovered_client_type_has_a_7_2_code`, seen failing first.
+  - `COMBAT_MULTICOND_CONFIG_COMMON` is a `Stage` entry: `WatcherEventStageNotify` for a stage in
+    `params[1]` adds `add_progress` to that stage's var, then progress is the lowest stage count
+    (`params[2]` 1, AND) or the highest (2, OR); another logic keeps the count only (official
+    `tryUpdateProgressImpl`). Tests in `stage.rs`, seen failing first.
+  - The miracle ring kinds (1016) stay waiting: 7.2's miracle ring `$type` is now named (072), but
+    the kind is `Activity`, answered and never built, so nothing reports them.
+  - In-game checks on `src/INDEX.md` (`client.rs`, `stage.rs`), not run.

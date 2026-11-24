@@ -583,7 +583,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   command id, its entity id marks and a blessed lock, and regenerate.
 - [ ] At M4, add the messages and fields listed under "Base gaps" (056, 057, 068), with the
   `names.toml` entries for the forge messages, and regenerate.
-- [ ] Recover the 128 activity type codes and the post-3.4 activity cond type codes
+- [x] Recover the 128 activity type codes and the post-3.4 activity cond type codes
   (`REGISTER_DAYS_LESS_EQUAL`) of 062, and the chronicled wish gacha type code (063), from the 7.2
   client; write each into `v72/client_codes.toml` with how it was read.
 - [x] Recover the 7.2 `BeginCameraSceneLookNotify` fields the dump leaves out (`look_pos`,
@@ -2206,3 +2206,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `trial_id` 11), told from the same-shaped 2608 by its reply handler's case for
   `RET_NOT_IN_SELF_SCENE`, which only the entry request returns in 3.4; the request's 9887 stands.
   Golden test `v72_mist_trial_enter_reply_writes_the_retcode_at_9_and_the_trial_at_11` (`feat/feature-activity-mist-trial-entry`).
+- [11-24-2026] (06:30:00) `v72/client_codes.toml` (147 codes: 128 `activity_type`, 1
+  `activity_cond_type`, 1 `gacha_type`, 17 `watcher_trigger_type`), each read from the member's
+  constant in the 7.2 client's enum, with test `v72_client_codes_hold_the_7_2_enum_values`. The
+  shield mixins' `max_shield` and shield (`MGKODNMFIII`, `MNMJHOPMLCE`, shared by the global
+  shield, element shield and shield bar classes) with golden
+  `v72_shield_mixins_read_their_shield_and_max_shield` (`feat/m8-recovery-r3`). The protocol
+  compiler emits no `rerun-if-changed` for a newly added `client_codes.toml`, so the first build
+  after adding one may keep the old table.
