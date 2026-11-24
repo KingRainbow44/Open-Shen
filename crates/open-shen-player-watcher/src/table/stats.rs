@@ -41,6 +41,37 @@ pub(super) fn cur_avatar_ability_state(
     codes.contains(&state).then_some(Step::Add(1))
 }
 
+/// Official `CurAvatarHurtBySpecificAbilityWatcher`: p0 the ability names.
+pub(super) fn cur_avatar_hurt_by_specific_ability(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::IntervalHurtByAbility(ability) = event else {
+        return None;
+    };
+    lists(config, ability).then_some(Step::Add(1))
+}
+
+/// Official `KilledBySpecificAbilityWatcher`: p0 the ability names.
+pub(super) fn killed_by_specific_ability(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::KilledByAbility { ability } = event else {
+        return None;
+    };
+    lists(config, ability).then_some(Step::Add(1))
+}
+
+/// Every 7.2 row names one ability; `;` and `,` both read as separators, as `id_set`.
+fn lists(config: &WatcherConfig, ability: &str) -> bool {
+    config.params[0]
+        .split([';', ','])
+        .any(|name| name.trim() == ability)
+}
+
 /// Official `MaxDashTimeWatcher`: progress follows the record, on its event and on add.
 pub(super) fn max_dash_time(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     raised(event, Record::DashTime)?;
@@ -166,6 +197,36 @@ mod tests {
         harness.feed(WatcherEvent::IntervalAbilityStates { codes: vec![512] });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn the_specific_ability_kinds_count_only_a_listed_ability() {
+        let mut harness = Harness::new();
+        let storm = WatcherId::new(WatcherKind::Achievement, 81045);
+        let cold = WatcherId::new(WatcherKind::Achievement, 81033);
+        let names = ["SceneObj_Storm_Lightning;Other", "", "", "", ""];
+        harness.add(
+            storm,
+            &config(WatcherTriggerType::CurAvatarHurtBySpecificAbility, names, 9),
+        );
+        let names = ["Other,ClimateAbility_Cold", "", "", "", ""];
+        harness.add(
+            cold,
+            &config(WatcherTriggerType::KilledBySpecificAbility, names, 9),
+        );
+
+        harness.feed(WatcherEvent::IntervalHurtByAbility(
+            "SceneObj_Storm_Lightning",
+        ));
+        harness.feed(WatcherEvent::IntervalHurtByAbility("ClimateAbility_Cold"));
+        let killed = |ability: &str| WatcherEvent::KilledByAbility {
+            ability: ability.to_owned(),
+        };
+        harness.feed(killed("ClimateAbility_Cold"));
+        harness.feed(killed("SceneObj_Storm_Lightning"));
+
+        assert_eq!(harness.progress(storm).unwrap().cur, 1);
+        assert_eq!(harness.progress(cold).unwrap().cur, 1);
     }
 
     #[test]

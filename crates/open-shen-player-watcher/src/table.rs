@@ -464,6 +464,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         quest::finish_parent_or,
         Some(quest::finish_parent_or_refresh),
     ),
+    leaf(T::ElementReactionTimelimitNum),
+    leaf(T::ElementReactionTimelimitKillNum),
+    leaf(T::ElementReactionTimelimitDamageNum),
     server(
         T::MaxCriticalDamage,
         On::RecordRaised,
@@ -484,6 +487,18 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::UseEnergySkillNumTimelimit),
+    server(
+        T::CurAvatarHurtBySpecificAbility,
+        On::IntervalHurtByAbility,
+        stats::cur_avatar_hurt_by_specific_ability,
+        None,
+    ),
+    server(
+        T::KilledBySpecificAbility,
+        On::KilledByAbility,
+        stats::killed_by_specific_ability,
+        None,
+    ),
     server(
         T::MaxDashTime,
         On::RecordRaised,
@@ -732,11 +747,14 @@ mod tests {
     }
 
     #[test]
-    fn the_var_equal_kinds_and_the_energy_skill_window_are_leaves() {
+    fn the_var_equal_kinds_and_the_timed_windows_are_leaves() {
         for kind in [
             T::DailyTaskVarEqual,
             T::QuestGlobalVarEqual,
             T::UseEnergySkillNumTimelimit,
+            T::ElementReactionTimelimitNum,
+            T::ElementReactionTimelimitKillNum,
+            T::ElementReactionTimelimitDamageNum,
         ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
