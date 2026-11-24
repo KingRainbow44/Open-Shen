@@ -442,6 +442,7 @@ impl Duel {
                         VarOp::Set => value,
                         VarOp::Add => before.saturating_add(value),
                         VarOp::Sub => before.saturating_sub(value),
+                        VarOp::Halve => before / 2,
                     };
                     actions.extend(self.set_token(catalog, card, *token, after, Reason::Effect));
                 }
@@ -545,6 +546,24 @@ impl Duel {
             Effect::TransferToOpponent => {
                 self.transfer_to_opponent(ctx.this);
                 Vec::new()
+            }
+
+            Effect::Chance {
+                percent,
+                times,
+                then,
+            } => {
+                let percent = self.value(catalog, ctx, *percent);
+                let odds = percent.saturating_mul(self.value(catalog, ctx, *times));
+                if i32::try_from(self.rng.below(100)).is_ok_and(|roll| roll >= odds) {
+                    return Vec::new();
+                }
+                then.iter()
+                    .map(|effect| Action::Effect {
+                        ctx: ctx.clone(),
+                        effect: effect.clone(),
+                    })
+                    .collect()
             }
 
             Effect::Conditional {
@@ -2364,6 +2383,49 @@ mod tests {
 
         assert_eq!(stat, Some(4));
         assert_eq!(duel.cards[&status].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn halve_rounds_down_and_a_life_halved_to_zero_removes_the_card() {
+        let catalog = status(r#""usage": {"count": 1}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let halve = |token| Effect::ChangeCardVar {
+            token,
+            op: VarOp::Halve,
+            value: Value::Const(0),
+            target: Target::This,
+            card: None,
+        };
+        duel.cards.get_mut(&status).unwrap().tokens.insert(STAT, 7);
+
+        run(&mut duel, &catalog, status, halve(STAT));
+        let stat = token(&duel, status, STAT);
+        run(&mut duel, &catalog, status, halve(TokenKey::LIFE));
+
+        assert_eq!(stat, Some(3));
+        assert_eq!(duel.cards[&status].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn chance_runs_then_at_percent_times_times_out_of_a_hundred() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let chance = |percent, times| {
+            effect(&format!(
+                r#"{{"type": "Chance", "percent": {percent}, "times": {times}, "then": [
+                {{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}}]}}"#
+            ))
+        };
+
+        for _ in 0..20 {
+            run(&mut duel, &catalog, status, chance(10, 10));
+            run(&mut duel, &catalog, status, chance(10, 0));
+            run(&mut duel, &catalog, status, chance(0, 5));
+        }
+
+        assert_eq!(token(&duel, status, STAT), Some(20));
     }
 
     #[test]

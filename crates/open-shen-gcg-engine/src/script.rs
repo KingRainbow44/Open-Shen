@@ -315,6 +315,13 @@ pub enum Effect {
         #[serde(default)]
         otherwise: Vec<Effect>,
     },
+    /// Runs `then` with a chance of `percent` times `times` out of a hundred.
+    Chance {
+        percent: Value,
+        #[serde(default = "once")]
+        times: Value,
+        then: Vec<Effect>,
+    },
     /// Runs `then` once for each living character `target` names, as its `Selected` one.
     ForEach {
         target: Target,
@@ -370,6 +377,10 @@ const fn one() -> u8 {
     1
 }
 
+const fn once() -> Value {
+    Value::Const(1)
+}
+
 const fn this() -> Target {
     Target::This
 }
@@ -381,7 +392,9 @@ impl Effect {
             Self::Conditional {
                 then, otherwise, ..
             } => (then, otherwise),
-            Self::ForEach { then, .. } | Self::DiscardDeckTop { then } => (then, &[]),
+            Self::ForEach { then, .. }
+            | Self::DiscardDeckTop { then }
+            | Self::Chance { then, .. } => (then, &[]),
             _ => (&[], &[]),
         };
 
@@ -443,6 +456,12 @@ impl Effect {
                 }
             }
             Self::ForEach { .. } | Self::DiscardDeckTop { .. } => {
+                for effect in self.inner() {
+                    effect.values(out);
+                }
+            }
+            Self::Chance { percent, times, .. } => {
+                out.extend([*percent, *times]);
                 for effect in self.inner() {
                     effect.values(out);
                 }
@@ -1112,6 +1131,8 @@ pub enum VarOp {
     Set,
     Add,
     Sub,
+    /// Half the token, rounded down; the value is ignored.
+    Halve,
 }
 
 /// Dice added to a cost; a negative delta takes element, then matching, then unaligned dice.
