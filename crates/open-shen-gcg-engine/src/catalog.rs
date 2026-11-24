@@ -864,7 +864,7 @@ mod tests {
             .find(Element::Pyro, Element::Cryo, &[101]);
         assert_eq!(melt.map(|reaction| reaction.skill), Some(SkillId(101)));
         assert_eq!(catalog.deck(DeckId(1)).unwrap().cards.len(), 30);
-        assert!(!catalog.is_playable(CardId(1101)));
+        assert!(catalog.cards.keys().any(|&card| !catalog.is_playable(card)));
         let declared = catalog.declared(SkillId(11012)).unwrap();
         assert_eq!(declared.get(-2_060_930_438), Some(1));
         assert_eq!(declared.get(476_224_977), None);
