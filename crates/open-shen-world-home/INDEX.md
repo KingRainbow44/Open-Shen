@@ -71,8 +71,10 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     used, then try to put that flower in a second pot; the client or the server refuses it, and
     the first pot keeps its flowers.
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
-  frame requests, `notify_after_init` (plant, custom furniture, then picture frame notify) and
-  `notify_field`.
+  frame requests, the group record get and clear (no record kept yet, type 0),
+  `notify_after_init` (plant, custom furniture, then picture frame notify) and `notify_field`.
+  - [ ] **In-game:** in the realm, open the record board of a placed home gallery piece (the
+    racing track or the balloon range); the board opens empty, with no error.
   - [ ] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.

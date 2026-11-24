@@ -50,8 +50,10 @@ fn build(r: &mut Registrar) {
         r.persist(entry);
     }
     r.on_request(handlers::on_change_edit_mode);
+    r.on_request(handlers::on_clear_group_record);
     r.on_request(handlers::on_enter_edit_mode_finish);
     r.on_request(handlers::on_get_arrangement);
+    r.on_request(handlers::on_get_group_record);
     r.on_request(handlers::on_kick);
     r.on_request(handlers::on_plant_weed);
     r.on_request(handlers::on_scene_jump);
