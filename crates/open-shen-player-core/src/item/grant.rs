@@ -888,10 +888,10 @@ mod tests {
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, Harness,
-        ITEM_PICTURE, LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD,
-        OTHER_COSTUME, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM,
-        UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, GCG_CARD,
+        Harness, ITEM_PICTURE, LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR,
+        OTHER_CARD, OTHER_COSTUME, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, SWORD_SKIN,
+        TALENT_MATERIAL_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1807,6 +1807,27 @@ mod tests {
         let used = PlayerEventKind::ItemUsed {
             item: BOOK,
             count: 5,
+        };
+        assert!(harness.events().contains(&used));
+    }
+
+    #[test]
+    fn a_card_game_card_passes_both_bag_checks_and_is_used_on_gain() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let batch = items(&[(GCG_CARD, 2)]);
+        assert_eq!(strict(&mut harness, &batch), Ok(()));
+        assert_eq!(loose(&mut harness, &batch), Ok(()));
+
+        let report = give(&mut harness, &[(GCG_CARD, 2)]);
+        harness.settle();
+
+        assert_eq!(obtained(&report), [(GCG_CARD, 1)]);
+        assert_eq!(report.lost, items(&[(GCG_CARD, 1)]));
+        assert_eq!(count(&harness.world, player, GCG_CARD), 0);
+        let used = PlayerEventKind::ItemUsed {
+            item: GCG_CARD,
+            count: 1,
         };
         assert!(harness.events().contains(&used));
     }

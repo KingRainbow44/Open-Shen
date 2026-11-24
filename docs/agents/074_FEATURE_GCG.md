@@ -281,8 +281,8 @@ count }`:
 |---|---|
 | `ITEM_USE_GAIN_GCG_CARD` | `cards[param0].count += count`, `GCGDSCardNumChangeNotify`, report `GCG_OBTAIN_CARD` (or `GCG_OBTAIN_CHARACTER_CARD`) |
 | `ITEM_USE_GAIN_GCG_CARD_FACE` | the `GCGCardFaceExcelConfigData` row whose `itemId` is the item names the card and its `cardFaceType`; as official `unlockCardFace`, the card is created if missing, the face type unlocked and worn; `GCGDSCardFaceUnlockNotify` |
-| `ITEM_USE_GAIN_GCG_CARD_BACK` | unlock the back whose `itemId` is the item, `GCGDSCardBackUnlockNotify` |
-| `ITEM_USE_GAIN_GCG_CARD_FIELD` | unlock the field whose `itemId` is the item, `GCGDSFieldUnlockNotify` |
+| `ITEM_USE_GAIN_GCG_CARD_BACK` | unlock the back whose `itemId` is the item; official sends `GCGDSCardBackUnlockNotify`, which 7.2 lacks |
+| `ITEM_USE_GAIN_GCG_CARD_FIELD` | unlock the field whose `itemId` is the item; official sends `GCGDSFieldUnlockNotify`, which 7.2 lacks |
 
 Shops (064) sell these items; nothing here knows about shops.
 
@@ -1319,3 +1319,15 @@ None.
   with it, so a refused card game start is answered with its retcode and `punish_end_time` as
   official, instead of a SUCC then a match stop. Test `a_ban_or_a_punishment_refusal_names_its_end`
   seen failing on a `todo!()` first.
+- [11-24-2026] (00:25:38) On `fix/player-core-gcg-use-on-gain`: 055's `classify` answered `None`
+  for every `ITEM_USE_GAIN_GCG_*` item, so the reward-checked duel start refused any level whose
+  unfinished challenge rewards a card (`GCGStartChallengeByCheckRewardRsp` -1), and `give` of a
+  card item failed. The four ops are now in 055's `ON_GAIN_OPS`, so every grant path uses the
+  item on gain and `items.rs` runs on the `ItemUsed`. A face item now also sends
+  `GCGDSCardFaceUnlockNotify` (7.2 25533), as official `unlockCardFace`; the back and field
+  unlock notifies and `GCGDSCardFaceUpdateNotify` have no 7.2 id and are not sent. Not built:
+  official `addCard`'s cap at `GCGDeckCardExcelConfigData.limit` (refused with 12206 at the cap),
+  since no 7.2 column of that table is known to hold the limit (client recovery task); the
+  grant's own `stackLimit` cut still applies per grant. Harness tests grant card, face, back and field items through the bag; the card,
+  back and field ones were seen failing against the old `classify`, the face notify one against
+  the old `items.rs`.
