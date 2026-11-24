@@ -69,7 +69,7 @@ and info hooks, and the moderation callout.
   costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order).
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
-  - [ ] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
+  - [x] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
     more than 5 s left; after the load her skill button still shows the cooldown running.
   - [ ] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
     that avatar and back while it cools; the button shows the cooldown still running, and the
