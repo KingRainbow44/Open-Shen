@@ -21,8 +21,8 @@ use crate::instance::Abilities;
 use crate::invoke::resolve;
 use crate::modifier::{ModifierScope, Modifiers};
 
-/// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`, the hit angles).
-const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
+/// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`).
+const UNREAD_PREDICATES: [&str; 1] = ["ByHitBoxType"];
 
 /// 7.2 damage mixins with no 3.4 hook, on the defender's `onBeingHit`.
 const DEFENDER_7_2: [&str; 10] = [
@@ -311,7 +311,7 @@ fn check(
     let predicate_ctx = PredicateCtx {
         exec: &exec,
         target: Some(target),
-        attack_angle: None,
+        attack_angle: Some(calc.entity_angle),
         hit: Some(calc),
         heal_tag: None,
     };
@@ -384,9 +384,10 @@ mod tests {
 
     use open_shen_proto::game::HitCollision;
     use open_shen_resources::{
-        AbilityTables, ActionKind, AttackInfo, AttackProperty, ClampDamageParams, ConfigTypeName,
-        ConstValueRow, ConstValues, DamageClampType, ElementReactions, ElementShieldParams,
-        ItemTables, LocalId, key_hash,
+        AbilityTables, ActionKind, ActionTarget, AttackInfo, AttackProperty, ClampDamageParams,
+        ConfigTypeName, ConstValueRow, ConstValues, DamageClampType, ElementReactions,
+        ElementShieldParams, ForwardParams, ItemTables, LocalId, PredicateKind, RelationalOperator,
+        key_hash,
     };
     use open_shen_types::{ElementType, FightProp};
     use open_shen_world_combat::hp::HpReason;
@@ -643,6 +644,7 @@ mod tests {
             client_damage: 0.0,
             damage: 0.0,
             force_angle: 0.0,
+            entity_angle: 0.0,
             unresolved: None,
         };
         let before = calc.clone();
@@ -699,6 +701,43 @@ mod tests {
             Vec::new(),
         );
         assert_eq!(recompute(&mut stage, other_tag), Some(100.0));
+    }
+
+    /// A hit at `entity_angle` from an avatar whose damage mixin needs the angle under 90.
+    fn from_angle(entity_angle: f32) -> Option<f32> {
+        let mut stage = stage();
+        let forward = ConfigPredicate {
+            kind: PredicateKind::TargetForwardAndSelfPosition,
+            type_name: ConfigTypeName("ByTargetForwardAndSelfPosition".into()),
+            target: ActionTarget::Target,
+            params: PredicateParams::Forward(ForwardParams {
+                logic: RelationalOperator::Lesser,
+                value: DynamicFloat::Const(90.0),
+            }),
+        };
+        let mixin = Site::Mixin(ConfigMixin {
+            kind: MixinKind::ModifyDamage,
+            type_name: ConfigTypeName("ModifyDamageMixin".into()),
+            predicates: vec![forward],
+            params: MixinParams::ModifyDamage(Box::new(ratio(&["Normal"], 0.5))),
+        });
+        let ability = abilities(&mut stage, vec![mixin], Vec::new());
+        let collision = HitCollision {
+            attackee_hit_entity_angle: entity_angle,
+            ..HitCollision::default()
+        };
+        let hit = AttackResult {
+            hit_collision: Some(collision),
+            ..attack(&stage, ability, SITE)
+        };
+
+        recompute_attack(&mut stage, &hit)
+    }
+
+    #[test]
+    fn a_forward_predicate_reads_the_hit_entity_angle() {
+        assert_eq!(from_angle(30.0), Some(150.0));
+        assert_eq!(from_angle(120.0), Some(100.0));
     }
 
     #[test]
