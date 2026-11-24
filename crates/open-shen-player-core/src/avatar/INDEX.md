@@ -33,19 +33,19 @@ the avatar save part and the avatar login notifies.
   answer fills the 3.4 `item_list` and the 7.2 `item_data_list`, one entry per avatar taken with
   its guid; a refused avatar keeps its reward and its retcode goes into `retcode_list`) and the
   login burst notify listing every formal avatar.
-  - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point
+  - [x] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point
     7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers'
     Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between,
     the avatar shows as done, the reward is collected and the avatar is free again. Call back a
     second one early; it returns with no reward. Both states hold after a relog.
-  - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items
+  - [x] **In-game:** collect a finished expedition's reward; the reward screen lists the items
     granted on a row that shows the avatar, not `?`.
-  - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and
+  - [x] **In-game:** send two characters on expeditions at once; both show as dispatched, and
     after their time both rewards can be collected.
-  - [ ] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows
+  - [x] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows
     three hours left, and the avatar is done after three hours, also across a relog. Another
     avatar sent at the same time still takes four.
-  - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
+  - [x] **In-game:** with two expeditions finished, press the expedition page's claim-all button;
     both avatars come back free and the reward screen lists both rewards.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
