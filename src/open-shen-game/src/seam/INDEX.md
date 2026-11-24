@@ -899,7 +899,9 @@ and info hooks, and the moderation callout.
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene, and a balloon or fall gallery's settle, to its owner alone and only when it
   launched single player, as the `GALLERY_BALLOON_REACH_SCORE` or `GALLERY_FALL_REACH_SCORE`
-  report of the owner's score (p0 the gallery, p1 the least score). Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
+  report of the owner's score (p0 the gallery, p1 the least score), and a coin collect settle to
+  each settled player standing in the gallery's scene as `COIN_COLLECT_RESULT_REACH` (p0 the
+  level, p1 the most ms, p2 the least coins). Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
   watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
   monster without feature tag 9001 (the attacker's critical record), `AbilityStateChanged` adding a
@@ -912,6 +914,8 @@ and info hooks, and the moderation callout.
   `StateTimerHooks::timed`, so only such monsters' states are timed. `QUEST_GLOBAL_VAR_EQUAL` and
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
   `DailyTaskVarChanged`.
+  - [ ] **In-game:** with the coin collect activity open, finish level 1 (gallery 33001) with at
+    least 20 coins; activity watcher 1511201 counts one, and 1511203 only with 30 or more.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play
     until quest global var 40001 reaches 3; 84506 completes with no relog.
   - [ ] **In-game:** with achievement 82041 (`MAX_CRITICAL_DAMAGE` 5000) open, land a critical
