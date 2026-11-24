@@ -115,6 +115,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         closed(LEVEL_OPEN_STATE.0),
         closed(DECK_SYSTEM_OPEN_STATE.0),
         closed(crate::tavern::INVITE_OPEN_STATE.0),
+        closed(crate::matching::MATCH_OPEN_STATE.0),
         closed(crate::tavern::SCENE_BUILDER_OPEN_STATE.0),
     ];
     pack.set_avatar(AvatarTables {

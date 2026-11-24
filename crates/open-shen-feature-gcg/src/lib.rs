@@ -6,6 +6,7 @@ pub mod duel;
 pub mod intent;
 pub mod items;
 pub mod login;
+pub mod matching;
 pub mod model;
 mod persist;
 pub mod progress;

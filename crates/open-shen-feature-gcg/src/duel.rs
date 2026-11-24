@@ -36,6 +36,7 @@ use crate::{tavern, unlock, watchers};
 /// The first `CONST_VALUE_GCG_DUNGEON_ID` entry, which 3.4 loaded for every duel.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
 const PROFICIENCY_LIMIT: &str = "CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT";
+const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum StartError {
@@ -519,6 +520,47 @@ fn begin_duel(
         ..GCGGameBriefDataNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+/// The duel multi created for a formed card game team.
+#[derive(Clone, Debug)]
+pub struct MatchDuel {
+    pub retcode: Retcode,
+    pub duel_id: u32,
+    pub verify_code: u32,
+    pub brief: Option<GCGGameBriefData>,
+}
+
+/// As `on_created` with no request to answer: a `Match` duel of the default PvP game.
+pub fn on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return debug!("dropped the match duel {} for {uid}, gone", duel.duel_id);
+    };
+    if !duel.retcode.is_success() {
+        return debug!("multi created no match duel for {uid}: {:?}", duel.retcode);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let game_id = data
+        .item()
+        .const_values
+        .u32(DEFAULT_PVP_GAME)
+        .unwrap_or_default();
+    let active = GcgActiveDuel {
+        duel_id: duel.duel_id,
+        verify_code: duel.verify_code,
+        business: BusinessType::Match,
+        game_id: GameId(game_id),
+        custom_params: Vec::new(),
+    };
+    begin_duel(world, player, uid, active, duel.brief);
+
+    let enter = EnterDungeon {
+        uid,
+        dungeon_id: DUEL_DUNGEON,
+        point_id: PointId(0),
+    };
+    request(world, enter);
 }
 
 pub fn on_init_finish(
@@ -1266,6 +1308,48 @@ mod tests {
             created(plan_of(BusinessType::WorldChallenge)),
         );
         assert_eq!(invited(&harness), None);
+    }
+
+    #[test]
+    fn a_formed_match_duel_is_active_and_briefs_the_client() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let duel = MatchDuel {
+            retcode: Retcode::SUCC,
+            duel_id: 5,
+            verify_code: 7,
+            brief: Some(GCGGameBriefData::default()),
+        };
+
+        on_match_formed(&mut harness.world, UID, duel);
+
+        let expected = GcgActiveDuel {
+            business: BusinessType::Match,
+            game_id: GameId(10),
+            ..active(5)
+        };
+        assert_eq!(harness.world.get::<GcgActiveDuel>(player), Some(&expected));
+        assert_eq!(link_state(&harness), Some(LinkState::Loading));
+        let briefs = harness.sent_of::<GCGGameBriefDataNotify>();
+        assert_eq!(briefs.len(), 1);
+        assert!(briefs[0].is_new_game);
+    }
+
+    #[test]
+    fn a_match_duel_multi_failed_to_create_starts_nothing() {
+        let mut harness = Harness::new();
+        let duel = MatchDuel {
+            retcode: Retcode::FAIL,
+            duel_id: 0,
+            verify_code: 0,
+            brief: None,
+        };
+
+        on_match_formed(&mut harness.world, UID, duel);
+
+        assert!(harness.world.get::<GcgActiveDuel>(harness.player).is_none());
+        assert_eq!(link_state(&harness), None);
+        assert!(harness.sent_of::<GCGGameBriefDataNotify>().is_empty());
     }
 
     fn active(duel_id: u32) -> GcgActiveDuel {

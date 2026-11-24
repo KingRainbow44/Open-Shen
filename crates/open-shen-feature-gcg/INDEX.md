@@ -44,8 +44,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `startWorldLevel` and `startBossLevel` first: 3307 or 3306 open, the world challenge or the
   boss's unlocked level by `config_id`; a quest start plays its quest's level while the quest
   runs, a character start needs the tavern invite), `enter_deck`, `on_created` (answers the start
-  request with its own reply; any duel but a tavern one dismisses the invite),
-  `GCGOperationReq` forwarding, `on_push`, `apply_settle`
+  request with its own reply; any duel but a tavern one dismisses the invite), `on_match_formed`
+  (a formed random match's duel, game 10), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
   (forbids the unfinished challenges whose reward the bag refuses, notifies them and the winner's
   controller and ends only the matching duel, then reports the settle to the watchers and quests);
   the start, init finish, ask, back and settle option
@@ -103,6 +103,15 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
     screens show correct data without any client error.
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
+- `src/matching.rs`: Random PvP matching: `check_can_match` (official `checkCanMatch`: 3302,
+  the match ban, the match row, its punishment, then no duel and the valid current deck as the
+  seat multi keeps), `on_match_refused` and `refuse_match` (each refusal punishes by
+  `MatchRules`, `game.gcg.match_punish_secs`, capped at the list's end; empty never punishes).
+  - [ ] **In-game:** with two clients at Invokation level 2 or more, start a random card game
+    match on both; both get the confirm prompt, accepting loads both into one duel.
+  - [ ] **In-game:** with `game.gcg.match_punish_secs = [60]`, refuse a random match's confirm
+    prompt, then start matching again at once; it stops with a failure, and a minute later it
+    queues.
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
   `WeekState`, the runtime `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
   `StartRequest`, `BusinessType` and its proto number.
