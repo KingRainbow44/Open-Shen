@@ -817,7 +817,7 @@ mod tests {
         let (no_season, _) = top_up(&mut idle, hymn("Tier_10", SCHEDULE));
         let (other_schedule, _) = top_up(&mut harness, hymn("Tier_10", OLD_SCHEDULE));
         let (wrong_tier, _) = top_up(&mut harness, hymn("Tier_12", SCHEDULE));
-        let discount = client_play("bp_discount_product", "Tier_bp_5", SCHEDULE);
+        let discount = client_play(BP_NORMAL_DISCOUNT_PRODUCT, "Tier_bp_5", SCHEDULE);
         let (discounted, _) = top_up(&mut harness, discount);
 
         assert_eq!(no_season.retcode, Retcode::BATTLE_PASS_NO_SCHEDULE.0);
@@ -1035,7 +1035,9 @@ mod tests {
             .map(|tier| (tier.product_id.as_str(), tier.price_tier.as_str()))
             .collect();
         let expected = [
+            (BP_EXTRA_DISCOUNT_PRODUCT, "Tier_bp_15"),
             (BP_EXTRA_PRODUCT, "Tier_20"),
+            (BP_NORMAL_DISCOUNT_PRODUCT, "Tier_bp_5"),
             (BP_NORMAL_PRODUCT, "Tier_10"),
             (BP_UPGRADE_PRODUCT, "Tier_12"),
             (CARD_PRODUCT, "Tier_5"),
