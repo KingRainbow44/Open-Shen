@@ -3,14 +3,14 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{SceneId, Vec3};
+use open_shen_types::{PointId, SceneId, Vec3};
 use tracing::warn;
 
 use crate::climate_rates::{ClimateRates, JsonClimateType, climate_rates};
 use crate::config::WorldSceneConfig;
-use crate::enter::{Entering, ScenePresence};
+use crate::enter::{Entering, ScenePresence, TransferReason};
 use crate::error::SceneError;
-use crate::events::ClimateChanged;
+use crate::events::{ClimateChanged, ClimateMeterFull};
 use crate::location::PlayerLocation;
 use crate::weather::{next_check, players_in, scene_weather_areas, store_weather_areas};
 
@@ -130,6 +130,19 @@ impl ClimateMeter {
         self.meter != old
     }
 
+    /// Official `checkTransferPlayerOnTransClimateFull`'s `resetCurClimateMeter`; true when full.
+    fn take_trans_full(&mut self, rates: &ClimateRates) -> bool {
+        let trans = JsonClimateType::is_trans(self.climate_type)
+            && JsonClimateType::is_trans(self.area_type);
+        if self.meter < rates.length || !trans {
+            return false;
+        }
+
+        self.meter = 0.0;
+        self.climate_type = JsonClimateType::Normal.code();
+        true
+    }
+
     pub fn server_buffs(&self, rates: &ClimateRates) -> ClimateBuffs {
         let listed = rates.debuffs.values().chain(rates.area_buffs.values());
         let mut del: BTreeSet<u32> = listed.flatten().copied().collect();
@@ -146,6 +159,40 @@ impl ClimateMeter {
 
         del.retain(|buff| !add.contains(buff));
         ClimateBuffs { add, del }
+    }
+}
+
+/// A trans point of the full meter's area, as official `checkTransferPlayerOnTransClimateFull` sees it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransCandidate {
+    pub point: PointId,
+    pub pos: Vec3,
+    pub unlocked: bool,
+}
+
+/// Official: the unlocked point nearest on the plane, else the first listed; ties keep the first.
+pub fn trans_target(candidates: &[TransCandidate], pos: Vec3) -> Option<PointId> {
+    let plane = |point: Vec3| (point.x - pos.x).hypot(point.z - pos.z);
+    let mut nearest: Option<(PointId, f32)> = None;
+    for candidate in candidates.iter().filter(|candidate| candidate.unlocked) {
+        let distance = plane(candidate.pos);
+        if nearest.is_none_or(|(_, best)| best > distance) {
+            nearest = Some((candidate.point, distance));
+        }
+    }
+
+    let first = candidates.first().map(|candidate| candidate.point);
+    nearest.map(|(point, _)| point).or(first)
+}
+
+/// Official `getTransClimateEnterSceneReason` for the area's type.
+pub fn trans_climate_reason(area_type: u32) -> TransferReason {
+    if area_type == JsonClimateType::TsurumiRegionalMist.code() {
+        TransferReason::TsurumiRegionalMistClimate
+    } else if area_type == JsonClimateType::TsurumiMist.code() {
+        TransferReason::TsurumiMistClimate
+    } else {
+        TransferReason::TransClimate
     }
 }
 
@@ -286,13 +333,27 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     if cause == ClimateCause::Tick || meter.area_type != prev_type {
         changed |= meter.update_by_area(rates(), inherit.unwrap_or(0.0));
     }
+    let full = meter.take_trans_full(rates());
+    changed |= full;
 
+    let area_id = meter.area_id;
+    let reason = trans_climate_reason(meter.area_type);
     world.entity_mut(player).insert(meter);
     if !changed {
         return;
     }
-    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        emit(world, ClimateChanged { uid });
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    emit(world, ClimateChanged { uid });
+    if full {
+        let full = ClimateMeterFull {
+            uid,
+            scene_id: scene,
+            area_id,
+            reason,
+        };
+        emit(world, full);
     }
 }
 
@@ -453,6 +514,105 @@ mod tests {
         let closed = climate_area_at(&harness.world, SCENE_3, spot, COLD);
 
         assert_eq!((too_high, closed), (0, 0));
+    }
+
+    fn candidate(point: u32, x: f32, unlocked: bool) -> TransCandidate {
+        TransCandidate {
+            point: PointId(point),
+            pos: Vec3::new(x, 0.0, 0.0),
+            unlocked,
+        }
+    }
+
+    #[test]
+    fn the_trans_target_is_the_nearest_unlocked_point_on_the_plane() {
+        let here = Vec3::new(0.0, 500.0, 0.0);
+        let far = candidate(91, 300.0, true);
+        let near_locked = candidate(127, 10.0, false);
+        let near = candidate(128, 100.0, true);
+        let tied = candidate(129, -100.0, true);
+
+        let nearest = trans_target(&[far, near_locked, near, tied], here);
+        let none_unlocked = trans_target(&[near_locked, candidate(130, 5.0, false)], here);
+
+        assert_eq!(nearest, Some(PointId(128)));
+        assert_eq!(none_unlocked, Some(PointId(127)));
+        assert_eq!(trans_target(&[], here), None);
+    }
+
+    #[test]
+    fn the_trans_climate_types_and_their_enter_reasons_follow_official() {
+        let trans: Vec<u32> = JsonClimateType::ALL
+            .iter()
+            .map(|climate| climate.code())
+            .filter(|code| JsonClimateType::is_trans(*code))
+            .collect();
+
+        assert_eq!(trans, [9, 11, 13]);
+        assert_eq!(trans_climate_reason(9), TransferReason::TransClimate);
+        assert_eq!(trans_climate_reason(11), TransferReason::TsurumiMistClimate);
+        assert_eq!(
+            trans_climate_reason(13),
+            TransferReason::TsurumiRegionalMistClimate
+        );
+        assert_eq!(trans_climate_reason(1), TransferReason::TransClimate);
+    }
+
+    #[test]
+    fn a_full_trans_climate_meter_resets_and_asks_for_the_areas_transfer() {
+        const TRANS: u32 = 9;
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        modify_climate_area(
+            &mut harness.world,
+            SCENE_3,
+            testing::CLIMATE_AREA,
+            TRANS,
+            0.0,
+        )
+        .unwrap();
+        stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
+        let nearly_full = ClimateMeter {
+            area_id: testing::CLIMATE_AREA,
+            ..meter(TRANS, TRANS, rates().length - 1.0)
+        };
+        harness.world.entity_mut(owner).insert(nearly_full);
+
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        harness.settle();
+
+        let held = harness.world.get::<ClimateMeter>(owner).unwrap();
+        assert_eq!((held.meter, held.climate_type), (0.0, 0));
+        assert_eq!(held.area_type, TRANS);
+        let full = ClimateMeterFull {
+            uid: harness.owner,
+            scene_id: SCENE_3,
+            area_id: testing::CLIMATE_AREA,
+            reason: TransferReason::TransClimate,
+        };
+        assert_eq!(harness.events::<ClimateMeterFull>(), [full]);
+        assert_eq!(harness.events::<ClimateChanged>().len(), 1);
+    }
+
+    #[test]
+    fn a_full_meter_of_another_type_moves_nobody() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
+        let full = ClimateMeter {
+            area_id: testing::CLIMATE_AREA,
+            ..meter(COLD, COLD, rates().length)
+        };
+        harness.world.entity_mut(owner).insert(full);
+
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        harness.settle();
+
+        assert_eq!(
+            harness.world.get::<ClimateMeter>(owner).unwrap().meter,
+            rates().length
+        );
+        assert!(harness.events::<ClimateMeterFull>().is_empty());
     }
 
     fn stand_at(harness: &mut testing::Harness, player: Entity, pos: Vec3) {

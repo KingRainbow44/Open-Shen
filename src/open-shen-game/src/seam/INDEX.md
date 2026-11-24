@@ -85,7 +85,9 @@ and info hooks, and the moderation callout.
 - `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
   (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
-  props on spawn, all behind `[game.world] climate_meter`.
+  props on spawn, all behind `[game.world] climate_meter`. `ClimateMeterFull` moves the player
+  to `trans_target` among the area's trans points (unlocks of the world owner, as official
+  `Scene::isPointUnlocked`) through `begin_transfer`.
   - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.

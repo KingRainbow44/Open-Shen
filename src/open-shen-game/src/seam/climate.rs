@@ -3,16 +3,21 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{prop, set_prop};
+use open_shen_player_core::scene_progress::is_point_unlocked;
+use open_shen_types::{PointId, SceneId};
 use open_shen_world_combat::{BuffId, TeamBuffs, add_team_buff, del_team_buff_id};
-use open_shen_world_scene::climate::{ClimateMeter, rates};
+use open_shen_world_scene::climate::{ClimateMeter, TransCandidate, rates, trans_target};
 use open_shen_world_scene::config::WorldSceneConfig;
-use open_shen_world_scene::events::{ClimateChanged, EnteredScene};
+use open_shen_world_scene::enter::{TransferDest, begin_transfer};
+use open_shen_world_scene::events::{ClimateChanged, ClimateMeterFull, EnteredScene};
+use open_shen_world_scene::location::PlayerLocation;
 use tracing::warn;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Spawned, restore_meter);
     r.on_event(climate_changed);
     r.on_event(climate_buffs_on_entered_scene);
+    r.on_event(climate_meter_full);
 }
 
 fn enabled(world: &World) -> bool {
@@ -70,6 +75,70 @@ fn climate_changed(world: &mut World, event: &ClimateChanged) {
     );
 
     refresh_buffs(world, player, &meter);
+}
+
+/// Official `checkTransferPlayerOnTransClimateFull`: off to the area's best trans point.
+fn climate_meter_full(world: &mut World, event: &ClimateMeterFull) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(pos) = world.get::<PlayerLocation>(player).map(|at| at.pos) else {
+        return;
+    };
+
+    let candidates = trans_candidates(world, player, event.scene_id, event.area_id);
+    let Some(point_id) = trans_target(&candidates, pos) else {
+        return warn!(
+            "climate area {} of scene {} has no trans point",
+            event.area_id, event.scene_id.0
+        );
+    };
+    let dest = TransferDest::Point {
+        scene_id: event.scene_id,
+        point_id,
+    };
+    if let Err(retcode) = begin_transfer(world, player, dest, event.reason) {
+        warn!(
+            "trans climate move of {} to point {} refused: {retcode:?}",
+            event.uid, point_id.0
+        );
+    }
+}
+
+/// The area's trans points in file order; a point with no config is skipped, as official.
+fn trans_candidates(
+    world: &World,
+    player: Entity,
+    scene: SceneId,
+    area: u32,
+) -> Vec<TransCandidate> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.scene();
+    let shape = tables
+        .climate_areas
+        .get(&scene)
+        .and_then(|file| file.shapes.get(&area));
+    let Some(shape) = shape else {
+        return Vec::new();
+    };
+    let points = tables.points.get(&scene);
+    let owner = super::scene::owner_or(world, player);
+
+    let mut candidates = Vec::new();
+    for &id in &shape.trans_points {
+        let point = PointId(id);
+        let Some(config) = points.and_then(|points| points.get(point)) else {
+            warn!("trans point {id} of scene {} has no config", scene.0);
+            continue;
+        };
+        candidates.push(TransCandidate {
+            point,
+            pos: config.pos,
+            unlocked: is_point_unlocked(world, owner, scene, point),
+        });
+    }
+
+    candidates
 }
 
 /// Official `onPostEnterSceneEvent`.
