@@ -17,12 +17,12 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, CityRow, DropTables,
-    EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow,
-    PushTipsRow, ReliquaryRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints,
-    SceneRow, SceneTables, Table, TransPointType, TriggerConfig, TypeName, WatcherPredicate,
-    WatcherPredicateType, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow,
-    WorldAreaType,
+    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, CatalogRow,
+    CatalogType, CityRow, DropTables, EntityAbility, FeatureTagGroupRow, FeatureTagGroups,
+    GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow, ReliquaryRow, ResourcePack, RewardRow,
+    ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables, Table, TransPointType,
+    TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables,
+    WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, GadgetId, Guid, ItemCount, ItemId, ItemType, PointId, QuestId, RewardId,
@@ -41,7 +41,7 @@ pub(crate) const ITEM: ItemId = ItemId(900_001);
 pub(crate) const OTHER_ITEM: ItemId = ItemId(900_002);
 pub(crate) const RELIC_RANK_4: ItemId = ItemId(900_104);
 pub(crate) const RELIC_RANK_5: ItemId = ItemId(900_105);
-/// No predicate; two of `ITEM` finish it and start `TIP`.
+/// No predicate; two of `ITEM` finish it and start `TIP`. It and `GATED_GLOBAL` sync catalog 2.
 pub(crate) const LOOSE_GLOBAL: u32 = 7001;
 /// Live once `GATE_QUEST` is finished; five of `ITEM`.
 pub(crate) const GATED_GLOBAL: u32 = 7002;
@@ -161,9 +161,23 @@ fn watcher_tables() -> WatcherTables {
         tip(REWARD_TIP, 0, REWARD.0),
         tip(OTHER_REWARD_TIP, 0, REWARD.0),
     ];
+    let catalog = |id, kind, sync_watcher_list| CatalogRow {
+        id,
+        kind,
+        sync_watcher_list,
+    };
+    let catalogs = vec![
+        catalog(1, CatalogType::Aranara, Vec::new()),
+        catalog(
+            2,
+            CatalogType::DeshretGuide,
+            vec![LOOSE_GLOBAL, GATED_GLOBAL],
+        ),
+    ];
     WatcherTables {
         globals: Table::from_rows("GlobalWatcherConfigData.json", globals).unwrap(),
         push_tips: Table::from_rows("PushTipsConfigData.json", tips).unwrap(),
+        catalogs: Table::from_rows("CatalogExcelConfigData.json", catalogs).unwrap(),
     }
 }
 
