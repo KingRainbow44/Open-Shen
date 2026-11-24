@@ -800,7 +800,7 @@ Unit tests:
   `add_home_exp_without_a_loaded_home_is_dropped`,
   `home_level_changed_reaches_the_owner_in_another_world`, `the_furniture_help_kind_is_three`,
   `the_help_offline_op_applies_once`. `seam/home_world.rs`:
-  `a_move_between_home_scenes_sends_no_second_basic_info`,
+  `a_move_between_home_scenes_resends_only_the_basic_info`,
   `the_owner_entering_a_home_without_a_realm_gets_the_first_one` (real pack),
   `a_limited_shop_buy_past_the_buy_limit_is_refused_and_charges_nothing`,
   `a_limited_shop_buy_reports_the_watcher_for_the_buyer`,

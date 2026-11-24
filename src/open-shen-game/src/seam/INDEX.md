@@ -407,13 +407,18 @@ and info hooks, and the moderation callout.
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
   notify on a player's first home scene of the world (the owner's home open state and
-  `OwnerFacts` applied first) and after a room change. `OwnerFacts`, `owner_facts` and
-  `apply_owner_facts`: unlocks, friend option and nickname, and for a home without a realm the
-  owner's current realm (else the first) at its trust rank, from the default save. After a
-  successful save or realm change, `LayoutSaved` queues behind 052's facts and calls 075's
-  `snapshot::on_layout`; the owner's first home scene reports 075's `self_home_entered`, and each
-  entry into any home's room, a friend's included, its `home_room_entered`; 052's
-  `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
+  `OwnerFacts` applied first), the basic info alone on each later home scene entry (the 7.2
+  client asks for the scene's arrangement on it) and both after a room change. `OwnerFacts`,
+  `owner_facts` and `apply_owner_facts`: unlocks, friend option and nickname, and for a home
+  without a realm the owner's current realm (else the first) at its trust rank, from the default
+  save. After a successful save or realm change, `LayoutSaved` queues behind 052's facts and
+  calls 075's `snapshot::on_layout`; the owner's first home scene reports 075's
+  `self_home_entered`, and each entry into any home's room, a friend's included, its
+  `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
+  - [ ] **In-game:** in a fresh Floating Abode realm, walk through the main house door; the
+    interior's walls, floor and default furniture draw (no starfield) and the gate trace shows
+    `HomeGetArrangementInfoReq` for 2202 after the jump; leave through the entrance (doors and
+    stairs are still unmapped, see 052) and the exterior keeps its furniture.
   - [ ] **In-game:** in your realm, place a companion and save, then change the realm layout
     from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and
     the change is answered with the new realm loading.
