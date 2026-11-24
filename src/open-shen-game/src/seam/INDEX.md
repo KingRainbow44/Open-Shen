@@ -379,7 +379,10 @@ and info hooks, and the moderation callout.
     craft screen lists the friend's help at the time it was given.
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
   `HomeUpdateArrangementInfoReq` (the blocks the 7.2 client leaves out kept as they are, then
-  052's `check_update` with the owner's furniture, avatars, suites and open state, then `apply`), `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
+  052's `check_update` with the owner's furniture, avatars, suites, open state and granted blocks,
+  then `apply`), the owner's default furniture (052's `default_grant` on each entry into a scene
+  of the owner's home and for every entered scene on `HomeLevelChanged`, recorded in 075),
+  `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
   a cost), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
   counts), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher

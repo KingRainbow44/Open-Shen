@@ -53,7 +53,9 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
   unregistered: 7.2 has no command id for its request).
-- `src/unlock.rs`: `HomeUnlock`, the first realm choice, the unlock item ops, seen realms, the
+- `src/unlock.rs`: `HomeUnlock` (with the home scenes entered and their blocks granted, filled by
+  `record_granted` for 052's default furniture), the first realm choice, the unlock item ops,
+  seen realms, the
   friend option and the comp info, formula, suite and bgm notifies; `unlock_module` (official
   `unlockModule`) makes a module the first realm, creating the home, when none is chosen.
   - [x] **In-game:** finish the Serenitea Pot unlock, place the pot and press F; the realm

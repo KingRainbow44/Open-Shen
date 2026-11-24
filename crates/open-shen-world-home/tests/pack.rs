@@ -1,6 +1,7 @@
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{ItemId, SceneId};
 use open_shen_world_home::ArrangementFacts;
+use open_shen_world_home::arrangement::SceneArrangement;
 use open_shen_world_home::module::ModuleState;
 use open_shen_world_home::validate::{furniture_needed, validate};
 
@@ -61,12 +62,19 @@ fn every_default_arrangement_passes_validation() {
     assert_eq!(modules.len(), 7);
     for module in &modules {
         let exterior = &module.scenes[&module.exterior];
-        let owned = furniture_needed(home, module, exterior, exterior);
+        let blocks = |scene: &SceneArrangement| scene.blocks.keys().copied().collect();
+        let entered = module
+            .scenes
+            .iter()
+            .map(|(&id, scene)| (id, blocks(scene)))
+            .collect();
+        let owned = furniture_needed(home, module, exterior, &entered);
         let house = exterior.main_house.unwrap().furniture_id;
         assert_eq!(owned[&house], 1, "module {}", module.module_id);
         let facts = ArrangementFacts {
             owned_furniture: owned,
             home_level: home.max_level(),
+            entered_scenes: entered,
             ..ArrangementFacts::default()
         };
         for scene in module.scenes.values() {

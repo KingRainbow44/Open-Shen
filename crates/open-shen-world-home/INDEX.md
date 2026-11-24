@@ -29,6 +29,12 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/custom_tree.rs`: `check_tree`, `TreeNode`, `TreeParts`: a custom gadget's part tree against
   its gadget slots, `CusmtomGadgetSlotExcelConfigData` and the parts limit (official
   `convertCustomTreeInfo`, `checkCustomTreeInfo`).
+- `src/defaults.rs`: `default_grant` (official `addHomeBlockDefaultFurniture`): one furniture
+  item per piece of each unlocked block of a scene not yet granted to its owner, and per door and
+  stair on the scene's first entry.
+  - [ ] **In-game:** on a fresh realm, enter it, open edit mode and place one owned courtyard
+    wall (371201), save; the save is accepted (no 9721) and the furnishing inventory lists the
+    main house piece as owned and placed.
 - `src/edit.rs`: `EditState`, `change_edit_mode` (the pre-change notify to every player in the
   home, the basic and comfort notifies to the owner), `enter_finish`,
   `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
@@ -107,11 +113,12 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   the main house's room), `furniture_needed`, `block_load_cost`; block by block as official
   `checkArrangementData`: each persistent then deployed piece's pose (`POS_ROT_INVALID`) and
   scene-wide guid, the load, animals and companions, suite indexes, fields, groups, custom suite
-  indexes; then ids, counts, companions and unlocked suites. A group's root index in range, its
-  piece not a second root of the block and of type `GroupFurnitrue`, then checked against its
-  `HomeGroupConfig` (the scene's group, its exact units, each unit inside the config's cylinder
-  unless `radius` or `height` is absent); a piece without a config has only its unit poses
-  checked.
+  indexes; then ids, counts (only the blocks `entered_scenes` says the owner was granted, the
+  other live scene only once entered), companions and unlocked suites. A group's root index in
+  range, its piece not a second root of the block and of type `GroupFurnitrue`, then checked
+  against its `HomeGroupConfig` (the scene's group, its exact units, each unit inside the config's
+  cylinder unless `radius` or `height` is absent); a piece without a config has only its unit
+  poses checked.
   - [ ] **In-game:** on a pack carrying `Server/HomeworldGroup/HomeworldGroup_0001.json`, place
     furniture 376101 with its units in the realm and save; the save is accepted.
   - [ ] **In-game:** with the same pack, drag one of 376101's units far from the others and save;

@@ -1,6 +1,6 @@
 //! Realms, furniture formulas, suites and music, the first realm choice and the friend option.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -14,7 +14,7 @@ use open_shen_proto::game::{
     UnlockedFurnitureFormulaDataNotify, UnlockedFurnitureSuiteDataNotify,
 };
 use open_shen_resources::ItemUseOp;
-use open_shen_types::{ItemId, Uid};
+use open_shen_types::{ItemId, SceneId, Uid};
 use tracing::{debug, warn};
 
 use crate::snapshot::HomeSnapshot;
@@ -35,6 +35,8 @@ pub struct HomeUnlock {
     pub suites: BTreeSet<u32>,
     pub bgms: BTreeSet<u32>,
     pub friend_option: FriendEnterHomeOption,
+    /// Official `PlayerHomeModule` scenes: each scene entered, with the blocks granted (052).
+    pub scenes: BTreeMap<(HomeModuleId, SceneId), BTreeSet<u32>>,
 }
 
 /// The first realm is chosen; the game builds the home aggregate from its default save.
@@ -85,6 +87,22 @@ pub fn unlocks(world: &World, player: Entity) -> HomeUnlock {
 
 fn unlocks_mut(world: &mut World, player: Entity) -> Mut<'_, HomeUnlock> {
     crate::part_mut(world, player)
+}
+
+/// 052's default furniture: `scene` of `module` entered and `blocks` granted.
+pub fn record_granted(
+    world: &mut World,
+    player: Entity,
+    module: HomeModuleId,
+    scene: SceneId,
+    blocks: &BTreeSet<u32>,
+) {
+    let mut unlock = unlocks_mut(world, player);
+    unlock
+        .scenes
+        .entry((module, scene))
+        .or_default()
+        .extend(blocks);
 }
 
 /// Official `chooseModuleByClient`: a free realm, up to the trust rank's free realm count.

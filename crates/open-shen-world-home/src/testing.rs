@@ -1,6 +1,6 @@
 //! Home tables, arrangements and a bare home world for unit tests; no copied game data.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -23,6 +23,7 @@ use crate::arrangement::{
     BlockArrangement, CustomSuite, DotPattern, Furniture, FurnitureGroup, FurnitureSuite,
     PlacedAnimal, PlacedField, PlacedNpc, Pose, SceneArrangement,
 };
+use crate::module::ModuleState;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
@@ -533,6 +534,13 @@ pub(crate) fn live_world() -> World {
         now: MONDAY,
     };
     registry.new_world(&init, &|_| {}).world
+}
+
+/// Every block of every scene of `module`, as granted to an owner who entered them all.
+pub(crate) fn every_block(module: &ModuleState) -> BTreeMap<SceneId, BTreeSet<u32>> {
+    let blocks = |scene: &SceneArrangement| scene.blocks.keys().copied().collect();
+    let scenes = module.scenes.iter();
+    scenes.map(|(&id, scene)| (id, blocks(scene))).collect()
 }
 
 pub(crate) fn piece(id: ItemId, guid: u32) -> Furniture {

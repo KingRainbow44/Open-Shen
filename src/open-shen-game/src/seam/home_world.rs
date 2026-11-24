@@ -1,12 +1,12 @@
 //! Home requests that need the requester's player side, run in the home world.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_home::HomeSnapshot;
 use open_shen_feature_home::companion;
 use open_shen_feature_home::snapshot::{self, LayoutChange};
-use open_shen_feature_home::unlock::unlocks;
+use open_shen_feature_home::unlock::{self, HomeModuleId, unlocks};
 use open_shen_feature_home::watchers;
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_player_core::{avatar, basic};
@@ -22,14 +22,17 @@ use open_shen_proto::game::{
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
 use open_shen_world_home::arrangement::{self, SceneArrangement};
+use open_shen_world_home::defaults::default_grant;
 use open_shen_world_home::edit::check_update;
 use open_shen_world_home::frames::{apply_custom_edit, check_custom_edit, custom_edit_items};
-use open_shen_world_home::module::{change_module, choose_first_module, current_module};
+use open_shen_world_home::module::{
+    HomeModules, change_module, choose_first_module, current_module,
+};
 use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
 use open_shen_world_home::validate::furniture_needed;
 use open_shen_world_home::{
-    comfort, home_root, notify_after_init, notify_basic_info, notify_field, plant,
+    HomeLevelChanged, comfort, home_root, notify_after_init, notify_basic_info, notify_field, plant,
 };
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
@@ -39,7 +42,9 @@ use super::txn::{Rejected, transact};
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(entered_home_scene);
+    r.on_event(owner_entered_scene);
     r.on_event(entered_home_room);
+    r.on_event(level_unlocked_blocks);
     r.on_event(layout_saved);
     r.on_request(on_update_arrangement);
     r.on_request(on_change_module);
@@ -93,6 +98,54 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     if own {
         watchers::self_home_entered(world, player);
     }
+}
+
+/// Official `onEnterSelfHomeScene`: the owner's every entry grants what the scene still owes.
+fn owner_entered_scene(world: &mut World, event: &EnteredScene) {
+    if home_root(world).is_none() || event.uid != world.resource::<WorldOwner>().uid {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(module) = current_module(world).map(|module| module.module_id) else {
+        return;
+    };
+    grant_default_furniture(world, player, module, event.scene_id);
+}
+
+/// Official `onHomeLevelChange`: newly unlocked blocks of every scene the owner entered.
+fn level_unlocked_blocks(world: &mut World, event: &HomeLevelChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.owner) else {
+        return;
+    };
+    let entered: Vec<_> = unlocks(world, player).scenes.into_keys().collect();
+    for (module, scene) in entered {
+        grant_default_furniture(world, player, module.0, scene);
+    }
+}
+
+/// 052's `default_grant` for one scene of the owner's home, recorded on 075's side.
+fn grant_default_furniture(world: &mut World, player: Entity, module_id: u32, scene_id: SceneId) {
+    let module = HomeModuleId(module_id);
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    let modules = world.get::<HomeModules>(root);
+    let scenes = modules.and_then(|modules| modules.modules.get(&module_id));
+    let Some(scene) = scenes.and_then(|module| module.scenes.get(&scene_id)) else {
+        return;
+    };
+    let granted = unlocks(world, player).scenes.remove(&(module, scene_id));
+    let grant = default_grant(scene, granted.as_ref());
+    if granted.is_some() && grant.blocks.is_empty() {
+        return;
+    }
+
+    let items: Vec<(ItemId, u32)> = grant.items.into_iter().collect();
+    let reason = ActionReason::new(ActionReasonType::HOME_DEFAULT_FURNITURE);
+    item::grant(world, player, &lines(&items), reason);
+    unlock::record_granted(world, player, module, scene_id, &grant.blocks);
 }
 
 /// Official `triggerEnterSceneEvent`: each entry into any home's room, a friend's included.
@@ -203,10 +256,10 @@ fn layout_facts(
 ) -> open_shen_world_home::ArrangementFacts {
     let data = world.resource::<GameData>().0.clone();
     let module = current_module(world);
-    let current = module.and_then(|module| module.scenes.get(&proposed.scene_id));
-    let needed = match (module, current) {
-        (Some(module), Some(current)) => furniture_needed(data.home(), module, current, proposed),
-        _ => Default::default(),
+    let entered = entered_scenes(world, player, module.map_or(0, |module| module.module_id));
+    let needed = match module {
+        Some(module) => furniture_needed(data.home(), module, proposed, &entered),
+        None => Default::default(),
     };
     let owned = needed
         .into_keys()
@@ -219,7 +272,15 @@ fn layout_facts(
         unlocked_suites: unlocks(world, player).suites,
         home_level: level.map_or(1, |level| level.level),
         home_avatar_open: basic::is_open(world, player, open_shen_feature_home::OPEN_STATE_AVATAR),
+        entered_scenes: entered,
     }
+}
+
+/// 075's entered scenes of `module`, with their granted blocks.
+fn entered_scenes(world: &World, player: Entity, module: u32) -> BTreeMap<SceneId, BTreeSet<u32>> {
+    let scenes = unlocks(world, player).scenes.into_iter();
+    let ours = scenes.filter(|((entered, _), _)| entered.0 == module);
+    ours.map(|((_, scene), blocks)| (scene, blocks)).collect()
 }
 
 /// `HomeUpdateArrangementInfoReq` as a transaction: 052's check with 075's facts, then apply.
@@ -457,7 +518,7 @@ mod tests {
 
     use open_shen_ecs::world::WorldInit;
     use open_shen_feature_home::OPEN_STATE;
-    use open_shen_feature_home::unlock::{HomeModuleId, HomeUnlock};
+    use open_shen_feature_home::unlock::HomeUnlock;
     use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_watcher::{WatcherId, WatcherKind, add, progress};
@@ -768,14 +829,13 @@ mod tests {
         Some(ResourcePack::load_from(&dir, &Area::ALL).unwrap())
     }
 
-    #[test]
-    fn an_arrangement_update_needs_the_owners_furniture_then_applies() {
-        let Some(pack) = real_pack() else {
-            return;
-        };
+    /// Furniture 371201, a courtyard wall the 7.2 default saves never place.
+    const WALL_PIECE: ItemId = ItemId(371201);
+
+    /// `OWNER`'s home at the top trust rank in realm 1, in edit mode, the owner inside.
+    fn editing_home(pack: ResourcePack) -> (World, Entity) {
         let top = pack.home().max_level();
         let (mut world, players) = home(pack, MONDAY, &[OWNER]);
-        let owner = players[0];
         let root = home_root(&world).unwrap();
         world
             .entity_mut(root)
@@ -783,17 +843,47 @@ mod tests {
         open_shen_world_home::module::choose_first_module(&mut world, 1).unwrap();
         open_shen_world_home::edit::change_edit_mode(&mut world, OWNER, true).unwrap();
         open_shen_world_home::edit::enter_finish(&mut world, OWNER).unwrap();
-        let module = current_module(&world).unwrap().clone();
-        let exterior = module.scenes[&module.exterior].clone();
-        let data = world.resource::<GameData>().0.clone();
-        let needed = furniture_needed(data.home(), &module, &exterior, &exterior);
+        (world, players[0])
+    }
 
-        let refused = update_arrangement(&mut world, owner, OWNER, exterior.clone());
-        for (&furniture, &count) in &needed {
-            give(&mut world, owner, furniture, count);
-        }
+    fn exterior(world: &World) -> SceneArrangement {
+        let module = current_module(world).unwrap();
+        module.scenes[&module.exterior].clone()
+    }
+
+    #[test]
+    fn the_owners_first_entry_grants_the_realms_default_furniture_once() {
+        let Some(pack) = real_pack() else {
+            return;
+        };
+        let (mut world, owner) = editing_home(pack);
+        let house = exterior(&world).main_house.unwrap().furniture_id;
+
+        owner_entered_scene(&mut world, &entered(OWNER));
+        owner_entered_scene(&mut world, &entered(OWNER));
+
+        assert_eq!(item::count(&world, owner, house), 1);
+    }
+
+    #[test]
+    fn an_arrangement_update_needs_the_owners_furniture_then_applies() {
+        let Some(pack) = real_pack() else {
+            return;
+        };
+        let (mut world, owner) = editing_home(pack);
+        owner_entered_scene(&mut world, &entered(OWNER));
+        let mut proposed = exterior(&world);
+        let block = proposed.blocks.get_mut(&1).unwrap();
+        let mut wall = block.deployed[0];
+        wall.furniture_id = WALL_PIECE;
+        wall.guid = 900_000;
+        block.deployed.push(wall);
+        let root = home_root(&world).unwrap();
+
+        let refused = update_arrangement(&mut world, owner, OWNER, proposed.clone());
         let refused_stamp = world.get::<EditState>(root).unwrap().last_update;
-        let applied = update_arrangement(&mut world, owner, OWNER, exterior);
+        give(&mut world, owner, WALL_PIECE, 1);
+        let applied = update_arrangement(&mut world, owner, OWNER, proposed);
 
         assert_eq!(
             refused,
