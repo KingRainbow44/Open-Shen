@@ -256,7 +256,7 @@ authorities read.
     Kaeya normal attacks and casts his skill, and so does B's Traveler after a switch.
   - [ ] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
     guest's monsters play their idle and attack abilities in sync with the host's.
-  - [ ] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a
+  - [x] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a
     domain; after loading the avatar has no shield, takes damage and its skills still work.
 - `src/instance.rs`: `Abilities` (instances by id, the server-owned `Embryo` list client meta
   never touches, `InitState`), `AbilityInstance` (client and server override maps), `Origin`,
@@ -286,7 +286,7 @@ authorities read.
   the stored durability), pose parameter, element reaction (world-combat's `record_reaction`),
   special energy delta (argument 25, the 7.2 client's own `ReviveSpecialEnergy` change, into
   world-combat's `add_special_energy`).
-  - [ ] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
+  - [x] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
   - [ ] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
     avatar die to a monster and revive the team at a Statue or with a revive dish or `heal`;
