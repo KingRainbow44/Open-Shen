@@ -83,6 +83,41 @@ pub(super) fn monster_die(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) 
     (listed && (allow_mp || mode == RunMode::Single)).then_some(Step::Add(1))
 }
 
+/// Official `MonsterCategoryDieWatcher`: p0 the category code, p1 whether a co-op kill counts.
+pub(super) fn monster_category_die(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::MonsterDied {
+        monster_id, mode, ..
+    } = *event
+    else {
+        return None;
+    };
+    let data = &cx.world.resource::<GameData>().0;
+    let category = data.exploration().monster_category(monster_id)?;
+    let allow_mp = config
+        .params
+        .get(1)
+        .is_some_and(|param| &**param == ALLOW_MP);
+
+    let counts = category.code() == config.param(0)? && (allow_mp || mode == RunMode::Single);
+    counts.then_some(Step::Add(1))
+}
+
+/// Official `MpAreaGatherTimesWatcher`: p0 the areas.
+pub(super) fn steal_food_times(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::MpAreaGathered { area_id } = *event else {
+        return None;
+    };
+    id_set(config, 0).contains(&area_id).then_some(Step::Add(1))
+}
+
 /// Official `MpKillMonsterNumWatcher`: p0 the monsters' describe ids.
 pub(super) fn mp_kill_monster_num(
     _: &Cx,
@@ -171,7 +206,7 @@ mod tests {
 
     use crate::input::WatcherEvent;
     use crate::state::{WatcherConfig, WatcherId, WatcherKind};
-    use crate::testing::{AREA, CHEST, FAR_AREA, Harness, config};
+    use crate::testing::{AREA, BOSS_MONSTER, CHEST, ELITE_MONSTER, FAR_AREA, Harness, config};
 
     const ID: WatcherId = WatcherId::new(WatcherKind::Achievement, 1);
     const HILICHURL: MonsterId = MonsterId(21_010_101);
@@ -285,6 +320,41 @@ mod tests {
 
         assert_eq!(harness.progress(ID).unwrap().cur, 2);
         assert_eq!(harness.progress(solo).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn monster_category_die_counts_its_category_and_a_co_op_kill_only_when_allowed() {
+        let mut harness = Harness::new();
+        let solo = WatcherId::new(WatcherKind::BattlePass, 2);
+        let kind = WatcherTriggerType::MonsterCategoryDie;
+        harness.add(ID, &config(kind, ["3", "可联机", "", "", ""], 9));
+        harness.add(solo, &config(kind, ["2", "", "", "", ""], 9));
+
+        died(&mut harness, BOSS_MONSTER, RunMode::Multi);
+        died(&mut harness, BOSS_MONSTER, RunMode::Single);
+        died(&mut harness, ELITE_MONSTER, RunMode::Multi);
+        died(&mut harness, ELITE_MONSTER, RunMode::Single);
+        died(&mut harness, HILICHURL, RunMode::Single);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
+        assert_eq!(harness.progress(solo).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn steal_food_times_counts_a_guest_gather_in_a_listed_area() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::StealFoodTimes,
+            ["1;2;3;4;5;6;7;8", "", "", "", ""],
+            5,
+        );
+        harness.add(ID, &watcher);
+
+        for area_id in [2, 8, 0, 998] {
+            harness.feed(WatcherEvent::MpAreaGathered { area_id });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
     }
 
     #[test]

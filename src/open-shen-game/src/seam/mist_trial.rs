@@ -1,25 +1,29 @@
-//! With world-play and feature-activity, the mist trial's lent team, floor level and settle.
+//! With world-play and feature-activity, the mist trial's lent team, floor level, stats and settle.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::mist_trial::{
-    MistTrialLend, MistTrialSettle, gallery_settled, level, opening_schedule,
+    self as activity, MistTrialLend, MistTrialSettle, StatDelta, gallery_settled, level,
+    opening_schedule,
 };
-use open_shen_player_core::avatar::avatar_info;
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
+use open_shen_player_core::avatar::{avatar_info, by_guid_with_trials};
 use open_shen_player_core::team::specified::set_scene_team;
 use open_shen_proto::game::{AvatarType, MistTrialBestAvatar};
 use open_shen_types::{Guid, SceneId, Uid};
 use open_shen_world_ability::values::set_server_global_value;
-use open_shen_world_dungeon::DungeonScene;
+use open_shen_world_combat::{MistTrialStatRaised, MistTrialStats, WatchedReaction, mist_trial};
+use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
+use open_shen_world_gadget::state::GadgetStateChanged;
+use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_play::{
     Gallery, GalleryKind, GalleryKindDef, GallerySettled, StopReason, register_gallery_kind,
 };
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::InfoHooks;
-use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::scene::{players_in_scene, scene_entity};
 use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::{debug, warn};
 
@@ -45,16 +49,41 @@ pub(super) fn register(r: &mut Registrar) {
     });
     r.on_event(on_left_scene);
     r.on_event(on_gallery_settled);
+    r.on_event(on_stat_raised);
+    r.on_event(on_reaction);
+    r.on_event(on_gadget_state);
+    r.on_event(on_challenge_finished);
+    r.on_event(on_dungeon_settled);
 }
 
 /// Registered after player-core's `specified::enter_scene`, which drops the scene team.
 fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     let scene = scene_entity(world, scene_id);
     let context = scene.and_then(|scene| world.get::<ActivityDungeon>(scene));
-    let Some(ActivityDungeon::MistTrial { lends, .. }) = context.cloned() else {
+    let Some(ActivityDungeon::MistTrial { level_id, lends }) = context.cloned() else {
         return;
     };
     lend(world, player, &lends);
+    if let Some(scene) = scene {
+        enable_stats(world, scene, level_id);
+    }
+}
+
+/// Official `enableMistTrialStat` on the dungeon's first entry, with the level's stat list.
+fn enable_stats(world: &mut World, scene: Entity, level_id: u32) {
+    if world.get::<MistTrialStats>(scene).is_some() {
+        return;
+    }
+    let Some(instance) = world.get::<DungeonScene>(scene) else {
+        return;
+    };
+    let (dungeon, owner) = (instance.def.id, instance.creator);
+    let data = world.resource::<GameData>().0.clone();
+    let Some(level) = data.activity().mist_trial_levels.get(level_id) else {
+        return;
+    };
+
+    mist_trial::enable(world, scene, dungeon, owner, &level.statistics_id_list);
 }
 
 /// Official `checkGrantDungeonAvatars`: what is lent already is kept, the rest lent now.
@@ -127,12 +156,81 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
 
     let result = &event.result;
     let duration_s = u32::try_from(result.duration.as_secs()).unwrap_or(u32::MAX);
+    let stats = world.get::<MistTrialStats>(event.scene);
+    let strongest = stats.map(|stats| (stats.strongest_blow, stats.strongest_blow_avatar));
+    let (strongest_blow, blow_guid) = strongest.unwrap_or_default();
+    let blow_avatar = by_guid_with_trials(world, player, blow_guid);
     let settle = MistTrialSettle {
         success: result.reason == StopReason::LuaSuccess,
         duration_s,
         team: lent_team(world, player),
+        strongest_blow,
+        best_hit: blow_avatar.and_then(|avatar| best_avatar(world, avatar)),
     };
     gallery_settled(world, player, dungeon, &settle);
+}
+
+/// Official `updatePlayerStat`: the watcher moves only while the player is in the dungeon.
+fn on_stat_raised(world: &mut World, event: &MistTrialStatRaised) {
+    if !players_in_scene(world, event.scene).contains(&event.uid) {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    let delta = StatDelta {
+        dungeon: event.dungeon,
+        stat_id: event.stat_id,
+        delta: event.delta,
+    };
+    activity::report_stat(world, player, delta);
+}
+
+/// The 7.2 client's reaction meta carries no type, so the server's own reactions stand in.
+fn on_reaction(world: &mut World, event: &WatchedReaction) {
+    mist_trial::on_reaction(world, event.target, event.uid, event.reaction);
+}
+
+fn on_gadget_state(world: &mut World, event: &GadgetStateChanged) {
+    let Some(scene) = world.get::<InScene>(event.gadget).map(|at| at.scene) else {
+        return;
+    };
+    mist_trial::on_gadget_state(world, scene, event.gadget_id.0, event.new);
+}
+
+fn on_challenge_finished(world: &mut World, event: &ChallengeFinished) {
+    let Some(scene) = scene_entity(world, event.scene_id) else {
+        return;
+    };
+    let success = event.result == ChallengeResult::Success;
+    mist_trial::on_challenge_finished(world, scene, event.index.0, success);
+}
+
+/// Official `onMistTrialDungeonSettle`, for each player the dungeon settles.
+fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
+    let context = world.get::<ActivityDungeon>(event.scene);
+    let Some(ActivityDungeon::MistTrial { level_id, .. }) = context.cloned() else {
+        return;
+    };
+    mist_trial::settle(world, event.scene);
+    let stats = world.get::<MistTrialStats>(event.scene);
+    let values: Vec<_> = event
+        .players
+        .iter()
+        .map(|settle| {
+            let values = stats.map(|stats| stats.player_values(settle.uid));
+            (settle.uid, values.unwrap_or_default())
+        })
+        .collect();
+
+    let success = event.result.outcome == DungeonOutcome::Success;
+    for (uid, values) in values {
+        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+            continue;
+        };
+        activity::dungeon_settled(world, player, level_id, success, values);
+    }
 }
 
 /// Official `informal_avatar_guid_vec_`: the scene team as lent, in order.
@@ -140,17 +238,19 @@ fn lent_team(world: &World, player: Entity) -> Vec<MistTrialBestAvatar> {
     let Some(team) = world.get::<ActiveTeam>(player) else {
         return Vec::new();
     };
-    let best = |avatar: &Entity| {
-        let info = avatar_info(world, *avatar)?;
-        Some(MistTrialBestAvatar {
-            avatar_id: info.avatar_id,
-            avatar_type: AvatarType(i32::try_from(info.avatar_type).ok()?),
-            costume_id: info.costume_id,
-            ..MistTrialBestAvatar::default()
-        })
-    };
+    let best = |avatar: &Entity| best_avatar(world, *avatar);
 
     team.avatars.iter().filter_map(best).collect()
+}
+
+fn best_avatar(world: &World, avatar: Entity) -> Option<MistTrialBestAvatar> {
+    let info = avatar_info(world, avatar)?;
+    Some(MistTrialBestAvatar {
+        avatar_id: info.avatar_id,
+        avatar_type: AvatarType(i32::try_from(info.avatar_type).ok()?),
+        costume_id: info.costume_id,
+        ..MistTrialBestAvatar::default()
+    })
 }
 
 fn on_start(world: &mut World, gallery: Entity) {

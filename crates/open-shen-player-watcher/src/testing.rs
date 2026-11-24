@@ -19,15 +19,17 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, AvatarIdentityType, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, CatalogRow, CatalogType, CityRow,
-    DropTables, DungeonEntryRow, DungeonTables, EntityAbility, FeatureTagGroupRow,
-    FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow, ReliquaryRow,
-    ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables, Table,
-    TransPointType, TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables,
-    WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow, WorldAreaType,
+    DropTables, DungeonEntryRow, DungeonTables, EntityAbility, ExplorationTables,
+    FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, InvestigationMonsterRow, ItemTables,
+    MaterialRow, MonsterCategory, PushTipsRow, ReliquaryRow, ResourcePack, RewardRow, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, Table, TransPointType, TriggerConfig,
+    TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables, WatcherTriggerType, WeaponRow,
+    WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, ElementType, GadgetId, Guid, ItemCount, ItemId, ItemType,
-    PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis,
+    MonsterId, PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
+    UnixMillis,
 };
 
 use crate::event::WatcherProgressed;
@@ -39,6 +41,9 @@ pub(crate) const UID: Uid = Uid(10001);
 const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 /// Made up, as is every id below.
 pub(crate) const ITEM: ItemId = ItemId(900_001);
+/// A handbook `Elite` enemy, and the `Boss` one.
+pub(crate) const ELITE_MONSTER: MonsterId = MonsterId(23_030_101);
+pub(crate) const BOSS_MONSTER: MonsterId = MonsterId(29_010_101);
 pub(crate) const OTHER_ITEM: ItemId = ItemId(900_002);
 pub(crate) const RELIC_RANK_4: ItemId = ItemId(900_104);
 pub(crate) const RELIC_RANK_5: ItemId = ItemId(900_105);
@@ -394,7 +399,27 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_ability(ability_tables());
     pack.set_drops(drop_tables());
     pack.set_dungeon(dungeon_tables());
+    pack.set_exploration(exploration_tables());
     pack
+}
+
+fn exploration_tables() -> ExplorationTables {
+    let enemy = |id, monster, category| InvestigationMonsterRow {
+        id,
+        monster_id_list: vec![monster],
+        monster_category: category,
+        ..InvestigationMonsterRow::default()
+    };
+    let enemies = vec![
+        enemy(1, ELITE_MONSTER, MonsterCategory::Elite),
+        enemy(6, BOSS_MONSTER, MonsterCategory::Boss),
+    ];
+
+    ExplorationTables {
+        investigation_monsters: Table::from_rows("InvestigationMonsterConfigData.json", enemies)
+            .unwrap(),
+        ..ExplorationTables::default()
+    }
 }
 
 #[derive(Resource, Default)]

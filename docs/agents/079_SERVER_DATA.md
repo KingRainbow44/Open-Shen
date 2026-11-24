@@ -184,6 +184,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-activity-mist-trial-entry`).
 - [11-24-2026] (11:27:34) The GCG tavern refresh interval entry (074,
   `feat/feature-gcg-tavern-scene`).
+- [11-24-2026] (12:13:48) The mist trial exhibition server keys entry (062,
+  `feat/m8-sweep-e-batch-2`).
 
 ## Entries
 
@@ -2635,3 +2637,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   game hours narrow it, one recording.
 - **Recoverable:** full, to the precision of the gaps recorded.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/feature-gcg-tavern-scene`.
+
+### Mist trial exhibition server keys
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `mist_trial.rs`).
+- **Missing:** official's server exhibition rows that map a mist trial dungeon and an
+  `ExhibitionServerTriggerType` (`MIST_TRIAL_SHORTEST_SUCCESS_TIME`, `_LEAST_TAKE_DAMAGE`,
+  `_STRONGEST_BLOW`, `_ELEMENT_BURST_COUNT`, `_ELEMENT_REACTION_COUNT`, `_SUCCESS`) to an
+  exhibition id, which `onMistTrialDungeonSettle` and `settleExhibitonData` write, and the level
+  row's `battleStatisticsData` (the exhibition list ids the settle notify shows). Without them
+  the mist trial record keeps the shortest success time and the strongest blow itself, and the
+  least damage, burst, reaction and success exhibitions are not written.
+- **Why server-side:** official reads the trigger rows from the server's exhibition excel; the
+  7.2 client's `MistTrialSettleNotify` no longer carries the exhibition maps, and 7.2's
+  `ExhibitionListExcelConfigData` holds display rows only.
+- **Packets:**
+  - `ActivityUpdateWatcherNotify` (down, 24207) for any activity watcher whose trigger is
+    `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` or `_REPLACEABLE_VALUE_SETTLE_NUM` with a mist trial
+    series id in `param[0]`, right after a mist trial dungeon settles.
+  - `MistTrialSettleNotify` (down, 1059) of the same run, for the dungeon and the outcome.
+- **Derivation:** a watcher stepping on exhibition id N right after a run in dungeon D pairs N
+  with D and the trigger whose value the step matches (the run's time, damage taken, bursts,
+  reactions or a success). One winning run per level, with distinguishable values.
+- **Recoverable:** partial (only ids some 7.2 watcher reads; `battleStatisticsData` guess only).
+- **Recorded:** `[11-24-2026]` plan 062, `feat/m8-sweep-e-batch-2`.

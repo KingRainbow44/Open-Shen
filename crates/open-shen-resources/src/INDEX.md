@@ -20,7 +20,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::type_describe` (official `getMonsterTypeId` and its describe row),
   `creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags` (official
-  `getMonsterTagsSet`).
+  `getMonsterTagsSet`), `ExplorationTables::monster_category` (official
+  `getInvestigateionMonsterCategory`, the first handbook enemy row listing the monster).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), level
   entity configs by name (`BinOutput/LevelEntity/**`, the same rule), the
@@ -153,9 +154,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
-  `ActivityMistTrialLevelRow` (with `openDay` and `trialAvatarIdList`), `ActivityMistTrialAvatarRow`,
-  `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`,
-  `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`
+  `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
+  `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
+  `VintagePresentRow`, `VintageCampRow`, `LuminanceStageRow`, `LuminanceOverallRow` (activity
+  and final gallery), `SummerTimeFloatSignalRow`, `FindHilichurlRow`, `FindHilichurlLevelRow`, `AsterMidDifficultyRow`
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
   `cond_groups` and the `fleur_fair_dungeons`), every file optional.
@@ -219,7 +221,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ReputationRequestRow`, `ReputationExploreRow`, `ReputationQuestRow`,
   `ReputationEntranceRow` (`ReputationEntrance`, `EntranceCond` without padding),
   `InvestigationRow`, `InvestigationTargetRow` (a watcher `TriggerConfig`) and
-  `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`).
+  `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`, `MonsterCategory`
+  with its 3.4 code).
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
   `featureTagGroupID` with the zero padding dropped.
 - `excel/fireworks.rs`: `FireworksRow` (`reformParamList` as `FireworksReformRow`s, `params`
@@ -243,7 +246,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `GachaTokenDropRow`, the excel's `GachaRestrictRow` (the general limit by type code), and the
   3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
-  keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
+  keyed by `pointType` (point location, area), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
   `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by chain id, and
   `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's base gadget and point offsets,

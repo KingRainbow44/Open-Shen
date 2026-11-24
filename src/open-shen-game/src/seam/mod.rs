@@ -40,6 +40,8 @@ mod intents;
 mod interact;
 mod item;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod luminance;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod mist_trial;
 mod monster_drop;
 mod pathfinding;
@@ -166,6 +168,7 @@ fn build(r: &mut Registrar) {
         effigy_v2::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);
+        luminance::register(r);
         mist_trial::register(r);
     }
     #[cfg(feature = "world-play")]

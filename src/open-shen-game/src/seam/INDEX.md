@@ -560,6 +560,12 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>,
     killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads
     exactly 100.
+- `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
+  luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
+  official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
+  - [ ] **In-game:** with activity 5079 at its final stage, finish final gallery 19001 by time
+    up in your own world with 2000 points or more; the event page shows the best score and the
+    2000 point watcher (1507905) completes, and a lower score later keeps the best.
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
@@ -568,7 +574,12 @@ and info hooks, and the moderation callout.
   whose context is 062's `MistTrial` lends its picks (official `checkGrantDungeonAvatars`: reason
   4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team, all taken back when one
   fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
-  creator goes to 062's `gallery_settled` with the lent team, a success being `LuaSuccess`.
+  creator goes to 062's `gallery_settled` with the lent team, the strongest blow and the avatar
+  that dealt it, a success being `LuaSuccess`. The first joining enables world-combat's mist
+  trial stats with the level's `statisticsIdList`; `MistTrialStatRaised` of a player in the scene
+  reports 062's `DUNGEON_MIST_TRIAL_STAT`; `WatchedReaction`, `GadgetStateChanged` and
+  `ChallengeFinished` feed the counts; `DungeonSettled` settles them and calls 062's
+  `dungeon_settled` per settled player.
   - [x] **In-game:** with the calendar below, start level 14 from its domain entrance with two
     trial characters and one of your own; dungeon 8301 loads with exactly those three, the own one
     at its own level and gear.
@@ -581,6 +592,11 @@ and info hooks, and the moderation callout.
     2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201); when gallery 31001
     starts, the gate trace shows a `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level`
     with value 1 on the team entity, before any floor level rise.
+  - [ ] **In-game:** clear level 14 with a Melt and a burst landed; the level's reaction and burst
+    lines on the event page's challenge list count them, and the result screen and event page
+    show the avatar of the biggest hit.
+  - [ ] **In-game:** fail level 14 once, then clear it; a challenge line asking for a clear with
+    a stat under a bound completes only when the clear meets it.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
@@ -878,8 +894,11 @@ and info hooks, and the moderation callout.
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, a
-  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area) and
-  world-combat's `ElementEnergyItemUsed` to the player,
+  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area),
+  world-combat's `ElementEnergyItemUsed`, and a `Gathered` in another player's world or dungeon as
+  `MpAreaGathered` (the gather row's area) to the player, a won `DungeonSettled` to each settled
+  player as the `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` report (p0 the dungeon,
+  p1 the challenge index, p2 at most the least seconds left at its finish, 0 when none),
   `VehicleEntered` and (through world-gadget's `VehicleExitHooks`, inline, so a rider leaving the
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
   and with
@@ -899,6 +918,12 @@ and info hooks, and the moderation callout.
   `DailyTaskVarChanged`.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play
     until quest global var 40001 reaches 3; 84506 completes with no relog.
+  - [ ] **In-game:** in co-op as the guest, pick a gather point whose row has area 2 (item
+    100028, gadget 70520018) in the host's world; the `STEAL_FOOD_TIMES` achievements' progress
+    rises by one, and the same pick in your own world does not move it.
+  - [ ] **In-game:** with the mist trial schedule whose watchers name dungeon 7100 open, clear
+    7100 with more than 360 seconds left on its challenge 999; that watcher's line on the event
+    page completes.
   - [ ] **In-game:** with achievement 82041 (`MAX_CRITICAL_DAMAGE` 5000) open, land a critical
     hit above 5000 on a boar; 82041 does not move. Land one on a hilichurl; 82041 completes, and
     after a relog a smaller critical hit leaves 82042's progress at the larger one.

@@ -1083,6 +1083,15 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` and `KILLED_BY_SPECIFIC_ABILITY` as `Server` entries, and
   the seam's routes from 043's `WatchedReaction`, `CreatureDamaged` and `AvatarDied`; tests on
   `todo!()` stubs seen failing first.
+- [x] M8 mist trial leaves: `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`
+  as `Leaf` entries 062 reports, as designed there under "Mist trial fight statistics"; tests
+  first.
+- [x] M8 luminance leaf: `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` as a `Leaf` entry 062 reports,
+  as designed there under "Luminance stone final gallery score"; tests first.
+- [x] M8 world leftovers 2 (Progress, 11-24, sweep E): `MONSTER_CATEGORY_DIE`,
+  `STEAL_FOOD_TIMES`, `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` and
+  `UPGRADE_TALENT`'s refresh, as designed there; tests first. `WORLD_BOSS_REWARD` and
+  `ABILITY_STATE_PASS_TIME` stay waiting.
 
 ## Open questions
 
@@ -1720,3 +1729,40 @@ None.
   `AvatarDied`. Agent picks: the early-out above, and a p0 pair that fails to parse never holds.
   Not built: `ELEMENT_REACTION` (no 3.4 type, all 29 rows are RoleCombat targets). Tests seen
   failing on `todo!()` first; in-game checks on player-watcher's `stats.rs` and `table/stats.rs`.
+- [11-24-2026] (12:24:02) Design, M8 world leftovers 2 (sweep E), from official 3.4
+  `MonsterCategoryDieWatcher`, `MpAreaGatherTimesWatcher` with `triggerMpAreaGatherTimes` and
+  `PlayerMpComp::isInOtherWorldOrScene`, `FinishDungeonAndChallengeRemainTimeGreaterWatcher` with
+  `DungeonScene::getChallengeLeftTime`, and `UpgradeTalentWatcher::refreshProgressImpl`:
+  - `MONSTER_CATEGORY_DIE` (12 rows, p0 the category code, p1 `可联机`): a `Server` entry on
+    `MonsterDied`; official `getInvestigateionMonsterCategory` reads the monster's category off
+    the handbook's enemy rows, so 017 reads `InvestigationMonsterConfigData.monsterCategory`
+    (`Common` 1, `Elite` 2, `Boss` 3) and `ExplorationTables::monster_category` returns the
+    first row listing the monster. Adds 1 when the category is p0 and p1 allows co-op or the
+    world is single player, as `MONSTER_DIE`.
+  - `STEAL_FOOD_TIMES` (3 achievements, p0 `;` areas): a `Server` entry on the new
+    `WatcherEvent::MpAreaGathered { area_id }`; 017 reads `GatherExcelConfigData.areaId`,
+    world-gadget's `Gathered` carries it, and the seam feeds the gatherer when the scene's owner
+    (a dungeon's creator, else the world owner) or the world owner is someone else. Adds 1 when
+    p0 lists the area.
+  - `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` (6 rows, p0 dungeon, p1 challenge
+    index, p2 seconds): a `Leaf` the seam reports to each player of a won dungeon. World-dungeon's
+    `DungeonScene` keeps each finished challenge's left time by group and index
+    (`challenge_left_times`, from world-group's `ChallengeFinished.left_time_s`), and
+    `challenge_left_time(index)` is the least over the groups, none when no challenge of that
+    index finished. The step adds 1 when the dungeon is p0 and p2 is at most that time (0 when
+    none, as official). Agent pick: official also refreshes the time on each challenge timer
+    tick, which only matters for a challenge still running at the win; that tick is not kept.
+  - `UPGRADE_TALENT` refresh: the sum over formal avatars of every depot's skill levels less one
+    and its core proud skill level less one, raising progress to it. The core proud level is the
+    talent count, as player-core's avatar info sends it (agent pick); inherent proud skills stay
+    at level 1, so they add nothing, as official.
+  - Tests first, each against a `todo!()`: resources' row reads and `monster_category`,
+    world-dungeon's `challenge_left_time`, the three steps and the refresh against the harness,
+    the seam's remain time step. In-game: the seam's gather and settle routes.
+- [11-24-2026] (12:38:35) Built M8 world leftovers 2 as designed (`feat/m8-sweep-e-batch-2`):
+  017's `monsterCategory` and gather `areaId`, `ExplorationTables::monster_category`,
+  world-gadget's `Gathered` area, world-dungeon's `ChallengeLeftTimes`, the two `Server` entries
+  with `WatcherEvent::MpAreaGathered`, the seam's leaf and gather route, and `UPGRADE_TALENT`'s
+  refresh. Tests seen failing on `todo!()` stubs, then passing. Still waiting outside this crate:
+  `WORLD_BOSS_REWARD` (world-gadget's boss chests do not open) and `ABILITY_STATE_PASS_TIME`
+  (world-ability keeps no state start time or first source). In-game checks unticked, not run.
