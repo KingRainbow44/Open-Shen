@@ -306,6 +306,7 @@ pub(crate) fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponI
         affix_map: summary.affixes.iter().copied().collect(),
         ability_info: Some(AbilitySyncStateInfo::default()),
         renderer_changed_info: Some(EntityRendererChangedInfo::default()),
+        weapon_skin_id: super::skin::worn_weapon_skin(world, avatar),
         ..Default::default()
     })
 }

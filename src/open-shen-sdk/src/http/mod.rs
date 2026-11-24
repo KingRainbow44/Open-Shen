@@ -7,6 +7,7 @@ pub(crate) mod gacha_items;
 pub mod geoip;
 pub mod granter;
 pub mod headers;
+pub(crate) mod luckycat;
 pub mod passport;
 pub mod patch;
 pub(crate) mod price_tier;
@@ -142,6 +143,10 @@ pub fn router(state: SdkState) -> Router {
         ("/mdk/shield/api/verify", post(shield::verify)),
         ("/combo/granter/login/v2/login", post(granter::login)),
         ("/combo/granter/login/login", post(granter::login)),
+        (
+            "/mdk/luckycat/luckycat/createOrder",
+            post(luckycat::create_order),
+        ),
     ] {
         for path in prefixed(path) {
             router = router.route(&path, method.clone());
@@ -174,7 +179,7 @@ pub fn router(state: SdkState) -> Router {
         .route("/starlight/patchConfig", get(patch::patch_config))
         .route("/announcement/assets/{*path}", get(announce::asset))
         .route("/admin/mi18n/{*path}", get(mi18n))
-        .fallback(unknown)
+        .fallback(luckycat::pay_page_or_unknown)
         .method_not_allowed_fallback(unknown)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn(log_request))

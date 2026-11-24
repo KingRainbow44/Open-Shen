@@ -106,9 +106,17 @@ and the registration page.
 - `src/http/granter.rs`: `POST {P}/combo/granter/login/v2/login` and `/login`, the session token
   for a combo token.
 - `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require.
+- `src/http/luckycat.rs`: `POST {P}/mdk/luckycat/luckycat/createOrder` (a `freetopup<unix ms>`
+  order with the same `session_token` and cluster `default`) and `pay_page_or_unknown`, the
+  router's fallback serving `static/free_pay.html` to a `GET` carrying our order number.
+  - [ ] **In-game:** with `[game.shop] free_recharge` on, buy a Genesis Crystal pack; no network
+    error or 'Payment failed' appears, the pay window closes on its own, the purchase page
+    closes and the crystals arrive. Record the payment page path from the debug log.
+  - [ ] **In-game:** with `free_recharge` on, buy the Gnostic Hymn; the same: no 'Payment failed',
+    the window and page close, the pass unlocks.
 - `src/http/mod.rs`: `SdkState`, `router` (every client route under `/hk4e_global` and bare, the
   stubs, 1 MiB body limit, request logging, the `unhandled` info line and 404 for unknown paths
-  and unregistered methods), `unknown` (that fallback, public so assembled routers reuse it),
+  other than the free pay page, and for unregistered methods), `unknown` (that fallback, public so assembled routers reuse it),
   `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version answer.
   - [ ] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, start the 7.2 client, log in, play for
     5 minutes and log out; collect every `unhandled` line and every logged path, and turn each
@@ -135,6 +143,9 @@ and the registration page.
   products' tiers from the `sdk.pack_path` pack).
   - [x] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the mall's crystal top-up tab;
     each crystal pack shows its USD price (the 60 crystal pack $0.99) instead of being hidden.
+  - [ ] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the battle pass purchase page;
+    the Gnostic Hymn, the Gnostic Chorus and the upgrade each show `$` and their `Tier_N` price
+    (N dollars less a cent), and the crystal top-up tab still shows $0.99 for 60 crystals.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address
   (IPv6 per /64) per hour through bootstrap's `AddressLimiter`.
   - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account
@@ -142,7 +153,8 @@ and the registration page.
     from the client; the avatar spawns.
 - `src/http/shield.rs`: `POST {P}/mdk/shield/api/login` and `verify`, the older logins; the
   account carries both `id` and `uid`.
-- `src/http/stubs.rs`: `STUBS` (each canned body, its methods and paths), `StubSet` with the
+- `src/http/stubs.rs`: `STUBS` (each canned body, its methods and paths; `getAlertAnn` also under
+  `/common/hk4eugc_global/`), `StubSet` with the
   `<static_dir>/<name>.json` overrides; the bodies are `static/<name>.json`.
   - [ ] **In-game:** start the 7.2 client against the all-in-one; it passes the title screen with
     no `FormatException` from `ConfigManager.OnGetComboConfig` in the client log and no
@@ -157,6 +169,8 @@ and the registration page.
   then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
+- `static/free_pay.html`: The free top-up pay page, reporting `pay_ready` then `pay_success`
+  through a hidden `uniwebview://` iframe.
 - `static/gacha_details.html`: The wish details page, with `{{message}}`, `{{rates}}` and
   `{{items}}` placeholders.
 - `static/gacha_record.html`: The wish history page, with `{{message}}`, `{{tabs}}`, `{{rows}}`
@@ -170,7 +184,7 @@ and the registration page.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/http.rs`: The client routes through `router` on in-memory SQLite: logins, refusals,
-  stubs, body limit, patch config, board.
+  stubs, body limit, patch config, board, the free top-up pay chain.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.
 - `tests/start.rs`: `start` registering with each region's node, a superseded presence stopping
