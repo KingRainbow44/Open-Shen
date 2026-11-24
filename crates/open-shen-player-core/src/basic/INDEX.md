@@ -100,14 +100,15 @@ daily reset, registration time, guids, born data, the login burst and the save e
   left by a clock since set back, waits one regen from now), `on_changed` and `send_change`
   with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
   `Spawned` catch-up, `OPEN_STATE_RESIN` (no regen while it is closed, the regen cap granted when
-  it opens, written silently for a player on the born screen), `buy` and its `BuyResinReq`
+  it opens, written silently for a player on the born screen), `purchase_price` and
+  `count_purchase` (also a 7.2 Primogem claim's price and count), `buy` and its `BuyResinReq`
   handler.
   - [ ] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
     resin and no regen timer.
   - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes;
     the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two
     more are added and the menu shows the regen timer at once.
-  - [x] **In-game:** with resin under 200 (as the 7.2 protocol check), run `give 201 160` if the
+  - [ ] **In-game:** with resin under 200 (as the 7.2 protocol check), run `give 201 160` if the
     Primogems are under 50, open the map and click the resin counter, then press Buy; resin rises
     by 60, Primogems drop by 50, and the panel shows 1 purchase made today with 100 as the next
     price.

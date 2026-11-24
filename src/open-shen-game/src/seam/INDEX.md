@@ -467,14 +467,15 @@ and info hooks, and the moderation callout.
   not granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
   (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
-  `statue::plan`, `check_cost`, the
-  statue's drop rolled once (three times for condensed resin), `FAIL` on an empty roll,
-  `check_loose`, then `pay`, `grant` under `DUNGEON_STATUE_DROP` and `statue::apply`; a `Start` op
-  only checks.
+  `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`), the
+  statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
+  `check_loose`, then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
+  `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` with what was granted (official's statue
+  drop reason shows it) and `statue::apply`; a `Start` op only checks.
   A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
   `reachable`, `blossom_chest::check`, open state 45 set if closed (official `interactCheck`),
-  `blossom_chest::plan`, `check_cost` (any refusal `RESIN_NOT_ENOUGH`, as official),
-  the drop rolled once (three times for condensed resin), `FAIL` on an empty roll, `check_loose`,
+  `blossom_chest::plan`, `check_cost` (any item refusal `RESIN_NOT_ENOUGH`, as official;
+  Primogems as the statue's), the drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
   `GADGET_NOT_INTERACTIVE`. A general reward gadget takes world-gadget's `reward` path
   (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal
@@ -498,6 +499,8 @@ and info hooks, and the moderation callout.
     closed, and it opens once a material kind is freed.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
     Return after `respawn_after`; it is back.
+  - [ ] **In-game:** clear a domain and claim its reward tree; the reward panel lists what reached
+    the bag, with Exit and Continue challenge, and leaving warns of no unclaimed rewards.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or

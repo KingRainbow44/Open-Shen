@@ -158,6 +158,66 @@ pub fn claim_times(cost_type: ResinCostType, times: u32) -> Result<u32, Retcode>
     Ok(times)
 }
 
+/// What a resin claim spends; the seam prices `Primogems`, the world crates never see the ladder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClaimCost {
+    Items(ItemCount),
+    /// The 7.2 `HCOIN` claim: today's `BuyResinReq` price, counted as that day's purchase.
+    Primogems,
+}
+
+/// `(item, original resin it replaces)` params of the 7.2 stand-ins for one claim's resin.
+const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
+const FRAGILE_PARAM: &str = "CONST_VALUE_FRAGILE_RESIN_PARAM";
+const TIMING_PARAM: &str = "CONST_VALUE_TIMING_RESIN_PARAM";
+
+/// Slot 3 is the original resin one purchase buys.
+const RESIN_PARAM: &str = "CONST_VALUE_RESIN_PARAM";
+const RESIN_PARAM_BUY_AMOUNT: usize = 3;
+
+/// The 7.2 stand-ins for `original` resin, each paying `CONDENSED_ROLLS` rolls; `None` for others.
+pub fn stand_in_cost(
+    world: &World,
+    cost_type: ResinCostType,
+    original: Option<ItemCount>,
+) -> Option<Result<ClaimCost, Retcode>> {
+    let consts = &world.resource::<GameData>().0.item().const_values;
+    let param = match cost_type {
+        ResinCostType::CONDENSE => CONDENSE_PARAM,
+        ResinCostType::FRAGILE => FRAGILE_PARAM,
+        ResinCostType::TIMING => TIMING_PARAM,
+        ResinCostType::HCOIN => {
+            // One purchase buys the original resin of exactly `CONDENSED_ROLLS` claims.
+            let bought = consts.u32_at(RESIN_PARAM, RESIN_PARAM_BUY_AMOUNT);
+            let replaces = bought.filter(|amount| amount % CONDENSED_ROLLS == 0);
+            let replaces = replaces.map(|amount| amount / CONDENSED_ROLLS);
+            let cost = replaces_original(original, replaces).map(|()| ClaimCost::Primogems);
+            return Some(cost);
+        }
+        _ => return None,
+    };
+
+    let item = consts.u32_at(param, 0);
+    let replaces = consts.u32_at(param, 1);
+    let cost = replaces_original(original, replaces).and_then(|()| {
+        let item = item.ok_or(Retcode::INVALID_REPLACE_RESIN_COUNT)?;
+        Ok(ClaimCost::Items(ItemCount {
+            item: ItemId(item),
+            count: 1,
+        }))
+    });
+    Some(cost)
+}
+
+/// Official `getCostItemParam`: a stand-in only replaces exactly its count of original resin.
+fn replaces_original(original: Option<ItemCount>, replaces: Option<u32>) -> Result<(), Retcode> {
+    let resin = original.filter(|cost| cost.item == ORIGINAL_RESIN && cost.count != 0);
+    match (resin, replaces) {
+        (Some(resin), Some(replaces)) if resin.count == replaces => Ok(()),
+        _ => Err(Retcode::INVALID_REPLACE_RESIN_COUNT),
+    }
+}
+
 /// Official copies the script config's `is_auto_pick` onto the reward at creation.
 fn auto_pick(world: &World, gadget: Entity) -> bool {
     let Some(from) = world.get::<FromGroup>(gadget) else {
@@ -329,7 +389,9 @@ mod tests {
 
     use super::*;
     use crate::gadget::{GadgetSpawn, GadgetStateComp, scene_gadget_info, spawn_gadget};
-    use crate::testing::{GUEST, Harness, OWNER, PLAIN, WORKTOP};
+    use crate::testing::{
+        CONDENSED_RESIN, FRAGILE_RESIN, GUEST, Harness, OWNER, PLAIN, TRANSIENT_RESIN, WORKTOP,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const REWARD: RewardId = RewardId(3_031_008);
@@ -557,5 +619,58 @@ mod tests {
         assert_eq!(claim_times(ResinCostType::NORMAL, 3), refused);
         assert_eq!(claim_times(ResinCostType::CONDENSE, 2), refused);
         assert_eq!(claim_times(ResinCostType::MATERIAL, 2), refused);
+    }
+
+    fn resin(count: u32) -> Option<ItemCount> {
+        Some(ItemCount {
+            item: ItemId(106),
+            count,
+        })
+    }
+
+    #[test]
+    fn each_stand_in_resin_pays_one_item_where_it_replaces_twenty_original_resin() {
+        let harness = Harness::new(&[]);
+        let one = |item| Some(Ok(ClaimCost::Items(ItemCount { item, count: 1 })));
+
+        let cost = |cost_type| stand_in_cost(&harness.world, cost_type, resin(20));
+
+        assert_eq!(cost(ResinCostType::CONDENSE), one(CONDENSED_RESIN));
+        assert_eq!(cost(ResinCostType::FRAGILE), one(FRAGILE_RESIN));
+        assert_eq!(cost(ResinCostType::TIMING), one(TRANSIENT_RESIN));
+        assert_eq!(cost(ResinCostType::HCOIN), Some(Ok(ClaimCost::Primogems)));
+    }
+
+    #[test]
+    fn a_stand_in_for_any_other_cost_is_an_invalid_replace() {
+        let harness = Harness::new(&[]);
+        let gem = Some(ItemCount {
+            item: ItemId(201),
+            count: 20,
+        });
+        let stand_ins = [
+            ResinCostType::CONDENSE,
+            ResinCostType::FRAGILE,
+            ResinCostType::TIMING,
+            ResinCostType::HCOIN,
+        ];
+
+        for cost_type in stand_ins {
+            for original in [resin(40), resin(0), gem, None] {
+                let cost = stand_in_cost(&harness.world, cost_type, original);
+
+                let refused = Some(Err(Retcode::INVALID_REPLACE_RESIN_COUNT));
+                assert_eq!(cost, refused, "{cost_type:?} {original:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn original_resin_and_unbuilt_cost_types_are_no_stand_ins() {
+        let harness = Harness::new(&[]);
+
+        for cost_type in [ResinCostType::NORMAL, ResinCostType::MATERIAL] {
+            assert_eq!(stand_in_cost(&harness.world, cost_type, resin(20)), None);
+        }
     }
 }

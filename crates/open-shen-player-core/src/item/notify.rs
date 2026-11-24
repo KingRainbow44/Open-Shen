@@ -1,11 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Furniture, Item, ItemAddHintNotify,
-    ItemHint, Material, PlayerStoreNotify, Reliquary as ReliquaryInfo, ReliquaryPendingDataNotify,
-    StoreItemChangeNotify, StoreItemDelNotify, StoreType, StoreWeightLimitNotify,
-    Weapon as WeaponInfo, equip, item,
+    ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Furniture,
+    GadgetAutoPickDropInfoNotify, Item, ItemAddHintNotify, ItemHint, Material, PlayerStoreNotify,
+    Reliquary as ReliquaryInfo, ReliquaryPendingDataNotify, StoreItemChangeNotify,
+    StoreItemDelNotify, StoreType, StoreWeightLimitNotify, Weapon as WeaponInfo, equip, item,
 };
 use open_shen_types::{Guid, ItemId, ItemType};
 
@@ -126,6 +126,60 @@ fn stack_proto(world: &World, player: Entity, item_id: ItemId) -> Option<Item> {
     let class = classify(&data, item_id)?;
     let stack = world.get::<ItemStacks>(player)?.stack(item_id)?;
     stack_item(item_id, stack, class)
+}
+
+/// Official `is_show_gadget_auto_pick_drop_info_notify`: stored items by guid, the rest per id.
+pub fn auto_pick_drop_info(
+    world: &World,
+    player: Entity,
+    obtained: &[ObtainedItem],
+) -> GadgetAutoPickDropInfoNotify {
+    let data = world.resource::<GameData>().0.clone();
+    let stacks = world.get::<ItemStacks>(player);
+    let mut item_list = Vec::new();
+    let mut unstored = BTreeMap::<ItemId, u32>::new();
+    for line in obtained {
+        let equipment = line
+            .guid
+            .and_then(|guid| world.resource::<GuidIndex>().get(guid));
+        if let Some(entity) = equipment {
+            item_list.extend(item_proto(world, entity));
+            continue;
+        }
+
+        let stored = stacks.and_then(|stacks| stacks.stack(line.item_id));
+        let item = classify(&data, line.item_id)
+            .zip(stored)
+            .and_then(|(class, stack)| {
+                let added = Stack {
+                    count: line.count,
+                    ..stack
+                };
+                stack_item(line.item_id, added, class)
+            });
+        match item {
+            Some(item) => item_list.push(item),
+            None => {
+                let sum = unstored.entry(line.item_id).or_default();
+                *sum = sum.saturating_add(line.count);
+            }
+        }
+    }
+
+    for (item_id, count) in unstored {
+        item_list.push(Item {
+            item_id: item_id.0,
+            detail: Some(item::Detail::Material(Material {
+                count,
+                ..Default::default()
+            })),
+            ..Default::default()
+        });
+    }
+    GadgetAutoPickDropInfoNotify {
+        item_list,
+        ..Default::default()
+    }
 }
 
 /// The item part of the login burst: store limits, the store, then the 7.2 unlock guard's table.
@@ -380,6 +434,62 @@ mod tests {
         let guid = report.obtained[0].guid.unwrap();
         harness.sent();
         harness.world.resource::<GuidIndex>().get(guid).unwrap()
+    }
+
+    #[test]
+    fn an_auto_pick_list_carries_equipment_and_stacks_by_guid_and_sums_the_rest_per_id() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let weapon = grant(&mut harness, DULL_BLADE);
+        let lines = [
+            ItemCount {
+                item: ORE,
+                count: 3,
+            },
+            ItemCount {
+                item: MORA,
+                count: 100,
+            },
+            ItemCount {
+                item: MORA,
+                count: 50,
+            },
+        ];
+        let reason = ActionReasonType::DUNGEON_STATUE_DROP.into();
+        let mut obtained = super::super::grant(&mut harness.world, player, &lines, reason).obtained;
+        let guid = harness.world.get::<ObjectGuid>(weapon).unwrap().0;
+        obtained.push(ObtainedItem {
+            item_id: DULL_BLADE,
+            count: 1,
+            guid: Some(guid),
+            new: false,
+            by_overflow_transform: false,
+        });
+
+        let notify = auto_pick_drop_info(&harness.world, player, &obtained);
+
+        let stack_guid = harness
+            .world
+            .get::<ItemStacks>(player)
+            .and_then(|stacks| stacks.stack(ORE))
+            .unwrap()
+            .guid;
+        let counted = |item_id: ItemId, guid: Guid, count| Item {
+            item_id: item_id.0,
+            guid: guid.0,
+            detail: Some(item::Detail::Material(Material {
+                count,
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let blade = item_proto(&harness.world, weapon).unwrap();
+        let expected = vec![
+            counted(ORE, stack_guid, 3),
+            blade,
+            counted(MORA, Guid(0), 150),
+        ];
+        assert_eq!(notify.item_list, expected);
     }
 
     #[test]

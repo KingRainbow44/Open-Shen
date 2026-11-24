@@ -13,6 +13,7 @@ pub mod pass;
 pub mod persistent;
 pub mod points;
 pub mod proto;
+pub mod restart;
 pub mod revive;
 pub mod settle;
 pub mod statue;
@@ -64,6 +65,7 @@ fn build(r: &mut Registrar) {
     r.on_event(instance::on_left_scene);
     r.on_event(instance::on_monster_died);
     r.on_event(instance::on_transfer_finished);
+    r.on_event(restart::on_left_scene);
     r.on_event(tower::on_avatar_beaten);
     r.on_event(tower::on_challenge_finished);
     r.on_event(tower::on_challenge_started);
@@ -88,6 +90,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_player_die);
     r.on_request(handlers::on_quit);
     r.on_request(handlers::on_restart);
+    r.on_request(handlers::on_restart_invite_reply);
     r.on_request(points::on_slip_revive_point_activate);
     r.on_request(points::on_way_point_activate);
 }
