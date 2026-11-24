@@ -11,13 +11,14 @@ use open_shen_resources::{
     DailyTaskConditionType, DestroyRule, DropEntry, DungeonEntryRow, DynamicFloat,
     ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty,
     HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
-    LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op,
-    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
-    PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
-    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
-    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
-    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams, NameKind, NameMatch,
+    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
+    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
+    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
+    RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site,
+    SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
+    ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -4017,6 +4018,15 @@ fn the_real_pack_gallery_ability_lists_and_mist_trial_levels_match_the_7_2_data(
     );
     let avatar = resources.activity().mist_trial_avatars.get(62).unwrap();
     assert_eq!(avatar.schedule_id, 5_167_001);
+    assert_eq!(level.statistics_id_list, [27]);
+    let stats = &resources.activity().mist_trial_stats;
+    assert_eq!(stats.len(), 38);
+    let reaction = stats.get(29).unwrap();
+    assert_eq!(
+        reaction.stat_name.known(),
+        Some(MistTrialStatType::ElementReactionCount)
+    );
+    assert_eq!(reaction.param[0], "33,34,35,6,36,37");
 }
 
 #[test]

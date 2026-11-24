@@ -38,6 +38,8 @@ const MIST_TRIAL_LEVEL_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialLevelDataExcelConfigData.json";
 const MIST_TRIAL_AVATAR_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialAvatarDataExcelConfigData.json";
+const MIST_TRIAL_STAT_EXCEL: &str =
+    "ExcelBinOutput/ActivityMistTrialStatisticsListExcelConfigData.json";
 const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
     "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
 const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.json";
@@ -260,6 +262,25 @@ new_activity_enum! {
         EffigyChallengeV2FinishLevelDifficulty = 63 => "NEW_ACTIVITY_COND_EFFIGY_CHALLENGE_V2_FINISH_LEVEL_DIFFICULTY",
         BrickBreakerStageLevelFinish = 64 => "NEW_ACTIVITY_COND_BRICK_BREAKER_STAGE_LEVEL_FINISH",
         DuelHeartFinishLevel = 65 => "NEW_ACTIVITY_COND_DUEL_HEART_FINISH_LEVEL",
+    }
+}
+
+new_activity_enum! {
+    /// 3.4 `MistTrialStatisticType`; 7.2's `HIT_MONSTER_BY_ATTACK_TAG` has no 3.4 code.
+    pub enum MistTrialStatType {
+        None = 0 => "MIST_TRIAL_STAT_TYPE_NONE",
+        FinishChallengeCount = 1 => "MIST_TRIAL_STAT_TYPE_FINISH_CHALLENGE_COUNT",
+        AttackByGearCount = 2 => "MIST_TRIAL_STAT_TYPE_ATTACK_BY_GEAR_COUNT",
+        KillMonsterByAttackTag = 3 => "MIST_TRIAL_STAT_TYPE_KILL_MONSTER_BY_ATTACK_TAG",
+        RecoverHpCount = 4 => "MIST_TRIAL_STAT_TYPE_RECOVER_HP_COUNT",
+        KillShieldCount = 5 => "MIST_TRIAL_STAT_TYPE_KILL_SHIELD_COUNT",
+        BeHurtCount = 6 => "MIST_TRIAL_STAT_TYPE_BE_HURT_COUNT",
+        KillMonsterByShield = 7 => "MIST_TRIAL_STAT_TYPE_KILL_MONSTER_BY_SHIELD",
+        DisableGearCount = 8 => "MIST_TRIAL_STAT_TYPE_DISABLE_GEAR_COUNT",
+        ElementReactionTypeNum = 9 => "MIST_TRIAL_STAT_TYPE_ELEMENT_REACTION_TYPE_NUM",
+        ElementReactionCount = 10 => "MIST_TRIAL_STAT_TYPE_ELEMENT_REACTION_COUNT",
+        ElementBurstCount = 11 => "MIST_TRIAL_STAT_TYPE_ELEMENT_BURST_COUNT",
+        KillMonsterCount = 12 => "MIST_TRIAL_STAT_TYPE_KILL_MONSTER_COUNT",
     }
 }
 
@@ -528,6 +549,8 @@ pub struct ActivityMistTrialLevelRow {
     pub open_day: u32,
     /// `ActivityMistTrialAvatarDataExcelConfigData` ids the level lends.
     pub trial_avatar_id_list: Vec<u32>,
+    /// `ActivityMistTrialStatisticsListExcelConfigData` ids the dungeon counts.
+    pub statistics_id_list: Vec<u32>,
 }
 
 impl Row for ActivityMistTrialLevelRow {
@@ -549,6 +572,24 @@ pub struct ActivityMistTrialAvatarRow {
 }
 
 impl Row for ActivityMistTrialAvatarRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ActivityMistTrialStatisticsListExcelConfigData`, one fight statistic a level counts.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ActivityMistTrialStatRow {
+    pub id: u32,
+    pub stat_name: TypeName<MistTrialStatType>,
+    /// `param[0]` is a `,` list: challenge indices, attack tags, gadget ids or reaction codes.
+    pub param: Vec<String>,
+}
+
+impl Row for ActivityMistTrialStatRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -646,6 +687,7 @@ pub struct ActivityTables {
     pub luminance_stages: Table<LuminanceStageRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
     pub mist_trial_avatars: Table<ActivityMistTrialAvatarRow>,
+    pub mist_trial_stats: Table<ActivityMistTrialStatRow>,
     pub summer_time_float_signals: Table<SummerTimeFloatSignalRow>,
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
@@ -697,6 +739,7 @@ impl ActivityTables {
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
             mist_trial_avatars: table(pack, MIST_TRIAL_AVATAR_EXCEL, &mut errors),
+            mist_trial_stats: table(pack, MIST_TRIAL_STAT_EXCEL, &mut errors),
             summer_time_float_signals: table(pack, SUMMER_TIME_FLOAT_SIGNAL_EXCEL, &mut errors),
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
@@ -737,6 +780,7 @@ impl ActivityTables {
             self.luminance_stages.len(),
             self.mist_trial_levels.len(),
             self.mist_trial_avatars.len(),
+            self.mist_trial_stats.len(),
             self.summer_time_float_signals.len(),
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
@@ -912,6 +956,26 @@ mod tests {
         assert_eq!(row.server_global_value_key, "SGV_ABILITY_Mist_Level");
         assert_eq!(row.open_day, 3);
         assert_eq!(row.trial_avatar_id_list, [32, 33, 15]);
+        assert_eq!(row.statistics_id_list, [27]);
+    }
+
+    #[test]
+    fn a_mist_trial_stat_reads_its_type_and_param_list() {
+        let json = r#"{"id": 20, "param": ["2,7", "", ""], "scheduleId": 5054001,
+            "statName": "MIST_TRIAL_STAT_TYPE_ELEMENT_REACTION_COUNT"}"#;
+        let newer = r#"{"id": 33, "param": ["ExtraAttack", "", ""],
+            "statName": "MIST_TRIAL_STAT_TYPE_HIT_MONSTER_BY_ATTACK_TAG"}"#;
+
+        let row: ActivityMistTrialStatRow = serde_json::from_str(json).unwrap();
+        let newer: ActivityMistTrialStatRow = serde_json::from_str(newer).unwrap();
+
+        assert_eq!(row.key(), 20);
+        assert_eq!(
+            row.stat_name.known(),
+            Some(MistTrialStatType::ElementReactionCount)
+        );
+        assert_eq!(row.param[0], "2,7");
+        assert_eq!(newer.stat_name.known(), None);
     }
 
     #[test]
