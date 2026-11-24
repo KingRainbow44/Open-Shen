@@ -1,0 +1,223 @@
+//! Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: its decks against the authored scripts.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use open_shen_gcg_engine::ai::{self, AiTree};
+use open_shen_gcg_engine::{
+    CardCatalog, CardGuid, CardId, Controller, DeckId, DeckList, Duel, DuelSetup, DuelTime,
+    FirstHand, Operation, RuleId, SeatKind, SeatSetup,
+};
+use open_shen_resources::{GcgTables, PackDir, ResourcesConfig};
+
+/// `CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK` of the 7.2 `ConstValueExcelConfigData`.
+const STARTER_CHARACTERS: [u32; 3] = [1301, 1103, 1501];
+const STARTER_CARDS: [u32; 30] = [
+    311101, 311201, 311301, 311401, 311501, 312401, 312301, 312101, 312601, 312201, 312501, 312701,
+    322001, 321004, 321006, 332001, 332002, 333008, 332004, 332006, 332012, 332013, 332014, 332008,
+    332009, 333005, 332007, 332010, 332011, 332005,
+];
+/// Game ids whose enemy deck wave 1 scripts in full: The Oceanid, and a tavern regular.
+const PLAYABLE_GAMES: [u32; 2] = [220101, 40003];
+const T0: DuelTime = DuelTime(0);
+const ROUNDS: u32 = 4;
+const SEEDS: [u64; 3] = [1, 2, 3];
+/// More operations than this without reaching `ROUNDS` is a stalled duel.
+const STEP_CAP: usize = 2000;
+
+fn catalog() -> Option<(CardCatalog, GcgTables)> {
+    let path = std::env::var_os("OPEN_SHEN_TEST_PACK")?;
+    let pack = PackDir::open(&ResourcesConfig {
+        path: PathBuf::from(path),
+    })
+    .unwrap();
+    let tables = GcgTables::load(&pack).unwrap();
+
+    Some((CardCatalog::load(&tables).unwrap(), tables))
+}
+
+fn starter() -> DeckList {
+    DeckList {
+        characters: STARTER_CHARACTERS.map(CardId).to_vec(),
+        cards: STARTER_CARDS.map(CardId).to_vec(),
+    }
+}
+
+fn seat(kind: SeatKind, deck: DeckList) -> SeatSetup {
+    SeatSetup {
+        kind,
+        deck,
+        card_faces: BTreeMap::new(),
+        card_back: 0,
+        field_show: 0,
+        hp_override: Vec::new(),
+    }
+}
+
+/// The starter deck against game `game`'s enemy deck, under the game's rule.
+fn against(catalog: &CardCatalog, tables: &GcgTables, game: u32) -> DuelSetup {
+    let row = tables.games.get(game).unwrap();
+    let enemy = catalog
+        .deck(DeckId(row.enemy_card_group_id))
+        .unwrap()
+        .clone();
+
+    DuelSetup {
+        rule: RuleId(row.rule_id),
+        first: FirstHand::Random,
+        seats: [
+            seat(SeatKind::Built, starter()),
+            seat(SeatKind::Fixed, enemy),
+        ],
+        timers: None,
+    }
+}
+
+/// Dice selections worth trying for a cost of up to four: a prefix, or one face plus Omni.
+fn selections(duel: &Duel, who: Controller) -> Vec<Vec<u32>> {
+    let faces = duel.field(who).dice.faces().to_vec();
+    let mut selections = vec![Vec::new()];
+    for count in 1..=4.min(faces.len()) {
+        let indices = 0..u32::try_from(faces.len()).unwrap();
+        selections.push(indices.clone().take(count).collect());
+        for face in &faces {
+            let matching: Vec<u32> = indices
+                .clone()
+                .filter(|index| faces[*index as usize] == *face)
+                .take(count)
+                .collect();
+            if matching.len() == count && !selections.contains(&matching) {
+                selections.push(matching);
+            }
+        }
+    }
+
+    selections
+}
+
+/// Target lists a hand card may take: none, one own or opposing card, or two own characters.
+fn target_lists(duel: &Duel, who: Controller) -> Vec<Vec<CardGuid>> {
+    let own = duel.field(who);
+    let theirs = duel.field(who.other());
+    let mut lists = vec![Vec::new()];
+    for card in own
+        .characters
+        .iter()
+        .chain(&own.summons)
+        .chain(&theirs.summons)
+    {
+        lists.push(vec![*card]);
+    }
+    for first in &own.characters {
+        for second in &own.characters {
+            if first != second {
+                lists.push(vec![*first, *second]);
+            }
+        }
+    }
+
+    lists
+}
+
+/// The first hand card the duel accepts with some targets and dice, played on a copy.
+fn play_any(duel: &Duel, catalog: &CardCatalog, who: Controller) -> Option<Operation> {
+    for card in &duel.field(who).hand {
+        for targets in target_lists(duel, who) {
+            for dice in selections(duel, who) {
+                let op = Operation::PlayCard {
+                    card: *card,
+                    dice,
+                    targets: targets.clone(),
+                    replace: None,
+                };
+                if duel.clone().apply(catalog, who, op.clone(), T0).is_ok() {
+                    return Some(op);
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// Plays `ROUNDS` rounds: every hand card the duel takes first, else the AI's choice.
+fn play_out(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Duel {
+    let mut duel = Duel::new(catalog, setup, seed).unwrap();
+    duel.start(catalog, T0);
+    let tree = AiTree::reconstructed();
+
+    for _ in 0..STEP_CAP {
+        if duel.outcome().is_some() || duel.round() > ROUNDS {
+            return duel;
+        }
+        for who in Controller::ALL {
+            if !duel.awaiting().waits_for(who) {
+                continue;
+            }
+            let acting = duel.awaiting() == &open_shen_gcg_engine::Awaiting::Action { who };
+            let op = acting
+                .then(|| play_any(&duel, catalog, who))
+                .flatten()
+                .unwrap_or_else(|| ai::decide(&duel, catalog, tree, who));
+            if let Err(error) = duel.apply(catalog, who, op.clone(), T0) {
+                panic!("round {}: {op:?} by {who:?} refused: {error}", duel.round());
+            }
+        }
+    }
+
+    panic!("the duel stalled in round {}", duel.round());
+}
+
+#[test]
+fn the_starter_deck_and_the_wave_one_decks_have_every_card_playable() {
+    let Some((catalog, tables)) = catalog() else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+
+    assert_eq!(catalog.unplayable(&starter()), []);
+    for game in PLAYABLE_GAMES {
+        let setup = against(&catalog, &tables, game);
+        assert_eq!(catalog.unplayable(&setup.seats[1].deck), [], "game {game}");
+        assert!(Duel::new(&catalog, setup, 1).is_ok(), "game {game}");
+    }
+}
+
+#[test]
+fn starter_deck_duels_against_each_wave_one_deck_run_a_few_rounds() {
+    let Some((catalog, tables)) = catalog() else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+
+    for game in PLAYABLE_GAMES {
+        for seed in SEEDS {
+            let duel = play_out(&catalog, against(&catalog, &tables, game), seed);
+            assert!(
+                duel.outcome().is_some() || duel.round() > ROUNDS,
+                "game {game} seed {seed}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_starter_deck_mirror_runs_a_few_rounds() {
+    let Some((catalog, _)) = catalog() else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let setup = DuelSetup {
+        rule: RuleId(1),
+        first: FirstHand::Random,
+        seats: [
+            seat(SeatKind::Built, starter()),
+            seat(SeatKind::Built, starter()),
+        ],
+        timers: None,
+    };
+
+    for seed in SEEDS {
+        play_out(&catalog, setup.clone(), seed);
+    }
+}

@@ -65,7 +65,7 @@ impl CardGuid {
 pub struct CardId(pub u32);
 
 /// A `GCGSkillExcelConfigData` id.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub struct SkillId(pub u32);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -84,6 +84,8 @@ impl TokenKey {
     pub const MAX_HP: Self = Self(2);
     pub const ENERGY: Self = Self(4);
     pub const MAX_ENERGY: Self = Self(5);
+    /// Rounds left; official `onRoundChange` takes one from every card on the table.
+    pub const ROUND_COUNT: Self = Self(6);
     pub const SHIELD: Self = Self(7);
     pub const LIFE: Self = Self(8);
     pub const ATTACH_CRYO: Self = Self(9);
@@ -93,6 +95,8 @@ impl TokenKey {
     pub const ATTACH_GEO: Self = Self(13);
     pub const ATTACH_DENDRO: Self = Self(14);
     pub const ATTACH_ANEMO: Self = Self(15);
+    pub const COUNTER: Self = Self(16);
+    pub const SET_DAMAGE_ELEMENT: Self = Self(17);
 }
 
 /// Milliseconds since the duel was created; the host converts its clock.

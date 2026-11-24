@@ -5,6 +5,7 @@ use tracing::{debug, error};
 use crate::catalog::{CardCatalog, SkillRun};
 use crate::damage::Damage;
 use crate::ids::{CardGuid, Controller, SkillId, TokenKey};
+use crate::modifier::Used;
 use crate::output::{Msg, Reason};
 use crate::script::{Effect, TriggerPoint};
 use crate::state::{Duel, EndReason, Life, Zone};
@@ -32,6 +33,8 @@ pub(crate) enum Action {
         use_kind: SkillUse,
         /// The character a reaction skill reacted on, its scripts' `EventCharacter`.
         reacted: Option<CardGuid>,
+        /// A played card's chosen targets, its scripts' `Selected`.
+        targets: Vec<CardGuid>,
     },
     Damage(Damage),
     /// A character skill's energy gain and `UseSkillEnd`, after everything it set off.
@@ -64,6 +67,16 @@ pub(crate) enum Action {
         card: CardGuid,
         count: u8,
     },
+    /// A modifier that acted gives up a usage (or its `spend` token) and a per-round use.
+    Spend(Used),
+}
+
+/// `Action::UseSkill`'s fields past the source and skill.
+struct SkillRunning {
+    from_seq: u32,
+    use_kind: SkillUse,
+    reacted: Option<CardGuid>,
+    targets: Vec<CardGuid>,
 }
 
 impl Duel {
@@ -105,7 +118,16 @@ impl Duel {
                 from_seq,
                 use_kind,
                 reacted,
-            } => self.use_skill(catalog, source, skill, from_seq, use_kind, reacted),
+                targets,
+            } => {
+                let run = SkillRunning {
+                    from_seq,
+                    use_kind,
+                    reacted,
+                    targets,
+                };
+                self.use_skill(catalog, source, skill, run)
+            }
             Action::Damage(damage) => self.deal(catalog, damage),
             Action::SkillEnd { source, skill } => {
                 self.end_skill(catalog, source, skill);
@@ -128,7 +150,25 @@ impl Duel {
             } => self.run_trigger(catalog, card, skill, index, event),
             Action::Fire(event) => self.collect(catalog, &event),
             Action::Consume { card, count } => self.consume(catalog, card, count),
+            Action::Spend(used) => self.spend_use(catalog, used),
         }
+    }
+
+    fn spend_use(&mut self, catalog: &CardCatalog, used: Used) -> Vec<Action> {
+        if !self.in_play(used.card) {
+            return Vec::new();
+        }
+        self.mark_round_use(catalog, used.card, used.skill);
+
+        let Some(token) = used.spend else {
+            return self.consume(catalog, used.card, 1);
+        };
+        let held = self.cards[&used.card]
+            .tokens
+            .get(&token)
+            .copied()
+            .unwrap_or(0);
+        self.set_token(catalog, used.card, token, (held - 1).max(0), Reason::Effect)
     }
 
     fn use_skill(
@@ -136,18 +176,26 @@ impl Duel {
         catalog: &CardCatalog,
         source: CardGuid,
         skill: SkillId,
-        from_seq: u32,
-        use_kind: SkillUse,
-        reacted: Option<CardGuid>,
+        run: SkillRunning,
     ) -> Vec<Action> {
+        let SkillRunning {
+            from_seq,
+            use_kind,
+            reacted,
+            targets,
+        } = run;
         if use_kind == SkillUse::Active {
             self.emit(Msg::UseSkill {
                 card: source,
                 skill,
             });
+            let owner = self.owner(source).index();
+            let uses = &mut self.fields[owner].round_vars.skill_uses;
+            *uses.entry((source, skill)).or_default() += 1;
         }
 
         let owner = self.owner(source);
+        let created_before = self.next_guid;
         let skill_event = |point| Event {
             character: Some(source),
             skill: Some(skill),
@@ -183,6 +231,7 @@ impl Duel {
                 let ctx = ScriptCtx {
                     event,
                     from_seq,
+                    targets,
                     ..ScriptCtx::new(source, skill)
                 };
                 actions.extend(script.on_use.iter().map(|effect| Action::Effect {
@@ -193,7 +242,10 @@ impl Duel {
             Some(SkillRun::Unwritten) | None => debug!("skill {skill:?} has no runnable effect"),
         }
         if use_kind == SkillUse::Active {
-            actions.push(Action::Fire(skill_event(TriggerPoint::AfterSkill)));
+            actions.push(Action::Fire(Event {
+                created_before: Some(created_before),
+                ..skill_event(TriggerPoint::AfterSkill)
+            }));
             actions.push(Action::SkillEnd { source, skill });
         }
 
@@ -583,5 +635,21 @@ mod tests {
         assert_eq!(stats[1].alive_hp_sum, 20);
         assert_eq!(stats[0].alive_hp_sum, 30);
         assert_eq!(stats[0].defeated_characters, 0);
+    }
+
+    #[test]
+    fn each_skill_use_is_counted_for_its_character_until_the_round_ends() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        give_omni(&mut duel, Controller::A, 3);
+
+        duel.apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+        let counted = duel.skill_uses(a, SkillId(11011));
+        crate::testing::pass_round(&catalog, &mut duel);
+
+        assert_eq!(counted, 1);
+        assert_eq!(duel.skill_uses(a, SkillId(11011)), 0);
     }
 }

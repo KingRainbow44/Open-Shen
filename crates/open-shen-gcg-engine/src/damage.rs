@@ -92,10 +92,7 @@ impl Duel {
             hp_after,
         });
 
-        actions.extend(
-            used.into_iter()
-                .map(|card| Action::Consume { card, count: 1 }),
-        );
+        actions.extend(used.into_iter().map(Action::Spend));
         if let Some(reaction) = reaction {
             actions.extend([
                 Action::ReactionBegin {
@@ -108,6 +105,7 @@ impl Duel {
                     from_seq: seq,
                     use_kind: SkillUse::Effect,
                     reacted: Some(damage.target),
+                    targets: Vec::new(),
                 },
                 Action::ReactionEnd {
                     skill: reaction.skill,
@@ -116,6 +114,8 @@ impl Duel {
         }
         let event = |point, side| Event {
             skill: Some(damage.skill),
+            element: Some(damage.element),
+            target: Some(damage.target),
             ..Event::at(point, side)
         };
         let source = self.owner(damage.source);
@@ -174,9 +174,13 @@ impl Duel {
         element: Element,
     ) -> Option<Reaction> {
         let enabled = self.rule.reactions.clone();
+        let shell = self.shell(catalog, target);
         let aura = &mut self.character_mut(target).expect("checked alive").aura;
         let before = aura.elements().to_vec();
         let reaction = aura.apply(element, catalog.reactions(), &enabled);
+        if let Some(shell) = shell {
+            aura.keep(shell);
+        }
         let after = aura.elements().to_vec();
 
         for gone in before.iter().filter(|element| !after.contains(element)) {
