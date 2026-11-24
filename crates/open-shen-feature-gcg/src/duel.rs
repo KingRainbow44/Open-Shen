@@ -29,8 +29,9 @@ use crate::intent::{
 };
 use crate::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem,
-    GcgDuelLink, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, StartRequest,
+    GcgDuelLink, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, StartRequest, WeekState,
 };
+use crate::week::{self, WeekFinish};
 use crate::{tavern, unlock, watchers};
 
 /// The first `CONST_VALUE_GCG_DUNGEON_ID` entry, which 3.4 loaded for every duel.
@@ -60,6 +61,10 @@ pub enum StartError {
     UnknownQuest(u32),
     #[error("quest {0} is not running")]
     QuestNotRunning(u32),
+    #[error("week guest {0} is not in this week's list")]
+    UnknownWeekGuest(u32),
+    #[error("week guest {0} is locked or plays another level")]
+    WeekGuestNotReady(u32),
 }
 
 impl StartError {
@@ -75,6 +80,8 @@ impl StartError {
             Self::NotInvited => Retcode::GCG_TC_NO_INVITE_DATA,
             Self::UnknownQuest(_) => Retcode::GCG_QUEST_ID_ERROR,
             Self::QuestNotRunning(_) => Retcode::GCG_QUEST_NEED_UNFINISHED,
+            Self::UnknownWeekGuest(_) => Retcode::GCG_WEEK_NPC_NOT_EXIST,
+            Self::WeekGuestNotReady(_) => Retcode::FAIL,
         }
     }
 }
@@ -137,6 +144,7 @@ pub struct StartView<'a> {
     pub in_duel: bool,
     pub invite: Option<GcgTavernInvite>,
     pub quest_running: &'a dyn Fn(QuestId) -> bool,
+    pub week: &'a WeekState,
 }
 
 /// Each kind's gate (official `startWorldLevel`, `startBossLevel`, `startQuestLevel`, the tavern
@@ -151,6 +159,12 @@ pub fn plan_start(
 ) -> Result<DuelPlan, StartError> {
     let business = business_of(level_type).ok_or(StartError::Closed)?;
     let game_id = start_level(view, business, level_id, config_id, tables)?;
+    let custom_params = match business {
+        BusinessType::WeekChallenge => {
+            week::start_params(view.week, config_id, game_id, view.is_open)?
+        }
+        _ => Vec::new(),
+    };
     if view.in_duel {
         return Err(StartError::InDuel);
     }
@@ -159,7 +173,7 @@ pub fn plan_start(
     let game = game.ok_or(StartError::UnknownLevel(game_id))?;
     let reads_conds = !matches!(
         business,
-        BusinessType::Quest | BusinessType::TavernChallenge
+        BusinessType::Quest | BusinessType::TavernChallenge | BusinessType::WeekChallenge
     );
     let rewards = tables.game_rewards.get(game_id.0);
     let locked =
@@ -177,7 +191,7 @@ pub fn plan_start(
         game_id,
         deck: deck.deck,
         fixed_deck: deck.fixed,
-        custom_params: Vec::new(),
+        custom_params,
         dungeon_id: DUEL_DUNGEON,
         point_id: PointId(0),
         forbid_finish_challenges: Vec::new(),
@@ -388,6 +402,10 @@ fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
     let progress = player.get::<GcgProgress>().cloned().unwrap_or_default();
     let challenges = player.get::<GcgChallenges>().cloned().unwrap_or_default();
     let profile = player.get::<Profile>().map(DuelProfile::of);
+    let week = player
+        .get::<GcgTavern>()
+        .map(|tavern| tavern.week.clone())
+        .unwrap_or_default();
     let open = |id| is_open(world, ctx.player, id);
     let quest_running = |quest| quest_state(world, ctx.player, quest) == QuestState::Unfinished;
     let view = StartView {
@@ -398,6 +416,7 @@ fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
         in_duel: player.contains::<GcgActiveDuel>() || player.contains::<GcgDuelLink>(),
         invite: player.get::<GcgTavernInvite>().copied(),
         quest_running: &quest_running,
+        week: &week,
     };
     let (level_id, config_id) = (start.level_id(), start.config_id());
     let planned = plan_start(
@@ -747,7 +766,7 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         .get::<GcgChallenges>(player)
         .cloned()
         .unwrap_or_default();
-    let result = challenge::settle(&mut ch, settle, data.gcg());
+    let (result, week_finish) = settle_challenges(world, player, &mut ch, settle, data.gcg());
     world.entity_mut(player).insert(ch);
     if BusinessType::from_wire(settle.business_type) == Some(BusinessType::TavernChallenge) {
         let mut entity = world.entity_mut(player);
@@ -770,6 +789,12 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         .u32(PROFICIENCY_LIMIT)
         .unwrap_or(u32::MAX);
     gain_proficiency(world, player, uid, &result.proficiency, limit);
+    if week_finish.is_some() {
+        watchers::report_week_finished(world, player);
+    }
+    if week_finish == Some(WeekFinish::ThisWeek) {
+        week::send_info(world, player, uid, false);
+    }
     if ends_active {
         end_duel(world, player, uid, settle, &result, &rewarded);
     }
@@ -778,6 +803,33 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         unlock::on_win(world, player, uid, settle.game_id);
     }
     watchers::report_settle(world, player, settle);
+}
+
+/// A week duel settles through its guest (official `GCGWeekChallenge::onSettle`), others by level.
+fn settle_challenges(
+    world: &mut World,
+    player: Entity,
+    ch: &mut GcgChallenges,
+    settle: &Settle,
+    tables: &GcgTables,
+) -> (SettleResult, Option<WeekFinish>) {
+    if BusinessType::from_wire(settle.business_type) != Some(BusinessType::WeekChallenge) {
+        return (challenge::settle(ch, settle, tables), None);
+    }
+
+    let now = world.resource::<WallClock>().now();
+    let before = world
+        .get::<GcgTavern>(player)
+        .map(|tavern| tavern.week.clone())
+        .unwrap_or_default();
+    let mut week = before.clone();
+    let settled = week::settle(&mut week, ch, settle, tables, now);
+    if week != before {
+        let mut entity = world.entity_mut(player);
+        entity.entry::<GcgTavern>().or_default().into_mut().week = week;
+    }
+
+    (settled.result, settled.finished)
 }
 
 /// Official `getUnfinishedCanTakeRewardChallengeSet`'s exceeded set, checked at the start.
@@ -1006,6 +1058,51 @@ mod tests {
     }
 
     #[test]
+    fn a_week_start_carries_its_guests_params_and_skips_the_level_conds() {
+        let progress = GcgProgress {
+            level: 1,
+            ..GcgProgress::default()
+        };
+        let challenges = GcgChallenges::default();
+        let mut guest = crate::model::WeekGuest::new(7);
+        guest.level_id = GameId(2);
+        guest.unlocked = true;
+        let week = WeekState {
+            refreshed_at: open_shen_types::UnixMillis(5_000),
+            guests: vec![guest],
+            ..WeekState::default()
+        };
+        let sys = valid_deck_owner();
+        let view = StartView {
+            sys: &sys,
+            progress: &progress,
+            challenges: &challenges,
+            is_open: &all_open,
+            in_duel: false,
+            invite: None,
+            quest_running: &never,
+            week: &week,
+        };
+        let plan = |config_id| {
+            let week_type = GCGLevelType::WEEK;
+            plan_start(
+                &view,
+                week_type,
+                GameId(2),
+                config_id,
+                &start_tables(),
+                &limits(),
+            )
+        };
+
+        let started = plan(7).unwrap();
+
+        assert_eq!(started.business, BusinessType::WeekChallenge);
+        assert_eq!(started.custom_params, [7, 5, 0]);
+        assert_eq!(plan(8), Err(StartError::UnknownWeekGuest(8)));
+    }
+
+    #[test]
     fn check_start_refuses_a_locked_level_and_an_invalid_deck() {
         let progress = GcgProgress {
             level: 1,
@@ -1021,6 +1118,7 @@ mod tests {
                 in_duel: false,
                 invite: None,
                 quest_running: &never,
+                week: &WeekState::default(),
             };
             plan_start(&view, kind, GameId(level), 0, &start_tables(), &limits())
         };
@@ -1047,6 +1145,7 @@ mod tests {
                 in_duel: false,
                 invite: None,
                 quest_running: &never,
+                week: &WeekState::default(),
             };
             let world = GCGLevelType::WORLD;
             plan_start(&view, world, GameId(level), 0, &start_tables(), &limits())
@@ -1085,6 +1184,7 @@ mod tests {
                 in_duel: false,
                 invite: None,
                 quest_running: &never,
+                week: &WeekState::default(),
             };
             let boss = GCGLevelType::BOSS;
             plan_start(
@@ -1121,6 +1221,7 @@ mod tests {
             in_duel: true,
             invite: None,
             quest_running: &never,
+            week: &WeekState::default(),
         };
         let pve = GCGLevelType::PVE;
 
@@ -1141,6 +1242,7 @@ mod tests {
             in_duel: true,
             invite: None,
             quest_running: &never,
+            week: &WeekState::default(),
         };
         let world = GCGLevelType::WORLD;
 
@@ -1165,6 +1267,7 @@ mod tests {
             in_duel: false,
             invite: Some(invite),
             quest_running: &|_| true,
+            week: &WeekState::default(),
         };
         let kinds = [
             GCGLevelType::WORLD,
@@ -1200,6 +1303,7 @@ mod tests {
                 in_duel: false,
                 invite: None,
                 quest_running: &quest_running,
+                week: &WeekState::default(),
             };
             let quest = GCGLevelType::QUEST;
             plan_start(
@@ -1249,6 +1353,7 @@ mod tests {
                 in_duel: false,
                 invite,
                 quest_running: &never,
+                week: &WeekState::default(),
             };
             let character = GCGLevelType::CHARACTER;
             plan_start(

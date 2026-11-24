@@ -68,3 +68,4 @@ message GcgWeekGuestBin
   field 1 id uint32 implicit
   field 2 level_id uint32 implicit
   field 3 unlocked bool implicit
+  field 4 finished_at_ms uint64 implicit

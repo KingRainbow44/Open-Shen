@@ -93,6 +93,7 @@ message GcgWeekGuestBin {
   uint32 id = 1;
   uint32 level_id = 2;
   bool unlocked = 3;
+  uint64 finished_at_ms = 4;
 }
 
 // The `feature-gcg/active-duel` part, after the official `GCGGameBriefBin`.

@@ -12,8 +12,11 @@ use open_shen_proto::game::{GCGWeekChallengeInfo, GCGWeekChallengeInfoNotify};
 use open_shen_resources::{GcgTables, GcgWeekLevelRow, GcgWeekNpcType, GcgWeekRefreshRow};
 use open_shen_types::{QuestId, Uid, UnixMillis};
 
+use crate::challenge::{self, Settle, SettleResult};
 use crate::deck;
-use crate::model::{GameId, GcgProgress, GcgTavern, WeekGuest, WeekState};
+use crate::duel::StartError;
+use crate::model::{GameId, GcgChallenges, GcgProgress, GcgTavern, WeekGuest, WeekState};
+use crate::tavern::SCENE_BUILDER_OPEN_STATE;
 
 /// Official `OPEN_STATE_GCG_WEEK_CHALLENGE`.
 pub const WEEK_OPEN_STATE: OpenStateId = OpenStateId(3308);
@@ -212,7 +215,7 @@ pub fn level_up(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) -
     try_unlock(&mut week.guests, inputs)
 }
 
-/// Official `notifyChallengeInfo`; no guest is finished until the week settle exists.
+/// Official `notifyChallengeInfo`.
 pub fn info_notify(
     week: &WeekState,
     tables: &GcgTables,
@@ -228,6 +231,7 @@ pub fn info_notify(
         GCGWeekChallengeInfo {
             unlock_time: unlock_at.map_or(0, deck::secs),
             npc_id: guest.id,
+            is_finished: guest.finished_at != UnixMillis(0),
             ..GCGWeekChallengeInfo::default()
         }
     });
@@ -238,6 +242,125 @@ pub fn info_notify(
         is_notify_npc_change: npc_change,
         ..GCGWeekChallengeInfoNotify::default()
     }
+}
+
+/// Official `startWeekLevel`'s gate; the duel's custom params `[npc_id, refresh, finish]` in secs.
+pub fn start_params(
+    week: &WeekState,
+    npc_id: u32,
+    level_id: GameId,
+    is_open: &dyn Fn(OpenStateId) -> bool,
+) -> Result<Vec<u32>, StartError> {
+    for state in [SCENE_BUILDER_OPEN_STATE, WEEK_OPEN_STATE] {
+        if !is_open(state) {
+            return Err(StartError::NotOpen(state));
+        }
+    }
+    let Some(guest) = week.guests.iter().find(|guest| guest.id == npc_id) else {
+        return Err(StartError::UnknownWeekGuest(npc_id));
+    };
+    if guest.level_id != level_id || !guest.unlocked {
+        return Err(StartError::WeekGuestNotReady(npc_id));
+    }
+
+    let refreshed = deck::secs(week.refreshed_at);
+    let finished = deck::secs(guest.finished_at);
+    Ok(vec![npc_id, refreshed, finished])
+}
+
+/// Which guest a won week settle names, from its custom params.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WeekSettle {
+    /// This week's guest at the index, unlocked, unfinished and on the settled level.
+    Current(usize),
+    /// A guest of an earlier week; `finished` as it was when its duel started.
+    Stale {
+        finished: bool,
+    },
+    Refused,
+}
+
+pub fn settle_kind(week: &WeekState, level_id: GameId, custom_params: &[u32]) -> WeekSettle {
+    let [npc_id, refreshed, finished, ..] = *custom_params else {
+        return WeekSettle::Refused;
+    };
+    if refreshed != deck::secs(week.refreshed_at) {
+        return WeekSettle::Stale {
+            finished: finished != 0,
+        };
+    }
+
+    let ready = |guest: &WeekGuest| {
+        guest.level_id == level_id && guest.unlocked && guest.finished_at == UnixMillis(0)
+    };
+    match week.guests.iter().position(|guest| guest.id == npc_id) {
+        Some(index) if ready(&week.guests[index]) => WeekSettle::Current(index),
+        _ => WeekSettle::Refused,
+    }
+}
+
+/// Whose week a settle finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WeekFinish {
+    ThisWeek,
+    PastWeek,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WeekSettled {
+    pub result: SettleResult,
+    pub finished: Option<WeekFinish>,
+}
+
+/// Official `GCGWeekChallenge::onSettle`, run instead of the level's settle.
+pub fn settle(
+    week: &mut WeekState,
+    ch: &mut GcgChallenges,
+    settle: &Settle,
+    tables: &GcgTables,
+    now: UnixMillis,
+) -> WeekSettled {
+    if !settle.is_win {
+        return WeekSettled::default();
+    }
+
+    let level = settle.game_id;
+    let mut finished = None;
+    let result = match settle_kind(week, level, &settle.custom_params) {
+        WeekSettle::Refused => challenge::proficiency(ch, settle, tables),
+        WeekSettle::Stale { finished: true } => {
+            let result = challenge::proficiency(ch, settle, tables);
+            ch.finished.remove(&level);
+            result
+        }
+        WeekSettle::Stale { finished: false } => {
+            let result = challenge::settle(ch, settle, tables);
+            if challenge::all_finished(ch, level, tables) {
+                finished = Some(WeekFinish::PastWeek);
+            }
+            ch.finished.remove(&level);
+            result
+        }
+        WeekSettle::Current(index) => {
+            let result = challenge::settle(ch, settle, tables);
+            if challenge::all_finished(ch, level, tables) {
+                week.guests[index].finished_at = now;
+                finished = Some(WeekFinish::ThisWeek);
+            }
+            result
+        }
+    };
+
+    WeekSettled { result, finished }
+}
+
+/// The finished guests' levels, whose level challenges a refresh drops.
+pub fn finished_levels(week: &WeekState) -> Vec<GameId> {
+    let finished = week
+        .guests
+        .iter()
+        .filter(|guest| guest.finished_at != UnixMillis(0));
+    finished.map(|guest| guest.level_id).collect()
 }
 
 /// Official `getRefreshDays` with the week starting on Monday.
@@ -448,6 +571,9 @@ fn update<R>(
         step(&mut week, &inputs, &mut rng)
     });
 
+    if week.refreshed_at != before.refreshed_at {
+        drop_finished_levels(world, player, &before);
+    }
     if week != before {
         let mut entity = world.entity_mut(player);
         entity.entry::<GcgTavern>().or_default().into_mut().week = week;
@@ -456,7 +582,17 @@ fn update<R>(
     result
 }
 
-fn send_info(world: &mut World, player: Entity, uid: Uid, npc_change: bool) {
+/// Official `refreshNpcInfo` forgets the finished guests' level challenges before the roll.
+fn drop_finished_levels(world: &mut World, player: Entity, before: &WeekState) {
+    let Some(mut ch) = world.get_mut::<GcgChallenges>(player) else {
+        return;
+    };
+    for level in finished_levels(before) {
+        ch.finished.remove(&level);
+    }
+}
+
+pub(crate) fn send_info(world: &mut World, player: Entity, uid: Uid, npc_change: bool) {
     let data = world.resource::<GameData>().0.clone();
     let week = current_week(world, player);
     let notify = info_notify(
@@ -491,9 +627,14 @@ fn clock(world: &World) -> WeekClock {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgWeekLevelCond, GcgWeekNpcRefresh, Table};
+    use open_shen_resources::{
+        GcgChallengeReward, GcgChallengeRow, GcgGameRewardRow, GcgWeekLevelCond, GcgWeekNpcRefresh,
+        Table,
+    };
+    use open_shen_types::{Retcode, RewardId};
 
     use super::*;
+    use crate::model::ChallengeId;
 
     /// Monday 2026-11-16, 04:00 UTC, the reset opening `NOW`'s week.
     const MONDAY_RESET: UnixMillis = UnixMillis(1_794_801_600_000);
@@ -816,6 +957,216 @@ mod tests {
         assert_eq!(week.refresh_level, 4);
         let unlocked = |guest: &WeekGuest| guest.unlocked || guest.id == NO_LEVEL_BELOW_5;
         assert!(week.guests.iter().all(unlocked), "{:?}", week.guests);
+    }
+
+    /// Guest 201 on level 2011 and 101 on 1011, both unlocked, this week refreshed at Monday.
+    fn this_week() -> WeekState {
+        let mut guests = locked(&[201, 101]);
+        for guest in &mut guests {
+            guest.level_id = GameId(guest.id * 10 + 1);
+            guest.unlocked = true;
+        }
+
+        WeekState {
+            refreshed_at: MONDAY_RESET,
+            refresh_level: 2,
+            guests,
+        }
+    }
+
+    fn all_open(_: OpenStateId) -> bool {
+        true
+    }
+
+    #[test]
+    fn a_week_start_needs_both_states_the_guest_its_level_and_its_unlock() {
+        let week = this_week();
+        let mut locked_guest = week.clone();
+        locked_guest.guests[1].unlocked = false;
+        let only = |open: OpenStateId| move |id: OpenStateId| id == open;
+
+        let no_builder = start_params(&week, 201, GameId(2011), &only(WEEK_OPEN_STATE));
+        let no_week = start_params(&week, 201, GameId(2011), &only(SCENE_BUILDER_OPEN_STATE));
+        let missing = start_params(&week, 202, GameId(2021), &all_open);
+        let other_level = start_params(&week, 201, GameId(1011), &all_open);
+        let still_locked = start_params(&locked_guest, 101, GameId(1011), &all_open);
+
+        assert_eq!(
+            no_builder,
+            Err(StartError::NotOpen(SCENE_BUILDER_OPEN_STATE))
+        );
+        assert_eq!(no_week, Err(StartError::NotOpen(WEEK_OPEN_STATE)));
+        assert_eq!(missing, Err(StartError::UnknownWeekGuest(202)));
+        assert_eq!(other_level, Err(StartError::WeekGuestNotReady(201)));
+        assert_eq!(still_locked, Err(StartError::WeekGuestNotReady(101)));
+        assert_eq!(
+            missing.unwrap_err().retcode(),
+            Retcode::GCG_WEEK_NPC_NOT_EXIST
+        );
+    }
+
+    #[test]
+    fn a_week_start_carries_the_guest_and_the_weeks_refresh_and_finish_times() {
+        let mut week = this_week();
+        week.guests[0].finished_at = UnixMillis(MONDAY_RESET.0 + DAY_MS);
+
+        let fresh = start_params(&week, 101, GameId(1011), &all_open);
+        let replayed = start_params(&week, 201, GameId(2011), &all_open);
+
+        let monday = deck::secs(MONDAY_RESET);
+        assert_eq!(fresh, Ok(vec![101, monday, 0]));
+        assert_eq!(replayed, Ok(vec![201, monday, monday + 86_400]));
+    }
+
+    fn week_tables() -> GcgTables {
+        let challenge = |id| GcgChallengeRow {
+            id,
+            challenge_type: "GCG_CHALLENGE_WIN".into(),
+            param_list: vec![String::new(); 4],
+            progress: 1,
+            is_achieve_fail: false,
+        };
+        let reward = |challenge_id| GcgChallengeReward {
+            challenge_id,
+            reward_id: RewardId(challenge_id + 100),
+        };
+        let level = |level_id, challenges: &[u32]| GcgGameRewardRow {
+            level_id,
+            challenge_reward_list: challenges.iter().copied().map(reward).collect(),
+            ..GcgGameRewardRow::default()
+        };
+        let levels = vec![level(2011, &[1, 2]), level(1011, &[1])];
+
+        GcgTables {
+            challenges: Table::from_rows("challenges", vec![challenge(1), challenge(2)]).unwrap(),
+            game_rewards: Table::from_rows("rewards", levels).unwrap(),
+            ..tables()
+        }
+    }
+
+    fn week_won(npc_id: u32, level: u32, refreshed: UnixMillis, finished: u32) -> Settle {
+        Settle {
+            business_type: 8,
+            game_id: GameId(level),
+            is_win: true,
+            custom_params: vec![npc_id, deck::secs(refreshed), finished],
+            ..Settle::default()
+        }
+    }
+
+    #[test]
+    fn a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done() {
+        let tables = week_tables();
+        let mut week = this_week();
+        let mut ch = GcgChallenges::default();
+        ch.finished.insert(GameId(2011), [ChallengeId(1)].into());
+        let now = clock().now;
+
+        let lost = Settle {
+            is_win: false,
+            ..week_won(201, 2011, MONDAY_RESET, 0)
+        };
+        let lost = settle(&mut week, &mut ch, &lost, &tables, now);
+        let won = settle(
+            &mut week,
+            &mut ch,
+            &week_won(201, 2011, MONDAY_RESET, 0),
+            &tables,
+            now,
+        );
+        let again = settle(
+            &mut week,
+            &mut ch,
+            &week_won(201, 2011, MONDAY_RESET, 0),
+            &tables,
+            now,
+        );
+
+        assert_eq!(lost, WeekSettled::default());
+        assert_eq!(won.result.newly_finished, [ChallengeId(2)]);
+        assert_eq!(won.finished, Some(WeekFinish::ThisWeek));
+        assert_eq!(week.guests[0].finished_at, now);
+        assert_eq!(again, WeekSettled::default());
+    }
+
+    #[test]
+    fn a_settle_naming_another_guest_or_level_or_too_few_params_grants_nothing() {
+        let tables = week_tables();
+        let mut week = this_week();
+        let mut ch = GcgChallenges::default();
+        let now = clock().now;
+        let short = Settle {
+            custom_params: vec![201, deck::secs(MONDAY_RESET)],
+            ..week_won(201, 2011, MONDAY_RESET, 0)
+        };
+
+        for refused in [
+            week_won(202, 2011, MONDAY_RESET, 0),
+            week_won(201, 1011, MONDAY_RESET, 0),
+            short,
+        ] {
+            assert_eq!(
+                settle_kind(&week, refused.game_id, &refused.custom_params),
+                WeekSettle::Refused
+            );
+            let settled = settle(&mut week, &mut ch, &refused, &tables, now);
+            assert!(settled.result.newly_finished.is_empty() && settled.finished.is_none());
+        }
+        assert!(ch.finished.is_empty());
+    }
+
+    #[test]
+    fn a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges() {
+        let tables = week_tables();
+        let mut week = this_week();
+        let mut ch = GcgChallenges::default();
+        let now = clock().now;
+        let last_week = UnixMillis(MONDAY_RESET.0 - 7 * DAY_MS);
+
+        let open = settle(
+            &mut week,
+            &mut ch,
+            &week_won(101, 1011, last_week, 0),
+            &tables,
+            now,
+        );
+        ch.finished.insert(GameId(1011), [ChallengeId(1)].into());
+        let done = settle(
+            &mut week,
+            &mut ch,
+            &week_won(101, 1011, last_week, 7),
+            &tables,
+            now,
+        );
+
+        assert_eq!(open.result.newly_finished, [ChallengeId(1)]);
+        assert_eq!(open.finished, Some(WeekFinish::PastWeek));
+        assert!(done.result.newly_finished.is_empty() && done.finished.is_none());
+        assert!(ch.finished.is_empty());
+        assert_eq!(week, this_week());
+    }
+
+    #[test]
+    fn a_refresh_drops_the_challenges_of_the_finished_guests_only() {
+        let mut week = this_week();
+        week.guests[1].finished_at = clock().now;
+
+        assert_eq!(finished_levels(&week), [GameId(1011)]);
+    }
+
+    #[test]
+    fn a_finished_guest_shows_finished_in_the_week_notify() {
+        let mut week = this_week();
+        week.guests[1].finished_at = clock().now;
+
+        let notify = info_notify(&week, &tables(), 2, clock(), false);
+
+        let finished: Vec<bool> = notify
+            .challenge_info_list
+            .iter()
+            .map(|info| info.is_finished)
+            .collect();
+        assert_eq!(finished, [false, true]);
     }
 
     #[test]
