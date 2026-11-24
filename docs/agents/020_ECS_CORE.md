@@ -901,11 +901,6 @@ None.
 - [11-23-2026] (16:12:55) on `fix/game-integration-r-review`: `rewind_wall_clock` takes a world's clock back for a
   lowered admin offset (030), moving wall timers and `PausableClock` anchors with it; `WallClock::set`
   still ignores an earlier value. Tests written before the code; failed first and passed the gate.
-- [11-23-2026] (22:06:15) On `feat/feature-exploration-blossom-conds-and-catalog`: `SettleLimits::default`'s
-  `max_signals` is 8000 (030's runtime default too). A teleport into a dense block loaded more
-  groups than 800 signals settle, the guard dropped the queued `GroupDispatch`es and a ley line
-  camp's `EVENT_GROUP_REFRESH` never ran (069). Official's 800 caps one player's `EventCenter`,
-  and official handles group events outside it, so the world-wide queue here needs more room.
 - [11-23-2026] (22:30:05) on `fix/game-ingame-r12-fails`: `Event::COUNTS_TOWARD_CAP` keeps
   world-group's group events out of the 800 signal cap (the in-game run dropped up to 197
   `GroupDispatch` on scene entries); 046's per group loop cap bounds them instead. Tests written

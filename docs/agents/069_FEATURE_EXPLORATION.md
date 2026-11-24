@@ -2055,13 +2055,6 @@ None.
   group load calls `ChangeDeathZone(330111, {is_open = true})` when `GetDeathZoneStatus` reads 0),
   which the official server runs the same way; the matched zones still start closed. No code
   change; the seam's in-game check is reworded to expect the reopen, not run.
-- [11-23-2026] (22:06:48) In-game finding R12-2 on `feat/feature-exploration-blossom-conds-and-catalog`: a
-  teleport to a Mondstadt camp loaded the camp group with enough others that the world's settle
-  guard (800 signals) dropped the queued `GroupDispatch`es, so `RefreshBlossomGroup` set suite 2
-  but its `EVENT_GROUP_REFRESH` never ran: no outcrop, no schedule state 1. The cap is now 8000
-  (020, 030). Script binding tests, failed first: the camp group's own load creates the outcrop,
-  with a 900-gadget group loading in the same settle. In-game check on
-  `open-shen-script-feature-exploration`'s `blossom.rs` entry, unticked, not run.
 - [11-23-2026] (22:11:17) Design, W7 on `feat/feature-exploration-blossom-conds-and-catalog`:
   - Activity conds (official `checkRefreshCondIsMeet`, `onActivityCondMeet`/`Expire`):
     `BlossomReads::activity_cond: fn(&World, Entity, u32, u32) -> bool` (official
