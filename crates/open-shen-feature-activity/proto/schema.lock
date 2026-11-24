@@ -90,6 +90,7 @@ message VintageDetailBin
   field 4 open_camp_stages uint32 repeated
   field 5 open_camps uint32 repeated
   field 6 finished_camps uint32 repeated
+  field 7 collected_item_num uint32 implicit
 message WinterCampBattleBin
   field 1 id uint32 implicit
   field 2 is_finished bool implicit
