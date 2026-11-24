@@ -173,6 +173,7 @@ impl TestCatalog {
             skill_tag_list: vec![skill_tag(tag)],
             skill_json: script.to_owned(),
             choose_target_list: Vec::new(),
+            not_active: false,
         });
 
         self
@@ -242,6 +243,17 @@ impl TestCatalog {
             .map(|&(key, value)| (key, GcgDeclaredValue::Damage { value }));
         self.declared_values
             .insert(name.to_owned(), values.collect());
+
+        self
+    }
+
+    /// Marks skill `id` `notActive`.
+    pub fn not_active(mut self, id: u32) -> Self {
+        for row in &mut self.skills {
+            if row.id == id {
+                row.not_active = true;
+            }
+        }
 
         self
     }

@@ -115,7 +115,7 @@ impl Duel {
                 self.reroll(catalog, who, dice)
             }
             (Awaiting::DieSelect { .. }, Operation::SelectOnStage { character, dice }) => {
-                self.choose_after_defeat(who, character, &dice)
+                self.choose_after_defeat(catalog, who, character, &dice)
             }
             (Awaiting::Action { .. }, op) => self.main_operation(catalog, who, op),
             _ => Err(OpError::WrongPhase(self.phase)),
@@ -136,7 +136,7 @@ impl Duel {
                 targets,
                 replace,
             } => self.play_card(catalog, who, card, &dice, &targets, replace),
-            Operation::Tune { card, die } => self.tune(who, card, die),
+            Operation::Tune { card, die } => self.tune(catalog, who, card, die),
             Operation::SelectOnStage { character, dice } => {
                 self.switch(catalog, who, character, &dice)
             }
@@ -301,7 +301,7 @@ impl Duel {
         if finished {
             self.done_waiting(who);
             if self.phase == Phase::Reroll {
-                self.hand_turn();
+                self.hand_turn(catalog);
             } else if !self.awaiting.waits_for(who.other()) {
                 self.enter_main(catalog);
             }
@@ -312,6 +312,7 @@ impl Duel {
 
     fn choose_after_defeat(
         &mut self,
+        catalog: &CardCatalog,
         who: Controller,
         character: CardGuid,
         dice: &[u32],
@@ -331,7 +332,7 @@ impl Duel {
         self.die_queue.retain(|queued| *queued != who);
         self.done_waiting(who);
         if self.die_queue.is_empty() {
-            self.hand_turn();
+            self.hand_turn(catalog);
         }
 
         Ok(())
@@ -357,13 +358,15 @@ impl Duel {
         let (Some(cost), true) = (&skill_def.cost, runnable) else {
             return Err(OpError::SkillUnavailable(skill));
         };
-        if skill_def.tag == Some(SkillTag::Passive) || !self.can_attack(catalog, active) {
+        let direct = skill_def.tag != Some(SkillTag::Passive) && !skill_def.not_active;
+        if !direct || !self.can_attack(catalog, active) {
             return Err(OpError::SkillUnavailable(skill));
         }
         let revised = self.skill_cost(catalog, who, active, skill, cost);
         let payment = self.check_payment(who, dice, &revised.cost, character.energy)?;
 
         self.open_pack(ActionKind::Attack, Some(who));
+        self.attack_dice = Some(self.fields[who.index()].dice.len());
         self.spend(who, &payment, active);
         self.fields[who.index()].round_vars.skills += 1;
         if skill_def.tag == Some(SkillTag::Burst) {
@@ -379,7 +382,8 @@ impl Duel {
             targets: Vec::new(),
         });
         self.resolve(catalog, actions);
-        self.after_combat_action(who);
+        self.attack_dice = None;
+        self.after_combat_action(catalog, who);
 
         Ok(())
     }
@@ -506,9 +510,9 @@ impl Duel {
         actions.push(Action::Fire(event(TriggerPoint::AfterPlayCard)));
         self.resolve(catalog, actions);
         if slowly {
-            self.after_combat_action(who);
+            self.after_combat_action(catalog, who);
         } else {
-            self.after_fast_action();
+            self.after_fast_action(catalog);
         }
 
         Ok(())
@@ -677,7 +681,13 @@ impl Duel {
         });
     }
 
-    fn tune(&mut self, who: Controller, card: CardGuid, die: u32) -> Result<(), OpError> {
+    fn tune(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        die: u32,
+    ) -> Result<(), OpError> {
         self.check_hand_cards(who, &[card])?;
         // Official `reboot` checks only the index: an Omni or own-element die is taken too.
         if self.fields[who.index()]
@@ -717,7 +727,7 @@ impl Duel {
             after,
             reason: Reason::Reboot,
         });
-        self.after_fast_action();
+        self.after_fast_action(catalog);
 
         Ok(())
     }
@@ -753,9 +763,9 @@ impl Duel {
         }));
         self.resolve(catalog, actions);
         if quick {
-            self.after_fast_action();
+            self.after_fast_action(catalog);
         } else {
-            self.after_combat_action(who);
+            self.after_combat_action(catalog, who);
         }
 
         Ok(())
@@ -772,11 +782,11 @@ impl Duel {
             return;
         }
         self.current = who.other();
-        self.hand_turn();
+        self.hand_turn(catalog);
     }
 
     /// The turn goes to the other side unless it already passed.
-    fn after_combat_action(&mut self, who: Controller) {
+    pub(crate) fn after_combat_action(&mut self, catalog: &CardCatalog, who: Controller) {
         if self.outcome.is_some() {
             return;
         }
@@ -784,12 +794,12 @@ impl Duel {
             self.current = who.other();
         }
 
-        self.hand_turn();
+        self.hand_turn(catalog);
     }
 
-    fn after_fast_action(&mut self) {
+    fn after_fast_action(&mut self, catalog: &CardCatalog) {
         if self.outcome.is_none() {
-            self.hand_turn();
+            self.hand_turn(catalog);
         }
     }
 }
@@ -1461,5 +1471,23 @@ mod tests {
         assert_eq!(duel.character(b).unwrap().hp, 7);
         assert_eq!(duel.character(active).unwrap().energy, 1);
         assert_eq!(duel.current(), Controller::B);
+    }
+
+    #[test]
+    fn a_not_active_skill_is_refused_as_an_attack() {
+        let catalog = CardCatalog::for_tests().not_active(11012).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+
+        let elemental = Operation::Attack {
+            skill: SkillId(11012),
+            dice: vec![0, 1, 2],
+        };
+        let refused = duel.apply(&catalog, Controller::A, elemental, T0);
+
+        assert_eq!(
+            refused.unwrap_err(),
+            OpError::SkillUnavailable(SkillId(11012))
+        );
     }
 }
