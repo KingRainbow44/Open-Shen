@@ -98,6 +98,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     then open the tip and close it; its new mark clears, and after a relog it stays read.
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
+- `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
+  `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
+  progress and vars), `WatcherIndex`.
 - `stats.rs`: Official `PlayerWatcherComp`'s collectors, on the player's game time:
   `skill_used` (the 15 s skill window; above 2 energy skills it steps each
   `USE_ENERGY_SKILL_NUM_TIMELIMIT` watcher whose p0 the count reaches, once per 15 s), `mark` and
@@ -113,9 +116,6 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** glide from a high cliff for a while and land; achievement 81021
     (`MAX_FLY_TIME` 80000) shows the glide's milliseconds, and 81020 (`MAX_FLY_MAP_DISTANCE` 500)
     the straight distance in metres. A shorter glide after leaves both unchanged.
-- `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
-  `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
-  progress and vars), `WatcherIndex`.
 - `table.rs`: `TriggerHandler`, `TriggerMode` (`Server` with an optional refresh, `Client`,
   `Leaf`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`, `id_set` (a `;` or `,`
   separated param, public for leaf owners); `table/` holds the handlers.
@@ -212,6 +212,12 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     (Mondstadt waypoints, of 23) in the achievements menu, run `tp 2381 230 37 3` and step onto
     waypoint 34 (scene 3, x 2376, z 35) until it activates; 80031 shows one more.
   - [x] **In-game:** after that, relog; achievement 80031 shows the same count.
+- `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
+  `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `MAX_DASH_TIME`, `MAX_FLY_TIME` and
+  `MAX_FLY_MAP_DISTANCE` (progress set to the record, the last only above 0, on a rise and as
+  their refresh).
+  - [ ] **In-game:** with activity watchers 5006001 to 5006004 (`CLIMB`, `FLY`, `DASH`,
+    `CUR_AVATAR_HURT`) live, climb, glide, sprint and take a hit, a second apart; each counts one.
 - `table/world.rs`: `GROUP_NOTIFY` (the action tuples, the group area's city and the listed
   areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene), `MONSTER_DIE` (a co-op kill only with
   `可联机`), `MP_KILL_MONSTER_NUM` (describe ids) and `MP_KILL_MONSTER_ID_NUM`.
@@ -220,12 +226,6 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     last point, whose action marks `2013, 3, 1`; 80058 shows one more.
   - [x] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
     open a common chest; it shows one more.
-- `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
-  `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `MAX_DASH_TIME`, `MAX_FLY_TIME` and
-  `MAX_FLY_MAP_DISTANCE` (progress set to the record, the last only above 0, on a rise and as
-  their refresh).
-  - [ ] **In-game:** with activity watchers 5006001 to 5006004 (`CLIMB`, `FLY`, `DASH`,
-    `CUR_AVATAR_HURT`) live, climb, glide, sprint and take a hit, a second apart; each counts one.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one
