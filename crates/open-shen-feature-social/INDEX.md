@@ -80,7 +80,7 @@ game's chat commands talk through.
   `mp_available`, the own detail's from the `IsMpModeAvailable` prop), `GetPlayerSocialDetailReq`
   (own, the contact's at level 60 and world level 8 with its head avatar's picture, or multi's
   brief; `PLAYER_NOT_EXIST`). Every detail carries `birthday`, zeroes when unset.
-  - [ ] **In-game:** on a fresh account with no birthday set, open Paimon menu > edit profile >
+  - [x] **In-game:** on a fresh account with no birthday set, open Paimon menu > edit profile >
     Change Namecard; the default card 210001 is marked current, and the gate trace of the login's
     `GetPlayerSocialDetailRsp` shows `birthday` present.
   - [ ] **In-game:** open your own profile card while in a story quest domain; the co-op state
