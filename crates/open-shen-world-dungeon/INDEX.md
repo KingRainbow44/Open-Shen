@@ -65,7 +65,7 @@ settle and its countdown.
     party.
   - [x] **In-game:** quit a domain from the pause menu; the player returns to the entrance.
     Enter again, log out inside the domain and log in; the player starts at the entrance.
-  - [ ] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
+  - [x] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
     again on the result screen; a fresh run starts with the objective reset.
   - [ ] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
     `tp 2658 301 123 3`, `killall all`; the client loads straight into dungeon 2002 (39404
@@ -151,7 +151,7 @@ settle and its countdown.
   `onRestartGuestReply`: `request` restarts a lone run at once and asks a co-op run's players
   (`RestartInvite` on the scene, the owner agreed), `reply` tells each answer to the others, ends
   the invite on a no and restarts once all agreed; a player leaving ends it (not official).
-  - [ ] **In-game:** clear a daily domain alone, claim the reward tree and press Continue
+  - [x] **In-game:** clear a daily domain alone, claim the reward tree and press Continue
     challenge; the gate decodes `DungeonRestartReq` (7857), a fresh run starts with the objective
     reset, and no invite dialog shows.
   - [ ] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host
@@ -192,7 +192,7 @@ settle and its countdown.
   the uid, `DungeonStatueClaimed`), `StatuePlan`.
   - [x] **In-game:** clear a domain and claim the reward tree with original resin; the reward
     list shows, resin drops by the cost, and claiming again is refused.
-  - [ ] **In-game:** clear a domain alone and claim the reward tree; the reward panel opens with
+  - [x] **In-game:** clear a domain alone and claim the reward tree; the reward panel opens with
     Exit and Continue challenge, and exiting gives no "You have not claimed the rewards" warning.
   - [x] **In-game:** as above in co-op with two 7.2 clients; each player's own claim opens their
     reward panel.
@@ -213,7 +213,7 @@ settle and its countdown.
   - [x] **In-game:** clear a 20-resin domain holding Fragile Resin and claim with it, if the
     dialog offers it; one Fragile Resin is spent and the reward list shows three times the
     panel's amounts.
-  - [ ] **In-game:** after claiming the reward tree, the reward menu lists what was obtained and
+  - [x] **In-game:** after claiming the reward tree, the reward menu lists what was obtained and
     offers leaving (back to the domain door) and challenging again (the domain restarts).
   - [ ] **In-game:** in co-op, after the claim, challenging again unlocks after the client's
     delay; every player is asked, the domain restarts only once all accept, and one decline or
