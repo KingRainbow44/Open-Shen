@@ -85,8 +85,10 @@ and info hooks, and the moderation callout.
 - `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
   (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
-  props on spawn, all behind `[game.world] climate_meter`.
-  - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
+  props on spawn, all behind `[game.world] climate_meter`. `ClimateMeterFull` moves the player
+  to `trans_target` among the area's trans points (unlocks of the world owner, as official
+  `Scene::isPointUnlocked`) through `begin_transfer`.
+  - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
@@ -155,8 +157,9 @@ and info hooks, and the moderation callout.
   `GetDailyDungeonEntryInfoReq`
   handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
-  level and point unlocks, each recommendation filled by `dungeon_records::entry_info` for the
-  requester.
+  level, point unlocks and finished quests, each recommendation filled by
+  `dungeon_records::entry_info` for the requester and the 7.2 `is_explorable` set from the
+  entrance's explore conditions.
   - [x] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
     entry panel opens listing its difficulties, and the first one can be entered.
   - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
@@ -169,6 +172,10 @@ and info hooks, and the moderation callout.
     panel lists every series.
   - [ ] **In-game:** open the Adventurer's Handbook, Domains tab; the daily domains list with
     their rewards for today.
+  - [ ] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
+    then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains
+    instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open
+    domain (scene 3 point 48) and the trials list as open.
   - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same
     domains list as in Teyvat.
   - [ ] **In-game:** from the 2026-11-30 reset (roster 1's first pool), `tp 609 228 1755 3` and
@@ -226,7 +233,7 @@ and info hooks, and the moderation callout.
   unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
   the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`,
   `GroupLinkAllNotify` and `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` the first
-  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s wall timer per
+  two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s player-clock timer per
   player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
   sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine

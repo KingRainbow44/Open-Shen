@@ -26,6 +26,7 @@ use open_shen_resources::{
 use open_shen_types::{ItemCount, Retcode, RewardId, UnixMillis};
 
 use super::points::add_points;
+use super::purchase;
 use super::schedule::{BattlePassWindows, Season, cycle_at};
 use super::{BattlePass, MissionStatus, RewardTag, Track, refresh_code};
 use crate::send_to;
@@ -546,7 +547,7 @@ fn set_reward_plan(world: &mut World, player: Entity, plan: u32) -> Result<Vec<u
     Ok(affected)
 }
 
-/// Official without its `checkCanBuyBattlePass`, which the purchase's `RechargeReq` runs.
+/// Official `onGetBattlePassProductReq`; a `checkCanBuyBattlePass` refusal names no product.
 pub(crate) fn on_get_product(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -561,15 +562,25 @@ pub(crate) fn on_get_product(
         return rsp;
     };
 
+    let play_type = ProductPlayType::from_code(req.battle_pass_product_play_type);
+    let checked = play_type.ok_or(Retcode::FAIL).and_then(|kind| {
+        purchase::check_purchase(world, ctx.player, season.schedule_id, kind).map(|()| kind)
+    });
+    let kind = match checked {
+        Ok(kind) => kind,
+        Err(code) => {
+            rsp.retcode = code.0;
+            return rsp;
+        }
+    };
+
     rsp.cur_schedule_id = season.schedule_id;
     let data = world.resource::<GameData>().0.clone();
-    let play_type = ProductPlayType::from_code(req.battle_pass_product_play_type);
-    if let Some((product_id, price_tier)) =
-        play_type.and_then(|kind| data.shop().play_product(kind))
-    {
+    if let Some((product_id, price_tier)) = data.shop().play_product(kind) {
         rsp.product_id = product_id.to_owned();
         rsp.price_tier = price_tier.to_owned();
     }
+
     rsp
 }
 
@@ -630,7 +641,7 @@ pub fn buy_levels(world: &mut World, player: Entity, levels: u32) -> Result<(), 
     Ok(())
 }
 
-/// Official `unlockPaidBattlePass`, for the admin product grant.
+/// Official `normalUnlockPaidBattlePass`, for the admin grant and the Gnostic Hymn order.
 pub fn unlock_paid(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let (mut pass, season) = current(world, player).ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
     if pass.track != Track::Free {
@@ -639,12 +650,13 @@ pub fn unlock_paid(world: &mut World, player: Entity) -> Result<(), Retcode> {
 
     pass.track = Track::Paid;
     world.entity_mut(player).insert(pass);
+    send_cur_schedule(world, player);
     let notify = BattlePassBuySuccNotify {
         schedule_id: season.schedule_id,
+        product_play_type: ProductPlayType::BattlePassNormal.code(),
         ..BattlePassBuySuccNotify::default()
     };
     send_to(world, player, notify);
-    send_cur_schedule(world, player);
     save(world, player);
     Ok(())
 }
@@ -902,7 +914,21 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.pass().track, Track::Paid);
-        assert_eq!(harness.sent_of::<BattlePassBuySuccNotify>().len(), 1);
+        let sent = harness.sent();
+        let schedule = sent
+            .iter()
+            .position(|packet| matches!(packet, Packet::BattlePassCurScheduleUpdateNotify(_)));
+        let bought = sent
+            .iter()
+            .position(|packet| matches!(packet, Packet::BattlePassBuySuccNotify(_)));
+        assert!(schedule.is_some() && schedule < bought);
+        let Some(Packet::BattlePassBuySuccNotify(bought)) = bought.map(|at| &sent[at]) else {
+            panic!("a battle pass purchase notify expected");
+        };
+        assert_eq!(
+            bought.product_play_type,
+            ProductPlayType::BattlePassNormal.code()
+        );
         assert_eq!(unlock_paid(&mut harness.world, player), Err(Retcode::FAIL));
     }
 
@@ -927,10 +953,14 @@ mod tests {
     fn the_product_request_names_the_running_schedule() {
         let mut idle = Harness::new();
         let ctx = idle.ctx();
+        let hymn = GetBattlePassProductReq {
+            battle_pass_product_play_type: ProductPlayType::BattlePassNormal.code(),
+            ..GetBattlePassProductReq::default()
+        };
 
-        let none = on_get_product(&mut idle.world, &ctx, GetBattlePassProductReq::default());
+        let none = on_get_product(&mut idle.world, &ctx, hymn.clone());
         let mut harness = at_level(0);
-        let some = on_get_product(&mut harness.world, &ctx, GetBattlePassProductReq::default());
+        let some = on_get_product(&mut harness.world, &ctx, hymn);
 
         assert_eq!(none.retcode, Retcode::BATTLE_PASS_NO_SCHEDULE.0);
         assert_eq!((some.retcode, some.cur_schedule_id), (0, SCHEDULE));
@@ -946,6 +976,7 @@ mod tests {
         };
 
         let normal = on_get_product(&mut harness.world, &ctx, ask(1));
+        let extra = on_get_product(&mut harness.world, &ctx, ask(2));
         let upgrade = on_get_product(&mut harness.world, &ctx, ask(3));
         let unknown = on_get_product(&mut harness.world, &ctx, ask(4));
 
@@ -954,10 +985,49 @@ mod tests {
             (BP_NORMAL_PRODUCT, "Tier_10")
         );
         assert_eq!(
-            (upgrade.product_id.as_str(), upgrade.price_tier.as_str()),
-            (BP_UPGRADE_PRODUCT, "Tier_12")
+            (extra.product_id.as_str(), extra.price_tier.as_str()),
+            (BP_EXTRA_PRODUCT, "Tier_20")
         );
-        assert_eq!((unknown.retcode, unknown.product_id.as_str()), (0, ""));
+        assert_eq!(
+            (upgrade.retcode, upgrade.product_id.as_str()),
+            (Retcode::FAIL.0, "")
+        );
+        assert_eq!(
+            (
+                unknown.retcode,
+                unknown.cur_schedule_id,
+                unknown.product_id.as_str()
+            ),
+            (Retcode::FAIL.0, 0, "")
+        );
+    }
+
+    #[test]
+    fn the_product_request_refuses_a_pass_already_bought() {
+        let mut harness = at_level(0);
+        let ctx = harness.ctx();
+        let ask = |battle_pass_product_play_type| GetBattlePassProductReq {
+            battle_pass_product_play_type,
+            ..GetBattlePassProductReq::default()
+        };
+        harness.pass_mut().track = Track::Paid;
+
+        let normal = on_get_product(&mut harness.world, &ctx, ask(1));
+        let upgrade = on_get_product(&mut harness.world, &ctx, ask(3));
+
+        assert_eq!(
+            (
+                normal.retcode,
+                normal.cur_schedule_id,
+                normal.product_id.as_str()
+            ),
+            (Retcode::BATTLE_PASS_HAS_BUYED.0, 0, "")
+        );
+        assert_eq!(normal.battle_pass_product_play_type, 1);
+        assert_eq!(
+            (upgrade.retcode, upgrade.product_id.as_str()),
+            (0, BP_UPGRADE_PRODUCT)
+        );
     }
 
     #[test]

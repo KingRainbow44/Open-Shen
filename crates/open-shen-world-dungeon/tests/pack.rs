@@ -60,12 +60,32 @@ fn the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level() {
         return;
     };
 
-    let listed = daily_entrances(&data, SceneId(3), 1, 40, |_| true, closed).unwrap();
+    let listed = daily_entrances(&data, SceneId(3), 1, 40, |_| true, |_| false, closed).unwrap();
 
     assert_eq!(listed.len(), 51);
     let daily_domain = listed.iter().find(|daily| daily.config_id == 11).unwrap();
     assert_eq!(daily_domain.point_id, PointId(131));
     assert_eq!(daily_domain.recommend, Some(DungeonId(5256)));
+}
+
+#[test]
+fn every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_ones_below() {
+    let Some(data) = real_pack(&[Area::Scene, Area::Dungeon]) else {
+        return;
+    };
+    let explorable = |level| {
+        daily_entrances(&data, SceneId(3), 1, level, |_| true, |_| false, closed)
+            .unwrap()
+            .iter()
+            .filter(|daily| daily.explorable)
+            .map(|daily| daily.config_id)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(explorable(10).len(), 51);
+    let below = explorable(9);
+    assert_eq!(below.len(), 14);
+    assert!(below.contains(&1) && below.iter().all(|&config| config == 1 || config > 1000));
 }
 
 #[test]

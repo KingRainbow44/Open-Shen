@@ -636,7 +636,12 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   since the 7.2 client maps only `item_data_list`, one
   `AvatarExpeditionItemData { item_list, basic_info { avatar_guid, exp_id, hour_time,
   shorten_ratio } }` per avatar taken (without the guid the 7.2 result row shows `?`);
-  `extra_item_list` stays empty until the extra output proud skills are built.
+  `extra_item_list` (the 3.4 one and each entry's 7.2 one) carries the extra output proud skills'
+  share: official `takeReward` takes the best ratio in (0, 1) among the avatar's inherent proud
+  skills of `PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT` (params city, hours, chance per 10000, ratio;
+  7.2's nine rows keep 3.4's layout) whose city and hours match and whose chance hits, then
+  official `randomExtraItemsForLifeEffectTalent` for one batch with the fraction rolled; the drop
+  and the share are granted together.
   `AvatarExpeditionAllDataReq` answers the whole map.
 
 ### Mirror avatars (`mirror.rs`)
@@ -962,7 +967,8 @@ Handled here: `AvatarPromoteReq`, `AvatarPromoteGetRewardReq`, `AvatarSkillUpgra
 `AvatarExpeditionStartReq`, `AvatarExpeditionCallBackReq`, `AvatarExpeditionGetRewardReq`,
 `AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq`, `AvatarExtraLevelUpgradeReq`, and
 the 7.2 character screen's `GetAvatarRecommendationReq` and `GetReliquaryRecommendationReq`
-(answered empty).
+(answered empty), and the handbook Training Guide's `BatchGetGameplayRecommendationReq` (each
+entry refused, below).
 Handled by 032 with functions here: `WearEquipReq`, `TakeoffEquipReq`, `AvatarUpgradeReq`.
 
 Sent: `AvatarDataNotify`, `AvatarAddNotify`, `AvatarDelNotify`, `AddNoGachaAvatarCardNotify`,
@@ -1292,9 +1298,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] The 7.2 start list: `requested_starts` and `start_all`, several expeditions per request.
   - [x] The expedition shorten ratio (`shorten_ratio`, `expedition_duration`, saved) and the
     avatar guid in the 7.2 reward entries.
+  - [x] The expedition extra output proud skills (`extra_ratio`, `extra_share`, `Taken`).
   - [ ] Flycloaks (`AvatarWearFlycloakReq`, `unlock_flycloak`, `AvatarGainFlycloakNotify`, the
-    owned list, blocked on 018's name map); the expedition extra output proud skills and the
-    dead avatar (152) check; the friendship refresh on quest, point and promote
+    owned list, blocked on 018's name map); the dead avatar (152) check; the friendship refresh on quest, point and promote
     changes; the `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
     `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
 - [x] `trial.rs`: tests, then grants and removal. Built:
@@ -2004,3 +2010,18 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   dressing room hung waiting for it), and `scene_weapon` fills the new
   `SceneWeaponInfo.weapon_skin_id` (7.2 field 11), so the field model can show a worn skin after
   scene entry. Tests first in world-scene's `info.rs` and `skin.rs`; the live refresh stays open.
+- [11-24-2026] (01:30:00) Design for the handbook Training Guide on
+  `fix/feature-achievement-handbook-domains-training` (7.2 client, human report): its button sends
+  `BatchGetGameplayRecommendationReq` (7.2 23630, Open Shen name, base command 1791: the shown
+  avatar, `reason`, a page value, a bool and one `GetGameplayRecommendationReq` per party avatar,
+  each a `type` 3 skill request) and waits for `BatchGetGameplayRecommendationRsp` (9239, base
+  1792); unanswered, it drops back to the Paimon menu. The 7.2 reply handler opens the guide only
+  when the answer is `SUCC` and its list is not empty, and the echoed `reason` and page value match
+  the page that asked; an entry with a retcode set or fewer than three skills falls back to the
+  client's own skill order. Official 3.4 has only the single `GetGameplayRecommendationReq`, which
+  answers `AVATAR_ID_ERROR` (115) for an avatar without the server's recommendation config
+  (`079#gameplay-recommendation-config`). `recommend.rs` answers the batch `SUCC`, echoing the
+  avatar, reason, page value and bool, with one entry per request in order: its avatar and `type`,
+  `AVATAR_ID_ERROR`, no detail. Unit test on the pure `batch_answer`, seen failing on a `todo!()`
+  first; in-game: the guide opens. The single `GetGameplayRecommendationReq` (3515) stays unhandled
+  until a 7.2 page is seen sending it.

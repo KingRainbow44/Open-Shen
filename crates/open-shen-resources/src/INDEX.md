@@ -119,8 +119,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
   read into `SceneTables` when present.
 - `climate_area.rs`: `ClimateAreaTypes` from `Scripts/Scene/<N>/scene<N>_climate_areas.json`:
-  each area's official `JsonClimateType` code by `area_id` and its `ClimateAreaShape` (polygon
-  and heights), `json_climate_type_code`; an unknown name or an id twice fails.
+  each area's official `JsonClimateType` code by `area_id` and its `ClimateAreaShape` (polygon,
+  heights and `transPoints` in file order), `json_climate_type_code`; an unknown name or an id
+  twice fails.
 - `common_polygon.rs`: `CommonPolygons` from `Scripts/Scene/<N>/scene<N>_common_polygons.json`
   (official `ConfigCommonPolygon`: `CommonPolygon` with `PolygonKind` and its height border, and
   `contains`), read into `SceneTables::common_polygons`.
@@ -177,7 +178,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
-  (the entrance point, its type, a trial entry's weekly boss dungeons and the handbook flag),
+  (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
+  explore conditions, `DungeonEntryCond`, with their `condComb`),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`

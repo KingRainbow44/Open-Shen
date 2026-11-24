@@ -21,7 +21,7 @@ list).
   - [ ] **In-game:** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
     `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and
     use Aranyaka from the bag without relogging; the Aranara catalog shows entry 1.
-  - [ ] **In-game:** with Aranara collection 1 finished as above, relog, then use Aranyaka from
+  - [x] **In-game:** with Aranara collection 1 finished as above, relog, then use Aranyaka from
     the bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the
     Aranara catalog shows entry 1.
 - `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads` (the scene tag
@@ -123,11 +123,11 @@ list).
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
   the routine open and close and the `SET_GADGET_CHAIN_LEVEL` actions.
-  - [ ] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
+  - [x] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
     Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward
     can be claimed from the offering menu, one time only.
-  - [ ] **In-game:** run `openstate 2000 1` and `give 304 75`, then offer at the Sacred Sakura
+  - [x] **In-game:** run `openstate 2000 1` and `give 304 75`, then offer at the Sacred Sakura
     at the Grand Narukami Shrine; it climbs to level 3, the client gets
     `GadgetChainLevelChangeNotify` with chain 100002 at 2, and after a relog
     `GadgetChainLevelUpdateNotify` still carries chain 100002 at 2.
