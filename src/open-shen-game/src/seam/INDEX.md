@@ -294,7 +294,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the
     Paimon menu; the in-world clock keeps running, and changing the world level is refused for
     co-op.
-  - [ ] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock
+  - [x] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock
     keeps running.
   - [ ] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI
     shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing
@@ -677,7 +677,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, move the avatar far faster than
     it can run (set its position a long way ahead every frame); the client shows the disconnect
     prompt.
-  - [ ] **In-game:** once 054's `PlayerSetPauseReq` is handled (nothing emits `PauseChanged`
+  - [x] **In-game:** once 054's `PlayerSetPauseReq` is handled (nothing emits `PauseChanged`
     before that), alone in your world, open the Paimon menu and wait one in-game hour's worth of
     seconds; the clock in the time menu has not moved.
 - `scene.rs`: The `UnlockTransPointReq` handler (official `onUnlockTransPointReq`: own world only,
@@ -696,16 +696,16 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
     boat appears.
-  - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
+  - [x] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
     without adding it again, and it still shows after teleporting into a domain and back out.
-  - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
+  - [x] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
     still shows on the map afterwards.
   - [x] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
     only: nothing unlocks a Statue of The Seven yet.
   - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
     locked and nothing moves.
-  - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
+  - [x] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
     waypoints unlocked before the relog still show unlocked.
   - [ ] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and
     the guest can teleport to one of them.
