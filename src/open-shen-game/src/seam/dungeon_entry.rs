@@ -207,6 +207,7 @@ fn daily_info(
         dungeon_entry_id: entrance.point_id.0,
         recommend_dungeon_entry_info: recommended,
         is_explorable: entrance.explorable,
+        dungeon_id_list: entrance.dungeons.iter().map(|dungeon| dungeon.0).collect(),
         ..DailyDungeonEntryInfo::default()
     }
 }

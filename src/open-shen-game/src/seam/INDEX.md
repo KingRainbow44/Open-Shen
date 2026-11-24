@@ -158,8 +158,9 @@ and info hooks, and the moderation callout.
   handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
   level, point unlocks and finished quests, each recommendation filled by
-  `dungeon_records::entry_info` for the requester and the 7.2 `is_explorable` set from the
-  entrance's explore conditions.
+  `dungeon_records::entry_info` for the requester, the 7.2 `is_explorable` set from the
+  entrance's explore conditions and `dungeon_id_list` the entrance's dungeons of the day, whose
+  reward previews the 7.2 row shows.
   - [x] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
     entry panel opens listing its difficulties, and the first one can be entered.
   - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
@@ -170,8 +171,9 @@ and info hooks, and the moderation callout.
     1001 loads the domain and ticks the quest step.
   - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a Sunday; the
     panel lists every series.
-  - [ ] **In-game:** open the Adventurer's Handbook, Domains tab; the daily domains list with
-    their rewards for today.
+  - [ ] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
+    then Artifacts; each row's "Potential Rewards" shows its artifact set icons. Weapon
+    Ascension and Talent Ascension rows show today's material icons.
   - [ ] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
     then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains
     instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open
