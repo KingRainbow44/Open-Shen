@@ -149,6 +149,12 @@ pub enum TriggerPoint {
     AddCharacter,
     /// A character of `side` gained HP from a heal; the event's `amount` is the HP gained.
     Healed,
+    /// `side` declared the end of its round (official `GCG_TRIGGER_ACTION_PASS_POST`).
+    DeclareEnd,
+    /// `side`'s turn opens in Main (official `GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`).
+    BeforeAction,
+    /// A card of `side` left play, as every one does (official `GCG_TRIGGER_ON_CARD_DIE`).
+    CardLeavePlay,
 }
 
 /// Official `GCGExecEffect*`.
@@ -193,6 +199,9 @@ pub enum Effect {
         /// Starts its `GCG_TOKEN_SHIELD` at this, over its scripts'.
         #[serde(default)]
         shield: Option<Value>,
+        /// The card prepares this skill, as a `prepare` of its own scripts would.
+        #[serde(default)]
+        prepare: Option<SkillId>,
     },
     /// `count` picks of `cards`; `prefer_absent` first picks ids not in `place` nor picked yet.
     CreateRandomCard {
@@ -425,6 +434,9 @@ pub enum Modifier {
         /// Takes one of this token per use, instead of a usage, and never leaves play for it.
         #[serde(default)]
         spend: Option<TokenKey>,
+        /// Takes no usage.
+        #[serde(default)]
+        keep_usage: bool,
     },
     BeingHitDamageReduceToHalf {
         #[serde(default)]
@@ -472,6 +484,9 @@ pub enum Modifier {
         keep_usage: bool,
         #[serde(default)]
         scope: ReviseScope,
+        /// Takes one of this token per use instead of a usage.
+        #[serde(default)]
+        spend: Option<TokenKey>,
     },
     PlayCardCostRevise {
         delta: CostDelta,
@@ -479,6 +494,9 @@ pub enum Modifier {
         when: Condition,
         #[serde(default)]
         on: Option<CostSlot>,
+        /// Takes one of this token per use instead of a usage.
+        #[serde(default)]
+        spend: Option<TokenKey>,
     },
     ChangeCharacterReviseCost {
         delta: CostDelta,
@@ -501,6 +519,8 @@ pub enum Modifier {
     },
     FixRerollDice {
         face: DiceGen,
+        #[serde(default)]
+        when: Condition,
     },
     /// A skill of the owner's characters gains no energy while `when` holds on its event.
     NoEnergyGain {
@@ -530,10 +550,11 @@ impl Modifier {
             | Self::BeingHitDamageReduceToHalf { when }
             | Self::AttachPhysicDamageToElement { when, .. }
             | Self::SetDamageElement { when, .. }
+            | Self::FixRerollDice { when, .. }
             | Self::NoEnergyGain { when } => {
                 when.values(out);
             }
-            Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::FixRerollDice { .. } => {}
+            Self::ElementShell { .. } | Self::ExtraReroll { .. } => {}
         }
     }
 }
@@ -668,6 +689,38 @@ pub enum Condition {
     },
     /// The last skill a character used set off a reaction.
     SkillReacted,
+    /// The cur card is of this kind.
+    CurCardKind {
+        kind: CardKind,
+    },
+    /// The dice of the cost being revised, as revised so far.
+    CostDice {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The first character `target` names has `element` applied.
+    HasAura {
+        target: Target,
+        element: Element,
+    },
+    /// The event's switch left a character of id `card`.
+    SwitchedFrom {
+        card: CardId,
+    },
+    /// The damage's target had `element` applied before the hit.
+    TargetAura {
+        element: Element,
+    },
+    /// The cur card has id `card`.
+    CurCardIs {
+        card: CardId,
+    },
+    /// The owner played a card of the cur card's id earlier this match.
+    CurCardPlayedBefore,
+    /// The last skill a character used set off one of these reaction skills (a Swirl's element).
+    SkillReactionIn {
+        skills: Vec<SkillId>,
+    },
     /// Uses this duel of the cur skill by the cur character, the running one included.
     SkillUsesThisMatch {
         cmp: Cmp,
@@ -783,7 +836,8 @@ impl Condition {
             | Self::InPlayVar { value, .. }
             | Self::CurCardCost { value, .. }
             | Self::CharactersHolding { value, .. }
-            | Self::CharacterHp { value, .. } => {
+            | Self::CharacterHp { value, .. }
+            | Self::CostDice { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -801,6 +855,13 @@ impl Condition {
             | Self::TargetDefeated
             | Self::SkillDealt { .. }
             | Self::SkillReacted
+            | Self::SkillReactionIn { .. }
+            | Self::CurCardKind { .. }
+            | Self::CurCardIs { .. }
+            | Self::CurCardPlayedBefore
+            | Self::TargetAura { .. }
+            | Self::HasAura { .. }
+            | Self::SwitchedFrom { .. }
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }
@@ -828,9 +889,11 @@ pub enum Value {
     Var {
         token: TokenKey,
     },
-    /// That count of the owner's.
+    /// That count of the owner's, or of the opponent's with `of`.
     Count {
         count: Count,
+        #[serde(default)]
+        of: Side,
     },
     /// A number the firing event carries, 0 when it has none.
     Event {
@@ -866,6 +929,8 @@ pub enum Target {
     SelectedSecond,
     Summons,
     OpponentSummons,
+    /// The owner's combat statuses.
+    CombatStatuses,
     /// The owner's standby character missing the most HP, the first of a tie; none unhurt.
     StandbyMostHurt,
     /// The owner's living characters below their maximum energy, the active one then the next.
@@ -903,8 +968,9 @@ pub enum Place {
     Hand,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum Side {
+    #[default]
     Own,
     Opponent,
 }
@@ -995,6 +1061,14 @@ pub enum Count {
     Summons,
     /// Cards the owner played this round, the running one included.
     Plays,
+    /// Distinct elements of the owner's characters, defeated ones included.
+    ElementKinds,
+    /// Dice of the row costs of the cards attached to the owner's characters.
+    EquippedCost,
+    /// Distinct faces among the owner's dice, Omni included.
+    DiceKinds,
+    /// The owner's supports that left play this match.
+    SupportsDiscarded,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1099,6 +1173,7 @@ mod tests {
                 on: None,
                 keep_usage: false,
                 scope: ReviseScope::Covered,
+                spend: None,
             }
         );
         let Modifier::DamageRevise { when, .. } = &script.modifiers[0] else {
@@ -1218,6 +1293,7 @@ mod tests {
                 on: None,
                 keep_usage: true,
                 scope: ReviseScope::Covered,
+                spend: None,
             }
         );
         assert_eq!(

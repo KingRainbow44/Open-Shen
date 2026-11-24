@@ -1,7 +1,7 @@
 use crate::catalog::{CardCatalog, SkillTag};
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{Dice, DieFace, Element};
-use crate::ids::{CardGuid, CardId, Controller, TokenKey};
+use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
 use crate::resolve::{Action, SkillUse};
 use crate::script::{
@@ -85,7 +85,7 @@ impl Duel {
                         continue;
                     };
                     self.stats[owner.index()].reactions += 1;
-                    self.skill_reacted = true;
+                    self.skill_reactions.push(reaction.skill);
                     self.result_seq += 1;
                     let seq = self.result_seq;
                     self.emit(Msg::NoDamageSkillResult {
@@ -135,6 +135,7 @@ impl Duel {
                 one_per_side,
                 usage,
                 shield,
+                prepare,
             } => {
                 let created = Created {
                     id: *card,
@@ -145,6 +146,7 @@ impl Duel {
                     one_per_side: *one_per_side,
                     usage: *usage,
                     shield: *shield,
+                    prepare: *prepare,
                 };
                 self.create_card(catalog, ctx, created)
             }
@@ -167,6 +169,7 @@ impl Duel {
                         one_per_side: false,
                         usage: None,
                         shield: None,
+                        prepare: None,
                     };
                     actions.extend(self.create_card(catalog, ctx, created));
                 }
@@ -477,6 +480,7 @@ impl Duel {
                 self.most_hurt(own).into_iter().collect()
             }
             Target::OpponentSummons => self.fields[owner.other().index()].summons.clone(),
+            Target::CombatStatuses => self.fields[owner.index()].combat_statuses.clone(),
             Target::OwnCharacter(id) => self.fields[owner.index()]
                 .characters
                 .iter()
@@ -920,6 +924,7 @@ impl Duel {
         };
 
         let card = field.characters[slot];
+        let left = field.characters[from];
         self.fields[side.index()].active = Some(slot);
         self.fields[side.index()]
             .round_vars
@@ -932,6 +937,7 @@ impl Duel {
         });
         let event = Event {
             character: Some(card),
+            from: Some(left),
             ..Event::at(TriggerPoint::AfterSwitch, side)
         };
 
@@ -1041,6 +1047,7 @@ impl Duel {
             one_per_side,
             usage,
             shield,
+            prepare,
         } = created;
         let duration =
             duration.map(|rounds| (TokenKey::ROUND_COUNT, self.value(catalog, ctx, rounds)));
@@ -1095,6 +1102,9 @@ impl Duel {
             for &(token, value) in &overrides {
                 actions.extend(self.set_token(catalog, existing, token, value, Reason::Effect));
             }
+            if prepare.is_some() {
+                self.cards.get_mut(&existing).expect("in play").prepares = prepare;
+            }
             return actions;
         }
         let limit = match zone {
@@ -1108,13 +1118,9 @@ impl Duel {
 
         let card = self.add_card(id, controller, zone);
         let tokens = self.starting_tokens(catalog, card);
-        for (token, value) in tokens.into_iter().chain(overrides) {
-            self.cards
-                .get_mut(&card)
-                .expect("just added")
-                .tokens
-                .insert(token, value);
-        }
+        let state = self.cards.get_mut(&card).expect("just added");
+        state.tokens.extend(tokens.into_iter().chain(overrides));
+        state.prepares = prepare;
         self.place_created(controller, zone, holder, card);
         if zone == Zone::Summon {
             self.stats[controller.index()].summons_created += 1;
@@ -1337,7 +1343,11 @@ impl Duel {
             card: Some(card),
             ..Event::at(TriggerPoint::LeavePlay, owner)
         };
-        let actions = self.collect(catalog, &event);
+        let mut actions = self.collect(catalog, &event);
+        actions.push(Action::Fire(Event {
+            point: TriggerPoint::CardLeavePlay,
+            ..event
+        }));
 
         let state = self.cards.get_mut(&card).expect("in play");
         let zone = state.zone;
@@ -1358,6 +1368,9 @@ impl Duel {
         }
 
         let field = &mut self.fields[owner.index()];
+        if zone == Zone::Assist {
+            field.supports_discarded += 1;
+        }
         for cards in [
             &mut field.combat_statuses,
             &mut field.summons,
@@ -1417,6 +1430,7 @@ pub(crate) struct Created {
     one_per_side: bool,
     usage: Option<Value>,
     shield: Option<Value>,
+    prepare: Option<SkillId>,
 }
 
 /// A refreshed token: reset to `start`, or with a cap, `start` added up to it (never lowered).
@@ -1684,6 +1698,7 @@ mod tests {
                 one_per_side: false,
                 usage: None,
                 shield: None,
+                prepare: None,
             },
         );
         assert_eq!(duel.next_guid, full);
@@ -2077,6 +2092,7 @@ mod tests {
             one_per_side: false,
             usage: None,
             shield: None,
+            prepare: None,
         };
 
         let mut usages = Vec::new();
@@ -2282,6 +2298,22 @@ mod tests {
 
         assert_eq!(own_left, 0);
         assert!(duel.field(Controller::B).summons.is_empty());
+    }
+
+    #[test]
+    fn combat_statuses_names_the_owners_combat_statuses_only() {
+        let catalog = with_card(CardCatalog::for_tests(), SUMMON, GcgCardType::OnStage, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, SUMMON, combat);
+        create(&mut duel, &catalog, Controller::B, SUMMON, combat);
+        let a = duel.active(Controller::A).unwrap();
+
+        let destroy = r#"{"type": "DestroyCard", "target": "CombatStatuses"}"#;
+        run(&mut duel, &catalog, a, effect(destroy));
+
+        assert!(duel.field(Controller::A).combat_statuses.is_empty());
+        assert_eq!(duel.field(Controller::B).combat_statuses.len(), 1);
     }
 
     #[test]

@@ -454,6 +454,7 @@ mod duels {
                 one_per_side: false,
                 usage: None,
                 shield: None,
+                prepare: None,
             },
         );
 
