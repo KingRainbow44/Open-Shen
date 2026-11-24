@@ -1,11 +1,12 @@
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Debug;
 use std::hash::Hash;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    AchievementTables, AnimalCodexCountType, MonsterTables, ReliquaryCodexRow, ReliquaryRow, Table,
+    AchievementTables, AnimalCodexCountType, MonsterTables, PushTipsRow, ReliquaryCodexRow,
+    ReliquaryRow, Table,
 };
 use open_shen_types::{ConfigId, EquipType, GroupId, ItemId, MainQuestId, MonsterId, SceneId};
 use tracing::warn;
@@ -24,6 +25,8 @@ pub struct CodexIndex {
     by_view: HashMap<(SceneId, GroupId, ConfigId), u32>,
     by_push_tip: HashMap<u32, u32>,
     push_tip_of: HashMap<u32, u32>,
+    /// A grouped tutorial entry to every entry of its push tip group.
+    push_tip_groups: HashMap<u32, BTreeSet<u32>>,
     /// An artifact to the entry of its set and rank.
     by_reliquary: HashMap<ItemId, u32>,
     /// A `Reliquary` entry to every artifact row of its set and rank, with its slot.
@@ -94,6 +97,30 @@ impl CodexIndex {
         index.add_reliquaries(&tables.reliquary_codex, reliquaries);
 
         index
+    }
+
+    /// Official `getPushtipsGroupIdByCodexId` and `findCodexIdSetByPushtipsGroupId` in one map.
+    pub fn with_push_tip_groups(mut self, tips: &Table<PushTipsRow>) -> Self {
+        let mut groups: HashMap<u32, BTreeSet<u32>> = HashMap::new();
+        for (&codex_id, &tip) in &self.push_tip_of {
+            let group = tips.get(tip).map_or(0, |row| row.group_id);
+            if group != 0 {
+                groups.entry(group).or_default().insert(codex_id);
+            }
+        }
+
+        for members in groups.into_values() {
+            for &codex_id in &members {
+                self.push_tip_groups.insert(codex_id, members.clone());
+            }
+        }
+        self
+    }
+
+    /// The entries sharing a tutorial's recent list slot: its group, else itself.
+    pub fn push_tip_group(&self, codex_id: u32) -> BTreeSet<u32> {
+        let group = self.push_tip_groups.get(&codex_id).cloned();
+        group.unwrap_or_else(|| BTreeSet::from([codex_id]))
     }
 
     /// Official `rewriteReliquaryConfig` keys, then every artifact row of each set and rank.
@@ -264,7 +291,8 @@ fn is_artifact_slot(slot: EquipType) -> bool {
 
 pub(crate) fn init(world: &mut World, init: &WorldInit) {
     let data = &init.data;
-    let index = CodexIndex::build(data.achievement(), &data.item().reliquaries);
+    let index = CodexIndex::build(data.achievement(), &data.item().reliquaries)
+        .with_push_tip_groups(&data.watcher().push_tips);
     world.insert_resource(index);
 }
 
@@ -480,6 +508,27 @@ pub(crate) mod tests {
 
     fn unlock(input: CodexInput) -> Option<(CodexType, u32)> {
         test_index().unlock(&monster_tables(), &input)
+    }
+
+    #[test]
+    fn grouped_tutorials_share_one_recent_slot_and_the_rest_keep_their_own() {
+        let tip = |push_tips_id, group_id| PushTipsRow {
+            push_tips_id,
+            group_id,
+            ..PushTipsRow::default()
+        };
+        let tips = vec![tip(TIP, 1), tip(BARE_TIP, 1), tip(PAID_TIP, 0)];
+        let tips = Table::from_rows("push tips", tips).unwrap();
+
+        let index = test_index().with_push_tip_groups(&tips);
+
+        let shared = BTreeSet::from([TIP_CODEX, BARE_TIP_CODEX]);
+        assert_eq!(index.push_tip_group(TIP_CODEX), shared);
+        assert_eq!(index.push_tip_group(BARE_TIP_CODEX), shared);
+        assert_eq!(
+            index.push_tip_group(PAID_TIP_CODEX),
+            BTreeSet::from([PAID_TIP_CODEX])
+        );
     }
 
     #[test]

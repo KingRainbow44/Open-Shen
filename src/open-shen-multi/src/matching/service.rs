@@ -369,6 +369,10 @@ impl MatchService {
             }
             MatchKind::Gcg(_) => (GCG_PLAYERS, GCG_PLAYERS, gcg_confirm),
         };
+        let new_player = match kind {
+            MatchKind::Dungeon(dungeon) => self.match_sizes.new_player(dungeon),
+            _ => None,
+        };
 
         Some(PoolRules {
             max_players,
@@ -379,7 +383,7 @@ impl MatchService {
             host_timeout: Duration::from_millis(config.host_timeout_ms),
             sync_timeout: Duration::from_millis(config.sync_timeout_ms),
             team_confirm,
-            new_player: None,
+            new_player,
         })
     }
 }

@@ -240,8 +240,9 @@ pub fn clear(world: &mut World, player: Entity) -> usize;
 Official 3.4 keeps cooldowns per group only (`checkWidgetGroupCoolDown`,
 `updateWidgetGroupCoolDown`): a group with no config row is `NOT_FOUND_CONFIG`, a use before
 `last_use + coolDownSuccess|coolDownFail` is `ITEM_IN_COOLDOWN`, and a started group without a
-config row lasts 60 s on success and 5 s on failure. `isUnderTimeScale` is read but runs on the
-wall clock. `is_force_ignore_cd` skips the check only for a holder of `testing.widget.ignore_cd`
+config row lasts 60 s on success and 5 s on failure. An `isUnderTimeScale` group stamps and checks
+the player's game time instead of the wall clock (official `getPlayerTimeMs`; the 7.2 client
+reads the capture net's shared group 23 so). `is_force_ignore_cd` skips the check only for a holder of `testing.widget.ignore_cd`
 (`IGNORE_CD_NODE`, 003's grammar, so `-testing.widget.ignore_cd` withholds it from a holder of
 `testing.*`); for anyone else it is ignored and logged at `debug!`. Permissions are passed in by the
 seam (`UseContext`), since no `AccountPermissions` component exists (034 keeps them on the
@@ -252,9 +253,9 @@ Official stores each group's `last_use_time` (ms) and the end is `last_use + len
 against the clock; the anchor point keeps its own last use the same way. Official's clock never
 runs back, ours can (034's `time` command): a use stamped on a clock later rewound would leave
 a cooldown longer than its group. `settle` brings every group's `last_use` and the anchor and
-bonfire last uses down to `now`, so no cooldown outlasts its own length; a world's
-`WallClock` never runs back, so `settle_player` runs once per world on `PlayerPhase::Spawned`
-and the clamped values are what the save keeps. `clear` (034's `widget clearcd`) drops every
+bonfire last uses down to `now`, so no cooldown outlasts its own length; a lowered offset takes
+a running world's `WallClock` back too, so `settle_player` runs on every `PlayerPhase::Login`
+(a relog into the same world included) and the clamped values are what the save keeps. `clear` (034's `widget clearcd`) drops every
 group and the anchor and bonfire uses and sends each dropped group with time 0, as official's
 ignore-cd notify does, then the anchor point notify.
 
@@ -326,7 +327,9 @@ Player-side checks, in order (official `quickUseWidgetNew`): a quick-use materia
 (`WIDGET_NOT_SET_QUICK_USE`); `check_usable` (above); kind known (`INVALID_WIDGET_MATERIAL_ID`)
 and not `Activity` (`WIDGET_NOT_ACTIVE`); the group cooldown; the request's `param` oneof matches
 the kind (`WIDGET_QUICK_USE_REQ_PARAM_ERROR`: location for gadget builder and bonfire, camera
-info for cameras); `ConsumeOne` needs `check_cost` of one. A bag use (official `onWidgetDoBagReq`
+info for cameras); `ConsumeOne` needs `check_cost` of one, except for an attach ability group or
+capture widget, whose quick use pays nothing (official `WidgetAttachAbilityGroup::onQuickUse`;
+a capture net is paid on the catch). A bag use (official `onWidgetDoBagReq`
 and `doBag`) answers `FAIL` for a material with no widget row, then runs `check_usable`; only an
 anchor point, a bonfire, a buff toy or a gadget creator is used from the bag, slot tags or not,
 with the same checks minus the slot. Every other kind answers `FAIL` (official
@@ -722,7 +725,8 @@ saved; only anchor points persist, as officially. Official counterparts: `Player
   world-scene's `AvatarSwitched` (`attach_group::on_avatar_changed`)
   and `TransferFinished` (`weather_wizard::refresh` and `attach_group::take_off`, official
   `PostEnterSceneEvent`).
-- Consumed directly: `PlayerPhase::Login` (expire anchors); `PlayerPhase::Spawned` (expire
+- Consumed directly: `PlayerPhase::Login` (settle the cooldowns, expire anchors);
+  `PlayerPhase::Spawned` (expire
   anchors, arm the anchor expiry timer, re-add each slot's ability group); the burst at
   `RANK_WIDGET`; player-core's `GadgetChainLevelChanged` for the weather wizard and `ItemsLost`
   for the quick-use attach ability group (`attach_group::on_player_event`).
@@ -1029,7 +1033,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   is the legacy file's named `$type` by material (25 of 104 resolve), never a hash shared with
   another material; permissions reach `check_quick_use` through `UseContext` from the seam;
   effects name no avatar, the seam picks the current one; anchor ids count from 1; kinds without
-  a reason of their own pay with `PLAYER_USE_ITEM`; `isUnderTimeScale` runs on the wall clock;
+  a reason of their own pay with `PLAYER_USE_ITEM`;
   the lunch box sets take every row's lists rather than finding the lunch box class. Not wired
   into the game here: the stock plugin list, the seam handlers (`QuickUseWidgetReq`,
   `WidgetDoBagReq`, `AnchorPointOpReq`, `UseWidgetCreateGadgetReq`, `UseWidgetRetractGadgetReq`,
@@ -1194,3 +1198,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
     with `MISS`. Official also measures from the monster that started the fight; world-combat's
     `InCombat` does not name it, so only the avatar counts. Tests seen failing first. In-game
     checks on the crate's and the seam's `INDEX.md`, not run.
+- [11-24-2026] (08:31:42) In-game fixes on `fix/game-ingame-lead4-fails-2`: the capture net's
+  shared group 23 is `isUnderTimeScale`, and official stamps such a group on `getPlayerTimeMs`;
+  the 7.2 client read our wall-clock end against the player's game time and locked E with a
+  1794859000 s ring, so `now_of` picks the clock per group. An attach ability group's quick use
+  paid one net per Z press (official `onQuickUse` pays nothing, `onDoCapture` pays on the catch),
+  so the last net could never be shot. `settle_player` moved from `Spawned` to `Login`, since a
+  relog into a running world after `time reset` spawns nothing. The login and quick use tests
+  were seen failing first; the player time assertion was written with the fix. In-game checks on
+  the crate's `INDEX.md`, not run.

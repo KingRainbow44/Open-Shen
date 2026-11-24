@@ -67,7 +67,7 @@ use crate::excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ShareCdRow,
 };
-use crate::excel::matching::{DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
+use crate::excel::matching::{DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, EnvAnimalGatherRow, EnvAnimalWeightRow, MonsterAffixRow,
     MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow,
@@ -309,6 +309,7 @@ const DUNGEON_ROSTER_EXCEL: &str = "ExcelBinOutput/DungeonRosterConfigData.json"
 const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const MATCH_PUNISH_EXCEL: &str = "ExcelBinOutput/MatchPunishExcelConfigData.json";
+const MATCH_NEW_RULE_EXCEL: &str = "ExcelBinOutput/MatchNewRuleExcelConfigData.json";
 const DRAFT_EXCEL: &str = "ExcelBinOutput/DraftExcelConfigData.json";
 const GALLERY_EXCEL: &str = "ExcelBinOutput/GalleryExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
@@ -527,6 +528,8 @@ pub struct DungeonTables {
     pub mp_play_matches: Table<MpPlayMatchRow>,
     /// Keyed by refusal count.
     pub match_punishes: Table<MatchPunishRow>,
+    /// One per dungeon sub type; `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
+    pub match_new_rules: Vec<MatchNewRuleRow>,
     pub drafts: Table<DraftRow>,
     /// Scene minigames; 051's galleries run in dungeons and the big world alike.
     pub galleries: Table<GalleryRow>,
@@ -1544,6 +1547,7 @@ impl DungeonTables {
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
             match_punishes: load.read_table(MATCH_PUNISH_EXCEL),
+            match_new_rules: load.rows(MATCH_NEW_RULE_EXCEL),
             drafts: load.read_table(DRAFT_EXCEL),
             galleries: load.read_table(GALLERY_EXCEL),
         };
@@ -1562,6 +1566,7 @@ impl DungeonTables {
             self.matches.len(),
             self.mp_play_matches.len(),
             self.match_punishes.len(),
+            self.match_new_rules.len(),
             self.drafts.len(),
             self.galleries.len(),
         ]

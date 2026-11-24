@@ -1,9 +1,9 @@
 //! Components both sides of the seam share; each has exactly one writer side.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use open_shen_proto::game::{OnlinePlayerInfo, SceneAvatarInfo};
-use open_shen_types::{AbilityHash, AvatarId, FightProp, ItemId};
+use open_shen_types::{AbilityHash, AvatarId, FightProp, ItemId, SkillId};
 
 use crate::prelude::*;
 
@@ -149,9 +149,88 @@ pub struct Stamina {
     pub cur_temporary: StaminaValue,
 }
 
+/// Official `updateCdTime` reads the player clock this far ahead.
+const CD_CLOCK_LEAD_MS: u64 = 200;
+
+/// One skill's queued charges, official `Skill`: each use's full cooldown, the oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SkillCooldown {
+    /// Player clock time the oldest queued charge started.
+    pub start_ms: u64,
+    pub full_cd_ms: VecDeque<u32>,
+}
+
+impl SkillCooldown {
+    /// Official `updateCdTime`: drops each charge already over and moves the start past it.
+    pub fn settle(&mut self, now_ms: u64) {
+        let mut passed = self.elapsed_ms(now_ms);
+        while let Some(&full) = self.full_cd_ms.front() {
+            let full = u64::from(full);
+            if full > passed {
+                break;
+            }
+            passed -= full;
+            self.start_ms += full;
+            self.full_cd_ms.pop_front();
+        }
+    }
+
+    /// Official `pass_cd_time_ms_`; only true after a `settle` at the same `now_ms`.
+    pub fn passed_ms(&self, now_ms: u64) -> u32 {
+        if self.full_cd_ms.is_empty() {
+            return 0;
+        }
+        u32::try_from(self.elapsed_ms(now_ms)).unwrap_or(u32::MAX)
+    }
+
+    /// Official `getLeftCdTime`.
+    pub fn left_ms(&self, now_ms: u64) -> u32 {
+        let total: u64 = self.full_cd_ms.iter().copied().map(u64::from).sum();
+        let left = total.saturating_sub(self.elapsed_ms(now_ms));
+        u32::try_from(left).unwrap_or(u32::MAX)
+    }
+
+    fn elapsed_ms(&self, now_ms: u64) -> u64 {
+        (now_ms + CD_CLOCK_LEAD_MS).saturating_sub(self.start_ms)
+    }
+}
+
+/// World-ability queues and changes them; player-core saves them and lists them in `AvatarInfo`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct SkillCooldowns(pub BTreeMap<SkillId, SkillCooldown>);
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn cooldown(start_ms: u64, full_cd_ms: &[u32]) -> SkillCooldown {
+        SkillCooldown {
+            start_ms,
+            full_cd_ms: full_cd_ms.iter().copied().collect(),
+        }
+    }
+
+    #[test]
+    fn a_settle_drops_each_charge_already_over_and_moves_the_start_past_it() {
+        let mut cooling = cooldown(1_000, &[5_000, 5_000]);
+
+        cooling.settle(5_700);
+        assert_eq!(cooling, cooldown(1_000, &[5_000, 5_000]));
+        assert_eq!(cooling.passed_ms(5_700), 4_900);
+
+        cooling.settle(5_800);
+        assert_eq!(cooling, cooldown(6_000, &[5_000]));
+        assert_eq!(cooling.passed_ms(5_800), 0);
+    }
+
+    #[test]
+    fn the_left_time_counts_every_queued_charge_from_the_clock_and_its_lead() {
+        let cooling = cooldown(1_000, &[5_000, 3_000]);
+
+        assert_eq!(cooling.left_ms(1_800), 7_000);
+        assert_eq!(cooling.left_ms(20_000), 0);
+        assert_eq!(cooldown(0, &[]).left_ms(1_000), 0);
+    }
 
     fn props(value: f32) -> PropMap {
         PropMap(vec![(FightProp::default(), value)])

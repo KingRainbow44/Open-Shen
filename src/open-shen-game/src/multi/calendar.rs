@@ -1,6 +1,7 @@
 //! Multi's region calendar in the game: each kind's entries handed to the feature that owns it.
 
 use std::future::Future;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use open_shen_common::proto::CalendarEntryBin;
@@ -36,6 +37,36 @@ const RETRY_PAUSE_CAP: Duration = Duration::from_secs(60);
 /// The world's fetch in flight; the next `refresh` cancels it, so retries never pile up.
 #[derive(Resource)]
 struct CalendarFetch(CancellationToken);
+
+/// The revision this world last applied.
+#[derive(Resource)]
+struct AppliedRevision(u64);
+
+/// The newest calendar this game fetched; a new world applies it before its first login burst.
+#[derive(Resource, Clone, Default)]
+pub struct LatestCalendar(Arc<Mutex<Option<Calendar>>>);
+
+impl LatestCalendar {
+    /// Keeps `calendar` unless the one held is newer.
+    pub(crate) fn offer(&self, calendar: &Calendar) {
+        let mut latest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if latest
+            .as_ref()
+            .is_none_or(|held| held.revision < calendar.revision)
+        {
+            *latest = Some(calendar.clone());
+        }
+    }
+
+    fn newer_than(&self, revision: Option<u64>) -> Option<Calendar> {
+        let latest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let latest = latest.as_ref()?;
+
+        revision
+            .is_none_or(|held| held < latest.revision)
+            .then(|| latest.clone())
+    }
+}
 
 /// The calendar at one revision, as read from multi.
 #[derive(Clone, Debug)]
@@ -129,6 +160,12 @@ pub(crate) async fn fetch(broker: &Broker, context: &Context) -> Result<Calendar
 
 /// A world without an owner's plugin holds none of its windows and skips that kind.
 pub(crate) fn apply(world: &mut World, calendar: Calendar) {
+    let held = world
+        .get_resource::<AppliedRevision>()
+        .map(|applied| applied.0);
+    let revision = held.map_or(calendar.revision, |held| held.max(calendar.revision));
+    world.insert_resource(AppliedRevision(revision));
+
     #[cfg(feature = "feature-activity")]
     if world.contains_resource::<ActivityCalendar>() {
         apply_calendar(world, calendar.revision, calendar.activities);
@@ -180,6 +217,14 @@ pub(crate) fn refresh(world: &mut World) {
         return;
     };
 
+    let applied = world
+        .get_resource::<AppliedRevision>()
+        .map(|applied| applied.0);
+    let latest = world.get_resource::<LatestCalendar>();
+    if let Some(latest) = latest.and_then(|latest| latest.newer_than(applied)) {
+        apply(world, latest);
+    }
+
     let superseded = CancellationToken::new();
     if let Some(CalendarFetch(earlier)) = world.remove_resource::<CalendarFetch>() {
         earlier.cancel();
@@ -204,6 +249,7 @@ pub(crate) fn refresh(world: &mut World) {
 
         calls.spawn_then(fetched, |cx, fetched| {
             if let Some(calendar) = fetched {
+                cx.env().calendar.offer(&calendar);
                 apply(cx.world, calendar);
             }
         });
@@ -222,7 +268,7 @@ mod tests {
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::runtime::RuntimeConfig;
-    use crate::runtime::testing::{big, empty_registry, env_on, game_broker};
+    use crate::runtime::testing::{big, empty_registry, env_on, game_broker, until};
 
     type Fetch = Request<GetGlobalActivityReq, GetGlobalActivityRsp>;
 
@@ -434,5 +480,71 @@ mod tests {
         }
 
         assert_eq!(after, [1, 3, 7]);
+    }
+
+    fn revision_of(calendar: Option<Calendar>) -> Option<u64> {
+        calendar.map(|calendar| calendar.revision)
+    }
+
+    #[test]
+    fn the_game_s_calendar_keeps_the_newest_revision() {
+        let latest = LatestCalendar::default();
+        let none_yet = revision_of(latest.newer_than(None));
+
+        latest.offer(&split(answered(Retcode::SUCC, 6)));
+        latest.offer(&split(answered(Retcode::SUCC, 4)));
+
+        assert_eq!(none_yet, None);
+        assert_eq!(revision_of(latest.newer_than(None)), Some(6));
+        assert_eq!(revision_of(latest.newer_than(Some(5))), Some(6));
+        assert_eq!(revision_of(latest.newer_than(Some(6))), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_world_applies_the_game_s_calendar_before_its_own_fetch_lands() {
+        let (_bus, broker) = game_broker();
+        let route = broker.route_part(&multi::ACTIVITY_GLOBAL_GET, PartitionMap::REGION.0);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let _fetches = broker.serve(&route, group).await.unwrap();
+        let config = (RuntimeConfig::default(), LoginSaveConfig::default());
+        let (env, _saves) = env_on(empty_registry(), config.0, broker, config.1);
+        env.calendar.offer(&split(answered(Retcode::SUCC, 6)));
+        let world = env.directory.get_or_start(big(7), &env);
+
+        let applied = world
+            .run(|cx| {
+                refresh(cx.world);
+                cx.world
+                    .get_resource::<AppliedRevision>()
+                    .map(|applied| applied.0)
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(applied, Some(6));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_world_s_landed_fetch_becomes_the_game_s_calendar() {
+        let (_bus, broker) = game_broker();
+        let route = broker.route_part(&multi::ACTIVITY_GLOBAL_GET, PartitionMap::REGION.0);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let mut fetches = broker.serve(&route, group).await.unwrap();
+        let config = (RuntimeConfig::default(), LoginSaveConfig::default());
+        let (env, _saves) = env_on(empty_registry(), config.0, broker, config.1);
+        let world = env.directory.get_or_start(big(7), &env);
+
+        world.run(|cx| refresh(cx.world)).await.unwrap();
+        let fetch = next_fetch(&mut fetches).await;
+        fetch.reply(&answered(Retcode::SUCC, 9)).await.unwrap();
+        until(|| env.calendar.newer_than(Some(8)).is_some()).await;
+        let applied = world.run(|cx| {
+            cx.world
+                .get_resource::<AppliedRevision>()
+                .map(|applied| applied.0)
+        });
+        let applied = applied.await.unwrap();
+
+        assert_eq!(applied, Some(9));
     }
 }

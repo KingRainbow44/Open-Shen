@@ -29,6 +29,7 @@ pub enum UseOutcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CooldownEntry {
+    /// Player game time instead of wall time for an `isUnderTimeScale` group, see `now_of`.
     pub last_use: UnixMillis,
     pub outcome: UseOutcome,
 }
@@ -60,6 +61,27 @@ pub fn ready_at(cd: &Cooldowns, tables: &WidgetTables, group: CdGroupId) -> Opti
     Some(UnixMillis(entry.last_use.0 + length))
 }
 
+/// Official `getPlayerTimeMs` for an `isUnderTimeScale` group, which the 7.2 client reads so.
+pub fn now_of(
+    world: &World,
+    player: Entity,
+    tables: &WidgetTables,
+    group: CdGroupId,
+) -> UnixMillis {
+    let scaled = tables
+        .cd_group(group.0)
+        .is_some_and(|row| row.is_under_time_scale);
+    if !scaled {
+        return world.resource::<WallClock>().now();
+    }
+
+    UnixMillis(
+        world
+            .get::<PausableClock>(player)
+            .map_or(0, PausableClock::now_ms),
+    )
+}
+
 /// Official `checkWidgetGroupCoolDown`: a group with no config row is `NOT_FOUND_CONFIG`.
 pub fn check(
     cd: &Cooldowns,
@@ -86,7 +108,7 @@ pub fn settle(cd: &mut Cooldowns, state: &mut WidgetState, now: UnixMillis) {
     }
 }
 
-/// `settle` on the world's clock, which never runs back, so a world's first spawn is enough.
+/// `settle` on the world's clock at each login, since a lowered offset takes the world back too.
 pub fn settle_player(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     let mut entity = world.entity_mut(player);
@@ -146,8 +168,8 @@ pub(crate) fn all_to_client(cd: &Cooldowns, tables: &WidgetTables) -> Vec<Widget
 
 /// Official `updateWidgetGroupCoolDown`: starts the group and sends it alone.
 pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, outcome: UseOutcome) {
-    let now = world.resource::<WallClock>().now();
     let data = world.resource::<GameData>().0.clone();
+    let now = now_of(world, player, data.widget(), group);
     let mut entity = world.entity_mut(player);
     let mut cd = entity.entry::<Cooldowns>().or_default().into_mut();
     start(&mut cd, group, now, outcome);
@@ -312,6 +334,22 @@ mod tests {
         harness.world.entity_mut(player).insert(cd);
 
         settle_player(&mut harness.world, player);
+
+        let cd = harness.world.get::<Cooldowns>(player).unwrap();
+        assert_eq!(cd.groups[&group].last_use, LOGIN);
+    }
+
+    #[test]
+    fn a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let group = CdGroupId(CLIENT_DETECTOR_GROUP);
+        let moved = UnixMillis(LOGIN.0 + 8 * 3_600_000);
+        let mut cd = Cooldowns::default();
+        start(&mut cd, group, moved, UseOutcome::Success);
+        harness.world.entity_mut(player).insert(cd);
+
+        harness.login();
 
         let cd = harness.world.get::<Cooldowns>(player).unwrap();
         assert_eq!(cd.groups[&group].last_use, LOGIN);

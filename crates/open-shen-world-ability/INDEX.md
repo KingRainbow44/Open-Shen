@@ -33,7 +33,22 @@ authorities read.
   on every change (none off any scene) and the tags in `SceneEntityInfo`'s `tag_list` (`tag.rs`),
   `UseItem` into the `UseItemFromAbility` intent for an avatar using it on itself (`item.rs`),
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
-  top owner avatar (`cook.rs`).
+  top owner avatar (`cook.rs`), skill cooldowns (`cooldown.rs`): the cooldown
+  `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, `ModifyAvatarSkillCD`, and
+  `AvatarShareCDSkillStart` and `ClearShareCD` over world-combat's share cooldowns.
+  - [ ] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
+    than 5 s left, and log back in; the skill button shows the cooldown still running from where
+    it was, and the skill cannot be used again until it ends.
+  - [ ] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show
+    as cooling, the first returns after one cooldown and the second after another.
+  - [ ] **In-game:** in the diving activity, use the swordfish slash, then the other skill sharing
+    its share cooldown; the second is refused while the first cools, and the server log shows
+    the refused share cooldown start.
+  - [ ] **In-game:** with Razor, use his elemental skill, then his burst while the skill cools;
+    the skill cooldown resets (his passive's `ModifyAvatarSkillCD`), and after a relog the skill
+    is still ready.
+  - [ ] **In-game:** once the Pitch Pot or the toy brick gadget is reachable, use its throw, then
+    the action that clears its share cooldown; the throw can be used again at once.
   - [ ] **In-game:** once the seam routes `UseItemFromAbility` to the player's materials, with
     item 100084 in the bag, throw during the quest that grants `Avatar_PlayerBoy_FindCatThrow`;
     the bag holds one fewer after each throw.
@@ -58,7 +73,8 @@ authorities read.
   - [ ] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
     effects play as before on both clients while the server sends `ServerUpdateGlobalValueNotify`
     for each `SetGlobalValueV2` without `randomInRange` (a random one stays relayed), and the
-    server log has no `AbilityInvocationFailNotify`.
+    server log has no `AbilityInvocationFailNotify` other than `invoke target ... is not in the
+    scene` for a monster that died a moment before (official 3.4 fails those the same way).
   - [ ] **In-game:** with Qiqi at constellation 6 in the team, let another avatar fall, then use
     Qiqi's burst; the fallen avatar returns to the party with half its max HP.
   - [x] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
@@ -241,7 +257,7 @@ authorities read.
     Kaeya normal attacks and casts his skill, and so does B's Traveler after a switch.
   - [ ] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
     guest's monsters play their idle and attack abilities in sync with the host's.
-  - [ ] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a
+  - [x] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a
     domain; after loading the avatar has no shield, takes damage and its skills still work.
 - `src/instance.rs`: `Abilities` (instances by id, the server-owned `Embryo` list client meta
   never touches, `InitState`), `AbilityInstance` (client and server override maps), `Origin`,
@@ -271,7 +287,7 @@ authorities read.
   the stored durability), pose parameter, element reaction (world-combat's `record_reaction`),
   special energy delta (argument 25, the 7.2 client's own `ReviveSpecialEnergy` change, into
   world-combat's `add_special_energy`).
-  - [ ] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
+  - [x] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
   - [ ] **In-game:** log in, teleport to a waypoint in the same scene, then let the current
     avatar die to a monster and revive the team at a Statue or with a revive dish or `heal`;

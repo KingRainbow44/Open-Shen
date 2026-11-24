@@ -149,7 +149,11 @@ pub(crate) fn on_avatar_change_costume(
     let costume = (req.costume_id != 0).then_some(CostumeId(req.costume_id));
     let retcode = match check_change_costume(world, ctx.player, Guid(req.avatar_guid), costume) {
         Ok(plan) => {
+            let avatar = plan.avatar;
             change_costume(world, plan);
+            if let Some(notify) = info::skill_info_notify(world, avatar) {
+                send(world, Recipient::Player(ctx.uid), notify);
+            }
             Retcode::SUCC
         }
         Err(retcode) => retcode,
@@ -182,7 +186,8 @@ pub(crate) fn worn_costume(world: &World, avatar: Entity) -> u32 {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::ActionReasonType;
+    use open_shen_proto::game::{ActionReasonType, AvatarSkillInfo, AvatarSkillInfoNotify};
+    use open_shen_types::SkillId;
 
     use super::*;
     use crate::avatar::{AddNotify, ObtainOutcome, avatar_data_notify, avatar_info, by_id, obtain};
@@ -322,6 +327,49 @@ mod tests {
 
         let head = harness.world.get::<Profile>(player).unwrap().head_image;
         assert_eq!(head.costume_id, 0);
+    }
+
+    #[test]
+    fn a_costume_change_sends_the_avatars_cooling_skills() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let player = harness.player;
+        unlock_costume(&mut harness.world, player, OTHER_COSTUME);
+        harness.sent();
+        let now = harness.world.get::<PausableClock>(player).unwrap().now_ms();
+        let cooling = SkillCooldown {
+            start_ms: now,
+            full_cd_ms: [6_000].into(),
+        };
+        let cooldowns = SkillCooldowns([(SkillId(90032), cooling)].into());
+        harness.world.entity_mut(avatar).insert(cooldowns);
+        let ctx = harness.ctx();
+        let req = |costume: CostumeId| AvatarChangeCostumeReq {
+            avatar_guid: guid.0,
+            costume_id: costume.0,
+            ..Default::default()
+        };
+
+        on_avatar_change_costume(&mut harness.world, &ctx, req(OTHER_COSTUME));
+        on_avatar_change_costume(&mut harness.world, &ctx, req(CostumeId(1)));
+
+        let sent = harness.sent();
+        let notifies: Vec<_> = sent
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::AvatarSkillInfoNotify)
+            .map(|packet| AvatarSkillInfoNotify::try_from(packet).unwrap())
+            .collect();
+        let info = AvatarSkillInfo {
+            pass_cd_time: 200,
+            full_cd_time_list: vec![6_000],
+            max_charge_count: 1,
+            ..Default::default()
+        };
+        let expected = AvatarSkillInfoNotify {
+            guid: guid.0,
+            skill_map: [(90032, info)].into(),
+            ..Default::default()
+        };
+        assert_eq!(notifies, [expected]);
     }
 
     #[test]

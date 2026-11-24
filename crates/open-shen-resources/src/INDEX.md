@@ -37,7 +37,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `predicates`, and their typed params (`HealHpParams` with 7.2's heal tag, `ReviveDeadParams`,
   `ElemBallParams` with `DropElemBallType` for
   `GenerateElemBall`, `SubfieldParams` for `DropSubfield`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
-  damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`,
+  damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`, `ClearShareCdParams`,
+  `ModifySkillCdParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
@@ -159,7 +160,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `cond_groups` and the `fleur_fair_dungeons`), every file optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
-- `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
+- `excel/avatar.rs`: Avatar, skill depot (`skill_slots`, official `initSkillDepot`'s slots), skill
+  (with its cooldown columns and 7.2's scrambled `shareCDID`), curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
   effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) and 7.2 extra level (`AvatarExtraLevelRow` by `fromLevel`) rows; the trial avatar (client columns), trial template and trial reliquary rows;
   the friendship level, card and entry rows (`FetterLevelRow`, `FetterCardRow`, `FetterRow` with
@@ -298,7 +300,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isUseRealTime` under its 7.2 key).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
-  `MpPlayMatchRow` (`maxPlayers`), `MatchPunishRow` keyed by force quit count, and `DraftRow`
+  `MpPlayMatchRow` (`maxPlayers`), `MatchPunishRow` keyed by force quit count,
+  `MatchNewRuleRow` (a dungeon sub type's new player rule, the 3.4 names with the 7.2 keys as
+  aliases), and `DraftRow`
   with `execSubType`, the twice confirm flag under its guessed 7.2 key and its `DraftPosition`s
   (padding dropped).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
@@ -368,7 +372,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow` and `TribeQuestRow` (keyed by parent quest).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
-  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`, `CatalogRow`
+  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
+  `groupId`), `CatalogRow`
   with `CatalogType` (its 3.4 code).
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.

@@ -866,7 +866,8 @@ Player-owned `AvatarInfo` fields: `avatar_id`, `guid`, `prop_map`, `equip_guid_l
 `pending_promote_reward_list`, `costume_id`, `trial_avatar_info`, `unlocked_skill_depot_id_list`,
 `team_resonance_list` (057), and the 7.2 fields for the trace effect, the weapon skin, the extra
 level tier and the effective max level. World-owned and filled through `WorldAvatarView`:
-`life_state`, `fight_prop_map`, `skill_map` cooldowns, `equip_affix_list`. A function table set by
+`life_state`, `fight_prop_map`, `equip_affix_list`. The `skill_map` cooldowns come from 045's
+`SkillCooldowns` seam component, read directly (045 "Skill cooldowns"). A function table set by
 the game is used instead of a trait, so player-core builds `AvatarDataNotify` without naming
 world-combat.
 
@@ -2025,3 +2026,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `AVATAR_ID_ERROR`, no detail. Unit test on the pure `batch_answer`, seen failing on a `todo!()`
   first; in-game: the guide opens. The single `GetGameplayRecommendationReq` (3515) stays unhandled
   until a 7.2 page is seen sending it.
+- [11-24-2026] (07:39:58) On `feat/world-ability-skill-cooldowns` (045 "Skill cooldowns"):
+  `AvatarBin.skill_cds` (22) saves each skill cooldown with at least
+  `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` left as `SkillCdBin { cd_start_ms,
+  full_cd_time_list }`; `skill_map` lists the cooling skills from the seam component, and
+  `AvatarChangeCostumeReq` success sends `AvatarSkillInfoNotify` with them (official
+  `notifySkillInfo`). In-game checks on the `avatar/` entries, unticked.

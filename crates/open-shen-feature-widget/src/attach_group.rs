@@ -196,7 +196,7 @@ pub(crate) fn on_update_extra_cd(
 
     let data = world.resource::<GameData>().0.clone();
     let shared = CdGroupId(req.cd_group);
-    let now = world.resource::<WallClock>().now();
+    let now = cooldown::now_of(world, player, data.widget(), shared);
     let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
     if let Err(retcode) = cooldown::check(&cd, data.widget(), shared, now) {
         rsp.cool_data = cool_data(world, player, data.widget(), shared);
@@ -294,6 +294,20 @@ mod tests {
         assert_eq!(off, WidgetEffect::DetachAbility { group, scope });
         assert_eq!((first, second), (vec![true], vec![false]));
         assert!(harness.state().attached_groups.is_empty());
+    }
+
+    #[test]
+    fn a_quick_use_of_a_capture_net_keeps_the_net_on_and_off() {
+        let mut harness = Harness::new();
+        harness.give(CAPTURE_NET, 1);
+        harness.slot(CAPTURE_NET);
+
+        quick_use(&mut harness);
+        harness.set_now(UnixMillis(NOW.0 + 10_000));
+        quick_use(&mut harness);
+
+        assert_eq!(harness.count(CAPTURE_NET), 1);
+        assert!(harness.sent_of::<WidgetSlotChangeNotify>().is_empty());
     }
 
     #[test]
@@ -439,9 +453,12 @@ mod tests {
 
     #[test]
     fn a_shared_cooldown_arms_the_capture_skill_and_answers_the_group() {
+        const PLAYER_TIME_MS: u64 = 771_000_000;
         let mut harness = Harness::new();
         harness.give(CAPTURE_NET, 1);
         harness.slot(CAPTURE_NET);
+        let clock = PausableClock::new(PLAYER_TIME_MS, NOW);
+        harness.world.entity_mut(harness.player).insert(clock);
         let req = extra_cd(CAPTURE_NET, CAPTURE_SHARED_GROUP);
 
         let armed: WidgetUpdateExtraCDRsp = harness.request(req.clone());
@@ -451,7 +468,7 @@ mod tests {
         let data = armed.cool_data.unwrap();
         assert_eq!(
             (data.id, data.cool_down_time, data.is_success),
-            (CAPTURE_SHARED_GROUP, NOW.0 + 3_000, true)
+            (CAPTURE_SHARED_GROUP, PLAYER_TIME_MS + 3_000, true)
         );
         assert!(harness.state().capture_skill.contains(&CAPTURE_NET));
         assert_eq!(again.retcode, Retcode::ITEM_IN_COOLDOWN.0);

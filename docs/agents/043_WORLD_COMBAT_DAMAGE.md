@@ -733,7 +733,9 @@ AstaPS-Resource marks `isUseRealTime`). Rules, from official 3.4:
   have, so no client this server speaks to could read it (007 recovery).
 - Called by 045's `AvatarShareCDSkillStart` (official `avatarShareCDSkillStartHandler`: the
   skill's `shareCDId` from `AvatarSkillExcelConfigData`, the action's `shareCDType` as the index,
-  check, then update), which is world-ability's and not built.
+  check, then update), built in world-ability (11-24-2026).
+- `clear_share_cd(world, player, id)`: drops every charge of `id`, so it passes at once. No
+  official 3.4 source: 7.2's `ClearShareCD` action (045) calls it.
 
 ### HP debts (`debt.rs`)
 
@@ -980,7 +982,8 @@ Unit tests:
 - `share_cd.rs`: `a_share_cd_never_used_passes`, `a_share_cd_rejects_when_every_charge_is_cooling`,
   `an_elapsed_charge_is_reusable_after_the_server_buffer`, `a_one_charge_update_overwrites_the_last`,
   `a_real_time_row_reads_the_wall_clock`, `an_unknown_row_or_index_is_refused`; in `persist.rs`:
-  `share_cooldowns_round_trip`. Resources: `a_share_cd_row_reads_its_list_and_real_time_flag`.
+  `share_cooldowns_round_trip`; `a_cleared_share_cd_passes_at_once_and_keeps_the_others`.
+  Resources: `a_share_cd_row_reads_its_list_and_real_time_flag`.
 - `debt.rs`: `split_heal_pays_the_debt_then_heals_up_to_max`, `debt_is_capped_at_twice_max_hp`,
   `debt_never_drops_below_zero_and_reaching_zero_is_pay_finish`,
   `a_debt_change_sends_the_prop_then_its_reason`, `an_unchanged_debt_sends_no_reason`,
@@ -1578,3 +1581,6 @@ None.
   `CreatureDamaged` carry `critical` (the hit's `is_crit`, or the recomputed one), for 061's
   critical damage record. Constructors in world-ability, world-gadget and world-group tests
   updated. No new check here; 061's record carries the in-game item.
+- [11-24-2026] (07:39:58) On `feat/world-ability-skill-cooldowns`: `share_cd.rs` gains
+  `clear_share_cd` for 045's `ClearShareCD`; 045's `AvatarShareCDSkillStart` now calls
+  `check_share_cd` and `update_share_cd`. In-game checks are on 045's entries.
