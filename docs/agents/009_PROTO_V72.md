@@ -2194,3 +2194,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   order), so the 7.2 choices at 6 and 1 reach base; lock blessed, golden test
   `v72_mist_trial_enter_reads_each_slot_s_trial_avatar_at_6_or_formal_guid_at_1` (fails to
   compile without the base fields). Protocol main `e534683`.
+- [11-24-2026] (04:27:41) `MistTrialSelectAvatarAndEnterDungeonRsp` is base 1799 and 7.2 26643 (retcode 9,
+  `trial_id` 11), told from the same-shaped 2608 by its reply handler's case for
+  `RET_NOT_IN_SELF_SCENE`, which only the entry request returns in 3.4; the request's 9887 stands.
+  Golden test `v72_mist_trial_enter_reply_writes_the_retcode_at_9_and_the_trial_at_11` (`feat/feature-activity-mist-trial-entry`).

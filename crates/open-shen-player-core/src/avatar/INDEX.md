@@ -128,14 +128,14 @@ the avatar save part and the avatar login notifies.
 - `mirror.rs`: Mirror avatars (official `MirrorAvatar::initByAvatar`): `SnapshotKind` (official
   `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only and its
   gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
-  the source and kind only once the copy exists), `mirror_of`, `mirrors`, `remove_kind` (off the
-  team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress of loaded
-  mirrors. No activity or quest takes a snapshot yet.
+  the source and kind only once the copy exists), `mirror_of`, `mirrors`, `by_guid`, `remove_kind`
+  (off the team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress
+  of loaded mirrors. The mist trial (062) lends them.
   - [ ] **In-game:** once an activity lends mirror avatars, enter it and field one; it shows its
     source's level, talents and gear, levelling the source leaves it unchanged, and it is gone
     from the character list once the activity ends.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
-  `by_guid_with_trials`, `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
+  `by_guid_with_trials` (trial avatars and mirrors too), `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
   avatars the pack lacks and repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify` (a sent one joins a
@@ -239,7 +239,7 @@ the avatar save part and the avatar login notifies.
     the picker shows it owned and worn, and after the next scene entry the effect shows on the
     field.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
-  `Activity`, reason 13, never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
+  `Activity`, reason 13, or `MistTrial`, reason 4, both never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the
   id that the trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp
   team's `AvatarTeamUpdateNotify`, then it leads), `remove` and `remove_by_grant` (off the team at

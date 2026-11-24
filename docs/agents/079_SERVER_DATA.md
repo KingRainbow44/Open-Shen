@@ -180,6 +180,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/game-ingame-r12-fails`).
 - [11-24-2026] (02:51:23) The card game card count limits entry (074,
   `feat/proto-v72-m8-recovery-r2`).
+- [11-24-2026] (04:26:22) The mist trial level execs entry (062,
+  `feat/feature-activity-mist-trial-entry`).
 
 ## Entries
 
@@ -2509,3 +2511,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   limit. One recording per card kind (character, action, and each action card cap seen).
 - **Recoverable:** partial (a card never pushed to its cap keeps a guessed limit).
 - **Recorded:** `[11-24-2026]` plan 074, `feat/proto-v72-m8-recovery-r2`.
+
+### Mist trial level execs
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `mist_trial.rs`).
+- **Missing:** the `NewActivityExec` rows of each `MISTTRIAL` schedule whose
+  `NEW_ACTIVITY_ACTION_OPEN_MIST_TRIAL_DUNGEON_CHALLENGE` action opens a level (official
+  `MistTrialActivity::openLevel`, which also adds the level's watchers), and when each runs.
+  Without them a level opens on its `ActivityMistTrialLevelDataExcelConfigData` row's `openDay`
+  of the schedule (agent pick).
+- **Why server-side:** official runs them from the server's activity exec table; the 7.2 pack has
+  no exec table, only each level row's `openDay`.
+- **Packets:**
+  - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746) for a mist trial
+    activity: `MistTrialActivityDetailInfo` (field 67 in 7.2) `trial_level_data_list` (12), each
+    level's `level_id` (6), `is_open` (2) and `open_time` (4), on each day of the schedule.
+- **Derivation:** the first day a level's `is_open` turns true is its exec's day, and its
+  `open_time` the exec's time. One login per day of a schedule.
+- **Recoverable:** full.
+- **Recorded:** `[11-24-2026]` plan 062, `feat/feature-activity-mist-trial-entry`.
