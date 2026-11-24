@@ -217,6 +217,10 @@ the avatar save part and the avatar login notifies.
     page and equip the sword skin on two sword users; the skin picker shows the skin owned, both
     show it worn, a catalyst user cannot pick it, and after the next scene entry the skin shows
     on the field. Relog; both still wear it.
+  - [ ] **In-game:** with the sword skin worn by the field avatar, teleport to another waypoint;
+    after the scene entry the field model's sword shows the skin (it now rides in the scene
+    weapon info too). Record whether wearing it in place refreshes the field model or needs a
+    scene entry.
   - [ ] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker;
     the picker shows it owned and worn, and after the next scene entry the effect shows on the
     field.
