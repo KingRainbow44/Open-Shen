@@ -89,7 +89,10 @@ fn drop_wood(world: &mut World, ctx: &HandlerCtx, scene: Entity, tree_type: u32,
 
 /// Official `triggerObtainWood`: the `MATERIAL_WOOD` items' counts.
 #[cfg(feature = "feature-home")]
-fn wood_count(data: &ResourcePack, items: &[open_shen_types::ItemCount]) -> u32 {
+fn wood_count(
+    data: &open_shen_resources::ResourcePack,
+    items: &[open_shen_types::ItemCount],
+) -> u32 {
     use open_shen_resources::MaterialType;
 
     let is_wood = |item: &&open_shen_types::ItemCount| {
