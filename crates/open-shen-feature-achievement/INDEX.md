@@ -58,7 +58,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   a new animal entry reports `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type code.
   - [ ] **In-game:** once caught fish unlock their Archive entries, catch a fish kind the Archive
     lacks; achievement 81140 (20 fish kinds) counts one more.
-  - [ ] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110,
+  - [x] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110,
     60120, 60130 and 60140 (console); the Archive's artifact page does not list the set. Obtain
     60150; the set's one-star entry appears with the new-entry dot.
   - [ ] **In-game:** once player-core runs `ITEM_USE_UNLOCK_CODEX` on gain, obtain book item
@@ -68,7 +68,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
     (7 on the tester's account), relog once and open Archive > Tutorials; those tutorials show
     the new-entry dot again. Open one and leave the Archive; Primogems rise by one for each
     tutorial opened. Relog again; the dots stay gone and nothing more is paid.
-  - [ ] **In-game:** pick up a material never held before; it appears in the Archive's materials
+  - [x] **In-game:** pick up a material never held before; it appears in the Archive's materials
     page with the new-entry dot.
   - [ ] **In-game:** finish a main quest chapter; its entry appears in the Archive's story page.
   - [ ] **In-game:** kill a monster type never killed before; the Archive's living beings page
