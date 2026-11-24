@@ -18,6 +18,7 @@ use crate::scenes::live_scene;
 pub enum SpawnSource {
     Companion,
     Animal,
+    Fish,
     Djinn,
     WeekendDjinn,
 }
@@ -43,6 +44,7 @@ pub fn respawn(world: &mut World, scene_id: SceneId) {
 
     spawn_companions(world, scene, &arrangement);
     spawn_animals(world, scene, &arrangement);
+    crate::fish::spawn_scene_fish(world, scene, scene_id);
     spawn_djinn(world, scene, &arrangement);
     if let Some(spot) = crate::shop::merchant_pose(world, &arrangement) {
         let gadget = crate::shop::merchant_gadget(world);

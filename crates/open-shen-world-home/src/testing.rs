@@ -7,11 +7,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{
     AbilityTables, AvatarTables, ConstValueRow, ConstValues, CustomConfigRow, CustomSlotRow,
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, DropTables, DungeonTables,
-    FishpondConfig, GadgetConfigs, GadgetRow, GadgetTables, GatherBundlePoint, GatherBundleRow,
-    GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow, HomeFurnitureRow, HomeGather,
-    HomeGroupConfig, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow,
-    HomePlantRow, HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable, NpcTables,
-    RaiseFishRow, ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
+    FishpondConfig, FishpondPoint, GadgetConfigs, GadgetRow, GadgetTables, GatherBundlePoint,
+    GatherBundleRow, GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow,
+    HomeFurnitureRow, HomeGather, HomeGroupConfig, HomeLeastShopRow, HomeLevelRow,
+    HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables, ItemTables,
+    LimitShopCond, MonsterTables, MultiTable, NpcTables, RaiseFishRow, ResourcePack, SceneRow,
+    SceneTables, Table, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, GadgetId, GroupId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid,
@@ -49,6 +50,11 @@ pub(crate) const POND: ItemId = ItemId(373601);
 pub(crate) const LAVA_POND: ItemId = ItemId(373603);
 pub(crate) const TANK: ItemId = ItemId(373602);
 pub(crate) const POND_CAPACITY: u32 = 2;
+pub(crate) const FISH_MONSTER: MonsterId = MonsterId(28050101);
+/// Two fishpond scene points of `EXTERIOR`, by local entity id.
+pub(crate) const FISH_POINT: u32 = 2;
+pub(crate) const OTHER_FISH_POINT: u32 = 5;
+pub(crate) const POINT_CAPACITY: u32 = 3;
 pub(crate) const CUSTOM_NODE: ItemId = ItemId(371201);
 pub(crate) const CAT: ItemId = ItemId(369101);
 pub(crate) const FIELD: ItemId = ItemId(372501);
@@ -331,10 +337,16 @@ pub(crate) fn tables() -> HomeTables {
         .unwrap(),
         animals: Table::from_rows(
             "animals",
-            vec![HomeAnimalRow {
-                furniture_id: CAT,
-                monster_id: MonsterId(28220502),
-            }],
+            vec![
+                HomeAnimalRow {
+                    furniture_id: CAT,
+                    monster_id: MonsterId(28220502),
+                },
+                HomeAnimalRow {
+                    furniture_id: FISH,
+                    monster_id: FISH_MONSTER,
+                },
+            ],
         )
         .unwrap(),
         plants: Table::from_rows("plants", vec![plant]).unwrap(),
@@ -415,6 +427,18 @@ fn capacity(max_fish_count: u32) -> FishpondConfig {
         max_fish_count,
         ..FishpondConfig::default()
     }
+}
+
+/// `EXTERIOR`'s two fishpond scene points.
+fn fish_points() -> HashMap<(SceneId, u32), FishpondPoint> {
+    let point = FishpondPoint {
+        max_fish_count: POINT_CAPACITY,
+        fish_born_pos_list: Vec::new(),
+    };
+    HashMap::from([
+        ((EXTERIOR, FISH_POINT), point.clone()),
+        ((EXTERIOR, OTHER_FISH_POINT), point),
+    ])
 }
 
 fn group_config() -> HomeGroupConfig {
@@ -524,6 +548,7 @@ pub(crate) fn scene_tables() -> SceneTables {
     ];
     SceneTables {
         scenes: Table::from_rows("scenes", rows).unwrap(),
+        fishpond_points: fish_points(),
         ..SceneTables::default()
     }
 }
@@ -531,7 +556,10 @@ pub(crate) fn scene_tables() -> SceneTables {
 pub(crate) fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_home(tables());
-    pack.set_scene(SceneTables::default());
+    pack.set_scene(SceneTables {
+        fishpond_points: fish_points(),
+        ..SceneTables::default()
+    });
     pack.set_item(ItemTables {
         const_values: const_values(),
         ..ItemTables::default()
