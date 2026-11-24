@@ -1,0 +1,6 @@
+[
+  {"id": 9101, "weight": 30, "tagVec": [{"value": 2}], "relatedTag": 1,
+   "statisfiedCondComb": "LOGIC_AND",
+   "statisfiedCond": [{"type": "CONDITION_PLAYER_LEVEL_GT_EQ", "param1": 20}]},
+  {"id": 9102, "weight": 10}
+]

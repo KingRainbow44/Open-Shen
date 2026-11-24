@@ -157,7 +157,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     marking one viewed survives a relog, and unlocking any chapter is refused with nothing paid.
 - `daily.rs`: Daily commissions after official `PlayerDailyTaskComp`: `DailyTasks`, `try_refresh`
   (same-day check, at `DailyRefresh`, `Login`, a city's open quest, the score talk and before
-  each progress event), the clear, generation and start (scene groups as
+  each progress event), the clear, generation (the common pool over `DailyTaskTables::pool`,
+  its conds read as official `isDailyTaskSatisfiedCondition`, activity and achievement conds
+  false) and start (scene groups as
   `RegisterDailyTaskGroups` with the level's group revise level, quest tasks through the
   `DAILY_TASK_START` accepts), `on_event` with `DailyEvent` (owner's own world, the task's
   groups, the finish type's match), progress, the host and guest reward with the daily cap, the
@@ -170,15 +172,18 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   per stage, action reason 116), claimed stages counted in the commission reward cap and the
   score reward, `DailyAttendanceDataNotify` (page open) in the burst, at the reset and after each
   change, and the `DailyAttendanceTakeRewardReq` and `TakeDailyTaskScoreRewardReq` handlers.
-  - [ ] **In-game:** open the handbook's commission page past adventure rank 24; the encounter
-    point bar shows, empty, with four stages.
-  - [ ] **In-game:** open chests and finish a world quest, then reopen the page; the bar fills
-    by the points earned.
-  - [ ] **In-game:** with a full stage, claim it on the page; one commission reward lands in the
-    bag and the stage shows as claimed.
-  - [ ] **In-game:** with points in the long-term store, spend 30 resin on a ley line; the
-    page's bar gains one stage and the store shrinks by as much.
-  - [ ] **In-game:** after the daily reset, reopen the page; the bar is empty again.
+  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, open the handbook's
+    commission page past adventure rank 24; the encounter point bar shows, empty, with four
+    stages.
+  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, open chests and finish a
+    world quest, then reopen the page; the bar fills by the points earned.
+  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack and a full stage, claim it on
+    the page; one commission reward lands in the bag and the stage shows as claimed.
+  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack and points in the long-term
+    store, spend 30 resin on a ley line; the page's bar gains one stage and the store shrinks by
+    as much.
+  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, after the daily reset, reopen
+    the page; the bar is empty again.
   - [ ] **In-game:** on an account that finished Mondstadt's commission quest, log in after the
     daily reset; the first refresh's four commissions show in the handbook and on the map.
   - [ ] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the
@@ -186,8 +191,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** with four of today's commissions done, from waypoint 6 (scene 3, x 2683,
     z -1642) walk to Katheryne (NPC 1512) at the Adventurers' Guild and finish her reward talk
     2010137; the daily bonus lands in the bag, and talking to her again offers no reward talk.
-  - [ ] **In-game:** on the day after the first commissions, open the commission list; it is
-    empty and the menu does not hang.
+  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, on the day after the first
+    commissions, open the handbook; its commission tab lists four commissions of one open city
+    and the map shows them.
   - [x] **In-game:** with two cities' commissions open, pick a city in the commission screen's
     filter, close the screen and reopen it; the filter still shows that city.
 - `daily/attendance.rs`: Encounter points, pure, after the 7.2 client's commission page:
@@ -196,8 +202,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   exquisite, 4 precious, 5 luxurious, as the 7.2 gadget excel names them; any other common), `Rules`, the reached and
   claimable stages (shared with finished commissions), `take`, `spend_resin` and `new_day`.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
-  refresh count, then the common pool by weight with the city's backup list), `open_cities`; the
-  common pool is not run live as 7.2 rows have no weights.
+  refresh count, then the common pool over `Server/DailyTaskPool.json` rows: satisfied, outside
+  the exclude tags, by weight, the related tag narrowing, the city's backup list), `open_cities`
+  and `conds_hold` (official `isDailyTaskSatisfied`'s comb).
 - `error.rs`: `QuestError` and its retcode.
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
   `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `GadgetGivingChanged`,

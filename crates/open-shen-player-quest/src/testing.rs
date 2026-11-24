@@ -14,15 +14,16 @@ use open_shen_resources::{
     AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow,
     AvatarSkillRow, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
-    DailyAttendanceConfig, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
-    DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, GadgetTables, InferenceAction,
-    InferenceActionType, InferenceConclusionRow, InferencePageRow, InferenceTables,
-    InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopRow, MainQuestRow,
-    MainQuestType, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow, OverlaySource,
-    PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType, QuestCond,
-    QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow,
-    QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
-    SceneTables, SubQuestRow, Table, TribalChapterRow, TypeName, WeaponTables,
+    DailyAttendanceConfig, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskPoolRow,
+    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, GadgetTables,
+    InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
+    InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopRow,
+    MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow,
+    OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType,
+    QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
+    QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind,
+    ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TribalChapterRow, TypeName,
+    WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
@@ -247,6 +248,8 @@ pub(crate) const BARGAIN: u32 = 93;
 /// City 1 opens on `DAILY_CITY_QUEST`; the first refresh issues both daily tasks.
 pub(crate) const DAILY_SCENE: u32 = 9101;
 pub(crate) const DAILY_QUEST: u32 = 9102;
+/// The common pool's one weighted task, drawn by every refresh past the first.
+pub(crate) const DAILY_COMMON: u32 = 9103;
 pub(crate) const DAILY_GROUP: GroupId = GroupId(133000101);
 /// Accepted by `DAILY_TASK_START` of `DAILY_QUEST`.
 pub(crate) const DAILY_QUEST_STEP: QuestId = QuestId(93601);
@@ -720,7 +723,12 @@ fn test_daily() -> DailyTaskTables {
             2,
         ),
         quest_task,
-        task(9103, DailyTaskType::Scene, DailyFinishType::MonsterNum, 1),
+        task(
+            DAILY_COMMON,
+            DailyTaskType::Scene,
+            DailyFinishType::MonsterNum,
+            1,
+        ),
     ];
     let drop = DailyTaskDrop {
         drop_id: DropId(MATERIAL.0),
@@ -741,7 +749,12 @@ fn test_daily() -> DailyTaskTables {
     let city = CityTaskOpenRow {
         city_id: 1,
         quest_id: DAILY_CITY_QUEST,
-        backup_vec: vec![9103],
+        backup_vec: vec![DAILY_COMMON],
+    };
+    let pool_row = DailyTaskPoolRow {
+        id: DAILY_COMMON,
+        weight: 1,
+        ..DailyTaskPoolRow::default()
     };
     DailyTaskTables {
         tasks: Table::from_rows("daily tasks", tasks).unwrap(),
@@ -749,6 +762,7 @@ fn test_daily() -> DailyTaskTables {
         rewards: Table::from_rows("daily rewards", vec![reward(1), reward(2)]).unwrap(),
         cities: vec![city],
         attendance: DailyAttendanceConfig::default(),
+        pool: Table::from_rows("daily pool", vec![pool_row]).unwrap(),
     }
 }
 
