@@ -75,7 +75,7 @@ settle and its countdown.
     A forms the team, invites B, B accepts, swaps an avatar and readies, and A presses Start
     without closing the panel first; both load into the domain on the first press, with no
     `Retcode(170)` in the game log, and B fields the swapped avatar.
-  - [ ] **In-game:** `dungeon 4200`, then `tp 0 0.2 2 40200 @uid` into the dungeon scene, and
+  - [x] **In-game:** `dungeon 4200`, then `tp 0 0.2 2 40200 @uid` into the dungeon scene, and
     quit from the pause menu; the loading screen returns the player to the big world instead of
     answering -1.
 - `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
@@ -180,7 +180,7 @@ settle and its countdown.
   - [x] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3
     point 42, `tp 1710 258 -663 3`); the challenge-complete banner and the result screen show,
     and when the row's 999 s settle countdown ends the player stands at the domain entrance.
-  - [ ] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run
+  - [x] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run
     out; the challenge-failed banner shows, the domain does not settle, and the start device
     offers the challenge again (official leaves this to the group's Lua, which resets it).
 - `src/statue.rs`: Official `StatueComp`: `is_statue` (a `RewardStatue` gadget), `plan` (the
