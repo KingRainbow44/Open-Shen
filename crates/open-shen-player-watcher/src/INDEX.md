@@ -118,7 +118,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
 - `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
   `FINISH_CHALLENGE_IN_DURATION`, `FINISH_CHALLENGE_LEFT_TIME`, fed by the game seam.
-  - [ ] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
+  - [x] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
     133213151 within 30 seconds of the fight starting; achievement 81120
     (`FINISH_CHALLENGE_IN_DURATION`) completes.
 - `table/dungeon.rs`: `FINISH_DUNGEON`, `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads
