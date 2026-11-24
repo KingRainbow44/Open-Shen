@@ -97,7 +97,8 @@ The game server: world tasks, login and save, offline operations.
   the rest on the duel's, init and operation publishes in order, ask, back and give-up replies
   acting only on the duel still played, the `push.gcg` subscription queued to one forwarding
   task that runs each push in its world before the next, the `GcgSettle` offline op, the
-  `LeaveDungeon` quit and the random match seat and formed duel).
+  `LeaveDungeon` quit, the random match seat and formed duel, and 071's `CardGameCheck` so a
+  refused card game start is answered with its punishment end).
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
     `GCGGameBriefData` has its 7.2 fields, start a world NPC duel; the table loads with both
     players and the opening hand, and confirming the hand moves on to the dice roll.

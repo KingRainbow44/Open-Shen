@@ -105,13 +105,14 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
 - `src/matching.rs`: Random PvP matching: `check_can_match` (official `checkCanMatch`: 3302,
   the match ban, the match row, its punishment, then no duel and the valid current deck as the
-  seat multi keeps), `on_match_refused` and `refuse_match` (each refusal punishes by
+  seat multi keeps), `refusal_end` (the ban or punishment end the start answer carries),
+  `on_match_refused` and `refuse_match` (each refusal punishes by
   `MatchRules`, `game.gcg.match_punish_secs`, capped at the list's end; empty never punishes).
   - [ ] **In-game:** with two clients at Invokation level 2 or more, start a random card game
     match on both; both get the confirm prompt, accepting loads both into one duel.
   - [ ] **In-game:** with `game.gcg.match_punish_secs = [60]`, refuse a random match's confirm
-    prompt, then start matching again at once; it stops with a failure, and a minute later it
-    queues.
+    prompt, then start matching again at once; it is refused with the punishment's end shown
+    and no matching banner, and a minute later it queues.
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
   `WeekState`, the runtime `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
   `StartRequest`, `BusinessType` and its proto number.
