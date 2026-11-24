@@ -73,7 +73,7 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   - [ ] **In-game:** place 50 furnishings in the current realm and save; achievement 81071
     (`ARRANGEMENT_FURNITURE_COUNT`, type 0) completes, and its progress before that matches the
     placed count.
-  - [ ] **In-game:** place furnishing 373501 and save; achievement 81086
+  - [x] **In-game:** place furnishing 373501 and save; achievement 81086
     (`ARRANGEMENT_FURNITURE`) completes.
   - [ ] **In-game:** raise a realm's adeptal energy to 20000 and save; achievement 81050
     (`HOME_MODULE_COMFORT_VALUE`) completes.
