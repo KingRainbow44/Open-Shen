@@ -1071,7 +1071,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on. Done:
   `docs/agents/056_PLAYER_AVATAR.md` follows official `foreachMyTalent` order (11-20).
 - [ ] `crates/open-shen-world-ability/INDEX.md` with the in-game items; run the full gate.
-- [ ] M8 state first source and start time ("Modifiers" step 2): `StateSources`,
+- [x] M8 state first source and start time ("Modifiers" step 2): `StateSources`,
   `StateTimerHooks`, `AbilityStatePassed`, `first_source`, and the `ConductShock` branch; tests on
   `todo!()` stubs seen failing first.
 - [x] M8 `reaction_source.rs` (Modifiers design): tests on a `todo!()` stub seen failing, then
@@ -1661,3 +1661,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   caster's shock modifier keeps its applier as the target's `ShockSource`, a freeze modifier
   reports `Freeze` for its applier's player. `ConductShock` stays unbuilt (no state first-source
   tracking). Tests seen failing on `todo!()` first.
+- [11-24-2026] (14:25:52) M8 state sources on `feat/m8-sweep-e-batch-3`: `StateSources` (first source,
+  and on a holder `StateTimerHooks::timed` accepts the source's player and player clock),
+  `AbilityStatePassed` at the state's end while that player is online, `first_source`, and the
+  `ConductShock` branch taking the applier's first `ElementShock` source. The game installs the
+  non-animal monster test and routes the event to 061. Tests seen failing on `todo!()` first. No
+  in-game check: the shock source only moves server-side reaction credit.

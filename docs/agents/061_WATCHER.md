@@ -1099,7 +1099,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `todo!()` stubs seen failing first.
 - [x] M8 `WORLD_BOSS_REWARD` ("World boss chest takes"): `WatcherEvent::BossChestTaken` from
   057's player event, the `Server` entry with its refresh; tests first.
-- [ ] M8 `ABILITY_STATE_PASS_TIME` (stats, "ABILITY_STATE_PASS_TIME"): 044's
+- [x] M8 `ABILITY_STATE_PASS_TIME` (stats, "ABILITY_STATE_PASS_TIME"): 044's
   `AbilityStatePassed`, `ability_state_passed` with the 3 s gate, the `Server` entry, the seam's
   route and hook; tests first.
 
@@ -1744,3 +1744,8 @@ None.
   and its refresh raising a p0 `is_trace_back` watcher to 057's lifetime takes (official adds
   `progress - total`, which wraps; `Step::Max` kept). Tests seen failing on `todo!()` first; the
   in-game check on player-watcher's `table/dungeon.rs`, not run.
+- [11-24-2026] (14:25:52) M8 `ABILITY_STATE_PASS_TIME` on `feat/m8-sweep-e-batch-3`:
+  `ability_state_passed` (above 2999 ms, with a 3.4 bit), `WatcherEvent::AbilityStatePassed`, the
+  `Server` entry (p0 the bit, p1 the least ms), and the seam's route of 044's `AbilityStatePassed`
+  with `is_non_animal_monster` as its timer hook. Tests seen failing on `todo!()` first; the
+  in-game check on player-watcher's `table/stats.rs`, not run.
