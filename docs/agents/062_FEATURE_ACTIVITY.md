@@ -865,15 +865,15 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
 - `GALLERY_BALLOON_REACH_SCORE` and `GALLERY_FALL_REACH_SCORE` are 051's settle scores, reported
   by the game seam: designed in 051 under "Stage A settle scores".
 - `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` are designed under "Mist
-  trial fight statistics".
+  trial fight statistics", `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` under "Luminance stone final
+  gallery score".
 - Not built, each because its play or settle is not here: `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`
   (official `SummerTimeActivity::onMarkedChallengeEvent` sums a race's time and gather marks;
   `summer_time.rs` builds no race and 047's challenge event mark feeds nothing),
   `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
 `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play),
   `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps only skill choices, no coin
-  result), `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (official `tryRecordGalleryScore` on the final
-  gallery's settle, the best score this crate does not keep), the vintage hunting and market
+  result), the vintage hunting and market
   kinds, and `VINTAGE_COLLECT_DECORATION_NUM` and `VINTAGE_DECORATION_COMPLETE` (official's booth
   decoration, `onObtainItemEvent` over `ActivityVintageDecoExcelConfigData` and
   `onVintageDecorateBoothReq`, not built). `VINTAGE_POPULARITY` has no 7.2 row.
@@ -1298,7 +1298,8 @@ for calendar batches). Three `KINDS` entries, each official's class cut to what 
   present half (seek presents), and `vintage_camp.rs`, the camp challenges' bundles (under "Group
   link bundles"). Hunting, booth and market are not built and stay stubbed.
 - `NEW_ACTIVITY_LUMINANCE_STONE_CHALLENGE` (2702, official `LuminanceStoneChallengeActivity`,
-  activity 5079): `luminance.rs`, the stage track. The final gallery and its score are not built.
+  activity 5079): `luminance.rs`, the stage track; the final gallery's best score is designed
+  under "Luminance stone final gallery score".
 
 `GetLunaRiteSacrificeNum` needs no kind: official counts the area's sacrifices, which only
 `LunaRiteSacrificeReq` adds, and 7.2 gives that request no command id (and drops
@@ -1442,6 +1443,47 @@ Tests:
   `a_settled_record_refuses_the_finish`, `the_stage_conds_read_the_current_stage`,
   `a_record_without_a_stage_gets_the_lowest_at_login`,
   `a_record_without_a_stage_gets_the_lowest_at_the_daily_refresh`.
+
+### Luminance stone final gallery score (`luminance.rs`, agent, M8 sweep E)
+
+Read against official 3.4 `LuminanceStoneChallengeActivity`
+(`onLuminanceStoneChallengeGallerySettleEvent`, `isFinalGalleryStartOrSettleValid`,
+`tryRecordGalleryScore`) and
+`LuminanceStoneChallengeReachScoreWatcher`. Replaces "The final gallery and its score are not
+built" above for the score.
+
+```rust
+// luminance.rs
+pub struct FinalGallerySettle { pub gallery_id: u32, pub final_score: u32,
+    pub interrupted: bool, pub in_own_world: bool }
+/// Official `onLuminanceStoneChallengeGallerySettleEvent`.
+pub fn final_gallery_settled(world: &mut World, player: Entity, settle: &FinalGallerySettle);
+```
+
+```proto
+message LuminanceDetailBin { ..; uint32 best_score = 4; }
+```
+
+- 017 reads `LuminanceStoneChallengeOverallExcelConfigData` (`id`, `activityId`,
+  `finalGalleryId`); its scrambled final stage field stays unread, the highest stage id standing
+  in as for `finish_stage`.
+- `final_gallery_settled` keeps a score only when official's check passes: the record is opening
+  and its content open, the activity's overall row exists, the current stage is the final one,
+  the gallery is the row's `finalGalleryId`, the player is in their own world, and the settle is
+  not a client quit before the final gallery completed. A score above `best_score` becomes it
+  and reports `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (official
+  `LuminanceStoneChallengeReachNewScoreEvent`); a valid settle then sends the record's
+  `ActivityInfoNotify` (official `notifyClientData`), with or without a new best.
+- The detail shows `best_score`.
+- `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (061 leaf, 3 rows): adds 1 when the new best is at
+  least `param[0]`.
+- Game seam (`seam/luminance.rs`): world-play's `GallerySettled` carrying a luminance stone
+  settle goes to `final_gallery_settled` for its player, `interrupted` on official
+  `GALLERY_STOP_CLIENT_INTERRUPT`, `in_own_world` when the world's owner is that player.
+- Not built: official `LuminanceStoneChallengeSettleNotify` (no command in the maintainer-supplied
+  7.2 version dump).
+- Tests: the score is kept only on a valid final settle, a lower score keeps the best, the step;
+  017's row read and real-pack row. The seam route is in-game only.
 
 ### Group link bundles
 
@@ -2731,6 +2773,8 @@ entry, set through admin):
   watcher leaves"; tests first.
   - [x] `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`, as designed under
     "Mist trial fight statistics"; tests first.
+  - [x] `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` and the final gallery's best score, as designed
+    under "Luminance stone final gallery score"; tests first.
   - [ ] The kinds listed there as not built, each with its play or settle.
 
 ## Open questions
@@ -3212,3 +3256,11 @@ None.
   Not built: kill shield count, kill with shield and the exhibition keys
   (`079#mist-trial-exhibition-server-keys`). Tests seen failing on `todo!()` stubs, then passing;
   in-game checks unticked, not run.
+- [11-24-2026] (12:48:31) Built the luminance stone final gallery score as designed under "Luminance
+  stone final gallery score" (`feat/m8-sweep-e-batch-2`): 017's overall row, the record's
+  `best_score`, `final_gallery_settled` with official's validity check, the
+  `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` leaf and the seam route. Tests seen failing on `todo!()`
+  stubs, then passing; in-game check unticked, not run. Still not built, their settle paths
+  absent on main: `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps no coin count or
+  time) and `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` (no race, and 047's challenge event
+  mark feeds nothing).

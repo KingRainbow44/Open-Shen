@@ -1086,6 +1086,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [x] M8 mist trial leaves: `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`
   as `Leaf` entries 062 reports, as designed there under "Mist trial fight statistics"; tests
   first.
+- [x] M8 luminance leaf: `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` as a `Leaf` entry 062 reports,
+  as designed there under "Luminance stone final gallery score"; tests first.
 - [x] M8 world leftovers 2 (Progress, 11-24, sweep E): `MONSTER_CATEGORY_DIE`,
   `STEAL_FOOD_TIMES`, `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` and
   `UPGRADE_TALENT`'s refresh, as designed there; tests first. `WORLD_BOSS_REWARD` and
