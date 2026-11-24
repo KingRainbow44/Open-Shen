@@ -993,6 +993,8 @@ pub enum Count {
     Hand,
     /// The owner's summons.
     Summons,
+    /// Cards the owner played this round, the running one included.
+    Plays,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

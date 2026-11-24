@@ -581,6 +581,7 @@ impl Duel {
             Count::Dice => field.dice.len(),
             Count::Hand => field.hand.len(),
             Count::Summons => field.summons.len(),
+            Count::Plays => field.round_vars.plays as usize,
         }
     }
 
@@ -1910,5 +1911,17 @@ mod tests {
 
         assert_eq!(none, 0);
         assert_eq!(duel.value(&catalog, &ctx, amount), 3);
+    }
+
+    #[test]
+    fn count_of_plays_reads_the_cards_the_owner_played_this_round() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let one = r#"{"type": "CountOf", "of": "Plays", "cmp": "Eq", "value": 1}"#;
+        let none = holds_on(&duel, &catalog, &ctx, one);
+
+        duel.fields[0].round_vars.plays = 1;
+
+        assert!(!none);
+        assert!(holds_on(&duel, &catalog, &ctx, one));
     }
 }
