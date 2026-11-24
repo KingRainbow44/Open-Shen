@@ -438,6 +438,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         challenge::finish_challenge,
         None,
     ),
+    leaf(T::FinishDungeonWithMistTrialStat),
+    leaf(T::DungeonMistTrialStat),
     server(
         T::FinishQuestAnd,
         On::QuestFinished,
