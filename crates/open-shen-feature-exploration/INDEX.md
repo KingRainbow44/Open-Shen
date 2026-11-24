@@ -30,7 +30,10 @@ list).
   owner's world, `on_scene_tag_changed`, `on_activity_cond_changed` (a refresh's own activity
   cond reruns the refresh), `on_groups_replaced` (a replaced camp group moves its camp),
   `on_chest_opened` (`TRIGGER_OPEN_BLOSSOM_CHEST`) and the `TO_BAG` finish's
-  `GrantBlossomBagReward` (`bag_reward`: island blossoms only, as official).
+  `GrantBlossomBagReward` (`bag_reward`: island blossoms only, as official); 7.2's
+  `UNLOCK_ANY_AREA_IN_CITY` cond holds once any level 1 area of the city is unlocked.
+  - [ ] **In-game:** at adventure rank 30, unlock a Statue of The Seven in Inazuma, then relog
+    after the next 04:00; ley line blossoms show on the Inazuma map, and none before the unlock.
   - [x] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
     shows at its camp, and after the next 04:00 it may show at another.
   - [x] **In-game:** with a ley line blossom on the host's Mondstadt map, have a second account
