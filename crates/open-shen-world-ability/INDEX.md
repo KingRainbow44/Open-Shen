@@ -254,7 +254,7 @@ authorities read.
   - [ ] **In-game:** with `open_shen_world_ability=trace`, log in and enter the big world; the
     log shows "scene ability invoke ... dispatched" and no "unknown entity 0x98100001" or
     "unknown entity 2551185409" line.
-  - [ ] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the
+  - [x] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the
     server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's
     effects (a shield, a summon) appear on the host's avatar.
