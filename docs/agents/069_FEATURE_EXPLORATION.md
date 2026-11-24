@@ -860,6 +860,8 @@ pub struct GroupLinkReads {
     /// Official `isActivityOpen` and `BaseActivity::getScheduleId` on the owner.
     pub open_schedule: fn(&World, Entity, u32) -> Option<u32>,
     pub group_place: fn(&World, GroupId) -> Option<(SceneId, Vec3)>,
+    /// Official `Player::isRelogin`: a held player taken back, its groups still registered.
+    pub is_relogin: fn(&World, Entity) -> bool,
 }
 
 pub fn bundle_of_group(tables: &ExplorationTables, group: GroupId) -> Option<u32>;
@@ -916,9 +918,11 @@ pub struct DropBundleReward { pub uid: Uid, pub items: Vec<ItemCount>, pub hint_
   seam) unregisters, without force, every bundle of that activity and schedule and drops the
   activity's finished set when its schedule matches. `clear` is official `onGMClearAll`: every
   bundle unregistered with force, the record emptied.
-- Login (official `initAllGroupBundle`, own world only): a bundle without a row or whose
-  activity and schedule are no longer open is dropped (no notify); the rest ask for their groups
-  again; a finished set of a closed activity is dropped. `GroupLinkAllNotify` (5800) lists every
+- Login (official `initAllGroupBundle`, own world only, skipped on a relogin as official
+  `onLogin` skips it when `isRelogin`: the seam's `is_relogin` reads 031's `LoginKind::Relogin`,
+  a held player taken back whose bundles and group registrations still stand): a bundle
+  without a row or whose activity and schedule are no longer open is dropped (no notify); the
+  rest ask for their groups again; a finished set of a closed activity is dropped. `GroupLinkAllNotify` (5800) lists every
   bundle; `world_notify` builds it from the owner's record, and the seam sends it to a guest on
   033's `PlayerJoinedWorld` too (official `notifyWorldAndOwnerData`, at every world enter). The
   change, mark and delete notifies go to every player in the world (official
@@ -2125,3 +2129,16 @@ None.
   server-only cond group), so it never met and `on_activity_cond_changed` never ran. 062's
   `ActivityIndex` now tracks conds a blossom refresh row pairs with an activity. This crate is
   unchanged; its `blossom.rs` checks stay unticked, not run.
+- [11-24-2026] (03:40:00) On `fix/game-ingame-lead3-fails-2`, the in-game report that group
+  133001184 still loaded and started challenge 2010070 after activity 2016's calendar entry was
+  removed and the player relogged at the camp: the removal settled the activity, and
+  `on_activity_settled` unregistered bundle 20160112 without force, as official
+  `onActivitySettle` (`unregisterGroupBundleByActivity(..., false)`). Official keeps such a group
+  loaded until no player is in range (`isGroupDelayUnregister`), and the relog was a reconnect
+  of the held player standing in range, so the group staying is official. The check now
+  teleports out of range and back. One real gap found on the way: official `onLogin` skips
+  `initAllGroupBundle` on a relogin, while this crate ran it, dropping a closed activity's bundle
+  from the record but leaving its groups registered in the reused world. `GroupLinkReads` gains
+  `is_relogin` (the seam reads `LoginInfo`) and `on_login` returns on it; test
+  `a_relogin_keeps_every_bundle_and_asks_for_no_group`, seen failing first. Checks stay unticked,
+  not run.

@@ -51,6 +51,8 @@ pub struct GroupLinkReads {
     pub open_schedule: fn(&World, Entity, u32) -> Option<u32>,
     /// Official `getSceneIdByGroupId` and the group's `pos` in that scene's script.
     pub group_place: fn(&World, GroupId) -> Option<(SceneId, Vec3)>,
+    /// Official `Player::isRelogin`: a held player taken back, its groups still registered.
+    pub is_relogin: fn(&World, Entity) -> bool,
 }
 
 impl Default for GroupLinkReads {
@@ -58,6 +60,7 @@ impl Default for GroupLinkReads {
         Self {
             open_schedule: |_, _, _| None,
             group_place: |_, _| None,
+            is_relogin: |_, _| false,
         }
     }
 }
@@ -314,9 +317,12 @@ pub fn clear(world: &mut World, owner: Entity) {
     update(world, owner, |links| *links = GroupLinks::default());
 }
 
-/// Official `initAllGroupBundle`, in the owner's own world only.
+/// Official `initAllGroupBundle`, in the owner's own world only and skipped on a relogin.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     if uid_of(world, player) != Some(world.resource::<WorldOwner>().uid) {
+        return;
+    }
+    if (reads(world).is_relogin)(world, player) {
         return;
     }
     let held = records(world, player);
@@ -745,6 +751,36 @@ mod tests {
         notify_all(&mut harness.world, player);
         let [all] = harness.sent_of::<GroupLinkAllNotify>().try_into().unwrap();
         assert_eq!(all.bundle_list.len(), 1);
+    }
+
+    #[test]
+    fn a_relogin_keeps_every_bundle_and_asks_for_no_group() {
+        let mut harness = Harness::new();
+        register_open(&mut harness, LINK_BUNDLE);
+        let player = harness.player;
+        let mut links = held(&harness);
+        let closed = LinkedBundle {
+            activity_id: 7,
+            ..links.bundles[&LINK_BUNDLE]
+        };
+        links.bundles.insert(UNPAID_BUNDLE, closed);
+        harness.world.entity_mut(player).insert(links.clone());
+        harness.world.resource_mut::<GroupLinkReads>().is_relogin = |_, _| true;
+        let linked = |harness: &Harness| {
+            let requests = harness.intents_of::<GroupRequest>();
+            let bundle = |request: &&GroupRequest| match request {
+                GroupRequest::Register { groups, .. } | GroupRequest::Unregister { groups, .. } => {
+                    groups.contains(&LINK_GROUP) || groups.contains(&UNPAID_GROUP)
+                }
+            };
+            requests.iter().filter(bundle).count()
+        };
+        let asked = linked(&harness);
+
+        harness.relogin();
+
+        assert_eq!(held(&harness), links);
+        assert_eq!(linked(&harness), asked);
     }
 
     #[test]
