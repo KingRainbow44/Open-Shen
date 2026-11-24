@@ -132,9 +132,9 @@ authorities read.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true`, land big physical hits in La
     Signora's boss fight; no single hit takes more than about 30% of her max HP (20% while she is
     the `LaSignora_Harbinger` monster), as the client shows.
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true`, hit a shield hilichurl's
+  - [x] **In-game:** with `[game.combat] recompute_damage = true`, hit a shield hilichurl's
     shield from the front; the client shows the block and its HP bar does not move.
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true`, hit an Abyss Mage while its
+  - [x] **In-game:** with `[game.combat] recompute_damage = true`, hit an Abyss Mage while its
     elemental shield is up; its HP bar does not move until the shield breaks, then drops by the
     client's numbers.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true`, put up Zhongli's Jade Shield
