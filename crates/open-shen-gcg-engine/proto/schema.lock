@@ -2,6 +2,8 @@
 message AttackBin
   field 1 skill uint32 implicit
   field 2 dice uint32 repeated
+message DiscoverBin
+  field 1 card uint32 implicit
 message DuelSetupBin
   field 1 rule uint32 implicit
   field 2 first uint32 implicit
@@ -16,6 +18,7 @@ message OperationBin
   field 6 tune TuneBin implicit oneof op
   field 7 pass PassBin implicit oneof op
   field 8 surrender SurrenderBin implicit oneof op
+  field 9 discover DiscoverBin implicit oneof op
 message PassBin
 message PhaseTimersBin
   field 1 turn_ms uint64 implicit

@@ -507,7 +507,9 @@ pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> 
         Op::OpReboot(reboot) => tune(&reboot.cost_card_guid_list, &reboot.dice_index_list)?,
         Op::OpSurrender(_) => Operation::Surrender,
         Op::OpVehicle(_) => return Err(WireError::Unsupported("vehicle")),
-        Op::OpDiscover(_) => return Err(WireError::Unsupported("discover")),
+        Op::OpDiscover(discover) => Operation::Discover {
+            card: card_guid(discover.card_guid)?,
+        },
         Op::OpDiscoverRefresh(_) => return Err(WireError::Unsupported("discover refresh")),
         Op::OpChangeCharacterIndex(_) => {
             return Err(WireError::Unsupported("change character index"));
@@ -665,7 +667,8 @@ fn enum_value(wire: u32) -> i32 {
 mod tests {
     use open_shen_gcg_engine::{ActionKind, CardId, Element, Reason, TokenKey};
     use open_shen_proto::game::{
-        GCGOperationAttack, GCGOperationPlayCard, GCGOperationReboot, GCGOperationVehicle,
+        GCGOperationAttack, GCGOperationDiscover, GCGOperationPlayCard, GCGOperationReboot,
+        GCGOperationVehicle,
     };
     use open_shen_protobuf::Message;
 
@@ -863,6 +866,14 @@ mod tests {
                 card: guid(12),
                 die: 4,
             })
+        );
+        let discover = GCGOperationDiscover {
+            card_guid: 7,
+            ..GCGOperationDiscover::default()
+        };
+        assert_eq!(
+            operation_from(&operation(gcg_operation::Op::OpDiscover(discover))),
+            Ok(Operation::Discover { card: guid(7) })
         );
         let vehicle = gcg_operation::Op::OpVehicle(GCGOperationVehicle::default());
         assert_eq!(
