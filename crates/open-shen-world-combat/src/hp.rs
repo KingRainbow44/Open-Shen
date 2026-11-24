@@ -16,6 +16,7 @@ use crate::events::{AvatarHpChanged, HpRatioChanged};
 use crate::guard::{GmInvincible, HpGuards};
 use crate::kill::{attacker_die_info, on_killed};
 use crate::life::{DieInfo, Life, is_alive, set_life_state};
+use crate::mist_trial;
 use crate::props::FightProps;
 use crate::props::formula::{hp_ratio, normalise_hp};
 use crate::props::notify::{PropDiff, avatar_owner, send_diff};
@@ -269,6 +270,7 @@ pub(crate) fn write_hp(
         send_hp_reason(world, entity, delta, reason);
     }
     publish(world, entity, old, new, max_hp);
+    mist_trial::on_heal(world, entity, delta);
     delta
 }
 

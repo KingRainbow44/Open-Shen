@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::mirror::SnapshotKind;
 use open_shen_player_core::avatar::{self, TrialAvatar, TrialGrant, TrialId, trial};
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::mist_trial_select_avatar_and_enter_dungeon_req::{
     SelectAvatarIndex, select_avatar_index::Detail as Pick,
@@ -14,7 +15,9 @@ use open_shen_proto::game::{
     AvatarType, MistTrialActivityDetailInfo, MistTrialBestAvatar, MistTrialLevelData,
     MistTrialSelectAvatarAndEnterDungeonReq, MistTrialSettleNotify,
 };
-use open_shen_resources::{ActivityMistTrialLevelRow, NewActivityType, ResourcePack};
+use open_shen_resources::{
+    ActivityMistTrialLevelRow, NewActivityType, ResourcePack, WatcherTriggerType,
+};
 use open_shen_types::{AvatarId, DungeonId, Guid, Retcode, Uid};
 
 use crate::calendar::schedule_day_index;
@@ -59,6 +62,60 @@ pub struct MistTrialSettle {
     pub duration_s: u32,
     /// The lent team, as the settle notify shows it.
     pub team: Vec<MistTrialBestAvatar>,
+    /// Official `getMistTrialStrongestBlow`, from the dungeon's fight statistics.
+    pub strongest_blow: u32,
+    /// The avatar that dealt it, none when it is no longer held.
+    pub best_hit: Option<MistTrialBestAvatar>,
+}
+
+/// Official `MistTrialStatUpdateEvent`: one stat of a mist trial dungeon moved for the player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StatDelta {
+    pub dungeon: DungeonId,
+    pub stat_id: u32,
+    pub delta: u32,
+}
+
+/// Official `FinishMistTrialDungeonEvent`: a won dungeon and the player's stat values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FinishedWithStats {
+    pub dungeon: DungeonId,
+    pub stats: BTreeMap<u32, u32>,
+}
+
+/// Official `OrderingType`, `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`'s `param[3]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StatOrdering {
+    Less,
+    Equal,
+    Greater,
+    LessOrEqual,
+    GreaterOrEqual,
+}
+
+impl StatOrdering {
+    fn from_code(code: u32) -> Option<Self> {
+        let ordering = match code {
+            0 => Self::Less,
+            1 => Self::Equal,
+            2 => Self::Greater,
+            3 => Self::LessOrEqual,
+            4 => Self::GreaterOrEqual,
+            _ => return None,
+        };
+        Some(ordering)
+    }
+
+    /// Whether `value` stands this way to the watcher's `target`.
+    fn holds(self, value: u32, target: u32) -> bool {
+        match self {
+            Self::Less => value < target,
+            Self::Equal => value == target,
+            Self::Greater => value > target,
+            Self::LessOrEqual => value <= target,
+            Self::GreaterOrEqual => value >= target,
+        }
+    }
 }
 
 /// The player's avatars a pick reads.
@@ -258,17 +315,22 @@ pub fn gallery_settled(
         if record.first_pass_time == 0 {
             record.first_pass_time = u32::try_from(now.as_secs()).unwrap_or(u32::MAX);
         }
+        record.success_times += 1;
         let shortest = record.shortest_success_s;
         if shortest == 0 || settle.duration_s < shortest {
             record.shortest_success_s = settle.duration_s;
             record.best_avatars = settle.team.iter().map(to_bin).collect();
+        }
+        if record.success_times == 1 || record.strongest_blow < settle.strongest_blow {
+            record.strongest_blow = settle.strongest_blow;
+            record.best_hit_avatar = settle.best_hit.as_ref().map(to_bin);
         }
     }
     let notify = MistTrialSettleNotify {
         dungeon_scene_id: level.dungeon_id.0,
         first_pass_time: record.first_pass_time,
         best_avatar_list: record.best_avatars.iter().map(from_bin).collect(),
-        best_hit_avatar: Some(MistTrialBestAvatar::default()),
+        best_hit_avatar: Some(best_hit(record.best_hit_avatar.as_ref())),
         ..MistTrialSettleNotify::default()
     };
     if settle.success {
@@ -276,6 +338,67 @@ pub fn gallery_settled(
     }
 
     send_to(world, player, notify);
+}
+
+/// Official `onMistTrialDungeonSettle`: an open level's try, then a win's stats to the watchers.
+pub fn dungeon_settled(
+    world: &mut World,
+    player: Entity,
+    level_id: u32,
+    success: bool,
+    stats: BTreeMap<u32, u32>,
+) {
+    let opening = opening_of_type(world, player, NewActivityType::Misttrial);
+    let Some((activity, schedule)) = opening else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(level) = data.activity().mist_trial_levels.get(level_id) else {
+        return;
+    };
+    let day = schedule_day_index(world, schedule).unwrap_or(0);
+    if level.schedule_id != schedule.0 || !is_open(level, day) {
+        return;
+    }
+
+    let detail = read_detail::<MistTrialDetailBin>(world, player, activity);
+    let mut detail = detail.unwrap_or_default();
+    detail.levels.entry(level_id).or_default().try_times += 1;
+    write_detail(world, player, activity, &detail);
+    if success {
+        let kind = WatcherTriggerType::FinishDungeonWithMistTrialStat;
+        let finished = FinishedWithStats {
+            dungeon: level.dungeon_id,
+            stats,
+        };
+        watcher::report_with(world, player, kind, &finished, finish_stat_step);
+    }
+}
+
+/// Official `triggerMistTrialStatUpdate` for `DUNGEON_MIST_TRIAL_STAT`.
+pub fn report_stat(world: &mut World, player: Entity, delta: StatDelta) {
+    let kind = WatcherTriggerType::DungeonMistTrialStat;
+    watcher::report_with(world, player, kind, &delta, stat_step);
+}
+
+/// Official `MistTrialDungeonStatWatcher`: `param[0]` the dungeon, `param[1]` the stat.
+fn stat_step(config: &WatcherConfig, delta: &StatDelta) -> Option<Step> {
+    let matches =
+        config.param(0) == Some(delta.dungeon.0) && config.param(1) == Some(delta.stat_id);
+    matches.then_some(Step::Add(delta.delta))
+}
+
+/// Official `FinishDungeonMistTrialStatWatcher`: dungeon, stat, value, then `OrderingType`.
+fn finish_stat_step(config: &WatcherConfig, finished: &FinishedWithStats) -> Option<Step> {
+    if config.param(0) != Some(finished.dungeon.0) {
+        return None;
+    }
+    let stat_id = config.param(1)?;
+    let target = config.param(2)?;
+    let ordering = StatOrdering::from_code(config.param(3)?)?;
+
+    let value = finished.stats.get(&stat_id).copied().unwrap_or(0);
+    ordering.holds(value, target).then_some(Step::Add(1))
 }
 
 fn to_bin(avatar: &MistTrialBestAvatar) -> MistTrialBestAvatarBin {
@@ -294,6 +417,11 @@ fn from_bin(bin: &MistTrialBestAvatarBin) -> MistTrialBestAvatar {
         costume_id: bin.costume_id,
         ..MistTrialBestAvatar::default()
     }
+}
+
+/// An empty avatar when none is kept, as official always fills the field.
+fn best_hit(bin: Option<&MistTrialBestAvatarBin>) -> MistTrialBestAvatar {
+    bin.map(from_bin).unwrap_or_default()
 }
 
 /// Official `toClient`: every level row of the record's schedule.
@@ -315,7 +443,9 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             best_avatar_list: record
                 .map(|record| record.best_avatars.iter().map(from_bin).collect())
                 .unwrap_or_default(),
-            best_hit_avatar: Some(MistTrialBestAvatar::default()),
+            best_hit_avatar: Some(best_hit(
+                record.and_then(|record| record.best_hit_avatar.as_ref()),
+            )),
             ..MistTrialLevelData::default()
         }
     };
@@ -336,6 +466,7 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::proto::MistTrialLevelBin;
     use crate::testing::{
         BANNER, BEGIN, DAY_MS, Harness, MIST_TRIAL, MIST_TRIAL_AVATARS, MIST_TRIAL_DUNGEON,
         MIST_TRIAL_LATE_LEVEL, MIST_TRIAL_LEVEL, MIST_TRIAL_NO_TRIAL, MIST_TRIAL_OTHER_SCHEDULE,
@@ -388,6 +519,7 @@ mod tests {
             success,
             duration_s,
             team,
+            ..MistTrialSettle::default()
         };
         let player = harness.player;
         gallery_settled(&mut harness.world, player, MIST_TRIAL_DUNGEON, &settle);
@@ -641,5 +773,144 @@ mod tests {
                 |level| level.first_pass_time == 0 && level.best_avatar_list.is_empty()
             )
         );
+    }
+
+    fn record(harness: &Harness) -> MistTrialLevelBin {
+        let player = harness.player;
+        let detail =
+            read_detail::<MistTrialDetailBin>(&harness.world, player, ActivityId(MIST_TRIAL));
+        let level = detail.and_then(|detail| detail.levels.get(&MIST_TRIAL_LEVEL).cloned());
+        level.unwrap_or_default()
+    }
+
+    fn blow(harness: &mut Harness, strongest_blow: u32, avatar_id: u32) -> MistTrialSettleNotify {
+        let settle = MistTrialSettle {
+            success: true,
+            duration_s: 100,
+            strongest_blow,
+            best_hit: Some(best(avatar_id)),
+            ..MistTrialSettle::default()
+        };
+        let player = harness.player;
+        gallery_settled(&mut harness.world, player, MIST_TRIAL_DUNGEON, &settle);
+        harness.settle();
+        harness.sent_of::<MistTrialSettleNotify>().remove(0)
+    }
+
+    #[test]
+    fn a_win_keeps_the_strongest_blow_and_the_avatar_that_dealt_it() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let [first, second] = MIST_TRIAL_AVATARS.map(|avatar| avatar.0);
+
+        let opening = blow(&mut harness, 900, first);
+        blow(&mut harness, 1200, second);
+        let weaker = blow(&mut harness, 1000, first);
+        harness.relog();
+
+        assert_eq!(opening.best_hit_avatar, Some(best(first)));
+        assert_eq!(weaker.best_hit_avatar, Some(best(second)));
+        let kept = record(&harness);
+        assert_eq!((kept.success_times, kept.strongest_blow), (3, 1200));
+        let level = levels(&harness)
+            .into_iter()
+            .find(|level| level.level_id == MIST_TRIAL_LEVEL)
+            .unwrap();
+        assert_eq!(level.best_hit_avatar, Some(best(second)));
+    }
+
+    #[test]
+    fn every_settled_run_of_an_open_level_counts_a_try() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let player = harness.player;
+        let stats = BTreeMap::from([(1, 5)]);
+
+        dungeon_settled(
+            &mut harness.world,
+            player,
+            MIST_TRIAL_LEVEL,
+            false,
+            stats.clone(),
+        );
+        dungeon_settled(
+            &mut harness.world,
+            player,
+            MIST_TRIAL_LEVEL,
+            true,
+            stats.clone(),
+        );
+        dungeon_settled(
+            &mut harness.world,
+            player,
+            MIST_TRIAL_LATE_LEVEL,
+            true,
+            stats,
+        );
+        harness.relog();
+
+        assert_eq!(record(&harness).try_times, 2);
+        let player = harness.player;
+        let late =
+            read_detail::<MistTrialDetailBin>(&harness.world, player, ActivityId(MIST_TRIAL));
+        assert!(late.is_some_and(|detail| !detail.levels.contains_key(&MIST_TRIAL_LATE_LEVEL)));
+    }
+
+    fn watcher(trigger: WatcherTriggerType, params: [&str; 4]) -> WatcherConfig {
+        let mut slots: [Box<str>; 5] = Default::default();
+        for (slot, param) in slots.iter_mut().zip(params) {
+            *slot = param.into();
+        }
+        WatcherConfig {
+            trigger: open_shen_resources::TypeName::Known(trigger),
+            params: slots,
+            progress: 1,
+        }
+    }
+
+    #[test]
+    fn the_stat_watcher_adds_its_dungeon_and_stats_delta() {
+        let config = watcher(
+            WatcherTriggerType::DungeonMistTrialStat,
+            ["7100", "3", "", ""],
+        );
+        let delta = |dungeon: u32, stat_id: u32| StatDelta {
+            dungeon: DungeonId(dungeon),
+            stat_id,
+            delta: 4,
+        };
+
+        assert_eq!(stat_step(&config, &delta(7100, 3)), Some(Step::Add(4)));
+        assert_eq!(stat_step(&config, &delta(7100, 2)), None);
+        assert_eq!(stat_step(&config, &delta(7101, 3)), None);
+    }
+
+    #[test]
+    fn the_finish_watcher_compares_the_stat_by_its_ordering() {
+        let finished = FinishedWithStats {
+            dungeon: DungeonId(7105),
+            stats: BTreeMap::from([(10, 5), (11, 40)]),
+        };
+        let step = |params| {
+            let config = watcher(WatcherTriggerType::FinishDungeonWithMistTrialStat, params);
+            finish_stat_step(&config, &finished)
+        };
+
+        assert_eq!(step(["7105", "10", "5", "4"]), Some(Step::Add(1)));
+        assert_eq!(step(["7105", "11", "40", "3"]), Some(Step::Add(1)));
+        assert_eq!(step(["7105", "11", "40", "0"]), None);
+        assert_eq!(step(["7105", "12", "1", "0"]), Some(Step::Add(1)));
+        assert_eq!(step(["7105", "10", "5", "9"]), None);
+        assert_eq!(step(["7104", "10", "5", "4"]), None);
+    }
+
+    #[test]
+    fn each_ordering_compares_as_official() {
+        use StatOrdering as O;
+        let held = |ordering: O| [4, 5, 6].map(|value| ordering.holds(value, 5));
+
+        assert_eq!(held(O::Less), [true, false, false]);
+        assert_eq!(held(O::Equal), [false, true, false]);
+        assert_eq!(held(O::Greater), [false, false, true]);
+        assert_eq!(held(O::LessOrEqual), [true, true, false]);
+        assert_eq!(held(O::GreaterOrEqual), [false, true, true]);
     }
 }

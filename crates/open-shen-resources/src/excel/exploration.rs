@@ -676,6 +676,7 @@ pub struct InvestigationMonsterRow {
     pub unlock_wq_parent_quest_id_list: Vec<MainQuestId>,
     pub map_mark_create_type: MapMarkCreateType,
     pub map_mark_create_condition: MapMarkCreateCondition,
+    pub monster_category: MonsterCategory,
 }
 
 impl Row for InvestigationMonsterRow {
@@ -683,6 +684,30 @@ impl Row for InvestigationMonsterRow {
 
     fn key(&self) -> u32 {
         self.id
+    }
+}
+
+/// Official `MonsterCategory`, what `MONSTER_CATEGORY_DIE` watchers name by code.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum MonsterCategory {
+    #[default]
+    None,
+    Common,
+    Elite,
+    Boss,
+    #[serde(other)]
+    Unknown,
+}
+
+impl MonsterCategory {
+    /// 0 for none and for a name 3.4 lacks.
+    pub fn code(self) -> u32 {
+        match self {
+            Self::Common => 1,
+            Self::Elite => 2,
+            Self::Boss => 3,
+            Self::None | Self::Unknown => 0,
+        }
     }
 }
 
@@ -1091,6 +1116,8 @@ mod tests {
             condition_param: 20,
         };
         assert_eq!(monster.map_mark_create_condition, condition);
+        assert_eq!(monster.monster_category, MonsterCategory::Boss);
+        assert_eq!(monster.monster_category.code(), 3);
     }
 
     #[test]

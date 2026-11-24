@@ -80,6 +80,8 @@ pub struct GatherRow {
     pub init_disable_interact: bool,
     /// `POINT_AIR` for fruit hanging off its tree; empty when absent.
     pub point_location: String,
+    /// Official `triggerMpAreaGatherTimes`'s area, 0 for most rows.
+    pub area_id: u32,
 }
 
 /// `GatherBundleExcelConfigData`: a base gadget and the gather points hanging off it.
@@ -386,6 +388,7 @@ mod tests {
         assert_eq!(rows[1].refresh_id, 0);
         assert_eq!(rows[0].point_location, "");
         assert_eq!(rows[1].point_location, "POINT_AIR");
+        assert_eq!((rows[0].area_id, rows[1].area_id), (998, 0));
     }
 
     #[test]

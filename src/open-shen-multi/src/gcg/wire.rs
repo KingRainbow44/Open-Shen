@@ -359,13 +359,14 @@ fn op_timer(
     }
 }
 
-/// The opponent's duel as `viewer` sees it, for `GCGAskDuelRsp`.
+/// The opponent's duel as `viewer` sees it, for `GCGAskDuelRsp`; `allowed` is the phase's.
 pub(crate) fn duel_snapshot(
     duel: &Duel,
     catalog: &CardCatalog,
     viewer: Controller,
     meta: &RoomMeta,
     server_seq: u32,
+    allowed: &[Controller],
 ) -> GCGDuel {
     let view = duel.view(viewer);
     let field_list = view
@@ -399,12 +400,8 @@ pub(crate) fn duel_snapshot(
             ..GCGOpTimer::default()
         })
         .collect();
-    let allowed: Vec<Controller> = Controller::ALL
-        .into_iter()
-        .filter(|controller| view.awaiting.waits_for(*controller))
-        .collect();
     let phase_info = GCGPhase {
-        allow_controller_map: allowed_map(&allowed),
+        allow_controller_map: allowed_map(allowed),
         phase_type: phase(view.phase),
         ..GCGPhase::default()
     };

@@ -194,6 +194,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         Some(dungeon::take_dungeon_first_pass_reward_refresh),
     ),
     server(
+        T::MonsterCategoryDie,
+        On::MonsterDied,
+        world::monster_category_die,
+        None,
+    ),
+    server(
         T::UnlockSpecificTransPoint,
         On::PointUnlocked,
         scene::unlock_specific_trans_point,
@@ -239,7 +245,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::UpgradeTalent,
         On::SkillUpgraded,
         avatar::upgrade_talent,
-        None,
+        Some(avatar::upgrade_talent_refresh),
     ),
     leaf(T::UnlockRecipe),
     server(
@@ -333,6 +339,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::DoneTowerGadgetUnhurt),
     leaf(T::DoneTowerStars),
     leaf(T::DoneTowerUnhurt),
+    server(
+        T::StealFoodTimes,
+        On::MpAreaGathered,
+        world::steal_food_times,
+        None,
+    ),
     leaf(T::TowerStarsNum),
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishSpecifedTypeBlossomClimateMeter),
@@ -438,6 +450,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         challenge::finish_challenge,
         None,
     ),
+    leaf(T::FinishDungeonAndChallengeRemainTimeGreaterThan),
+    leaf(T::FinishDungeonWithMistTrialStat),
+    leaf(T::DungeonMistTrialStat),
     server(
         T::FinishQuestAnd,
         On::QuestFinished,
@@ -556,6 +571,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::EmptyFishPool),
     leaf(T::FishingFailNum),
     leaf(T::ShockFishNum),
+    leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::VintageFinishCamp),
     leaf(T::FungusFighterCaptureFungus),
     leaf(T::EffigyChallengeV2FinishRoom),

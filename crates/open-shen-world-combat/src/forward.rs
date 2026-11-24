@@ -21,6 +21,7 @@ use tracing::debug;
 
 use crate::events::SkillSucceeded;
 use crate::invoke::cache_attack_target;
+use crate::mist_trial;
 use crate::statistic;
 
 /// A notify forwarded whole: what it is about, and the vectors official checks before that.
@@ -117,6 +118,7 @@ fn on_do_skill_succ(world: &mut World, ctx: &HandlerCtx, msg: EvtDoSkillSuccNoti
         };
         emit(world, succeeded);
         statistic::on_skill(world, scene, caster, SkillId(msg.skill_id));
+        mist_trial::on_skill(world, scene, caster, SkillId(msg.skill_id));
     }
 
     forward_send(world, ctx, about, msg.forward_type, &[], msg);

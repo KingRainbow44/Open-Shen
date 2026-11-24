@@ -864,16 +864,16 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
   official's order check and reports again, as here.
 - `GALLERY_BALLOON_REACH_SCORE` and `GALLERY_FALL_REACH_SCORE` are 051's settle scores, reported
   by the game seam: designed in 051 under "Stage A settle scores".
+- `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` are designed under "Mist
+  trial fight statistics", `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` under "Luminance stone final
+  gallery score".
 - Not built, each because its play or settle is not here: `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`
   (official `SummerTimeActivity::onMarkedChallengeEvent` sums a race's time and gather marks;
   `summer_time.rs` builds no race and 047's challenge event mark feeds nothing),
   `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
-  `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` (official
-  `MistTrialDungeonStatProxy`, the fight statistics under "Stub rule for world-side activity
-  play"), `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play),
+`INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play),
   `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps only skill choices, no coin
-  result), `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (official `tryRecordGalleryScore` on the final
-  gallery's settle, the best score this crate does not keep), the vintage hunting and market
+  result), the vintage hunting and market
   kinds, and `VINTAGE_COLLECT_DECORATION_NUM` and `VINTAGE_DECORATION_COMPLETE` (official's booth
   decoration, `onObtainItemEvent` over `ActivityVintageDecoExcelConfigData` and
   `onVintageDecorateBoothReq`, not built). `VINTAGE_POPULARITY` has no 7.2 row.
@@ -1184,11 +1184,10 @@ pub enum MistTrialLend { Trial(TrialId), Formal(Guid) }
   creator's lent avatars as `team`.
 - Player-core: `by_guid_with_trials` also finds the player's mirrors, so `set_scene_team` fields
   them and the team can switch to one, as 057 asks of the first kind that fields mirrors.
-- Not built: the best hit avatar, `try_times`, `FinishMistTrialDungeonEvent` and the exhibition
-  server keys of the settle, which read official's mist trial fight statistics (050 collects
-  none, see "Stub rule for world-side activity play"); the revive of a dead current avatar on a
-  request made inside a mist trial dungeon; `delAllBuffs` at the start; `MistTrialFloorLevelNotify`
-  on entry (no 7.2 command). The level watchers official adds at `openLevel` are the activity's
+- Not built: the exhibition server keys of the settle (the best hit avatar, `try_times` and
+  `FinishMistTrialDungeonEvent` are built under "Mist trial fight statistics"); the revive of a
+  dead current avatar on a request made inside a mist trial dungeon; `delAllBuffs` at the start;
+  `MistTrialFloorLevelNotify` on entry (no 7.2 command). The level watchers official adds at `openLevel` are the activity's
   own `watcherId` list in 7.2, which the base already registers.
 - Tests (`mist_trial.rs`): `the_detail_lists_the_schedules_levels_open_from_their_day`,
   `a_start_refuses_a_closed_activity_another_world_and_a_shut_level`,
@@ -1199,6 +1198,93 @@ pub enum MistTrialLend { Trial(TrialId), Formal(Guid) }
   player-core `a_mist_trial_grant_is_reason_4_and_never_saved`,
   `a_mirror_on_the_scene_team_is_fielded`. In-game checks on the seam's
   entry; the lending and recall are in-game only (testing.md).
+
+### Mist trial fight statistics (`mist_trial.rs`, agent, M8 sweep E)
+
+Read against official 3.4 `MistTrialDungeonStatProxy` (`init`, `onCreatureHurt`, `onMonsterDie`,
+`onMonsterTriggerElementReaction`, `onGagdetStateChange`, `onChallengeFinish`,
+`triggerEnergySkillEvent`, `updatePlayerStat`), `Avatar::onChangeHp`,
+`MistTrialActivity::onMistTrialDungeonSettle`, `settleExhibitonData` and the two watchers
+`MistTrialDungeonStatWatcher` and `FinishDungeonMistTrialStatWatcher`. Replaces the "Not built"
+line of "Mist trial kind and entry" for the best hit avatar, `try_times` and
+`FinishMistTrialDungeonEvent`, and that rule under "Stub rule for world-side activity play".
+
+```rust
+// world-combat mist_trial.rs: on the dungeon's scene entity
+pub struct MistTrialStats { pub dungeon, pub owner, pub values: BTreeMap<Uid, BTreeMap<u32, u32>>,
+    pub damage_borne: u32, pub reaction_counts: BTreeMap<u32, u32>, pub burst_count: u32,
+    pub strongest_blow: u32, pub strongest_blow_avatar: Guid, pub settled: bool, .. }
+pub struct MistTrialStatRaised { pub scene: Entity, pub uid: Uid, pub dungeon: DungeonId,
+    pub stat_id: u32, pub delta: u32 }   // official updatePlayerStat's watcher trigger
+pub fn enable(world: &mut World, scene: Entity, dungeon: DungeonId, owner: Uid, stat_ids: &[u32]);
+pub fn settle(world: &mut World, scene: Entity);
+pub fn on_reaction(world: &mut World, target: Entity, uid: Uid, reaction: ReactionType);
+pub fn on_gadget_state(world: &mut World, scene: Entity, gadget_id: u32, state: u32);
+pub fn on_challenge_finished(world: &mut World, scene: Entity, index: u32, success: bool);
+
+// feature-activity mist_trial.rs
+pub struct StatDelta { pub dungeon: DungeonId, pub stat_id: u32, pub delta: u32 }
+pub struct FinishedWithStats { pub dungeon: DungeonId, pub stats: BTreeMap<u32, u32> }
+pub fn report_stat(world: &mut World, player: Entity, delta: StatDelta);
+pub fn dungeon_settled(world: &mut World, player: Entity, level_id: u32, success: bool,
+    stats: BTreeMap<u32, u32>);
+pub struct MistTrialSettle { .., pub strongest_blow: u32,
+    pub best_hit: Option<MistTrialBestAvatar> }
+```
+
+- 017 reads `ActivityMistTrialStatisticsListExcelConfigData` (`id`, `statName`, `param`) and the
+  level row's `statisticsIdList`. A stat whose type 3.4 lacks (7.2's
+  `HIT_MONSTER_BY_ATTACK_TAG`), or whose `param[0]` list is missing or fails to parse for a keyed
+  type, is left out, as official `init` drops it. Keyed types: finish challenge (challenge
+  indexes), kill by attack tag (tags), disable gear (gadget ids), reaction type num and reaction
+  count (reaction codes; both also mark the reaction related).
+- Counting, each through official `updatePlayerStat` (add to the player's value, then
+  `MistTrialStatRaised`):
+  - An avatar hurt (`SUB_AVATAR`, `SUB_MONSTER`, `SUB_GEAR`): a gear hurt whose attacker no
+    monster tops counts attack by gear; a hurt of 0 or more counts be hurt; a monster or gadget
+    attacker adds the damage to `damage_borne` (official's truncating `SAFE_ADD`). Counted after
+    settle too.
+  - A monster hurt by an avatar, or a gadget an avatar tops: a hit over the kept whole blow (a
+    float compare) keeps the truncated hit and the avatar's guid.
+  - A monster death: kill count for the scene owner, kill by attack tag for the killing avatar's
+    player. World-combat's client-hit kills now carry the hit's attack tag, as official's.
+  - A server reaction on a monster (`WatchedReaction`, the 7.2 client's reaction meta has no type):
+    every reaction counts in `reaction_counts`; a related one counts a type num stat once per
+    reaction per player and a count stat every time. Only the 26 attack tags world-combat maps
+    and its freeze modifier reach this.
+  - An owned avatar's HP rising (world-combat `write_hp`): recover HP by the truncated rise.
+  - A gadget going to `GEAR_STOP` (202): its disable gear stats for every player in the scene.
+  - A won challenge: its finish challenge stats for every player in the scene.
+  - A cast of the caster's depot `energySkill`: element burst, and `burst_count`. Counted after
+    settle too.
+  - Everything but hurts and bursts stops once the dungeon settles.
+- Game seam (`seam/mist_trial.rs`): the first joining of a `MistTrial` context scene enables the
+  stats with the dungeon's creator as owner. `MistTrialStatRaised` for a player still in the scene
+  reports `DUNGEON_MIST_TRIAL_STAT`; `WatchedReaction`, world-gadget's `GadgetStateChanged`
+  (which now names the gadget entity) and world-group's `ChallengeFinished` feed the counts;
+  `DungeonSettled` settles them, then calls `dungeon_settled` per settled player with their
+  values; the gallery settle passes the strongest blow and the avatar that dealt it (when the
+  player still holds it).
+- `dungeon_settled` (official `onMistTrialDungeonSettle`): for a level of the opening schedule that
+  is open, `try_times` + 1, saved; a success then reports `FinishedWithStats` to
+  `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`.
+- `gallery_settled` on a success also counts `success_times`; the first success, or a blow over
+  the kept one, keeps `strongest_blow` and `best_hit_avatar`. The notify and the detail show the
+  kept `best_hit_avatar`, an empty one before.
+- Watchers (061 leaves): `DUNGEON_MIST_TRIAL_STAT` adds the delta when `param[0]` is the dungeon
+  and `param[1]` the stat. `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` adds 1 when `param[0]` is the
+  dungeon and the stat `param[1]` (0 when never moved) stands to `param[2]` as official
+  `OrderingType` `param[3]` says (0 less, 1 equal, 2 greater, 3 less or equal, 4 greater or
+  equal; any other never).
+- Not built: kill shield count (official counts a monster weapon gadget's death; weapons have no
+  life here), kill monster with shield (no avatar shield model), and the exhibition server keys
+  and settle exhibition maps (`079#mist-trial-exhibition-server-keys`; the record holds the
+  shortest time and strongest blow instead, and 7.2's settle notify has no exhibition maps).
+- Tests: world-combat `mist_trial.rs` (init keys and drops, avatar hurt, strongest blow, monster
+  death, reaction kinds and counts, burst, hits and a kill through the hit pipeline, settled
+  gating, gear, challenge and heal), feature-activity `mist_trial.rs` (each ordering, the two
+  watcher steps, try counts, the strongest blow record), 017's stat row and real-pack asserts.
+  The seam wiring is in-game only.
 
 ### Lantern Rite, vintage presents and luminance stone stages
 
@@ -1212,7 +1298,8 @@ for calendar batches). Three `KINDS` entries, each official's class cut to what 
   present half (seek presents), and `vintage_camp.rs`, the camp challenges' bundles (under "Group
   link bundles"). Hunting, booth and market are not built and stay stubbed.
 - `NEW_ACTIVITY_LUMINANCE_STONE_CHALLENGE` (2702, official `LuminanceStoneChallengeActivity`,
-  activity 5079): `luminance.rs`, the stage track. The final gallery and its score are not built.
+  activity 5079): `luminance.rs`, the stage track; the final gallery's best score is designed
+  under "Luminance stone final gallery score".
 
 `GetLunaRiteSacrificeNum` needs no kind: official counts the area's sacrifices, which only
 `LunaRiteSacrificeReq` adds, and 7.2 gives that request no command id (and drops
@@ -1356,6 +1443,47 @@ Tests:
   `a_settled_record_refuses_the_finish`, `the_stage_conds_read_the_current_stage`,
   `a_record_without_a_stage_gets_the_lowest_at_login`,
   `a_record_without_a_stage_gets_the_lowest_at_the_daily_refresh`.
+
+### Luminance stone final gallery score (`luminance.rs`, agent, M8 sweep E)
+
+Read against official 3.4 `LuminanceStoneChallengeActivity`
+(`onLuminanceStoneChallengeGallerySettleEvent`, `isFinalGalleryStartOrSettleValid`,
+`tryRecordGalleryScore`) and
+`LuminanceStoneChallengeReachScoreWatcher`. Replaces "The final gallery and its score are not
+built" above for the score.
+
+```rust
+// luminance.rs
+pub struct FinalGallerySettle { pub gallery_id: u32, pub final_score: u32,
+    pub interrupted: bool, pub in_own_world: bool }
+/// Official `onLuminanceStoneChallengeGallerySettleEvent`.
+pub fn final_gallery_settled(world: &mut World, player: Entity, settle: &FinalGallerySettle);
+```
+
+```proto
+message LuminanceDetailBin { ..; uint32 best_score = 4; }
+```
+
+- 017 reads `LuminanceStoneChallengeOverallExcelConfigData` (`id`, `activityId`,
+  `finalGalleryId`); its scrambled final stage field stays unread, the highest stage id standing
+  in as for `finish_stage`.
+- `final_gallery_settled` keeps a score only when official's check passes: the record is opening
+  and its content open, the activity's overall row exists, the current stage is the final one,
+  the gallery is the row's `finalGalleryId`, the player is in their own world, and the settle is
+  not a client quit before the final gallery completed. A score above `best_score` becomes it
+  and reports `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (official
+  `LuminanceStoneChallengeReachNewScoreEvent`); a valid settle then sends the record's
+  `ActivityInfoNotify` (official `notifyClientData`), with or without a new best.
+- The detail shows `best_score`.
+- `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (061 leaf, 3 rows): adds 1 when the new best is at
+  least `param[0]`.
+- Game seam (`seam/luminance.rs`): world-play's `GallerySettled` carrying a luminance stone
+  settle goes to `final_gallery_settled` for its player, `interrupted` on official
+  `GALLERY_STOP_CLIENT_INTERRUPT`, `in_own_world` when the world's owner is that player.
+- Not built: official `LuminanceStoneChallengeSettleNotify` (no command in the maintainer-supplied
+  7.2 version dump).
+- Tests: the score is kept only on a valid final settle, a lower score keeps the best, the step;
+  017's row read and real-pack row. The seam route is in-game only.
 
 ### Group link bundles
 
@@ -2137,8 +2265,7 @@ skips an unfinished camp and a camp with no task.
 multistage kinds, tower defense plays, scene play battles and activity dungeons. Their start is
 refused, or runs as the base gallery only (051 decides which per kind); their `ScriptLib` calls
 are 053 stubs; their requests get the stub answer above. Mist trial fight statistics (official
-`enableMistTrialStat`) belong here, with the `MISTTRIAL` activity, and are not built: 050 collects
-none, and nothing reads them until a plan designs that activity (agent).
+`enableMistTrialStat`) were here; they are built under "Mist trial fight statistics".
 ### Handlers
 
 All `on_request`, so notifies precede the response (020).
@@ -2638,11 +2765,16 @@ entry, set through admin):
     7.2 command ids are recovered (009).
 - [x] The `MISTTRIAL` kind, its entry request, lending and gallery settle, as designed under
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
-  - [ ] The best hit avatar, `try_times`, `FinishMistTrialDungeonEvent` and the settle's
-    exhibition keys, once 050 collects the mist trial fight statistics.
+  - [x] The best hit avatar, `try_times` and `FinishMistTrialDungeonEvent`, as designed under
+    "Mist trial fight statistics"; tests first.
+  - [ ] The settle's exhibition keys (`079#mist-trial-exhibition-server-keys`).
 - [x] The play watcher leaves `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS` and
   `VINTAGE_FINISH_CAMP`, and 051's balloon and fall reach score reports, as designed under "Play
   watcher leaves"; tests first.
+  - [x] `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`, as designed under
+    "Mist trial fight statistics"; tests first.
+  - [x] `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` and the final gallery's best score, as designed
+    under "Luminance stone final gallery score"; tests first.
   - [ ] The kinds listed there as not built, each with its play or settle.
 
 ## Open questions
@@ -3115,3 +3247,20 @@ None.
   then passing. Not built, each waiting on its play or settle: sprint boat, fungus training
   score, both mist trial stat kinds, instable spray, coin collect, luminance score, vintage
   hunting, market and decoration kinds. In-game checks unticked, not run.
+- [11-24-2026] (12:13:48) Built the mist trial fight statistics as designed under "Mist trial fight
+  statistics" (`feat/m8-sweep-e-batch-2`): world-combat's per-player stats fed by hits, kills,
+  heals, bursts, server reactions, gear stops and won challenges; the settle's best hit avatar,
+  `try_times`, `success_times` and the `DUNGEON_MIST_TRIAL_STAT` and
+  `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` leaves. Two test expectations followed official on
+  reading: `damage_borne` truncates per add, and a blow beats the kept whole number as a float.
+  Not built: kill shield count, kill with shield and the exhibition keys
+  (`079#mist-trial-exhibition-server-keys`). Tests seen failing on `todo!()` stubs, then passing;
+  in-game checks unticked, not run.
+- [11-24-2026] (12:48:31) Built the luminance stone final gallery score as designed under "Luminance
+  stone final gallery score" (`feat/m8-sweep-e-batch-2`): 017's overall row, the record's
+  `best_score`, `final_gallery_settled` with official's validity check, the
+  `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` leaf and the seam route. Tests seen failing on `todo!()`
+  stubs, then passing; in-game check unticked, not run. Still not built, their settle paths
+  absent on main: `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps no coin count or
+  time) and `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` (no race, and 047's challenge event
+  mark feeds nothing).
