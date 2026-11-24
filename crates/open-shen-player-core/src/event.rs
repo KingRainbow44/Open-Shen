@@ -123,6 +123,10 @@ pub enum PlayerEventKind {
         old: ElementType,
         new: ElementType,
     },
+    /// A successful `AvatarChangeCostumeReq`; official sends the skill info after its response.
+    CostumeChanged {
+        guid: Guid,
+    },
     /// Official `AvatarExpeditionFinishEvent`, when the timer ends it during a session.
     ExpeditionFinished {
         guid: Guid,
