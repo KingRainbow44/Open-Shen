@@ -62,7 +62,11 @@ fn on_new_mail(env: &RuntimeEnv, notify: NewMailNotify) {
         return debug!("new mail for {uid}, who is not here, skipped");
     };
 
-    let mails: Vec<MailData> = notify.mails.into_iter().map(mail_data).collect();
+    let mails: Vec<MailData> = notify
+        .mails
+        .into_iter()
+        .map(|bin| mail_data(&env.data, bin))
+        .collect();
     env.login.spawn(async move {
         let ran = world
             .run(move |cx| deliver_mail(cx.world, uid, mails))

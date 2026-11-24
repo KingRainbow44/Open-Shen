@@ -161,23 +161,68 @@ pub fn shop_info(world: &World) -> HomeLimitedShopInfo {
     fill_info(owner, shop_time_now(world), pose)
 }
 
-/// Official `LimitedShop::fillShopInfo` outside the home, from the owner's copy of the spot.
+/// 075's copy of the merchant for the owner's current realm, read outside the home.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnerShopCopy {
+    pub last_refresh: UnixMillis,
+    /// `None` before the owner chose a first realm.
+    pub module_id: Option<u32>,
+    pub home_level: u32,
+    pub spot: Option<DjinnSpot>,
+}
+
+/// A spot rolled outside the home, for 075 to keep with the copy's new `last_refresh`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnerSpotRoll {
+    pub last_refresh: UnixMillis,
+    pub module_id: u32,
+    pub spot: DjinnSpot,
+}
+
+/// Official `LimitedShop::fillShopInfo` outside the home: a missing or stale spot is rolled.
 pub fn owner_shop_info(
-    world: &World,
+    world: &mut World,
     uid: Uid,
-    last_refresh: UnixMillis,
-    spot: Option<DjinnSpot>,
-) -> HomeLimitedShopInfo {
+    copy: OwnerShopCopy,
+) -> (HomeLimitedShopInfo, Option<OwnerSpotRoll>) {
     let time = shop_time_now(world);
     let now = world.resource::<WallClock>().now();
     let zone = world.resource::<HomeWeekClock>().timezone;
+    let period = week_start(time.open, zone);
     // Official `checkRefreshTime` drops the copied spots once a newer week has opened.
-    let stale = week_start(time.open, zone) > last_refresh && now >= time.open;
-    let pose = spot
-        .filter(|_| !stale)
-        .and_then(|spot| default_djinn_pose(world, spot));
+    let stale = period > copy.last_refresh && now >= time.open;
+    let last_refresh = if stale { period } else { copy.last_refresh };
 
-    fill_info(uid, time, pose)
+    let kept = copy.spot.filter(|_| !stale);
+    let rolled = match (kept, copy.module_id) {
+        (None, Some(module_id)) => {
+            let data = world.resource::<GameData>().0.clone();
+            let mut rng = world.resource_mut::<WorldRng>();
+            roll_outside_spot(data.home(), module_id, copy.home_level, &mut rng).map(|spot| {
+                OwnerSpotRoll {
+                    last_refresh,
+                    module_id,
+                    spot,
+                }
+            })
+        }
+        _ => None,
+    };
+    let spot = kept.or(rolled.map(|roll| roll.spot));
+    let pose = spot.and_then(|spot| default_djinn_pose(world, spot));
+
+    (fill_info(uid, time, pose), rolled)
+}
+
+/// Official `randomDjinnPos` over the realm's unlocked blocks at `home_level`, as in the home.
+pub(crate) fn roll_outside_spot(
+    tables: &HomeTables,
+    module_id: u32,
+    home_level: u32,
+    rng: &mut WorldRng,
+) -> Option<DjinnSpot> {
+    let module = ModuleState::new(tables, module_id, home_level).ok()?;
+    check_spot(&module, None, rng)
 }
 
 /// Official `findWeekendDjinnPosConfig`: the spot in the scene's default save.
@@ -627,34 +672,120 @@ mod tests {
         assert!(goods.iter().all(|goods| goods.bought_num == 0));
     }
 
-    #[test]
-    fn the_owners_copy_puts_the_merchant_at_its_default_spot_until_the_next_open() {
-        let mut world = world();
-        let spot = DjinnSpot {
+    fn copy(last_refresh: UnixMillis, spot: Option<DjinnSpot>) -> OwnerShopCopy {
+        OwnerShopCopy {
+            last_refresh,
+            module_id: Some(1),
+            home_level: 1,
+            spot,
+        }
+    }
+
+    fn spot(block: u32) -> DjinnSpot {
+        DjinnSpot {
             scene_id: EXTERIOR,
-            block: 2,
+            block,
             index: 0,
-        };
+        }
+    }
+
+    #[test]
+    fn a_fresh_copy_spot_is_kept_without_a_roll() {
+        let mut world = world();
         world
             .resource_mut::<WallClock>()
             .set(at(4 * DAY_MS + 5 * HOUR_MS));
 
-        let fresh = owner_shop_info(&world, GUEST, MONDAY, Some(spot));
+        let (info, rolled) = owner_shop_info(&mut world, GUEST, copy(MONDAY, Some(spot(2))));
+
+        let secs = |ms: u64| ((MONDAY.0 + ms) / 1000) as u32;
+        assert_eq!(info.uid, GUEST.0);
+        assert_eq!(info.next_open_time, secs(4 * DAY_MS + 4 * HOUR_MS));
+        assert_eq!(info.djinn_pos.map(|pos| pos.x), Some(2.0));
+        assert!(info.djinn_rot.is_some());
+        assert_eq!(rolled, None);
+    }
+
+    #[test]
+    fn a_missing_copy_spot_rolls_one_and_hands_it_back() {
+        let mut world = world();
+        world
+            .resource_mut::<WallClock>()
+            .set(at(4 * DAY_MS + 5 * HOUR_MS));
+
+        let (info, rolled) = owner_shop_info(&mut world, OWNER, copy(MONDAY, None));
+        let (_, never_refreshed) = owner_shop_info(&mut world, OWNER, copy(UnixMillis(0), None));
+
+        let roll = OwnerSpotRoll {
+            last_refresh: MONDAY,
+            module_id: 1,
+            spot: spot(1),
+        };
+        assert_eq!(info.djinn_pos.map(|pos| pos.x), Some(1.0));
+        assert_eq!(rolled, Some(roll));
+        assert_eq!(never_refreshed, Some(roll));
+    }
+
+    #[test]
+    fn a_stale_copy_spot_rerolls_with_the_new_weeks_refresh() {
+        let mut world = world();
         world
             .resource_mut::<WallClock>()
             .set(at(WEEK_MS + 4 * DAY_MS + 5 * HOUR_MS));
-        let stale = owner_shop_info(&world, GUEST, MONDAY, Some(spot));
+        let stale = OwnerShopCopy {
+            home_level: 2,
+            ..copy(MONDAY, Some(spot(7)))
+        };
+
+        let (info, rolled) = owner_shop_info(&mut world, OWNER, stale);
 
         let secs = |ms: u64| ((MONDAY.0 + ms) / 1000) as u32;
-        assert_eq!(fresh.uid, GUEST.0);
-        assert_eq!(fresh.next_open_time, secs(4 * DAY_MS + 4 * HOUR_MS));
-        assert_eq!(fresh.djinn_pos.map(|pos| pos.x), Some(2.0));
-        assert!(fresh.djinn_rot.is_some());
+        let rolled = rolled.unwrap();
         assert_eq!(
-            stale.next_open_time,
+            info.next_open_time,
             secs(WEEK_MS + 4 * DAY_MS + 4 * HOUR_MS)
         );
-        assert_eq!(stale.djinn_pos, None);
+        assert_eq!(rolled.last_refresh, at(WEEK_MS));
+        assert_ne!(rolled.spot, spot(7));
+        assert_eq!(
+            info.djinn_pos.map(|pos| pos.x),
+            Some(rolled.spot.block as f32)
+        );
+    }
+
+    #[test]
+    fn a_copy_without_a_realm_rolls_nothing() {
+        let mut world = world();
+        world
+            .resource_mut::<WallClock>()
+            .set(at(4 * DAY_MS + 5 * HOUR_MS));
+        let no_realm = OwnerShopCopy {
+            module_id: None,
+            ..copy(MONDAY, None)
+        };
+
+        let (info, rolled) = owner_shop_info(&mut world, OWNER, no_realm);
+
+        assert_eq!(info.djinn_pos, None);
+        assert_eq!(rolled, None);
+    }
+
+    #[test]
+    fn the_outside_roll_stays_among_the_unlocked_blocks_spots() {
+        let tables = tables();
+        let mut seen = BTreeSet::new();
+        for seed in 0..32 {
+            let mut rng = WorldRng::from_seed(seed);
+            let first = roll_outside_spot(&tables, 1, 1, &mut rng);
+            assert_eq!(first, Some(spot(1)));
+            let rolled = roll_outside_spot(&tables, 1, 2, &mut rng).unwrap();
+            assert_eq!((rolled.scene_id, rolled.index), (EXTERIOR, 0));
+            seen.insert(rolled.block);
+        }
+
+        assert_eq!(seen, BTreeSet::from([1, 2]));
+        let mut rng = WorldRng::from_seed(1);
+        assert_eq!(roll_outside_spot(&tables, 9, 2, &mut rng), None);
     }
 
     #[test]
@@ -667,16 +798,12 @@ mod tests {
         world.resource_mut::<WallClock>().set(friday);
         check_refresh(&mut world, friday);
 
-        let spot = DjinnSpot {
-            scene_id: EXTERIOR,
-            block: 2,
-            index: 0,
-        };
         let last_refresh = shop(&world).unwrap().last_refresh;
-        let info = owner_shop_info(&world, GUEST, last_refresh, Some(spot));
+        let (info, rolled) = owner_shop_info(&mut world, GUEST, copy(last_refresh, Some(spot(2))));
 
         assert_eq!(last_refresh, UnixMillis(MONDAY.0 - 8 * HOUR_MS));
         assert!(info.djinn_pos.is_some());
+        assert_eq!(rolled, None);
     }
 
     #[test]

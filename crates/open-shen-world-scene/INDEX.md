@@ -101,9 +101,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `getClimateAreaIdByPos`) and the `ClimateMeter` (official `PlayerBasicComp`'s climate meter:
   1 s tick, `update_climate`, `server_buffs`), behind `[game.world] climate_meter`, emitting
   `ClimateChanged` for the game's props and team buffs.
-  - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
+  - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
     and the cold debuff shows, then the second debuff once full.
-  - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
+  - [x] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
     the meter drains and the debuffs drop.
   - [ ] **In-game:** with `climate_meter = true`, run a group that closes the climate area the
     player stands in (`CloseClimateArea`); the area buff and the meter's type change at once.
@@ -152,7 +152,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** more than five minutes after server start, open char amusement 5099 and run
     `actdungeon amusement 1`; after the stage intro the avatar lands in the football room near
     (200, 0, 199) of scene 51008 and its goals appear, instead of falling from (400, 400).
-  - [ ] **In-game:** log in with an existing account; the loading screen clears, the avatar stands
+  - [x] **In-game:** log in with an existing account; the loading screen clears, the avatar stands
     at its saved position with the party bar showing the team, and the time of day matches the
     clock menu.
   - [x] **In-game:** log in with a fresh account after the born flow; the avatar appears at the
@@ -226,6 +226,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
+  - [ ] **In-game:** open the dressing room for an avatar that is not on the field and wear one
+    of its outfits; the dressing room does not hang, the outfit shows as worn, and the avatar
+    wears it once switched in.
   - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then
     out; the Pyro resonance shows at once and goes at once, without another team change.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
@@ -340,7 +343,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     shows morning and the clock menu reads about 07:18; it stays there until Act I's 357.
   - [ ] **In-game:** past Act I's 357, open the clock menu in Mondstadt (scene 3), wait until
     18:00; the sky turns to evening and the clock reads 18:00 afterwards.
-  - [ ] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and
+  - [x] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and
     the menu shows the new time after reopening it.
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening
     too and stays there past the next 10 s sync (owner's uid in `PlayerGameTimeNotify`).

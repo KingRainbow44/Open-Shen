@@ -766,10 +766,21 @@ enum Leave { Die, Escape, Timeout }   // LIFE_DEAD then VISION_DIE; VISION_GATHE
 Official 3.4 `GadgetViewComp`, attached to excel type `ViewPoint` (45) by `addGadgetComp`. 7.2
 has one such gadget, 70800028 (`SceneObj_Gear_Other_ViewPoint`), placed by 279
 `ViewCodexExcelConfigData` rows keyed by scene, group and config. Of the 156 rows whose group a
-block loads and whose script holds the config, 83 mark it `isOneoff`; the other 73 stay dead
-through the group's deleted-entity record (official `addDeletedEntityRecord`), which a reload or
-relog keeps and only a group refresh clears, and none of those 73 groups has a `refresh_id`. An
-`interact_id` on the script takes the slot first, as for `QuestGadget`.
+block loads and whose script holds the config, 83 mark it `isOneoff`. The other 73, each the only
+gadget of a one-suite group with no `refresh_id`, stay dead across a reload or relog through the
+group's deleted-entity record (official `addDeletedEntityRecord`, saved in the group bin). A suite
+refresh clears that record (official `recreateSuiteInitConfigEntity` calls
+`clearDeletedEntityRecords`; 046's `clean`) and brings the viewpoint back, while a one-off record
+survives it: quest finish execs `QUEST_EXEC_REFRESH_GROUP_SUITE` refresh six of those groups (quest
+74005 refreshes group 133403728 to suite 1). An `interact_id` on the script takes the slot first,
+as for `QuestGadget`.
+
+Deviation from official (human decision): every viewpoint is one-off. The pack's optional
+`Server/ViewpointOneoff.json` (018, read by 017 as `ViewpointOneoffs` in `SceneTables`) lists the
+73 by `groupId` and `configId`, and 046's one-off check, where a death reads the script's
+`isOneoff` (`records.rs`), also takes a gadget the overlay lists, so a viewed viewpoint gets a
+one-off record and stays gone after a suite refresh too. No other `isOneoff` reader changes: the
+one-off gather grid needs a gather `point_type`, which no viewpoint has.
 
 ```rust
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -794,8 +805,11 @@ pub struct SceneryViewed { pub uid: Uid, pub scene_id: SceneId, pub group_id: Gr
 - No exploration points (official adds none for a view) and no watcher: 3.4 has no
   `TRIGGER_UNLOCK_SCENERY_CODEX` watcher, and 7.2 names it only in activity watchers.
 - Tests: the plan's kind, effect and the `Start` no-op; the event's ids; dead then `VISION_DIE`;
-  `ANY_GADGET_DIE`; a one-off viewpoint stays gone after its group reloads; the info's
-  `interact_id`. In-game: view the Starfell Lake viewpoint, then relog.
+  `ANY_GADGET_DIE`; a one-off viewpoint stays gone after its group reloads; one without `isOneoff`
+  stays gone after a reload but comes back after a suite refresh; one the overlay lists stays gone
+  after a suite refresh and a reload; the info's `interact_id`. In-game: view the Starfell Lake
+  viewpoint, then relog; on a pack carrying the overlay, view group 133403728's viewpoint, relog
+  and reload the group.
 
 ### Worktops (`worktop.rs`)
 
@@ -1867,6 +1881,8 @@ Unit tests:
   `viewing_reports_the_scene_group_and_config_to_the_viewer`,
   `a_guest_may_view_the_owners_viewpoint`, `a_viewed_viewpoint_dies_then_leaves`,
   `viewing_raises_any_gadget_die`, `a_viewed_one_off_viewpoint_stays_gone_after_its_group_reloads`,
+  `a_viewpoint_without_one_off_stays_gone_after_a_reload_but_not_a_suite_refresh`,
+  `a_viewpoint_the_overlay_lists_stays_gone_after_a_suite_refresh_and_a_reload`,
   `a_viewpoint_shows_its_gadget_id_as_its_interact_id`.
 - `worktop.rs`: `set_options_appends_and_notifies_once`,
   `selecting_a_missing_option_returns_worktop_option_not_exist`,
@@ -2202,6 +2218,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   for the seam, the info hooks, the hurt dispersal, the leaving hooks and save part 105; tests
   first for the pure picks (stock validity, `selectFish`, the guarantee fill, the bait feature,
   the choice, the empty check, the day refresh). In-game checks on the gadget index.
+- [x] Every viewpoint one-off (human decision, "Viewpoints"): 017's `ViewpointOneoffs` from
+  `Server/ViewpointOneoff.json`, 046's one-off check taking the gadgets it lists, the two
+  viewpoint tests; the pack's generated file is the pack repository's (018).
 - [x] Integration Q review fixes: `fish_pool.rs` split into `fish_pool/` (types and hooks,
   `angler.rs`, `upkeep.rs`, `stock.rs`); exit removes only the angler's own client gadgets (a
   forged rod id spares the rest, tested); an angler with no current avatar is skipped for the
@@ -3180,3 +3199,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   (pool 1002, area 300014) and its fish. Why the 7.2 angling controller quits on the cast is a
   client recovery question (the controller's five exit callers); nothing built
   (`fix/game-ingame-r01-r03-fails`).
+- [11-23-2026] (19:20:37) Every viewpoint one-off (human answer "Add the overlay", on
+  `feat/world-gadget-viewpoints-and-merchant-spot`). Re-read first: the 73 viewpoints without
+  `isOneoff` already stay gone across a reload or relog (saved deleted-entity record, one-suite
+  groups, no `refresh_id`); only a suite refresh brings one back, as quests do for six of their
+  groups. 046's one-off check now also takes a gadget `Server/ViewpointOneoff.json` lists (017's
+  `ViewpointOneoffs`). Tests: `a_viewpoint_the_overlay_lists_stays_gone_after_a_suite_refresh_and_a_reload`,
+  seen failing on the missing one-off record first, and
+  `a_viewpoint_without_one_off_stays_gone_after_a_reload_but_not_a_suite_refresh`, which pins the
+  re-read and passed from the start. The 7.2.0 pack does not carry the overlay yet: its generator
+  is the pack repository's (018). In-game check on the crate's `INDEX.md`, not run.

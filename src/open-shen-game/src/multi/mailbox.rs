@@ -5,16 +5,18 @@ use open_shen_common::proto::{
     mail_body,
 };
 use open_shen_data::OfflineOpSeq;
-use open_shen_ecs::prelude::{Entity, HandlerCtx, PlayerIndex, Registrar, World};
+use open_shen_ecs::prelude::{Entity, GameData, HandlerCtx, PlayerIndex, Registrar, World};
 use open_shen_feature_mail::intent::{ClaimMails, FetchMailbox, MailOp, UpdateMails};
 use open_shen_feature_mail::reply::{self, Claimed, Updated};
 use open_shen_player_core::intent::MailAttachment;
+use open_shen_player_core::item::{EquipInit, ItemClass, classify};
 use open_shen_proto::game::{EquipParam, MailCollectState, MailData, MailItem, MailTextContent};
+use open_shen_resources::ResourcePack;
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::proto::{
     ClaimMailsReq, ClaimMailsRsp, GetMailsReq, MailUpdateOp, UpdateMailsReq,
 };
-use open_shen_types::{ItemCount, Retcode, Uid};
+use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
 use tracing::{debug, warn};
 
 use super::calls;
@@ -43,8 +45,13 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
         if !still_here(cx, uid, player) {
             return;
         }
-        let mails = answered(uid, "list", listed, |rsp| rsp.retcode)
-            .map(|rsp| rsp.mails.into_iter().map(mail_data).collect());
+        let data = cx.world.resource::<GameData>().0.clone();
+        let mails = answered(uid, "list", listed, |rsp| rsp.retcode).map(|rsp| {
+            rsp.mails
+                .into_iter()
+                .map(|bin| mail_data(&data, bin))
+                .collect()
+        });
         reply::on_mailbox_fetched(cx.world, player, generation, mails);
     });
 }
@@ -67,9 +74,14 @@ fn update_mails(world: &mut World, intent: UpdateMails) {
             return;
         }
         let lost = changed.is_err();
+        let data = cx.world.resource::<GameData>().0.clone();
         let updated = answered(uid, "update", changed, |rsp| rsp.retcode).map(|rsp| Updated {
             ids: rsp.mail_ids,
-            mails: rsp.mails.into_iter().map(mail_data).collect(),
+            mails: rsp
+                .mails
+                .into_iter()
+                .map(|bin| mail_data(&data, bin))
+                .collect(),
         });
 
         reply::on_mails_updated(cx.world, player, op, ctx, updated);
@@ -138,9 +150,18 @@ struct ClaimAnswer {
 
 impl ClaimAnswer {
     fn finish(self, cx: &mut WorldCx<'_>) {
+        let data = cx.world.resource::<GameData>().0.clone();
         let claimed = self.claimed.map(|rsp| Claimed {
-            items: rsp.claimed.iter().flat_map(attachments).collect(),
-            mails: rsp.claimed.into_iter().map(mail_data).collect(),
+            items: rsp
+                .claimed
+                .iter()
+                .flat_map(|bin| attachments(&data, bin))
+                .collect(),
+            mails: rsp
+                .claimed
+                .into_iter()
+                .map(|bin| mail_data(&data, bin))
+                .collect(),
         });
         reply::on_mails_claimed(cx.world, self.player, &self.ids, self.ctx, claimed);
         // Multi may have claimed anyway, so its mailbox and grant are fetched again.
@@ -197,12 +218,13 @@ fn update_op(op: MailOp) -> MailUpdateOp {
 }
 
 /// Multi's stored mail in the client's shape; times go to seconds, a star is importance 1.
-pub(crate) fn mail_data(bin: MailBin) -> MailData {
+pub(crate) fn mail_data(pack: &ResourcePack, bin: MailBin) -> MailData {
     let seconds = |ms: u64| u32::try_from(ms / 1000).unwrap_or(u32::MAX);
+    let item_list = attachments(pack, &bin).iter().map(mail_item).collect();
     let body = bin.body.unwrap_or_default();
     let mut data = MailData {
         mail_id: bin.id,
-        item_list: body.items.iter().map(mail_item).collect(),
+        item_list,
         send_time: seconds(bin.sent_at_ms),
         expire_time: seconds(bin.expire_at_ms),
         importance: u32::from(body.importance == ImportanceBin::STARRED),
@@ -230,11 +252,10 @@ pub(crate) fn mail_data(bin: MailBin) -> MailData {
     data
 }
 
-fn mail_item(attachment: &AttachmentBin) -> MailItem {
-    let count = ItemCount::from(attachment.item.clone().unwrap_or_default());
+fn mail_item(attachment: &MailAttachment) -> MailItem {
     let param = EquipParam {
-        item_id: count.item.0,
-        item_num: count.count,
+        item_id: attachment.item.0,
+        item_num: attachment.count,
         item_level: attachment.level,
         promote_level: attachment.promote_level,
         ..EquipParam::default()
@@ -245,21 +266,35 @@ fn mail_item(attachment: &AttachmentBin) -> MailItem {
     }
 }
 
-fn attachments(bin: &MailBin) -> Vec<MailAttachment> {
+fn attachments(pack: &ResourcePack, bin: &MailBin) -> Vec<MailAttachment> {
     let items = bin.body.as_ref().map(|body| body.items.as_slice());
     items
         .unwrap_or_default()
         .iter()
-        .map(|attachment| {
-            let count = ItemCount::from(attachment.item.clone().unwrap_or_default());
-            MailAttachment {
-                item: count.item,
-                count: count.count,
-                level: attachment.level,
-                promote_level: attachment.promote_level,
-            }
-        })
+        .map(|attachment| shown_attachment(pack, attachment))
         .collect()
+}
+
+fn shown_attachment(pack: &ResourcePack, attachment: &AttachmentBin) -> MailAttachment {
+    let count = ItemCount::from(attachment.item.clone().unwrap_or_default());
+    let stored = (attachment.level, attachment.promote_level);
+    let (level, promote_level) = shown_levels(pack, count.item, stored);
+
+    MailAttachment {
+        item: count.item,
+        count: count.count,
+        level,
+        promote_level,
+    }
+}
+
+/// `GrantItems` drops an attachment's levels, so equipment shows the ones it is created with.
+fn shown_levels(pack: &ResourcePack, item: ItemId, stored: (u32, u32)) -> (u32, u32) {
+    match classify(pack, item) {
+        Some(ItemClass::Weapon) => EquipInit::NEW_WEAPON.levels(),
+        Some(ItemClass::Reliquary) => EquipInit::NEW_RELIQUARY.levels(),
+        _ => stored,
+    }
 }
 
 #[cfg(test)]
@@ -274,7 +309,7 @@ mod tests {
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::runtime::testing::{Harness, Multi, until, within};
+    use crate::runtime::testing::{Harness, Multi, fixture_pack, test_pack, until, within};
     use crate::save::offline::tests::{UID, grant_op, grant_table, row, state};
 
     const MAILBOX_GLUE: Plugin = Plugin {
@@ -382,7 +417,8 @@ mod tests {
 
     #[test]
     fn a_mail_bin_becomes_the_client_mail_data() {
-        let data = mail_data(bin(4, MailAttachmentState::CLAIMED));
+        let pack = test_pack();
+        let data = mail_data(&pack, bin(4, MailAttachmentState::CLAIMED));
 
         assert_eq!(data.mail_id, 4);
         let text = data.mail_text_content.unwrap();
@@ -408,7 +444,7 @@ mod tests {
         assert!(data.is_read && data.is_attachment_got);
         assert_eq!(data.collect_state, MailCollectState::NOT_COLLECTIBLE);
 
-        let claiming = mail_data(bin(5, MailAttachmentState::CLAIMING));
+        let claiming = mail_data(&pack, bin(5, MailAttachmentState::CLAIMING));
         assert!(!claiming.is_attachment_got);
 
         let template = MailTemplate {
@@ -420,13 +456,40 @@ mod tests {
         let body = templated.body.as_mut().unwrap();
         body.content = Some(mail_body::Content::Template(template));
         body.importance = ImportanceBin::NORMAL;
-        let data = mail_data(templated);
+        let data = mail_data(&pack, templated);
         assert_eq!(
             (data.config_id, data.argument_list),
             (1001, vec!["7".to_owned()])
         );
         assert!(data.mail_text_content.is_none());
         assert_eq!(data.importance, 0);
+    }
+
+    fn with_item(mut mail: MailBin, item: u32) -> MailBin {
+        let attachment = &mut mail.body.as_mut().unwrap().items[0];
+        attachment.item.as_mut().unwrap().item = item;
+        attachment.level = 0;
+        attachment.promote_level = 0;
+        mail
+    }
+
+    #[test]
+    fn mailed_equipment_shows_the_levels_the_grant_creates_it_with() {
+        let pack = fixture_pack();
+        let weapon = with_item(bin(4, MailAttachmentState::UNCLAIMED), 11901);
+
+        let shown = |mail: &MailBin| {
+            let data = mail_data(&pack, mail.clone());
+            let param = data.item_list[0].equip_param.clone().unwrap();
+            let claimed = &attachments(&pack, mail)[0];
+            assert_eq!(
+                (param.item_level, param.promote_level),
+                (claimed.level, claimed.promote_level)
+            );
+            (param.item_level, param.promote_level)
+        };
+        assert_eq!(shown(&weapon), (1, 0));
+        assert_eq!(shown(&bin(6, MailAttachmentState::UNCLAIMED)), (2, 1));
     }
 
     #[tokio::test(start_paused = true)]

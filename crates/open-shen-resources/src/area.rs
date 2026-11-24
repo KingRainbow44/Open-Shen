@@ -103,6 +103,7 @@ use crate::server::group_link_default::set_default_activate;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::subfield::SubfieldDrops;
 use crate::server::tower_override::TowerScheduleOverride;
+use crate::server::viewpoint_oneoff::ViewpointOneoffs;
 use crate::server::vision::VisionRows;
 use crate::server::world_spawn::WorldSpawnRow;
 use crate::table::{MultiTable, Row, Table};
@@ -345,6 +346,7 @@ const CLIMATE_AREA_SUFFIX: &str = "_climate_areas.json";
 const COMMON_POLYGON_SUFFIX: &str = "_common_polygons.json";
 const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
+const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
@@ -678,6 +680,8 @@ pub struct SceneTables {
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
     /// Keyed by a block entry's `refresh_id`.
     pub refresh_policies: Table<RefreshPolicyRow>,
+    /// Viewpoints one-off against their script; empty when the pack has none.
+    pub viewpoint_oneoffs: ViewpointOneoffs,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -1566,6 +1570,12 @@ impl SceneTables {
                 load.errors.push(error);
                 VisionRows::default()
             });
+        let viewpoint_oneoffs = read_rows(pack, VIEWPOINT_ONEOFF_OVERLAY, Presence::Optional)
+            .and_then(|rows| ViewpointOneoffs::from_rows(VIEWPOINT_ONEOFF_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                ViewpointOneoffs::default()
+            });
         let files = read_dir::<ScenePoints>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
             load.errors.extend(errors);
             Vec::new()
@@ -1628,6 +1638,7 @@ impl SceneTables {
             team_resonances,
             hexenzirkel_topics,
             refresh_policies,
+            viewpoint_oneoffs,
         })
     }
 
@@ -1681,6 +1692,7 @@ impl SceneTables {
             self.team_resonances.len(),
             self.hexenzirkel_topics.len(),
             self.refresh_policies.len(),
+            self.viewpoint_oneoffs.len(),
         ]
     }
 }

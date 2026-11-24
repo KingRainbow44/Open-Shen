@@ -41,7 +41,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
     hours with comfort above zero, open the realm currency jar; the stored amount matches rate
     times hours and claiming adds it to the currency.
 - `src/return_share.rs`: The furniture return talent's parser and material share.
-- `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`.
+- `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`, `on_spot_rolled` (052's roll
+  outside the home; a newer week drops every realm's spot).
 - `src/snapshot.rs`: `HomeSnapshot` (with the trust exp, the current realm's room and comfort
   parts and every suite id ever saved), `ArrangementFacts`, `on_arrangement`, `on_comfort`,
   `on_level`, `LayoutChange` and `on_layout` (032 calls it after each save or realm change),
