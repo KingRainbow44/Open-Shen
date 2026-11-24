@@ -623,6 +623,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     if !custom_change.is_empty() {
         notify_custom_change(world, &custom_change);
     }
+    crate::fish::on_arranged(world);
 
     if new_house.is_some() {
         respawn_new_room(world, root);

@@ -127,6 +127,15 @@ pub fn transfer(
     begin_transfer(world, player, dest, TransferReason::TransPoint).map(|_| ())
 }
 
+/// Official safe point: the exterior's scene script born pose, from either live scene.
+pub fn transfer_to_safe_point(world: &mut World, player: Entity) -> Result<(), Retcode> {
+    let module = current_module(world).ok_or(Retcode::FAIL)?;
+    let dest = TransferDest::Born {
+        scene_id: module.exterior,
+    };
+    begin_transfer(world, player, dest, TransferReason::TransPoint).map(|_| ())
+}
+
 /// Official `getTransferScenePoint`: the piece may stand in the scene the player is not in.
 fn find_piece(module: &ModuleState, guid: u32) -> Option<(SceneId, Furniture)> {
     module.live_scenes().into_iter().find_map(|scene_id| {

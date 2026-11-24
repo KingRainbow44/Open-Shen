@@ -277,7 +277,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
   make, event (`HomeEventType`), wood (`WoodMaterial` triples) and blueprint slot rows for 075; furniture gadget
   ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
-  furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`).
+  furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`);
+  `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
+  `FishpondConfig`, each pond's `maxFishCount` from the optional
+  `BinOutput/HomeFurniture/Fishpond/Fishpond.json` (pack format 2.11).
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its `routeId`,
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and

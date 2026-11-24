@@ -1791,6 +1791,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   gadget is left to the blossom owner.
 - [ ] Recovery: confirm a zone id equals its polygon id against the `deathZoneId` of the
   client's sector volumes (scene assets the pack does not extract); the matched zones assume it.
+  No file of the 7.2 dump's `BinOutput` carries a `deathZoneId` key, so this is a runtime read of
+  the loaded sector volumes (Progress 11-24-2026 08:36).
 - [x] `persist.rs` for explore, reputation and investigation; their login notifies at 2200 and
   3900; their in-game items; full gate.
 - [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
@@ -2196,3 +2198,7 @@ None.
     unused `TribalReputation` fields and `LLJPGFLHBBJ`. The paired columns hold the same value on
     every 7.2 row and the client's readers copy them in file order without a use that tells
     them apart.
+- [11-24-2026] (08:36:59) M8 recovery batch R5: the sector `deathZoneId` is not in the 7.2 dump.
+  No `BinOutput` file holds the key (the death zone abilities and gadgets name zones only through
+  global values), and the sector volumes are scene assets outside the dump, so the polygon id
+  assumption stays unconfirmed and is left to a runtime read of the client's loaded sectors.
