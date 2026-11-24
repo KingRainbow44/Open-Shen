@@ -241,7 +241,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `joining`, `joined`, `dungeon_id` and `movable` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
-  - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
+  - [x] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
   - [x] **In-game:** open the dressing room for an avatar that is not on the field and wear one
     of its outfits; the dressing room does not hang, the outfit shows as worn, and the avatar
