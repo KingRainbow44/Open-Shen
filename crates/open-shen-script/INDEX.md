@@ -10,6 +10,14 @@ unbound name.
 
 ---
 
+- `src/ability_lua.rs`: The `AbilityLuaCall` executor (official `Scene::handleAbilityLuaCall`):
+  `Gadget` and `OwnerGadget` calls on the captured gadget's controller, `FromGroup`,
+  `OwnerFromGroup` and `SpecificGroup` calls on group functions, with the float params, the
+  invoking uid and the source and target ids; other call types run nothing.
+  - [ ] **In-game:** at a group scene object whose gadget ability runs a `FromGroup`
+    `ServerLuaCall` (a `ServerLuaCall` site of `ConfigAbility_Scene_Gear_*`), trigger the gadget;
+    the server log shows the group function's ScriptLib calls and the group reacts (its variable
+    or suite changes).
 - `src/bind.rs`: `bind`, `Ret` (`()` for a `void` function), `OrZero`, `bind_function`
   (catalogue and double-binding checks), the call path through `host` and `current_frame`, the
   binding's failure value for a bad context or argument, and the process-wide per-name failure
@@ -260,7 +268,8 @@ unbound name.
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
   gadget among them), `CallStack`,
   `current_frame` over 046's `CurrentCall`.
-- `src/gadget.rs`: `GadgetCall`, `call_gadget` (top level, through 046's `run_lua_call`) and
+- `src/gadget.rs`: `GadgetCall`, `call_gadget` over `run_controller` and `with_frame` (top
+  level, through 046's `run_lua_call`, the frame popped on every path) and
   `call_gadget_in_call` (inside a running call, through its host), official `executeGadgetLua`
   on a fresh run of `Gadget/<controller>.lua` with a `FrameSource::Gadget` frame;
   `GadgetLuaNotifyGroup`.

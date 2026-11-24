@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, AnyUserData, Lua, Table, Value, Variadic};
 use open_shen_lua::{
-    CallArg, ChunkKey, ContextFields, HOST_KEY, ScriptEvent, context_table, run_chunk_in_call,
+    CallArg, ChunkKey, ContextFields, HOST_KEY, ScriptEvent, Vm, context_table, run_chunk_in_call,
 };
-use open_shen_types::{GroupId, Uid};
+use open_shen_types::{EntityId, GroupId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::vm::lua_running;
@@ -41,28 +41,60 @@ pub fn call_gadget(
     function: &str,
     args: &[CallArg],
 ) -> Result<bool, ScriptError> {
+    let frame = gadget_frame(world, call, function, CallIds::default());
+    let returned = run_controller(world, call, frame, args)?;
+
+    Ok(returned.is_some())
+}
+
+/// The ability call's source and target entities, which only its context carries.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct CallIds {
+    pub source: Option<EntityId>,
+    pub target: Option<EntityId>,
+}
+
+/// `call_gadget` with `frame` pushed, giving the function's return; a Lua error returns 0.
+pub(crate) fn run_controller(
+    world: &mut World,
+    call: &GadgetCall,
+    frame: CallFrame,
+    args: &[CallArg],
+) -> Result<Option<i64>, ScriptError> {
+    let path = controller_path(&call.controller);
+    with_frame(world, frame, |vm, world, key, function, fields| {
+        if vm.reload_chunk(key.clone(), &path).is_err() {
+            return Err(ScriptError::NoController(call.controller.clone()));
+        }
+        if !vm.has_function(key, function) {
+            return Ok(None);
+        }
+        match vm.call_with_args(key, function, world, fields, args) {
+            Ok(returned) => Ok(Some(returned)),
+            Err(error) => {
+                log_controller_failure(&call.controller, function, &error.to_string());
+                Ok(Some(0))
+            }
+        }
+    })
+}
+
+/// Runs `body` on the VM outside any call with `frame` pushed, popped again on every path.
+pub(crate) fn with_frame<T>(
+    world: &mut World,
+    frame: CallFrame,
+    body: impl FnOnce(&mut Vm, &mut World, &ChunkKey, &str, &ContextFields) -> Result<T, ScriptError>,
+) -> Result<T, ScriptError> {
     if lua_running(world) {
         return Err(GroupError::LuaRunning.into());
     }
-    let frame = gadget_frame(world, call, function);
     let fields = context_fields(&frame);
     let key = frame.chunk.clone();
+    let function = frame.function.clone();
     world.resource_mut::<CallStack>().push(frame);
 
-    let path = controller_path(&call.controller);
     let called = panic::catch_unwind(AssertUnwindSafe(|| {
-        run_lua_call(world, |vm, world| {
-            if vm.reload_chunk(key.clone(), &path).is_err() {
-                return Err(ScriptError::NoController(call.controller.clone()));
-            }
-            if !vm.has_function(&key, function) {
-                return Ok(false);
-            }
-            if let Err(error) = vm.call_with_args(&key, function, world, &fields, args) {
-                log_controller_failure(&call.controller, function, &error.to_string());
-            }
-            Ok(true)
-        })
+        run_lua_call(world, |vm, world| body(vm, world, &key, &function, &fields))
     }));
     world.resource_mut::<CallStack>().pop();
     let called = called.unwrap_or_else(|payload| panic::resume_unwind(payload));
@@ -104,7 +136,7 @@ fn enter(
         return Err(ScriptError::TooDeep(CallStack::MAX_DEPTH));
     }
     let call = resolve(world)?;
-    let frame = gadget_frame(world, &call, function);
+    let frame = gadget_frame(world, &call, function, CallIds::default());
     let fields = context_fields(&frame);
     world.resource_mut::<CallStack>().push(frame);
 
@@ -139,7 +171,12 @@ fn run_in_call(
 }
 
 /// Official `executeGadgetLua` context: scene, owner and gadget, the group and uid when given.
-fn gadget_frame(world: &World, call: &GadgetCall, function: &str) -> CallFrame {
+pub(crate) fn gadget_frame(
+    world: &World,
+    call: &GadgetCall,
+    function: &str,
+    ids: CallIds,
+) -> CallFrame {
     CallFrame {
         scene: call.scene,
         group_id: call.group.map_or(GroupId(0), |(_, group_id)| group_id),
@@ -147,8 +184,8 @@ fn gadget_frame(world: &World, call: &GadgetCall, function: &str) -> CallFrame {
         source: FrameSource::Gadget(call.gadget),
         uid: call.uid,
         owner_uid: world.resource::<WorldOwner>().uid,
-        source_entity: None,
-        target_entity: None,
+        source_entity: ids.source,
+        target_entity: ids.target,
         chunk: ChunkKey::Gadget(call.controller.to_string()),
         function: function.into(),
         trigger: None,
@@ -159,8 +196,8 @@ fn context_fields(frame: &CallFrame) -> ContextFields {
     ContextFields {
         uid: frame.uid,
         owner_uid: Some(frame.owner_uid),
-        source_entity_id: None,
-        target_entity_id: None,
+        source_entity_id: frame.source_entity,
+        target_entity_id: frame.target_entity,
         group_id: frame.group_id,
     }
 }

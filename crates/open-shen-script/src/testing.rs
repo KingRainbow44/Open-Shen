@@ -56,7 +56,7 @@ blocks = { 1 }
 block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
 ";
 
-const MEET: VisionContext = VisionContext {
+pub(crate) const MEET: VisionContext = VisionContext {
     kind: VisionType::MEET,
     param: 0,
 };
