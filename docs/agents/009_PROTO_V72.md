@@ -2202,3 +2202,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   and reader), which the 13:30:42 entry of 11-21-2026 left unmapped for want of a client handler.
   Evidence in `overrides.json`, golden tests seen failing first. Regenerating still reorders
   fields in unrelated files with no number change; left out.
+- [11-24-2026] (05:46:09) `fix/world-dungeon-restart-and-claimed`, from static analysis of the 7.2
+  client and the gate log (dungeon, 050): `DungeonRestartReq` on 7857, empty (cmd id getter, the
+  reward panel's only sender), which the dump leaves unnamed. Evidence in `overrides.json` and
+  `names.toml`, golden test seen failing first. Protocol main `23e70d1`.
