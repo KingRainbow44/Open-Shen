@@ -62,8 +62,10 @@ fn login_burst(world: &mut World, player: Entity) {
     };
     let watchers = client::all_data(world, player);
     let tips = push_tips::all_data(world, player);
+    let catalogs = global::catalog_all_data(world, player);
     send(world, Recipient::Player(uid), watchers);
     send(world, Recipient::Player(uid), tips);
+    send(world, Recipient::Player(uid), catalogs);
 }
 
 #[cfg(test)]

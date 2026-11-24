@@ -217,9 +217,11 @@ mod tests {
     use open_shen_proto::game::BlossomChestCreateNotify;
     use open_shen_world_gadget::blossom_chest::BlossomChest;
     use open_shen_world_group::group::MemberKind;
+    use open_shen_world_scene::aoi::viewers_of;
 
     use crate::testing::{
-        BLOSSOM_CHEST, BLOSSOM_DROP, CAMP, CAMP_GROUP, CHEST_CONFIG, Harness, OWNER, REFRESH,
+        BLOSSOM_CHEST, BLOSSOM_DROP, CAMP, CAMP_GROUP, CHEST_CONFIG, Harness, OUTCROP_CONFIG,
+        OWNER, REFRESH,
     };
 
     #[test]
@@ -303,10 +305,25 @@ mod tests {
         );
         harness.put_camp();
 
-        assert_eq!(harness.call(), ["0"]);
+        assert_eq!(harness.call(), ["0", "refreshed 1", "0"]);
         let camp = harness.camp();
         assert_eq!((camp.round, camp.state, camp.progress), (2, 0, 0));
         assert_eq!(harness.call(), ["2"]);
+        assert!(outcrop_seen(&harness));
+    }
+
+    fn outcrop_seen(harness: &Harness) -> bool {
+        let group = harness.group(CAMP_GROUP);
+        let outcrop = harness.member(group, MemberKind::Gadget, OUTCROP_CONFIG);
+        viewers_of(&harness.world, outcrop) == [OWNER]
+    }
+
+    #[test]
+    fn a_camp_group_loading_among_a_crowd_refreshes_to_its_camp_suite_and_creates_the_outcrop() {
+        let harness = Harness::camped();
+
+        assert_eq!(harness.camp().round, 2);
+        assert!(outcrop_seen(&harness));
     }
 
     #[test]

@@ -355,7 +355,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow` and `TribeQuestRow` (keyed by parent quest).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
-  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`.
+  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`, `CatalogRow`
+  with `CatalogType` (its 3.4 code).
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.
 - `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule` and `DestroyRule`), weapon

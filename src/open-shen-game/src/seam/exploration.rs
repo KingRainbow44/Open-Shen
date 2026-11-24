@@ -106,9 +106,11 @@ pub(super) fn register(r: &mut Registrar) {
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         r.init_world(|world, _| {
             world.resource_mut::<GroupLinkReads>().open_schedule = activity_schedule;
+            world.resource_mut::<BlossomReads>().activity_cond = activity_cond;
             world.insert_resource(group_bundle_reads());
         });
         r.on_event(activity_settled);
+        r.on_event(blossom_activity_cond_changed);
         r.on_intent(register_group_bundle);
         r.on_event(group_bundle_finished);
     }
@@ -178,6 +180,7 @@ fn blossom_reads() -> BlossomReads {
         can_register,
         show_level,
         scene_tag,
+        ..BlossomReads::default()
     }
 }
 
@@ -525,6 +528,34 @@ fn activity_schedule(world: &World, player: Entity, activity_id: u32) -> Option<
     let now = world.resource::<WallClock>().now();
 
     record.is_opening(now).then_some(record.schedule_id.0)
+}
+
+/// Official `PlayerActivityComp::isActivityCondMeet`: the activity is opening, its cond met.
+#[cfg(feature = "feature-activity")]
+fn activity_cond(world: &World, player: Entity, activity_id: u32, cond_id: u32) -> bool {
+    use open_shen_feature_activity::record::{Activities, CondState};
+    use open_shen_feature_activity::{ActivityCondId, ActivityId};
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(ActivityId(activity_id)))
+    else {
+        return false;
+    };
+    let now = world.resource::<WallClock>().now();
+
+    record.is_opening(now) && record.conds.get(&ActivityCondId(cond_id)) == Some(&CondState::Met)
+}
+
+/// Official `onActivityCondMeet` and `onActivityCondExpire` on the player's own blossoms.
+#[cfg(feature = "feature-activity")]
+fn blossom_activity_cond_changed(
+    world: &mut World,
+    event: &open_shen_feature_activity::ActivityCondChanged,
+) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    blossom::on_activity_cond_changed(world, player, event.cond_id.0);
 }
 
 #[cfg(feature = "feature-activity")]

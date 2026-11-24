@@ -50,7 +50,8 @@ monster weapons and the monster death pipeline.
   681) and `apply` (the claim, state 102,
   `BlossomChestOpened`, then gone with `ANY_GADGET_DIE`, `VISION_DIE` and
   `EVENT_BLOSSOM_CHEST_DIE`, or in co-op a 10 s life with `BlossomChestInfoNotify`), and `start`,
-  the life timer of a chest back from its save. The seam pays and grants.
+  the life timer of a chest back from its save. The seam pays and grants. `create` records the
+  chest's reward point, `apply` takes the claimer off it and the chest's going drops it.
   - [ ] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears
     as the script's gadget 70210106. Open it with at least 20 Original Resin; the
@@ -498,6 +499,11 @@ monster weapons and the monster death pipeline.
     both players qualify for (one made by `CreateAsterMidGeneralRewardGadget`, once a 7.2 script
     calls it); it stays for the guest for 10 seconds and then goes, and a second take by the
     host is refused.
+- `src/reward_point.rs`: `RewardPoints` (official `PlayerWorld`'s reward points: by group and
+  config id, the create second and the qualified and remaining uids, never saved), `create`,
+  `interact`, `destroy`, and `latest_reserved_time` (official
+  `getRewardPointLatestReservedTimeForPlayer` over `CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG`),
+  which nothing reads yet (033's kick check and `quit_mp_valid_time`).
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
   `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`;
