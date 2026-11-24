@@ -310,7 +310,8 @@ authorities read.
 - `src/reaction_source.rs`: Official `recordElementReactionModifierSource`, for a scene caster's
   modifier: `ElementAbility_Electric`'s shock modifiers keep their applier as the target's
   world-combat `ShockSource`, `ElementAbility_Freeze`'s freeze modifiers report a `Freeze`
-  `WatchedReaction` for the applier's player. The `ConductShock` branch is not built.
+  `WatchedReaction` for the applier's player, and `ConductShock` or `ConductShock_Alter` takes
+  the applier's first source of `ElementShock` as the target's `ShockSource`.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,
   which also set world-combat's `HpGuards` slots (`Invincible`, `LockHP`, `NoHeal`, `Limbo`) as
   official `addAbilityState`; `HpThresholdRatios`, official's `Actor_HpThresholdRatio` pile
