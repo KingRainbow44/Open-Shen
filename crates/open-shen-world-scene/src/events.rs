@@ -115,6 +115,14 @@ pub struct ClimateChanged {
 
 impl Event for ClimateChanged {}
 
+/// Official `ChangeClimateAreaEvent`: the player's climate area id moved, after `ClimateChanged`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClimateAreaChanged {
+    pub uid: Uid,
+}
+
+impl Event for ClimateAreaChanged {}
+
 /// Official `ClimateMeterFullEvent` on a trans climate, after the reset; the game moves the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateMeterFull {
