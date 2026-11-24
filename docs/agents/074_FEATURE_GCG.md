@@ -1297,3 +1297,15 @@ None.
   The three level reward tests were seen failing against a `todo!()` stub of `level_reward`
   first. Gate: fmt, workspace clippy with `-D warnings` and the workspace tests pass. The claim's
   in-game check is unticked, not run.
+- [11-23-2026] (22:10:36) Stage 2 on `feat/feature-gcg-tavern-matching`: tavern characters
+  (`tavern.rs`: login, level-up and win unlocks, `GCGTCInviteReq` 8457 with the paid unlock, the
+  invite a `CHARACTER` start needs), quest level starts (official `startQuestLevel`), and random
+  matching (`matching.rs`: `check_can_match`, `on_match_refused`, `refuse_match`;
+  `duel::on_match_formed`), with the game's start executor sending the seat to multi's card game
+  pool and the match pushes punishing refusals and taking formed teams into their duel. Not
+  built: `invite.rs`, since the guest battle invite messages have no 7.2 ids; the tavern's sit
+  point and `GCGTCTavernInfoNotify` (stage 3); the cond and pre quests, which 7.2 rows lack
+  (`079#gcg-tavern-character-quests`). Reported to 071's owner: the start reply goes out before
+  `check_can_match`, so a refusal is a match stop without `punish_end_time`. Every new test was
+  seen failing against `todo!()` stubs first. Gate: fmt, workspace clippy with `-D warnings`
+  and the workspace tests pass. The new in-game checks are unticked, not run.
