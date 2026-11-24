@@ -439,7 +439,9 @@ pub fn leave_world(world: &mut World, player: Entity);
    step 3, so a refused join leaves no team entity, field avatar or reserved weapon id behind and
    the client can retry `SceneInitFinishReq`.
 2. Insert `ScenePresence`, then 039's `place_player` at the destination (location, last valid and
-   speed samples, for every entry and transfer), `CurrentArea` cleared; own world:
+   speed samples, for every entry and transfer), `CurrentArea` cleared on a scene change only
+   (official never clears it, and the 7.2 client keeps its area over a same-scene jump, reporting
+   only a change); own world:
    `SavedPresence.cur_scene`, `prev_*` (the last valid position and rotation left, as official
    `getMyPrevSceneInfo`) when going from a big world into a non-big-world scene, and
    `resume_at_prev` cleared on entering a big-world scene.
@@ -1324,3 +1326,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   official 3.4 `beginEnterScene` replaces any unfinished entry, login entries included, and a rule
   stricter than official would have to sit behind an off-by-default switch; the window (a dungeon
   entry raised between `begin_login_enter` and the client's answer) was not reproduced.
+- [11-24-2026] (00:02:18) In-game T2-8 on `fix/game-ingame-t2-gacha-face-fails`: after a console
+  `tp` inside area 2, the client sent only the level 2 `EnterWorldAreaReq` (201) a second after
+  scene init, while `join_scene` had already dropped `CurrentArea`, so `CreateMonsterFaceAvatar`
+  in the region's enter event read area 0 and refused. `join_scene` now keeps `CurrentArea` on a
+  same-scene entry and clears it only on a scene change; official keeps `level1_area_id_` across
+  every entry, and every reader looks zones up by the current scene, so the scene-change clear is
+  not observable.
