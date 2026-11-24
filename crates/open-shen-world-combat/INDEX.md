@@ -20,7 +20,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `ServerBuffChangeNotify`, team buffs following `SceneTeamChanged`, paused on `LeftScene` and
   resumed by the `InfoHooks::joined` entry, `server_buff_list` in the appear infos and life state
   notifies, `record_modifier_added` and `buff_modifier_id`.
-  - [ ] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows
+  - [x] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows
     once, with the second dish's duration; log out and in, the buff is still there.
 - `src/chair.rs`: Official `onEvtAvatarLockChairReq`, `onEvtAvatarSitDownNotify` and
   `onEvtAvatarStandUpNotify`: `SitOnChair` on the current avatar (a lock's three-second unlock
@@ -220,9 +220,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     level and gear.
   - [ ] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
     the attributes page and the HP bar keeps the same fraction.
-  - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
+  - [x] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
-  - [ ] **In-game:** eat an ATK-boosting dish and open the attributes page at once, before any
+  - [x] **In-game:** eat an ATK-boosting dish and open the attributes page at once, before any
     teleport; it shows the dish's ATK bonus once, and the gate trace shows no
     `AvatarFightPropUpdateNotify` carrying ATK for it.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
@@ -236,7 +236,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     (Cryo on them, then an Electro hit that kills); the achievement completes.
   - [ ] **In-game:** with achievement 82022 open, swirl Pyro, Hydro, Electro and Cryo within 2 s;
     the achievement completes.
-  - [ ] **In-game:** with achievement 82025 open, freeze four hilichurls within 2 s; the
+  - [x] **In-game:** with achievement 82025 open, freeze four hilichurls within 2 s; the
     achievement completes.
 - `src/recompute.rs`: `server_damage`, official 3.4 `Creature::onBeingHit` (defense,
   `LevelSuppressExcelConfigData`, `AttackAttenuationExcelConfigData`, the hashed critical roll,

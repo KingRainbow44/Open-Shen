@@ -52,6 +52,8 @@ mod routes;
 mod scene;
 #[cfg(feature = "feature-shop")]
 mod shop;
+#[cfg(feature = "feature-gcg")]
+mod tavern;
 mod team;
 #[cfg(feature = "feature-tower")]
 mod tower;
@@ -200,6 +202,10 @@ fn build(r: &mut Registrar) {
         crate::multi::gcg::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {
             quest::register_gcg(r);
+        }
+        if r.has(open_shen_world_group::PLUGIN.name) && r.has(open_shen_world_dungeon::PLUGIN.name)
+        {
+            tavern::register(r);
         }
     }
     #[cfg(all(feature = "world-home", feature = "feature-home"))]

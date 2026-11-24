@@ -8,12 +8,14 @@ use open_shen_types::UnixMillis;
 
 use crate::model::{
     BusinessType, ChallengeId, Deck, DeckSlot, GameId, GcgActiveDuel, GcgCardId, GcgChallenges,
-    GcgDeckSystem, GcgProgress, GcgTavern, MatchRecord, OwnedCard, WeekGuest, WeekState,
+    GcgDeckSystem, GcgProgress, GcgTavern, MatchRecord, OwnedCard, TavernScene, WeekGuest,
+    WeekState,
 };
 use crate::proto::{
     GcgActiveDuelCompBin, GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin,
     GcgDeckSystemCompBin, GcgGuideBin, GcgLevelBin, GcgMatchRecordBin, GcgProgressCompBin,
-    GcgTavernCharacterBin, GcgTavernCompBin, GcgWeekChallengeBin, GcgWeekGuestBin,
+    GcgTavernCharacterBin, GcgTavernCompBin, GcgTavernRegularBin, GcgTavernSceneBin,
+    GcgWeekChallengeBin, GcgWeekGuestBin,
 };
 
 macro_rules! part {
@@ -279,6 +281,7 @@ fn tavern_bin(tavern: &GcgTavern) -> GcgTavernCompBin {
         characters: characters.collect(),
         last_duel_won: tavern.last_duel_won,
         week: week_bin(&tavern.week),
+        scene: scene_bin(&tavern.scene),
         ..GcgTavernCompBin::default()
     }
 }
@@ -293,6 +296,38 @@ fn tavern(bin: GcgTavernCompBin) -> GcgTavern {
         characters: characters.collect(),
         last_duel_won: bin.last_duel_won,
         week: bin.week.map(week).unwrap_or_default(),
+        scene: bin.scene.map(scene).unwrap_or_default(),
+    }
+}
+
+/// `None` for a tavern never seated, so its tavern part keeps its old bytes.
+fn scene_bin(scene: &TavernScene) -> Option<GcgTavernSceneBin> {
+    if *scene == TavernScene::default() {
+        return None;
+    }
+    let regulars = scene
+        .regulars
+        .iter()
+        .map(|(&npc_id, &scene_point_id)| GcgTavernRegularBin {
+            npc_id,
+            scene_point_id,
+            ..GcgTavernRegularBin::default()
+        });
+    Some(GcgTavernSceneBin {
+        distribution_id: scene.distribution_id,
+        regulars: regulars.collect(),
+        ..GcgTavernSceneBin::default()
+    })
+}
+
+fn scene(bin: GcgTavernSceneBin) -> TavernScene {
+    let regulars = bin
+        .regulars
+        .into_iter()
+        .map(|regular| (regular.npc_id, regular.scene_point_id));
+    TavernScene {
+        distribution_id: bin.distribution_id,
+        regulars: regulars.collect(),
     }
 }
 
@@ -306,6 +341,7 @@ fn week_bin(week: &WeekState) -> Option<GcgWeekChallengeBin> {
         level_id: guest.level_id.0,
         unlocked: guest.unlocked,
         finished_at_ms: guest.finished_at.0,
+        scene_point_id: guest.scene_point,
         ..GcgWeekGuestBin::default()
     });
     Some(GcgWeekChallengeBin {
@@ -322,6 +358,7 @@ fn week(bin: GcgWeekChallengeBin) -> WeekState {
         level_id: GameId(guest.level_id),
         unlocked: guest.unlocked,
         finished_at: UnixMillis(guest.finished_at_ms),
+        scene_point: guest.scene_point_id,
     });
     WeekState {
         refreshed_at: UnixMillis(bin.refreshed_at_ms),
@@ -438,6 +475,7 @@ mod tests {
             level_id: GameId(2011),
             unlocked: true,
             finished_at: UnixMillis(2000),
+            scene_point: 0,
         };
         let week_part = GcgTavern {
             week: WeekState {
@@ -452,6 +490,27 @@ mod tests {
             0x0F, 0x18, 0x01, 0x20, 0xD0, 0x0F,
         ];
         round_trip(&week_part, tavern_bin, tavern, &golden);
+
+        let seated = WeekGuest {
+            scene_point: 111,
+            ..WeekGuest::new(202)
+        };
+        let scene_part = GcgTavern {
+            week: WeekState {
+                guests: vec![seated],
+                ..WeekState::default()
+            },
+            scene: TavernScene {
+                distribution_id: 2,
+                regulars: BTreeMap::from([(1, 101)]),
+            },
+            ..GcgTavern::default()
+        };
+        let golden = [
+            0x1A, 0x07, 0x1A, 0x05, 0x08, 0xCA, 0x01, 0x28, 0x6F, 0x22, 0x08, 0x08, 0x02, 0x12,
+            0x04, 0x08, 0x01, 0x10, 0x65,
+        ];
+        round_trip(&scene_part, tavern_bin, tavern, &golden);
 
         let duel = GcgActiveDuel {
             duel_id: 3,

@@ -46,8 +46,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start` (official
   `startWorldLevel` and `startBossLevel` first: 3307 or 3306 open, the world challenge or the
   boss's unlocked level by `config_id`; a quest start plays its quest's level while the quest
-  runs, a character start needs the tavern invite), `enter_deck`, `on_created` (answers the start
-  request with its own reply; any duel but a tavern one dismisses the invite), `on_match_formed`
+  runs, a character start needs the tavern invite, a const start its seated regular),
+  `enter_deck`, `on_created` (answers the start request with its own reply; any duel but a
+  tavern one dismisses the invite), `on_match_formed`
   (a formed random match's duel, game 10), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
   (a week duel settles through its guest; notifies the challenges forbidden at the start, which
   multi carries back, and the winner's controller and ends only the matching duel, then reports
@@ -107,7 +108,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     `GCGSettleOptionReq` 27669); the player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
-  game against multi) and `LeaveDungeon`.
+  game against multi), `LeaveDungeon`, and the tavern's `RefreshTavernCats` and
+  `BroadcastTavernNpcs`, executed by the seam.
 - `src/invite.rs`: PvP guest invites (official `GCGBasic::invite`): `PVP_OPEN_STATE` (3303),
   `GcgGuestInvite` on the host (runtime only), `GCGInviteGuestBattleReq` in official order (host
   open state, self, host enter checks, guest in the host's own world, guest open state, guest
@@ -155,7 +157,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     prompt, then start matching again at once; it is refused with the punishment's end shown
     and no matching banner, and a minute later it queues.
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
-  `WeekState`, the runtime `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
+  `WeekState` and `TavernScene`, the runtime `GcgTavernRefreshed` and `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
   `StartRequest`, `BusinessType` and its proto number.
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
 - `src/progress.rs`: Official `addExp` through the level table: none before the level's open
@@ -183,11 +185,29 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** once 70666's first step has accept data, finish main quest 70666 while level
     2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
 - `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
+  seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
+  then every point in list order), `refresh`, `seat_new_guests`, `npc_notify`
+  (`GCGTavernNpcInfoNotify`), `const_start_params` (official `startConstLevel`), and
+  `on_enter_tavern` (a lone entry reseats once 12 s passed, unless after a duel, during an invite
+  or a duel; the player gets the notify), called by the seam. No game-time gate
+  (`079#gcg-tavern-refresh-interval`), no `character_npc`.
+  - [ ] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit
+    at their seats and the unlocked weekly guests sit or stand at theirs (7.2:
+    `GCGTavernNpcInfoNotify` 28275).
+  - [ ] **In-game:** in the tavern, talk to a seated regular and challenge it; the card table
+    loads (a `CONST` start of its level, `config_id` the regular).
+  - [ ] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests
+    take the seats of another seating.
+  - [ ] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps
+    their seat.
+  - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the
+    unlocked weekly guests appear at free seats without a relog.
 - `src/tavern.rs`: Tavern characters (official `GCGTavernChallenge`): free characters join and
   levels unlock at login, on a level-up and after a win a character level's
   `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify` mid-session), and
   `GCGTCInviteReq` (3309 and 3301 open, the row, the paid unlock, the level, then no duel and a
-  deck) setting `GcgTavernInvite`. No sit point, `GCGTCTavernInfoNotify` or NPC placement yet.
+  deck) setting `GcgTavernInvite`. No sit point or `GCGTCTavernInfoNotify` yet.
   - [ ] **In-game:** with the tavern states (3301, 3309) open, log in; the tavern character list
     shows each character that needs no unlock item, with the levels of the reached Invokation
     level.
@@ -196,8 +216,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** invite a tavern character, then start its level from the invite; the card
     table loads (7.2: `GCGTCInviteReq` 8457, `GCGStartChallengeByCheckRewardReq` 834).
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
-  `CreateDuel`, `LeaveDungeon`, `BackToDuel` and `GiveUpDuel` captured, and the tavern unlock
-  item 107020.
+  `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel` and `RefreshTavernCats` captured,
+  the tavern unlock item 107020, and a tavern of three regulars on two seatings.
 - `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
   `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
@@ -229,15 +249,16 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   week (dropping the finished guests' level challenges), `GCGWeekChallengeInfoNotify` with each
   guest's finish, the week duel's start gate and params (official `startWeekLevel`) and its
   settle (official `onSettle`: this week's guest finishes once every challenge of its level is
-  done, a past week's settle grants once and drops the level's challenges). No tavern seating
-  yet, so no guest stands in the tavern to challenge.
+  done, a past week's settle grants once and drops the level's challenges). Each change seats
+  the new unlocked guests (`scene::seat_new_guests`); the notifying ones also broadcast the
+  tavern NPCs.
   - [ ] **In-game:** at Invokation level 2 or more, relog and open the weekly guest list; it
     lists four guests, those of past days unlocked and the others with their unlock day.
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without
     a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
-  - [ ] **In-game:** once the tavern seats the week guests, beat an unlocked guest until each of
+  - [ ] **In-game:** beat an unlocked week guest in the tavern until each of
     its challenges is done; the weekly guest list marks it finished at once and after a relog,
     and the `GCG_FINISH_WEEK_CHALLENGE` achievement moves.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one

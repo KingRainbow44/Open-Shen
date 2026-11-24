@@ -106,7 +106,21 @@ pub struct GcgTavern {
     pub characters: BTreeMap<u32, BTreeSet<GameId>>,
     pub last_duel_won: bool,
     pub week: WeekState,
+    pub scene: TavernScene,
 }
+
+/// Official `GCGTavernSceneBuilderBin` without `last_refresh_game_time`, which no 7.2 gate reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TavernScene {
+    /// A `GCGSceneDistributionExcelConfigData` id; 0 before the first seating.
+    pub distribution_id: u32,
+    /// A `GCGSceneConstNpcExcelConfigData` id to its scene point.
+    pub regulars: BTreeMap<u32, u32>,
+}
+
+/// Runtime only: official `last_refresh_time_`, so a relog may reseat the tavern at once.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcgTavernRefreshed(pub UnixMillis);
 
 /// Runtime only: official `GCGTavernInfo` without the sit point, which the scene builder owns.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,7 +129,7 @@ pub struct GcgTavernInvite {
     pub level_id: GameId,
 }
 
-/// This week's guests, official `GCGWeekChallengeBin` without the GM fields and scene points.
+/// This week's guests, official `GCGWeekChallengeBin` without the GM fields.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WeekState {
     /// 0 until the first refresh.
@@ -134,6 +148,8 @@ pub struct WeekGuest {
     pub unlocked: bool,
     /// Official `finish_time`: every challenge of its level done this week; 0 while not.
     pub finished_at: UnixMillis,
+    /// Its tavern seat, a `GCGScenePointExcelConfigData` id; 0 while unseated.
+    pub scene_point: u32,
 }
 
 impl WeekGuest {
@@ -143,6 +159,7 @@ impl WeekGuest {
             level_id: GameId(0),
             unlocked: false,
             finished_at: UnixMillis(0),
+            scene_point: 0,
         }
     }
 }

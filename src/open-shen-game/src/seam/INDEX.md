@@ -783,6 +783,17 @@ and info hooks, and the moderation callout.
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both.
+- `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
+  `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` hands feature-gcg's
+  `scene::on_enter_tavern` the scene's player count, whether the player last left the duel
+  dungeon (`DungeonLeft`) and whether the owner is in it; 3309 opening with someone in the
+  owner's tavern reseats it; `RefreshTavernCats` fires `EVENT_GCG_TAVERN_SCENE_REFRESH` on the
+  loaded tavern group, `BroadcastTavernNpcs` sends to everyone in the owner's tavern scene.
+  - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each
+    reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts
+    them.
+  - [ ] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both
+    see the same seats and nobody moves.
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive, a
