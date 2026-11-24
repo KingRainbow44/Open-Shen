@@ -34,6 +34,8 @@ const VINTAGE_PRESENT_EXCEL: &str = "ExcelBinOutput/ActivityVintagePresentExcelC
 const VINTAGE_CAMP_EXCEL: &str = "ExcelBinOutput/ActivityVintageCampChallengeExcelConfigData.json";
 const LUMINANCE_STAGE_EXCEL: &str =
     "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
+const LUMINANCE_OVERALL_EXCEL: &str =
+    "ExcelBinOutput/LuminanceStoneChallengeOverallExcelConfigData.json";
 const MIST_TRIAL_LEVEL_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialLevelDataExcelConfigData.json";
 const MIST_TRIAL_AVATAR_EXCEL: &str =
@@ -537,6 +539,23 @@ impl Row for LuminanceStageRow {
     }
 }
 
+/// `LuminanceStoneChallengeOverallExcelConfigData`; its scrambled final stage field is not read.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LuminanceOverallRow {
+    pub id: u32,
+    pub activity_id: u32,
+    pub final_gallery_id: u32,
+}
+
+impl Row for LuminanceOverallRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `ActivityMistTrialLevelDataExcelConfigData`, one mist trial dungeon of a schedule.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -685,6 +704,7 @@ pub struct ActivityTables {
     pub vintage_presents: Table<VintagePresentRow>,
     pub vintage_camps: Table<VintageCampRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
+    pub luminance_overalls: Table<LuminanceOverallRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
     pub mist_trial_avatars: Table<ActivityMistTrialAvatarRow>,
     pub mist_trial_stats: Table<ActivityMistTrialStatRow>,
@@ -737,6 +757,7 @@ impl ActivityTables {
             vintage_presents: table(pack, VINTAGE_PRESENT_EXCEL, &mut errors),
             vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
+            luminance_overalls: table(pack, LUMINANCE_OVERALL_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
             mist_trial_avatars: table(pack, MIST_TRIAL_AVATAR_EXCEL, &mut errors),
             mist_trial_stats: table(pack, MIST_TRIAL_STAT_EXCEL, &mut errors),
@@ -778,6 +799,7 @@ impl ActivityTables {
             self.vintage_presents.len(),
             self.vintage_camps.len(),
             self.luminance_stages.len(),
+            self.luminance_overalls.len(),
             self.mist_trial_levels.len(),
             self.mist_trial_avatars.len(),
             self.mist_trial_stats.len(),
@@ -887,6 +909,19 @@ mod tests {
         assert_eq!(
             (row.stage_id, row.bundle_id, row.day_index),
             (2, 50790102, 2)
+        );
+    }
+
+    #[test]
+    fn a_luminance_overall_row_reads_its_activity_and_final_gallery() {
+        let json = r#"{"CNHGHCHNFJL": 5, "activityId": 5079, "finalGalleryId": 19001, "id": 1,
+            "parentQuestIdList": [71501], "rewardPreviewId": 33350}"#;
+
+        let row: LuminanceOverallRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.activity_id, row.final_gallery_id),
+            (1, 5079, 19001)
         );
     }
 

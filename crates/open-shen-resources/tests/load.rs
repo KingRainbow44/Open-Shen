@@ -3927,6 +3927,11 @@ fn the_real_pack_vintage_presents_and_luminance_stages_match_the_7_2_data() {
     );
     let stage = tables.luminance_stages.get(1).unwrap();
     assert_eq!((stage.bundle_id, stage.day_index), (50790101, 1));
+    let overall = tables.luminance_overalls.get(1).unwrap();
+    assert_eq!(
+        (overall.activity_id, overall.final_gallery_id),
+        (5079, 19001)
+    );
 }
 
 #[test]
