@@ -24,12 +24,9 @@ use crate::consts::GadgetState;
 use crate::error::BlossomChestError;
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, now_s, report_death};
 use crate::interact::is_guest;
-use crate::reward::{CONDENSED_ROLLS, claim_times};
+use crate::reward::{CONDENSED_ROLLS, ClaimCost, claim_times, stand_in_cost};
 use crate::reward_point::RewardPoints;
 use crate::state::{set_state, write_interactable};
-
-/// `220007, 20`: the condensed resin item, and the original resin cost it stands in for.
-const CONDENSE_PARAM: &str = "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT";
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
 
@@ -68,7 +65,7 @@ pub struct BlossomChestPlan {
     pub gadget: Entity,
     pub uid: Uid,
     /// `None` for a free chest.
-    pub cost: Option<ItemCount>,
+    pub cost: Option<ClaimCost>,
     pub drop: DropId,
     pub drop_count: u32,
 }
@@ -180,13 +177,16 @@ pub fn plan(
         .blossom_chests
         .get(chest.blossom_chest_id)
         .ok_or(Retcode::FAIL)?;
+    let original = original_cost(row, times);
     let (cost, drop_count) = match cost_type {
-        ResinCostType::CONDENSE => (Some(condensed_cost(world, row)?), CONDENSED_ROLLS),
         // Reunion privileges and op activity bonuses are not built.
         ResinCostType::REUNION_PRIVILEGE | ResinCostType::OP_ACTIVITY => {
             return Err(Retcode::FAIL);
         }
-        _ => (original_cost(row, times), times),
+        _ => match stand_in_cost(world, cost_type, original) {
+            Some(stand_in) => (Some(stand_in?), CONDENSED_ROLLS),
+            None => (original.map(ClaimCost::Items), times),
+        },
     };
 
     Ok(BlossomChestPlan {
@@ -218,20 +218,6 @@ fn original_cost(row: &BlossomChestRow, times: u32) -> Option<ItemCount> {
         item: ORIGINAL_RESIN,
         count: row.resin.saturating_mul(times),
     })
-}
-
-/// One condensed resin, only where it replaces the chest's exact resin cost.
-fn condensed_cost(world: &World, row: &BlossomChestRow) -> Result<ItemCount, Retcode> {
-    let consts = &world.resource::<GameData>().0.item().const_values;
-    let item = consts.u32_at(CONDENSE_PARAM, 0);
-    let replaces = consts.u32_at(CONDENSE_PARAM, 1);
-    match (item, replaces) {
-        (Some(item), Some(replaces)) if replaces == row.resin => Ok(ItemCount {
-            item: ItemId(item),
-            count: 1,
-        }),
-        _ => Err(Retcode::INVALID_REPLACE_RESIN_COUNT),
-    }
 }
 
 /// Official `interact` after the items: the claim, state 102, then the chest goes or waits.
@@ -433,7 +419,7 @@ mod tests {
     use crate::state::set_state;
     use crate::testing::{
         BLOSSOM_CHEST, BLOSSOM_CHEST_GADGET, CHEST, CONDENSED_RESIN, FREE_BLOSSOM_CHEST, GUEST,
-        Harness, OWNER,
+        Harness, OWNER, TRANSIENT_RESIN,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -607,13 +593,14 @@ mod tests {
         };
         assert_eq!(
             (normal.cost, normal.drop, normal.drop_count),
-            (Some(resin), DROP, 1)
+            (Some(ClaimCost::Items(resin)), DROP, 1)
         );
         let one = ItemCount {
             item: CONDENSED_RESIN,
             count: 1,
         };
-        assert_eq!((condensed.cost, condensed.drop_count), (Some(one), 3));
+        let condensed_cost = Some(ClaimCost::Items(one));
+        assert_eq!((condensed.cost, condensed.drop_count), (condensed_cost, 3));
         let reunion = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
         assert_eq!(reunion, Err(Retcode::FAIL));
     }
@@ -630,8 +617,28 @@ mod tests {
             item: ItemId(106),
             count: 40,
         };
-        assert_eq!((double.cost, double.drop_count), (Some(resin), 2));
+        assert_eq!(
+            (double.cost, double.drop_count),
+            (Some(ClaimCost::Items(resin)), 2)
+        );
         assert_eq!(triple, Err(Retcode::GADGET_INTERACT_PARAM_ERROR));
+    }
+
+    #[test]
+    fn transient_resin_and_primogems_pay_for_three_rolls_as_condensed_resin_does() {
+        let (harness, gadget) = created(&[OWNER], BLOSSOM_CHEST);
+
+        let transient = try_plan(&harness, OWNER, gadget, ResinCostType::TIMING).unwrap();
+        let primogems = try_plan(&harness, OWNER, gadget, ResinCostType::HCOIN).unwrap();
+
+        let one = ItemCount {
+            item: TRANSIENT_RESIN,
+            count: 1,
+        };
+        let transient_cost = Some(ClaimCost::Items(one));
+        assert_eq!((transient.cost, transient.drop_count), (transient_cost, 3));
+        let primogem_cost = Some(ClaimCost::Primogems);
+        assert_eq!((primogems.cost, primogems.drop_count), (primogem_cost, 3));
     }
 
     #[test]
