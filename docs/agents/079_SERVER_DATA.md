@@ -1571,6 +1571,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   file keeps today's behaviour. 052's arrangement check reads them (the scene's group, the exact
   units, the cylinder); the home scene group loading and the stake record still have no reader
   (`feat/resources-home-group-and-fleur-fair-overlays`).
+- [11-24-2026] The 7.2 client carries part of it: `BinOutput/HomeFurniture/HomeworldGroup/`
+  holds `HomeworldGroup_0001` to `_0010` with `radius`, `height` and `groupUnits` of
+  `furnitureID` (some with a pose), but no `sceneGroupMap` and no unit `groupConfigID`. Those two
+  stay server-side; the rest is client recovery for 052 once the pack carries the folder
+  (M8 recovery batch R5, `feat/m8-recovery-r5`).
 
 ### Home reward event conditions
 
@@ -2538,3 +2543,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `open_time` the exec's time. One login per day of a schedule.
 - **Recoverable:** full.
 - **Recorded:** `[11-24-2026]` plan 062, `feat/feature-activity-mist-trial-entry`.
+
+### Home block auto-gen configs
+
+- **Plans:** `052_WORLD_HOME.md` (`open-shen-world-home`, the unbuilt `HomeMarkPointNotify`).
+- **Missing:** official `ConfigHomeBlockAutoGen` per home scene and block (`centerPos`,
+  `centerRot`), read from the server's `home_scene_auto_gen` json folder. Official
+  `HomeSceneArrangementData::onDataChanged` moves each persistent and deployed piece by its
+  block's center before the mark points list them; without it a mark point would sit at the
+  arrangement's own position, which may be block-relative.
+- **Why server-side:** official loads it in `loadHomeSceneAutoGenConfig` from the server's json
+  config folder (hk4e-sources); no 7.2 dump file carries `centerPos` or `centerRot`.
+- **Packets:**
+  - `HomeMarkPointNotify` (down, 5234): entering a realm after `HomeSceneInitFinishReq`; each
+    scene's `furniture_list` positions (the moved ones) with guid and furniture id.
+  - `HomeGetArrangementInfoRsp` (down, 8885): the same realm's
+    arrangement, each piece's own position by guid.
+- **Derivation:** per block, the offset and rotation that take a piece's arrangement position to
+  its mark point position; two pieces of a block settle both. One recording per realm layout
+  (module) and room.
+- **Recoverable:** full, or nothing to recover if every block's center is the origin (the two
+  positions then agree).
+- **Recorded:** `[11-24-2026]` plan 052, `feat/m8-recovery-r5`.
