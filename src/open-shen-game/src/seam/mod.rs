@@ -97,6 +97,9 @@ fn build(r: &mut Registrar) {
     item::register(r);
     if r.has(open_shen_world_combat::PLUGIN.name) {
         climate::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            climate::register_quest(r);
+        }
     }
     if r.has(open_shen_feature_match::PLUGIN.name) {
         crate::multi::matching::register(r);

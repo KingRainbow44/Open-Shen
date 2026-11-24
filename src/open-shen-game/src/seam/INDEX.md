@@ -88,7 +88,11 @@ and info hooks, and the moderation callout.
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
   props on spawn, all behind `[game.world] climate_meter`. `ClimateMeterFull` moves the player
   to `trans_target` among the area's trans points (unlocks of the world owner, as official
-  `Scene::isPointUnlocked`) through `begin_transfer`.
+  `Scene::isPointUnlocked`) through `begin_transfer`. With player-quest, `ClimateAreaChanged`
+  re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
+  - [ ] **In-game:** no 7.2 quest uses `CUR_CLIMATE`, so give one in the pack's
+    `Server/QuestAccept.json` the accept cond `QUEST_COND_CUR_CLIMATE` `[1, 0]`, then walk from
+    Dragonspine's foot into its cold; the quest is accepted on entering the cold area.
   - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
