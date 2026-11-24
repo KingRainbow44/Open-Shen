@@ -1019,7 +1019,8 @@ pub fn level(data: &ResourcePack, schedule: ActivityScheduleId, dungeon: u32)
 - `level` is the `ActivityMistTrialLevelDataExcelConfigData` row (017) with that `scheduleId` and
   `dungeonId`; official keys the pair at load and refuses a repeat, the 7.2 table has none.
 - Not built, the rest of official `MistTrialActivity`: the trial avatar entry request
-  (`MistTrialSelectAvatarAndEnterDungeonReq`, a stub), its watchers, settle and exhibition.
+  (`MistTrialSelectAvatarAndEnterDungeonReq`, 7.2 9887, its avatar choice oneof in base since
+  11-24-2026; the reply has no base command or 7.2 id), its watchers, settle and exhibition.
 - Tests (`mist_trial.rs`): `opening_schedule_finds_an_opening_mist_trial_record_only`,
   `level_reads_the_row_of_the_schedule_and_dungeon`.
 

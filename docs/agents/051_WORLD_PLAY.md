@@ -1375,8 +1375,10 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Stage B `EFFIGY_CHALLENGE_V2` in the game seam, with 062's dungeon context and excels, as
   designed under "Effigy challenge V2 kind".
 - [ ] Stage B `MIST_TRIAL` past the seam's floor level; `MistTrialSelectAvatarAndEnterDungeonReq`
-  is 9887 since 11-24-2026 (009). Its 7.2 avatar choices are a oneof of `mist_trial_avatar_id`
-  and `formal_avatar_guid` per slot, which base's empty `SelectAvatarIndex` does not carry yet.
+  is 9887 since 11-24-2026 (009), and base's `SelectAvatarIndex` carries its 7.2 oneof
+  (`mist_trial_avatar_id`, `formal_avatar_guid`) since the same day. The handler waits on 062's
+  `MISTTRIAL` kind (trial level open day, the level's avatar lists, mirrors at dungeon init,
+  settle), and its reply has neither a base command nor a 7.2 id.
 - [x] `multistage/` base and the char amusement kind, for 053 batch 12.
 - [x] `MultistageEnded`, with the first kind that calls the dungeon's `onMultistagePlayEnd`
   (mechanicus, chess, Irodori).
