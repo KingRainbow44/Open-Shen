@@ -41,6 +41,7 @@ fn build(r: &mut Registrar) {
     r.on_notify::<SetFriendRemarkNameReq>(friends::on_set_remark);
     r.on_request(friends::on_get_recent_mp_players);
     r.on_request(friends::on_get_beyond_player_info);
+    r.on_request(friends::on_get_beyond_player_social_info);
     r.on_request(friends::on_player_report);
     r.on_notify::<GetPlayerSocialDetailReq>(profile::on_get_social_detail);
     r.on_request(showcase::on_update_show_avatars);

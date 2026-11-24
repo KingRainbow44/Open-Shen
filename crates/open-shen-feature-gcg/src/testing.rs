@@ -17,7 +17,9 @@ use open_shen_resources::{
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
-use crate::intent::{BackToDuel, CreateDuel, GiveUpDuel, LeaveDungeon, RefreshTavernCats};
+use crate::intent::{
+    BackToDuel, CreateDuel, ForwardDuelInit, GiveUpDuel, LeaveDungeon, RefreshTavernCats,
+};
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -42,6 +44,7 @@ pub(crate) struct Captured {
     pub backs: Vec<BackToDuel>,
     pub give_ups: Vec<GiveUpDuel>,
     pub cats: Vec<RefreshTavernCats>,
+    pub inits: Vec<ForwardDuelInit>,
 }
 
 fn captured(world: &mut World) -> Mut<'_, Captured> {
@@ -57,6 +60,7 @@ const CAPTURE: Plugin = Plugin {
         r.on_intent::<BackToDuel>(|world, intent| captured(world).backs.push(intent));
         r.on_intent::<GiveUpDuel>(|world, intent| captured(world).give_ups.push(intent));
         r.on_intent::<RefreshTavernCats>(|world, intent| captured(world).cats.push(intent));
+        r.on_intent::<ForwardDuelInit>(|world, intent| captured(world).inits.push(intent));
     },
 };
 

@@ -455,6 +455,15 @@ NPC duel (world, boss, character, quest, guide levels):
    "Preparing..." until `GCGDuelPrepareRsp` (838) answers retcode 0; a non-zero retcode is its
    error 3005, no answer its error 3004. `duel::on_prepare` answers it at once: retcode 0 while a
    duel is active, `GCG_GAME_NOT_RUNNING` otherwise, as `GCGInitFinishReq` (agent).
+   The 7.2 client sends `GCGInitFinishReq` only once the duel has left `START`: after 838 it
+   builds the table from the asked duel, then waits while `START`'s `allow_controller_map` still
+   allows a controller and sends 28305 when the phase reaches `DRAW`; with nobody allowed it gives
+   up and never sends it (static, the coroutine at 0x1478938C0). So in 7.2 the prepare is the
+   ready: `on_prepare` also does what `GCGInitFinishReq` does (`Running`, `ForwardDuelInit`), and
+   multi starts the duel once, whichever init arrives first (agent; official 3.4 `setReady` ran on
+   `GCGInitFinishReq`). Before the start, multi's asked duel shows `START` allowing each player
+   seat still loading, as official `GCGPhaseStart::onInit` allows both controllers and the AI's
+   `setReady` at game start marks its own done.
 6. `GCGAskDuelReq`: ctx queued in `pending_ask`; intent `AskDuel`; the reply's `GCGAskDuelRsp` is
    sent with `Outbox::respond_packet`. With no active duel it is answered `FAIL` at once, as
    official `onGCGAskDuelReq` answers when it cannot forward.
@@ -727,7 +736,7 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 | `GCGStartChallengeByCheckRewardReq` (`on_notify`; base 1775, 7.2 834) | `GCGStartChallengeByCheckRewardRsp`: a refusal at once, else after multi, step 4 |
 | `GCGStartChallengeReq`, `GCGTCInviteReq` (`on_notify`) | answered after multi, step 4 |
 | `GCGInitFinishReq` | `GCGInitFinishRsp` |
-| `GCGDuelPrepareReq` (7.2 21398) | `GCGDuelPrepareRsp` (7.2 838) at once |
+| `GCGDuelPrepareReq` (7.2 21398) | `GCGDuelPrepareRsp` (7.2 838) at once; the duel init, step 5 |
 | `GCGAskDuelReq`, `GCGBackToDuelReq` (`on_notify`) | multi's `GCGAskDuelRsp`, `GCGBackToDuelRsp`; a refusal at once |
 | `GCGOperationReq` (`on_notify`) | multi's packs, then multi's `GCGOperationRsp` |
 | `GCGSkillPreviewAskReq` (`on_notify`) | `GCGSkillPreviewAskRsp`; preview notify (076 stage 5) |
@@ -1663,3 +1672,15 @@ None.
   `GCGTavernNpcInfoNotify` on entry; a const start needs its regular seated. The game-time
   refresh gate (`079#gcg-tavern-refresh-interval`), `character_npc` and the GM refresh are not
   built. In-game checks on this crate's `INDEX.md` and the seam's, not run.
+- [11-24-2026] (12:49:49) On `fix/feature-gcg-duel-init`: after 838 the 7.2 table stayed empty
+  and 28305 never came. Static: once the table is built from the asked duel, the client sends
+  `GCGInitFinishReq` only when the duel has left `START`, waits while `START` allows a controller,
+  and gives up when it allows none; multi's asked duel showed `START` with an empty allow map.
+  Now `START` allows each player seat still loading (official `GCGPhaseStart::onInit`) and the
+  prepare forwards the duel init, so multi starts the duel then (step 5). The 6368 sent beside
+  it is the 7.2 `GetBeyondPlayerSocialInfoReq` for the server contact (uid 99), unrelated to the
+  duel; the friends module answers it with its `param` and no player, as
+  `GetBeyondPlayerInfoReq`. Tests `preparing_an_active_duel_forwards_the_init_and_runs_the_link`,
+  `the_asked_start_allows_each_player_seat_still_loading` and
+  `the_asked_start_never_allows_the_ai_seat`, each seen failing first. In-game checks on this
+  crate's `INDEX.md` (`src/duel.rs`) and protocol v72, not run.

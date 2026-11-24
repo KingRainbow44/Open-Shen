@@ -631,11 +631,24 @@ pub fn on_init_finish(
     ctx: &HandlerCtx,
     _: GCGInitFinishReq,
 ) -> GCGInitFinishRsp {
+    GCGInitFinishRsp {
+        retcode: forward_init(world, ctx).0,
+        ..GCGInitFinishRsp::default()
+    }
+}
+
+/// The 7.2 ready: its client sends `GCGInitFinishReq` only once the duel has left `START`.
+pub fn on_prepare(world: &mut World, ctx: &HandlerCtx, _: GCGDuelPrepareReq) -> GCGDuelPrepareRsp {
+    GCGDuelPrepareRsp {
+        retcode: forward_init(world, ctx).0,
+        ..GCGDuelPrepareRsp::default()
+    }
+}
+
+/// Multi starts the duel on the first init and ignores the rest.
+fn forward_init(world: &mut World, ctx: &HandlerCtx) -> Retcode {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
-        return GCGInitFinishRsp {
-            retcode: Retcode::GCG_GAME_NOT_RUNNING.0,
-            ..GCGInitFinishRsp::default()
-        };
+        return Retcode::GCG_GAME_NOT_RUNNING;
     };
     if let Some(mut link) = world.get_mut::<GcgDuelLink>(ctx.player) {
         link.state = LinkState::Running;
@@ -646,18 +659,7 @@ pub fn on_init_finish(
         verify_code: active.verify_code,
     };
     request(world, init);
-    GCGInitFinishRsp::default()
-}
-
-/// The 7.2 client holds the VS screen until this answers; 3.4 has no such step.
-pub fn on_prepare(world: &mut World, ctx: &HandlerCtx, _: GCGDuelPrepareReq) -> GCGDuelPrepareRsp {
-    if world.get::<GcgActiveDuel>(ctx.player).is_none() {
-        return GCGDuelPrepareRsp {
-            retcode: Retcode::GCG_GAME_NOT_RUNNING.0,
-            ..GCGDuelPrepareRsp::default()
-        };
-    }
-    GCGDuelPrepareRsp::default()
+    Retcode::SUCC
 }
 
 /// Official `onGCGAskDuelReq`: `FAIL` when there is nothing to ask, else multi answers.
@@ -1839,15 +1841,32 @@ mod tests {
     }
 
     #[test]
-    fn preparing_an_active_duel_answers_success() {
+    fn preparing_an_active_duel_forwards_the_init_and_runs_the_link() {
         let mut harness = Harness::new();
-        let player = harness.player;
-        harness.world.entity_mut(player).insert(active(5));
+        with_valid_deck(&mut harness);
+        let req = GCGStartChallengeReq {
+            level_type: GCGLevelType::WORLD,
+            level_id: 1,
+            ..GCGStartChallengeReq::default()
+        };
+        let ctx = harness.ctx(9);
+        on_start(&mut harness.world, &ctx, req);
+        harness.settle();
+        let plan = harness.captured().creates.remove(0).plan;
+        on_created(&mut harness.world, UID, created(plan));
 
-        let ctx = harness.ctx(3);
         let rsp = on_prepare(&mut harness.world, &ctx, GCGDuelPrepareReq::default());
+        harness.settle();
 
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
+        assert_eq!(link_state(&harness), Some(LinkState::Running));
+        let inits: Vec<(Uid, u32, u32)> = harness
+            .captured()
+            .inits
+            .iter()
+            .map(|init| (init.uid, init.duel_id, init.verify_code))
+            .collect();
+        assert_eq!(inits, [(UID, 5, 7)]);
     }
 
     #[test]
