@@ -57,7 +57,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** with the same entry, open Events Overview, run `open-shen-cli activity
     calendar remove activity 2004001` and reopen it; the Energy Amplifier Initiation tab, if still
     listed, shows the stages that were open as open, not every stage locked.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (only 5053's `levelRewardGadgetID` is the 7.2
     camps' reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take
     its reward gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next
