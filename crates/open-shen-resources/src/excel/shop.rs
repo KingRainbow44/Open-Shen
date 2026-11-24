@@ -599,7 +599,11 @@ pub enum ProductPlayType {
     BattlePassExtra,
     #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_UPGRADE")]
     BattlePassUpgrade,
-    /// 7.2's two discount types, which 3.4 lacks; no code of theirs is recovered.
+    /// 7.2's discount types, which 3.4 lacks; no code of theirs is recovered.
+    #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_NORMAL_DISCOUNT")]
+    BattlePassNormalDiscount,
+    #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_EXTRA_DISCOUNT")]
+    BattlePassExtraDiscount,
     #[default]
     #[serde(other)]
     Other,
@@ -622,7 +626,7 @@ impl ProductPlayType {
             Self::BattlePassNormal => 1,
             Self::BattlePassExtra => 2,
             Self::BattlePassUpgrade => 3,
-            Self::Other => 0,
+            Self::BattlePassNormalDiscount | Self::BattlePassExtraDiscount | Self::Other => 0,
         }
     }
 }
@@ -736,7 +740,7 @@ impl ShopTables {
         Some(row.config_id)
     }
 
-    /// The rows of a 3.4 play type; 7.2's discount ones have no recovered request code.
+    /// The rows of a known play type, the 7.2 discounts included.
     pub fn battle_pass_products(&self) -> impl Iterator<Item = &ProductPlayRow> {
         let rows = self.play_products.iter();
         rows.filter(|row| row.play_type != ProductPlayType::Other)
@@ -1053,7 +1057,10 @@ mod tests {
         assert_eq!(upgrade, Some(("glb_bp_upgrade", "Tier_12")));
         assert_eq!(tables.play_product(ProductPlayType::BattlePassExtra), None);
         let discount = tables.play_products.get(204).unwrap();
-        assert_eq!(discount.play_type, ProductPlayType::Other);
+        assert_eq!(
+            discount.play_type,
+            ProductPlayType::BattlePassNormalDiscount
+        );
     }
 
     #[test]

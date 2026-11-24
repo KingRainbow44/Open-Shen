@@ -109,6 +109,7 @@ fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
         point: pass.point,
         unlock_status: unlock_status(pass.track),
         is_extra_paid_reward_taken: pass.extra_taken,
+        paid_platform_flags: paid_platform_flags(pass.track),
         reward_taken_list,
         is_viewed: pass.viewed,
         cur_cycle_points: pass.cycle_points,
@@ -126,7 +127,18 @@ fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
     })
 }
 
-/// Official `toClient`'s first product id of each play type; 7.2 maps no extra product field.
+/// Official `getPlatformFlag` off PS4 and PS5, the bit the 7.2 client tests for a pass bought here.
+const PC_PLATFORM_FLAG: u32 = 1 << 1;
+
+/// No platform is kept per player, so a paid track counts as bought on the PC client's platform.
+fn paid_platform_flags(track: Track) -> u32 {
+    match track {
+        Track::Free => 0,
+        Track::Paid => PC_PLATFORM_FLAG,
+    }
+}
+
+/// Official `toClient`'s first product id of each play type, 7.2's discounts included.
 fn product_info(tables: &ShopTables) -> BattlePassProduct {
     let product = |play_type| {
         let found = tables.play_product(play_type);
@@ -136,6 +148,8 @@ fn product_info(tables: &ShopTables) -> BattlePassProduct {
         normal_product_id: product(ProductPlayType::BattlePassNormal),
         extra_product_id: product(ProductPlayType::BattlePassExtra),
         upgrade_product_id: product(ProductPlayType::BattlePassUpgrade),
+        normal_discount_product_id: product(ProductPlayType::BattlePassNormalDiscount),
+        extra_discount_product_id: product(ProductPlayType::BattlePassExtraDiscount),
         ..BattlePassProduct::default()
     }
 }
@@ -1031,7 +1045,7 @@ mod tests {
     }
 
     #[test]
-    fn the_schedule_names_the_normal_extra_and_upgrade_products() {
+    fn the_schedule_names_all_five_battle_pass_products() {
         let harness = at_level(1);
 
         let schedule = schedule_proto(&harness.world, harness.player).unwrap();
@@ -1040,6 +1054,22 @@ mod tests {
         assert_eq!(product.normal_product_id, BP_NORMAL_PRODUCT);
         assert_eq!(product.extra_product_id, BP_EXTRA_PRODUCT);
         assert_eq!(product.upgrade_product_id, BP_UPGRADE_PRODUCT);
+        assert_eq!(
+            product.normal_discount_product_id,
+            BP_NORMAL_DISCOUNT_PRODUCT
+        );
+        assert_eq!(product.extra_discount_product_id, BP_EXTRA_DISCOUNT_PRODUCT);
+    }
+
+    #[test]
+    fn a_paid_track_is_flagged_bought_on_the_pc_platform() {
+        let mut harness = at_level(1);
+
+        let free = schedule_proto(&harness.world, harness.player).unwrap();
+        harness.pass_mut().track = Track::Paid;
+        let paid = schedule_proto(&harness.world, harness.player).unwrap();
+
+        assert_eq!((free.paid_platform_flags, paid.paid_platform_flags), (0, 2));
     }
 
     #[test]
