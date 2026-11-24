@@ -34,6 +34,8 @@ const LUMINANCE_STAGE_EXCEL: &str =
     "ExcelBinOutput/LuminanceStoneChallengeStageExcelConfigData.json";
 const MIST_TRIAL_LEVEL_EXCEL: &str =
     "ExcelBinOutput/ActivityMistTrialLevelDataExcelConfigData.json";
+const MIST_TRIAL_AVATAR_EXCEL: &str =
+    "ExcelBinOutput/ActivityMistTrialAvatarDataExcelConfigData.json";
 const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
     "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
 const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.json";
@@ -520,9 +522,30 @@ pub struct ActivityMistTrialLevelRow {
     pub dungeon_id: DungeonId,
     /// The team server global value the floor's abilities read, `SGV_ABILITY_Mist_Level`.
     pub server_global_value_key: String,
+    pub open_day: u32,
+    /// `ActivityMistTrialAvatarDataExcelConfigData` ids the level lends.
+    pub trial_avatar_id_list: Vec<u32>,
 }
 
 impl Row for ActivityMistTrialLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ActivityMistTrialAvatarDataExcelConfigData`, a trial avatar a schedule's levels can lend.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ActivityMistTrialAvatarRow {
+    pub id: u32,
+    pub schedule_id: u32,
+    /// A `TrialAvatarExcelConfigData` id.
+    pub trial_avatar_id: u32,
+}
+
+impl Row for ActivityMistTrialAvatarRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -617,6 +640,7 @@ pub struct ActivityTables {
     pub vintage_camps: Table<VintageCampRow>,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
+    pub mist_trial_avatars: Table<ActivityMistTrialAvatarRow>,
     pub summer_time_float_signals: Table<SummerTimeFloatSignalRow>,
     pub find_hilichurls: Table<FindHilichurlRow>,
     pub find_hilichurl_levels: Table<FindHilichurlLevelRow>,
@@ -665,6 +689,7 @@ impl ActivityTables {
             vintage_camps: table(pack, VINTAGE_CAMP_EXCEL, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
+            mist_trial_avatars: table(pack, MIST_TRIAL_AVATAR_EXCEL, &mut errors),
             summer_time_float_signals: table(pack, SUMMER_TIME_FLOAT_SIGNAL_EXCEL, &mut errors),
             find_hilichurls: table(pack, FIND_HILICHURL_EXCEL, &mut errors),
             find_hilichurl_levels: table(pack, FIND_HILICHURL_LEVEL_EXCEL, &mut errors),
@@ -702,6 +727,7 @@ impl ActivityTables {
             self.vintage_camps.len(),
             self.luminance_stages.len(),
             self.mist_trial_levels.len(),
+            self.mist_trial_avatars.len(),
             self.summer_time_float_signals.len(),
             self.find_hilichurls.len(),
             self.find_hilichurl_levels.len(),
@@ -866,7 +892,7 @@ mod tests {
     fn a_mist_trial_level_reads_its_schedule_dungeon_and_key() {
         let json = r#"{"dungeonId": 8303, "floorLevelList": [12, 13], "id": 16, "levelId": 3,
             "openDay": 3, "scheduleId": 5114001, "serverGlobalValueKey": "SGV_ABILITY_Mist_Level",
-            "statisticsIdList": [27]}"#;
+            "statisticsIdList": [27], "trialAvatarIdList": [32, 33, 15]}"#;
 
         let row: ActivityMistTrialLevelRow = serde_json::from_str(json).unwrap();
 
@@ -874,6 +900,20 @@ mod tests {
         assert_eq!(row.schedule_id, 5_114_001);
         assert_eq!(row.dungeon_id, DungeonId(8303));
         assert_eq!(row.server_global_value_key, "SGV_ABILITY_Mist_Level");
+        assert_eq!(row.open_day, 3);
+        assert_eq!(row.trial_avatar_id_list, [32, 33, 15]);
+    }
+
+    #[test]
+    fn a_mist_trial_avatar_reads_its_schedule_and_trial_avatar() {
+        let json = r#"{"id": 62, "scheduleId": 5114001, "trialAvatarId": 6001}"#;
+
+        let row: ActivityMistTrialAvatarRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.key(), row.schedule_id, row.trial_avatar_id),
+            (62, 5_114_001, 6001)
+        );
     }
 
     #[test]

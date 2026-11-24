@@ -3934,6 +3934,13 @@ fn the_real_pack_gallery_ability_lists_and_mist_trial_levels_match_the_7_2_data(
         (5_114_001, DungeonId(8303))
     );
     assert_eq!(level.server_global_value_key, "SGV_ABILITY_Mist_Level");
+    assert_eq!(level.open_day, 3);
+    assert_eq!(
+        levels.get(21).unwrap().trial_avatar_id_list,
+        [62, 63, 69, 64, 65, 87]
+    );
+    let avatar = resources.activity().mist_trial_avatars.get(62).unwrap();
+    assert_eq!(avatar.schedule_id, 5_167_001);
 }
 
 #[test]
