@@ -1215,3 +1215,7 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `LastSave` and `LastPing` stamps) instead of freezing until real time caught up; the follower
   moved to transport (011). Tests written before the code; failed first and passed the gate. In-game
   check recorded in `runtime/INDEX.md`, not run.
+- [11-23-2026] (22:06:15) On `feat/feature-exploration-blossom-conds-and-catalog`: `RuntimeConfig::max_signals`
+  defaults to 8000, no longer official's `EventCenter` cap of 800, which counts one player's
+  events and never group events; one world's settle carries both, and a dense teleport's group
+  loads passed 800 and dropped `GroupDispatch`es (020 has the detail). Still (agent).

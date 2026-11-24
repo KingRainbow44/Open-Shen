@@ -2045,3 +2045,10 @@ None.
 - [11-23-2026] (18:04:50) Matched zones task ticked: tests seen failing on `todo!()` stubs of
   `match_zones`, `polygon_at` and `zone_of_polygon` first; fmt, workspace clippy with
   `-D warnings` and workspace tests pass. Its in-game checks stay unticked.
+- [11-23-2026] (22:06:48) In-game finding R12-2 on `feat/feature-exploration-blossom-conds-and-catalog`: a
+  teleport to a Mondstadt camp loaded the camp group with enough others that the world's settle
+  guard (800 signals) dropped the queued `GroupDispatch`es, so `RefreshBlossomGroup` set suite 2
+  but its `EVENT_GROUP_REFRESH` never ran: no outcrop, no schedule state 1. The cap is now 8000
+  (020, 030). Script binding tests, failed first: the camp group's own load creates the outcrop,
+  with a 900-gadget group loading in the same settle. In-game check on
+  `open-shen-script-feature-exploration`'s `blossom.rs` entry, unticked, not run.
