@@ -1510,3 +1510,18 @@ None.
   10 at +0x20, but which is doors and which stairs was not reached, so `stair_list` and
   `door_list` stay unmapped and a room still reaches the client without its doors and stairs. The
   in-game check is on the game seam's `INDEX.md`, not run.
+- [11-24-2026] (06:37:05) In-game lead's L3-15 again (mansion 2202 still a starfield after the
+  resend) on `fix/world-home-room-arrangement`. Read from the 7.2 client: the scene's stair list
+  is field 8 and its door list field 10 (the room build falls back to the room default save's
+  door list for an empty 10, and places a piece of surface `Door` by its index in the same layout
+  list), so both are now mapped in the 7.2 protocol and a room's doors and stairs reach the client
+  and come back in its saves (the door count check no longer fails a room save on them). The
+  block's `persistent_furniture_list` (9) is the list the room build reads as four shell slots in
+  order WallBody, Floor, Ceil, Chandelier (furniture types 7, 6, 2, 5), placing each by block and
+  slot, never by position, so the default save's empty spawn poses are right; official 3.4 sends
+  the same save. The draw model keeps only the scene id, blocks, stairs and doors, so the 7.2-only
+  scene fields 3, 11 and 512 (two vectors and a bool) are not needed to draw. Why the room still
+  draws nothing is not settled statically: with no arrangement at all the client fills every room
+  block with its default shell, so the empty starfield points at the room's furniture manager or
+  its block list not being set up, which needs a runtime trace (L3-15b). In-game check in the v72
+  `INDEX.md`, not run.
