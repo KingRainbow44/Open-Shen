@@ -395,7 +395,7 @@ Actions:
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 does not route (068 Open question 4: only `AvatarEscoffierSkillCookReq` cooks); if the client sends it as its own command instead, the executor never runs |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
 | `ChangeEnviroWeather` | 14 | S3 | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's open height area `areaId`, else for an avatar with a player that player's current area (none: nothing), else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration` through 039's `set_ability_climate`, which sends `SceneAreaWeatherNotify` to the players in it (`actions/climate.rs`) |
-| `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | ability | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the target's player through 039's `change_climate_meter` and `reset_climate_meter`, with `climate_meter` on; a 7.2 `climateType` with no recovered code (`ColdHideAndSeek`) moves nothing (`actions/climate.rs`) |
+| `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | ability | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the target's player through 039's `change_climate_meter` and `reset_climate_meter`, with `climate_meter` on; a `climateType` with no known code moves nothing (`ColdHideAndSeek` is 14, from the 7.0 client) (`actions/climate.rs`) |
 | `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue`, `SetLogicStateValue`, `AddLogicStateValue` | 1, 11, 0, 0 | blocked | none | regional play and logic state belong to activities, stub-only; relayed |
 | `ModifyAvatarSkillCD` | 102 | S4 | ability | skill cooldown tracking |
 | `AttachAbilityStateResistance`, `AttachElementTypeResistance` | 654, 15 | S4 | ability | state and element resistance lists |
@@ -483,6 +483,91 @@ Starlight (kitkat-multiverse).
   (Skirk's Seven-Phase Flash handler) run on the client and stay relay only.
 - Saved in 042's `cur_energy` (official `AvatarBin.cur_elem_energy` saves an element's energy;
   an avatar has one pool or the other).
+
+### Snezhnaya cold
+
+Snezhnaya's cold ("frigid") is not 039's climate meter: no `ClimateType`, no `ConfigClimate`
+template, no climate area and no `CUR_CLIMATE_*` prop is involved. It is a pair of server global
+values on the team entity, moved by client mixin invokes the server answers. Official 3.4 has
+none of it. Recovered from the 7.2 pack and the maintainer-supplied 7.2 version dump, and, since
+the 7.2 client carries no recovered names, from the 7.0 client (the mixin classes below are
+7.0's obfuscated names; the 7.2 pack's configs have the same shape).
+
+**Recovered**
+
+- Abilities (`BinOutput/Ability/Temp/GadgetAbilities/ConfigAbility_Scene_V7_0_Frigid.json`), all
+  `isDynamicAbility` team abilities: `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` (the
+  frigid itself), `_Lv2`, `_Lv3`, `_HighPriority_Lv1`, `_HighPriority_Lv2`,
+  `_HighPriority_TPS` and `_WarmArea`; `_SnezBookAvailable` is in
+  `QuestAbilities/ConfigAbility_Quest_V7_1_Vesna.json`. No client file attaches any of them
+  (no ability group, level entity, scene or climate config names them; the gallery rows of scenes
+  51300 and 51301 name the group `DynamicAbility_SnezhnayaFrigid_HighPriority_TPS`, which no
+  7.2 `AbilityGroup` file holds). Which zone adds which is server data: `079#snezhnaya-frigid`.
+- State, `ConstValueExcelConfigData`: `CONST_VALUE_SNEZHNAYA_FRIGID_GV` `SGV_SnezhnayaFrigid`,
+  `CONST_VALUE_SNEZHNAYA_FRIGID_LIMIT` 100, `CONST_VALUE_SNEZHNAYA_ENERGY_GV`
+  `SGV_SnezhnayaEnergy`, `CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT` 500,
+  `CONST_VALUE_SNEZHNAYA_INIT_ENERGY` 0.5, `CONST_VALUE_SNEZHNAYA_FRIGID_PRIORITY_GV`
+  `GV_SnezhnayaFrigid_CurPriority` (a client global value). The `SGV_` keys are server global
+  values (044's `ServerGlobalValues`, sent by `ServerGlobalValueChangeNotify`, 7.2 cmd 21972).
+  The basic ability's `SnezhnayaFrigid_Basic_Team` reads `SGV_SnezhnayaFrigid` on the team
+  entity: from 99.5 it attaches `SnezhnayaFrigid_LoseHp`, which each second runs `LoseHP` on the
+  current avatar by the frigid level in the client global value `SnezBookWeatherId` (`amount`
+  150 and `amountByTargetMaxHPRatio` 0.01 at level 1, 90 in the TPS gallery; 300 and 0.05 at 2;
+  300 and 0.2 at 3; `DieTypeTipsExcelConfigData` 63 and 64 name the death). The level comes from
+  the client's `GVPriorityMixin`s of the basic, `_Lv2`, `_Lv3` and `_HighPriority_*` abilities,
+  whose ticks are `speed` 1, 3 and 200 (level 3 also starts `CountToDie`, `LoseHP` of the whole
+  max HP every 5 s). `LoseHP` is server-executed and built (S1), so that part works once the
+  value reaches 99.5.
+  `SnezhnayaFrigid_WarmSearch_CrystalBuff` reads `SGV_SnezhnayaEnergy` (steps -0.5 to 40.5).
+- Inputs: `ChangeSnezhnayaFrigidVarMixin` sends invoke argument 161
+  (`ABILITY_MIXIN_CHANGE_SNEZHNAYA_FRIGID_VAR` in both the 7.0 client and the 7.2 dump; base stops
+  at 127, so it arrives as a raw entry). The 7.0 client fills an empty message (one with no
+  fields, shared with seven other mixins), so the server learns only the head: which mixin site
+  of which ability or modifier on the team entity is ticking. Its config (7.0 `FGJANIHHDLP`):
+  `speed` (dynamic float: -999, -25, 0, 1, 3, 5, 10, 50, 200, or a key such as
+  `GV_CurElectric` and `AbsorbEnergyPer`), `priority` (`Level_0` to `Level_6`, 7.0 enum
+  `EIJOFKHJGDJ`), `NCLCCLKGFMH` (the only float besides `speed`, 1.0 everywhere: the client's
+  send interval in seconds), `MEMACNMBBDG` (7.0 enum `NOODFHMNAKD`: `Cost` 0, the default,
+  `Add` 1, `Set` 2), and two bools, of which 7.2 sets only `DIGOOGMLKFG`.
+- The client's frigid component (7.0 `NAOBLBLCBDB`, on the team) keeps the held
+  `ChangeSnezhnayaFrigidVarMixin`s in a list sorted by a static comparator and enables only the
+  first, and only while a `SnezhnayaFrigidMixin` (no params) is held. The enabled one sends once
+  on enabling when one of its bools is set, then every interval from a timer
+  (`KBHINKKHJNN`: `HKFGDLECEJN`, `JDHCCNDEFHE`, `FGGKGMHBJHL`). So at any moment the server gets
+  ticks from one site only, and arbitration is the client's.
+- Resists: `ResistSnezhnayaFrigidMixin` `{ ratio }` on avatars (-999 warm buff and warm area,
+  -0.6 to -0.2 items and fire, 0.2 wet or frozen, 1.8 swimming, 4.0 one quest) is not registered
+  with the client component, so it acts on the server, as 3.4's `ResistClimateMixin` does.
+  `SnezhnayaFrigidDisableResistMixin` (no params) sits on the nerve door handlers.
+  `SnezhnayaFrigidMuteMixin` (7.0 `FEPKBPLHAJB`) registers with the client component, which
+  reads the highest of their floors (`FNDKNGCODAM`, `MuteEnergyFloorValue`); its other two
+  fields are unnamed.
+- UI: the client component keeps the frigid and energy values and the two limits for the HUD
+  (`BJHKCJCJLAE`); the values come from the server's `SGV_` writes. Screen effects, cold breath,
+  sounds and the reminder before `CountToDie` are client-only modifiers.
+- 039's names: `ColdHideAndSeek` is `JsonClimateType` 14 (7.0 enum `PMOFIPFDJAB`, `Count` 15;
+  the 7.2 pack uses no further name). It is the HideAndSeek V5 activity's climate, not
+  Snezhnaya's, and is built: `AddClimateMeter` and `ResistClimateMixin` with it now move and
+  resist the meter under code 14, which has no `ConfigClimate` template (no rise, no buffs).
+
+**The server's part, and what stays unknown**
+
+The server must attach the frigid team abilities in the frigid zones, hold the two values,
+and change them on each argument 161 tick from the site's config, its resists and its mode. Not
+built, because none of the following is recoverable from a client: which zones attach which
+ability (079); whether a tick adds `speed` or `speed * interval`; how the resist ratios combine
+(3.4's climate sums `1 + ratio`, floored at 0, which -999 fits) and whether they apply to falls
+too; what `Cost`, `Add` and `Set` act on (the `Add` and `Set` sites read like energy:
+`SetElectric_ToServer`, `ClearSnezhnayaEnergy`, the crystal buff gated on low energy); whether
+energy absorbs a rise before frigid does; the clamps; the energy's start value (0.5 of 500?);
+and what the disable-resist and mute mixins do on the server. A recording of official play
+settles them (`079#snezhnaya-frigid`). Until then the client's ticks reach `run_site` as an
+unimplemented mixin and change nothing; a player in Snezhnaya is never cold here.
+
+Once settled: `MixinKind::ChangeSnezhnayaFrigidVar` (`speed`, `priority`, `interval`, `mode`)
+with an on-invoke executor in `exec/mixins/frigid.rs`, `MixinKind::ResistSnezhnayaFrigid`
+(`ratio`) with add and remove hooks into a team-level resist list, both values written through
+044's `set_server_global_value`, and the zone attach on 039's or 046's region side.
 
 ## Persistence
 
@@ -1330,6 +1415,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   executor then resolves the area as its catalogue row says.
 - [x] S4 in M3 behind `recompute_damage`: `ModifyDamageMixin`, `ModifyBeHitDamageMixin`,
   `ClampDamageReceivedMixin` and the hit predicates, tests first, with 043's `recompute.rs`.
+- [ ] S3 Snezhnaya frigid ("Snezhnaya cold"): `ChangeSnezhnayaFrigidVarMixin`'s argument 161
+  tick, `ResistSnezhnayaFrigidMixin` and the zone attach, blocked on `079#snezhnaya-frigid`.
 - [ ] S4 left: `ModifyAvatarSkillCD` and skill cooldown tracking, the resistance actions, the
   shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says),
   the damage mixins 7.2 hides a field of (15:20:00).
@@ -2269,3 +2356,11 @@ the design above, official is built:
   `the_climate_actions_read_their_type_value_area_and_duration` and
   `the_resist_climate_mixin_reads_its_filters_with_official_defaults`. In-game checks on
   `crates/open-shen-world-ability/INDEX.md`.
+- [11-24-2026] (01:04:13) On `feat/world-ability-snezhnaya-cold`: "Snezhnaya cold" written from the 7.2 pack,
+  the 7.2 dump and the 7.0 client. Built only the settled part: `ColdHideAndSeek` is
+  `JsonClimateType` 14 (resources `climate_area.rs`, world-scene `climate_rates.rs`), so
+  `AddClimateMeter` and `ResistClimateMixin` with it now act (test
+  `the_hide_and_seek_cold_moves_the_meter_under_its_client_code`, seen failing first; the unknown
+  name test now uses `Lukewarm`). The frigid attach and meter are not built: their rules are
+  server data (`079#snezhnaya-frigid`). Three in-game checks on
+  `crates/open-shen-world-ability/INDEX.md` (`src/exec/mixins/`), not run.

@@ -517,7 +517,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `DoGachaEvent` | 55 | `GACHA_NUM` 55 | 063 `report_with` | M8+ |
 | `ScenePlayBattleSettleEvent` | 33 | `MP_PLAY_GROUP_STATISTIC` 18, `MP_PLAY_BATTLE_WIN` 15 | 051 `ScenePlayBattleSettled` (route) | M8+ |
 | `OfferingLevelupEvent` | 31 | `OFFERING_LEVEL` 31 | 069 `report_with`, refresh via `set_leaf_refresh` | M8+ |
-| `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report`; not built, transport's `GcgSettle` lacks multi's challenge progress | M8+ |
+| `GCGChallengeProgressEvent` | 24 | `GCG_CHALLENGE_PROGRESS` 24 | 074 `report_with_cx` from the settle's per-controller stats; built | M8+ |
 | `PlayerCookEvent` | 24 | `DO_COOK` 24 | 068 `report_with` | M8+ |
 | `FinishBlossomProgressEvent` | 23 | `FINISH_SPECIFED_TYPE_BLOSSOM_NUM` 11, `FINISH_BLOSSOM_PROGRESS` 6, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` 4, `FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER` 2 | 069 `report` | M8+ |
 | `HomeArrangementFurnitureEvent` | 18 | `ARRANGEMENT_FURNITURE_COUNT` 7, `HOME_COMFORT_LEVEL` 4, `FURNITURE_SUITE_TYPE` 3, `HOME_MODULE_COMFORT_VALUE` 3, `ARRANGEMENT_FURNITURE` 1 | 075 `report_with`, refresh via `set_leaf_refresh` | M8+ |
@@ -556,7 +556,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `SkilledAtRecipeEvent` | 3 | `SKILLED_AT_RECIPE` 3 | 068 `report_with`, refresh via `set_leaf_refresh` | M8+ |
 | `ExitVehicleEvent` | 2 | `VEHICLE_DURATION` 2 | 048 `VehicleExited` (route; 3.4 type codes only); built | M8+ |
 | `GCGAddCardProficiencyEvent` | 2 | `GCG_FULL_PROFICIENCY_CHARACTER_NUM` 2 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
-| `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report`; not built, 074's week challenge is stage 3 | M8+ |
+| `GCGFinishWeekChallengeEvent` | 2 | `GCG_FINISH_WEEK_CHALLENGE` 2 | 074 `report_with`; built | M8+ |
 | `GCGUnlockCardFaceEvent` | 2 | `GCG_UNLOCK_CHARACTER_GOLD_FACE_NUM` 2, `GCG_UNLOCK_GOLD_FACE_NUM` 0 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
 | `HomeAvatarFetterGetEvent` | 2 | `HOME_AVATAR_FETTER_GET` 2 | 075 `report` | M8+ |
 | `KillMonstersWithoutVehicleEvent` | 2 | `KILL_MONSTERS_WITHOUT_VEHICLE` 2 | 051 vehicle (route; assumed) | M8+ |
@@ -1007,8 +1007,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `SHOCK_FISH_NUM` as `Leaf` entries 069 reports; `FISHING_KEEP_BONUS` stays a client entry.
 - [x] Record the in-game items; full gate.
 - [x] M8 card game entries: the ten `GCG_*` kinds 074 reports as `Leaf` entries with refreshes;
-  tests first. `GCG_OBTAIN_COIN`, `GCG_FINISH_WEEK_CHALLENGE` and `GCG_CHALLENGE_PROGRESS` stay
-  without an entry (074's open task).
+  tests first. `GCG_OBTAIN_COIN` stays without an entry, as 3.4 never raises it.
+- [x] M8 card game week entries: `GCG_FINISH_WEEK_CHALLENGE` and `GCG_CHALLENGE_PROGRESS` as
+  `Leaf` entries 074 reports from its week and duel settles; tests first.
 
 ## Open questions
 

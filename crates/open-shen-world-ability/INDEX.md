@@ -162,6 +162,13 @@ authorities read.
   - [ ] **In-game:** with `open_shen_world_combat=trace`, sprint across deep water with Mona's or
     Ayaka's alternate sprint until stamina runs out; a stamina line naming `Ability` with the cost
     reaches 0, the team drowns and reloads at the shore, with no `AbilityInvocationFailNotify`.
+  - [ ] **In-game:** once 045's Snezhnaya frigid is built, walk into a Snezhnaya frigid zone in
+    the open world; the team gets `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` and the frigid
+    UI appears.
+  - [ ] **In-game:** stand in the zone; the frigid bar rises at the official pace for the zone's
+    level, and at full the current avatar loses HP each second.
+  - [ ] **In-game:** with the bar partly full, stand by a warm point or in a warm area; the bar
+    falls and stops rising, as official.
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, `MixinHooks` per `MixinKind`,
   one `PredicateFn` per `PredicateKind`), `ExecCtx` (with the invoke's `sender`, none in server
   hooks), `ExecError`, `UnimplementedStats`,

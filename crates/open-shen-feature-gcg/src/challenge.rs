@@ -28,7 +28,7 @@ pub struct Settle {
     pub character_cards: Vec<GcgCardId>,
     /// `GCGControllerValue`; 0 when nobody won.
     pub winner_controller: u32,
-    /// Official `forbid_finish_challenge_list`: multi leaves it empty, `apply_settle` fills it.
+    /// Official `forbid_finish_challenge_list`: set at the start, carried back by multi.
     pub forbid_finish_challenges: Vec<ChallengeId>,
 }
 
@@ -56,8 +56,8 @@ pub struct SettleResult {
     pub proficiency: Vec<GcgCardId>,
 }
 
-/// The stat a challenge type counts; `None` leaves the challenge unfinished.
-fn counted(row: &GcgChallengeRow, settle: &Settle) -> Option<u32> {
+/// Official multi's `challenge_progress_map` entry; `None` for a type with no counter.
+pub fn progress(row: &GcgChallengeRow, settle: &Settle) -> Option<u32> {
     if row.param_list.iter().any(|param| !param.is_empty()) {
         return None;
     }
@@ -79,7 +79,7 @@ fn counted(row: &GcgChallengeRow, settle: &Settle) -> Option<u32> {
 
 /// Whether the settle finishes the challenge; `isAchieveFail` ones must stay under `progress`.
 pub fn judge(row: &GcgChallengeRow, settle: &Settle) -> bool {
-    match counted(row, settle) {
+    match progress(row, settle) {
         Some(value) if row.is_achieve_fail => value < row.progress,
         Some(value) => value >= row.progress,
         None => false,
@@ -88,12 +88,9 @@ pub fn judge(row: &GcgChallengeRow, settle: &Settle) -> bool {
 
 /// Official `GCGLevelChallenge::onSettle`; only a win finishes challenges or gains proficiency.
 pub fn settle(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> SettleResult {
-    let mut result = SettleResult::default();
+    let mut result = proficiency(ch, settle, tables);
     if !settle.is_win {
         return result;
-    }
-    if gains_proficiency(ch, settle, tables) {
-        result.proficiency.clone_from(&settle.character_cards);
     }
     let Some(level) = tables.game_rewards.get(settle.game_id.0) else {
         return result;
@@ -111,6 +108,24 @@ pub fn settle(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> Se
         result.rewards.push(entry.reward_id);
     }
     result
+}
+
+/// A won settle's proficiency alone, for a settle whose challenges stay as they are.
+pub fn proficiency(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> SettleResult {
+    let mut result = SettleResult::default();
+    if settle.is_win && gains_proficiency(ch, settle, tables) {
+        result.proficiency.clone_from(&settle.character_cards);
+    }
+    result
+}
+
+/// Official `isLevelChallengeAllFinished`: some challenge done and every one of the level's.
+pub fn all_finished(ch: &GcgChallenges, level: GameId, tables: &GcgTables) -> bool {
+    let finished = ch.finished.get(&level);
+    let any_done = finished.is_some_and(|done| !done.is_empty());
+    any_done
+        && tables.game_rewards.get(level.0).is_some()
+        && unfinished_challenges(ch, level, tables).is_empty()
 }
 
 /// Official `PlayerGCGComp::settle`: never with a fixed deck, a level kind only on its first win.
@@ -328,6 +343,51 @@ mod tests {
 
         assert!(!judge(&one_hit, &settle));
         assert!(!judge(&tagged, &settle));
+    }
+
+    #[test]
+    fn a_challenge_counts_the_settled_controllers_own_counter() {
+        let reactions = row(901, "GCG_CHALLENGE_ELEMENT_REACTION_TIMES", 1, false);
+        let one_hit = row(902, "GCG_CHALLENGE_ONE_HIT_DAMAGE_TIMES", 1, false);
+        let mut settle = won(1);
+        settle.stats.reactions = 4;
+
+        assert_eq!(progress(&reactions, &settle), Some(4));
+        assert_eq!(progress(&one_hit, &settle), None);
+    }
+
+    #[test]
+    fn proficiency_alone_leaves_the_challenges_as_they_are() {
+        let mut ch = GcgChallenges::default();
+
+        let result = proficiency(&mut ch, &won(3), &tables());
+        let lost = proficiency(
+            &mut ch,
+            &Settle {
+                is_win: false,
+                ..won(3)
+            },
+            &tables(),
+        );
+
+        assert_eq!(result.proficiency, [GcgCardId(1301)]);
+        assert!(result.newly_finished.is_empty() && result.rewards.is_empty());
+        assert!(ch.finished.is_empty());
+        assert_eq!(lost, SettleResult::default());
+    }
+
+    #[test]
+    fn a_level_is_all_finished_only_once_each_of_its_challenges_is() {
+        let mut ch = GcgChallenges::default();
+        let level = GameId(11002);
+
+        assert!(!all_finished(&ch, level, &tables()));
+        ch.finished.insert(level, [1, 13].map(ChallengeId).into());
+        assert!(!all_finished(&ch, level, &tables()));
+        ch.finished
+            .insert(level, [1, 13, 902].map(ChallengeId).into());
+        assert!(all_finished(&ch, level, &tables()));
+        assert!(!all_finished(&ch, GameId(1), &tables()));
     }
 
     #[test]

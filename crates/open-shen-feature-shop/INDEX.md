@@ -146,7 +146,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   - [x] **In-game:** with `sdk.pack_path` set and `free_recharge` on, buy the Blessing of the
     Welkin Moon; 300 Genesis Crystals and the day's 90 primogems arrive, the purchase page
     closes, and the Welkin page shows its days left.
-  - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
+  - [x] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
   - [x] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive
     with the card, and the shop's Welkin page shows its days left.

@@ -12,7 +12,9 @@ use open_shen_feature_gcg::intent::{
     LeaveDungeon,
 };
 use open_shen_feature_gcg::matching::{MatchSeat, check_can_match, refusal_end, refuse_match};
-use open_shen_feature_gcg::model::{GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress};
+use open_shen_feature_gcg::model::{
+    ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress,
+};
 use open_shen_feature_match::request::{CardGameCheck, MatchRefusal};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GCGAskDuelRsp, GCGGameBriefData, GCGGameBriefDataNotify};
@@ -372,12 +374,17 @@ fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
     let CreateDuel { uid, plan, player } = intent;
     let business_type = u32::try_from(plan.business.wire().0)
         .expect("every offered GCGGameBusinessType is positive");
+    let forbid = plan.forbid_finish_challenges.iter();
+    let player = GcgPlayerData {
+        forbid_finish_challenges: forbid.map(|challenge| challenge.0).collect(),
+        ..seat(*uid, &plan.deck, plan.fixed_deck, player)
+    };
 
     CreateGcgDuelReq {
         business_type,
         game_id: plan.game_id.0,
         custom_params: plan.custom_params.clone(),
-        players: vec![seat(*uid, &plan.deck, plan.fixed_deck, player)],
+        players: vec![player],
         ..CreateGcgDuelReq::default()
     }
 }
@@ -560,7 +567,12 @@ fn settle_of(settle: &GcgSettle) -> Settle {
             .map(GcgCardId)
             .collect(),
         winner_controller: settle.winner_controller,
-        forbid_finish_challenges: Vec::new(),
+        forbid_finish_challenges: settle
+            .forbid_finish_challenges
+            .iter()
+            .copied()
+            .map(ChallengeId)
+            .collect(),
     }
 }
 
@@ -606,6 +618,7 @@ mod tests {
             custom_params: vec![5],
             dungeon_id: DungeonId(2162),
             point_id: PointId(0),
+            forbid_finish_challenges: vec![ChallengeId(13)],
         }
     }
 
@@ -639,6 +652,7 @@ mod tests {
         assert_eq!(seat.card_faces.len(), 1);
         assert_eq!((seat.card_back_id, seat.field_id), (7, 8));
         assert!(seat.fixed_deck);
+        assert_eq!(seat.forbid_finish_challenges, [13]);
     }
 
     #[test]
@@ -930,6 +944,7 @@ mod tests {
             stats: Some(stats),
             character_cards: vec![1101, 1102],
             winner_controller: 2,
+            forbid_finish_challenges: vec![13],
             ..GcgSettle::default()
         };
 
@@ -958,7 +973,7 @@ mod tests {
             },
             character_cards: vec![GcgCardId(1101), GcgCardId(1102)],
             winner_controller: 2,
-            forbid_finish_challenges: Vec::new(),
+            forbid_finish_challenges: vec![ChallengeId(13)],
         };
         assert_eq!(settle, expected);
     }

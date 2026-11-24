@@ -457,6 +457,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::CharAmusementFinishStageId),
     leaf(T::GcgObtainCard),
     leaf(T::GcgObtainCharacterCard),
+    leaf(T::GcgFinishWeekChallenge),
     leaf(T::GcgWorldChallengeTotalStarNum),
     leaf(T::GcgValidDeckNum),
     leaf(T::GcgUnlockGoldFaceNum),
@@ -466,6 +467,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GcgFinishNormalBossChallenge),
     leaf(T::GcgFinishHardBossChallenge),
     client(T::GcgShareDeck),
+    leaf(T::GcgChallengeProgress),
     leaf(T::BuyShopItemId),
     leaf(T::BuyShopGoodsCount),
     server(
@@ -583,17 +585,13 @@ mod tests {
             T::GcgFinishHardCharacterChallenge,
             T::GcgFinishNormalBossChallenge,
             T::GcgFinishHardBossChallenge,
+            T::GcgFinishWeekChallenge,
+            T::GcgChallengeProgress,
         ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
-        for kind in [
-            T::GcgObtainCoin,
-            T::GcgFinishWeekChallenge,
-            T::GcgChallengeProgress,
-        ] {
-            assert!(handler(kind).is_none(), "{kind:?}");
-        }
+        assert!(handler(T::GcgObtainCoin).is_none());
     }
 
     #[test]

@@ -2221,3 +2221,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `an_ability_climate_wins_over_the_default_and_keeps_its_transition`,
   `an_ability_climate_needs_an_open_area_and_closing_drops_it`,
   `the_area_by_position_is_the_open_height_area_there`.
+- [11-24-2026] (01:04:13) `JsonClimateType::ColdHideAndSeek` (14) from the 7.0 client; it has no `ConfigClimate`
+  template, so its meter neither rises nor buffs. Snezhnaya's frigid is not this meter (045
+  "Snezhnaya cold"; `feat/world-ability-snezhnaya-cold`).
