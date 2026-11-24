@@ -612,13 +612,15 @@ fn apply(
     let item = applied.item_id();
     match applied {
         AppliedVirtual::AdventureExp => add_adventure_exp(world, player, count, reason, report),
-        AppliedVirtual::GcgExp => report.obtained.push(ObtainedItem {
-            item_id: item,
-            count,
-            guid: None,
-            new: false,
-            by_overflow_transform: false,
-        }),
+        AppliedVirtual::GcgExp | AppliedVirtual::CityReputationExp(_) => {
+            report.obtained.push(ObtainedItem {
+                item_id: item,
+                count,
+                guid: None,
+                new: false,
+                by_overflow_transform: false,
+            });
+        }
         AppliedVirtual::HomeExp => {
             warn!("{count} home exp lost: official `addVirtualItem` never adds it");
             report.lost.push(ItemCount { item, count });
