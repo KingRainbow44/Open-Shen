@@ -235,7 +235,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
-  - [ ] **In-game:** open the dressing room for an avatar that is not on the field and wear one
+  - [x] **In-game:** open the dressing room for an avatar that is not on the field and wear one
     of its outfits; the dressing room does not hang, the outfit shows as worn, and the avatar
     wears it once switched in.
   - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then

@@ -32,7 +32,7 @@ and fireworks.
   entry) and `on_avatar_changed` take it off with a notify, a loss of its own material runs
   official `onLoseItemEvent` (`ItemsLost`), and `WidgetUpdateExtraCDReq` starts the shared group
   and arms a capture widget's skill.
-  - [ ] **In-game:** `give 220027 1`, slot it in quick use, use it and teleport to a waypoint; the
+  - [x] **In-game:** `give 220027 1`, slot it in quick use, use it and teleport to a waypoint; the
     serve ability is off after the teleport.
   - [x] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on,
     a second use takes it off, and switching character while it is on takes it off.
@@ -58,9 +58,9 @@ and fireworks.
   `FireworksLaunchDataNotify`, sent in the login burst at their own rank; `ReformFireworksReq`
   and `LaunchFireworksReq` checked against the fireworks excel rows (official
   `onReformFireworks`, `onLaunchFireworks`).
-  - [ ] **In-game:** with a fireworks in the bag, change its colour on the customize page and
+  - [x] **In-game:** with a fireworks in the bag, change its colour on the customize page and
     relog; the colour stays.
-  - [ ] **In-game:** save a launch scheme with two fireworks and launch it, then relog; the
+  - [x] **In-game:** save a launch scheme with two fireworks and launch it, then relog; the
     launch page opens on that scheme with its fireworks and params.
 - `src/handlers.rs`: `GetWidgetSlotReq`, `SetWidgetSlotReq`, `GetWidgetQuickSlotListReq`,
   `SetWidgetQuickSlotListReq`, `SetUpLunchBoxWidgetReq` (`check_lunch_box`), `WidgetReportReq`,
