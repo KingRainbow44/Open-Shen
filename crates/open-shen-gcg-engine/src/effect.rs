@@ -283,11 +283,13 @@ impl Duel {
                 op,
                 value,
                 target,
+                card: only,
             } => {
                 let value = self.value(catalog, ctx, *value);
                 let mut actions = Vec::new();
                 for card in self.targets(ctx, *target) {
-                    if card != ctx.this && !self.in_play(card) {
+                    let named = only.is_none_or(|id| self.cards[&card].id == id);
+                    if !named || (card != ctx.this && !self.in_play(card)) {
                         continue;
                     }
                     let before = self.cards[&card].tokens.get(token).copied().unwrap_or(0);
@@ -409,6 +411,12 @@ impl Duel {
                     .collect()
             }
             Target::OpponentSummons => self.fields[owner.other().index()].summons.clone(),
+            Target::OwnCharacter(id) => self.fields[owner.index()]
+                .characters
+                .iter()
+                .copied()
+                .filter(|guid| self.cards[guid].id == id)
+                .collect(),
             Target::MissingEnergy | Target::StandbyMissingEnergy => {
                 let mut characters = self.switch_order_from_active(owner);
                 if target == Target::StandbyMissingEnergy {
@@ -422,6 +430,14 @@ impl Duel {
                 characters
             }
         }
+    }
+
+    /// `owner`'s next living character after the active one.
+    pub(crate) fn next_character(&self, owner: Controller) -> Option<CardGuid> {
+        self.switch_order_from_active(owner)
+            .into_iter()
+            .skip(1)
+            .find(|guid| self.life(*guid) == Some(Life::Alive))
     }
 
     /// `owner`'s characters from the active one on, in switch order.
@@ -683,9 +699,10 @@ impl Duel {
         let faces = match face {
             DiceGen::Omni => vec![DieFace::Omni; room],
             DiceGen::Of(element) => vec![DieFace::Of(element); room],
-            DiceGen::ActiveElement | DiceGen::CharacterElement => {
+            DiceGen::ActiveElement | DiceGen::CharacterElement | DiceGen::NextElement => {
                 let character = match face {
                     DiceGen::ActiveElement => self.active(owner),
+                    DiceGen::NextElement => self.next_character(owner),
                     _ => self.cur_character(ctx.this),
                 };
                 let element = character.and_then(|guid| self.character_element(guid));
@@ -1881,6 +1898,7 @@ mod tests {
             op,
             value: Value::Const(value),
             target: Target::This,
+            card: None,
         };
 
         run(&mut duel, &catalog, status, change(STAT, VarOp::Set, 5));
@@ -2398,6 +2416,72 @@ mod tests {
         assert_eq!(
             duel.targets(&ctx, Target::StandbyMissingEnergy),
             [own[2], own[0]]
+        );
+    }
+
+    #[test]
+    fn change_card_var_with_a_card_changes_only_the_targets_of_that_id() {
+        let catalog = with_card(
+            with_card(CardCatalog::for_tests(), STATUS, GcgCardType::Summon, ""),
+            SUMMON,
+            GcgCardType::Summon,
+            "",
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let summon = Place::Summon { side: Side::Own };
+        let first = create(&mut duel, &catalog, Controller::A, STATUS, summon);
+        let second = create(&mut duel, &catalog, Controller::A, SUMMON, summon);
+
+        let add = Effect::ChangeCardVar {
+            token: STAT,
+            op: VarOp::Add,
+            value: Value::Const(1),
+            target: Target::Summons,
+            card: Some(CardId(SUMMON)),
+        };
+        run(&mut duel, &catalog, first, add);
+
+        assert_eq!(token(&duel, first, STAT), None);
+        assert_eq!(token(&duel, second, STAT), Some(1));
+    }
+
+    #[test]
+    fn own_character_names_the_owners_character_of_that_id() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let hydro = duel.field(Controller::A).characters[1];
+
+        let on_hydro = Place::Status {
+            on: Target::OwnCharacter(CardId(1201)),
+        };
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, on_hydro);
+
+        assert_eq!(duel.character(hydro).unwrap().attachments, [status]);
+    }
+
+    #[test]
+    fn gen_dice_of_next_element_follows_the_next_living_character() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hydro = duel.field(Controller::A).characters[1];
+        duel.fields[0].dice = Dice::new(Vec::new());
+        let next = Effect::GenDice {
+            face: DiceGen::NextElement,
+            count: Value::Const(1),
+        };
+
+        run(&mut duel, &catalog, a, next.clone());
+        let first = duel.field(Controller::A).dice.faces().to_vec();
+        set_hp(&mut duel, hydro, 0);
+        duel.fields[0].dice = Dice::new(Vec::new());
+        run(&mut duel, &catalog, a, next);
+
+        assert_eq!(first, [DieFace::Of(Element::Hydro)]);
+        assert_eq!(
+            duel.field(Controller::A).dice.faces(),
+            [DieFace::Of(Element::Pyro)]
         );
     }
 }

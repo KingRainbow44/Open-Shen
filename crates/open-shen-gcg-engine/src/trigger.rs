@@ -2,6 +2,7 @@ use tracing::debug;
 
 use crate::catalog::{CardCatalog, CardKind, SkillTag};
 use crate::damage::DamageElement;
+use crate::dice::CostKind;
 use crate::ids::{CardGuid, CardId, Controller, SkillId};
 use crate::resolve::Action;
 use crate::script::{CardTag, Condition, Count, Parity, Side, TriggerPoint, Value};
@@ -475,6 +476,19 @@ impl Duel {
                     .attack_dice
                     .unwrap_or_else(|| self.fields[side.index()].dice.len());
                 normal && dice.is_multiple_of(2)
+            }
+            Condition::CurSkillCost { cmp, value } => {
+                let total: u32 = event
+                    .and_then(|event| event.skill)
+                    .and_then(|skill| catalog.skill(skill)?.cost.as_ref())
+                    .map_or(0, |cost| {
+                        cost.0
+                            .iter()
+                            .filter(|item| item.kind != CostKind::Legend)
+                            .map(|item| u32::from(item.count))
+                            .sum()
+                    });
+                cmp.holds(number(total), self.value(catalog, ctx, *value))
             }
             Condition::TargetHolds { target, card } => {
                 let holder = self.targets(ctx, *target).into_iter().next();
@@ -1660,5 +1674,23 @@ mod tests {
         assert!(holds_on(&duel, &catalog, &ctx, charged));
         assert_eq!(normal_attack_with(8), 10 - 3);
         assert_eq!(normal_attack_with(7), 10 - 2);
+    }
+
+    #[test]
+    fn cur_skill_cost_counts_the_dice_and_energy_of_the_skill_row() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        let five = r#"{"type": "CurSkillCost", "cmp": "Ge", "value": 5}"#;
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11011)),
+            ..any_event()
+        });
+        let normal = holds_on(&duel, &catalog, &ctx, five);
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11013)),
+            ..any_event()
+        });
+
+        assert!(!normal);
+        assert!(holds_on(&duel, &catalog, &ctx, five));
     }
 }

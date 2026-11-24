@@ -492,6 +492,7 @@ impl Duel {
                 }
                 DiceGen::ActiveElement => self.active(side),
                 DiceGen::CharacterElement => self.cur_character(held.card),
+                DiceGen::NextElement => self.next_character(side),
                 DiceGen::DifferentBasic => None,
             };
             let element = character.and_then(|guid| self.character_element(guid));

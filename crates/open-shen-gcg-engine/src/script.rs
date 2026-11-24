@@ -274,6 +274,9 @@ pub enum Effect {
         /// The cards changed; this card unless named.
         #[serde(default = "this")]
         target: Target,
+        /// Only the targets of this id.
+        #[serde(default)]
+        card: Option<CardId>,
     },
     /// A reaction skill's bonus to the hit that set it off; the load refuses it anywhere else.
     DamageRevise {
@@ -683,6 +686,11 @@ pub enum Condition {
     },
     /// The cur skill is a Normal Attack begun on an even count of its side's dice.
     ChargedAttack,
+    /// The dice and energy of the cur skill's cost as its row writes it.
+    CurSkillCost {
+        cmp: Cmp,
+        value: Value,
+    },
 }
 
 impl Condition {
@@ -705,7 +713,8 @@ impl Condition {
             | Self::SkillUsesThisMatch { value, .. }
             | Self::DamageAmount { value, .. }
             | Self::CharactersWithTag { value, .. }
-            | Self::AttachmentVar { value, .. } => {
+            | Self::AttachmentVar { value, .. }
+            | Self::CurSkillCost { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -776,6 +785,8 @@ pub enum Target {
     MissingEnergy,
     /// `MissingEnergy` but the active character.
     StandbyMissingEnergy,
+    /// The owner's character of this id.
+    OwnCharacter(CardId),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -822,6 +833,8 @@ pub enum DiceGen {
     CharacterElement,
     /// Each die a different random basic element.
     DifferentBasic,
+    /// The element of the owner's next living character after the active one.
+    NextElement,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -976,6 +989,7 @@ mod tests {
                     token: TokenKey::SHIELD
                 },
                 target: Target::This,
+                card: None,
             }
         );
         assert_eq!(
