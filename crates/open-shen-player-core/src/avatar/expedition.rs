@@ -200,7 +200,10 @@ fn extra_ratio<'a>(
         if extra.ratio > 0.0 && extra.ratio < 1.0 {
             best = best.max(extra.ratio);
         } else {
-            warn!("expedition extra output ratio {} is outside (0, 1)", extra.ratio);
+            warn!(
+                "expedition extra output ratio {} is outside (0, 1)",
+                extra.ratio
+            );
         }
     }
 
@@ -213,7 +216,9 @@ fn extra_share(
     ratio: f32,
     rng: &mut WorldRng,
 ) -> BTreeMap<ItemId, u32> {
-    let total = reward.values().fold(0u32, |sum, count| sum.saturating_add(*count));
+    let total = reward
+        .values()
+        .fold(0u32, |sum, count| sum.saturating_add(*count));
     if total == 0 {
         return BTreeMap::new();
     }
@@ -1091,7 +1096,11 @@ mod tests {
         let (avatar, guid) = obtained(&mut harness, OTHER_AVATAR);
         harness.set_now(UnixMillis(NOW.0 + HOUR));
         sent_out(&mut harness, guid, EXPEDITION).unwrap();
-        let ends = harness.world.get::<AvatarExpedition>(avatar).unwrap().ends();
+        let ends = harness
+            .world
+            .get::<AvatarExpedition>(avatar)
+            .unwrap()
+            .ends();
         let state = |harness: &Harness| {
             let expedition = harness.world.get::<AvatarExpedition>(avatar).copied();
             expedition.map(|expedition| expedition.state)
@@ -1148,7 +1157,10 @@ mod tests {
             Some(ExpeditionState::CallbackWaitReward)
         );
         assert_eq!(
-            take_reward(&mut harness.world, player, guid).unwrap().items.len(),
+            take_reward(&mut harness.world, player, guid)
+                .unwrap()
+                .items
+                .len(),
             1
         );
     }

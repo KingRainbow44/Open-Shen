@@ -834,7 +834,9 @@ mod tests {
             let player = cx.world.resource::<PlayerIndex>().get(GUEST).unwrap();
             trying(cx.world, player, HOST);
             conclude(cx, GUEST, HOST, Ok(Entry::Asked));
-            cx.world.get::<ApplyingHome>(player).map(|applying| applying.owner)
+            cx.world
+                .get::<ApplyingHome>(player)
+                .map(|applying| applying.owner)
         });
 
         let applying = concluded.await.unwrap();

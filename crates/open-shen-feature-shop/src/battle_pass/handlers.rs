@@ -993,7 +993,11 @@ mod tests {
             (Retcode::FAIL.0, "")
         );
         assert_eq!(
-            (unknown.retcode, unknown.cur_schedule_id, unknown.product_id.as_str()),
+            (
+                unknown.retcode,
+                unknown.cur_schedule_id,
+                unknown.product_id.as_str()
+            ),
             (Retcode::FAIL.0, 0, "")
         );
     }
@@ -1012,7 +1016,11 @@ mod tests {
         let upgrade = on_get_product(&mut harness.world, &ctx, ask(3));
 
         assert_eq!(
-            (normal.retcode, normal.cur_schedule_id, normal.product_id.as_str()),
+            (
+                normal.retcode,
+                normal.cur_schedule_id,
+                normal.product_id.as_str()
+            ),
             (Retcode::BATTLE_PASS_HAS_BUYED.0, 0, "")
         );
         assert_eq!(normal.battle_pass_product_play_type, 1);
