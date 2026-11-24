@@ -126,7 +126,7 @@ mechanicus kinds.
   (official checks, then `CharAmusementTeamSwitch` for the play's team), the end's
   `CharAmusementEnded` per scene player (summed cost times on a success, 0 on a failure), the
   all-player-enter event on `TransferFinished` and the `LeftScene` drop.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; dungeon
     5311 (scene 51008) loads, the wait screen names the first minigame (level 9, football
     gallery 28009) and lists the lent trial avatars, and after the 40 second preview the
