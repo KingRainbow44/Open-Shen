@@ -485,6 +485,7 @@ mod tests {
             group_id: GroupId(0),
             config_id: ConfigId(0),
             item: ItemId(100_029),
+            area_id: 0,
         }
     }
 
