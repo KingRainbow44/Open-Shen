@@ -927,6 +927,69 @@ Select, official Discover (agent):
 
 `RULES_REVISION` is 12.
 
+### Wave 12 vocabulary (stage 3)
+
+Bond of Life (card 122) and weekly guest 270 Arlecchino need (agent):
+
+- `Modifier::NegateHealing`: a heal to the covered character loses one HP per usage of the card,
+  which takes that many usages (Bond of Life). Revives are untouched; the heal's amount is cut
+  before the maximum HP caps it.
+- `Modifier::NoHealing { when }`: a heal to the covered character gives nothing while `when`
+  holds on it, the heal's skill as the cur skill (Arlecchino's passive).
+- `Value::Attached { attached, token, target }`: a token of the first character `target` names
+  (default `Character`), of its first attachment of id `attached`, 0 when there is none.
+- `ChangeCardVar.card` also reaches the attachments of that id of the characters among its targets,
+  as `DestroyCard.card` does (Invitation to a Beheading taking the target's Bond of Life).
+- `Target::OpponentCharacter(id)`: the opponent's character of that id (Blood-Debt Directive).
+
+Weekly guest 266 Sigewinne needs (agent):
+
+- `DeckSpot::FromTop(n)`: the deck's `n`th card from the top, or its bottom when it is shorter
+  (the Bolstering Bubblebalms).
+- A drawn card hears its own `Draw` from the hand, and `DestroyCard` of `This` takes a hand card
+  out of the hand without a discard: a Bubblebalm runs on being drawn and is used up.
+- `Effect::IncreaseMaxHp { amount, target }`: living targets gain that much maximum HP and as
+  much HP (Glittering Gemstones, Detailed Diagnosis).
+- `Condition::Compare { value, cmp, than }`: two numbers.
+- `Event.holder` and `Target::EventHolder`: the character a card leaving play was attached to,
+  on `LeavePlay` and `CardLeavePlay` (Bond of Life fully removed).
+- A heal's `Healed` event names the healing card as its cur card (Maiden's Fading Beauty skips
+  an Artifact's heals).
+- `Condition::EventBySummon`: the event's character is a summon, so the damage being revised is
+  a summon's (Convalescence).
+
+`RULES_REVISION` is 13. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub; `tests/pack_decks.rs` adds one game per deck of guests 266 and 270.
+
+### Wave 13 vocabulary (stage 3)
+
+Weekly guests 267 Mualani and 269 Kinich (Nightsoul) and Mamere's pool need (agent, unless an
+official source is named):
+
+- A character's or a Technique's skill script's `play_when` refuses the attack while it fails,
+  read on the skill's source (the character or the Technique's card); the AI never plans it
+  (Surfshark Wavebreaker once in Nightsoul's Blessing, Spiritway once a round).
+- `TriggerPoint::AfterTechnique` (official `GCG_TRIGGER_ACTION_VEHICLE_POST`): a Technique
+  resolved, about its holder, the Technique's card the cur card and its skill the cur skill.
+- `TriggerPoint::AddSummon` (official `GCG_TRIGGER_ON_ADD_SUMMON`): a summon newly entered its
+  side's zone (a refreshed one does not), the cur card that summon; `Target::EventCard`, the
+  event's cur card.
+- `TokenKey::NYX_VALUE` (25, `GCG_TOKEN_NYX_VALUE`, from the 7.1 client's `GCGTokenType` order) holds
+  Nightsoul points on a Nightsoul's Blessing; `TriggerPoint::NightsoulSpent` (the lowering half
+  of official `GCG_TRIGGER_ON_NYX_VALUE_CHANGE`): the token went down, about the card's holder,
+  the card the cur card, the points spent the amount.
+- `Effect::TriggerEndPhase { target, random, tag }`: the End Phase triggers of the summons `target`
+  names (only those whose rows carry `tag`), or of one of them at random, run now.
+- `Condition::DamagedBy { cards }`: the hit was dealt by a character, summon or card of one of
+  these ids (`Event.by`, else the source of the damage being revised).
+- `Target::OpponentNearest`: the opposing living character nearest the cur character's position,
+  the lower on a tie; `Target::Next`: the owner's next living character after its active one.
+- `Effect::StealHand { highest }`: that many of the opponent's highest current cost hand cards
+  leave their hand and a fresh copy of each joins the owner's; `Draw.side`: whose deck draws.
+
+`RULES_REVISION` is 14. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub; `tests/pack_decks.rs` adds one game per deck of guest 267.
+
 ### Catalog
 
 ```rust
@@ -1498,8 +1561,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  262 done but 246, 248, 256, 260, 261, 264 (Mamere's pool); NPC guests 101 to 120, 263 and
-  265 done; 266 on next.
+  262 done but 246, 248, 256, 260, 261, 264 (Mamere's pool); NPC guests 101 to 120, 263, 265,
+  266 and 270 done; 267, 268 (also Mamere) and 269 next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1756,3 +1819,73 @@ None.
   five fields are unset, and a Discover reached in the End Phase waits for the next turn; the 7.2
   phase change mapping in the protocol submodule was written by hand to match its overrides and
   wants a regeneration once the 7.2 dump is at hand.
+- [11-24-2026] (14:02:41) Stage 3 wave 12 (`feat/gcg-engine-wave5-vocabulary`): 916 scripts make
+  the decks of weekly guests 266 Sigewinne and 270 Arlecchino playable; Bond of Life (card 122) is
+  pack content, the vocabulary is under "Wave 12 vocabulary (stage 3)", `RULES_REVISION` 13. Agent
+  picks: Bond of Life's whole card lives in `Reaction_1221`, the other two scripts empty; it cuts a
+  heal's amount before the HP cap, so a full-HP character still spends stacks; Arlecchino's Normal
+  Attack reads the target's stacks into a scratch token 120 on her and branches on 3, 2, 1 or none;
+  her talent's negation is a being-hit revise kept while she holds Bond of Life, then a non-piercing
+  `TakeDamage` takes one stack; Neuvillette's Sourcewater Droplet has no script, so his hidden skill
+  `Char_Skill_12101_Ex_1` runs it; a Bolstering Bubblebalm runs on being drawn and is then used up
+  (no discard counted); Detailed Diagnosis gives the character whose Bond of Life fully left 1
+  maximum HP (and 1 HP), counted to 3 in a Detailed Diagnosis status on that character; Flowing
+  Purity's +1 waits in `COUNTER` until its holder next deals damage; maximum HP gained comes with as
+  much HP. Rule 3's reaction skills 121 to 137 are not built in: their 7.2 rule text (keywords 150
+  to 157, game 26 only, a `PVE_ABC` mode) scales with Elemental Mastery and adds Frostbite (an ATK
+  stat the engine lacks), Perpetual Burn, stacking Dendro Cores and Overloaded swapping positions,
+  so game 26 stays refused.
+- [11-24-2026] (14:02:41) Stage 3 hand-off after wave 12 (`feat/gcg-engine-wave5-vocabulary`), for
+  the next agent, in order:
+  1. Weekly guest 267 Mualani: Nightsoul points (a token of Nightsoul's Blessing, spent by Bitey
+     Shark), a skill refused while its script's `play_when` fails (Surfshark Wavebreaker once in
+     Nightsoul's Blessing), damage scaling with a token (Bite Target, 2 per stack), triggering a
+     summon's End Phase effect (the talent, Koholasaurus, Ultimate Surfing Buddy), triggers on
+     using a Technique (Demon-Warrior's Feather Mask; Techniques raise no skill triggers), a summon
+     entering play (People of the Springs) and on spending Nightsoul points (Abundant Phlogiston).
+  2. Weekly guest 269 Kinich: the same Nightsoul system, a skill choosing one of the user's
+     characters to swap positions with, stealing the opponent's highest-cost hand card, Burning
+     DMG taken by the opponent as a trigger, the nearest opposing character.
+  3. Weekly guest 268 Clorinde (still blocked by Mamere): Night Vigil turning heals into Bond of
+     Life, Hunter's Vigil's damage and heal capped at 4, Furina's Arkhe state switching her
+     summons, the character with the least damage taken, Revelry stacks.
+  4. Mamere's pool: 37 of the 104 obtainable Food, Location, Companion and Item cards lack scripts;
+     it blocks 246, 248, 256, 260, 261, 264 (Eremite Teatime's pools), 268 and 296. Systems, roughly
+     by cards: Cost Increase and Cost Reduction on hand cards (3004, 3005), Empowerment and
+     Untunable (3006, 3007), Adventure (keyword 66), Simulanka summons and cards, Battle Plan,
+     Forbidden Knowledge, Distant Storm, Workout, Nightsoul (Natlan Locations and foods).
+  5. Rule 3's reaction skills 121 to 137 (game 26), as above.
+  Known gaps left: Discover refresh is refused and the offer's other fields are unset (wave 11).
+- [11-24-2026] (14:43:38) Stage 3 wave 13 (`feat/gcg-engine-wave5-vocabulary`): 988 scripts make
+  the decks of weekly guest 267 Mualani playable; Kinich (269) is scripted in full but waits on
+  Iktomisaurus' Location, Item and Food pool; 16 more of Mamere's pool cards are scripted (85 of
+  104, 19 left). The vocabulary is under "Wave 13 vocabulary (stage 3)", `RULES_REVISION` 14.
+  Agent picks: Bite Target keeps its stacks in `LIFE` and adds them twice, through two identical
+  being-hit revises, then leaves on the hit by Mualani or Shark Missile; Sharky Surfboard spends a
+  Nightsoul point only when no standby character lives to switch to; Bitey Shark leaves when the
+  point count reaches 0 and takes Nightsoul's Blessing with it, so Abundant Phlogiston cannot
+  restore a last point; Koholasaurus' Spiritway and Mualani's talent pick a random summon for the
+  player's choice; Kinich's swap of positions with a chosen character is not modelled (no 7.2
+  message for it) and his Nightsoul's Blessing stays; Grapple Link counts Burning Flame's hits as
+  Burning DMG; stolen hand cards arrive as fresh copies; Calligraphy Tavern spends a usage even
+  with no Simulanka summon; a Simulanka summon's `COUNTER` is its effect's size, which "+1 to its
+  number of effects" raises; Forbidden Knowledge's once a round and untunable halves are not
+  modelled; Stadium of the Sacred Flame's In Effect lasts 2 rounds as a duration.
+- [11-24-2026] (14:43:38) Stage 3 hand-off after wave 13 (`feat/gcg-engine-wave5-vocabulary`), for
+  the next agent, in order:
+  1. Mamere's pool: 19 of the 104 obtainable Food, Location, Companion and Item cards lack scripts
+     (`isCanObtain` cards tagged `GCG_TAG_FOOD`, `PLACE`, `ALLY` or `ITEM`, Mamere excluded). It
+     blocks 246, 248, 256, 260, 261, 264 (Eremite Teatime), 268, 269 (Iktomisaurus) and 296.
+     Systems, by cards: Cost Increase and Cost Reduction on hand cards (`GCG_TOKEN_COST_INCREASE`
+     30, `COST_DECREASE` 31; Tideseal Stone, Frostmoon Enclave, Nightmare Omen, Silvermoon Hall),
+     Adventure (keyword 66, `Reaction_1711`; Adventurers' Guild, Seymour, Bona and Cocouik, Chenyu
+     Brew), Empowerment and Untunable (3006, 3007; Nasha Town, Kuuvahki Experimental Design
+     Bureau), Select follow-ups (Masters of the Night-Wind, Mystique Soup, Lepine-Pauline's
+     Investment Plan), preparing a skill as a trigger (Collective of Plenty's Workout, Harvest's
+     Boon), a card added to the hand as a trigger (Puff Pops), Melusine Support (Serene), Lunar
+     reactions and Battle Plan (Netochka), Roulette Special's four random buffs.
+  2. Weekly guest 268 Clorinde (also Mamere): Night Vigil turning heals into Bond of Life, Hunter's
+     Vigil's damage and heal capped at 4, Furina's Arkhe state switching her summons, the character
+     with the least damage taken, Revelry stacks.
+  3. Guests after 270, then rule 3's reaction skills 121 to 137 (game 26), as above.
+  Known gaps left: Discover refresh is refused and the offer's other fields are unset (wave 11).

@@ -1,6 +1,6 @@
 //! Avatar as creature: player fields for the scene entity and team, world fields for `AvatarInfo`.
 
-use open_shen_ecs::prelude::{Entity, Registrar, World, owner_of};
+use open_shen_ecs::prelude::{Entity, PlayerIndex, Registrar, World, owner_of};
 use open_shen_player_core::avatar::{
     AvatarCore, WorldAvatarView, avatar_info, by_guid, level_prop_pair, notify_skill_info,
     skill_info_notify,
@@ -11,8 +11,10 @@ use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
 use open_shen_types::EntityId;
 use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view};
 use open_shen_world_scene::enter::{Entering, SameScene};
+use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::InfoHooks;
+use open_shen_world_scene::team::on_field;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use crate::runtime::defer;
@@ -33,6 +35,17 @@ pub(super) fn register(r: &mut Registrar) {
         world.get_resource_or_init::<DamageHooks>().avatar_level = Some(avatar_level);
     });
     r.on_event(skill_info_after_costume);
+    r.on_event(skill_info_after_entry);
+}
+
+/// Repeats the init rows' notify at `PostEnterScene`: the 7.2 client lost the relog cooldown.
+fn skill_info_after_entry(world: &mut World, event: &EnteredScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    for avatar in on_field(world, player) {
+        notify_skill_info(world, avatar);
+    }
 }
 
 /// Official `onAvatarChangeCostumeReq` order; sent first, the 7.2 client lost the cooldown.
@@ -122,7 +135,9 @@ mod tests {
     use open_shen_player_core::avatar::{AddNotify, by_id, obtain};
     use open_shen_player_core::basic::open_state::{self, OpenStateId};
     use open_shen_proto::game::{
-        ActionReasonType, AvatarChangeCostumeReq, PropPair, PropValue, VisionType, prop_value,
+        ActionReasonType, AvatarChangeCostumeReq, EnterSceneDoneReq, EnterSceneReadyReq,
+        PostEnterSceneReq, PropPair, PropValue, ProtEntityType, SceneInitFinishReq, VisionType,
+        prop_value,
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_types::{
@@ -275,6 +290,72 @@ mod tests {
         assert_eq!(skill_infos, 0);
         let row = skill_info_row(&world, avatar).map(|packet| packet.kind());
         assert_eq!(row, Some(MessageKind::AvatarSkillInfoNotify));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_relogin_tells_the_skill_info_again_after_the_avatar_appears() {
+        let mut coop = Coop::start().await;
+        coop.born(SESSION, HOST).await;
+        let token = coop
+            .on(HOST, |world| {
+                let player = world.resource::<PlayerIndex>().get(HOST).unwrap();
+                let avatar = by_id(world, player, AvatarId(HERO)).unwrap();
+                start_cooldown(world, avatar);
+                let relogin = LoginEnter {
+                    kind: LoginEnterKind::Relogin,
+                };
+                begin_login_enter(world, player, relogin).unwrap();
+                world.get::<Entering>(player).unwrap().token.0
+            })
+            .await;
+
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        };
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+        let done = EnterSceneDoneReq {
+            enter_scene_token: token,
+            ..EnterSceneDoneReq::default()
+        };
+        let post = PostEnterSceneReq {
+            enter_scene_token: token,
+            ..PostEnterSceneReq::default()
+        };
+        let gate = coop.gate(SESSION);
+        let steps: [Packet; 4] = [ready.into(), init.into(), done.into(), post.into()];
+        for (seq, step) in (20..).zip(steps) {
+            gate.send_packet(SESSION, step, seq);
+        }
+        let packets = gate
+            .packets_until(SESSION, MessageKind::PostEnterSceneRsp)
+            .await;
+
+        let order: Vec<MessageKind> = packets
+            .iter()
+            .filter(|packet| match packet {
+                Packet::SceneEntityAppearNotify(appear) => appear
+                    .entity_list
+                    .iter()
+                    .any(|entity| entity.entity_type == ProtEntityType::AVATAR),
+                packet => [
+                    MessageKind::AvatarSkillInfoNotify,
+                    MessageKind::PostEnterSceneRsp,
+                ]
+                .contains(&packet.kind()),
+            })
+            .map(Packet::kind)
+            .collect();
+        let expected = [
+            MessageKind::AvatarSkillInfoNotify,
+            MessageKind::SceneEntityAppearNotify,
+            MessageKind::AvatarSkillInfoNotify,
+            MessageKind::PostEnterSceneRsp,
+        ];
+        assert_eq!(order, expected);
     }
 
     #[tokio::test(start_paused = true)]

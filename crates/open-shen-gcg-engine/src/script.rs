@@ -76,9 +76,11 @@ impl SkillScript {
             .into_iter()
             .filter_map(|value| match value {
                 Value::Declared { declared } => Some(declared),
-                Value::Const(_) | Value::Var { .. } | Value::Count { .. } | Value::Event { .. } => {
-                    None
-                }
+                Value::Const(_)
+                | Value::Var { .. }
+                | Value::Attached { .. }
+                | Value::Count { .. }
+                | Value::Event { .. } => None,
             })
             .collect()
     }
@@ -163,6 +165,12 @@ pub enum TriggerPoint {
     WouldBeDefeated,
     /// `side` drew a card; heard once per card kept, the cur card that card.
     Draw,
+    /// A Technique resolved; about its holder, its card the cur card (`ACTION_VEHICLE_POST`).
+    AfterTechnique,
+    /// A summon newly entered `side`'s zone, the cur card (official `GCG_TRIGGER_ON_ADD_SUMMON`).
+    AddSummon,
+    /// A card's `GCG_TOKEN_NYX_VALUE` went down; about its holder, the points spent the amount.
+    NightsoulSpent,
 }
 
 /// Official `GCGExecEffect*`.
@@ -244,6 +252,9 @@ pub enum Effect {
         count: Value,
         #[serde(default)]
         filter: Option<CardFilter>,
+        /// Whose deck draws, from this card's owner.
+        #[serde(default)]
+        side: Side,
     },
     GenDice {
         face: DiceGen,
@@ -290,7 +301,7 @@ pub enum Effect {
         /// The cards changed; this card unless named.
         #[serde(default = "this")]
         target: Target,
-        /// Only the targets of this id.
+        /// Only cards of this id: attachments of the characters `target` names, else the targets.
         #[serde(default)]
         card: Option<CardId>,
     },
@@ -378,6 +389,24 @@ pub enum Effect {
         #[serde(default)]
         count: Option<Value>,
     },
+    /// Living targets gain that much maximum HP and as much HP.
+    IncreaseMaxHp {
+        amount: Value,
+        target: Target,
+    },
+    /// The End Phase triggers of the summons `target` names, or of one of them at random, run now.
+    TriggerEndPhase {
+        target: Target,
+        #[serde(default)]
+        random: bool,
+        /// Only the summons whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
+    },
+    /// That many of the opponent's highest current cost hand cards move to the owner's hand.
+    StealHand {
+        highest: Value,
+    },
 }
 
 const fn one() -> u8 {
@@ -394,6 +423,10 @@ const fn once() -> Value {
 
 const fn this() -> Target {
     Target::This
+}
+
+const fn character() -> Target {
+    Target::Character
 }
 
 impl Effect {
@@ -437,7 +470,8 @@ impl Effect {
         match self {
             Self::Damage { amount, .. }
             | Self::Heal { amount, .. }
-            | Self::Charge { amount, .. } => {
+            | Self::Charge { amount, .. }
+            | Self::IncreaseMaxHp { amount, .. } => {
                 out.push(*amount);
             }
             Self::Revive { hp, .. } => out.push(*hp),
@@ -459,7 +493,7 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
-            Self::CycleHand { highest } => out.push(*highest),
+            Self::CycleHand { highest } | Self::StealHand { highest } => out.push(*highest),
             Self::DiscardHand { highest } | Self::ConvertDice { count: highest, .. } => {
                 out.extend(highest.iter().copied());
             }
@@ -494,7 +528,8 @@ impl Effect {
             | Self::ReclaimDice { .. }
             | Self::CopyDeckTop { .. }
             | Self::CopyEventCard
-            | Self::Invalidate { .. } => {}
+            | Self::Invalidate { .. }
+            | Self::TriggerEndPhase { .. } => {}
         }
     }
 }
@@ -611,6 +646,13 @@ pub enum Modifier {
         #[serde(default)]
         when: Condition,
     },
+    /// A heal to the covered character loses one HP per usage, the card taking that many.
+    NegateHealing,
+    /// A heal to the covered character gives nothing while `when` holds, its skill the cur one.
+    NoHealing {
+        #[serde(default)]
+        when: Condition,
+    },
 }
 
 impl Modifier {
@@ -635,10 +677,11 @@ impl Modifier {
             | Self::AttachPhysicDamageToElement { when, .. }
             | Self::SetDamageElement { when, .. }
             | Self::FixRerollDice { when, .. }
-            | Self::NoEnergyGain { when } => {
+            | Self::NoEnergyGain { when }
+            | Self::NoHealing { when } => {
                 when.values(out);
             }
-            Self::ElementShell { .. } | Self::ExtraReroll { .. } => {}
+            Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::NegateHealing => {}
         }
     }
 }
@@ -916,6 +959,17 @@ pub enum Condition {
     Active {
         target: Target,
     },
+    Compare {
+        value: Value,
+        cmp: Cmp,
+        than: Value,
+    },
+    /// The event's character is a summon, so the damage being revised is a summon's.
+    EventBySummon,
+    /// The hit heard was dealt by a character, summon or card of one of these ids.
+    DamagedBy {
+        cards: Vec<CardId>,
+    },
 }
 
 impl Condition {
@@ -927,6 +981,7 @@ impl Condition {
                 }
             }
             Self::Not { of } => of.values(out),
+            Self::Compare { value, than, .. } => out.extend([*value, *than]),
             Self::CurCharacterHp { value, .. }
             | Self::CurCharacterEnergy { value, .. }
             | Self::SkillUsesThisRound { value, .. }
@@ -983,7 +1038,9 @@ impl Condition {
             | Self::Hurt { .. }
             | Self::PlungingAttack
             | Self::Passed { .. }
-            | Self::Active { .. } => {}
+            | Self::Active { .. }
+            | Self::EventBySummon
+            | Self::DamagedBy { .. } => {}
         }
     }
 }
@@ -996,6 +1053,13 @@ pub enum Value {
     /// The file's signed key hash, as written there.
     Declared {
         declared: i32,
+    },
+    /// A token of the first character `target` names, of its first attachment of id `attached`.
+    Attached {
+        attached: CardId,
+        token: TokenKey,
+        #[serde(default = "character")]
+        target: Target,
     },
     Var {
         token: TokenKey,
@@ -1050,6 +1114,8 @@ pub enum Target {
     StandbyMissingEnergy,
     /// The owner's character of this id.
     OwnCharacter(CardId),
+    /// The opponent's character of this id.
+    OpponentCharacter(CardId),
     /// The character the event's damage goes to.
     DamageTarget,
     /// The owner's living character missing the most HP, the first of a tie; none unhurt.
@@ -1058,6 +1124,14 @@ pub enum Target {
     OpponentNext,
     /// `Active`; a status created on it while it is defeated goes on the one its side picks next.
     ActiveOrChosen,
+    /// The character the card leaving play was attached to.
+    EventHolder,
+    /// The firing event's cur card.
+    EventCard,
+    /// The opponent's living character nearest the cur character's position, the lower on a tie.
+    OpponentNearest,
+    /// The owner's next living character after its active one.
+    Next,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -1097,6 +1171,8 @@ pub enum DeckSpot {
     },
     /// Anywhere among the deck's top this many cards.
     WithinTop(u8),
+    /// The deck's `n`th card from the top, or its bottom when it is shorter.
+    FromTop(u8),
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]

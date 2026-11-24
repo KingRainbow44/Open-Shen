@@ -19,7 +19,7 @@ authorities read.
   (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
   `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
   `SetTeamFightPropertyToOverrideMapKey`, `ResetAbilitySpecial`, `SetCrashDamage`,
-  `GetFightProperty`, `SetGlobalValueV2`, in `values.rs`), `EquipAffixStart` with the runtime
+  `GetFightProperty`, `SetGlobalValueV2`, `CopyGlobalValue`, in `values.rs`), `EquipAffixStart` with the runtime
   `AffixCooldowns` (`affix.rs`), `DebugLog` and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and
   `ReduceHPDebts` through `HpDebtHooks`, which init fills with world-combat's debt calls
   (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
@@ -34,8 +34,17 @@ authorities read.
   `UseItem` into the `UseItemFromAbility` intent for an avatar using it on itself (`item.rs`),
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
   top owner avatar (`cook.rs`), skill cooldowns (`cooldown.rs`): the cooldown
-  `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, `ModifyAvatarSkillCD`, and
-  `AvatarShareCDSkillStart` and `ClearShareCD` over world-combat's share cooldowns.
+  `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, changed by the granted talents'
+  `ModifySkillCD`, `ModifyAvatarSkillCD`, and `AvatarShareCDSkillStart` and `ClearShareCD` over
+  world-combat's share cooldowns; `ModifySkillCDByModifierCountMixin`'s invoke executor, registered
+  in `mixins/mod.rs`.
+  - [ ] **In-game:** with Noelle (her passive that cuts Breastplate's cooldown per four hits
+    unlocked), use her elemental skill, land a dozen normal attack hits, note when the client's
+    countdown would end, then relog at once; after the relog the cooldown ends at that same
+    moment, and the server log shows no failed invoke for the mixin.
+  - [ ] **In-game:** with Yun Jin at constellation 1 (an 18% shorter skill cooldown, her
+    `ModifySkillCD`), use her elemental skill, note when the client's countdown would end, then
+    relog at once; after the relog the cooldown ends at that same moment, not later.
   - [x] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
     than 5 s left, and log back in; the skill button shows the cooldown still running from where
     it was, and the skill cannot be used again until it ends.
@@ -154,6 +163,7 @@ authorities read.
   dying creature, a `KillFn` hook handed the `CreatureDied`; no subscriber yet), `MixinStates`
   and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
+  `ModifySkillCDByModifierCountMixin` (executor in `actions/cooldown.rs`),
   `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
   `ClimateResists` and `climate_resist_ratio`, world-scene's `ClimateResistHook` (`climate.rs`),
   `ReviveElemEnergyMixin` (`energy.rs`), the
@@ -322,7 +332,8 @@ authorities read.
     or limbo phase) and keep hitting it there; after a relog the HP bar is still at the line,
     and the next phase does not end on the first hit.
 - `src/sync.rs`: `ability_control_block` (the embryo list), `ability_sync_state` (with
-  `mixin_recover_infos`), `send_ability_change`,
+  `mixin_recover_infos`), `send_ability_change` (to the entity's owner only, a team entity's
+  included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks.
   - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest
@@ -348,6 +359,8 @@ authorities read.
   keys on an entity not yet shown, no notify), `add_server_global_value`,
   `dynamic_value` (client values, then server ones, official's single map),
   `send_global_value_update` (a `ServerUpdateGlobalValueNotify` add or set the server does not
-  keep) and the server-side global value writes the value actions share.
+  keep), `ServerDynamicValues` with `set_server_dynamic_value` and `read_dynamic_float`
+  (official `server_dynamic_value_map_`, never synced) and the server-side global value writes
+  the value actions share.
 - `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,
   then its config abilities).

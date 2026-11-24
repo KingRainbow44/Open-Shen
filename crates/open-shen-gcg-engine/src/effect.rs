@@ -57,16 +57,74 @@ impl Duel {
                 let amount = amount(self, *value).unsigned_abs();
                 let mut actions = Vec::new();
                 for target in self.living(ctx, *target) {
+                    let (amount, negated) = self.revise_heal(catalog, ctx, target, amount);
+                    for (card, left) in negated {
+                        actions.extend(self.set_token(
+                            catalog,
+                            card,
+                            TokenKey::LIFE,
+                            left,
+                            Reason::Effect,
+                        ));
+                    }
                     let gained = self.heal(target, amount);
                     if gained > 0 {
                         actions.push(Action::Fire(Event {
                             character: Some(target),
+                            card: Some(ctx.this),
                             amount: Some(gained),
                             ..Event::at(TriggerPoint::Healed, self.owner(target))
                         }));
                     }
                 }
 
+                actions
+            }
+
+            Effect::IncreaseMaxHp {
+                amount: value,
+                target,
+            } => {
+                let amount = amount(self, *value).unsigned_abs();
+                for target in self.living(ctx, *target) {
+                    self.increase_max_hp(target, amount);
+                }
+                Vec::new()
+            }
+
+            Effect::TriggerEndPhase {
+                target,
+                random,
+                tag,
+            } => {
+                let mut summons = self.targets(ctx, *target);
+                summons.retain(|card| self.cards[card].zone == Zone::Summon);
+                if let Some(tag) = tag {
+                    summons.retain(|card| {
+                        catalog
+                            .card(self.cards[card].id)
+                            .is_some_and(|def| def.tags.contains(tag))
+                    });
+                }
+                if *random && !summons.is_empty() {
+                    let bound = u32::try_from(summons.len()).expect("at most four summons");
+                    summons = vec![summons[self.rng.below(bound) as usize]];
+                }
+                summons
+                    .into_iter()
+                    .flat_map(|summon| self.end_phase_triggers(catalog, summon))
+                    .collect()
+            }
+
+            Effect::StealHand { highest } => {
+                let count = amount(self, *highest).unsigned_abs() as usize;
+                let hand = self.fields[owner.other().index()].hand.clone();
+                let stolen = self.highest_cost(catalog, owner.other(), hand, count);
+                let mut actions = Vec::new();
+                for card in stolen {
+                    self.use_up_in_hand(card);
+                    actions.extend(self.create_in_hand(owner, self.cards[&card].id));
+                }
                 actions
             }
 
@@ -178,6 +236,11 @@ impl Duel {
             }
 
             Effect::DestroyCard { target, card } => {
+                let in_hand = self.cards[&ctx.this].zone == Zone::Hand;
+                if *target == Target::This && in_hand {
+                    self.use_up_in_hand(ctx.this);
+                    return Vec::new();
+                }
                 let mut doomed = self.targets(ctx, *target);
                 if let Some(id) = card {
                     doomed = self.attachments_of(&doomed, *id);
@@ -346,12 +409,20 @@ impl Duel {
                 Vec::new()
             }
 
-            Effect::Draw { count, filter } => {
+            Effect::Draw {
+                count,
+                filter,
+                side,
+            } => {
+                let drawer = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
                 let count = amount(self, *count).unsigned_abs() as usize;
-                let drawn = self.pick_draws(catalog, owner, count, filter.as_ref());
-                let before = self.fields[owner.index()].hand.len();
-                self.draw_cards(owner, drawn);
-                let draws = self.draw_events(owner, before);
+                let drawn = self.pick_draws(catalog, drawer, count, filter.as_ref());
+                let before = self.fields[drawer.index()].hand.len();
+                self.draw_cards(drawer, drawn);
+                let draws = self.draw_events(drawer, before);
                 draws.into_iter().map(Action::Fire).collect()
             }
 
@@ -431,10 +502,13 @@ impl Duel {
                 card: only,
             } => {
                 let value = self.value(catalog, ctx, *value);
+                let mut changed = self.targets(ctx, *target);
+                if let Some(id) = only {
+                    changed = self.attachments_of(&changed, *id);
+                }
                 let mut actions = Vec::new();
-                for card in self.targets(ctx, *target) {
-                    let named = only.is_none_or(|id| self.cards[&card].id == id);
-                    if !named || (card != ctx.this && !self.in_play(card)) {
+                for card in changed {
+                    if card != ctx.this && !self.in_play(card) {
                         continue;
                     }
                     let before = self.cards[&card].tokens.get(token).copied().unwrap_or(0);
@@ -662,6 +736,18 @@ impl Duel {
                 .copied()
                 .filter(|guid| self.cards[guid].id == id)
                 .collect(),
+            Target::EventHolder => ctx
+                .event
+                .as_ref()
+                .and_then(|event| event.holder)
+                .into_iter()
+                .collect(),
+            Target::OpponentCharacter(id) => self.fields[owner.other().index()]
+                .characters
+                .iter()
+                .copied()
+                .filter(|guid| self.cards[guid].id == id)
+                .collect(),
             Target::DamageTarget => ctx
                 .event
                 .as_ref()
@@ -670,6 +756,14 @@ impl Duel {
                 .collect(),
             Target::OpponentNext => self.next_character(owner.other()).into_iter().collect(),
             Target::ActiveOrChosen => self.active(owner).into_iter().collect(),
+            Target::EventCard => ctx
+                .event
+                .as_ref()
+                .and_then(|event| event.card)
+                .into_iter()
+                .collect(),
+            Target::OpponentNearest => self.nearest_foe(ctx.this).into_iter().collect(),
+            Target::Next => self.next_character(owner).into_iter().collect(),
             Target::MissingEnergy | Target::StandbyMissingEnergy => {
                 let mut characters = self.switch_order_from_active(owner);
                 if target == Target::StandbyMissingEnergy {
@@ -705,6 +799,23 @@ impl Duel {
             .into_iter()
             .skip(1)
             .find(|guid| self.life(*guid) == Some(Life::Alive))
+    }
+
+    /// The opposing living character nearest the position of `card`'s cur character.
+    fn nearest_foe(&self, card: CardGuid) -> Option<CardGuid> {
+        let character = self.cur_character(card)?;
+        let owner = self.owner(character);
+        let position = self.fields[owner.index()]
+            .characters
+            .iter()
+            .position(|guid| *guid == character)?;
+        let foes = &self.fields[owner.other().index()].characters;
+
+        foes.iter()
+            .enumerate()
+            .filter(|(_, guid)| self.life(**guid) == Some(Life::Alive))
+            .min_by_key(|(at, _)| (at.abs_diff(position), *at))
+            .map(|(_, guid)| *guid)
     }
 
     /// `owner`'s characters from the active one on, in switch order.
@@ -761,6 +872,37 @@ impl Duel {
             card: Some(card),
             ..Event::at(TriggerPoint::Discard, owner)
         })
+    }
+
+    /// A hand card used up by its own effect: it leaves the hand, and no discard is counted.
+    fn use_up_in_hand(&mut self, card: CardGuid) {
+        let owner = self.owner(card);
+        self.fields[owner.index()].hand.retain(|guid| *guid != card);
+        self.cards.get_mut(&card).expect("hand cards exist").zone = Zone::Removed;
+        self.emit(Msg::RemoveCards {
+            controller: owner,
+            zone: Zone::Hand,
+            cards: vec![card],
+            reason: Reason::Effect,
+        });
+    }
+
+    fn increase_max_hp(&mut self, target: CardGuid, amount: u32) {
+        let character = self
+            .character_mut(target)
+            .expect("living targets are characters");
+        let (max_before, hp_before) = (character.max_hp, character.hp);
+        character.max_hp += amount;
+        character.hp += amount;
+        let (max_after, hp_after) = (character.max_hp, character.hp);
+        self.emit_token(
+            target,
+            TokenKey::MAX_HP,
+            max_before,
+            max_after,
+            Reason::Effect,
+        );
+        self.emit_token(target, TokenKey::HP, hp_before, hp_after, Reason::Effect);
     }
 
     /// The dice `card` costs `owner` as modifiers stand now.
@@ -1213,6 +1355,15 @@ impl Duel {
         if token == TokenKey::LIFE && after <= 0 && self.in_play(card) {
             return self.leave_play(catalog, card, reason);
         }
+        if token == TokenKey::NYX_VALUE && after < before && self.in_play(card) {
+            let spent = Event {
+                character: self.own_character(card),
+                card: Some(card),
+                amount: Some((before - after).unsigned_abs()),
+                ..Event::at(TriggerPoint::NightsoulSpent, self.owner(card))
+            };
+            return vec![Action::Fire(spent)];
+        }
 
         Vec::new()
     }
@@ -1390,6 +1541,12 @@ impl Duel {
             ..Event::at(TriggerPoint::EnterPlay, controller)
         };
         actions.push(Action::Fire(event));
+        if zone == Zone::Summon {
+            actions.push(Action::Fire(Event {
+                card: Some(card),
+                ..Event::at(TriggerPoint::AddSummon, controller)
+            }));
+        }
 
         actions
     }
@@ -1502,6 +1659,7 @@ impl Duel {
             DeckSpot::Spread { part, parts } => {
                 length * usize::from(part) / usize::from(parts.max(1))
             }
+            DeckSpot::FromTop(from_top) => length.saturating_sub(usize::from(from_top).max(1) - 1),
             DeckSpot::WithinTop(top) => {
                 let span = u32::try_from(usize::from(top).min(length)).expect("a deck fits u32");
                 length - self.rng.below(span + 1) as usize
@@ -1614,6 +1772,7 @@ impl Duel {
         let owner = self.owner(card);
         let event = Event {
             card: Some(card),
+            holder: self.cards[&card].attached_to,
             ..Event::at(TriggerPoint::LeavePlay, owner)
         };
         let mut actions = self.collect(catalog, &event);
@@ -1725,6 +1884,7 @@ mod tests {
     use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};
+    use crate::script::{Cmp, Condition};
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
     };
@@ -1737,6 +1897,8 @@ mod tests {
     const ON_CHARACTER: Place = Place::Status {
         on: Target::Character,
     };
+    const COMBAT: Place = Place::CombatStatus { side: Side::Own };
+    const OWN_SUMMON: Place = Place::Summon { side: Side::Own };
 
     fn status(body: &str) -> CardCatalog {
         with_card(CardCatalog::for_tests(), STATUS, GcgCardType::State, body).build()
@@ -2073,6 +2235,7 @@ mod tests {
             Effect::Draw {
                 count: Value::Const(2),
                 filter: None,
+                side: Side::Own,
             },
         );
         let hand = duel.field(Controller::A).hand.clone();
@@ -2087,6 +2250,7 @@ mod tests {
             Effect::Draw {
                 count: Value::Const(5),
                 filter: Some(filter),
+                side: Side::Own,
             },
         );
 
@@ -3599,5 +3763,412 @@ mod tests {
         run(&mut duel, &catalog, a, heal);
 
         assert_eq!(token(&duel, card, STAT), Some(3));
+    }
+
+    #[test]
+    fn an_attached_value_reads_a_token_of_the_targets_attachment_of_that_id() {
+        let catalog = status(r#""usage": {"count": 3}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        create(&mut duel, &catalog, Controller::B, STATUS, ON_CHARACTER);
+        let read = |target| Effect::ChangeCardVar {
+            token: STAT,
+            op: VarOp::Set,
+            value: Value::Attached {
+                attached: CardId(STATUS),
+                token: TokenKey::LIFE,
+                target,
+            },
+            target: Target::This,
+            card: None,
+        };
+
+        run(&mut duel, &catalog, a, read(Target::OpponentActive));
+        let found = token(&duel, a, STAT);
+        run(&mut duel, &catalog, a, read(Target::Character));
+
+        assert_eq!(found, Some(3));
+        assert_eq!(token(&duel, a, STAT), Some(0));
+    }
+
+    #[test]
+    fn change_card_var_with_a_card_reaches_that_attachment_of_the_target_characters() {
+        let catalog = status(r#""usage": {"count": 3}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let bond = create(&mut duel, &catalog, Controller::B, STATUS, ON_CHARACTER);
+        let take = Effect::ChangeCardVar {
+            token: TokenKey::LIFE,
+            op: VarOp::Sub,
+            value: Value::Const(2),
+            target: Target::OpponentActive,
+            card: Some(CardId(STATUS)),
+        };
+
+        run(&mut duel, &catalog, a, take.clone());
+        let left = token(&duel, bond, TokenKey::LIFE);
+        run(&mut duel, &catalog, a, take);
+
+        assert_eq!(left, Some(1));
+        assert_eq!(duel.cards[&bond].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn opponent_character_names_the_opponents_character_of_that_id() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let foes = duel.field(Controller::B).characters.clone();
+
+        let effect = Effect::Damage {
+            element: DamageElement::Piercing,
+            amount: Value::Const(2),
+            target: Target::OpponentCharacter(CardId(1201)),
+        };
+        run(&mut duel, &catalog, a, effect);
+
+        assert_eq!(hp(&duel, &foes), [10, 8, 10]);
+    }
+
+    #[test]
+    fn a_card_created_from_the_top_goes_that_many_cards_down() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let third = Place::Deck {
+            side: Side::Own,
+            at: DeckSpot::FromTop(3),
+        };
+
+        let card = create(&mut duel, &catalog, Controller::A, STATUS, third);
+
+        let deck = &duel.field(Controller::A).deck;
+        assert_eq!(deck[deck.len() - 3], card);
+    }
+
+    #[test]
+    fn increase_max_hp_raises_the_maximum_and_the_hp_of_living_targets() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        set_hp(&mut duel, own[0], 7);
+        set_hp(&mut duel, own[2], 0);
+
+        let effect = Effect::IncreaseMaxHp {
+            amount: Value::Const(2),
+            target: Target::AllCharacters,
+        };
+        run(&mut duel, &catalog, own[0], effect);
+
+        let max: Vec<u32> = own
+            .iter()
+            .map(|guid| duel.character(*guid).unwrap().max_hp)
+            .collect();
+        assert_eq!(hp(&duel, &own), [9, 12, 0]);
+        assert_eq!(max, [12, 12, 10]);
+    }
+
+    #[test]
+    fn compare_holds_when_its_two_numbers_compare() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let mark = |than| Effect::Conditional {
+            when: Condition::Compare {
+                value: Value::Const(3),
+                cmp: Cmp::Gt,
+                than: Value::Const(than),
+            },
+            then: vec![Effect::ChangeCardVar {
+                token: STAT,
+                op: VarOp::Add,
+                value: Value::Const(1),
+                target: Target::This,
+                card: None,
+            }],
+            otherwise: Vec::new(),
+        };
+
+        run(&mut duel, &catalog, a, mark(2));
+        run(&mut duel, &catalog, a, mark(3));
+
+        assert_eq!(token(&duel, a, STAT), Some(1));
+    }
+
+    #[test]
+    fn event_by_summon_holds_for_a_summons_damage_only() {
+        let catalog = with_card(
+            with_card(
+                CardCatalog::for_tests(),
+                STATUS,
+                GcgCardType::OnStage,
+                r#""modifiers": [{"type": "DamageRevise", "delta": 1, "scope": "OwnSide",
+                    "when": {"type": "EventBySummon"}}]"#,
+            ),
+            SUMMON,
+            GcgCardType::Summon,
+            "",
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let foe = duel.active(Controller::B).unwrap();
+        create(&mut duel, &catalog, Controller::A, STATUS, COMBAT);
+        let summon = create(&mut duel, &catalog, Controller::A, SUMMON, OWN_SUMMON);
+        let hit = Effect::Damage {
+            element: DamageElement::Physical,
+            amount: Value::Const(1),
+            target: Target::OpponentActive,
+        };
+
+        run(&mut duel, &catalog, summon, hit.clone());
+        let after_summon = hp(&duel, &[foe]);
+        run(&mut duel, &catalog, a, hit);
+
+        assert_eq!(after_summon, [8]);
+        assert_eq!(hp(&duel, &[foe]), [7]);
+    }
+
+    #[test]
+    fn a_card_leaving_play_names_the_character_it_was_attached_to() {
+        let catalog = status(
+            r#""triggers": [{"point": "LeavePlay", "then": [{"type": "Damage",
+                "element": "Piercing", "amount": 1, "target": "EventHolder"}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let on_standby = Place::Status {
+            on: Target::Standby,
+        };
+        let card = create(&mut duel, &catalog, Controller::A, STATUS, on_standby);
+
+        let effect = Effect::DestroyCard {
+            target: Target::Standby,
+            card: Some(CardId(STATUS)),
+        };
+        run(&mut duel, &catalog, own[0], effect);
+
+        assert_eq!(duel.cards[&card].zone, Zone::Removed);
+        assert_eq!(hp(&duel, &own), [10, 9, 10]);
+    }
+
+    #[test]
+    fn a_heal_names_the_healing_card_as_the_cur_card() {
+        let catalog = status(
+            r#""triggers": [{"point": "Healed", "when": {"type": "CurCardIs", "card": 1101},
+                "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let card = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        set_hp(&mut duel, own[0], 5);
+        let heal = Effect::Heal {
+            amount: Value::Const(1),
+            target: Target::Active,
+        };
+
+        run(&mut duel, &catalog, own[0], heal.clone());
+        run(&mut duel, &catalog, own[1], heal);
+
+        assert_eq!(token(&duel, card, STAT), Some(1));
+    }
+
+    #[test]
+    fn a_drawn_card_hears_its_own_draw_and_leaves_the_hand_without_a_discard() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            EVENT,
+            GcgCardType::Event,
+            r#""triggers": [{"point": "Draw", "then": [{"type": "GenDice", "face": "Omni",
+                "count": 1}, {"type": "DestroyCard", "target": "This"}]}]"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        give_omni(&mut duel, Controller::A, 0);
+        let top = Place::Deck {
+            side: Side::Own,
+            at: DeckSpot::Top,
+        };
+        let card = create(&mut duel, &catalog, Controller::A, EVENT, top);
+
+        let draw = Effect::Draw {
+            count: Value::Const(1),
+            filter: None,
+            side: Side::Own,
+        };
+        run(&mut duel, &catalog, a, draw);
+
+        let field = duel.field(Controller::A);
+        assert_eq!(field.dice.faces().len(), 1);
+        assert!(!field.hand.contains(&card));
+        assert_eq!(duel.cards[&card].zone, Zone::Removed);
+        assert_eq!(field.round_vars.discards, 0);
+    }
+
+    #[test]
+    fn a_new_summon_raises_add_summon_and_event_card_names_it_but_a_refresh_does_not() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            STATUS,
+            GcgCardType::OnStage,
+            r#""triggers": [{"point": "AddSummon", "then": [{"type": "ChangeCardVar",
+                "token": 8, "op": "Add", "value": 1, "target": "EventCard"}]}]"#,
+        );
+        let catalog = with_card(
+            catalog,
+            SUMMON,
+            GcgCardType::Summon,
+            r#""usage": {"count": 2}"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        create(&mut duel, &catalog, Controller::A, STATUS, COMBAT);
+
+        let summon = create(&mut duel, &catalog, Controller::A, SUMMON, OWN_SUMMON);
+        let entered = token(&duel, summon, TokenKey::LIFE);
+        create(&mut duel, &catalog, Controller::A, SUMMON, OWN_SUMMON);
+
+        assert_eq!(entered, Some(3));
+        assert_eq!(token(&duel, summon, TokenKey::LIFE), Some(2));
+    }
+
+    #[test]
+    fn lowering_nightsoul_points_raises_nightsoul_spent_with_the_points_spent() {
+        let catalog = status(
+            r#""triggers": [{"point": "NightsoulSpent", "then": [{"type": "ChangeCardVar",
+                "token": 100, "op": "Add", "value": {"event": "Amount"}}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let card = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let points = |op: VarOp, value: i32| Effect::ChangeCardVar {
+            token: TokenKey::NYX_VALUE,
+            op,
+            value: Value::Const(value),
+            target: Target::This,
+            card: None,
+        };
+
+        run(&mut duel, &catalog, card, points(VarOp::Set, 2));
+        let after_gain = token(&duel, card, STAT);
+        run(&mut duel, &catalog, card, points(VarOp::Sub, 2));
+
+        assert_eq!(after_gain, None);
+        assert_eq!(token(&duel, card, STAT), Some(2));
+    }
+
+    #[test]
+    fn trigger_end_phase_runs_the_summons_end_phase_triggers_now_or_one_at_random() {
+        const OTHER: u32 = SUMMON + 10;
+        let body = r#""usage": {"count": 2}, "triggers": [{"point": "EndPhase", "consume": 1,
+            "then": [{"type": "Damage", "element": "Piercing", "amount": 1,
+            "target": "OpponentActive"}]}]"#;
+        let catalog = with_card(CardCatalog::for_tests(), SUMMON, GcgCardType::Summon, body);
+        let catalog = with_card(catalog, OTHER, GcgCardType::Summon, body).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let first = create(&mut duel, &catalog, Controller::A, SUMMON, OWN_SUMMON);
+        let second = create(&mut duel, &catalog, Controller::A, OTHER, OWN_SUMMON);
+
+        let every = r#"{"type": "TriggerEndPhase", "target": "Summons"}"#;
+        run(&mut duel, &catalog, a, effect(every));
+        let after_every = duel.character(b).unwrap().hp;
+        let one = r#"{"type": "TriggerEndPhase", "target": "Summons", "random": true}"#;
+        run(&mut duel, &catalog, a, effect(one));
+
+        assert_eq!(after_every, 8);
+        assert_eq!(duel.character(b).unwrap().hp, 7);
+        let left = &duel.field(Controller::A).summons;
+        assert_eq!(left.len(), 1);
+        assert!([first, second].contains(&left[0]));
+        assert_eq!(token(&duel, left[0], TokenKey::LIFE), Some(1));
+    }
+
+    #[test]
+    fn steal_hand_takes_the_opponents_costliest_card_and_an_opponent_draw_draws_for_them() {
+        const COSTLY: u32 = 900_020;
+        let catalog = CardCatalog::for_tests()
+            .card(
+                COSTLY,
+                GcgCardType::Event,
+                &[(CostKind::Unaligned, 3)],
+                &[TestCatalog::EVENT_SKILL],
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let costly = create(&mut duel, &catalog, Controller::B, COSTLY, Place::Hand);
+        let theirs = duel.field(Controller::B).hand.len();
+        let ours = duel.field(Controller::A).hand.len();
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "StealHand", "highest": 1}"#),
+        );
+        let stolen = duel.field(Controller::A).hand.last().copied().unwrap();
+        let draw = r#"{"type": "Draw", "count": 1, "side": "Opponent"}"#;
+        run(&mut duel, &catalog, a, effect(draw));
+
+        assert!(!duel.field(Controller::B).hand.contains(&costly));
+        assert_eq!(duel.cards[&stolen].id, CardId(COSTLY));
+        assert_eq!(duel.cards[&stolen].owner, Controller::A);
+        assert_eq!(duel.field(Controller::A).hand.len(), ours + 1);
+        assert_eq!(duel.field(Controller::B).hand.len(), theirs);
+    }
+
+    #[test]
+    fn opponent_nearest_names_the_opposing_living_character_nearest_the_cur_ones_position() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [1, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let foes = duel.field(Controller::B).characters.clone();
+        let ctx = ScriptCtx::new(own[1], SkillId(0));
+
+        let facing = duel.targets(&ctx, Target::OpponentNearest);
+        duel.character_mut(foes[1]).unwrap().life = Life::Defeated;
+        let tie = duel.targets(&ctx, Target::OpponentNearest);
+
+        assert_eq!(facing, [foes[1]]);
+        assert_eq!(tie, [foes[0]]);
+    }
+
+    #[test]
+    fn next_names_the_owners_next_living_character_after_the_active_one() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[2], SkillId(0));
+
+        let wrapped = duel.targets(&ctx, Target::Next);
+        duel.character_mut(own[0]).unwrap().life = Life::Defeated;
+        let skipped = duel.targets(&ctx, Target::Next);
+
+        assert_eq!(wrapped, [own[0]]);
+        assert_eq!(skipped, [own[1]]);
+    }
+
+    #[test]
+    fn trigger_end_phase_with_a_tag_runs_only_the_summons_so_tagged() {
+        const OTHER: u32 = SUMMON + 10;
+        let body = r#""usage": {"count": 2}, "triggers": [{"point": "EndPhase", "consume": 1,
+            "then": [{"type": "Damage", "element": "Piercing", "amount": 1,
+            "target": "OpponentActive"}]}]"#;
+        let catalog = with_card(CardCatalog::for_tests(), SUMMON, GcgCardType::Summon, body);
+        let catalog = with_card(catalog, OTHER, GcgCardType::Summon, body)
+            .tags(OTHER, &["GCG_TAG_NATION_SIMULANKA"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let untagged = create(&mut duel, &catalog, Controller::A, SUMMON, OWN_SUMMON);
+        let tagged = create(&mut duel, &catalog, Controller::A, OTHER, OWN_SUMMON);
+
+        let simulanka = r#"{"type": "TriggerEndPhase", "target": "Summons", "random": true,
+            "tag": "GCG_TAG_NATION_SIMULANKA"}"#;
+        run(&mut duel, &catalog, a, effect(simulanka));
+
+        assert_eq!(token(&duel, untagged, TokenKey::LIFE), Some(2));
+        assert_eq!(token(&duel, tagged, TokenKey::LIFE), Some(1));
     }
 }

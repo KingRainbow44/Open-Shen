@@ -97,6 +97,8 @@ impl TokenKey {
     pub const ATTACH_ANEMO: Self = Self(15);
     pub const COUNTER: Self = Self(16);
     pub const SET_DAMAGE_ELEMENT: Self = Self(17);
+    /// Nightsoul points; official `GCGTokenType` runs on past 17 in this order.
+    pub const NYX_VALUE: Self = Self(25);
 }
 
 /// Milliseconds since the duel was created; the host converts its clock.

@@ -60,6 +60,16 @@ pub enum TalentMixin {
         #[serde(default, rename = "pointDelta")]
         point_delta: i32,
     },
+    /// Plain floats, not `TalentArg`: official reads no talent param here.
+    #[serde(rename = "ModifySkillCD")]
+    ModifySkillCd {
+        #[serde(default, rename = "skillID")]
+        skill_id: SkillId,
+        #[serde(default, rename = "cdDelta")]
+        cd_delta: f32,
+        #[serde(default, rename = "cdRatio")]
+        cd_ratio: f32,
+    },
     #[serde(other)]
     Other,
 }
@@ -247,6 +257,27 @@ mod tests {
             table.get("Bennett_Constellation_1"),
             [unlock, percent, number]
         );
+    }
+
+    #[test]
+    fn modify_skill_cd_reads_its_skill_and_both_changes() {
+        let text = r#"{"Kazuha_Constellation_1": [
+            {"$type": "ModifySkillCD", "cdRatio": -0.1, "skillID": 10472},
+            {"$type": "ModifySkillCD", "cdDelta": -1.0, "skillID": 10322}
+        ]}"#;
+        let table = OpenConfigTable::from_files(vec![file(text)]);
+
+        let ratio = TalentMixin::ModifySkillCd {
+            skill_id: SkillId(10472),
+            cd_delta: 0.0,
+            cd_ratio: -0.1,
+        };
+        let delta = TalentMixin::ModifySkillCd {
+            skill_id: SkillId(10322),
+            cd_delta: -1.0,
+            cd_ratio: 0.0,
+        };
+        assert_eq!(table.get("Kazuha_Constellation_1"), [ratio, delta]);
     }
 
     #[test]

@@ -62,7 +62,9 @@ and info hooks, and the moderation callout.
   `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for each avatar joining a
   field on a team change or same-scene entry (official `notifySkillInfo`), to its own player
   only; on a full entry or relogin the `InfoHooks::entry_avatar_rows` hook puts it in the scene
-  init rows after `PlayerGameTimeNotify` instead (official `notifySceneAndHostData`). On
+  init rows after `PlayerGameTimeNotify` instead (official `notifySceneAndHostData`), and
+  world-scene's `EnteredScene` at `PostEnterScene` sends it again for each field avatar, after
+  the avatar's appear (the 7.2 client dropped the rows' copy on a relog). On
   player-core's `CostumeChanged` it defers `notify_skill_info` past the flush carrying the
   costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order).
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
@@ -997,13 +999,14 @@ and info hooks, and the moderation callout.
     Place inside the domain is refused.
   - [ ] **In-game:** `give 220028 1`, then use the buff toy from the gadget bag; the buff icon
     shows on the current character.
-  - [ ] **In-game:** `give 220017 2`, slot the gadget builder in quick use, use it, wait out the
+  - [x] **In-game:** `give 220017 2`, slot the gadget builder in quick use, use it, wait out the
     cooldown and use it again; the first gadget is gone and the second stands where aimed.
   - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
     then remove it from the map; the waypoint gadget vanishes with it.
-  - [ ] **In-game:** `give 220006 1`, slot the bonfire in quick use and use it; it stands where
-    aimed and burns, and after its 300 s lasting time it fades out (`MISS`) instead of dying.
-  - [ ] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack;
+  - [x] **In-game:** `give 220006 1`, use the stove from the gadget bag (7.2 offers no quick-use slot);
+    it stands where aimed and burns, and after its 300 s lasting time it fades out (`MISS`) instead
+    of dying.
+  - [x] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack;
     when the character enters combat the bonfire vanishes.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
@@ -1011,7 +1014,7 @@ and info hooks, and the moderation callout.
     teapot vanishes.
   - [ ] **In-game:** Place the teapot, `spawn monster 21010101 1` within 40 m of it and attack;
     when the character enters combat the teapot vanishes.
-  - [ ] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
+  - [x] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
     6 s; the gadget vanishes without another use.
   - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
     `AllWidgetDataNotify`.

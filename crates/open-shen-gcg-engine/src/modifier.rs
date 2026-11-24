@@ -292,6 +292,55 @@ impl Duel {
         used
     }
 
+    /// The heal `target` gets after `NoHealing` and `NegateHealing`, and each negator's usage left.
+    pub(crate) fn revise_heal(
+        &self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        target: CardGuid,
+        amount: u32,
+    ) -> (u32, Vec<(CardGuid, i32)>) {
+        let side = self.owner(target);
+        let event = Event {
+            character: Some(target),
+            skill: Some(ctx.skill),
+            amount: Some(amount),
+            ..Event::at(TriggerPoint::Healed, side)
+        };
+        let covering: Vec<Held> = self
+            .held(catalog, side)
+            .into_iter()
+            .filter(|held| self.covers(held.card, target))
+            .collect();
+        let blocked = covering.iter().any(|held| match &held.modifier {
+            Modifier::NoHealing { when } => {
+                self.holds(catalog, &self.ctx(held, event.clone()), when)
+            }
+            _ => false,
+        });
+        if blocked {
+            return (0, Vec::new());
+        }
+
+        let mut left = amount;
+        let mut negated = Vec::new();
+        for held in covering {
+            if left == 0 {
+                break;
+            }
+            if held.modifier != Modifier::NegateHealing {
+                continue;
+            }
+            let usage = self.cards[&held.card].tokens.get(&TokenKey::LIFE).copied();
+            let usage = u32::try_from(usage.unwrap_or(0)).unwrap_or(0);
+            let taken = usage.min(left);
+            left -= taken;
+            negated.push((held.card, i32::try_from(usage - taken).unwrap_or(i32::MAX)));
+        }
+
+        (left, negated)
+    }
+
     /// The cost of `skill` for `character` after `SkillUseCostRevise`.
     pub(crate) fn skill_cost(
         &self,
@@ -608,8 +657,11 @@ mod tests {
     use crate::ids::{CardId, TokenKey};
     use crate::ops::Operation;
     use crate::phase::Awaiting;
+    use crate::resolve::Action;
     use crate::script::{Effect, Place, Side, Target, Value};
-    use crate::testing::{T0, TestCatalog, create, give_omni, in_main, pass_round, run, with_card};
+    use crate::testing::{
+        T0, TestCatalog, create, give_omni, in_main, pass_round, run, set_hp, with_card,
+    };
 
     const CARD: u32 = 900_001;
     const ON_CHARACTER: Place = Place::Status {
@@ -1605,5 +1657,59 @@ mod tests {
         let revised = duel.skill_cost(&catalog, Controller::A, a, SkillId(11011), &normal);
 
         assert_eq!(revised.cost.dice_count(), normal.dice_count() - 1);
+    }
+
+    fn heal(amount: i32) -> Effect {
+        Effect::Heal {
+            amount: Value::Const(amount),
+            target: Target::Active,
+        }
+    }
+
+    #[test]
+    fn negate_healing_takes_one_usage_per_hp_it_negates_and_leaves_when_used_up() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "NegateHealing"}], "usage": {"count": 3}"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let bond = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        set_hp(&mut duel, a, 4);
+
+        run(&mut duel, &catalog, a, heal(2));
+        let first = (hp(&duel, a), duel.cards[&bond].tokens[&TokenKey::LIFE]);
+        run(&mut duel, &catalog, a, heal(3));
+
+        assert_eq!(first, (4, 1));
+        assert_eq!(hp(&duel, a), 6);
+        assert_eq!(duel.cards[&bond].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn no_healing_blocks_heals_to_its_character_unless_its_condition_fails() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "NoHealing", "when": {"type": "Not",
+                "of": {"type": "CurSkillIn", "skills": [7]}}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        set_hp(&mut duel, a, 4);
+
+        run(&mut duel, &catalog, a, heal(2));
+        let blocked = hp(&duel, a);
+        let ctx = ScriptCtx::new(a, SkillId(7));
+        duel.resolve(
+            &catalog,
+            vec![Action::Effect {
+                ctx,
+                effect: heal(2),
+            }],
+        );
+
+        assert_eq!(blocked, 4);
+        assert_eq!(hp(&duel, a), 6);
     }
 }

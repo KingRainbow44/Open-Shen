@@ -5,20 +5,20 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
-    AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType, BuffStackType,
-    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DailyAttendanceConfig,
-    DailyTaskConditionType, DestroyRule, DropEntry, DungeonEntryRow, DynamicFloat,
-    ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty,
-    HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
-    LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind,
-    NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError,
-    PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack,
-    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
-    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
-    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
-    ZONE_ANIMAL, key_hash, monster_base_props,
+    AbilityState, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalCodexCountType,
+    AnimalEntity, Area, AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType,
+    BuffStackType, CombatProperty, ConfigPredicate, CookFoodType, CountRange,
+    DailyAttendanceConfig, DailyTaskConditionType, DestroyRule, DropEntry, DungeonEntryRow,
+    DynamicFloat, ExpeditionOpenCondType, GivingMethod, HideAndSeekCamp, HideAndSeekSlot,
+    HuntingDifficulty, HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
+    LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams,
+    MonsterCategory, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource,
+    PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType,
+    QuestCondType, QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX,
+    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
+    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -1811,6 +1811,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ChangeTag", (1_062, 0)),
         ("ClearShareCD", (3, 0)),
         ("ClampDamageReceivedMixin", (2, 0)),
+        ("CopyGlobalValue", (2_093, 0)),
         ("CostStaminaMixin", (46, 0)),
         ("CreateGadget", (4_409, 0)),
         ("CreateMovingPlatform", (2, 0)),
@@ -1838,6 +1839,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ModifyBeHitDamageMixin", (28, 0)),
         ("ModifyDamageCountMixin", (48, 0)),
         ("ModifyDamageMixin", (1_694, 0)),
+        ("ModifySkillCDByModifierCountMixin", (3, 0)),
         ("MonsterDefendMixin", (68, 0)),
         ("MoveStateMixin", (1, 0)),
         ("ReduceHPDebts", (1, 0)),
@@ -1876,6 +1878,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         .map(|(name, counts)| (name.to_owned(), counts))
         .collect();
     assert_eq!(kinds, expected);
+    assert_eq!(reaction_damage_copies(ability), [ActionTarget::Applier; 2]);
     let arlecchino = LimitHpDebtsParams {
         max_hp_debt_ratio: Some(DynamicFloat::Key(key_hash("Max_Mark_HpDebts_Ratio"))),
         hp_debt_tags: vec!["Arlecchino_HpDebtsMark".to_owned()],
@@ -1894,6 +1897,22 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(ability.attenuations.damage("Hutao_ExtraAttack", 1), 0.0);
     assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
     assert!(ability.reactions.amplifies("Fire") && !ability.reactions.amplifies("Rock"));
+}
+
+/// The source of each `CopyGlobalValue` into a reaction damage key, the only copies official runs.
+fn reaction_damage_copies(ability: &AbilityTables) -> Vec<ActionTarget> {
+    let mut sources = Vec::new();
+    for config in ability.configs.iter() {
+        for (_, site) in config.sites.iter() {
+            if let Site::Action(action) = site
+                && let ActionParams::CopyGlobalValue(copy) = &action.params
+                && copy.dst_key.ends_with(REACTION_DAMAGE_SUFFIX)
+            {
+                sources.push(copy.src_target);
+            }
+        }
+    }
+    sources
 }
 
 #[test]
@@ -2750,6 +2769,15 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         extra_level: 3,
     };
     assert_eq!(third, [extra]);
+    let passive = TalentMixin::ModifySkillCd {
+        skill_id: SkillId(10322),
+        cd_delta: -1.0,
+        cd_ratio: 0.0,
+    };
+    assert_eq!(
+        avatar.open_configs.get("Bennett_PermanentSkill_1"),
+        [passive]
+    );
     assert_eq!(avatar.trace_effects.len(), 25);
     assert_eq!(avatar.weapon_skins.len(), 26);
     let skin = avatar.weapon_skins.get(310001).unwrap();
