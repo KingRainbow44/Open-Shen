@@ -48,7 +48,7 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   `on_level`, `LayoutChange` and `on_layout` (032 calls it after each save or realm change),
   `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts, and `basic_info`
   and `comfort_info` for a player outside the home.
-  - [ ] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
+  - [x] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
     in again outside the home; the furnishing inventory shows that piece as placed.
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
