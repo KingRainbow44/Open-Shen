@@ -97,6 +97,10 @@ pub struct Monster {
     pub weapons: Vec<Entity>,
 }
 
+/// The bounty's client-walked level route, sent as `SceneMonsterInfo.level_route_id`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LevelRoute(pub u32);
+
 /// On each weapon entity of a monster; the weapon rides in its `SceneMonsterInfo`, never alone.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MonsterWeapon {
@@ -302,10 +306,14 @@ pub(crate) fn build_member(
     script: &MonsterScript,
 ) -> Result<Entity, GroupSpawnError> {
     // Official `is_from_script`: set by the `ScriptLib` creates and tides, never by a suite.
-    let (from_script, born) = match spec.source {
-        SpawnSource::ScriptMonster { born, .. } => (true, born),
-        SpawnSource::TideMonster { .. } => (true, MonsterBornType::NONE),
-        _ => (false, MonsterBornType::NONE),
+    let (from_script, born, level_route_id) = match spec.source {
+        SpawnSource::ScriptMonster {
+            born,
+            level_route_id,
+            ..
+        } => (true, born, level_route_id),
+        SpawnSource::TideMonster { .. } => (true, MonsterBornType::NONE, 0),
+        _ => (false, MonsterBornType::NONE, 0),
     };
     let born = if born == MonsterBornType::NONE {
         MonsterBornType::DEFAULT
@@ -328,6 +336,9 @@ pub(crate) fn build_member(
         .and_then(|mut saved| saved.0.remove(&spec.config_id));
     if let Some(dropped) = saved {
         world.entity_mut(monster).insert(DroppedHpPercent(dropped));
+    }
+    if level_route_id != 0 {
+        world.entity_mut(monster).insert(LevelRoute(level_route_id));
     }
     let kind = world
         .get::<Monster>(monster)
@@ -453,6 +464,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         ai_config_id: monster.ai_config_id,
         init_pose_id: monster.init_pose_id,
         monster_route: route.clone(),
+        level_route_id: world.get::<LevelRoute>(entity).map_or(0, |route| route.0),
         ..SceneMonsterInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
@@ -716,7 +728,7 @@ mod tests {
     }
 
     #[test]
-    fn a_script_spawn_raises_any_monster_live_from_script() {
+    fn a_script_spawn_raises_any_monster_live_from_script_and_keeps_its_route() {
         let monster = |config_id: u32| {
             format!(
                 "{{ config_id = {config_id}, monster_id = {SLIME}, \
@@ -753,6 +765,7 @@ mod tests {
             SpawnSource::ScriptMonster {
                 script: &script.monsters[1],
                 born,
+                level_route_id: 321300027,
             },
         );
         let tide = SpawnSource::TideMonster {
@@ -764,6 +777,7 @@ mod tests {
         assert_eq!(harness.log(), ["7 live 2 1", "7 live 3 1"]);
         let created = harness.monster(group, 2).unwrap();
         assert_eq!(harness.world.get::<Monster>(created).unwrap().born, born);
+        assert_eq!(info(&harness.world, created).level_route_id, 321300027);
         let tide = harness.monster(group, 3).unwrap();
         let default = MonsterBornType::DEFAULT;
         assert_eq!(harness.world.get::<Monster>(tide).unwrap().born, default);

@@ -520,6 +520,7 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
     let source = SpawnSource::ScriptMonster {
         script: &script,
         born: param.born,
+        level_route_id: 0,
     };
     let monster = spawn_member_with_values(world, group, level, source, &param.values)?;
     Ok(monster)

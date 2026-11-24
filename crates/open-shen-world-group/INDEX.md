@@ -207,7 +207,7 @@ and the save parts.
   scene's vision type mutex table, `death_zone_listeners`: the groups with an
   `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger),
   `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
-- `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
+- `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters and a script monster's level route included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
   record, as official `createMonster` and `createGadget`, and a monster, gadget or NPC is placed

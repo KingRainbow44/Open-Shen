@@ -381,15 +381,15 @@ monster weapons and the monster death pipeline.
     11 (script level 1 plus the band's revise level 10), not 1.
   - [x] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar
     shows the rescaled maximum.
-- `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
+- `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`, `LevelRoute`,
   `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
   `init_monster_abilities`, `affix_list`, `group_names` (official `Group::createMonster`: the type
   describe's title and a random name of its special name lab, a nonzero script value winning, an
   empty lab refusing the spawn; the row's `describeId` names the describe when the digit rule
   finds none), the
-  group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
+  group builder (a script spawn's born type and level route) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
-  `ai_config_id`) and `force_alert`
+  `ai_config_id` and the `LevelRoute` as `level_route_id`) and `force_alert`
   (`MonsterForceAlertNotify` to group viewers), `Summoned` (nothing writes it until plan 045's
   summon action), `leaving_with` (the weapons and the living summons alive by it leave with a
   monster), and the saved `DroppedHpPercent` restored at the group's load.
