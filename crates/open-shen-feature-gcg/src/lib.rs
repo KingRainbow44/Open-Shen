@@ -6,10 +6,12 @@ pub mod duel;
 pub mod intent;
 pub mod items;
 pub mod login;
+pub mod matching;
 pub mod model;
 mod persist;
 pub mod progress;
 pub mod proto;
+pub mod tavern;
 #[cfg(test)]
 mod testing;
 mod unlock;
@@ -60,6 +62,7 @@ fn build(r: &mut Registrar) {
     r.on_request(deck::on_change_field);
     r.on_request(deck::on_change_card_face);
     r.on_request(progress::on_take_level_reward);
+    r.on_request(tavern::on_invite);
     r.on_notify(duel::on_start);
     r.on_notify(duel::on_start_by_check_reward);
     r.on_request(duel::on_init_finish);

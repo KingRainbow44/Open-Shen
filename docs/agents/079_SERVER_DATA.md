@@ -2404,3 +2404,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the traveler); repeat per version, since the statistics move.
 - **Recoverable:** full for the avatars recorded, as of the recording date.
 - **Recorded:** `[11-24-2026]` plan 056, `fix/feature-achievement-handbook-domains-training`.
+
+### GCG tavern character quests
+
+- **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `tavern.rs`).
+- **Missing:** `GCGCharacterLevelExcelConfigData`'s `preQuestId` (the quest a character waits on
+  before it joins the tavern, official `tryUnlockCharacter` and `onQuestFinish`) and
+  `condQuestList` (quests during which the character refuses an invite, `GCG_TC_COND_QUEST`,
+  official `isCharacterCondQuestAllValid`). Today every character without `isNeedUnlock` joins
+  at login and none is ever busy.
+- **Why server-side:** the 7.2 client's rows carry neither column (their one scrambled key holds
+  a distinct hash per row), and older client dumps never carried `preQuestId`.
+- **Packets:** `GCGTCTavernChallengeUpdateNotify` (down, 25489), its `character_id` (5) new, right
+  after a `QuestListUpdateNotify` or `FinishedParentQuestUpdateNotify` finishing a quest;
+  `GCGTCTavernChallengeDataNotify` (down, 22616) at login on accounts before and after each
+  card game quest; `GCGTCInviteRsp` (down, 5308) answering `GCGTCInviteReq` (up, 8457) with
+  retcode 12260 while a quest is running.
+- **Derivation:** a character first listed right after quest Q finished has `preQuestId` Q; a
+  character absent from a login list while its row is free waits on a quest that account has
+  not finished. Each 12260 refusal adds the running quests of that moment as candidates for the
+  character's `condQuestList`; the quest common to every refusal is the entry.
+- **Recoverable:** full for `preQuestId` of characters unlocked while recording; partial for
+  `condQuestList` (quests never running during an invite stay unknown).
+- **Recorded:** `[11-23-2026]` plan 074, `feat/feature-gcg-tavern-matching`.
+||||||| 99560f1c3

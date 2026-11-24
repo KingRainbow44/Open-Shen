@@ -16,7 +16,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   like a server watcher's), `finish`, `add_raw` (official
   `tryAddWatcherProgress` on a bare row id), `Step` (`Mark` also records a var), and
   `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
-  - [ ] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
+  - [x] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
     note its count in the achievements menu, then relog; it shows the same count.
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
   `WatcherEventTypeNotify` (client watchers of the 3.4 type code whose filled params, as numbers,
@@ -159,7 +159,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     81074 completes on boarding and 81075 on getting off.
   - [ ] **In-game:** on an account that never ran `unlockmap`, check achievement 80030
     (`UNLOCK_AREA` 1;2;3;4) is open, run `unlockmap`; 80030 completes with no relog.
-  - [ ] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
+  - [x] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
     `tp 1394 242 -316 3` and open the common chest of group 133002424 (config 424001); 80061
     shows one more. Open a chest outside Dragonspine; it does not move.
   - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
@@ -171,10 +171,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/world.rs`: `GROUP_NOTIFY` (the action tuples, the group area's city and the listed
   areas), `OPEN_CHEST_WITH_GADGET_ID` (any scene), `MONSTER_DIE` (a co-op kill only with
   `可联机`), `MP_KILL_MONSTER_NUM` (describe ids) and `MP_KILL_MONSTER_ID_NUM`.
-  - [ ] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run
+  - [x] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run
     `tp 1338 290 -455 3` and ride the moving platform of group 133002434 (config 434002) to its
     last point, whose action marks `2013, 3, 1`; 80058 shows one more.
-  - [ ] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
+  - [x] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
     open a common chest; it shows one more.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city

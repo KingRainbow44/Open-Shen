@@ -286,12 +286,13 @@ pub(crate) fn on_level_opened(world: &mut World, player: Entity, uid: Uid) {
     send(world, Recipient::Player(uid), basic_notify(&progress));
 }
 
-/// Official `GCGBasic::onLevelUp`: deck slots, world challenges and bosses, gated open states.
+/// Official `GCGBasic::onLevelUp`: deck slots, world and boss challenges, tavern, open states.
 fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     if crate::unlock_slots(world, player) {
         crate::send_deck_data(world, player, uid);
     }
     unlock::on_level_up(world, player, uid);
+    crate::tavern::on_level_up(world, player, uid);
     crate::week::on_level_up(world, player, uid);
     open_state::recheck(world, player, CondKind::GcgLevel);
 }

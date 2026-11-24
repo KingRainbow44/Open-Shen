@@ -108,6 +108,13 @@ pub struct GcgTavern {
     pub week: WeekState,
 }
 
+/// Runtime only: official `GCGTavernInfo` without the sit point, which the scene builder owns.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GcgTavernInvite {
+    pub character_id: u32,
+    pub level_id: GameId,
+}
+
 /// This week's guests, official `GCGWeekChallengeBin` without the GM fields and scene points.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WeekState {
