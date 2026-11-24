@@ -416,8 +416,9 @@ pub enum Viewed { No, Yes }
   maps, both confidence values, the interaction groups, save points with `isEnd`, temp values with
   `isCoopVar`, and every node class and node field. Still unnamed: the three top-level bools
   (`useConfidence`, `useTemperament`, `closeAutoFail` in some order) and the select option's
-  `showCond`/`enableCond` pair. Until the graph step is built, `StartCoopPointReq` answers
-  `COOP_POINT_LOCKED` and chapters stay `CondNotMeet`.
+  `showCond`/`enableCond` pair, which the 3.4 server never reads. The graph step (Progress,
+  11-24-2026 17:38) reads the four things official keeps per main coop; the point ends and the
+  quests' coop points are server-only (`079#coop-point-ends-and-quest-coop-points`).
 
 ### Personal lines (`personal_line.rs`)
 
@@ -636,6 +637,9 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   its claim-attendance path.
 - [x] Common pool from `Server/DailyTaskPool.json`: loader and fixture tests, then the draw's
   tag, related tag and satisfied cond tests, then `generate_tasks` builds the pool from it.
+- [ ] Coop graph step (design: Progress 11-24-2026 17:38): `BinOutput/Coop` loader and point
+  row fields, then `coop.rs` tests on `todo!()` stubs, then unlock, start, save, finish, the
+  point finish by quest, the save point contents and conds, the `MAIN_COOP_*` watcher leaves.
 
 ## Open questions
 
@@ -1121,3 +1125,78 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   is 0; `saveMainCoop` refuses a save point the config does not list (`isMainCoopSavePoint`) and
   a `self_confidence` above `max_confidence`. The three top-level bools and the select option's
   `showCond`/`enableCond` pair are not read by the 3.4 server, so they do not block this step.
+- [11-24-2026] (17:38:18) Coop graph step design, after official 3.4 `PlayerCoopComp`,
+  `JsonConfigMgr::rewriteCoopConfig`, `CoopExcelConfigMgr::rewriteCoopPointConfig`, the coop
+  handlers and the three `MainCoop*Watcher`s. These supersede the text above where they disagree:
+  - Resources: `MainCoopConfig { default_confidence, max_confidence, save_points:
+    BTreeMap<u32, bool> (isEnd), temp_vars: BTreeMap<u32, CoopTempVar { is_coop_var, value }> }`
+    from `BinOutput/Coop/Coop<main coop id>.json` for each `MainCoopExcelConfigData` row
+    (`confidenceValue`, `maxConfidenceValue`, which falls back to the default when 0,
+    `savePointMap`, `coopTempValueMap`), in `CoopTables::configs`; an absent file leaves that coop
+    without a config, as official logs and skips it. `CoopPointRow` gains `accept_quest`,
+    `post_point_list` and 3.4's `end_quest_list` and `end_main_coop`, which 7.2 rows lack.
+    `CoopTables`: `start_point(chapter)`, `chapter_points(chapter)`, `is_edge(from, to)`,
+    `point_of_end_quest(quest)` and `end_point(main, ending)` (official `chapter_start_point_map`,
+    `chapter_point_map`, `point_to_point_map`, `quest_finish_point_map`,
+    `main_coop_finish_point_map`).
+  - State: `CoopChapter { points: BTreeMap<u32, CoopPoint>, seen_endings: BTreeMap<u32, u32>,
+    taken_rewards }`, `CoopPoint { state: PointState, start: MainCoop }`, `MainCoop { id, status:
+    MainCoopStatus, save_points, self_confidence, normal_vars, temp_vars }`. A chapter's finished
+    end count is its `POINT_END` points in state `Finished` (official
+    `getCoopChapterEndFinishCount`), so the saved `finished_ends` goes. `CoopChapterBin` and
+    `MainCoopBin` carry the new fields.
+  - Unlock (`unlockCoopChapter`): opening (9601), not unlocked (`FAIL`), the row (`FAIL`), conds
+    (9602), a cost (`FAIL`), the cost check, then `initWhenCreate`: every point of the chapter
+    `Unstarted`, the start point `Started` with its start coop from the config
+    (`initStartCoopPointConfig`: confidence the default, temp vars their start values; no config
+    or a default of 0 refuses `FAIL`); pay (`UNLOCK_COOP_CHAPTER`), `CoopChapterUpdateNotify`.
+  - Start (`startCoopPoint`, `internalStartCoopPoint`): multiplayer (`FAIL`), the point row
+    (`FAIL`), opening (9601), the current point (`FAIL`), the point in an unlocked chapter
+    (`FAIL`), `Unstarted` (9603), no accept quest (`FAIL`); then the progress clears when a coop
+    is held, the chapter's series cancels, the point turns current with its start coop
+    `Running`, `MainCoopUpdateNotify`; a `POINT_START` point raises `MAIN_COOP_START` accepts,
+    any other accepts its quest forced (`AcceptSource::Coop` skips the accept conds, as
+    official's `is_force`); `CoopProgressUpdateNotify`. The reply carries the start coop and
+    `is_start`.
+  - Save (`saveMainCoop`): a save point the config lacks (`FAIL`), multiplayer, the chapter
+    unlocked, the current point's chapter, opening (9601), a held coop of that id, a save point
+    already saved, every saved point still listed, the confidence above the max (all `FAIL`);
+    then the point appended, confidence and both var maps replaced, a `MainCoopVarSet` per temp
+    var, `MainCoopUpdateNotify`, `MainCoopSaved` with the save list, then the save point content
+    and accept step. The reply lists the save points.
+  - Finish (`finishMainCoop`): a held coop of that id, an end save point (`isEnd`), multiplayer,
+    the chapter, the current point's chapter, opening (9601), the end point reachable from the
+    current point when one is configured (`canFinishMainCoopInCurProgress`; none configured
+    passes); a non-zero ending counts in `seen_endings`, is appended, `MainCoopSaved`, status
+    `Finished`, `MainCoopUpdateNotify`, the save point content step, the configured end point
+    `Finished` with `CoopPointUpdateNotify`, then the progress clears and
+    `CoopProgressUpdateNotify` and `CoopChapterUpdateNotify` follow.
+  - Point finish by quest (`tryFinishCoopPoint`): a finished quest in a point's `end_quest_list`
+    finishes that point when it is current and started. Conds `COOP_POINT_FINISH`,
+    `CHAPTER_END_ALL_FINISH` (finished and configured counts both non-zero and equal) and
+    `CHAPTER_END_FINISH_COUNT` read the points.
+  - Login: each unlocked chapter's start point reloads its start coop from the config
+    (`reloadChapterStartCoopPointConfig`). The burst lists an unlocked opening chapter with its
+    points, rewards (taken, unlocked by their conds, or locked), seen endings and end counts; an
+    opening chapter whose conds all hold is `COND_MEET`.
+  - Quest: content `MAIN_COOP_ENTER_SAVE_POINT` (p0 the coop, p1 the save point; set 1, and 1 on
+    start when the held coop has it) and `MAIN_COOP_ENTER_ANY_SAVE_POINT` (p0 the coop; add 1),
+    on `ContentEvent::CoopSavePoint`.
+  - Watcher: `MAIN_COOP_SAVE_POINT_AND` (p0 the coop, p1 the save points; each listed save point
+    in a save marks the watcher's var, and the save that completes the set adds 1),
+    `MAIN_COOP_SAVE_POINT_OR` (any listed save point in the list adds 1), `MAIN_COOP_VAR_EQUAL`
+    (p0 the coop, p1 the key, p2 the value; adds 1) as `Leaf` entries the game's seam reports
+    from `MainCoopSaved` and `MainCoopVarSet`.
+  - Not built: point advance on quest start (`processCoopQuestStart`), the per-quest coop
+    snapshots and the rollback hooks, and `canAcceptCoopPointNormalQuest`: each needs the quests'
+    coop point lists, which are server-only like the point ends
+    (`079#coop-point-ends-and-quest-coop-points`); CGs (`CoopCgUpdateNotify`, `tryShowCoopCg`)
+    and the reward update notify on cond change; the opening timer. The maintainer-supplied 7.2
+    version dump maps no `normal_var_map` or `temp_var_map` on `SaveMainCoopReq` or `MainCoop`,
+    so saves arrive with empty var maps and `MAIN_COOP_VAR_EQUAL` never moves until they are
+    recovered.
+  - Tests: the config loader golden and the pack's 19 files; `coop.rs` unlock order and the
+    created points, start refusals and the started coop, save refusals and the saved coop, finish
+    with and without a configured end point, the point finish by quest, the end count conds, the
+    login reload, the burst's chapter, the contents; the watcher matchers in the seam; one save
+    round trip. In-game checks on `coop.rs` and the seam's watcher entry.
