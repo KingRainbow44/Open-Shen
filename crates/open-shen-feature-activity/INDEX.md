@@ -57,7 +57,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** with the same entry, open Events Overview, run `open-shen-cli activity
     calendar remove activity 2004001` and reopen it; the Energy Amplifier Initiation tab, if still
     listed, shows the stages that were open as open, not every stage locked.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (only 5053's `levelRewardGadgetID` is the 7.2
     camps' reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take
     its reward gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next
@@ -287,7 +287,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `DUNGEON_MIST_TRIAL_STAT`), and for 053 `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114 <begin>
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114 <begin>
     <end>` with `<begin>` before today's 04:00 reset and `<end>` a month later, log in and open
     the event page; levels 14 and 15 are open and 16 shows as opening two days later.
 - `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
