@@ -33,6 +33,12 @@ const WAVE3_GUEST_GAMES: [u32; 36] = [
     2261, 2262, 2263, 2265, 2271, 2272, 2273, 2275, 2281, 2282, 2283, 2285, 2291, 2292, 2293, 2295,
     2301, 2302, 2303, 2305,
 ];
+/// One game per enemy deck of weekly guests 231 to 242, but Yae Miko (234) and Kazuha (236).
+const WAVE4_GUEST_GAMES: [u32; 40] = [
+    2311, 2312, 2313, 2315, 2321, 2322, 2323, 2325, 2331, 2332, 2333, 2335, 2351, 2352, 2353, 2355,
+    2371, 2372, 2373, 2375, 2381, 2382, 2383, 2385, 2391, 2392, 2393, 2395, 2401, 2402, 2403, 2405,
+    2411, 2412, 2413, 2415, 2421, 2422, 2423, 2425,
+];
 const T0: DuelTime = DuelTime(0);
 const ROUNDS: u32 = 4;
 const SEEDS: [u64; 3] = [1, 2, 3];
@@ -55,6 +61,7 @@ fn scripted_games() -> impl Iterator<Item = u32> {
         .into_iter()
         .chain(GUEST_GAMES)
         .chain(WAVE3_GUEST_GAMES)
+        .chain(WAVE4_GUEST_GAMES)
 }
 
 fn starter() -> DeckList {
