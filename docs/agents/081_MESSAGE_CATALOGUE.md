@@ -221,7 +221,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `HomeLimitedShopGoodsListRsp` | S->C | 2917 | shop, retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_goods_list` |
 | `HomePlantSeedReq` | C->S | 20900 | field_guid, index, seed_id_list | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (field_guid, index); field shape (seed_id_list) | src/seam/home_world.rs `on_plant_seed` |
 | `HomePlantSeedRsp` | S->C | 25392 | retcode | mapped | id: cmd id getter, sender match against an older client (6.7 planting dialog handler); fields: writer tags (retcode) | src/seam/home_world.rs `on_plant_seed` |
-| `HomeSceneInitFinishReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 075 lists it as a seam request waiting on the id; its Rsp is mapped (2648) | src/seam/home_world.rs `on_scene_init_finish` |
+| `HomeSceneInitFinishReq` | C->S | 9118 | none | mapped | cmd id getter (the fieldless class the home module sends from its scene init; logged sessions send an empty 9118 after every home `SceneInitFinishReq`) | src/seam/home_world.rs `on_scene_init_finish` |
 | `HomeSceneInitFinishRsp` | S->C | 2648 | retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` |
 | `HomePlantInfoNotify` | S->C | 5720 | field_list | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via world-home `notify_after_init` |
 | `HomeCustomFurnitureInfoNotify` | S->C | 22966 | custom_furniture_info_list | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via world-home `notify_after_init` |
@@ -1561,7 +1561,7 @@ Folder `crates/open-shen-feature-achievement`. Achievements and the codex.
 | `CodexDataFullNotify` | S->C | 26852 | type_data_list (CodexTypeData: type, have_viewed_list, codex_id_list, weapon_max_promote_level_map), last_read_pushtips_codex_id, last_read_pushtips_type_id | mapped | id: dump name; fields: dump name (type_data_list); AstaPS (last_read_pushtips_codex_id, last_read_pushtips_type_id) | `src/codex/handlers.rs` `notify_all` (login burst) |
 | `CodexDataUpdateNotify` | S->C | 27062 | type, id, weapon_max_promote_level | mapped | id and fields: dump name | `src/codex/record.rs` `unlock`, `raise_promote` |
 | `QueryCodexMonsterBeKilledNumReq` | C->S | 2690 | codex_id_list | mapped | id and fields: dump name | `src/codex/handlers.rs` `on_query_kills` |
-| `QueryCodexMonsterBeKilledNumRsp` | S->C | 23251 | codex_id_list, retcode, be_killed_num_list*, be_captured_num_list* | partial | id and fields: dump name; not mapped: be_killed_num_list, be_captured_num_list | `src/codex/handlers.rs` `on_query_kills` |
+| `QueryCodexMonsterBeKilledNumRsp` | S->C | 23251 | codex_id_list, retcode, be_killed_num_list, be_captured_num_list | mapped | id, codex_id_list and retcode: dump name; be_killed_num_list (3) and be_captured_num_list (10): writer tags (the codex handler's kill map feeds kill and capture entries, the second map fish entries) | `src/codex/handlers.rs` `on_query_kills` |
 | `SetCodexPushtipsReadReq` | C->S | 594 | type_id, codex_id | mapped | id: cmd id getter, AstaPS; fields: writer tags, AstaPS (type_id); writer tags, AstaPS, logged packets (codex_id) | `src/codex/handlers.rs` `on_set_read` |
 | `SetCodexPushtipsReadRsp` | S->C | 3881 | retcode, type_id, codex_id | mapped | id: dump name; fields: dump name (retcode); AstaPS (type_id, codex_id) | `src/codex/handlers.rs` `on_set_read` |
 | `TakeAchievementGoalRewardReq` | C->S | 29257 | id_list | mapped | id and fields: dump name | `src/achievement/claim.rs` `on_take_goal_reward` |
@@ -1888,7 +1888,7 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### Home editing and the realm
 
-13. `HomeSceneInitFinishReq` (game, world-home): no 7.2 id. The seam answers home init and resends plants, custom furniture and frames after it, but the 7.2 client cannot send the init. `HomeLimitedShopGoodsListReq` (8208) and `HomePlantSeedRsp` (25392) were recovered in the seventh client batch.
+13. `HomeSceneInitFinishReq` (game, world-home): recovered as 9118, so the seam's after-init plant, custom furniture and frame notifies reach a 7.2 client. `HomeLimitedShopGoodsListReq` (8208) and `HomePlantSeedRsp` (25392) were recovered in the seventh client batch.
 14. `HomeTransferReq` (world-home): its two flags were recovered in the seventh client batch (main house 9, safe point 2); the safe point transfer is still answered `HOME_NOT_SUPPORT` (052). `HomeSceneJumpRsp` (6728) and `HomeGetArrangementInfoReq` (28756) were recovered in the sixth client batch.
 15. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` (14) and `is_transfer_to_safe_point` (2) were recovered in the seventh client batch; nothing is left blocked here.
 16. `FurnitureMakeReq`, `TakeFurnitureMakeRsp` (feature-home): the making page cannot load its slots (no 7.2 id); start and take arrive, but the take reply lacks `output_item_list` and `return_item_list`.
@@ -1941,7 +1941,7 @@ Missing or partial messages across every component, the ones a player hits in no
 48. Fishing (game): recovered in the sixth client batch: `StartFishingReq` (28310), `ExitFishingReq` (27833), the `FishCastRodReq` bait, rod and rod entity (3, 6, 4) and the `FishBattleEndRsp` drop and talent lists (6, 2). The 7.2 client never fills `StartFishingReq.rod_entity_id`.
 49. `CombineRsp` (feature-craft): `total_return_item_list` and `total_extra_item_list` are unmapped: returned and extra materials are granted but not shown.
 50. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped, but `ability_cook` always fails: the dish drop trees are missing (079 "Escoffier cook drops").
-51. `QueryCodexMonsterBeKilledNumRsp`, `ViewCodexRsp` (feature-achievement): the kill and capture counts and the read and rewarded tip lists are unmapped.
+51. `ViewCodexRsp` (feature-achievement): the read and rewarded tip lists are unmapped. `QueryCodexMonsterBeKilledNumRsp`'s kill and capture counts were recovered at 3 and 10.
 52. `DoGachaRsp` (feature-gacha): `make_win_50_50` is unmapped, so the guarantee flag never reaches the client.
 53. `MarkTargetInvestigationMonsterNotify` (feature-exploration): low impact: the base-only fields are unmapped, the tracked enemy still arrives through `selected_*`.
 

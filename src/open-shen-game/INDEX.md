@@ -97,7 +97,8 @@ The game server: world tasks, login and save, offline operations.
   the rest on the duel's, init and operation publishes in order, ask, back and give-up replies
   acting only on the duel still played, the `push.gcg` subscription queued to one forwarding
   task that runs each push in its world before the next, the `GcgSettle` offline op, the
-  `LeaveDungeon` quit and the random match seat and formed duel).
+  `LeaveDungeon` quit, the random match seat and formed duel, and 071's `CardGameCheck` so a
+  refused card game start is answered with its punishment end).
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
     `GCGGameBriefData` has its 7.2 fields, start a world NPC duel; the table loads with both
     players and the opening hand, and confirming the hand moves on to the dice roll.
@@ -146,7 +147,8 @@ The game server: world tasks, login and save, offline operations.
   `[game.mail]` as feature-mail's `MailSettings`, with `feature-exploration` `[game.exploration]`
   as feature-exploration's `TribalRules`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
-  player-core's `TeamLimits`, with `feature-gcg` `[game.gcg]` as feature-gcg's `MatchRules`,
+  player-core's `TeamLimits`, with `feature-gacha` `[game.gacha]` as feature-gacha's
+  `GachaRules`, with `feature-gcg` `[game.gcg]` as feature-gcg's `MatchRules`,
   and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,

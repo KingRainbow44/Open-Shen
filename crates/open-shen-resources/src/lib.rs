@@ -28,17 +28,19 @@ pub use area::{
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
-    CampTargetType, ChangeTagParams, ConfigAction, ConfigMixin, ConfigTypeName, CostStaminaParams,
+    AvatarStageType, CampTargetType, ChangeTagParams, ClimateMeterParams, ClimateSourceType,
+    ClimateTrendType, ConfigAction, ConfigMixin, ConfigTypeName, CostStaminaParams,
     CrashDamageParams, CreateGadgetOnKillParams, CreateGadgetParams, DropElemBallType,
-    DropEquipPartsParams, ElemBallParams, EquipPartParams, FightPropSource, FightPropertyParams,
-    FinishWatcherParams, GadgetLuaParams, GadgetStateParams, GlobalValueToOverrideMapParams,
-    GlobalValueV2Params, HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType,
-    KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams, LuaCallParams, LuaCallType,
-    MixinKind, MixinParams, RandomOverrideMapValueParams, ResetAbilitySpecialParams,
-    ReviveDeadParams, ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams,
-    ShareCdSkillStartParams, ShieldParams, SkillStartParams, SteerParams, SubfieldParams,
-    SummonParams, SwitchHealParams, TargetDistanceParams, TeamFightPropertyParams,
-    TeamMaxEnergyParams, TeamPropPick, TeamType, UseItemParams,
+    DropEquipPartsParams, ElemBallParams, EnviroWeatherParams, EquipPartParams, FightPropSource,
+    FightPropertyParams, FinishWatcherParams, GadgetLuaParams, GadgetStateParams,
+    GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams, HpDebtsParams,
+    KillSelfParams, KillSelfType, KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams,
+    LuaCallParams, LuaCallType, MixinKind, MixinParams, RandomOverrideMapValueParams,
+    ResetAbilitySpecialParams, ResistClimateParams, ReviveDeadParams, ReviveElemEnergyParams,
+    ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams, ShieldParams,
+    SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
+    TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
+    UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, ClampDamageParams, DamageClampType, ModifiedBy, ModifyDamageParams,
@@ -159,13 +161,14 @@ pub use excel::fungus_fighter::{
 };
 pub use excel::gacha::{
     GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
-    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRuleRow, GachaRuleWeight,
-    GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind, GuaranteeReset,
-    TokenOutcome,
+    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRestrictRow, GachaRuleRow,
+    GachaRuleWeight, GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind,
+    GuaranteeReset, TokenOutcome,
 };
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GatherBundlePoint, GatherBundleRow, GatherRow, InteractAction, InteractCond,
+    GatherBundlePoint, GatherBundleRow, GatherRow, InteractAction, InteractCond, TREE_TYPES,
+    TreeDropRow,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
@@ -255,8 +258,8 @@ pub use excel::treasure_map::{
 };
 pub use excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
 pub use excel::watcher::{
-    GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig, WatcherPredicate,
-    WatcherPredicateType,
+    CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,
+    WatcherPredicate, WatcherPredicateType,
 };
 pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};

@@ -24,6 +24,13 @@ pub use save::GACHA;
 use crate::banner::BannerSet;
 use crate::state::GachaState;
 
+/// Official's gacha feature switches, from the game config; absent means all off.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct GachaRules {
+    /// Official `isGeneralGachaRestrictEnabled`: each type's daily limit in `GachaRestrictConfigData`.
+    pub general_restrict: bool,
+}
+
 /// The game's burst rank; a test pins it to its table.
 const RANK_GACHA: LoginRank = LoginRank(1900);
 

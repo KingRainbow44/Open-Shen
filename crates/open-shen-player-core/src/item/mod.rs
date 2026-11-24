@@ -110,9 +110,12 @@ pub enum AppliedVirtual {
     FetterExp,
     HomeExp,
     GcgExp,
+    /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
+    CityReputationExp(ItemId),
 }
 
 impl AppliedVirtual {
+    /// The fixed ids only; a city's exp item comes from the city table.
     pub const ALL: [Self; 5] = [
         Self::AvatarExp,
         Self::AdventureExp,
@@ -129,6 +132,7 @@ impl AppliedVirtual {
             Self::FetterExp => 105,
             Self::HomeExp => 121,
             Self::GcgExp => 146,
+            Self::CityReputationExp(item) => item.0,
         })
     }
 }
@@ -143,6 +147,9 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
         .find(|applied| applied.item_id() == id)
     {
         return Some(ItemClass::Applied(applied));
+    }
+    if is_city_reputation_exp(pack, id) {
+        return Some(ItemClass::Applied(AppliedVirtual::CityReputationExp(id)));
     }
     if pack.weapon().weapons.contains(id) {
         return Some(ItemClass::Weapon);
@@ -167,6 +174,14 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
             .iter()
             .all(|item_use| ON_GAIN_OPS.contains(&item_use.use_op));
     runs.then_some(ItemClass::UsedOnGain)
+}
+
+/// Official `addVirtualItem` hands ids 314 to 317 to the reputation; the city table names them.
+fn is_city_reputation_exp(pack: &ResourcePack, id: ItemId) -> bool {
+    let cities = pack
+        .try_exploration()
+        .map(|tables| &tables.reputation_cities);
+    cities.is_some_and(|cities| cities.iter().any(|row| row.virtual_item_id == id))
 }
 
 /// 0 when the pack has no material or furniture row for `id`.
@@ -216,6 +231,8 @@ fn init_world(world: &mut World, _: &WorldInit) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use open_shen_resources::{ExplorationTables, ReputationCityRow, Table};
+
     use crate::basic::testing::{
         CHAIR, DULL_BLADE, Harness, NOW, ON_GAIN, ORE, RELIC, UID, UNWEIGHTED_RELIC,
     };
@@ -288,5 +305,23 @@ mod tests {
         assert_eq!(class(104_014), None);
         assert_eq!(class(319), None);
         assert_eq!(class(42), None);
+    }
+
+    #[test]
+    fn a_city_s_virtual_item_is_applied_as_that_city_s_reputation_exp() {
+        let mondstadt = ReputationCityRow {
+            city_id: 1,
+            virtual_item_id: ItemId(315),
+            ..ReputationCityRow::default()
+        };
+        let mut pack = crate::basic::testing::test_pack();
+        pack.set_exploration(ExplorationTables {
+            reputation_cities: Table::from_rows("cities", vec![mondstadt]).unwrap(),
+            ..ExplorationTables::default()
+        });
+
+        let applied = ItemClass::Applied(AppliedVirtual::CityReputationExp(ItemId(315)));
+        assert_eq!(classify(&pack, ItemId(315)), Some(applied));
+        assert_eq!(classify(&pack, ItemId(317)), None);
     }
 }

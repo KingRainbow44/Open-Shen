@@ -11,8 +11,9 @@ use open_shen_feature_gcg::intent::{
     AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, GiveUpDuel,
     LeaveDungeon,
 };
-use open_shen_feature_gcg::matching::{MatchSeat, check_can_match, refuse_match};
-use open_shen_feature_gcg::model::{GameId, GcgActiveDuel, GcgCardId, GcgDeck};
+use open_shen_feature_gcg::matching::{MatchSeat, check_can_match, refusal_end, refuse_match};
+use open_shen_feature_gcg::model::{GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress};
+use open_shen_feature_match::request::{CardGameCheck, MatchRefusal};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GCGAskDuelRsp, GCGGameBriefData, GCGGameBriefDataNotify};
 use open_shen_protobuf::Message;
@@ -52,6 +53,28 @@ pub(crate) fn register(r: &mut Registrar) {
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         r.on_intent(leave_dungeon);
     }
+    r.init_world(|world, _| {
+        world.insert_resource(CardGameCheck {
+            check: Some(card_game_check),
+        });
+    });
+}
+
+/// 074's `check_can_match` in 071's start answer, with the ban or punishment end it names.
+fn card_game_check(world: &World, player: Entity, match_id: u32) -> Result<(), MatchRefusal> {
+    let Err(retcode) = check_can_match(world, player, match_id) else {
+        return Ok(());
+    };
+    let progress = world
+        .get::<GcgProgress>(player)
+        .cloned()
+        .unwrap_or_default();
+    let punish_end = refusal_end(&progress, match_id, retcode);
+
+    Err(MatchRefusal {
+        retcode,
+        punish_end,
+    })
 }
 
 /// Subscribes before returning; reads never wait on a world, as a full subscription drops pushes.

@@ -112,7 +112,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
   name card, profile picture, gain avatar, weapon skin and book unlock codex ops,
-  furniture, and artifacts the pack's weights can roll),
+  furniture, artifacts the pack's weights can roll, and a city's reputation exp item, obtained
+  for the city's feature to apply),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag
   and message type) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
   `LegendaryKeyLimit` world defaults.

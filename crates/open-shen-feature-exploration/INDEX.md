@@ -25,18 +25,22 @@ list).
     the bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the
     Aranara catalog shows entry 1.
 - `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads` (the scene tag
-  cond's read included), `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the
-  script schedule calls, `world_notify` for whoever enters the owner's world,
-  `on_scene_tag_changed`, `on_groups_replaced` (a replaced camp group moves its camp),
+  and activity cond reads included), `BlossomBriefInfoNotify` (rank 2900),
+  `GetBlossomBriefInfoListReq`, the script schedule calls, `world_notify` for whoever enters the
+  owner's world, `on_scene_tag_changed`, `on_activity_cond_changed` (a refresh's own activity
+  cond reruns the refresh), `on_groups_replaced` (a replaced camp group moves its camp),
   `on_chest_opened` (`TRIGGER_OPEN_BLOSSOM_CHEST`) and the `TO_BAG` finish's
   `GrantBlossomBagReward` (`bag_reward`: island blossoms only, as official).
   - [x] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
     shows at its camp, and after the next 04:00 it may show at another.
   - [ ] **In-game:** with a ley line blossom on the host's Mondstadt map, have a second account
     join the world in co-op; the guest's map shows the same blossom at once.
-  - [ ] **In-game:** once activity conds are built and activity 2005 is open, finish island
-    blossom 15, 16 or 17 standing at its camp; its drop goes straight into the bag, and a
-    co-op player far from the camp gets nothing.
+  - [ ] **In-game:** with activity 2005 open and its cond 2005041 met, finish island
+    blossom 17 standing at its camp; its drop goes straight into the bag, and a co-op player far
+    from the camp gets nothing.
+  - [ ] **In-game:** open activity 2005 (`open-shen-cli activity calendar set activity
+    <schedule> 2005 <start> <end>`) and log in before its cond 2005041 is met; once it is met, island blossom 17 appears on the
+    map at its camp without a relog (`BlossomBriefInfoNotify`), and when the cond lapses it goes.
 - `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions,
   `city_of_area` and `fill_scene_area_rsp`.
   - [x] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
@@ -140,10 +144,12 @@ list).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/region_search.rs`: `plays_of_region`, official `findPlaySetByRegion`: a region's region
   search plays through their search groups. The plays are not built; none is ever open (079).
-- `src/reputation.rs`: `Reputation`, `add_exp` and level ups, entrances, `GetCityReputationInfoReq`,
-  `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
-  `CityReputationDataNotify` (rank 3900).
+- `src/reputation.rs`: `Reputation`, `add_exp` and level ups (also from a granted city exp item,
+  official `addExpItem`), entrances, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`,
+  the level, explore and parent quest claims and `CityReputationDataNotify` (rank 3900).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
+  - [ ] **In-game:** with Mondstadt's reputation open, run `give 315 400`; the console reports
+    no refusal and the Mondstadt reputation page shows the higher level and exp.
 - `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`, also
   past `CONST_VALUE_CITY_REPUTATION_PARAM` slot 4's forced time), the accept and cancel
   requests, the parent quest finish feed (`ReputationRequestFinished` after the reward) and
@@ -183,5 +189,5 @@ list).
     open, run `give 315` with enough exp to reach level 8; 81024 completes.
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and
     open the achievements; that achievement shows as complete.
-  - [ ] **In-game:** claim a ley line blossom of Wealth or Revelation; achievement 80023's
+  - [x] **In-game:** claim a ley line blossom of Wealth or Revelation; achievement 80023's
     progress moves by one.

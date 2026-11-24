@@ -14,9 +14,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, the optional rename and inappropriate name rows with
   `is_inappropriate_name` (official `isIpValidAvatarName`), `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
-  `GadgetTables` (with the optional `gather_bundles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
+  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
-  overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
+  overlays and the optional `GachaRestrictConfigData`), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::type_describe` (official `getMonsterTypeId` and its describe row),
   `creature_describe_id` (official `getCreatureDescribeId`) and `capture_tags` (official
@@ -226,13 +226,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   optional permanent schedule id), `GachaPoolRow` (with `flashCardProb`), `GachaProbRuleRow` of
   per item type `GachaProbRow`s with the optional Capturing Radiance `GachaRadianceRow`,
   `GachaRuleRow` (`GuaranteeKind`, `GuaranteeReset`, `GachaRuleWeight`), `GachaWishRow`,
-  `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
+  `GachaTokenDropRow`, the excel's `GachaRestrictRow` (the general limit by type code), and the
+  3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves),
   `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by chain id, and
   `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's base gadget and point offsets,
-  padding points kept so indexes match official).
+  padding points kept so indexes match official), and `TreeDropRow` keyed by the tree type code
+  `TREE_TYPES` gives each 7.2 `TreeType` name.
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   client interrupt, duration, single prepare, revive point, `param`, the four ability group
   lists); named fields only, as 7.2's
@@ -355,7 +357,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow` and `TribeQuestRow` (keyed by parent quest).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
-  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`.
+  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`, `CatalogRow`
+  with `CatalogType` (its 3.4 code).
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.
 - `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule` and `DestroyRule`), weapon

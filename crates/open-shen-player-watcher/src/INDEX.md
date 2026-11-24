@@ -46,8 +46,16 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   only the level kinds' refreshes read them.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
 - `global.rs`: Global watchers: the login pass (official `onLogin`), `on_quest_finished` (official
-  `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips); only
-  `PREDICATE_QUEST_FINISH` is evaluated, so current avatar and card game level rows stay off.
+  `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips and sends
+  `CataLogNewFinishedGlobalWatcherNotify` for a watcher a catalog syncs) and `catalog_all_data`
+  (the burst's `CataLogFinishedGlobalWatcherAllDataNotify`); only `PREDICATE_QUEST_FINISH` is
+  evaluated, so current avatar and card game level rows stay off.
+  - [ ] **In-game:** log in on an account past the Deshret guide's first watchers (catalog 2,
+    sync watchers 9013 to 9058 and 10046); the burst's `CataLogFinishedGlobalWatcherAllDataNotify`
+    lists catalog type 2 with the finished ones, and the guide book shows those entries done.
+  - [ ] **In-game:** unlock waypoint 547 in scene 3 (global row 9013,
+    `TRIGGER_UNLOCK_SPECIFIC_TRANS_POINT`) on an account that has not; the gate trace shows
+    `CataLogNewFinishedGlobalWatcherNotify` with catalog type 2 and 9013.
   - [ ] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an
     `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the
     tip is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
@@ -94,6 +102,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_CITY_REPUTATION_LEVEL`,
   `TRIGGER_HUNTING_FINISH_NUM`, `TRIGGER_HUNTING_FAIL_NUM` and `TRIGGER_OFFERING_LEVEL`, reported
   by feature-exploration, which installs the city, reputation and offering refreshes;
+  `TRIGGER_OBTAIN_WOOD_TYPE` and `TRIGGER_OBTAIN_WOOD_COUNT`, reported by feature-home, which
+  installs the type refresh;
   `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX`, reported by feature-achievement's codex;
   `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`,
   reported by feature-activity, which installs the first's refresh;

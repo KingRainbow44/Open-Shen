@@ -660,3 +660,7 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   `backfill_unlocks_the_entries_of_started_and_read_tips_silently`, `CodexIndex::push_tip_codex`
   and player-watcher's `PushTips::iter`, which only the backfill read. The in-game check for
   tips started before the Archive had tutorial entries is deleted.
+- [11-23-2026] (23:41:02) `QueryCodexMonsterBeKilledNumRsp`'s kill and capture counts are mapped
+  for 7.2 at 3 and 10 (009), so the Living Beings page shows the defeated count the answer
+  carries. The 7.2 page reads the capture list only for fish entries; `on_query_kills` still
+  answers 0 there, as nothing records a capture yet.

@@ -88,7 +88,7 @@ instructions_per_call = 5000000
 
 [game.world]
 area_polygon_check = false
-climate_meter = false
+climate_meter = true
 strict_point_scene = false
 strict_force_sync = false
 world_spawns = false
@@ -148,6 +148,10 @@ legendary_key_limit = 3
 # Crystal packs, the Welkin Moon and the battle pass are granted at once and cost nothing.
 # Off, a purchase is refused (retcode 661); the admin product grant still works.
 free_recharge = true
+
+[game.gacha]
+# Refuse a wish past its banner type's daily limit (retcode 1410), as official's switch does.
+general_restrict = false
 
 [game.gcg]
 match_punish_secs = []

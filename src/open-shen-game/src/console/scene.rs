@@ -1,14 +1,19 @@
-//! The custom `suite`, `leveltag` and `dungeon` commands, official GM ones on the target's scene.
+//! The custom `suite`, `group`, `leveltag` and `dungeon` commands on the target's scene.
 
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldOwner};
+use open_shen_lua::ScriptEvent;
 use open_shen_types::{DungeonId, GroupId};
 use open_shen_world_group::api::find_group;
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::suite::add_extra_suite;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::LevelTagId;
 use open_shen_world_scene::tags::change_level_tag;
 
 pub(super) const SUITE_USAGE: &str = "suite <group_id> <suite_id>";
+pub(super) const GROUP_USAGE: &str =
+    "group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]";
 pub(super) const LEVEL_TAG_USAGE: &str = "leveltag <level_tag_id>";
 pub(super) const DUNGEON_USAGE: &str = "dungeon <dungeon_id>";
 
@@ -29,6 +34,53 @@ pub(super) fn suite(
     add_extra_suite(world, group, suite).map_err(|error| error.to_string())?;
 
     Ok(vec![format!("added suite {suite} to group {}", group_id.0)])
+}
+
+/// What `group event` raises: the event, its first three params and its `source_name`.
+#[derive(Debug, PartialEq, Eq)]
+struct GroupEventArgs {
+    group: GroupId,
+    kind: EventType,
+    params: [i64; 3],
+    source: String,
+}
+
+/// A Lua event on a group loaded in the player's scene, for events the pack never raises.
+pub(super) fn group(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let GroupEventArgs {
+        group: group_id,
+        kind,
+        params: [param1, param2, param3],
+        source,
+    } = group_event_args(args)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene;
+    let group = find_group(world, scene, group_id)
+        .ok_or_else(|| format!("group {} is not loaded in the player's scene", group_id.0))?;
+
+    let evt = ScriptEvent {
+        param1,
+        param2,
+        param3,
+        uid: Some(uid),
+        source_name: source,
+        ..Default::default()
+    };
+    let event = GroupEvent::new(kind, GroupTarget::Group(group), evt);
+    raise(world, event);
+
+    Ok(vec![format!(
+        "raised {} on group {}",
+        kind.lua_name(),
+        group_id.0
+    )])
 }
 
 /// Official GM `LEVEL_TAG CHANGE` without its cooldown check; the tags are the owner's.
@@ -82,6 +134,35 @@ fn suite_args(args: &[String]) -> Result<(GroupId, u32), String> {
     Ok((group, suite))
 }
 
+fn group_event_args(args: &[String]) -> Result<GroupEventArgs, String> {
+    let usage = || format!("usage: {GROUP_USAGE}");
+    let [action, group, event, rest @ ..] = args else {
+        return Err(usage());
+    };
+    if !action.eq_ignore_ascii_case("event") || rest.len() > 4 {
+        return Err(usage());
+    }
+
+    let group = group.parse().map(GroupId).map_err(|_| usage())?;
+    let kind = EventType::ALL
+        .iter()
+        .find(|kind| kind.lua_name().eq_ignore_ascii_case(event))
+        .copied()
+        .ok_or_else(|| format!("no event {event}"))?;
+    let mut params = [0; 3];
+    for (param, text) in params.iter_mut().zip(rest) {
+        *param = text.parse().map_err(|_| usage())?;
+    }
+    let source = rest.get(3).cloned().unwrap_or_default();
+
+    Ok(GroupEventArgs {
+        group,
+        kind,
+        params,
+        source,
+    })
+}
+
 fn one_id(args: &[String], usage: &str) -> Result<u32, String> {
     let [id] = args else {
         return Err(format!("usage: {usage}"));
@@ -101,6 +182,52 @@ mod tests {
 
         assert_eq!(parse("133004441 1"), Ok((GroupId(133_004_441), 1)));
         for refused in ["", "133004441", "133004441 1 2", "x 1", "133004441 -1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn group_event_takes_a_group_an_event_name_and_optional_params_and_source() {
+        let parse = |line: &str| group_event_args(&tokenize(line).unwrap());
+        let event = |params: [i64; 3], source: &str| GroupEventArgs {
+            group: GroupId(133_217_160),
+            kind: EventType::QuestStart,
+            params,
+            source: source.to_owned(),
+        };
+
+        assert_eq!(
+            parse("event 133217160 EVENT_QUEST_START"),
+            Ok(event([0; 3], ""))
+        );
+        assert_eq!(
+            parse("event 133217160 event_quest_start 7221003 0 -1 7221003"),
+            Ok(event([7_221_003, 0, -1], "7221003"))
+        );
+        assert_eq!(
+            parse("event 133217160 EVENT_QUEST_START 7221003"),
+            Ok(event([7_221_003, 0, 0], ""))
+        );
+    }
+
+    #[test]
+    fn group_event_refuses_an_unknown_event_or_a_bad_param() {
+        let parse = |line: &str| group_event_args(&tokenize(line).unwrap());
+        let usage = Err(format!("usage: {GROUP_USAGE}"));
+
+        assert_eq!(
+            parse("event 133217160 EVENT_NOPE"),
+            Err("no event EVENT_NOPE".to_owned())
+        );
+        for refused in [
+            "",
+            "event",
+            "event 133217160",
+            "suite 133217160 EVENT_QUEST_START",
+            "event x EVENT_QUEST_START",
+            "event 133217160 EVENT_QUEST_START x",
+            "event 133217160 EVENT_QUEST_START 1 2 3 source extra",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

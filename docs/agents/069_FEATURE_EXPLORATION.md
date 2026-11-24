@@ -338,9 +338,10 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan);
   suites), with the row's chest gadget again and its uid lists and `dead_time`; a set
   `dead_time` starts the life timer again (official `start`). A changed `BlossomChest` dirties
   the part.
-- Not built: the reward point records, and the item limit: official takes the refresh row's
-  `itemLimitType`, else `ITEM_LIMIT_BLOSSOM_CHEST_DROP` (56); `ItemLimit` has no blossom variant
-  yet, so the grant takes the chest limit.
+- The reward point records (world-gadget `reward_point.rs`) and the item limit: official takes
+  the refresh row's `itemLimitType`, else `ITEM_LIMIT_BLOSSOM_CHEST_DROP` (56); the grant takes
+  `ItemLimit::BlossomChestDrop`. Not built: the 7.2 rows 13 to 17's own activity limits, which
+  resources does not read and `ItemLimit` has no variant for.
 - Tests (world-gadget), added: `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`,
   `a_claim_tells_who_opened_a_chest_of_which_refresh_type`.
 - Tests (world-gadget): `a_created_chest_appears_with_its_blossom_info`,
@@ -968,7 +969,7 @@ pub fn receive_all(world: &mut World, player: Entity, collection_type: u32) -> u
   type of `CatalogExcelConfigData` with a `syncWatcherList` the finished global watchers, and
   its watcher observer `CataLogNewFinishedGlobalWatcherNotify`. The 7.2 Aranara catalog row has
   no `syncWatcherList` (only the Deshret guide row does), so neither carries anything for the
-  Aranyaka; not built (Tasks).
+  Aranyaka; player-watcher's `global.rs` sends both for the Deshret guide (Tasks).
 
 ### `fishing` (stage 3)
 
@@ -1619,8 +1620,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   entering the world (and the owner), `TO_BAG` rewards, scene tag conds and their refresh,
   official `onGroupsReplace`; refreshing on quest finish is the 60 s check's. The chest's open
   state 45, `BlossomChestOpened` and save part, under "The blossom chest".
-- [ ] Blossom activity conds and refreshing on them (062's cond facts), and the chest's reward
-  point records and item limit.
+- [x] Blossom activity conds and refreshing on them (062's cond facts), and the chest's reward
+  point records and item limit (`ITEM_LIMIT_BLOSSOM_CHEST_DROP`; rows 13 to 17's own activity
+  limits are not kept), as designed in Progress 11-23 22:11:17.
 - [x] The 7.2 field numbers of `BlossomChestInfo` (009's owner): the 7.2 client numbers it as the
   shared 3.4 message, so the chest's appear already sends the 7.2 numbers.
 - [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
@@ -1734,9 +1736,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `from_state` and which `target_state`; both are `AranaraCollectionState`, at struct offsets
   0x1C and 0x20 between `collection_type` and `collection_id`. Settled from the 7.2 client's
   870 handler: 8 is `from_state`, 12 `target_state` (Progress 11-23 08:50:16).
-- [ ] Official `notifyAllData`'s `CataLogFinishedGlobalWatcherAllDataNotify` and the watcher
+- [x] Official `notifyAllData`'s `CataLogFinishedGlobalWatcherAllDataNotify` and the watcher
   observer's `CataLogNewFinishedGlobalWatcherNotify` (the catalog table, the finished global
-  watchers per catalog type); only the Deshret guide row has sync watchers in 7.2.
+  watchers per catalog type); only the Deshret guide row has sync watchers in 7.2. Built in
+  player-watcher's `global.rs` (Progress 11-23 22:11:17).
 - [ ] Recovery (this and each recovery task below is settled from the 7.2 client binary, not
   decided): `ReputationLevel`'s `LBPGCPBMBBK` and `OOHICIKJAHN` are both 3 on every 7.2 row, so
   value matching cannot say which is `requestNum` and which is `requestAcceptNum`. 018 records
@@ -2052,3 +2055,59 @@ None.
   group load calls `ChangeDeathZone(330111, {is_open = true})` when `GetDeathZoneStatus` reads 0),
   which the official server runs the same way; the matched zones still start closed. No code
   change; the seam's in-game check is reworded to expect the reopen, not run.
+- [11-23-2026] (22:11:17) Design, W7 on `feat/feature-exploration-blossom-conds-and-catalog`:
+  - Activity conds (official `checkRefreshCondIsMeet`, `onActivityCondMeet`/`Expire`):
+    `BlossomReads::activity_cond: fn(&World, Entity, u32, u32) -> bool` (official
+    `PlayerActivityComp::isActivityCondMeet`: the activity's record is opening and the cond met),
+    false by default; `BLOSSOM_REFRESH_COND_ACTIVITY_COND` holds when every `(activity, cond)`
+    pair of its params does, an odd count fails. `blossom::on_activity_cond_changed(world,
+    player, cond_id)` runs `try_refresh` with the notify, own world only, when some refresh row's
+    activity cond names the cond (official `isRefreshActivityCond`, whose table is not in the 3.4
+    sources: agent pick). The seam (feature-activity built in) installs the read and routes 062's
+    `ActivityCondChanged` to it. Tests: `an_activity_cond_holds_only_when_every_pair_is_met_and_an_empty_one_holds`,
+    `a_refresh_activity_cond_change_refreshes_and_another_cond_does_not`. The seam is an in-game
+    check.
+  - Reward points (official `PlayerWorld::reward_point_map_`): world-gadget `reward_point.rs`,
+    `RewardPoints` (a world resource by group and config id: create second, qualified and
+    remaining uids), `create`, `interact`, `destroy` and `latest_reserved_time(world, uid)`
+    (official `getRewardPointLatestReservedTimeForPlayer` over
+    `CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG`). `blossom_chest::create` records one for the
+    qualified players, `apply` takes the claimer off it and the chest's `destroy` drops it. Not
+    saved, as official. Its readers (033's kick check and `quit_mp_valid_time`) stay 033's.
+    Tests: `reward_point.rs`'s `a_point_reserves_its_remaining_players_until_the_reserved_time`,
+    world-gadget's `a_blossom_chest_records_its_reward_point_until_it_goes`.
+  - Item limit: world-gadget's `ItemLimit::BlossomChestDrop` (official
+    `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, 56), the blossom claim's grant; nothing reads the limit yet.
+    The 7.2 rows 13 to 17 carry their own `itemLimitType` (the dragon spine and summer time
+    activity limits); resources does not read it and `ItemLimit` has no activity limits, so
+    those rows take 56 too.
+  - Catalog (official `PlayerAranaraCollectionComp::notifyAllData` and
+    `onWatcherProgressUpdate`): resources' `CatalogRow { id, kind: CatalogType, sync_watcher_list }`
+    from `CatalogExcelConfigData` in `WatcherTables::catalogs`; player-watcher's login burst sends
+    `CataLogFinishedGlobalWatcherAllDataNotify` after `PushTipsAllDataNotify` (one entry per
+    catalog type with sync watchers, its finished ones; official sends it after
+    `AranaraCollectionDataNotify`: agent pick, the finished set is this crate's), and
+    `global::finish` sends `CataLogNewFinishedGlobalWatcherNotify` for a watcher a catalog
+    syncs. Tests: resources' `a_catalog_row_reads_its_type_and_sync_watchers`, player-watcher's
+    `the_burst_lists_each_catalogs_finished_global_watchers` and
+    `finishing_a_catalogs_global_watcher_tells_the_client`. Notifies are in-game checks.
+- [11-23-2026] (22:42:52) W7 built as designed above. Tests seen failing against `todo!()` first:
+  `an_activity_cond_holds_only_when_every_pair_is_met_and_an_empty_one_holds`,
+  `a_refresh_activity_cond_change_refreshes_and_another_cond_does_not`, both `reward_point.rs`
+  tests, `a_blossom_chest_records_its_reward_point_until_it_goes` and both catalog notify tests;
+  resources' `a_catalog_row_reads_its_type_and_sync_watchers` was written with the row and not
+  seen failing. The fixture pack gains two catalog rows. Boxes ticked: the activity cond, reward
+  point and item limit task and the catalog notify task. In-game checks on the
+  feature-exploration `blossom.rs` and player-watcher `global.rs` entries, unticked, not run.
+- [11-23-2026] (23:17:21) In-game finding R12-2 on `feat/feature-exploration-blossom-conds-and-catalog`: a
+  teleport to a Mondstadt camp loaded enough groups that the 800 signal settle guard dropped the
+  queued `GroupDispatch`es, so the camp's `EVENT_GROUP_REFRESH` never created the outcrop.
+  020's `Event::COUNTS_TOWARD_CAP` and 046's per group loop cap fix it; the script binding
+  tests (the camp group's own load creates the outcrop, a 900-gadget group loading in the same
+  settle) failed first and pass on that exemption. In-game check on
+  `open-shen-script-feature-exploration`'s `blossom.rs` entry, unticked, not run.
+- [11-23-2026] (23:47:43) `fix/game-ingame-t2-r14-fails`: `reputation::on_player_event` adds a
+  city's exp for every city exp item in `ItemsObtained` (official `addExpItem`), so `add_exp` runs
+  for an item grant outside this crate's rewards too (055 now classifies the items). Test
+  `granting_a_city_s_virtual_item_adds_that_city_s_exp` seen failing first. In-game check on
+  `reputation.rs`, not run.

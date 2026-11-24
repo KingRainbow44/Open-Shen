@@ -48,7 +48,7 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   `on_level`, `LayoutChange` and `on_layout` (032 calls it after each save or realm change),
   `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts, and `basic_info`
   and `comfort_info` for a player outside the home.
-  - [ ] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
+  - [x] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
     in again outside the home; the furnishing inventory shows that piece as placed.
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
@@ -65,7 +65,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
   realm currency, companion talks, rewards and companionship exp, the arrangement watchers and
   the companions shown after a save, `install_refreshes` for the arrangement watchers' recount
-  on add, `self_home_entered` and `home_room_entered`, and `plant_gathered` for 032).
+  on add, `self_home_entered` and `home_room_entered`, `plant_gathered` for 032, and
+  `wood_obtained` with the obtained wood types' refresh for 032's tree drops).
   - [ ] **In-game:** with achievement 81087 (`HOME_FIELD_GATHER_COUNT`, field 372501) open,
     harvest ripe crops from a field furnishing 372501; its progress moves by one per pick.
   - [x] **In-game:** enter your own realm from the pot; achievement 81049
@@ -75,7 +76,7 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   - [ ] **In-game:** place 50 furnishings in the current realm and save; achievement 81071
     (`ARRANGEMENT_FURNITURE_COUNT`, type 0) completes, and its progress before that matches the
     placed count.
-  - [ ] **In-game:** place furnishing 373501 and save; achievement 81086
+  - [x] **In-game:** place furnishing 373501 and save; achievement 81086
     (`ARRANGEMENT_FURNITURE`) completes.
   - [ ] **In-game:** raise a realm's adeptal energy to 20000 and save; achievement 81050
     (`HOME_MODULE_COMFORT_VALUE`) completes.

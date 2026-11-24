@@ -200,7 +200,7 @@ area_polygon_check = false
 strict_point_scene = false
 strict_force_sync = false
 world_spawns = false
-climate_meter = false
+climate_meter = true
 [game.world.speed_check]      # 039
 enforce = false
 kick = false
@@ -227,6 +227,8 @@ timezone = "UTC"
 legendary_key_limit = 3
 [game.shop]                   # 064
 # rotate_anchor = "2020-10-01T04:00:01+08:00"   unset: each row's own beginTime
+[game.gacha]                  # 063
+general_restrict = false
 [game.gcg]                    # 074
 match_punish_secs = []
 [game.home]                   # 052, 075
@@ -556,7 +558,7 @@ Rules:
    owner in 030's section table: `[game.lua]` (019's `VmLimits`), `[game.world]`
    (`area_polygon_check`, `strict_point_scene`, `strict_force_sync`, `world_spawns`, `climate_meter`), `[game.world.speed_check]` (`enforce`, `kick`),
    `[game.world.drop]` (`max_split_count`), `[game.combat]`, `[game.ability]`, `[game.groups]`,
-   `[game.audit]`, `[game.daily]`, `[game.player.bag]`, `[game.shop]`, `[game.gcg]`,
+   `[game.audit]`, `[game.daily]`, `[game.player.bag]`, `[game.shop]`, `[game.gacha]`, `[game.gcg]`,
    `[game.home]` and `[game.mail]`. The game's world preset (030) turns them into world resources
    before any plugin's `init_world` runs; logic crates never read config themselves. Multi's
    `[multi.gcg] operation_timers` (076, default none) is a `MultiConfig` field (036).

@@ -77,6 +77,8 @@ pub struct BlossomReads {
     pub show_level: fn(&World, u32, u32) -> u32,
     /// Official `isSceneTagValid` on the player's own scene of that tag's row.
     pub scene_tag: fn(&World, Entity, u32) -> bool,
+    /// Official `isActivityCondMeet(activity, cond)`: the activity is opening, the cond met.
+    pub activity_cond: fn(&World, Entity, u32, u32) -> bool,
 }
 
 impl Default for BlossomReads {
@@ -86,6 +88,7 @@ impl Default for BlossomReads {
             can_register: |_, _, _| true,
             show_level: |_, base, _| base,
             scene_tag: |_, _, _| false,
+            activity_cond: |_, _, _, _| false,
         }
     }
 }
@@ -206,8 +209,11 @@ fn camp_by_group(world: &World, owner: Entity, group: GroupId) -> Option<(u32, C
     Some((camp_id, camp))
 }
 
-/// Official `checkRefreshCondIsMeet`; activity and 7.2-only conds never hold here.
+/// Official `checkRefreshCondIsMeet`; 7.2-only conds never hold here.
 fn cond_met(world: &World, player: Entity, cond: &BlossomRefreshCond) -> bool {
+    if cond.kind == BlossomRefreshCondType::ActivityCond {
+        return activity_conds_met(world, player, &cond.param);
+    }
     let [param] = cond.param[..] else {
         return false;
     };
@@ -219,6 +225,30 @@ fn cond_met(world: &World, player: Entity, cond: &BlossomRefreshCond) -> bool {
         BlossomRefreshCondType::SceneTagAdded => (reads(world).scene_tag)(world, player, param),
         _ => false,
     }
+}
+
+/// `(activity, cond)` pairs, every one met; an odd count fails and none holds, as official.
+fn activity_conds_met(world: &World, player: Entity, params: &[u32]) -> bool {
+    let read = reads(world).activity_cond;
+    let (pairs, rest) = params.as_chunks::<2>();
+    if !rest.is_empty() {
+        return false;
+    }
+
+    pairs
+        .iter()
+        .all(|[activity, cond]| read(world, player, *activity, *cond))
+}
+
+/// Official `isRefreshActivityCond`: some refresh row's activity cond names it.
+fn is_refresh_activity_cond(tables: &ExplorationTables, cond_id: u32) -> bool {
+    let conds = tables
+        .blossom_refreshes
+        .iter()
+        .flat_map(|row| &row.refresh_cond_vec)
+        .filter(|cond| cond.kind == BlossomRefreshCondType::ActivityCond);
+    let mut named = conds.flat_map(|cond| cond.param.as_chunks::<2>().0.iter().map(|pair| pair[1]));
+    named.any(|id| id == cond_id)
 }
 
 /// The checks `genCityRefreshIdMap` and `checkAndRepairBlossomData` share.
@@ -279,6 +309,14 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::WorldLevelChanged { new, .. } => world_level_changed(world, player, new),
         PlayerEventKind::DailyRefresh { .. } => prune_sections(world, player),
         _ => {}
+    }
+}
+
+/// Official `onActivityCondMeet` and `onActivityCondExpire`: only a refresh's own cond reruns it.
+pub fn on_activity_cond_changed(world: &mut World, player: Entity, cond_id: u32) {
+    let refreshes = is_refresh_activity_cond(data(world).exploration(), cond_id);
+    if refreshes && own_world(world, player) {
+        try_refresh(world, player, true);
     }
 }
 
@@ -1384,6 +1422,52 @@ mod tests {
 
         assert!(cond_met(&harness.world, harness.player, &cond(108)));
         assert!(!cond_met(&harness.world, harness.player, &cond(109)));
+    }
+
+    #[test]
+    fn an_activity_cond_holds_only_when_every_pair_is_met_and_an_empty_one_holds() {
+        let mut harness = Harness::new();
+        let mut reads = reads(&harness.world);
+        reads.activity_cond = |_, _, activity, cond| (activity, cond) == (2005, 2005011);
+        harness.world.insert_resource(reads);
+        let cond = |param: &[u32]| BlossomRefreshCond {
+            kind: BlossomRefreshCondType::ActivityCond,
+            param: param.to_vec(),
+        };
+
+        let one = cond(&[2005, 2005011]);
+        let both = cond(&[2005, 2005011, 2005, 2005041]);
+        assert!(cond_met(&harness.world, harness.player, &one));
+        assert!(!cond_met(&harness.world, harness.player, &both));
+        assert!(!cond_met(&harness.world, harness.player, &cond(&[2005])));
+        assert!(cond_met(&harness.world, harness.player, &cond(&[])));
+    }
+
+    #[test]
+    fn a_refresh_activity_cond_change_refreshes_and_another_cond_does_not() {
+        let mut harness = Harness::new();
+        let met = BlossomReads {
+            activity_cond: |_, _, _, _| true,
+            ..reads(&harness.world)
+        };
+        harness.world.insert_resource(met);
+
+        on_activity_cond_changed(&mut harness.world, harness.player, EVENT_COND + 1);
+        assert!(!blossoms(&harness).refreshes.contains_key(&BLOSSOM_EVENT));
+
+        on_activity_cond_changed(&mut harness.world, harness.player, EVENT_COND);
+        harness.settle();
+        let camps = &blossoms(&harness).refreshes[&BLOSSOM_EVENT].camps;
+        assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_SECOND]);
+        assert!(!harness.sent_of::<BlossomBriefInfoNotify>().is_empty());
+
+        harness.world.insert_resource(BlossomReads {
+            activity_cond: |_, _, _, _| false,
+            ..met
+        });
+        on_activity_cond_changed(&mut harness.world, harness.player, EVENT_COND);
+        harness.settle();
+        assert!(!blossoms(&harness).refreshes.contains_key(&BLOSSOM_EVENT));
     }
 
     #[test]

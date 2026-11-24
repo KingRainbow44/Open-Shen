@@ -212,6 +212,8 @@ message SceneProgressCompBin {
   repeated MapMarkBin marks = 3;
   // Gadget chain id to level.
   map<uint32, uint32> gadget_chains = 4;
+  // Official `obtained_wood_type_list`: tree types that dropped wood.
+  repeated uint32 obtained_wood_types = 5;
 }
 
 message ScenePointsBin {

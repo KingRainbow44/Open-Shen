@@ -184,6 +184,7 @@ pub struct GameSections {
     pub daily: DailySection,             // [game.daily] -> DailyRules, 054
     pub player: PlayerSection,           // [game.player.bag] -> BagLimits 055, .teams 057
     pub shop: ShopSection,               // [game.shop], 064
+    pub gacha: GachaSection,             // [game.gacha] -> GachaRules, 063
     pub gcg: GcgSection,                 // [game.gcg], 074
     pub home: HomeSection,               // [game.home], 052 075
     pub exploration: ExplorationSection, // [game.exploration] -> TribalRules, 069
@@ -217,7 +218,7 @@ off or unset by default where they are stricter than the official server (001 pr
 |---|---|---|
 | `[game]` | `region_id = 0` (official `Config::getRegionId`, sent in `PlayerDataNotify`) | 054 |
 | `[game.lua]` | `memory_bytes` 64 MiB, `instructions_per_call` 5,000,000 (019's `VmLimits`) | 019, read by 046 |
-| `[game.world]` | `area_polygon_check = false`, `strict_point_scene = false`, `strict_force_sync = false`, `world_spawns = false`, `climate_meter = false` (039's climate meter, off until 045 resists it) | 039, 040, 041, 049 |
+| `[game.world]` | `area_polygon_check = false`, `strict_point_scene = false`, `strict_force_sync = false`, `world_spawns = false`, `climate_meter = true` (039's climate meter, official, on since 045 resists it) | 039, 040, 041, 049 |
 | `[game.world.speed_check]` | `enforce = false`, `kick = false` | 039 |
 | `[game.world.drop]` | `max_split_count = 10` | 048 |
 | `[game.world.gather]` | `respawn_after_ms = 172800000` (48 h), `check_every_ms = 60000` (048's `GatherConfig`, one flat period until the gather save types are recovered) | 048 |
@@ -229,6 +230,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.daily]` | `timezone = "UTC"` | 054 |
 | `[game.player.bag]` | `weapons`, `relics`, `material_kinds`, `furniture_kinds`, each `{ soft, hard }`; unset takes the pack's 7.2 constants; `legendary_key_limit = 3` (`LegendaryKeyLimit`) | 055 |
 | `[game.shop]` | `rotate_anchor` unset (RFC 3339) | 064 |
+| `[game.gacha]` | `general_restrict = false` (063's `GachaRules`, official `isGeneralGachaRestrictEnabled`) | 063 |
 | `[game.gcg]` | `match_punish_secs = []` | 074 |
 | `[game.home]` | `limited_shop_pools` (the `level`, `pool_id`, `count` rows of `HomeWorldLeastShopExcelConfigData`; default: AstaPS-Resource's rows), read only when the rows are not recovered from the 7.2 client; `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field. `HomeSection` below carries both | 052, 075 |
 | `[game.exploration]` | `tribal_open_when_unresolved = true` (069's `TribalRules`) | 069 |

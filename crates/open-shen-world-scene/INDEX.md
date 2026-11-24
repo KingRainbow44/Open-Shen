@@ -105,6 +105,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `TsurumiRegionalMist`) resets and emits `ClimateMeterFull` with official
   `getTransClimateEnterSceneReason`'s reason; `trans_target` picks the unlocked trans point
   nearest on the plane, else the first listed (official `checkTransferPlayerOnTransClimateFull`).
+  `ClimateResistHook` (world-ability's resist sum, `ResistQuery`) scales each rise and fade;
+  `change_climate_meter` and `reset_climate_meter` (official `changeCurClimateMeter` and
+  `resetCurClimateMeter`) move the meter for 045's climate actions.
   - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills
     and the cold debuff shows, then the second debuff once full.
   - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second
@@ -365,8 +368,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   each open or close and the 1 s check (`ClimateCheck`), `enter_weather_area` (ScriptLib
   `EnterWeatherArea`), `force_climate` (official GM `WEATHER`: a runtime `ForcedClimates` entry
   over the player's height area's default, notified to everyone standing in it, read by
-  `climate_at` too and dropped when the area closes), and the `SceneAreaWeatherNotify` builder
-  (official `WeatherArea::toClient`).
+  `climate_at` too and dropped when the area closes), `set_ability_climate` (045's
+  `ChangeEnviroWeather`: a runtime `AbilityClimates` entry over the forced and default climate,
+  its `trans_duration` kept in later notifies, dropped when the area closes),
+  `weather_area_by_position`, and the `SceneAreaWeatherNotify` builder (official
+  `WeatherArea::toClient`).
   - [ ] **In-game:** in scene 3 walk from x -3034, z -4300 south past z -4390; the sunny sky of
     weather area 3084 turns to area 3048's mist within a load cell past the line and back on
     walking north, with no reload (no script or quest exec toggles either area).

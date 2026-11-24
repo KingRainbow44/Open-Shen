@@ -13,6 +13,7 @@ open-shen-player-core = { workspace = true }
 open-shen-proto = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-types = { workspace = true }
+open-shen-world-ability = { workspace = true }
 open-shen-world-combat = { workspace = true }
 open-shen-world-group = { workspace = true }
 open-shen-world-scene = { workspace = true }

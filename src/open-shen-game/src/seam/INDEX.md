@@ -232,7 +232,9 @@ and info hooks, and the moderation callout.
   with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
   `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
-  unregistering the settled activity's group link bundles; `PlayerJoinedWorld` sends the guest
+  unregistering the settled activity's group link bundles; with feature-activity also the
+  blossom activity cond read (official `isActivityCondMeet`) and 062's `ActivityCondChanged` to
+  the player's own blossoms; `PlayerJoinedWorld` sends the guest
   the host's `WorldAllRoutineTypeNotify`, `WorldOwnerBlossomBriefInfoNotify`,
   `GroupLinkAllNotify` and `DeathZoneInfoNotify`, the owner's first `SceneInitFinished` the first
   two, and every `SceneInitFinished` the owner's `DeathZoneInfoNotify`; a 1 s player-clock timer per
@@ -421,9 +423,8 @@ and info hooks, and the moderation callout.
     new realm loads.
   - [ ] **In-game:** visit a friend's home on a Saturday and buy from
     the merchant; the goods arrive and the count drops for the owner too.
-  - [ ] **In-game:** blocked on recovering the 7.2 ids of `HomeSceneInitFinishReq`,
-    `HomePlantSeedReq` and `HomeLimitedShopGoodsListReq`: enter the realm, sow a field and open
-    the merchant's goods; the loading finishes, the seeds are taken and the goods list.
+  - [ ] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading
+    finishes, the Plant page lists the fields, the seeds are taken and the goods list.
 - `hunting.rs`: With feature-exploration and world-gadget, the bounty glue: the
   `HuntingAbilityGroup` executor (world-ability's none filter), `NotifyHuntingFinal` as
   `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, `PlayerJoinedWorld` to
@@ -534,7 +535,7 @@ and info hooks, and the moderation callout.
   `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber, official `Gadget::dropDie`: the script
   `drop_id` once at each owner's level under `GADGET_DIE`, the same way. The `SubfieldDropped`
   subscriber, official `subfieldDropItem`: the subfield's drop once per owner under
-  `SUBFIELD_DROP`, the same way.
+  `SUBFIELD_DROP`, the same way. `drop_for` returns the roll, which `tree.rs` reads.
   - [ ] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
@@ -787,6 +788,13 @@ and info hooks, and the moderation callout.
     field, and quitting the Abyss gives back the normal party.
   - [x] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once,
     and finishing it still records its stars and opens the next chamber.
+- `tree.rs`: With world-gadget, `HitTreeNotify` (official `PlayerSceneComp::hitTree`): a valid
+  tree type in a big world scene, player-core's `scene_progress::hit` with the hit tree consts,
+  then the type's `TreeDropExcelConfigData` drop rolled once by `monster_drop.rs` at `drop_pos`
+  under `HIT_TREE_DROP`; landed items add the type to `ObtainedWoodTypes` and, with
+  feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count.
+  - [ ] **In-game:** attack a birch or pine tree near Mondstadt in the open world; one wood log
+    drops at the tree and goes to the bag, and a second hit within half a second drops nothing.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`

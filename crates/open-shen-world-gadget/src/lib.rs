@@ -22,6 +22,7 @@ pub mod persist;
 pub mod platform;
 pub mod proto;
 pub mod reward;
+pub mod reward_point;
 mod rotation;
 mod route;
 mod scene_env_animal;
@@ -205,6 +206,7 @@ fn init(world: &mut World, _: &WorldInit) {
     }
     world.init_resource::<interact::InteractLogLimit>();
     world.init_resource::<blossom_chest::PendingBlossomChests>();
+    world.init_resource::<reward_point::RewardPoints>();
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
     world.init_resource::<death::GadgetDieHooks>();

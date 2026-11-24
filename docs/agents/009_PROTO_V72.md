@@ -2117,6 +2117,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   field 1 (`HLLBEDHPFDM`, repeated uint32) is the Open Shen name `dungeon_id_list` (base 6): the
   handbook's Domains row looks up each id as a `DungeonExcelConfigData` row and merges their reward
   previews into its icons. Fields 7 and 12 stay unmapped. Golden test: a packed list round-trips.
+- [11-23-2026] (23:25:14) `fix/game-ingame-t2-r14-fails`, client recovery: `HomeSceneInitFinishReq`
+  is 7.2 9118, the fieldless class whose cmd id getter returns 9118; the home module sends it from
+  its scene init when the entered scene is a home scene, and logged sessions send an empty 9118
+  right after every home `SceneInitFinishReq`. Golden test: the empty body round-trips on 9118.
+- [11-23-2026] (23:41:02) `fix/game-ingame-t2-r14-fails`, client recovery:
+  `QueryCodexMonsterBeKilledNumRsp.be_killed_num_list` is 7.2 field 3 and `be_captured_num_list`
+  field 10. The codex module's handler pairs each with `codex_id_list` (9) into a count map; the
+  Living Beings page reads the field 3 map for kill and capture count entries and the field 10 map
+  for fish entries. Golden test: both lists round-trip beside the codex ids.
 - [11-24-2026] (00:45:00) `feat/proto-v72-m8-recovery-r1`, M8 recovery batch from static analysis
   of the 7.2 client (input 7) and one in-game capture; evidence in `overrides.json` and
   `names.toml`, golden tests in `v72/tests/golden.rs`. Method: find unmapped classes of the

@@ -82,6 +82,17 @@ pub struct SceneWeather(pub WeatherAreas);
 #[derive(Resource, Default)]
 pub struct ForcedClimates(pub HashMap<WeatherAreaId, ClimateType>);
 
+/// Official `WeatherArea`'s `ability_climate_type_` and `trans_duration_`; runtime only.
+#[derive(Resource, Default)]
+pub struct AbilityClimates(pub HashMap<WeatherAreaId, AbilityClimate>);
+
+/// What `ChangeEnviroWeather` left on a height area; `NONE` shows the area's own climate.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AbilityClimate {
+    pub climate: ClimateType,
+    pub trans_duration_s: f32,
+}
+
 /// Official looks the weather area up with the climate meter, once a second.
 pub(crate) const WEATHER_CHECK_PERIOD: Duration = Duration::from_secs(1);
 
@@ -184,6 +195,9 @@ pub fn close_weather_area(
 
     if let Some(mut forced) = world.get_resource_mut::<ForcedClimates>() {
         forced.0.remove(&area);
+    }
+    if let Some(mut ability) = world.get_resource_mut::<AbilityClimates>() {
+        ability.0.remove(&area);
     }
 
     let standing = players_in(world, scene).into_iter().filter(|&player| {
@@ -373,22 +387,24 @@ pub(crate) fn leave_weather(world: &mut World, player: Entity) {
 
 /// Official `updateClimateMeter`'s weather half, for each player in a scene and not entering.
 pub(crate) fn check_weather(world: &mut World, _: Fired) {
-    let mut players = world.query_filtered::<
-        (Entity, &PlayerLocation, Option<&ClimateCheck>),
-        (With<ScenePresence>, Without<Entering>),
-    >();
-    let due: Vec<(Entity, Vec3)> = players
+    let mut players = world.query_filtered::<(
+        Entity,
+        &ScenePresence,
+        &PlayerLocation,
+        Option<&ClimateCheck>,
+    ), Without<Entering>>();
+    let due: Vec<(Entity, SceneId, Vec3)> = players
         .iter(world)
-        .filter_map(|(player, location, last)| {
+        .filter_map(|(player, presence, location, last)| {
             let check = next_check(last.map(|check| check.0), location.pos)?;
-            Some((player, check))
+            Some((player, presence.scene_id, check))
         })
         .collect();
 
-    for (player, check) in due {
+    for (player, scene, check) in due {
         world.entity_mut(player).insert(ClimateCheck(check));
         let prev = previous_area(world, player);
-        let area = area_at(world, player, check, prev);
+        let area = area_at(world, scene, check, prev);
         update_current_weather(world, player, area);
     }
 }
@@ -427,16 +443,18 @@ fn previous_area(world: &World, player: Entity) -> Option<u32> {
 }
 
 fn refresh_weather(world: &mut World, player: Entity, prev: Option<u32>) {
+    let scene = world.get::<ScenePresence>(player).map(|at| at.scene_id);
     let pos = world
         .get::<PlayerLocation>(player)
         .map(|location| location.pos);
-    let area = pos.and_then(|pos| area_at(world, player, pos, prev));
+    let area = scene
+        .zip(pos)
+        .and_then(|(scene, pos)| area_at(world, scene, pos, prev));
     update_current_weather(world, player, area);
 }
 
-/// Official `findWeatherAreaByPosition` in the player's scene; none without a mesh cell there.
-fn area_at(world: &World, player: Entity, pos: Vec3, prev: Option<u32>) -> Option<WeatherAreaId> {
-    let scene = world.get::<ScenePresence>(player)?.scene_id;
+/// Official `findWeatherAreaByPosition`; none without a mesh cell there.
+fn area_at(world: &World, scene: SceneId, pos: Vec3, prev: Option<u32>) -> Option<WeatherAreaId> {
     let cell_of = world.get_resource::<WeatherCells>()?.0?;
     let cell = cell_of(world, scene, Vec2::new(pos.x, pos.z))?;
     let tables = world.resource::<GameData>().0.scene();
@@ -467,7 +485,16 @@ fn update_current_weather(world: &mut World, player: Entity, area: Option<Weathe
     notify_weather(world, player);
 }
 
+/// Official `getCurClimateType`: the ability's climate, else the forced or default one.
 fn area_climate(world: &World, area: WeatherAreaId) -> ClimateType {
+    let ability = world
+        .get_resource::<AbilityClimates>()
+        .and_then(|held| held.0.get(&area))
+        .map(|held| held.climate);
+    if let Some(climate) = ability.filter(|&climate| climate != ClimateType::NONE) {
+        return climate;
+    }
+
     let row = world.resource::<GameData>().0.scene().weathers.get(area.0);
     let forced = world.get_resource::<ForcedClimates>();
     row.map_or(ClimateType::NONE, |row| row_climate(row, forced))
@@ -505,6 +532,13 @@ pub fn force_climate(
         Some(climate) => forced.0.insert(area, climate),
         None => forced.0.remove(&area),
     };
+    retune_standing(world, area);
+
+    Some(area)
+}
+
+/// Official `notifyWeatherToPlayers` after an area's climate changed.
+fn retune_standing(world: &mut World, area: WeatherAreaId) {
     let climate = area_climate(world, area);
 
     let mut players = world.query::<(Entity, &mut PlayerWeather)>();
@@ -518,8 +552,28 @@ pub fn force_climate(
     for player in standing {
         notify_weather(world, player);
     }
+}
 
-    Some(area)
+/// Official `changeEnviroWeatherHander`'s tail on an open height area, then its players' notifies.
+pub fn set_ability_climate(
+    world: &mut World,
+    scene: SceneId,
+    area: WeatherAreaId,
+    ability: AbilityClimate,
+) -> Result<(), SceneError> {
+    if !scene_weather_areas(world, scene).open.contains(&area) {
+        return Err(SceneError::WeatherAreaNotOpen(area));
+    }
+
+    let mut held = world.get_resource_or_init::<AbilityClimates>();
+    held.0.insert(area, ability);
+    retune_standing(world, area);
+    Ok(())
+}
+
+/// Official `Scene::findWeatherAreaByPosition` with no previous area.
+pub fn weather_area_by_position(world: &World, scene: SceneId, pos: Vec3) -> Option<WeatherAreaId> {
+    area_at(world, scene, pos, None)
 }
 
 /// Quest exec `LockWeather`: official reads it only to hold the forecast refresh, not built here.
@@ -550,9 +604,14 @@ pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherN
     if row_scene.is_none() || row_scene != player_scene {
         return SceneAreaWeatherNotify::default();
     }
+    let trans_duration = world
+        .get_resource::<AbilityClimates>()
+        .and_then(|held| held.0.get(&weather.area))
+        .map_or(0.0, |held| held.trans_duration_s);
     SceneAreaWeatherNotify {
         weather_area_id: weather.area.0,
         climate_type: weather.climate.0,
+        trans_duration,
         ..SceneAreaWeatherNotify::default()
     }
 }
@@ -1158,5 +1217,80 @@ mod tests {
         let snowy = testing::LOCKED_WORLD_WEATHER.0;
         let untouched = scene_weather_areas(world, testing::LOCKED_WORLD);
         assert_eq!(untouched, areas(&[], &[snowy + 100]));
+    }
+
+    fn sent_transitions(harness: &mut testing::Harness) -> Vec<(u32, u32, f32)> {
+        harness
+            .sent::<SceneAreaWeatherNotify>()
+            .into_iter()
+            .map(|(_, notify)| {
+                let area = notify.weather_area_id;
+                (area, notify.climate_type, notify.trans_duration)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_ability_climate_wins_over_the_default_and_keeps_its_transition() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+        harness.clear_sent();
+        let snow = AbilityClimate {
+            climate: ClimateType(5),
+            trans_duration_s: 2.0,
+        };
+        let own = AbilityClimate {
+            climate: ClimateType::NONE,
+            trans_duration_s: 3.0,
+        };
+
+        set_ability_climate(&mut harness.world, SceneId(3), testing::RAINY, snow).unwrap();
+        let weather = *harness.world.get::<PlayerWeather>(owner).unwrap();
+        assert_eq!(weather.climate, ClimateType(5));
+        assert_eq!(sent_transitions(&mut harness), [(testing::RAINY.0, 5, 2.0)]);
+        set_ability_climate(&mut harness.world, SceneId(3), testing::RAINY, own).unwrap();
+
+        let weather = *harness.world.get::<PlayerWeather>(owner).unwrap();
+        assert_eq!(weather.climate, ClimateType(3));
+        assert_eq!(sent_transitions(&mut harness), [(testing::RAINY.0, 3, 3.0)]);
+    }
+
+    #[test]
+    fn an_ability_climate_needs_an_open_area_and_closing_drops_it() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let snow = AbilityClimate {
+            climate: ClimateType(5),
+            trans_duration_s: 2.0,
+        };
+
+        let closed = set_ability_climate(&mut harness.world, SceneId(3), testing::RAINY, snow);
+        assert!(matches!(closed, Err(SceneError::WeatherAreaNotOpen(_))));
+        open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+        set_ability_climate(&mut harness.world, SceneId(3), testing::RAINY, snow).unwrap();
+        close_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+
+        let held = harness.world.resource::<AbilityClimates>();
+        assert!(held.0.is_empty());
+    }
+
+    #[test]
+    fn the_area_by_position_is_the_open_height_area_there() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let inside = Vec3::new(1.0, testing::RAINY_TOP - 5.0, 3.0);
+        let outside = Vec3::new(150.0, testing::RAINY_TOP - 5.0, 3.0);
+
+        let before = weather_area_by_position(&harness.world, SceneId(3), inside);
+        open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+        let world = &harness.world;
+
+        assert_eq!(before, None);
+        assert_eq!(
+            weather_area_by_position(world, SceneId(3), inside),
+            Some(testing::RAINY)
+        );
+        assert_eq!(weather_area_by_position(world, SceneId(3), outside), None);
     }
 }

@@ -373,6 +373,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::HuntingFinishNum),
     leaf(T::HuntingFailNum),
     leaf(T::OfferingLevel),
+    leaf(T::ObtainWoodType),
+    leaf(T::ObtainWoodCount),
     leaf(T::UnlockFurnitureCount),
     leaf(T::FurnitureMake),
     leaf(T::HomeLevel),

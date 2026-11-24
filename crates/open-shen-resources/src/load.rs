@@ -486,6 +486,11 @@ impl ResourcePack {
             .expect("exploration tables requested at startup")
     }
 
+    /// `None` only in a test pack built without them; startup always requests them.
+    pub fn try_exploration(&self) -> Option<&ExplorationTables> {
+        self.exploration.as_ref()
+    }
+
     pub fn world_spawns(&self) -> &WorldSpawnTables {
         self.world_spawns
             .as_ref()

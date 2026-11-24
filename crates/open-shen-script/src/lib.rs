@@ -1,5 +1,6 @@
 //! The `ScriptLib` table group Lua calls, and the binding API every script crate builds on.
 
+mod ability_lua;
 mod bind;
 pub mod catalogue;
 mod cx;
@@ -37,6 +38,7 @@ fn build(r: &mut Registrar) {
     r.init_world(init);
     r.on_event(fns::on_cut_scene_ended);
     r.on_event(fns::on_chain_level_changed);
+    r.on_intent(ability_lua::execute);
 }
 
 fn init(world: &mut World, _: &WorldInit) {

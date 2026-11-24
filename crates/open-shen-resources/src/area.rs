@@ -49,11 +49,12 @@ use crate::excel::exploration::{
 };
 use crate::excel::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow};
 use crate::excel::gacha::{
-    GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaRuleRow, GachaTokenDropRow, GachaWishRow,
+    GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaRestrictRow, GachaRuleRow,
+    GachaTokenDropRow, GachaWishRow,
 };
 use crate::excel::gadget::{
     GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherBundleRow,
-    GatherRow,
+    GatherRow, TreeDropRow,
 };
 use crate::excel::gallery::GalleryRow;
 use crate::excel::group_link::{GroupLinksBundleRewardRow, GroupLinksBundleRow};
@@ -89,7 +90,7 @@ use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
 };
 use crate::excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
-use crate::excel::watcher::{GlobalWatcherRow, PushTipsRow};
+use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
@@ -254,6 +255,7 @@ const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
+const TREE_DROP_EXCEL: &str = "ExcelBinOutput/TreeDropExcelConfigData.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
 const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
@@ -318,6 +320,7 @@ const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json
 const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
 const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
+const CATALOG_EXCEL: &str = "ExcelBinOutput/CatalogExcelConfigData.json";
 const ACHIEVEMENT_EXCEL: &str = "ExcelBinOutput/AchievementExcelConfigData.json";
 const ACHIEVEMENT_GOAL_EXCEL: &str = "ExcelBinOutput/AchievementGoalExcelConfigData.json";
 const ANIMAL_CODEX_EXCEL: &str = "ExcelBinOutput/AnimalCodexExcelConfigData.json";
@@ -369,6 +372,7 @@ const GACHA_POOL_OVERLAY: &str = "Server/GachaPool.json";
 const GACHA_PROB_RULE_OVERLAY: &str = "Server/GachaProbRuleConfig.json";
 const GACHA_RULE_OVERLAY: &str = "Server/GachaRuleConfig.json";
 const GACHA_WISH_OVERLAY: &str = "Server/GachaWishConfig.json";
+const GACHA_RESTRICT_EXCEL: &str = "ExcelBinOutput/GachaRestrictConfigData.json";
 const GACHA_TOKEN_DROP_OVERLAY: &str = "Server/GachaTokenDrop.json";
 const GROUP_LINK_DEFAULT_OVERLAY: &str = "Server/GroupLinksBundleDefault.json";
 const DEATH_ZONE_OVERLAY: &str = "Server/ConfigDeathZone.json";
@@ -482,6 +486,8 @@ pub struct GadgetTables {
     pub fish: Table<FishRow>,
     pub fish_stocks: Table<FishStockRow>,
     pub fish_baits: Table<FishBaitRow>,
+    /// Optional; without it no hit tree drops wood.
+    pub tree_drops: Table<TreeDropRow>,
 }
 
 #[derive(Debug, Default)]
@@ -549,6 +555,7 @@ pub struct WorldSpawnTables {
 pub struct WatcherTables {
     pub globals: Table<GlobalWatcherRow>,
     pub push_tips: Table<PushTipsRow>,
+    pub catalogs: Table<CatalogRow>,
 }
 
 /// Achievements, their goals and the codex tables the Archive unlocks from.
@@ -577,6 +584,8 @@ pub struct GachaTables {
     /// Keyed by gacha type code.
     pub wishes: Table<GachaWishRow>,
     pub token_drops: Table<GachaTokenDropRow>,
+    /// The excel's general limits by gacha type, read only with the restriction switch on.
+    pub restricts: Table<GachaRestrictRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1129,6 +1138,7 @@ impl GadgetTables {
             fish: load.optional_table(FISH_EXCEL),
             fish_stocks: load.optional_table(FISH_STOCK_EXCEL),
             fish_baits: load.optional_table(FISH_BAIT_EXCEL),
+            tree_drops: load.optional_table(TREE_DROP_EXCEL),
         };
         load.finish(tables)
     }
@@ -1148,6 +1158,7 @@ impl GadgetTables {
             self.fish.len(),
             self.fish_stocks.len(),
             self.fish_baits.len(),
+            self.tree_drops.len(),
         ]
     }
 }
@@ -1277,12 +1288,17 @@ impl WatcherTables {
         let tables = Self {
             globals: load.read_table(GLOBAL_WATCHER_EXCEL),
             push_tips: load.read_table(PUSH_TIPS_EXCEL),
+            catalogs: load.read_table(CATALOG_EXCEL),
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.globals.len(), self.push_tips.len()]
+        vec![
+            self.globals.len(),
+            self.push_tips.len(),
+            self.catalogs.len(),
+        ]
     }
 }
 
@@ -1337,6 +1353,7 @@ impl GachaTables {
             rules: load.table(GACHA_RULE_OVERLAY, rules),
             wishes: load.table(GACHA_WISH_OVERLAY, wishes),
             token_drops: load.table(GACHA_TOKEN_DROP_OVERLAY, token_drops),
+            restricts: load.optional_table(GACHA_RESTRICT_EXCEL),
         };
         load.finish(tables)
     }
@@ -1349,6 +1366,7 @@ impl GachaTables {
             self.rules.len(),
             self.wishes.len(),
             self.token_drops.len(),
+            self.restricts.len(),
         ]
     }
 }

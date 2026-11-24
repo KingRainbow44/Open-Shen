@@ -60,6 +60,18 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
     })
 }
 
+/// The ban or punishment end official `checkCanMatch` writes into the start answer with `retcode`.
+pub fn refusal_end(progress: &GcgProgress, match_id: u32, retcode: Retcode) -> Option<UnixMillis> {
+    match retcode {
+        Retcode::GCG_BAN_MATCH => Some(progress.ban_match_until),
+        Retcode::GCG_MATCH_IN_PUNISH => {
+            let record = progress.matches.get(&match_id)?;
+            Some(record.punish_end)
+        }
+        _ => None,
+    }
+}
+
 /// Official `onMatchConfirmRefuse`: the punishment grows with each refusal, capped at the last.
 pub fn on_match_refused(
     progress: &mut GcgProgress,
@@ -168,6 +180,23 @@ mod tests {
         assert_eq!(check(&harness, MATCH), Err(Retcode::GCG_MATCH_IN_PUNISH));
         edit_progress(&mut harness, |progress| progress.matches.clear());
         assert!(check(&harness, MATCH).is_ok());
+    }
+
+    #[test]
+    fn a_ban_or_a_punishment_refusal_names_its_end() {
+        let mut progress = GcgProgress {
+            ban_match_until: LATER,
+            ..GcgProgress::default()
+        };
+        progress.matches.entry(MATCH).or_default().punish_end = NOW;
+
+        let end = |retcode| refusal_end(&progress, MATCH, retcode);
+
+        assert_eq!(end(Retcode::GCG_BAN_MATCH), Some(LATER));
+        assert_eq!(end(Retcode::GCG_MATCH_IN_PUNISH), Some(NOW));
+        assert_eq!(end(Retcode::GCG_CUR_DECK_INVALID), None);
+        let other = refusal_end(&progress, MATCH + 1, Retcode::GCG_MATCH_IN_PUNISH);
+        assert_eq!(other, None);
     }
 
     #[test]

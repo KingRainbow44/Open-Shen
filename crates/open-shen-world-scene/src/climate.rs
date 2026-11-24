@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
+use open_shen_resources::{ClimateSourceType, ClimateTrendType};
 use open_shen_types::{PointId, SceneId, Vec3};
 use tracing::warn;
 
@@ -56,6 +57,20 @@ pub struct ClimateBuffs {
     pub del: BTreeSet<u32>,
 }
 
+/// Official `calcTotalClimateMeterResistRatio`'s filters for one meter move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResistQuery {
+    pub climate_type: u32,
+    pub source: ClimateSourceType,
+    pub trend: ClimateTrendType,
+}
+
+pub type ClimateResistFn = fn(&World, Entity, ResistQuery) -> f32;
+
+/// The player's resist ratio, which world-ability sums from its mixins; unset reads as 1.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct ClimateResistHook(pub Option<ClimateResistFn>);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClimateCause {
     Tick,
@@ -82,14 +97,22 @@ impl ClimateMeter {
         i64::from((100.0 * self.meter) as i32)
     }
 
-    /// Official `updateClimateMeterByCurAreaClimate` with no resist mixin; true on a change.
-    pub(crate) fn update_by_area(&mut self, rates: &ClimateRates, inherit: f32) -> bool {
+    /// Official `updateClimateMeterByCurAreaClimate`, `ratio` its resist sum; true on a change.
+    pub(crate) fn update_by_area(
+        &mut self,
+        rates: &ClimateRates,
+        inherit: f32,
+        ratio: impl Fn(u32, ClimateTrendType) -> f32,
+    ) -> bool {
         if self.area_type == JsonClimateType::Normal.code() {
-            return self.settle_outside(rates);
+            return self.settle_outside(rates, ratio);
         }
 
         self.damping = Damping::Unarmed;
         if self.area_type != self.climate_type {
+            if ratio(self.area_type, ClimateTrendType::Rise) == 0.0 {
+                return false;
+            }
             self.meter *= inherit;
             self.climate_type = self.area_type;
             return true;
@@ -98,11 +121,16 @@ impl ClimateMeter {
             return false;
         };
 
-        self.add(speed, rates)
+        let rise = ratio(self.climate_type, ClimateTrendType::Rise);
+        self.add(rise * speed, rates)
     }
 
     /// An empty meter drops its type; a filled one waits out the damping, then fades.
-    fn settle_outside(&mut self, rates: &ClimateRates) -> bool {
+    fn settle_outside(
+        &mut self,
+        rates: &ClimateRates,
+        ratio: impl Fn(u32, ClimateTrendType) -> f32,
+    ) -> bool {
         let normal = JsonClimateType::Normal.code();
         if self.meter <= 0.0 {
             let changed = self.climate_type != normal;
@@ -115,7 +143,10 @@ impl ClimateMeter {
                 self.damping = Damping::LeftMs(rates.damping_ms);
                 false
             }
-            Damping::LeftMs(0) => self.add(-rates.fade_speed, rates),
+            Damping::LeftMs(0) => {
+                let fade = ratio(self.climate_type, ClimateTrendType::Fade);
+                self.add(-fade * rates.fade_speed, rates)
+            }
             Damping::LeftMs(left) => {
                 self.damping = Damping::LeftMs(left.max(TICK_MS) - TICK_MS);
                 false
@@ -128,6 +159,31 @@ impl ClimateMeter {
         self.meter = (self.meter + delta).min(rates.length).max(0.0);
 
         self.meter != old
+    }
+
+    /// Official `changeCurClimateMeter` under resist `ratio`: another type starts empty.
+    pub(crate) fn change(
+        &mut self,
+        climate_type: u32,
+        delta: f32,
+        ratio: f32,
+        rates: &ClimateRates,
+    ) -> bool {
+        if ratio == 0.0 {
+            return false;
+        }
+
+        let old = (self.climate_type, self.meter);
+        if climate_type != self.climate_type {
+            self.climate_type = climate_type;
+            self.meter = 0.0;
+        }
+        self.meter = (self.meter + ratio * delta).min(rates.length).max(0.0);
+        if self.meter <= 0.0 {
+            self.climate_type = JsonClimateType::Normal.code();
+        }
+
+        (self.climate_type, self.meter) != old
     }
 
     /// Official `checkTransferPlayerOnTransClimateFull`'s `resetCurClimateMeter`; true when full.
@@ -266,10 +322,55 @@ pub fn modify_climate_area(
     Ok(())
 }
 
+/// Official `changeCurClimateMeter` from an ability, with `climate_meter` on.
+pub fn change_climate_meter(world: &mut World, player: Entity, climate_type: u32, delta: f32) {
+    if !world.resource::<WorldSceneConfig>().climate_meter {
+        return;
+    }
+    let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
+        return;
+    };
+
+    let trend = if delta < 0.0 {
+        ClimateTrendType::Fade
+    } else {
+        ClimateTrendType::Rise
+    };
+    let query = ResistQuery {
+        climate_type,
+        source: ClimateSourceType::Other,
+        trend,
+    };
+    let ratio = resist_ratio(world, player, query);
+    let mut meter = world
+        .get::<ClimateMeter>(player)
+        .cloned()
+        .unwrap_or_default();
+    let changed = meter.change(climate_type, delta, ratio, rates());
+    let full = changed && meter.take_trans_full(rates());
+
+    store_meter(world, player, scene, meter, changed, full);
+}
+
+/// Official `resetCurClimateMeter`: drained to Normal, as an ability fade the resists may hold.
+pub fn reset_climate_meter(world: &mut World, player: Entity) {
+    let held = world
+        .get::<ClimateMeter>(player)
+        .map_or(0.0, |meter| meter.meter);
+    change_climate_meter(world, player, JsonClimateType::Normal.code(), -held);
+}
+
 /// Official `findClimateAreaConfig`.
 fn config_type(world: &World, scene: SceneId, area: u32) -> Option<u32> {
     let tables = world.resource::<GameData>().0.scene();
     tables.climate_areas.get(&scene)?.areas.get(&area).copied()
+}
+
+fn resist_ratio(world: &World, player: Entity, query: ResistQuery) -> f32 {
+    let hook = world
+        .get_resource::<ClimateResistHook>()
+        .and_then(|hook| hook.0);
+    hook.map_or(1.0, |ratio| ratio(world, player, query))
 }
 
 /// Official `PlayerBasicComp::start`'s meter timer, with `climate_meter` on.
@@ -331,12 +432,32 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     }
 
     if cause == ClimateCause::Tick || meter.area_type != prev_type {
-        changed |= meter.update_by_area(rates(), inherit.unwrap_or(0.0));
+        let ratio = |climate_type, trend| {
+            let query = ResistQuery {
+                climate_type,
+                source: ClimateSourceType::Climate,
+                trend,
+            };
+            resist_ratio(world, player, query)
+        };
+        changed |= meter.update_by_area(rates(), inherit.unwrap_or(0.0), ratio);
     }
 
     let full = meter.take_trans_full(rates());
     changed |= full;
 
+    store_meter(world, player, scene, meter, changed, full);
+}
+
+/// Stores the meter and emits what a change, and a full trans meter, ask of the game.
+fn store_meter(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    meter: ClimateMeter,
+    changed: bool,
+    full: bool,
+) {
     let area_id = meter.area_id;
     let reason = trans_climate_reason(meter.area_type);
     world.entity_mut(player).insert(meter);
@@ -346,6 +467,7 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     emit(world, ClimateChanged { uid });
     if full {
         let meter_full = ClimateMeterFull {
@@ -394,23 +516,95 @@ mod tests {
         ids.iter().copied().collect()
     }
 
+    fn unresisted(_: u32, _: ClimateTrendType) -> f32 {
+        1.0
+    }
+
+    /// Half the rise and double the fade of `COLD`; every other type unresisted.
+    fn cold_resist(climate_type: u32, trend: ClimateTrendType) -> f32 {
+        match (climate_type, trend) {
+            (COLD, ClimateTrendType::Rise) => 0.5,
+            (COLD, ClimateTrendType::Fade) => 2.0,
+            _ => 1.0,
+        }
+    }
+
+    #[test]
+    fn a_resist_ratio_scales_the_rise_and_the_fade() {
+        let rates = test_rates();
+        let mut cold = meter(COLD, COLD, 50.0);
+
+        assert!(cold.update_by_area(&rates, 0.0, cold_resist));
+        assert_eq!(cold.meter, 65.0);
+        cold.area_type = 0;
+        let waits: Vec<bool> = (0..3)
+            .map(|_| cold.update_by_area(&rates, 0.0, cold_resist))
+            .collect();
+        assert_eq!(waits, [false; 3]);
+        assert!(cold.update_by_area(&rates, 0.0, cold_resist));
+        assert_eq!(cold.meter, 45.0);
+    }
+
+    #[test]
+    fn a_zero_rise_ratio_keeps_the_held_type_and_meter() {
+        let immune = |climate_type, trend| match (climate_type, trend) {
+            (HOT_MONSTER, ClimateTrendType::Rise) => 0.0,
+            _ => 1.0,
+        };
+        let mut moved = meter(COLD, HOT_MONSTER, 80.0);
+
+        assert!(!moved.update_by_area(&test_rates(), 0.5, immune));
+
+        assert_eq!((moved.climate_type, moved.meter), (COLD, 80.0));
+    }
+
+    #[test]
+    fn an_ability_change_of_another_type_starts_it_empty() {
+        let rates = test_rates();
+        let mut cold = meter(COLD, COLD, 80.0);
+
+        assert!(cold.change(HOT_MONSTER, 30.0, 0.5, &rates));
+        assert_eq!((cold.climate_type, cold.meter), (HOT_MONSTER, 15.0));
+        assert!(cold.change(HOT_MONSTER, 200.0, 1.0, &rates));
+        assert_eq!(cold.meter, rates.length);
+        assert!(!cold.change(HOT_MONSTER, 10.0, 1.0, &rates));
+    }
+
+    #[test]
+    fn an_ability_change_under_a_zero_ratio_does_nothing() {
+        let mut cold = meter(COLD, COLD, 80.0);
+
+        assert!(!cold.change(HOT_MONSTER, 30.0, 0.0, &test_rates()));
+
+        assert_eq!((cold.climate_type, cold.meter), (COLD, 80.0));
+    }
+
+    #[test]
+    fn draining_the_meter_by_ability_falls_back_to_normal() {
+        let mut cold = meter(COLD, COLD, 20.0);
+
+        assert!(cold.change(COLD, -50.0, 1.0, &test_rates()));
+
+        assert_eq!((cold.climate_type, cold.meter), (0, 0.0));
+    }
+
     #[test]
     fn a_meter_rises_by_its_type_speed_and_stops_at_the_length() {
         let rates = test_rates();
         let mut cold = meter(COLD, COLD, 50.0);
 
-        assert!(cold.update_by_area(&rates, 0.0));
+        assert!(cold.update_by_area(&rates, 0.0, unresisted));
         assert_eq!(cold.meter, 80.0);
-        assert!(cold.update_by_area(&rates, 0.0));
+        assert!(cold.update_by_area(&rates, 0.0, unresisted));
         assert_eq!(cold.meter, 100.0);
-        assert!(!cold.update_by_area(&rates, 0.0));
+        assert!(!cold.update_by_area(&rates, 0.0, unresisted));
     }
 
     #[test]
     fn entering_another_type_scales_the_meter_and_takes_the_type() {
         let mut moved = meter(COLD, HOT_MONSTER, 80.0);
 
-        assert!(moved.update_by_area(&test_rates(), 0.5));
+        assert!(moved.update_by_area(&test_rates(), 0.5, unresisted));
 
         assert_eq!((moved.climate_type, moved.meter), (HOT_MONSTER, 40.0));
     }
@@ -419,7 +613,7 @@ mod tests {
     fn a_type_without_a_speed_holds_its_meter() {
         let mut hot = meter(HOT_MONSTER, HOT_MONSTER, 40.0);
 
-        assert!(!hot.update_by_area(&test_rates(), 0.0));
+        assert!(!hot.update_by_area(&test_rates(), 0.0, unresisted));
         assert_eq!(hot.meter, 40.0);
     }
 
@@ -427,11 +621,13 @@ mod tests {
     fn outside_every_area_the_meter_waits_out_the_damping_then_fades() {
         let rates = test_rates();
         let mut cold = meter(COLD, COLD, 50.0);
-        cold.update_by_area(&rates, 0.0);
+        cold.update_by_area(&rates, 0.0, unresisted);
         cold.area_type = 0;
 
-        let waits: Vec<bool> = (0..3).map(|_| cold.update_by_area(&rates, 0.0)).collect();
-        let fades = cold.update_by_area(&rates, 0.0);
+        let waits: Vec<bool> = (0..3)
+            .map(|_| cold.update_by_area(&rates, 0.0, unresisted))
+            .collect();
+        let fades = cold.update_by_area(&rates, 0.0, unresisted);
 
         assert_eq!(waits, [false, false, false]);
         assert!(fades);
@@ -443,9 +639,9 @@ mod tests {
         let rates = test_rates();
         let mut empty = meter(COLD, 0, 0.0);
 
-        assert!(empty.update_by_area(&rates, 0.0));
+        assert!(empty.update_by_area(&rates, 0.0, unresisted));
         assert_eq!(empty.climate_type, 0);
-        assert!(!empty.update_by_area(&rates, 0.0));
+        assert!(!empty.update_by_area(&rates, 0.0, unresisted));
     }
 
     #[test]
@@ -720,5 +916,84 @@ mod tests {
         let owned = owned_world(&harness.world).unwrap();
         let record = owned.scenes.get(&testing::DUNGEON);
         assert!(record.is_none_or(|scene| scene.weather_areas.is_none()));
+    }
+
+    fn meter_on(harness: &mut testing::Harness) {
+        let mut config = harness.world.resource_mut::<WorldSceneConfig>();
+        config.climate_meter = true;
+    }
+
+    #[test]
+    fn reset_climate_meter_drains_the_meter_and_emits_a_change() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        meter_on(&mut harness);
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(meter(COLD, COLD, 40.0));
+
+        reset_climate_meter(&mut harness.world, owner);
+        harness.settle();
+
+        let held = harness.world.get::<ClimateMeter>(owner).unwrap();
+        assert_eq!((held.climate_type, held.meter), (0, 0.0));
+        assert_eq!(harness.events::<ClimateChanged>().len(), 1);
+    }
+
+    #[test]
+    fn an_ability_change_reads_the_resist_hook_as_another_source() {
+        fn halved(_: &World, _: Entity, query: ResistQuery) -> f32 {
+            let other = query.source == ClimateSourceType::Other;
+            if other && query.trend == ClimateTrendType::Rise {
+                0.5
+            } else {
+                1.0
+            }
+        }
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        meter_on(&mut harness);
+        harness
+            .world
+            .insert_resource(ClimateResistHook(Some(halved)));
+
+        change_climate_meter(&mut harness.world, owner, COLD, 30.0);
+        change_climate_meter(&mut harness.world, owner, COLD, -5.0);
+
+        let held = harness.world.get::<ClimateMeter>(owner).unwrap();
+        assert_eq!((held.climate_type, held.meter), (COLD, 10.0));
+    }
+
+    #[test]
+    fn an_ability_change_filling_a_trans_meter_asks_for_the_transfer() {
+        const TRANS: u32 = 9;
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        meter_on(&mut harness);
+        let standing = ClimateMeter {
+            area_id: testing::CLIMATE_AREA,
+            ..meter(TRANS, TRANS, 10.0)
+        };
+        harness.world.entity_mut(owner).insert(standing);
+
+        change_climate_meter(&mut harness.world, owner, TRANS, rates().length);
+        harness.settle();
+
+        let held = harness.world.get::<ClimateMeter>(owner).unwrap();
+        assert_eq!((held.climate_type, held.meter), (0, 0.0));
+        assert_eq!(harness.events::<ClimateMeterFull>().len(), 1);
+    }
+
+    #[test]
+    fn with_the_meter_off_an_ability_change_does_nothing() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+
+        change_climate_meter(&mut harness.world, owner, COLD, 30.0);
+        harness.settle();
+
+        assert!(harness.world.get::<ClimateMeter>(owner).is_none());
+        assert!(harness.events::<ClimateChanged>().is_empty());
     }
 }

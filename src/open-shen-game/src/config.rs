@@ -61,6 +61,8 @@ pub struct GameSections {
     #[serde(default)]
     pub shop: ShopSection,
     #[serde(default)]
+    pub gacha: GachaSection,
+    #[serde(default)]
     pub gcg: GcgSection,
     #[serde(default)]
     pub home: HomeSection,
@@ -78,7 +80,7 @@ pub struct GameSections {
     pub debug: DebugSection,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WorldSection {
     pub area_polygon_check: bool,
@@ -90,6 +92,23 @@ pub struct WorldSection {
     pub drop: DropSection,
     pub gather: GatherSection,
     pub interact_log: InteractLogSection,
+}
+
+/// Only `climate_meter` starts on: official always runs the meter.
+impl Default for WorldSection {
+    fn default() -> Self {
+        Self {
+            area_polygon_check: false,
+            climate_meter: true,
+            strict_point_scene: false,
+            strict_force_sync: false,
+            world_spawns: false,
+            speed_check: SpeedCheckSection::default(),
+            drop: DropSection::default(),
+            gather: GatherSection::default(),
+            interact_log: InteractLogSection::default(),
+        }
+    }
 }
 
 /// World-dungeon's switches, both stricter than official.
@@ -386,6 +405,14 @@ fn rfc3339_millis<'de, D: Deserializer<'de>>(
     let millis = u64::try_from(anchor.as_millisecond())
         .map_err(|_| D::Error::custom(format!("rotate_anchor {text:?} is before 1970")))?;
     Ok(Some(UnixMillis(millis)))
+}
+
+/// Official's server-side gacha switches, all off by default.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GachaSection {
+    /// Refuses a wish past its type's `GachaRestrictConfigData` daily limit with 1410.
+    pub general_restrict: bool,
 }
 
 /// Empty means a refused match goes unpunished.
@@ -962,6 +989,7 @@ mod tests {
         assert_eq!(game.region_id, 0);
         assert_eq!(game.shop.rotate_anchor, None);
         assert!(game.gcg.match_punish_secs.is_empty());
+        assert!(!game.gacha.general_restrict);
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));
     }
