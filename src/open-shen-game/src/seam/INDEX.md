@@ -74,9 +74,9 @@ and info hooks, and the moderation callout.
     host's skill buttons do not change.
   - [ ] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the
     load her skill button still shows the cooldown running.
-  - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
+  - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
-  - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
+  - [x] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
   - [x] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as
     unlocked on the talents page without a relog.

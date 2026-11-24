@@ -161,14 +161,14 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     above a hilichurl shows that level.
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
     traveler's real max HP from level and weapon, both numbers equal.
-  - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
+  - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each
     still reacts to the interaction or the hit.
-  - [ ] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
-  - [ ] **In-game:** walk up to a town NPC; it shows, plays its idle animation and opens its
+  - [x] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
+  - [x] **In-game:** walk up to a town NPC; it shows, plays its idle animation and opens its
     dialogue when talked to.
-  - [ ] **In-game:** stand next to a town NPC and attack near it; no HP bar shows above the NPC.
+  - [x] **In-game:** stand next to a town NPC and attack near it; no HP bar shows above the NPC.
 - `src/life.rs`: `Life`, `DieInfo`, `ReviveHp` (`Kept` revives without an HP write),
   `set_life_state`, `revive`, the life state notifies.
   - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
