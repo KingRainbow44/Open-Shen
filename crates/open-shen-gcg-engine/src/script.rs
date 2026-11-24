@@ -165,6 +165,12 @@ pub enum TriggerPoint {
     WouldBeDefeated,
     /// `side` drew a card; heard once per card kept, the cur card that card.
     Draw,
+    /// A Technique resolved; about its holder, its card the cur card (`ACTION_VEHICLE_POST`).
+    AfterTechnique,
+    /// A summon newly entered `side`'s zone, the cur card (official `GCG_TRIGGER_ON_ADD_SUMMON`).
+    AddSummon,
+    /// A card's `GCG_TOKEN_NYX_VALUE` went down; about its holder, the points spent the amount.
+    NightsoulSpent,
 }
 
 /// Official `GCGExecEffect*`.
@@ -246,6 +252,9 @@ pub enum Effect {
         count: Value,
         #[serde(default)]
         filter: Option<CardFilter>,
+        /// Whose deck draws, from this card's owner.
+        #[serde(default)]
+        side: Side,
     },
     GenDice {
         face: DiceGen,
@@ -385,6 +394,16 @@ pub enum Effect {
         amount: Value,
         target: Target,
     },
+    /// The End Phase triggers of the summons `target` names, or of one of them at random, run now.
+    TriggerEndPhase {
+        target: Target,
+        #[serde(default)]
+        random: bool,
+    },
+    /// That many of the opponent's highest current cost hand cards move to the owner's hand.
+    StealHand {
+        highest: Value,
+    },
 }
 
 const fn one() -> u8 {
@@ -471,7 +490,7 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
-            Self::CycleHand { highest } => out.push(*highest),
+            Self::CycleHand { highest } | Self::StealHand { highest } => out.push(*highest),
             Self::DiscardHand { highest } | Self::ConvertDice { count: highest, .. } => {
                 out.extend(highest.iter().copied());
             }
@@ -506,7 +525,8 @@ impl Effect {
             | Self::ReclaimDice { .. }
             | Self::CopyDeckTop { .. }
             | Self::CopyEventCard
-            | Self::Invalidate { .. } => {}
+            | Self::Invalidate { .. }
+            | Self::TriggerEndPhase { .. } => {}
         }
     }
 }
@@ -943,6 +963,10 @@ pub enum Condition {
     },
     /// The event's character is a summon, so the damage being revised is a summon's.
     EventBySummon,
+    /// The hit heard was dealt by a character, summon or card of one of these ids.
+    DamagedBy {
+        cards: Vec<CardId>,
+    },
 }
 
 impl Condition {
@@ -1012,7 +1036,8 @@ impl Condition {
             | Self::PlungingAttack
             | Self::Passed { .. }
             | Self::Active { .. }
-            | Self::EventBySummon => {}
+            | Self::EventBySummon
+            | Self::DamagedBy { .. } => {}
         }
     }
 }
@@ -1098,6 +1123,10 @@ pub enum Target {
     ActiveOrChosen,
     /// The character the card leaving play was attached to.
     EventHolder,
+    /// The firing event's cur card.
+    EventCard,
+    /// The opponent's living character nearest the cur character's position, the lower on a tie.
+    OpponentNearest,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

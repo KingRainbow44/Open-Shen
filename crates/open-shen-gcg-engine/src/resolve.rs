@@ -262,6 +262,13 @@ impl Duel {
                 ..skill_event(TriggerPoint::AfterSkill)
             }));
         }
+        if use_kind == SkillUse::Technique {
+            actions.push(Action::Fire(Event {
+                character: self.own_character(source),
+                card: Some(source),
+                ..skill_event(TriggerPoint::AfterTechnique)
+            }));
+        }
         if use_kind != SkillUse::Effect {
             actions.push(Action::SkillEnd { source, skill });
         }

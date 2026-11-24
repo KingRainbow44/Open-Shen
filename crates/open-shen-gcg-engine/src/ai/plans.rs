@@ -398,7 +398,8 @@ impl<'a> Tick<'a> {
             };
             let usable = skill_def.tag != Some(SkillTag::Passive)
                 && skill_def.run != SkillRun::Unwritten
-                && !skill_def.not_active;
+                && !skill_def.not_active
+                && self.duel.may_use(self.catalog, character, *skill);
             let tagged = tags.is_empty() || skill_def.tag.is_some_and(|tag| tags.contains(&tag));
             if usable && tagged {
                 let revised = self
@@ -867,5 +868,26 @@ mod tests {
         let plans = tick.switch_to_attack_plans(&bursts);
 
         assert!(plans.is_empty(), "{plans:?}");
+    }
+
+    #[test]
+    fn a_skill_whose_play_when_fails_gets_no_attack_plan() {
+        let catalog = CardCatalog::for_tests()
+            .script(
+                "Effect_Damage_Ice_3",
+                r#"{"name": "Effect_Damage_Ice_3",
+                    "play_when": {"type": "CheckParity", "of": "Round", "parity": "Even"}}"#,
+            )
+            .build();
+        let duel = main_with(&catalog, vec![DieFace::Omni; 8]);
+        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+
+        let plans = tick.attack_plans(&SkillPlanParams::default());
+
+        let refused = PlanAction::Attack {
+            skill: SkillId(11012),
+        };
+        assert!(!plans.is_empty());
+        assert!(plans.iter().all(|plan| plan.action != refused), "{plans:?}");
     }
 }
