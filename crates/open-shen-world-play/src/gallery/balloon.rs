@@ -11,7 +11,9 @@ use open_shen_types::{GadgetId, Retcode, Uid};
 
 use crate::gallery::kinds::{GalleryKind, GalleryKindDef, ScoreUpdate};
 use crate::gallery::param::{row_param, split_map};
-use crate::gallery::{Gallery, recipients, scoring_player};
+use crate::gallery::{
+    Gallery, PlayerScores, SettleDetail, StopReason, is_single, recipients, scoring_player,
+};
 
 pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     kind: GalleryKind::Balloon,
@@ -21,7 +23,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_stop: None,
     on_player_enter: None,
     fill_info: Some(fill_info),
-    settle_detail: None,
+    settle_detail: Some(settle_detail),
     update_score: Some(update_score),
     on_avatar_died: None,
 };
@@ -115,6 +117,7 @@ impl BalloonPlayer {
 pub struct Balloon {
     param: BalloonParam,
     pub players: BTreeMap<Uid, BalloonPlayer>,
+    single: bool,
 }
 
 fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
@@ -122,9 +125,21 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     let balloon = Balloon {
         param: param.ok_or(Retcode::FAIL)?,
         players: BTreeMap::new(),
+        single: is_single(world),
     };
     world.entity_mut(gallery).insert(balloon);
     Ok(())
+}
+
+/// Official `onStop`'s `GalleryBalloonSettleEvent`.
+fn settle_detail(world: &World, gallery: Entity, _: StopReason) -> SettleDetail {
+    let (Some(held), Some(balloon)) =
+        (world.get::<Gallery>(gallery), world.get::<Balloon>(gallery))
+    else {
+        return SettleDetail::None;
+    };
+    let score = |uid| balloon.players.get(&uid).map(|player| player.score);
+    SettleDetail::Balloon(PlayerScores::of(held, balloon.single, score))
 }
 
 /// Table key `trigger_gadget_id`, the balloon shot.
@@ -139,7 +154,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     let now_ms = world.resource::<WallClock>().now().0;
 
     let mut balloon = world.get_mut::<Balloon>(gallery).ok_or(Retcode::FAIL)?;
-    let Balloon { param, players } = &mut *balloon;
+    let Balloon { param, players, .. } = &mut *balloon;
     let base = *param.scores.get(&shot).ok_or(Retcode::FAIL)?;
     let player = players.entry(uid).or_default();
     let add_score = player.shoot(base, param, now_ms).ok_or(Retcode::FAIL)?;
@@ -207,7 +222,8 @@ mod tests {
     use open_shen_types::EntityId;
 
     use super::*;
-    use crate::gallery::{start, update_player_score};
+    use crate::GallerySettled;
+    use crate::gallery::{start, stop, update_player_score};
     use crate::testing::*;
 
     const ROW: [&str; 4] = [
@@ -359,5 +375,37 @@ mod tests {
         };
         assert!(balloon.scene_player_balloon_info_map.is_empty());
         assert_ne!(balloon.end_time, 0);
+    }
+
+    /// Starts a balloon gallery, lets `uid` hit one 100 balloon, and stops it on its timer.
+    fn settle_one_shot(harness: &mut Harness, uid: Uid) -> PlayerScores {
+        let scene = harness.scene();
+        let gallery = start(&mut harness.world, scene, BALLOON).unwrap();
+        update_player_score(&mut harness.world, gallery, &shot(uid, 70350174)).unwrap();
+        stop(&mut harness.world, gallery, StopReason::TimeUp, false);
+        harness.settle();
+
+        let settled = harness.events::<GallerySettled>();
+        match &settled.last().unwrap().result.detail {
+            SettleDetail::Balloon(scores) => scores.clone(),
+            other => panic!("not a balloon settle: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_settle_scores_every_player_for_the_owner() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+
+        let alone = settle_one_shot(&mut harness, OWNER);
+        harness.add_guest();
+        let co_op = settle_one_shot(&mut harness, GUEST);
+
+        let alone_scores = BTreeMap::from([(OWNER, 100)]);
+        assert_eq!((alone.owner, alone.single), (OWNER, true));
+        assert_eq!(alone.scores, alone_scores);
+        let co_op_scores = BTreeMap::from([(OWNER, 0), (GUEST, 100)]);
+        assert_eq!((co_op.owner, co_op.single), (OWNER, false));
+        assert_eq!(co_op.scores, co_op_scores);
     }
 }
