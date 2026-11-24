@@ -123,7 +123,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `TakeResinCardDailyRewardReq`.
   - [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD
     prices, and the Recommended tab lists its products.
-  - [ ] **In-game:** with `sdk.pack_path` set and `[game.shop] free_recharge = false`, open the
+  - [x] **In-game:** with `sdk.pack_path` set and `[game.shop] free_recharge = false`, open the
     crystal top-up page and press a Genesis Crystal pack; the waiting overlay closes, nothing is
     charged or granted, and the page answers clicks again (661 skips the client's purchase state
     reset). Record the message shown for 661.
