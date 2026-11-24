@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     TeamEnterSceneInfo, ability_string,
 };
 use open_shen_resources::AbilityKey;
-use open_shen_world_scene::aoi::viewers_of;
+use open_shen_types::Uid;
 use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::entities::TeamEntity;
@@ -98,15 +98,24 @@ pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo
     info
 }
 
-/// `AbilityChangeNotify` to the entity's viewers, as official's refresh after a grant change.
+/// Official `refreshAbilityOnGuardFinish`: only the owner hears it, a team entity has no viewers.
 pub fn send_ability_change(world: &mut World, entity: Entity) {
+    let Some(owner) = owner_uid(world, entity) else {
+        return;
+    };
     let notify = AbilityChangeNotify {
         entity_id: entity_id(world, entity),
         ability_control_block: Some(ability_control_block(world, entity)),
         ..AbilityChangeNotify::default()
     };
-    let viewers = viewers_of(world, entity);
-    send(world, Recipient::Players(viewers), notify);
+    send(world, Recipient::Player(owner), notify);
+}
+
+fn owner_uid(world: &World, entity: Entity) -> Option<Uid> {
+    match world.get::<TeamEntity>(entity) {
+        Some(team) => Some(team.owner),
+        None => owner_of(world, entity).map(|(_, uid)| uid),
+    }
 }
 
 fn applied_modifier(
