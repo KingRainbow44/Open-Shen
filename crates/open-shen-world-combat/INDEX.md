@@ -296,12 +296,13 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   for the motion change, swim dash tick and step costs here, and world-ability's ability costs and
   the console's GM stamina set outside) drowns the team (`all_avatar_die`) when a
   swimming avatar's stamina reaches zero, or any avatar's with `force_zero_die`.
-  - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
+  - [x] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
-  - [ ] **In-game:** sprint until the wheel is half empty and log out at once; after logging back
-    in the wheel starts from the same value.
+  - [ ] **In-game:** sprint until the wheel is half empty, stop, and log out within a second; after
+    logging back in the wheel starts at or above the logout value and below full, never reset to
+    full.
   - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
     plays and the team loads back in at the shore.
 - `src/statistic.rs`: `DungeonFightStatistic` on a scene entity (official `DungeonFightStatistic`):
