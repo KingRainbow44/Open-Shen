@@ -1476,7 +1476,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
   receives the end.
 - [x] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
   `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
-- [ ] M8 coin collect result, as designed under "Coin collect result": the kind's start, score,
+- [x] M8 coin collect result, as designed under "Coin collect result": the kind's start, score,
   info and settle, 053's float keys, 061's leaf and the seam's report; tests first.
 
 - [x] `INDEX.md` with in-game items; full gate.
@@ -1638,3 +1638,7 @@ None.
   as designed under "Stage A settle scores" (`feat/feature-activity-play-watchers`). Tests seen
   failing on `todo!()` stubs, then passing. In-game checks unticked, waiting on the Stage A
   common module bodies.
+- [11-24-2026] (14:39:22) Coin collect settles its coin count and last pickup time
+  (`CoinCollectResult`), the gallery score table passes fractional values as floats, and the game
+  seam reports the result to `COIN_COLLECT_RESULT_REACH` (`feat/m8-sweep-e-batch-3`). Tests seen
+  failing on `todo!()` stubs, then passing. In-game check unticked, not run.
