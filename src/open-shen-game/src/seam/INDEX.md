@@ -783,7 +783,9 @@ and info hooks, and the moderation callout.
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
   into `add_raw` (one step): a finished quest or parent quest, a monster
-  death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
+  death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it
+  (with `MpMonsterKilled` when it lists several, then `MonsterDied` with the world's mode), a
+  `MarkPlayerAction` (`GroupActionMarked`) and a finished commission (`DailyTaskFinished`), a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner,
@@ -799,6 +801,9 @@ and info hooks, and the moderation callout.
     82055 (`BATTLE_FOR_MONSTER_DIE_OR`) progresses for both players.
   - [ ] **In-game:** once 067 adds achievements, kill one of monsters 26040101 to 26040104,
     relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
+  - [ ] **In-game:** with battle pass mission 73004 (`MONSTER_DIE` 29020101 or 29020102,
+    co-op allowed) open, defeat Stormterror in its domain; the mission completes. In co-op, the
+    guest's mission moves too.
   - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it);
     tip 1138 enters the tips list with no relog.
   - [ ] **In-game:** waits on a 7.2 activity listing one of watchers 1503201 to 1503204
