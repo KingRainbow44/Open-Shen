@@ -434,6 +434,9 @@ pub enum Modifier {
         /// Takes one of this token per use, instead of a usage, and never leaves play for it.
         #[serde(default)]
         spend: Option<TokenKey>,
+        /// Takes no usage.
+        #[serde(default)]
+        keep_usage: bool,
     },
     BeingHitDamageReduceToHalf {
         #[serde(default)]
@@ -684,6 +687,10 @@ pub enum Condition {
     CurCardKind {
         kind: CardKind,
     },
+    /// The damage's target had `element` applied before the hit.
+    TargetAura {
+        element: Element,
+    },
     /// The cur card has id `card`.
     CurCardIs {
         card: CardId,
@@ -831,6 +838,7 @@ impl Condition {
             | Self::CurCardKind { .. }
             | Self::CurCardIs { .. }
             | Self::CurCardPlayedBefore
+            | Self::TargetAura { .. }
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }

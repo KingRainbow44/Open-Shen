@@ -42,6 +42,12 @@ impl Duel {
         if !piercing {
             used.extend(self.convert_element(catalog, &mut damage));
         }
+        let aura = self
+            .character(damage.target)
+            .expect("checked alive above")
+            .aura
+            .elements()
+            .to_vec();
         let reaction = match damage.element {
             DamageElement::Of(element) => self.react(catalog, damage.target, element),
             DamageElement::Physical | DamageElement::Piercing => None,
@@ -57,7 +63,7 @@ impl Duel {
             damage.amount
         } else {
             let reacted = reaction.map(|reaction| reaction.skill);
-            used.extend(self.revise_damage(catalog, &mut damage, reacted));
+            used.extend(self.revise_damage(catalog, &mut damage, reacted, &aura));
             let (left, emptied) = self.absorb(damage.target, damage.amount);
             for shield in emptied {
                 if self.leaves_when_emptied(catalog, shield) {

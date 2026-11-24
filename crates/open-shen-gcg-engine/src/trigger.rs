@@ -31,6 +31,8 @@ pub(crate) struct Event {
     pub(crate) amount: Option<u32>,
     /// The reaction skill the damage being revised sets off.
     pub(crate) reaction: Option<SkillId>,
+    /// The elements on the damage's target before the hit.
+    pub(crate) aura: Vec<Element>,
 }
 
 impl Event {
@@ -46,6 +48,7 @@ impl Event {
             created_before: None,
             amount: None,
             reaction: None,
+            aura: Vec::new(),
         }
     }
 }
@@ -401,6 +404,9 @@ impl Duel {
                 .and_then(|event| event.card)
                 .and_then(|card| catalog.card(self.cards[&card].id))
                 .is_some_and(|def| def.kind == *kind),
+            Condition::TargetAura { element } => {
+                event.is_some_and(|event| event.aura.contains(element))
+            }
             Condition::CurCardPlayedBefore => {
                 event.and_then(|event| event.card).is_some_and(|card| {
                     self.fields[owner.index()]

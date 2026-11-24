@@ -176,6 +176,7 @@ impl Duel {
         catalog: &CardCatalog,
         damage: &mut Damage,
         reaction: Option<SkillId>,
+        aura: &[Element],
     ) -> Vec<Used> {
         let mut used = Vec::new();
         let source_side = self.owner(damage.source);
@@ -186,6 +187,7 @@ impl Duel {
             target: Some(damage.target),
             amount: Some(damage.amount),
             reaction,
+            aura: aura.to_vec(),
             ..Event::at(TriggerPoint::DealDamage, source_side)
         };
         let mut multiplies = Vec::new();
@@ -246,6 +248,7 @@ impl Duel {
                     when,
                     scope,
                     spend,
+                    keep_usage,
                 } => {
                     let covered = match scope {
                         HitScope::Covered => self.covers(held.card, damage.target),
@@ -257,8 +260,13 @@ impl Duel {
                     }
                     let delta = self.value(catalog, &ctx, *delta);
                     damage.amount = damage.amount.saturating_add_signed(delta);
+                    let spend = match (keep_usage, spend) {
+                        (true, _) => Spend::Nothing,
+                        (false, None) => Spend::Usage,
+                        (false, Some(token)) => Spend::Token(*token, 1),
+                    };
                     used.push(Used {
-                        spend: spend.map_or(Spend::Usage, |token| Spend::Token(token, 1)),
+                        spend,
                         ..Used::of(&held)
                     });
                 }
@@ -1093,6 +1101,48 @@ mod tests {
         assert_eq!(hp(&duel, a), 7);
         assert_eq!(duel.cards[&frog].tokens[&TokenKey::SHIELD], 0);
         assert_eq!(duel.cards[&frog].zone, Zone::Summon);
+    }
+
+    #[test]
+    fn a_hit_lessened_with_keep_usage_leaves_the_cards_usage_alone() {
+        let catalog = holding(
+            GcgCardType::Summon,
+            r#""usage": {"count": 2}, "modifiers": [{"type": "BeingHitDamageRevise",
+                "delta": -1, "scope": "OwnActive", "keep_usage": true}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let summon = Place::Summon { side: Side::Own };
+        let box_summon = create(&mut duel, &catalog, Controller::A, CARD, summon);
+
+        hit_from_b(&mut duel, &catalog, Target::OpponentActive, 2);
+
+        assert_eq!(hp(&duel, a), 9);
+        assert_eq!(duel.cards[&box_summon].tokens[&TokenKey::LIFE], 2);
+    }
+
+    #[test]
+    fn target_aura_reads_the_elements_on_the_target_before_the_hit() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "DamageRevise", "delta": 2,
+                "when": {"type": "TargetAura", "element": "Pyro"}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let pyro = || Effect::Damage {
+            element: DamageElement::Of(Element::Pyro),
+            amount: Value::Const(3),
+            target: Target::OpponentActive,
+        };
+
+        run(&mut duel, &catalog, a, pyro());
+        let after_first = hp(&duel, b);
+        run(&mut duel, &catalog, a, pyro());
+
+        assert_eq!(after_first, 7);
+        assert_eq!(hp(&duel, b), 2);
     }
 
     #[test]
