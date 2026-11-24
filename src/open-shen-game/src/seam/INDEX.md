@@ -14,7 +14,7 @@ and info hooks, and the moderation callout.
   `CodexInput::ViewpointUnlocked` for the viewer.
   - [ ] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the
     Archive's living beings page unlocks its entry with a kill count of 1.
-  - [ ] **In-game:** `tp 2495 245 -1413 3` and view the Starfell Lake viewpoint (scene 3, group
+  - [x] **In-game:** `tp 2495 245 -1413 3` and view the Starfell Lake viewpoint (scene 3, group
     133003635, config 635001); a `CodexDataUpdateNotify` arrives and the Archive's Scenery Spots
     page lists Starfell Lake (codex 70100001), still after a relog.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
@@ -380,7 +380,7 @@ and info hooks, and the moderation callout.
   world init and spawn hook that fetch multi's calendar into the world (`multi/calendar.rs`).
   - [ ] **In-game:** with an operator `GachaBanner` entry open, log out, remove the entry through
     admin and log back in within 20 s (the world still asleep); the wish menu no longer shows it.
-  - [ ] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
+  - [x] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
     the page lists the pull instead of the session expired message.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
   (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
@@ -993,9 +993,9 @@ and info hooks, and the moderation callout.
     realm choice (or the realm) opens.
   - [x] **In-game:** with the teapot placed, walk 20 m away and Place it again after 5 s; the old
     teapot vanishes and the new one stands in front of the avatar.
-  - [ ] **In-game:** Place the teapot twice within 5 s; the second is refused and the gadget's
+  - [x] **In-game:** Place the teapot twice within 5 s; the second is refused and the gadget's
     cooldown ring counts down.
-  - [ ] **In-game:** with the teapot placed, enter a domain and leave it; the teapot is gone, and
+  - [x] **In-game:** with the teapot placed, enter a domain and leave it; the teapot is gone, and
     Place inside the domain is refused.
   - [ ] **In-game:** `give 220028 1`, then use the buff toy from the gadget bag; the buff icon
     shows on the current character.
@@ -1010,13 +1010,13 @@ and info hooks, and the moderation callout.
     when the character enters combat the bonfire vanishes.
   - [x] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
-  - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the
+  - [x] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the
     teapot vanishes.
   - [x] **In-game:** Place the teapot, `spawn monster 21010101 1` within 40 m of it and attack;
     when the character enters combat the teapot vanishes.
   - [x] **In-game:** `give 220017 1`, slot the gadget builder in quick use, use it once and wait
     6 s; the gadget vanishes without another use.
-  - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
+  - [x] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
     `AllWidgetDataNotify`.
   - [x] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
     and leave it; the waypoint gadget stands again where it was placed.

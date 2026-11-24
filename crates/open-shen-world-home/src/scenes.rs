@@ -97,7 +97,7 @@ pub fn jump(world: &mut World, player: Entity, enter_room: bool) -> Result<(), R
         module.exterior
     };
     let dest = born_dest(&module.scenes[&target]);
-    begin_transfer(world, player, dest, TransferReason::TransPoint).map(|_| ())
+    begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
 /// `HomeTransferReq`: to a placed piece by guid in either live scene, or the main house.
@@ -124,7 +124,7 @@ pub fn transfer(
         pos: piece.pose.pos,
         rot: Some(piece.pose.rot),
     };
-    begin_transfer(world, player, dest, TransferReason::TransPoint).map(|_| ())
+    begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
 /// Official safe point: the exterior's scene script born pose, from either live scene.
@@ -133,7 +133,7 @@ pub fn transfer_to_safe_point(world: &mut World, player: Entity) -> Result<(), R
     let dest = TransferDest::Born {
         scene_id: module.exterior,
     };
-    begin_transfer(world, player, dest, TransferReason::TransPoint).map(|_| ())
+    begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
 /// Official `getTransferScenePoint`: the piece may stand in the scene the player is not in.
@@ -163,8 +163,58 @@ pub(crate) fn send_to_exterior(world: &mut World, uid: Uid, reason: TransferReas
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use open_shen_types::{Vec2, Vec3};
+    use open_shen_world_scene::enter::Entering;
+    use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
+
     use super::*;
-    use crate::testing::{EXTERIOR, ROOM, tables};
+    use crate::module::choose_first_module;
+    use crate::testing::{EXTERIOR, OWNER, ROOM, live_world, tables};
+
+    type Move = fn(&mut World, Entity) -> Result<(), Retcode>;
+
+    /// The reason the player's entry carries after `step` from the live exterior.
+    fn reason_after(step: Move) -> TransferReason {
+        let mut world = live_world();
+        choose_first_module(&mut world, 1).unwrap();
+
+        let layout = SceneLayout {
+            begin: Vec2::new(-4096.0, -4096.0),
+            size: Vec2::new(8192.0, 8192.0),
+            born_pos: Vec3::ZERO,
+            born_rot: Vec3::ZERO,
+            die_y: -1000.0,
+        };
+        world.insert_resource(SceneLayouts(Arc::new([(EXTERIOR, layout)].into())));
+
+        let live = *world.get::<LiveScenes>(home_root(&world).unwrap()).unwrap();
+        let player = spawn_player(&mut world, OWNER).unwrap();
+        let presence = ScenePresence {
+            scene: live.exterior,
+            scene_id: EXTERIOR,
+            kind: SceneKind::HomeWorld,
+        };
+        world.entity_mut(player).insert(presence);
+
+        step(&mut world, player).unwrap();
+
+        world.get::<Entering>(player).unwrap().reason
+    }
+
+    #[test]
+    fn every_move_inside_the_home_enters_as_a_home_scene_jump() {
+        let moves: [Move; 3] = [
+            |world, player| jump(world, player, true),
+            |world, player| transfer(world, player, 0, true),
+            transfer_to_safe_point,
+        ];
+
+        for step in moves {
+            assert_eq!(reason_after(step), TransferReason::HomeSceneJump);
+        }
+    }
 
     #[test]
     fn a_piece_is_found_in_the_other_live_scene() {
