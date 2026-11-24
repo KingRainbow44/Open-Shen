@@ -483,10 +483,13 @@ impl Duel {
     pub(crate) fn fixed_faces(&self, catalog: &CardCatalog, side: Controller) -> Vec<DieFace> {
         let mut faces = Vec::new();
         for held in self.held(catalog, side) {
-            let Modifier::FixRerollDice { face } = held.modifier else {
+            let Modifier::FixRerollDice { face, when } = &held.modifier else {
                 continue;
             };
-            let character = match face {
+            if !self.holds(catalog, &ScriptCtx::new(held.card, held.skill), when) {
+                continue;
+            }
+            let character = match *face {
                 DiceGen::Omni => {
                     faces.push(DieFace::Omni);
                     continue;
@@ -954,6 +957,30 @@ mod tests {
             duel.field(Controller::A).dice.faces(),
             [DieFace::Of(Element::Geo); 8]
         );
+    }
+
+    #[test]
+    fn fix_reroll_dice_fixes_its_die_only_while_its_condition_holds() {
+        let fixed = r#"{"type": "FixRerollDice", "face": {"Of": "Geo"},
+            "when": {"type": "CountOf", "of": "Round", "cmp": "Ge", "value": 3}}"#;
+        let body = format!(r#""modifiers": [{}]"#, [fixed; 8].join(", "));
+        let catalog = holding(GcgCardType::OnStage, &body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let all_geo = |duel: &Duel| {
+            duel.field(Controller::A)
+                .dice
+                .faces()
+                .iter()
+                .all(|face| *face == DieFace::Of(Element::Geo))
+        };
+
+        pass_round(&catalog, &mut duel);
+        let round_two = all_geo(&duel);
+        pass_round(&catalog, &mut duel);
+
+        assert!(!round_two);
+        assert!(all_geo(&duel));
     }
 
     #[test]

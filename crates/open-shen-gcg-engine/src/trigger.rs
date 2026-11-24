@@ -1,8 +1,10 @@
+use std::collections::BTreeSet;
+
 use tracing::debug;
 
 use crate::catalog::{CardCatalog, CardKind, SkillTag};
 use crate::damage::DamageElement;
-use crate::dice::{Cost, CostKind};
+use crate::dice::{Cost, CostKind, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId};
 use crate::resolve::Action;
 use crate::script::{CardTag, Condition, Count, EventValue, Parity, Side, TriggerPoint, Value};
@@ -316,7 +318,7 @@ impl Duel {
                 .and_then(|card| catalog.card(self.cards[&card].id))
                 .is_some_and(|def| def.tags.contains(tag)),
             Condition::CheckParity { of, parity } => {
-                let even = self.count_of(owner, *of).is_multiple_of(2);
+                let even = self.count_of(catalog, owner, *of).is_multiple_of(2);
                 even == (*parity == Parity::Even)
             }
             Condition::CurRoundHasCharacterDie => self.fields[owner.index()].round_vars.defeats > 0,
@@ -340,7 +342,7 @@ impl Duel {
                 cmp.holds(number(uses), self.value(catalog, ctx, *value))
             }
             Condition::CountOf { of, cmp, value } => {
-                let count = u32::try_from(self.count_of(owner, *of)).unwrap_or(u32::MAX);
+                let count = u32::try_from(self.count_of(catalog, owner, *of)).unwrap_or(u32::MAX);
                 cmp.holds(number(count), self.value(catalog, ctx, *value))
             }
             Condition::CardVar { token, cmp, value } => {
@@ -399,6 +401,13 @@ impl Duel {
                 .and_then(|event| event.card)
                 .and_then(|card| catalog.card(self.cards[&card].id))
                 .is_some_and(|def| def.kind == *kind),
+            Condition::CurCardPlayedBefore => {
+                event.and_then(|event| event.card).is_some_and(|card| {
+                    self.fields[owner.index()]
+                        .played
+                        .contains(&self.cards[&card].id)
+                })
+            }
             Condition::CurCardIs { card } => event
                 .and_then(|event| event.card)
                 .is_some_and(|guid| self.cards[&guid].id == *card),
@@ -585,7 +594,7 @@ impl Duel {
         }
     }
 
-    fn count_of(&self, owner: Controller, of: Count) -> usize {
+    fn count_of(&self, catalog: &CardCatalog, owner: Controller, of: Count) -> usize {
         let field = &self.fields[owner.index()];
         match of {
             Count::Round => self.round as usize,
@@ -593,6 +602,22 @@ impl Duel {
             Count::Hand => field.hand.len(),
             Count::Summons => field.summons.len(),
             Count::Plays => field.round_vars.plays as usize,
+            Count::ElementKinds => {
+                let elements: BTreeSet<Element> = field
+                    .characters
+                    .iter()
+                    .filter_map(|guid| self.character_element(*guid))
+                    .collect();
+                elements.len()
+            }
+            Count::EquippedCost => field
+                .characters
+                .iter()
+                .filter_map(|guid| self.character(*guid))
+                .flat_map(|state| &state.attachments)
+                .filter_map(|card| catalog.card(self.cards[card].id)?.cost.as_ref())
+                .map(Cost::dice_count)
+                .sum(),
         }
     }
 
@@ -627,7 +652,17 @@ impl Duel {
                     0
                 })
             }
-            Value::Count { count: of } => count(self.count_of(self.owner(ctx.this), of)),
+            Value::Count {
+                count: of,
+                of: side,
+            } => {
+                let owner = self.owner(ctx.this);
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                count(self.count_of(catalog, whose, of))
+            }
             Value::Event {
                 event: EventValue::Amount,
             } => ctx
@@ -2048,5 +2083,49 @@ mod tests {
         assert!(!before);
         assert!(holds_on(&duel, &catalog, &ctx, melt));
         assert!(!holds_on(&duel, &catalog, &ctx, vaporize));
+    }
+
+    #[test]
+    fn count_of_element_kinds_counts_the_distinct_elements_of_the_owners_characters() {
+        let (catalog, duel, ctx) = ctx_on_status(any_event());
+        let three = r#"{"type": "CountOf", "of": "ElementKinds", "cmp": "Eq", "value": 3}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, three));
+    }
+
+    #[test]
+    fn equipped_cost_sums_attached_card_dice_and_a_count_value_can_read_the_opponent() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        create(&mut duel, &catalog, Controller::B, CARD, ON_CHARACTER);
+        let own: Value = serde_json::from_str(r#"{"count": "EquippedCost"}"#).unwrap();
+        let theirs: Value =
+            serde_json::from_str(r#"{"count": "EquippedCost", "of": "Opponent"}"#).unwrap();
+
+        assert_eq!(duel.value(&catalog, &ctx, own), 0);
+        assert_eq!(duel.value(&catalog, &ctx, theirs), 1);
+    }
+
+    #[test]
+    fn cur_card_played_before_holds_once_its_owner_played_that_id_this_match() {
+        let (catalog, mut duel, mut ctx) = ctx_on_status(any_event());
+        give_omni(&mut duel, Controller::A, 4);
+        let card = duel.field(Controller::A).hand[0];
+        ctx.event = Some(Event {
+            card: Some(card),
+            ..any_event()
+        });
+        let before = r#"{"type": "CurCardPlayedBefore"}"#;
+        let fresh = holds_on(&duel, &catalog, &ctx, before);
+
+        let op = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, op, T0).unwrap();
+
+        assert!(!fresh);
+        assert!(holds_on(&duel, &catalog, &ctx, before));
     }
 }

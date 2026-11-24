@@ -510,6 +510,8 @@ pub enum Modifier {
     },
     FixRerollDice {
         face: DiceGen,
+        #[serde(default)]
+        when: Condition,
     },
     /// A skill of the owner's characters gains no energy while `when` holds on its event.
     NoEnergyGain {
@@ -539,10 +541,11 @@ impl Modifier {
             | Self::BeingHitDamageReduceToHalf { when }
             | Self::AttachPhysicDamageToElement { when, .. }
             | Self::SetDamageElement { when, .. }
+            | Self::FixRerollDice { when, .. }
             | Self::NoEnergyGain { when } => {
                 when.values(out);
             }
-            Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::FixRerollDice { .. } => {}
+            Self::ElementShell { .. } | Self::ExtraReroll { .. } => {}
         }
     }
 }
@@ -685,6 +688,8 @@ pub enum Condition {
     CurCardIs {
         card: CardId,
     },
+    /// The owner played a card of the cur card's id earlier this match.
+    CurCardPlayedBefore,
     /// The last skill a character used set off one of these reaction skills (a Swirl's element).
     SkillReactionIn {
         skills: Vec<SkillId>,
@@ -825,6 +830,7 @@ impl Condition {
             | Self::SkillReactionIn { .. }
             | Self::CurCardKind { .. }
             | Self::CurCardIs { .. }
+            | Self::CurCardPlayedBefore
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }
@@ -852,9 +858,11 @@ pub enum Value {
     Var {
         token: TokenKey,
     },
-    /// That count of the owner's.
+    /// That count of the owner's, or of the opponent's with `of`.
     Count {
         count: Count,
+        #[serde(default)]
+        of: Side,
     },
     /// A number the firing event carries, 0 when it has none.
     Event {
@@ -929,8 +937,9 @@ pub enum Place {
     Hand,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum Side {
+    #[default]
     Own,
     Opponent,
 }
@@ -1021,6 +1030,10 @@ pub enum Count {
     Summons,
     /// Cards the owner played this round, the running one included.
     Plays,
+    /// Distinct elements of the owner's characters, defeated ones included.
+    ElementKinds,
+    /// Dice of the row costs of the cards attached to the owner's characters.
+    EquippedCost,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

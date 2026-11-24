@@ -112,6 +112,8 @@ pub struct Field {
     pub passed: bool,
     pub round_vars: RoundVars,
     pub used_legend: bool,
+    /// Ids of the cards played this match.
+    pub played: BTreeSet<CardId>,
 }
 
 /// `GCGEndReason` without `DEFAULT` and `GM`.
