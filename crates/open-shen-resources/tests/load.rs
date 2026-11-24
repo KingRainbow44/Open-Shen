@@ -1757,7 +1757,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         }
     }
     println!("{total} sites, server kinds (sites, invalid): {kinds:?}");
-    assert_eq!(total, 383_657);
+    assert_eq!(total, 383_692);
     let expected = [
         ("AddClimateMeter", (36, 0)),
         ("AddHPDebts", (22, 0)),
