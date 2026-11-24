@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     SceneAvatarStaminaStepReq, SceneAvatarStaminaStepRsp, prop_value,
 };
 use open_shen_resources::ConstValues;
-use open_shen_types::{EntityId, UnixMillis, Vec3};
+use open_shen_types::{EntityId, Uid, UnixMillis, Vec3};
 use open_shen_world_scene::entity::{Motion, Transform};
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
@@ -321,7 +321,8 @@ fn tick_players(world: &mut World) {
 }
 
 fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
-    if world.get::<InScene>(avatar).is_none() || !is_alive(world, avatar) {
+    let stopped = world.get::<TimerStopped>(avatar).is_some();
+    if stopped || world.get::<InScene>(avatar).is_none() || !is_alive(world, avatar) {
         return;
     }
     let Some(state) = world.get::<Motion>(avatar).map(|motion| motion.state) else {
@@ -665,6 +666,40 @@ pub(crate) fn on_stamina_step(
     rsp(Retcode::SUCC)
 }
 
+/// Runtime only, on an avatar: official `stopTimer` until the avatar enters a scene again.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct TimerStopped;
+
+/// 039's `avatar_left`: official `clearMotionState` from `Scene::entityDisappear`.
+pub(crate) fn clear_motion_state(world: &mut World, avatar: Entity) {
+    if let Some(mut kept) = world.get_mut::<StaminaMotion>(avatar) {
+        kept.state = MotionState::STANDBY;
+        kept.in_dash = false;
+    }
+    if let Some(mut motion) = world.get_mut::<Motion>(avatar) {
+        motion.state = MotionState::STANDBY;
+    }
+}
+
+/// 039's `avatar_entered`: official `initTimer` on scene entry.
+pub(crate) fn restart_timer(world: &mut World, avatar: Entity) {
+    world.entity_mut(avatar).remove::<TimerStopped>();
+}
+
+/// Official `PlayerAvatarComp::onDisconnect` takes the current avatar off; the hold keeps it in.
+pub fn on_disconnect(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let Some(avatar) = world.get::<ActiveTeam>(player).map(|team| team.current) else {
+        return;
+    };
+
+    clear_motion_state(world, avatar);
+    crate::chair::on_avatar_left(world, avatar);
+    world.entity_mut(avatar).insert(TimerStopped);
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
@@ -875,6 +910,64 @@ mod tests {
         tick(&mut scene);
 
         assert_eq!(current(&scene), stamina(5_000 - 360, 0));
+    }
+
+    fn dash(scene: &mut Scene, avatar: Entity) {
+        let dashing = StaminaMotion {
+            state: MotionState::DASH,
+            in_dash: true,
+            last_sub: 18.0,
+        };
+        scene
+            .world
+            .entity_mut(avatar)
+            .insert((motion(MotionState::DASH), dashing));
+    }
+
+    fn standing(scene: &Scene, avatar: Entity) -> (StaminaMotion, MotionState) {
+        let kept = *scene.world.get::<StaminaMotion>(avatar).unwrap();
+        let sent = scene.world.get::<Motion>(avatar).unwrap().state;
+        (kept, sent)
+    }
+
+    #[test]
+    fn an_avatar_leaving_the_scene_stands_and_stops_dashing() {
+        let mut scene = Scene::new();
+        let avatar = player(&mut scene, stamina(5_000, 0), 10_000);
+        dash(&mut scene, avatar);
+
+        clear_motion_state(&mut scene.world, avatar);
+
+        let cleared = StaminaMotion {
+            state: MotionState::STANDBY,
+            in_dash: false,
+            last_sub: 18.0,
+        };
+        assert_eq!(standing(&scene, avatar), (cleared, MotionState::STANDBY));
+        tick(&mut scene);
+        assert_eq!(current(&scene), stamina(5_500, 0));
+    }
+
+    #[test]
+    fn a_disconnect_stops_the_dash_drain_and_recovery_until_the_avatar_enters_again() {
+        let mut scene = Scene::new();
+        let avatar = player(&mut scene, stamina(5_000, 0), 10_000);
+        dash(&mut scene, avatar);
+
+        on_disconnect(&mut scene.world, OWNER);
+        for _ in 0..20 {
+            tick(&mut scene);
+        }
+        assert_eq!(current(&scene), stamina(5_000, 0));
+        let (kept, sent) = standing(&scene, avatar);
+        assert_eq!(
+            (kept.state, kept.in_dash, sent),
+            (MotionState::STANDBY, false, MotionState::STANDBY)
+        );
+
+        restart_timer(&mut scene.world, avatar);
+        tick(&mut scene);
+        assert_eq!(current(&scene), stamina(5_500, 0));
     }
 
     #[derive(Component)]

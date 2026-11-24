@@ -505,6 +505,11 @@ fn on_disconnect(cx: &mut WorldCx<'_>, uid: Uid) {
     if cx.registry.plugins().contains(&dungeon) {
         open_shen_world_dungeon::candidate::on_disconnect(cx.world, uid);
     }
+
+    let combat = open_shen_world_combat::PLUGIN.name;
+    if cx.registry.plugins().contains(&combat) {
+        open_shen_world_combat::stamina::on_disconnect(cx.world, uid);
+    }
 }
 
 #[cfg(test)]

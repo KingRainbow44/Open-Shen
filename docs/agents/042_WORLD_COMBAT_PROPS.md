@@ -501,6 +501,28 @@ bonus). The in-alert slot of each pair is used while the player's alert set (off
 Ability-driven changes (`ReviveStamina`, `DeductStamina`, `CostStaminaMixin`) call `change_stamina`
 from 045.
 
+Disconnect and scene exit. Official `Scene::entityDisappear` runs `Avatar::stopTimer` and
+`clearMotionState` (motion `STANDBY`, out of dash) on every avatar leaving a scene, and official
+`PlayerAvatarComp::onDisconnect` takes the current avatar off the scene. 031's reconnect hold keeps
+the avatar in the scene, so a disconnect does the same two steps without the disappear:
+
+```rust
+/// Runtime only, on an avatar: official `stopTimer` until the avatar enters a scene again.
+#[derive(Component)]
+pub(crate) struct TimerStopped;
+/// 039's `avatar_left` hook: `StaminaMotion { state: STANDBY, in_dash: false, .. }`.
+pub(crate) fn clear_motion_state(world: &mut World, avatar: Entity);
+/// 039's `avatar_entered` hook: drops `TimerStopped`, official `initTimer`.
+pub(crate) fn restart_timer(world: &mut World, avatar: Entity);
+/// From 031's `doOnDisconnect` hooks: the current avatar's motion cleared and timer stopped.
+pub fn on_disconnect(world: &mut World, uid: Uid);
+```
+
+So a sprint cut by a disconnect neither drains nor recovers during the hold, and the relogin's
+scene entry restarts the timer standing, with recovery only until the client's first motion.
+Tests: a disconnect stops the dash drain and recovery until the avatar enters again; an avatar
+leaving the scene stands and stops dashing. In-game: the `stamina.rs` relog check.
+
 ### Initial props (`props/init.rs`)
 
 ```rust
@@ -1046,3 +1068,10 @@ None.
   `an_ability_bonus_moves_only_max_hp_in_the_reported_maps` and
   `the_full_avatar_notify_leaves_the_ability_layer_out_but_max_hp`, seen failing first. The
   attributes checks on `recalc.rs` were unticked for a re-run.
+- [11-24-2026] (15:10:39) On `fix/world-combat-relog-motion`: a sprint cut by a relog kept
+  draining through the reconnect hold and the new login, since the avatar kept its dash flag until
+  the client's first motion. Per official `entityDisappear` (`stopTimer`, `clearMotionState`) and
+  `PlayerAvatarComp::onDisconnect`: an avatar leaving a scene now stands and stops dashing, and a
+  disconnect does that to the current avatar and stops its stamina timer until its next scene
+  entry (031's disconnect hooks call `stamina::on_disconnect`). Tests seen failing on `todo!()`
+  first. The relog check on `stamina.rs` is reworded and unticked; not run in-game.

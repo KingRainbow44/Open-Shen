@@ -15,6 +15,7 @@ use crate::aoi::group_vision::{GroupVisionType, GroupVisionTypes, clear_group_vi
 use crate::aoi::sight::{Eye, SceneSight, SpawnRoom};
 use crate::aoi::view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
+use crate::authority::{Authority, claim_authority};
 use crate::enter::ScenePresence;
 use crate::entity::{Transform, VisionContext};
 use crate::ids::{InScene, entity_by_id};
@@ -206,12 +207,43 @@ pub(crate) fn refresh_entities(
             entities.extend(sight.followers_of(entities[at]).iter().copied());
         }
     }
-    for (player, uid) in active_views(world, Some(scene)) {
+    let views = active_views(world, Some(scene));
+    claim_before_appear(world, scene, &views, &entities);
+    for (player, uid) in views {
         let diff = entity_diff(world, player, uid, scene, &entities);
         if except == Some(uid) {
             apply_diff(world, player, uid, diff, silent(gained), silent(lost));
         } else {
             apply_diff(world, player, uid, diff, gained, lost);
+        }
+    }
+}
+
+/// Each unheld entity about to enter a view takes its authority before any appear is built.
+fn claim_before_appear(
+    world: &mut World,
+    scene: Entity,
+    views: &[(Entity, Uid)],
+    entities: &[Entity],
+) {
+    for entity in entities {
+        if world.get::<Authority>(*entity).is_some() {
+            continue;
+        }
+
+        let mut viewers = viewers_of(world, *entity);
+        let mut entering = false;
+        for (player, uid) in views {
+            if !entity_diff(world, *player, *uid, scene, &[*entity])
+                .appear
+                .is_empty()
+            {
+                viewers.push(*uid);
+                entering = true;
+            }
+        }
+        if entering {
+            claim_authority(world, *entity, &viewers);
         }
     }
 }
