@@ -152,6 +152,22 @@ fn url(template: &str, banner: &Banner) -> String {
         .replace("{up4}", &joined(banner.up_items(Rarity::S4)))
 }
 
+/// The sdk's details page reads the up lists from here, so a template without them gets them.
+fn prob_url(template: &str, banner: &Banner) -> String {
+    let mut filled = url(template, banner);
+    for (key, rarity) in [("up5", Rarity::S5), ("up4", Rarity::S4)] {
+        if template.contains(&format!("{{{key}}}")) {
+            continue;
+        }
+
+        let separator = if filled.contains('?') { '&' } else { '?' };
+        let items = joined(banner.up_items(rarity));
+        filled.push_str(&format!("{separator}{key}={items}"));
+    }
+
+    filled
+}
+
 fn joined(items: &[ItemId]) -> String {
     let ids: Vec<String> = items.iter().map(|item| item.0.to_string()).collect();
     ids.join(",")
@@ -176,7 +192,7 @@ fn gacha_info(data: &ResourcePack, banner: &Banner, record: &GachaRecord) -> Gac
         ..GachaUpInfo::default()
     });
     let record_url = url(&row.record_url, banner);
-    let prob_url = url(&row.prob_url, banner);
+    let prob_url = prob_url(&row.prob_url, banner);
     let (limit, left) = times_limit(banner, record);
     let single = cost_of(banner, record, SINGLE_PULL);
     let ten = cost_of(banner, record, TEN_PULL);
@@ -467,6 +483,21 @@ mod tests {
         assert_eq!(
             rsp.gacha_info_list[0].gacha_prob_url,
             "http://localhost:8080/gacha/details?banner=1001&up5=10000003&up4=10000050"
+        );
+    }
+
+    #[test]
+    fn a_details_url_without_the_up_placeholders_gets_the_up_lists_appended() {
+        let data = pack_with(|row| {
+            row.prob_url = "http://localhost:8080/gacha/details?banner={banner}".to_owned();
+        });
+        let mut harness = Harness::over(data, &[entry(SCHEDULE, CHARACTER)]);
+
+        let rsp = info(&mut harness);
+
+        assert_eq!(
+            rsp.gacha_info_list[0].gacha_prob_url,
+            "http://localhost:8080/gacha/details?banner=1001&up5=10000089&up4=10000050"
         );
     }
 
