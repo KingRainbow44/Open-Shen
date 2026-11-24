@@ -934,6 +934,9 @@ In-game checks:
   `binout/ability.rs`.
 - [x] `monster_base_props` and its test, with 042. Built:
   `crates/open-shen-resources/src/formula/prop.rs`.
+- [ ] M8 `CoinCollectLevelRow` (`CoinCollectExcelConfigData`: `id`, `galleryId`,
+  `totalBalloonsNum`; 5 7.2 rows, optional) in `ActivityTables::coin_collect_levels`, for 051's
+  "Coin collect result"; tests first.
 - [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
   including the rows and fields listed under "Rows and fields other plans declare".
 - [x] M3: read `ConfigGlobalCombat` `defaultAbilities` by the names 018's 7.2 binout rename table

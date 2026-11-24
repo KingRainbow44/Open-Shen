@@ -863,7 +863,8 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
   `param[0]` is it (7.2's 12016018 to 12016032 name camps 1 to 15). A camp finished again passes
   official's order check and reports again, as here.
 - `GALLERY_BALLOON_REACH_SCORE` and `GALLERY_FALL_REACH_SCORE` are 051's settle scores, reported
-  by the game seam: designed in 051 under "Stage A settle scores".
+  by the game seam: designed in 051 under "Stage A settle scores". `COIN_COLLECT_RESULT_REACH`
+  likewise, under 051's "Coin collect result" (M8); the activity's best record stays unbuilt.
 - Not built, each because its play or settle is not here: `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`
   (official `SummerTimeActivity::onMarkedChallengeEvent` sums a race's time and gather marks;
   `summer_time.rs` builds no race and 047's challenge event mark feeds nothing),
@@ -871,8 +872,7 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
   `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` (official
   `MistTrialDungeonStatProxy`, the fight statistics under "Stub rule for world-side activity
   play"), `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play),
-  `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps only skill choices, no coin
-  result), `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (official `tryRecordGalleryScore` on the final
+`LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (official `tryRecordGalleryScore` on the final
   gallery's settle, the best score this crate does not keep), the vintage hunting and market
   kinds, and `VINTAGE_COLLECT_DECORATION_NUM` and `VINTAGE_DECORATION_COMPLETE` (official's booth
   decoration, `onObtainItemEvent` over `ActivityVintageDecoExcelConfigData` and
