@@ -71,6 +71,9 @@ impl ReactionType {
     pub const SWIRL_WATER: Self = Self(18);
     pub const SWIRL_ELECTRIC: Self = Self(19);
     pub const SWIRL_ICE: Self = Self(20);
+    pub const FROZEN_BROKEN: Self = Self(31);
+    pub const OVERDOSE_ELECTRIC: Self = Self(34);
+    pub const OVERDOSE_GRASS: Self = Self(35);
     pub const OVERGROW_MUSHROOM_FIRE: Self = Self(36);
     pub const OVERGROW_MUSHROOM_ELECTRIC: Self = Self(37);
 }

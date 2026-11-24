@@ -194,6 +194,7 @@ mod tests {
             shield_hp_ratio: DynamicFloat::Const(ratio),
             infinite_shield: infinite,
             cost_shield_ratio_name: "Cost".to_owned(),
+            ..ShieldParams::default()
         };
         mixin(
             MixinKind::EliteShield,

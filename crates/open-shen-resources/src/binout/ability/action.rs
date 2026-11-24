@@ -1129,6 +1129,11 @@ pub struct ShieldParams {
     pub shield_hp_ratio: DynamicFloat,
     pub infinite_shield: bool,
     pub cost_shield_ratio_name: String,
+    /// A hit whose force angle is at most this one is absorbed.
+    pub shield_angle: DynamicFloat,
+    /// The `ConfigGlobalCombat.eliteShield` ratios entry.
+    pub shield_type: String,
+    pub amount_by_get_damage: DynamicFloat,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -1672,13 +1677,17 @@ mod tests {
         );
         let shield = parse(
             r#"{ "$type": "EliteShieldMixin", "costShieldRatioName": "Cost", "shieldAngle": 360.0,
-                 "shieldHP": "Shield_HP_Delta", "shieldHPRatio": 0.5, "infiniteShield": true }"#,
+                 "shieldHP": "Shield_HP_Delta", "shieldHPRatio": 0.5, "infiniteShield": true,
+                 "shieldType": "Avatar_Rock", "amountByGetDamage": 0.1 }"#,
         );
         let expected = ShieldParams {
             shield_hp: DynamicFloat::Key(key_hash("Shield_HP_Delta")),
             shield_hp_ratio: DynamicFloat::Const(0.5),
             infinite_shield: true,
             cost_shield_ratio_name: "Cost".to_owned(),
+            shield_angle: DynamicFloat::Const(360.0),
+            shield_type: "Avatar_Rock".to_owned(),
+            amount_by_get_damage: DynamicFloat::Const(0.1),
         };
         assert_eq!(shield, MixinParams::Shield(Box::new(expected)));
         let main = parse(r#"{ "$type": "GlobalMainShieldMixin", "shieldOwner": "X" }"#);
