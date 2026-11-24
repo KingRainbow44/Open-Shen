@@ -28,7 +28,7 @@ pub struct Settle {
     pub character_cards: Vec<GcgCardId>,
     /// `GCGControllerValue`; 0 when nobody won.
     pub winner_controller: u32,
-    /// Official `forbid_finish_challenge_list`: multi leaves it empty, `apply_settle` fills it.
+    /// Official `forbid_finish_challenge_list`: set at the start, carried back by multi.
     pub forbid_finish_challenges: Vec<ChallengeId>,
 }
 

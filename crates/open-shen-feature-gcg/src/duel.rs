@@ -89,6 +89,8 @@ pub struct DuelPlan {
     pub custom_params: Vec<u32>,
     pub dungeon_id: DungeonId,
     pub point_id: PointId,
+    /// Official `fillGCGDuelExtra`'s set: unfinished challenges whose reward the bag refuses.
+    pub forbid_finish_challenges: Vec<ChallengeId>,
 }
 
 /// What multi shows of the player on the duel table.
@@ -178,6 +180,7 @@ pub fn plan_start(
         custom_params: Vec::new(),
         dungeon_id: DUEL_DUNGEON,
         point_id: PointId(0),
+        forbid_finish_challenges: Vec::new(),
     })
 }
 
@@ -407,7 +410,9 @@ fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
     );
 
     match planned {
-        Ok(plan) => {
+        Ok(mut plan) => {
+            plan.forbid_finish_challenges =
+                forbidden_challenges(world, ctx.player, &challenges, plan.game_id);
             let link = GcgDuelLink::new(LinkState::Creating, Some((*ctx, start)));
             world.entity_mut(ctx.player).insert(link);
             let create = CreateDuel {
@@ -742,10 +747,6 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         .get::<GcgChallenges>(player)
         .cloned()
         .unwrap_or_default();
-    let settle = &Settle {
-        forbid_finish_challenges: forbidden_challenges(world, player, &ch, settle.game_id),
-        ..settle.clone()
-    };
     let result = challenge::settle(&mut ch, settle, data.gcg());
     world.entity_mut(player).insert(ch);
     if BusinessType::from_wire(settle.business_type) == Some(BusinessType::TavernChallenge) {
@@ -779,7 +780,7 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     watchers::report_settle(world, player, settle);
 }
 
-/// Official `getUnfinishedCanTakeRewardChallengeSet`'s exceeded set; checked at the settle.
+/// Official `getUnfinishedCanTakeRewardChallengeSet`'s exceeded set, checked at the start.
 fn forbidden_challenges(
     world: &World,
     player: Entity,
@@ -1281,6 +1282,7 @@ mod tests {
             custom_params: Vec::new(),
             dungeon_id: DUEL_DUNGEON,
             point_id: PointId(0),
+            forbid_finish_challenges: Vec::new(),
         }
     }
 
@@ -1427,6 +1429,7 @@ mod tests {
             custom_params: Vec::new(),
             dungeon_id: DUEL_DUNGEON,
             point_id: PointId(0),
+            forbid_finish_challenges: Vec::new(),
         };
         let refused = Created {
             retcode: Retcode::GCG_CUR_DECK_INVALID,
@@ -1719,7 +1722,26 @@ mod tests {
     }
 
     #[test]
-    fn a_settle_forbids_the_challenges_the_bag_refuses_and_names_the_winner() {
+    fn a_start_forbids_the_challenges_the_bag_refuses() {
+        let mut harness = Harness::new();
+        with_valid_deck(&mut harness);
+        with_unfinished_reward_of_unknown_item(&mut harness);
+        let req = GCGStartChallengeReq {
+            level_type: GCGLevelType::WORLD,
+            level_id: 1,
+            ..GCGStartChallengeReq::default()
+        };
+
+        let ctx = harness.ctx(9);
+        on_start(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        let plan = harness.captured().creates.remove(0).plan;
+        assert_eq!(plan.forbid_finish_challenges, [ChallengeId(1)]);
+    }
+
+    #[test]
+    fn a_settle_keeps_multis_forbidden_challenges_and_names_the_winner() {
         let mut harness = Harness::new();
         with_unfinished_reward_of_unknown_item(&mut harness);
         let player = harness.player;
@@ -1733,6 +1755,7 @@ mod tests {
             game_id: GameId(1),
             is_win: true,
             winner_controller: 1,
+            forbid_finish_challenges: vec![ChallengeId(1)],
             ..Settle::default()
         };
 
