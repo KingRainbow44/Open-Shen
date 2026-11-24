@@ -6,13 +6,18 @@ message ChapterBin
 message CoopChapterBin
   field 1 chapter_id uint32 implicit
   field 2 state uint32 implicit
-  field 3 finished_ends uint32 repeated
+  reserved 3
   field 4 taken_rewards uint32 repeated
+  field 5 points map<uint32,CoopPointBin> repeated
+  field 6 seen_endings map<uint32,uint32> repeated
 message CoopCompBin
   field 1 chapters CoopChapterBin repeated
   field 2 viewed uint32 repeated
   field 3 point uint32 implicit
   field 4 main MainCoopBin implicit
+message CoopPointBin
+  field 1 state uint32 implicit
+  field 2 start MainCoopBin implicit
 message DailyTaskBin
   field 1 task_id uint32 implicit
   field 2 progress uint32 implicit
@@ -58,6 +63,9 @@ message MainCoopBin
   field 1 id uint32 implicit
   field 2 status uint32 implicit
   field 3 save_points uint32 repeated
+  field 4 self_confidence uint32 implicit
+  field 5 normal_vars map<uint32,int32> repeated
+  field 6 temp_vars map<uint32,int32> repeated
 message ParentQuestBin
   field 1 main_id uint32 implicit
   field 2 state uint32 implicit

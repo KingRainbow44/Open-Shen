@@ -2,6 +2,7 @@ use open_shen_types::SceneId;
 
 pub(crate) mod ability;
 pub(crate) mod ability_group;
+pub(crate) mod coop;
 pub(crate) mod entity;
 pub(crate) mod gadget;
 pub(crate) mod global_combat;

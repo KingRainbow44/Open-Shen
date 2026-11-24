@@ -554,6 +554,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::OfferingLevel),
     leaf(T::GalleryBalloonReachScore),
     leaf(T::GalleryFallReachScore),
+    leaf(T::MainCoopSavePointAnd),
+    leaf(T::MainCoopSavePointOr),
+    leaf(T::MainCoopVarEqual),
     leaf(T::ObtainWoodType),
     leaf(T::ObtainWoodCount),
     leaf(T::UnlockFurnitureCount),
@@ -778,6 +781,18 @@ mod tests {
     #[test]
     fn the_animal_codex_and_reputation_level_reports_are_leaves() {
         for kind in [T::UnlockSpecificAnimalCodex, T::CityReputationLevel] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_main_coop_kinds_are_leaves() {
+        for kind in [
+            T::MainCoopSavePointAnd,
+            T::MainCoopSavePointOr,
+            T::MainCoopVarEqual,
+        ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

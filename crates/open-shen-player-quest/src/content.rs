@@ -25,7 +25,7 @@ use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::QuestTrigger;
-use crate::{bargain, giving, rename, talk, time_var};
+use crate::{bargain, coop, giving, rename, talk, time_var};
 
 /// What a content's update and refresh read besides the world: the quest it belongs to.
 pub struct ContentCx<'w> {
@@ -129,6 +129,11 @@ pub enum ContentEvent {
     /// Official `QuestAvatarRenameEvent`, a `QuestRenameAvatarReq` that renamed.
     AvatarRenamed {
         rename_id: u32,
+    },
+    /// Official `MainCoopSavePointEvent`: a save or a finish reached `point` of main coop `coop`.
+    CoopSavePoint {
+        coop: u32,
+        point: u32,
     },
 }
 
@@ -297,11 +302,21 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         refresh: None,
     },
     official(
+        QuestContentType::MainCoopEnterSavePoint,
+        coop::main_coop_enter_save_point_content,
+        Some(coop::main_coop_enter_save_point_now),
+    ),
+    official(
         QuestContentType::AnyManualTransport,
         scene::any_manual_transport,
         None,
     ),
     official(QuestContentType::UseItem, items::use_item, None),
+    official(
+        QuestContentType::MainCoopEnterAnySavePoint,
+        coop::main_coop_enter_any_save_point,
+        None,
+    ),
     official(
         QuestContentType::EnterMyHomeWorld,
         scene::enter_my_home_world,
