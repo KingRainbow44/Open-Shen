@@ -132,7 +132,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   reduced): `finish_level` for the next day's level group (no open day check, as official), its
   `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, settle closes the content;
   `opening_find_hilichurl` for 053. Assignments and the detail info are not built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 5024.
 - `src/fleur_fair.rs`: `latest_dungeon_section`, official `getLastestDungeonSectionId` of the
@@ -300,7 +300,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   spot; `bonus_solution`, `spot_reward` (tokens and the tier's misc drop roll) and
   `opening_treasure_map` for 053. Regions, the detector, fragments, mp groups, the bonus
   challenge and the detail info are not built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5011001 5011
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5011001 5011
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 5011.
 - `src/treasure_seelie.rs`: The `TREASURE_SEELIE` kind's region groups (official
@@ -349,7 +349,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   stage group's unused ones, granted, the stage finished at its last drift) and
   `opening_winter_camp` for 053. Bundle registration with 069, battles, races, snowmen, gifts
   and the detail info are not built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 2009.
 - `tests/pack.rs`: Real-pack test of the 7.2 activity tables, run with `OPEN_SHEN_TEST_PACK`.

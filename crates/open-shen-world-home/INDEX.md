@@ -19,7 +19,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   new room).
   - [ ] **In-game:** swap the main house for another house piece and save; walking through its
     door loads the new house's interior with its default furniture.
-  - [ ] **In-game:** in a realm whose exterior has more than one block, place a furnishing in
+  - [x] **In-game:** in a realm whose exterior has more than one block, place a furnishing in
     edit mode and save; the save is accepted (no 9733), the furnishing stays after leaving edit
     mode and a relog, and the other blocks' furnishings are unchanged.
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
@@ -54,7 +54,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/edit.rs`: `EditState`, `change_edit_mode` (the pre-change notify to every player in the
   home, the basic and comfort notifies to the owner), `enter_finish`,
   `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
-  - [ ] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
+  - [x] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
     mode; the piece stays after leaving and re-entering the realm, and the trust rank screen
     shows the new adeptal energy.
   - [ ] **In-game:** with a friend visiting, try to enter edit mode; the client reports that a
@@ -81,7 +81,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `notify_after_init` (plant, custom furniture, then picture frame notify) and `notify_field`.
   - [ ] **In-game:** in the realm, open the record board of a placed home gallery piece (the
     racing track or the balloon range); the board opens empty, with no error.
-  - [ ] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
+  - [x] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
@@ -108,7 +108,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
   `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).
-  - [ ] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
+  - [x] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
     realm screen does not change (the official server adds none for a placement).
 - `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
   `transfer`, the exterior born point.
