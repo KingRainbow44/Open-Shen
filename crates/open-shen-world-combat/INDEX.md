@@ -118,7 +118,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     the client shows and it dies when the bar is empty.
   - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
     clients show the same HP bar and the monster dies on both screens at the same time.
-  - [ ] **In-game:** stand in a monster's attack; the avatar's HP bar drops and the party HUD on a
+  - [x] **In-game:** stand in a monster's attack; the avatar's HP bar drops and the party HUD on a
     co-op partner's screen shows the same HP.
   - [ ] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does
     not move and the server log warns of hits over the limit.
