@@ -42,8 +42,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     shows the chosen face, also after a relog.
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start` (official
   `startWorldLevel` and `startBossLevel` first: 3307 or 3306 open, the world challenge or the
-  boss's unlocked level by `config_id`), `on_created` (answers
-  the start request with its own reply), `GCGOperationReq` forwarding, `on_push`, `apply_settle`
+  boss's unlocked level by `config_id`; a quest start plays its quest's level while the quest
+  runs, a character start needs the tavern invite), `enter_deck`, `on_created` (answers the start
+  request with its own reply; any duel but a tavern one dismisses the invite),
+  `GCGOperationReq` forwarding, `on_push`, `apply_settle`
   (forbids the unfinished challenges whose reward the bag refuses, notifies them and the winner's
   controller and ends only the matching duel, then reports the settle to the watchers and quests);
   the start, init finish, ask, back and settle option
@@ -59,6 +61,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** with the boss challenge state (3306) open and a boss unlocked, start its
     normal level from the boss challenge list; the duel table loads, so the 7.2 request carries
     the boss's `config_id`.
+  - [ ] **In-game:** at a card game quest step that starts a quest duel, accept the duel; the
+    table loads.
   - [ ] **In-game:** once `GCGSettleNotify`'s challenge lists and `game_id` have 7.2 numbers,
     start a world NPC duel; the start screen shows both players, the duel table loads, and a win
     shows the settle screen with the newly finished challenges and their rewards, in the bag
@@ -92,15 +96,16 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants
   (reported to the card watchers), the level's (3300) with level 1, the deck slot unlocks, a
   finished level lock quest letting the held level go up, the weekly guests' open state (3308)
-  and daily refresh, and the world challenge and boss unlock triggers.
-- `src/login.rs`: The login burst at rank 6800, after the open checks and slot unlocks: basic,
+  and daily refresh, the world challenge and boss unlock triggers, and `GCGTCInviteReq`.
+- `src/login.rs`: The login burst at rank 6800, after the open checks, slot unlocks and tavern
+  character unlocks: basic,
   level challenge, deck system, tavern, weekly guests, and the brief of an active duel.
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
     screens show correct data without any client error.
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
-  `WeekState`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its `StartRequest`, `BusinessType` and its proto
-  number.
+  `WeekState`, the runtime `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
+  `StartRequest`, `BusinessType` and its proto number.
 - `src/persist.rs`: The five `feature-gcg/*` save parts with a golden test.
 - `src/progress.rs`: Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max
@@ -127,8 +132,20 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** once 70666's first step has accept data, finish main quest 70666 while level
     2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
 - `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/tavern.rs`: Tavern characters (official `GCGTavernChallenge`): free characters join and
+  levels unlock at login, on a level-up and after a win a character level's
+  `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify` mid-session), and
+  `GCGTCInviteReq` (3309 and 3301 open, the row, the paid unlock, the level, then no duel and a
+  deck) setting `GcgTavernInvite`. No sit point, `GCGTCTavernInfoNotify` or NPC placement yet.
+  - [ ] **In-game:** with the tavern states (3301, 3309) open, log in; the tavern character list
+    shows each character that needs no unlock item, with the levels of the reached Invokation
+    level.
+  - [ ] **In-game:** holding one unlock item 107020, invite a character that needs it; the item
+    is spent once and the character's levels show, and a second invite spends nothing.
+  - [ ] **In-game:** invite a tavern character, then start its level from the invite; the card
+    table loads (7.2: `GCGTCInviteReq` 8457, `GCGStartChallengeByCheckRewardReq` 834).
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
-  `CreateDuel`, `LeaveDungeon` and `BackToDuel` captured.
+  `CreateDuel`, `LeaveDungeon` and `BackToDuel` captured, and the tavern unlock item 107020.
 - `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
   `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
@@ -146,7 +163,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
   settle's `GcgLevelSettle` quest trigger. Coin, week challenge and challenge progress watchers are not
-  raised; the hard character count stays 0, since nothing unlocks tavern characters yet.
+  raised.
   - [ ] **In-game:** `give` a character card item with a `GCG_OBTAIN_CHARACTER_CARD` watcher
     open; it moves.
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834), win and
