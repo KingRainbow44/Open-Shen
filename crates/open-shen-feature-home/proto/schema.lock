@@ -3,6 +3,14 @@ message AccrualBin
   field 1 stored uint32 implicit
   field 2 last_secs fixed32 implicit
   field 3 started bool implicit
+message BlueprintSlotBin
+  field 1 slot_id uint32 implicit
+  field 2 share_code string implicit
+  field 3 module uint32 implicit
+  field 4 scene uint32 implicit
+  field 5 block uint32 implicit
+  field 6 created_secs fixed32 implicit
+  field 7 deny_copy bool implicit
 message CompanionBin
   field 1 avatar_id uint32 implicit
   field 2 finished_talks uint32 repeated
@@ -35,6 +43,7 @@ message HomeCompBin
   field 15 companions CompanionBin repeated
   field 16 pending_rewards RewardEventBin repeated
   field 17 snapshot HomeSnapshotBin implicit
+  field 18 blueprint_slots BlueprintSlotBin repeated
   field 19 entered_scenes PlayerHomeSceneBin repeated
 message HomeSnapshotBin
   field 1 cur_module uint32 implicit

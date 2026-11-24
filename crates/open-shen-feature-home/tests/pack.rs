@@ -45,3 +45,12 @@ fn the_currency_and_craft_constants_have_their_slots() {
     assert!(home.comfort_levels.iter().any(|row| row.comfort == 0));
     assert!(home.furniture_makes.iter().all(|row| row.make_secs > 0));
 }
+
+#[test]
+fn the_blueprint_slot_table_has_twenty_slots() {
+    let Some(data) = pack() else { return };
+
+    let slots = &data.home().blueprint_slots;
+    assert_eq!(slots.len(), 20);
+    assert!((1..=20).all(|slot| slots.get(slot).is_some()));
+}
