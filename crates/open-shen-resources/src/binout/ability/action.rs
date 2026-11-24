@@ -26,11 +26,13 @@ impl std::fmt::Display for ConfigTypeName {
 /// One variant per action kind the server runs, as official `AbilityConfigImplMgr::init` names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ActionKind {
+    AddClimateMeter,
     AddHpDebts,
     AddServerBuff,
     AttackByEnergy,
     AvatarShareCdSkillStart,
     AvatarSkillStart,
+    ChangeEnviroWeather,
     ChangeGadgetState,
     ChangeTag,
     CreateGadget,
@@ -52,6 +54,7 @@ pub enum ActionKind {
     RemoveServerBuff,
     RequestEscoffierFood,
     ResetAbilitySpecial,
+    ResetClimateMeter,
     ReviveAvatar,
     ReviveDeadAvatar,
     ReviveElemEnergy,
@@ -78,12 +81,14 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 46] = [
+    pub const SERVER: [Self; 49] = [
+        Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddServerBuff,
         Self::AttackByEnergy,
         Self::AvatarShareCdSkillStart,
         Self::AvatarSkillStart,
+        Self::ChangeEnviroWeather,
         Self::ChangeGadgetState,
         Self::ChangeTag,
         Self::CreateGadget,
@@ -105,6 +110,7 @@ impl ActionKind {
         Self::RemoveServerBuff,
         Self::RequestEscoffierFood,
         Self::ResetAbilitySpecial,
+        Self::ResetClimateMeter,
         Self::ReviveAvatar,
         Self::ReviveDeadAvatar,
         Self::ReviveElemEnergy,
@@ -136,11 +142,13 @@ impl ActionKind {
 
     pub const fn type_name(self) -> &'static str {
         match self {
+            Self::AddClimateMeter => "AddClimateMeter",
             Self::AddHpDebts => "AddHPDebts",
             Self::AddServerBuff => "AddServerBuff",
             Self::AttackByEnergy => "AttackByEnergy",
             Self::AvatarShareCdSkillStart => "AvatarShareCDSkillStart",
             Self::AvatarSkillStart => "AvatarSkillStart",
+            Self::ChangeEnviroWeather => "ChangeEnviroWeather",
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::ChangeTag => "ChangeTag",
             Self::CreateGadget => "CreateGadget",
@@ -162,6 +170,7 @@ impl ActionKind {
             Self::RemoveServerBuff => "RemoveServerBuff",
             Self::RequestEscoffierFood => "RequestEscoffierFood",
             Self::ResetAbilitySpecial => "ResetAbilitySpecial",
+            Self::ResetClimateMeter => "ResetClimateMeter",
             Self::ReviveAvatar => "ReviveAvatar",
             Self::ReviveDeadAvatar => "ReviveDeadAvatar",
             Self::ReviveElemEnergy => "ReviveElemEnergy",
@@ -244,6 +253,8 @@ pub enum ActionParams {
     /// `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart`.
     EquipPart(EquipPartParams),
     UseItem(UseItemParams),
+    ClimateMeter(ClimateMeterParams),
+    EnviroWeather(EnviroWeatherParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -745,6 +756,33 @@ pub struct UseItemParams {
     pub item_num: u32,
 }
 
+/// `AddClimateMeter`; `climateType` names a `JsonClimateType`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClimateMeterParams {
+    pub climate_type: String,
+    pub value: DynamicFloat,
+}
+
+impl Default for ClimateMeterParams {
+    fn default() -> Self {
+        Self {
+            climate_type: "Normal".to_owned(),
+            value: DynamicFloat::default(),
+        }
+    }
+}
+
+/// `ChangeEnviroWeather`: a height area id, 0 for the entity's own, and an official climate code.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EnviroWeatherParams {
+    pub area_id: u32,
+    pub climate_type: u32,
+    #[serde(rename = "transDuration")]
+    pub trans_duration_s: f32,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -824,9 +862,12 @@ impl ActionParams {
                 typed(object).map(Self::EquipPart)
             }
             ActionKind::UseItem => typed(object).map(Self::UseItem),
+            ActionKind::AddClimateMeter => typed(object).map(Self::ClimateMeter),
+            ActionKind::ChangeEnviroWeather => typed(object).map(Self::EnviroWeather),
             ActionKind::DebugLog
             | ActionKind::ServerMonsterLog
             | ActionKind::RequestEscoffierFood
+            | ActionKind::ResetClimateMeter
             | ActionKind::Other => {
                 return Self::None;
             }
@@ -864,6 +905,7 @@ pub enum MixinKind {
     ModifyDamageCount,
     MonsterDefend,
     MoveState,
+    ResistClimate,
     ReviveElemEnergy,
     ScenePropSync,
     ServerCreateGadgetOnKill,
@@ -877,7 +919,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 23] = [
+    pub const SERVER: [Self; 24] = [
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
         Self::ClampDamageReceived,
@@ -894,6 +936,7 @@ impl MixinKind {
         Self::ModifyDamageCount,
         Self::MonsterDefend,
         Self::MoveState,
+        Self::ResistClimate,
         Self::ReviveElemEnergy,
         Self::ScenePropSync,
         Self::ServerCreateGadgetOnKill,
@@ -928,6 +971,7 @@ impl MixinKind {
             Self::ModifyDamageCount => "ModifyDamageCountMixin",
             Self::MonsterDefend => "MonsterDefendMixin",
             Self::MoveState => "MoveStateMixin",
+            Self::ResistClimate => "ResistClimateMixin",
             Self::ReviveElemEnergy => "ReviveElemEnergyMixin",
             Self::ScenePropSync => "ScenePropSyncMixin",
             Self::ServerCreateGadgetOnKill => "ServerCreateGadgetOnKillMixin",
@@ -965,6 +1009,7 @@ pub enum MixinParams {
     ClampDamage(ClampDamageParams),
     CreateGadgetOnKill(CreateGadgetOnKillParams),
     FinishWatcher(FinishWatcherParams),
+    ResistClimate(ResistClimateParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1042,6 +1087,46 @@ pub struct FinishWatcherParams {
     pub watcher_id: u32,
 }
 
+/// `ResistClimateMixin`: one entry of official `climate_resist_list_`; `type` is the avatar stage.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ResistClimateParams {
+    pub climate_types: Vec<String>,
+    pub source: ClimateSourceType,
+    pub trend: ClimateTrendType,
+    pub ratio: DynamicFloat,
+    #[serde(rename = "type")]
+    pub stage: AvatarStageType,
+}
+
+/// Official `ClimateSourceType`: what moved the meter, the area's climate or an ability.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ClimateSourceType {
+    None,
+    Climate,
+    Other,
+    #[default]
+    All,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ClimateTrendType {
+    None,
+    Rise,
+    Fade,
+    #[default]
+    All,
+}
+
+/// Official `AvatarStageType`: which avatars of the team a resist counts for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum AvatarStageType {
+    #[default]
+    Both,
+    Current,
+    OffStage,
+}
+
 impl MixinParams {
     pub fn parse(kind: MixinKind, object: &Value) -> Self {
         let parsed = match kind {
@@ -1059,6 +1144,7 @@ impl MixinParams {
             MixinKind::ClampDamageReceived => typed(object).map(Self::ClampDamage),
             MixinKind::ServerCreateGadgetOnKill => typed(object).map(Self::CreateGadgetOnKill),
             MixinKind::ServerFinishWatcher => typed(object).map(Self::FinishWatcher),
+            MixinKind::ResistClimate => typed(object).map(Self::ResistClimate),
             MixinKind::AvatarCombat
             | MixinKind::Debug
             | MixinKind::ElementShield
@@ -1626,6 +1712,53 @@ mod tests {
     }
 
     #[test]
+    fn the_climate_actions_read_their_type_value_area_and_duration() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+            (kind, ActionParams::parse(kind, &object))
+        };
+
+        let add = parse(r#"{ "$type": "AddClimateMeter", "climateType": "Cold", "value": -5.0 }"#);
+        let untyped = parse(r#"{ "$type": "AddClimateMeter", "value": 2.5 }"#);
+        let reset = parse(r#"{ "$type": "ResetClimateMeter" }"#);
+        let weather = parse(
+            r#"{ "$type": "ChangeEnviroWeather", "areaId": 2164, "climateType": 3,
+                 "transDuration": 2.0 }"#,
+        );
+
+        let cold = ClimateMeterParams {
+            climate_type: "Cold".to_owned(),
+            value: DynamicFloat::Const(-5.0),
+        };
+        let normal = ClimateMeterParams {
+            climate_type: "Normal".to_owned(),
+            value: DynamicFloat::Const(2.5),
+        };
+        let rain = EnviroWeatherParams {
+            area_id: 2164,
+            climate_type: 3,
+            trans_duration_s: 2.0,
+        };
+        assert_eq!(
+            add,
+            (
+                ActionKind::AddClimateMeter,
+                ActionParams::ClimateMeter(cold)
+            )
+        );
+        assert_eq!(untyped.1, ActionParams::ClimateMeter(normal));
+        assert_eq!(reset, (ActionKind::ResetClimateMeter, ActionParams::None));
+        assert_eq!(
+            weather,
+            (
+                ActionKind::ChangeEnviroWeather,
+                ActionParams::EnviroWeather(rain)
+            )
+        );
+    }
+
+    #[test]
     fn the_lua_actions_read_their_call_type_and_params() {
         let parse = |name: &str, json: &str| {
             let params = ActionParams::parse(ActionKind::from_type(name), &object(json));
@@ -1819,5 +1952,47 @@ mod tests {
             let parsed = parse(&format!(r#"{{ "$type": "{name}", "tileName": "X" }}"#));
             assert_eq!(parsed, (kind, MixinParams::None));
         }
+    }
+
+    #[test]
+    fn the_resist_climate_mixin_reads_its_filters_with_official_defaults() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+            (kind, MixinParams::parse(kind, &object))
+        };
+
+        let resist = parse(
+            r#"{ "$type": "ResistClimateMixin", "climateTypes": ["Cold"], "source": "Climate",
+                 "ratio": "ResistClimateRatio", "trend": "Rise", "type": "Current" }"#,
+        );
+        let bare = parse(r#"{ "$type": "ResistClimateMixin", "ratio": -0.5 }"#);
+        let expected = ResistClimateParams {
+            climate_types: vec!["Cold".to_owned()],
+            source: ClimateSourceType::Climate,
+            trend: ClimateTrendType::Rise,
+            ratio: DynamicFloat::Key(key_hash("ResistClimateRatio")),
+            stage: AvatarStageType::Current,
+        };
+        let defaults = ResistClimateParams {
+            ratio: DynamicFloat::Const(-0.5),
+            ..ResistClimateParams::default()
+        };
+        assert_eq!(
+            resist,
+            (
+                MixinKind::ResistClimate,
+                MixinParams::ResistClimate(expected)
+            )
+        );
+        assert_eq!(bare.1, MixinParams::ResistClimate(defaults.clone()));
+        assert_eq!(
+            (defaults.source, defaults.trend, defaults.stage),
+            (
+                ClimateSourceType::All,
+                ClimateTrendType::All,
+                AvatarStageType::Both
+            )
+        );
     }
 }
