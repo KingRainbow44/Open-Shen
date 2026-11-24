@@ -31,7 +31,7 @@ settle and its countdown.
   - [x] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team
     invite; the guest's invite prompt shows, accepting puts the guest on the team panel with
     their avatars, both press ready and the host's challenge button takes both players in.
-  - [ ] **In-game:** in co-op at Valley of Remembrance (`tp 1710 258 -663 3`, scene 3 point 42),
+  - [x] **In-game:** in co-op at Valley of Remembrance (`tp 1710 258 -663 3`, scene 3 point 42),
     the guest stands well away from the door (over 10 m) and accepts the host's team invite; a
     loading screen puts the guest at the domain entrance and the team panel shows both players.
     Accepted again within a few metres of the door, the guest is not moved.
@@ -193,7 +193,7 @@ settle and its countdown.
     list shows, resin drops by the cost, and claiming again is refused.
   - [ ] **In-game:** clear a domain alone and claim the reward tree; the reward panel opens with
     Exit and Continue challenge, and exiting gives no "You have not claimed the rewards" warning.
-  - [ ] **In-game:** as above in co-op with two 7.2 clients; each player's own claim opens their
+  - [x] **In-game:** as above in co-op with two 7.2 clients; each player's own claim opens their
     reward panel.
   - [x] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows three times the panel's amounts, as the dialog
@@ -209,7 +209,7 @@ settle and its countdown.
   - [x] **In-game:** clear a 20-resin domain and claim with Primogems; the day's resin price (50
     for the first) is spent, the next price shown rises, and the reward list shows three times
     the panel's amounts.
-  - [ ] **In-game:** clear a 20-resin domain holding Fragile Resin and claim with it, if the
+  - [x] **In-game:** clear a 20-resin domain holding Fragile Resin and claim with it, if the
     dialog offers it; one Fragile Resin is spent and the reward list shows three times the
     panel's amounts.
   - [ ] **In-game:** after claiming the reward tree, the reward menu lists what was obtained and

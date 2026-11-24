@@ -117,7 +117,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
     screen, five times; the pass is in the Paimon menu every time, and when
     `BattlePassAllDataNotify` lacks `cur_schedule` a `BattlePassCurScheduleUpdateNotify` with it
     follows within seconds.
-  - [ ] **In-game:** with a `battle-pass` entry set, have a second player join the host's world;
+  - [x] **In-game:** with a `battle-pass` entry set, have a second player join the host's world;
     the host's gate trace shows no `BattlePassCurScheduleUpdateNotify` for the join.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
