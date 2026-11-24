@@ -38,7 +38,7 @@ pub struct ModuleState {
 }
 
 impl ModuleState {
-    /// The module's exterior and default room from `HomeworldDefaultSave`, first time used.
+    /// The exterior and the room its main house opens, from `HomeworldDefaultSave`, first used.
     pub fn new(tables: &HomeTables, module_id: u32, home_level: u32) -> Result<Self, HomeError> {
         let row = tables
             .modules
@@ -55,7 +55,12 @@ impl ModuleState {
             scenes: BTreeMap::new(),
         };
         module.add_default_scene(tables, row.world_scene_id, outdoor)?;
-        module.add_default_scene(tables, row.default_room_scene_id, outdoor)?;
+
+        let exterior = &module.scenes[&module.exterior];
+        let room = house_room(tables, exterior).unwrap_or(row.default_room_scene_id);
+        module.add_default_scene(tables, room, outdoor)?;
+        module.room_scene = room;
+
         Ok(module)
     }
 
@@ -81,6 +86,22 @@ impl ModuleState {
             SceneArrangement::from_default(scene, save, exterior, outdoor, first_guid);
         self.scenes.insert(scene, arrangement);
         Ok(())
+    }
+
+    /// The 7.2 rows of realms 1 and 2 name a default room their exterior's main house does not open.
+    pub(crate) fn follow_house(
+        &mut self,
+        tables: &HomeTables,
+        outdoor: u32,
+    ) -> Result<(), HomeError> {
+        let exterior = self.scenes.get(&self.exterior);
+        let Some(room) = exterior.and_then(|exterior| house_room(tables, exterior)) else {
+            return Ok(());
+        };
+        if room == self.room_scene {
+            return Ok(());
+        }
+        self.change_room(tables, room, outdoor)
     }
 
     /// Official `changeRoomScene`: the old room's arrangement goes, the new one starts default.
@@ -136,6 +157,13 @@ impl ModuleState {
             }
         }
     }
+}
+
+/// The room the exterior's main house opens, when that room has a default save.
+fn house_room(tables: &HomeTables, exterior: &SceneArrangement) -> Option<SceneId> {
+    let house = exterior.main_house?;
+    let room = tables.furniture.get(house.furniture_id)?.room_scene_id;
+    tables.default_saves.contains_key(&room).then_some(room)
 }
 
 pub fn current_module(world: &World) -> Option<&ModuleState> {
@@ -273,6 +301,8 @@ fn select_module(world: &mut World, root: Entity, module_id: u32) -> Result<(), 
 mod tests {
     use open_shen_world_scene::scene::get_or_spawn_scene;
 
+    use open_shen_resources::{HomeModuleRow, Table};
+
     use super::*;
     use crate::events::HomeArrangementChanged;
     use crate::testing::{
@@ -309,6 +339,34 @@ mod tests {
         guids.dedup();
 
         assert_eq!(guids.len(), count);
+    }
+
+    #[test]
+    fn a_new_module_starts_in_the_room_its_main_house_opens() {
+        let mut tables = tables();
+        let mut rows: Vec<HomeModuleRow> = tables.modules.iter().cloned().collect();
+        rows[0].default_room_scene_id = OTHER_ROOM;
+        tables.modules = Table::from_rows("modules", rows).unwrap();
+
+        let module = ModuleState::new(&tables, 1, 1).unwrap();
+
+        assert_eq!(module.live_scenes(), [EXTERIOR, ROOM]);
+        assert!(module.scenes.contains_key(&ROOM));
+    }
+
+    #[test]
+    fn a_stored_room_other_than_the_main_houses_follows_the_house() {
+        let tables = tables();
+        let mut module = ModuleState::new(&tables, 1, 1).unwrap();
+        module.change_room(&tables, OTHER_ROOM, 1).unwrap();
+
+        module.follow_house(&tables, 1).unwrap();
+
+        assert_eq!(module.live_scenes(), [EXTERIOR, ROOM]);
+        assert_eq!(
+            module.scenes.keys().copied().collect::<Vec<_>>(),
+            [EXTERIOR, ROOM]
+        );
     }
 
     #[test]

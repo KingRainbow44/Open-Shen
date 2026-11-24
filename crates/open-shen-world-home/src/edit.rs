@@ -156,7 +156,9 @@ mod tests {
 
     use super::*;
     use crate::module::choose_first_module;
-    use crate::testing::{EXTERIOR, GUEST, OWNER, const_values, pack, scene_tables, world};
+    use crate::testing::{
+        EXTERIOR, GUEST, OWNER, const_values, every_block, pack, scene_tables, world,
+    };
 
     /// Scene rows only after the module is chosen, so `world()` still spawns no scene.
     fn edit_world() -> World {
@@ -184,9 +186,11 @@ mod tests {
     }
 
     fn facts(world: &World) -> ArrangementFacts {
+        let module = current_module(world).unwrap();
         ArrangementFacts {
-            owned_furniture: current_module(world).unwrap().arrange_counts(),
+            owned_furniture: module.arrange_counts(),
             home_level: 1,
+            entered_scenes: every_block(module),
             ..ArrangementFacts::default()
         }
     }
