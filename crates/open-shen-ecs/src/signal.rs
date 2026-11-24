@@ -9,7 +9,10 @@ use crate::plugin::RegistryError;
 use crate::prelude::*;
 
 /// A fact; any number of subscribers, run in registration order.
-pub trait Event: fmt::Debug + Send + Sync + 'static {}
+pub trait Event: fmt::Debug + Send + Sync + 'static {
+    /// False only for an event whose subscriber caps its own loops, as world-group does per group.
+    const COUNTS_TOWARD_CAP: bool = true;
+}
 
 /// A request for exactly one executor, usually across the seam.
 pub trait Intent: fmt::Debug + Send + Sync + 'static {}
@@ -23,6 +26,7 @@ pub struct SignalQueue {
 
 struct Signal {
     kind: SignalKind,
+    capped: bool,
     type_id: TypeId,
     type_name: &'static str,
     payload: Box<dyn Any + Send + Sync>,
@@ -36,11 +40,11 @@ enum SignalKind {
 
 impl SignalQueue {
     pub fn event<E: Event>(&mut self, event: E) {
-        self.push(SignalKind::Event, event);
+        self.push(SignalKind::Event, E::COUNTS_TOWARD_CAP, event);
     }
 
     pub fn intent<I: Intent>(&mut self, intent: I) {
-        self.push(SignalKind::Intent, intent);
+        self.push(SignalKind::Intent, true, intent);
     }
 
     /// Asks settle for one more react pass even if no signal is pending.
@@ -60,9 +64,10 @@ impl SignalQueue {
         dropped
     }
 
-    fn push<T: Send + Sync + 'static>(&mut self, kind: SignalKind, payload: T) {
+    fn push<T: Send + Sync + 'static>(&mut self, kind: SignalKind, capped: bool, payload: T) {
         self.pending.push_back(Signal {
             kind,
+            capped,
             type_id: TypeId::of::<T>(),
             type_name: type_name::<T>(),
             payload: Box::new(payload),
@@ -229,14 +234,18 @@ pub fn settle(
     limits: SettleLimits,
 ) -> SettleReport {
     let mut report = SettleReport::default();
+    let mut counted = 0;
     loop {
         while let Some(signal) = world.resource_mut::<SignalQueue>().pending.pop_front() {
-            if report.signals >= limits.max_signals {
-                let (dropped, sample) = world
-                    .resource_mut::<SignalQueue>()
-                    .drain_sample(Some(signal.type_name));
-                report.tripped = Some(GuardTrip::Signals { dropped, sample });
-                return report;
+            if signal.capped {
+                if counted >= limits.max_signals {
+                    let (dropped, sample) = world
+                        .resource_mut::<SignalQueue>()
+                        .drain_sample(Some(signal.type_name));
+                    report.tripped = Some(GuardTrip::Signals { dropped, sample });
+                    return report;
+                }
+                counted += 1;
             }
             report.signals += 1;
             routes.deliver(world, signal);
@@ -269,6 +278,12 @@ mod tests {
     #[derive(Debug)]
     struct Pong(u32);
     impl Event for Pong {}
+
+    #[derive(Debug)]
+    struct SelfCapped;
+    impl Event for SelfCapped {
+        const COUNTS_TOWARD_CAP: bool = false;
+    }
 
     #[derive(Debug)]
     struct Refresh(String);
@@ -427,6 +442,7 @@ mod tests {
             .pending
             .push_back(Signal {
                 kind: SignalKind::Event,
+                capped: true,
                 type_id: TypeId::of::<Refresh>(),
                 type_name: type_name::<Refresh>(),
                 payload: Box::new(Refresh("wrong kind".to_owned())),
@@ -485,6 +501,52 @@ mod tests {
         assert_eq!(dropped, 1);
         assert_eq!(sample.len(), 1);
         assert!(sample[0].ends_with("Ping"));
+        assert!(world.resource::<SignalQueue>().is_empty());
+    }
+
+    #[test]
+    fn a_burst_of_events_outside_the_cap_is_delivered_in_full() {
+        let mut world = world();
+        let mut routes = Routes::default();
+        routes
+            .subscribe::<SelfCapped>(|world, _| log(world, "self capped".to_owned()))
+            .unwrap();
+        for _ in 0..2000 {
+            emit(&mut world, SelfCapped);
+        }
+        emit(&mut world, Ping(0));
+
+        let report = settle(
+            &mut world,
+            &routes,
+            &mut empty_react(),
+            SettleLimits::default(),
+        );
+        assert_eq!(lines(&world).len(), 2000);
+        assert_eq!(report.signals, 2001);
+        assert!(report.tripped.is_none());
+    }
+
+    #[test]
+    fn events_outside_the_cap_do_not_hide_a_capped_endless_loop() {
+        let mut world = world();
+        let mut routes = Routes::default();
+        routes
+            .subscribe::<Ping>(|world, ping| {
+                emit(world, SelfCapped);
+                emit(world, Ping(ping.0 + 1));
+            })
+            .unwrap();
+        routes.subscribe::<SelfCapped>(|_, _| {}).unwrap();
+        emit(&mut world, Ping(0));
+
+        let report = settle(
+            &mut world,
+            &routes,
+            &mut empty_react(),
+            SettleLimits::default(),
+        );
+        assert!(matches!(report.tripped, Some(GuardTrip::Signals { .. })));
         assert!(world.resource::<SignalQueue>().is_empty());
     }
 

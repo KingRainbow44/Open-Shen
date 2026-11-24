@@ -175,6 +175,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-daily-encounter-points`).
 - [11-23-2026] (18:24:03) The encounter point amounts entry now names the resin release and the
   `Server/DailyAttendanceConfig.json` defaults that stand in for the missing amounts.
+- [11-23-2026] (22:52:33) Dated lines under the activity schedules and conditions entry (effigy V2
+  level opening) and the quest accept data entry (fungus plot quest 4008206's begin exec) (062,
+  `fix/game-ingame-r12-fails`).
 
 ## Entries
 
@@ -771,6 +774,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   client's `startQuestId` link, so the rows are offline `Inferred` overlay rows, not a capture;
   a recording turns them `Curated`: the `UnlockPersonalLineRsp` (down, 27915) and the
   `QuestListUpdateNotify` (down, 24303) carrying the start step right after it.
+- [11-23-2026] plan 062: fungus plot quest 4008206 (dungeon 8111) has no `beginExec` in any
+  source, only its seeded accept cond. Its partners spawn from group 247103001's
+  `EVENT_QUEST_START` for 4008206, which only a `QUEST_EXEC_NOTIFY_GROUP_LUA` raises; 4008207's
+  client `finishExec` (`['47103', '247103001']`) shows the shape the missing begin exec likely
+  has. Recoverable: `QuestListUpdateNotify` (down, 24303) starting 4008206 in dungeon 8111,
+  followed by `SceneEntityAppearNotify` (down) with the picked fungus monsters and no action
+  between.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1066,6 +1076,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (7.2 field 365), its `stage_info_list` (field 2) entries' `is_open` (field 2), gives each
   stage's opening; `GroupLinkChangeNotify` (down, 22695) for bundles 20104101 to 20104501 gives
   each registration's moment, against the quest and day that preceded it.
+- `[11-23-2026]` One more stand-in (062 "Effigy V2 level list"): official opens effigy challenge
+  V2 levels with `NEW_ACTIVITY_ACTION_OPEN_EFFIGY_CHALLENGE_V2_STAGE`; here a level opens on its
+  row's `dayIndex`. `ActivityInfoNotify` (down, 3191) on each day of a recorded 5107 schedule,
+  `effigy_challenge_info` (7.2 field 1504), its `level_data_list` entries' `is_level_open` (field
+  3), gives each level's open day.
 
 ### Sign-in, bonus and op activity schedules
 

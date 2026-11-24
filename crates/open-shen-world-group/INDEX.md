@@ -54,9 +54,14 @@ and the save parts.
     adventure rank band that day.
 - `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,
   `PatternIdsExhausted` and `PatternGroupExists`.
-- `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, `raise_now`
+- `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch (outside the
+  settle cap, 501 events per group per round in `LoopCounts`), `raise_now`
   (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`,
   `PlayerActionMarked` (raised by the core script's `MarkPlayerAction`).
+  - [ ] **In-game:** from inside a domain, leave it back to Mondstadt, then
+    `tp -644 135 3750 3`; the server log shows no `settle guard tripped` line, and with
+    `RUST_LOG=open_shen_script=debug` group 133301142 logs its `TD_DeathFieldStandard GroupLoad`
+    lines.
 - `src/group.rs`: `Group`, `GroupKey`, `GroupOrigin` (`Pattern` for pattern groups),
   `GroupIndex` and `PatternGroupIndex` (pattern groups and each scene's last id) kept by hooks,
   `FromGroup`, `GroupMembers`,

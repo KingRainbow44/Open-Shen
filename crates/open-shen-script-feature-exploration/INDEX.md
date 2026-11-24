@@ -83,8 +83,8 @@ records, `StopFishing`, and the death zone and regional play functions.
   - [ ] **In-game:** `tp -644 135 3750 3` (scene 3, group 133301142,
     `V3_0/DeathFieldStandard`); the group loads in its empty suite 3 (its monsters wait on quest
     7303510) and no Lua error follows. Under `RUST_LOG=open_shen_script=debug` the log shows the
-    group's `TD_DeathFieldStandard GroupLoad` line with death zone state -1, then its line that
-    the group has no death zone.
+    group's `TD_DeathFieldStandard GroupLoad` line with death zone state 1 (its zone from the
+    `ConfigDeathZone` overlay), then its line that it set `SGV_DeathZoneState` from that state.
   - [ ] **In-game:** `tp -290 205 3311 3` (scene 3, group 133301302, `V3_0/DeathFieldPlay`);
     break the three nodes 302006 to 302008 with the dendro seeds beside them, kill every monster
     in the group: the suite 2 monsters 302001 to 302003 and the elite 302016 that node 302007

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -35,7 +36,20 @@ pub enum GroupTarget {
 #[derive(Debug)]
 pub(crate) struct GroupDispatch(pub GroupEvent);
 
-impl Event for GroupDispatch {}
+impl Event for GroupDispatch {
+    const COUNTS_TOWARD_CAP: bool = false;
+}
+
+/// Official `processCachedEvent` handles 501 events of a group in one loop and clears the rest.
+const EVENTS_PER_LOOP: u32 = 501;
+
+/// Events each group handled this settle round; a loop ends once the signal queue drains.
+#[derive(Resource, Default)]
+pub(crate) struct LoopCounts(HashMap<Entity, u32>);
+
+pub(crate) fn end_loops(mut counts: ResMut<LoopCounts>) {
+    counts.0.clear();
+}
 
 /// Queued behind whatever is running; dropped for an unloading or muted group.
 pub fn raise(world: &mut World, event: GroupEvent) {
@@ -81,10 +95,37 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
         if world.get::<Group>(group).is_none() {
             continue;
         }
+        if !count_in_loop(world, group, event.kind) {
+            continue;
+        }
         if let Err(error) = evaluate(world, group, event) {
             warn!("{:?} on {group}: {error}", event.kind);
         }
     }
+}
+
+/// False past the loop cap; only events the group has a trigger for count, as official caches.
+fn count_in_loop(world: &mut World, group: Entity, kind: EventType) -> bool {
+    let listens = world
+        .get::<TriggerTable>(group)
+        .is_some_and(|table| table.listens_to(kind));
+    if !listens {
+        return true;
+    }
+
+    let mut counts = world.resource_mut::<LoopCounts>();
+    let count = counts.0.entry(group).or_default();
+    *count += 1;
+    if *count <= EVENTS_PER_LOOP {
+        return true;
+    }
+
+    if *count == EVENTS_PER_LOOP + 1 {
+        let group_id = world.get::<Group>(group).map(|held| held.key.group);
+        warn!("{kind:?} for group {group_id:?} dropped: {EVENTS_PER_LOOP} events in one loop");
+    }
+
+    false
 }
 
 fn accepts_events(world: &World, group: Entity) -> bool {
@@ -119,7 +160,10 @@ pub struct GroupTriggerFired {
     pub trigger_name: Arc<str>,
 }
 
-impl Event for GroupTriggerFired {}
+// One per handled group event, so the per group loop cap bounds it too.
+impl Event for GroupTriggerFired {
+    const COUNTS_TOWARD_CAP: bool = false;
+}
 
 /// Quest content `CLEAR_GROUP_MONSTER`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -209,6 +253,20 @@ function action_to_two(context, evt) SetSuite(context, 2) Record(context, "asked
 function action_twice(context, evt) SetSuite(context, 2) SetSuite(context, 3) end
 "#;
 
+    const LOOPING: &str = r#"
+variables = { { config_id = 1, name = "x", value = 0 } }
+triggers = {
+    { config_id = 11, name = "go", event = EventType.EVENT_TIMER_EVENT, source = "go", action = "action_go", trigger_count = 0 },
+    { config_id = 12, name = "again", event = EventType.EVENT_VARIABLE_CHANGE, source = "x", action = "action_again", trigger_count = 0 },
+    { config_id = 13, name = "notified", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_notified", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "go", "again", "notified" }, rand_weight = 100 } }
+function action_go(context, evt) SetVar(context, "x", 1) end
+function action_again(context, evt) SetVar(context, "x", evt.param1 + 1) Record(context, "again") end
+function action_notified(context, evt) Record(context, "notified") end
+"#;
+
     fn harness() -> (Harness, Entity) {
         let setup = Setup {
             groups: &[
@@ -233,6 +291,11 @@ function action_twice(context, evt) SetSuite(context, 2) SetSuite(context, 3) en
         harness.log()
     }
 
+    fn notify(harness: &mut Harness, group: Entity) -> Vec<String> {
+        harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
+        harness.log()
+    }
+
     #[test]
     fn events_raised_by_an_action_run_after_it() {
         let (mut harness, group) = harness();
@@ -240,6 +303,46 @@ function action_twice(context, evt) SetSuite(context, 2) SetSuite(context, 3) en
             timer(&mut harness, group, "set"),
             ["8 after set", "8 changed"]
         );
+    }
+
+    #[test]
+    fn a_burst_past_the_settle_cap_reaches_every_trigger() {
+        let (mut harness, eight) = harness();
+        let scene = harness.world.get::<Group>(eight).unwrap().key.scene;
+        let nine = harness.load(scene, 9);
+        harness.log();
+
+        for _ in 0..450 {
+            for group in [eight, nine] {
+                let notify = GroupEvent::new(
+                    EventType::LuaNotify,
+                    GroupTarget::Group(group),
+                    ScriptEvent::default(),
+                );
+                raise(&mut harness.world, notify);
+            }
+        }
+        harness.settle();
+
+        assert_eq!(harness.log().len(), 900);
+    }
+
+    #[test]
+    fn a_group_handles_501_events_in_one_loop_then_drops_the_rest() {
+        let setup = Setup {
+            groups: &[(8, Vec3::new(150.0, 0.0, 150.0), LOOPING)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 8);
+        harness.log();
+
+        let looped = timer(&mut harness, group, "go");
+        let notified = notify(&mut harness, group);
+
+        assert_eq!(looped.len(), 500);
+        assert_eq!(notified, ["8 notified"]);
     }
 
     #[test]

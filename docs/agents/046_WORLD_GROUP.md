@@ -579,8 +579,11 @@ the length of a call), so (agent):
 - `raise` drops the event at `trace!` when the target group is `Unloading` or `Muted` (the
   official `stopHandleEvent` window), else pushes the private event `GroupDispatch(event)` onto
   the world's `SignalQueue`. Its subscriber runs `dispatch`. The 020 FIFO gives the official
-  "events raised by an action run after it" order, and the 800-signal settle cap replaces the
-  official 500-events-per-group cap.
+  "events raised by an action run after it" order. `GroupDispatch` does not count toward 020's
+  800-signal settle cap; instead each group handles at most 501 events it has a trigger for per
+  settle round and drops the rest with a `warn!` (official `processCachedEvent`: 500 counted after
+  each handled event, then the cached queue is cleared). The round stands in for the official loop,
+  since a runaway loop never lets the queue drain (agent).
 - `GROUP_WILL_UNLOAD` and `GROUP_WILL_REFRESH` always run before the step that removes the
   entities their scripts read, as official. With no Lua call running they are handled
   synchronously. A refresh requested from inside Lua (a `RefreshGroup` call) defers the refresh
@@ -2513,3 +2516,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `death_zone_listeners_are_the_groups_with_a_zone_switch_trigger`.
 - [11-23-2026] (19:20:37) The one-off check in `records.rs` also takes a gadget 017's `ViewpointOneoffs` lists
   (048's every-viewpoint-one-off deviation, human); tested by 048's viewpoint tests.
+- [11-23-2026] (22:30:05) on `fix/game-ingame-r12-fails`: group events left 020's 800 signal cap
+  (with `GroupTriggerFired`) for the official per group loop cap, `event::LoopCounts` cleared by a
+  react system; a 900 event burst reaches every trigger and an endless variable loop stops after
+  501 events. Tests written before the code and seen failing.
