@@ -92,7 +92,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   first appear so the appear carries it).
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
-  - [ ] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
+  - [x] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
     host, then on the guest; both clients see every hilichurl, and each batch chases and hits
     both players' avatars on both screens, none standing frozen or idle on either client.
   - [ ] **In-game:** two clients in co-op at a hilichurl camp, both fighting for ten minutes,
