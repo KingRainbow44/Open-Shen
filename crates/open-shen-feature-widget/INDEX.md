@@ -79,7 +79,8 @@ and fireworks.
   `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names; legacy
   `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot `$type`
   `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name;
-  a disagreement has no kind), `unresolved`.
+  a disagreement has no kind), `bonfire` (the bonfire row, official
+  `findWidgetConfig<ConfigWidgetToyBonfire>`), `unresolved`.
   - [ ] **In-game:** `give 220008 1` (the lunch box, `$type` `OPDOKGCHLGG`, no legacy row), slot
     it and set a heal food; quick use is accepted instead of refused as an invalid material.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,

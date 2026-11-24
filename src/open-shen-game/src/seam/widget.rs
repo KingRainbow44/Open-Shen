@@ -12,7 +12,7 @@ use open_shen_feature_widget::anchor::{AnchorOp, anchor_config, on_anchor_op};
 use open_shen_feature_widget::attach_group;
 use open_shen_feature_widget::config::AbilityScope;
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
-use open_shen_feature_widget::kind::WidgetKind;
+use open_shen_feature_widget::kind::{self, WidgetKind};
 use open_shen_feature_widget::report::collector_data;
 use open_shen_feature_widget::slot::WidgetSlots;
 use open_shen_feature_widget::state::{AnchorPoint, WidgetState};
@@ -96,6 +96,7 @@ enum Source {
     Creator,
     Anchor(u32),
     Placed,
+    Bonfire,
 }
 
 struct Placing {
@@ -268,7 +269,7 @@ fn anchor_point_op(
     let effect = on_anchor_op(world, holder, req.anchor_point_id, op);
     drop_orphaned_anchor_gadgets(world, holder, holder_uid);
 
-    execute(world, ctx.player, ctx.uid, effect?)
+    execute(world, ctx.player, ctx.uid, effect?, Source::Placed)
 }
 
 /// Whose anchor points an op reads.
@@ -296,7 +297,7 @@ fn apply_widget_effect(world: &mut World, intent: ApplyWidgetEffect) {
     };
     let effect = intent.effect;
     let described = format!("{effect:?}");
-    if let Err(retcode) = execute(world, player, uid, effect) {
+    if let Err(retcode) = execute(world, player, uid, effect, Source::Placed) {
         debug!("widget effect {described} for {uid} refused: {retcode:?}");
     }
 }
@@ -434,13 +435,18 @@ fn use_widget(
 
     check_effect(world, player, uid, &plan)?;
     let anchor = plan.kind == WidgetKind::AnchorPoint;
+    let placed_as = if plan.kind == WidgetKind::Bonfire {
+        Source::Bonfire
+    } else {
+        Source::Placed
+    };
     let effect = apply_use(world, player, plan);
     if anchor {
         drop_orphaned_anchor_gadgets(world, player, uid);
     }
 
     // Paid by now, so a failed effect is still a use, as official `useAnchorPoint` answers.
-    if let Err(retcode) = execute(world, player, uid, effect) {
+    if let Err(retcode) = execute(world, player, uid, effect, placed_as) {
         debug!("widget use by {uid} paid, its effect failed: {retcode:?}");
     }
     Ok(())
@@ -599,8 +605,8 @@ fn check_spawn(
     let (expired, live): (Vec<_>, Vec<_>) = in_scene
         .into_iter()
         .partition(|(_, placed)| placed.end.is_some_and(|end| end <= now));
-    for (entity, _) in expired {
-        retract_entity(world, entity, DIE);
+    for (entity, placed) in expired {
+        retract_entity(world, entity, end_vision(placed.source));
     }
 
     let reach = world
@@ -647,6 +653,7 @@ fn execute(
     player: Entity,
     uid: Uid,
     effect: WidgetEffect,
+    placed_as: Source,
 ) -> Result<(), Retcode> {
     match effect {
         WidgetEffect::None | WidgetEffect::DetectNearby { .. } => Ok(()),
@@ -658,7 +665,7 @@ fn execute(
             anchor,
             ..
         } => {
-            let source = anchor.map_or(Source::Placed, Source::Anchor);
+            let source = anchor.map_or(placed_as, Source::Anchor);
             let placing = Placing {
                 gadget,
                 pos,
@@ -789,7 +796,7 @@ fn start_lifetime(world: &mut World, entity: Entity, source: Source, lasting: Op
             Repeat::Every(DISTANCE_SWEEP),
             sweep_far_away,
         ),
-        (Source::Placed, Some(lasting)) => (lasting, Repeat::Once, lasting_ended),
+        (Source::Placed | Source::Bonfire, Some(lasting)) => (lasting, Repeat::Once, lasting_ended),
         _ => return,
     };
     let spec = TimerSpec {
@@ -805,9 +812,13 @@ fn start_lifetime(world: &mut World, entity: Entity, source: Source, lasting: Op
     }
 }
 
-/// Official `refreshGadgetBuilders`: a placed gadget past its lasting time dies.
+/// Official `refreshGadgetBuilders` and `refreshBonfires`: a placed gadget past its lasting time.
 fn lasting_ended(world: &mut World, fired: Fired) {
-    retract_entity(world, fired.owner, DIE);
+    let Some(placed) = world.get::<WidgetGadget>(fired.owner).copied() else {
+        return;
+    };
+
+    retract_entity(world, fired.owner, end_vision(placed.source));
 }
 
 /// Official `destroyGadgetFarAway` for one creator gadget; no current avatar spares it.
@@ -838,6 +849,17 @@ fn near_combat(row: &WidgetGadgetRow, placed: &WidgetGadget, at: Standing) -> bo
     row.is_combat_destroy && placed.scene == at.scene && within
 }
 
+/// Official `refreshBonfires` takes a bonfire with `MISS`; every other placed gadget dies.
+fn end_vision(source: Source) -> VisionContext {
+    if source == Source::Bonfire { MISS } else { DIE }
+}
+
+/// Official `removeNearbyBonfiresOnEnterCombat` for one bonfire of this world.
+fn bonfire_near_fight(reach: f32, placed: &WidgetGadget, at: Standing) -> bool {
+    let within = placed.pos.distance(at.pos) < reach;
+    placed.source == Source::Bonfire && placed.scene == at.scene && within
+}
+
 /// Official `onEnterCombat`: each player whose current avatar just started fighting.
 fn destroy_near_fights(world: &mut World, fighting: &mut QueryState<Entity, Added<InCombat>>) {
     let fighters: Vec<Entity> = fighting.iter(world).collect();
@@ -854,6 +876,7 @@ fn destroy_near_fights(world: &mut World, fighting: &mut QueryState<Entity, Adde
         let current = current_avatar(world, player);
         if current.is_some_and(|avatar| fighters.contains(&avatar)) {
             destroy_combat_nearby(world, uid);
+            remove_nearby_bonfires(world, uid);
         }
     }
 }
@@ -875,6 +898,28 @@ fn destroy_combat_nearby(world: &mut World, uid: Uid) {
         .collect();
     for entity in nearby {
         retract_entity(world, entity, DIE);
+    }
+}
+
+/// Official `removeNearbyBonfiresOnEnterCombat`: every bonfire of this world near the fighter.
+fn remove_nearby_bonfires(world: &mut World, uid: Uid) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(reach) = kind::bonfire(data.widget()).map(|row| row.combat_destroy_distance) else {
+        return;
+    };
+    // Official also measures from the monster that started the fight; `InCombat` doesn't name it.
+    let Some(at) = standing(world, uid) else {
+        return;
+    };
+
+    let bonfires = all_widget_gadgets(world).into_iter();
+    let nearby: Vec<Entity> = bonfires
+        .filter(|(_, placed)| bonfire_near_fight(reach, placed, at))
+        .map(|(entity, _)| entity)
+        .collect();
+    for entity in nearby {
+        debug!("bonfire {entity:?} destroyed as {uid} entered combat");
+        retract_entity(world, entity, MISS);
     }
 }
 
@@ -1444,6 +1489,29 @@ mod tests {
         assert!(!near_combat(&POT, &teapot, beyond));
         assert!(!near_combat(&POT, &teapot, elsewhere));
         assert!(!near_combat(&peaceful, &teapot, within));
+    }
+
+    #[test]
+    fn a_fight_closer_than_the_bonfire_reach_takes_the_bonfire() {
+        let bonfire = gadget(Source::Bonfire);
+        let builder = gadget(Source::Placed);
+        let within = standing_at(AVATAR + Vec3::new(39.0, 0.0, 0.0));
+        let at_reach = standing_at(AVATAR + Vec3::new(0.0, 40.0, 0.0));
+        let elsewhere = Standing {
+            scene: SceneId(4),
+            ..within
+        };
+
+        assert!(bonfire_near_fight(40.0, &bonfire, within));
+        assert!(!bonfire_near_fight(40.0, &bonfire, at_reach));
+        assert!(!bonfire_near_fight(40.0, &bonfire, elsewhere));
+        assert!(!bonfire_near_fight(40.0, &builder, within));
+    }
+
+    #[test]
+    fn a_bonfire_leaves_with_miss_and_a_builder_gadget_dies() {
+        assert_eq!(end_vision(Source::Bonfire).kind, VisionType::MISS);
+        assert_eq!(end_vision(Source::Placed).kind, VisionType::DIE);
     }
 
     #[test]

@@ -129,6 +129,12 @@ pub fn kind_of(row: &WidgetRow) -> Option<WidgetKind> {
     }
 }
 
+/// Official `findWidgetConfig<ConfigWidgetToyBonfire>`: the bonfire row, read for its combat reach.
+pub fn bonfire(tables: &WidgetTables) -> Option<&WidgetRow> {
+    let mut rows = tables.widgets.values();
+    rows.find(|row| kind_of(row) == Some(WidgetKind::Bonfire))
+}
+
 /// Every material with no kind, for the pack validation report.
 pub fn unresolved(tables: &WidgetTables) -> Vec<ItemId> {
     let rows = tables.widgets.values();
@@ -245,6 +251,19 @@ mod tests {
         assert_eq!(kind_of(&lunch_box), Some(WidgetKind::LunchBox));
         assert_eq!(kind_of(&net), Some(WidgetKind::CaptureAnimal));
         assert_eq!(kind_of(&page), Some(WidgetKind::OpenPage));
+    }
+
+    #[test]
+    fn the_bonfire_row_is_the_one_of_bonfire_kind() {
+        let builder = row(220017, "HNCFFPEJDPL", None);
+        let bonfire = row(220006, "MFHKLODLEDM", None);
+        let with: WidgetTables = [builder.clone(), bonfire].into_iter().collect();
+        let without: WidgetTables = [builder].into_iter().collect();
+
+        let found = super::bonfire(&with).map(|row| row.material);
+
+        assert_eq!(found, Some(ItemId(220006)));
+        assert!(super::bonfire(&without).is_none());
     }
 
     #[test]
