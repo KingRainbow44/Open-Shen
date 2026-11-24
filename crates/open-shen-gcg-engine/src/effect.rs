@@ -2997,6 +2997,37 @@ mod tests {
     }
 
     #[test]
+    fn a_would_be_defeated_trigger_keeps_its_holder_alive_for_its_effects() {
+        let catalog = status(
+            r#""triggers": [{"point": "WouldBeDefeated", "then": [
+            {"type": "Heal", "amount": 4, "target": "Character"},
+            {"type": "DestroyCard", "target": "This"}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let guard = create(
+            &mut duel,
+            &catalog,
+            Controller::B,
+            STATUS,
+            Place::Status { on: Target::Active },
+        );
+        set_hp(&mut duel, b, 2);
+        let five =
+            r#"{"type": "Damage", "element": "Piercing", "amount": 5, "target": "OpponentActive"}"#;
+
+        run(&mut duel, &catalog, a, effect(five));
+        let saved = duel.character(b).unwrap().clone();
+        run(&mut duel, &catalog, a, effect(five));
+
+        assert_eq!(saved.life, Life::Alive);
+        assert_eq!(saved.hp, 4);
+        assert!(!duel.in_play(guard));
+        assert_eq!(duel.character(b).unwrap().life, Life::Defeated);
+    }
+
+    #[test]
     fn invalidate_marks_one_card_of_that_sides_hand_not_yet_marked() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);

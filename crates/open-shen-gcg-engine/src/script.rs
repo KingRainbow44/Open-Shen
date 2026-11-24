@@ -159,6 +159,8 @@ pub enum TriggerPoint {
     Discard,
     /// An effect gave `side` one die; heard once per die.
     GainDice,
+    /// The holder of this card would be defeated; the first that holds keeps it alive at 0 HP.
+    WouldBeDefeated,
 }
 
 /// Official `GCGExecEffect*`.

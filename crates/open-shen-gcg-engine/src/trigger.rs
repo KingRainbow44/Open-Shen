@@ -220,6 +220,42 @@ impl Duel {
             .or_else(|| self.active(self.owner(card)))
     }
 
+    /// The first `WouldBeDefeated` trigger of `character`'s attachments that holds now.
+    pub(crate) fn defeat_guard(
+        &self,
+        catalog: &CardCatalog,
+        character: CardGuid,
+    ) -> Option<Action> {
+        let event = Event {
+            character: Some(character),
+            ..Event::at(TriggerPoint::WouldBeDefeated, self.owner(character))
+        };
+        let attachments = self.character(character)?.attachments.clone();
+
+        attachments.into_iter().find_map(|card| {
+            self.scripted_skills(catalog, card)
+                .into_iter()
+                .find_map(|skill| {
+                    let script = catalog.script(skill)?;
+                    let ctx = ScriptCtx {
+                        event: Some(event.clone()),
+                        ..ScriptCtx::new(card, skill)
+                    };
+                    let index = script.triggers.iter().position(|trigger| {
+                        trigger.point == TriggerPoint::WouldBeDefeated
+                            && self.holds(catalog, &ctx, &trigger.when)
+                    })?;
+                    self.round_use_left(catalog, card, skill)
+                        .then(|| Action::Trigger {
+                            card,
+                            skill,
+                            index,
+                            event: event.clone(),
+                        })
+                })
+        })
+    }
+
     /// Whether the script of `skill` on `card` may still act this round.
     pub(crate) fn round_use_left(
         &self,
