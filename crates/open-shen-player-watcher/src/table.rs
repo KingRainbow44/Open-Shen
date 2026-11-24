@@ -329,6 +329,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::FinishTowerLevel),
     server(
+        T::WorldBossReward,
+        On::BossChestTaken,
+        dungeon::world_boss_reward,
+        Some(dungeon::world_boss_reward_refresh),
+    ),
+    server(
         T::FinishDungeon,
         On::DungeonFinished,
         dungeon::finish_dungeon,
@@ -483,6 +489,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::ElementReactionTimelimitKillNum),
     leaf(T::ElementReactionTimelimitDamageNum),
     server(
+        T::AbilityStatePassTime,
+        On::AbilityStatePassed,
+        stats::ability_state_pass_time,
+        None,
+    ),
+    server(
         T::MaxCriticalDamage,
         On::RecordRaised,
         stats::max_critical_damage,
@@ -591,6 +603,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GcgChallengeProgress),
     leaf(T::BuyShopItemId),
     leaf(T::BuyShopGoodsCount),
+    leaf(T::CoinCollectResultReach),
     server(
         T::EnterSceneNotDungeon,
         On::SceneEntered,
@@ -695,6 +708,13 @@ mod tests {
             .count();
 
         assert_eq!(clients, 13);
+    }
+
+    #[test]
+    fn coin_collect_result_reach_is_a_leaf_the_gallery_settle_reports() {
+        let mode = handler(T::CoinCollectResultReach).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]

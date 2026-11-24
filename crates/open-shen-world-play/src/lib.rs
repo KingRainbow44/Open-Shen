@@ -19,6 +19,7 @@ pub use events::{
     CharAmusementEnded, CharAmusementTeamSwitch, GallerySettled, GalleryStarted, HideAndSeekEnded,
     SealBattleEnded,
 };
+pub use gallery::coin_collect::CoinCollectResult;
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
 };

@@ -151,7 +151,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `Interval`, `IntervalAbilityStates` and `IntervalHurtByAbility`, then clears; only
   `SceneObj_Storm_Lightning` is kept, official `ALLOW_ABILITY_NAME_SET`), `state_code` (3.4's `ConfigElementType` bits, as the 7.2 client keeps them), `Records`
   (saved, each only rises, `RecordRaised` on a rise), `raise_dash`, `raise_fly`,
-  `raise_critical_damage`, `is_animal` (feature tag 9001), and `motion_changed`
+  `raise_critical_damage`, `ability_state_passed` (a monster's state held above 2999 ms with a
+  3.4 bit, as `AbilityStatePassed`), `is_animal` (feature tag 9001), and `motion_changed`
   (`MotionTimes` on the avatar: a dash start shake, a climb, a dash or glide starting, a stop
   raising its record, a running one raising it at most every 2 s; no fly record in a transfer).
   - [ ] **In-game:** with achievement 82061 (`USE_ENERGY_SKILL_NUM_TIMELIMIT` 5) open, cast five
@@ -190,8 +191,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_VINTAGE_FINISH_CAMP`, `TRIGGER_DUNGEON_MIST_TRIAL_STAT`,
   `TRIGGER_FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` and
   `TRIGGER_LUMINANCE_STONE_CHALLENGE_SCORE_REACH`, reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
-  `TRIGGER_DAILY_TASK_VAR_EQUAL`, `TRIGGER_GALLERY_BALLOON_REACH_SCORE` and
-  `TRIGGER_GALLERY_FALL_REACH_SCORE` and
+  `TRIGGER_DAILY_TASK_VAR_EQUAL`, `TRIGGER_GALLERY_BALLOON_REACH_SCORE`,
+  `TRIGGER_GALLERY_FALL_REACH_SCORE`, `TRIGGER_COIN_COLLECT_RESULT_REACH` and
   `TRIGGER_FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` are the game seam's, which installs the first two's refreshes; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` and
   the three `TRIGGER_ELEMENT_REACTION_TIMELIMIT_*` kinds are moved by `stats.rs`. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
@@ -235,9 +236,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/dungeon.rs`: `FINISH_DUNGEON`, `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads
   player-core's passed dungeons) and `MP_DUNGEON_TIMES` (co-op runs), on `DungeonFinished`, and
   `WEEKLY_BOSS_KILL` (any weekly boss domain run, or an open-world kill whose `group:config` p0
-  lists).
+  lists), and `WORLD_BOSS_REWARD` (each open-world boss chest take; with p0 set its refresh raises
+  it to player-core's lifetime takes).
   - [x] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain;
     the mission's count rises by one.
+  - [ ] **In-game:** with the Adventurer Handbook's boss reward target 60055 (`WORLD_BOSS_REWARD`
+    10) open, claim a world boss chest such as the Electro Hypostasis's; the target's count rises
+    by one.
 - `table/equip.rs`: `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`,
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
@@ -302,7 +307,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   and `KILLED_BY_SPECIFIC_ABILITY` (p0's names, `;` or `,` separated, list the tick's or the
   death's ability), `MAX_DASH_TIME`, `MAX_FLY_TIME` and
   `MAX_FLY_MAP_DISTANCE` (progress set to the record, the last only above 0, on a rise and as
-  their refresh).
+  their refresh), and `ABILITY_STATE_PASS_TIME` (p0's state bit held at least p1 ms).
+  - [ ] **In-game:** with achievement 82019 (`ABILITY_STATE_PASS_TIME` 65536, 10000 ms) open,
+    freeze a hilichurl (Hydro, then Cryo) and keep it frozen for more than 10 s; 82019 completes.
+    A freeze of a few seconds leaves it open.
   - [ ] **In-game:** with activity watchers 5006001 to 5006004 (`CLIMB`, `FLY`, `DASH`,
     `CUR_AVATAR_HURT`) live, climb, glide, sprint and take a hit, a second apart; each counts one.
   - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a

@@ -94,10 +94,11 @@ pub use excel::achievement::{
 pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
     ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    AsterMidDifficultyRow, CoinCollectSkillRow, ExpeditionChallengeRow, FindHilichurlLevelRow,
-    FindHilichurlRow, InstableSprayBuffRow, LuminanceOverallRow, LuminanceStageRow,
-    MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, ScoreRewardRow,
-    SummerTimeFloatSignalRow, TreasureSeelieRegionRow, VintageCampRow, VintagePresentRow,
+    AsterMidDifficultyRow, CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionChallengeRow,
+    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, LuminanceOverallRow,
+    LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
+    ScoreRewardRow, SummerTimeFloatSignalRow, TreasureSeelieRegionRow, VintageCampRow,
+    VintagePresentRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{

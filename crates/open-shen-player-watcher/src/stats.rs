@@ -429,6 +429,31 @@ pub fn raise_fly(world: &mut World, player: Entity, fly_ms: u32, distance: f32) 
     raise(world, player, Record::FlyDistance, distance);
 }
 
+const LONGEST_IGNORED_HOLD_MS: u64 = 2_999;
+
+/// Official `triggerAbilityStatePassTime`: only a hold above 2999 ms with a 3.4 bit counts.
+pub fn ability_state_passed(
+    world: &mut World,
+    player: Entity,
+    state: AbilityState,
+    pass_time_ms: u64,
+) {
+    if pass_time_ms <= LONGEST_IGNORED_HOLD_MS {
+        return;
+    }
+    let Some(state) = state_code(state) else {
+        return;
+    };
+    feed(
+        world,
+        player,
+        &WatcherEvent::AbilityStatePassed {
+            state,
+            pass_time_ms,
+        },
+    );
+}
+
 /// Official `tryUpdateMaxCriticalDamage`; callers keep to critical hits on monsters, not animals.
 pub fn raise_critical_damage(world: &mut World, player: Entity, damage: f32) {
     raise(world, player, Record::CriticalDamage, damage);

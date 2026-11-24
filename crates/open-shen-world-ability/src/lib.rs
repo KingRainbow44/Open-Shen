@@ -53,7 +53,10 @@ pub use modifier::{
 };
 pub use open_shen_resources::{AbilityKey, key_hash};
 pub use props::ModifierProperty;
-pub use state::{AbilityStateChanged, AbilityStates, StateChange};
+pub use state::{
+    AbilityStateChanged, AbilityStatePassed, AbilityStates, StateChange, StateTimerHooks,
+    first_source,
+};
 pub use sync::{PoseParameters, ability_control_block, ability_sync_state, send_ability_change};
 pub use team::init_server_entity_abilities;
 pub use values::{
@@ -92,6 +95,7 @@ fn build(r: &mut Registrar) {
 fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<AbilityConfig>();
     world.init_resource::<AbilitySwitches>();
+    world.init_resource::<state::StateTimerHooks>();
     world.init_resource::<grant::MissingConfigs>();
     exec::init(world);
     let mut hooks = world.resource_mut::<InfoHooks>();

@@ -863,7 +863,8 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
   `param[0]` is it (7.2's 12016018 to 12016032 name camps 1 to 15). A camp finished again passes
   official's order check and reports again, as here.
 - `GALLERY_BALLOON_REACH_SCORE` and `GALLERY_FALL_REACH_SCORE` are 051's settle scores, reported
-  by the game seam: designed in 051 under "Stage A settle scores".
+  by the game seam: designed in 051 under "Stage A settle scores". `COIN_COLLECT_RESULT_REACH`
+  likewise, under 051's "Coin collect result" (M8); the activity's best record stays unbuilt.
 - `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` are designed under "Mist
   trial fight statistics", `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` under "Luminance stone final
   gallery score".
@@ -871,9 +872,8 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
   (official `SummerTimeActivity::onMarkedChallengeEvent` sums a race's time and gather marks;
   `summer_time.rs` builds no race and 047's challenge event mark feeds nothing),
   `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
-`INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play),
-  `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps only skill choices, no coin
-  result), the vintage hunting and market
+  `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play), the vintage hunting and
+  market
   kinds, and `VINTAGE_COLLECT_DECORATION_NUM` and `VINTAGE_DECORATION_COMPLETE` (official's booth
   decoration, `onObtainItemEvent` over `ActivityVintageDecoExcelConfigData` and
   `onVintageDecorateBoothReq`, not built). `VINTAGE_POPULARITY` has no 7.2 row.

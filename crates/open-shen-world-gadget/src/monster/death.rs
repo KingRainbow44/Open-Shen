@@ -125,6 +125,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         level: state.level,
         kill_drop: kill_drop(world, state.monster_id),
     };
+    crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
     emit(world, died);
     if kill_self_type != KillSelfType::Disappear {
         let hated = BossKilledByHate {

@@ -1,6 +1,7 @@
 //! Official `recordElementReactionModifierSource`: whose reaction a level modifier carries.
 
 use open_shen_ecs::prelude::*;
+use open_shen_resources::AbilityState;
 use open_shen_types::{AbilityHash, EntityId};
 use open_shen_world_combat::{
     ReactionSite, ReactionType, ShockSource, WatchedReaction, original_player,
@@ -8,9 +9,12 @@ use open_shen_world_combat::{
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::scene::SceneRoot;
 
+use crate::state::first_source;
+
 const ELECTRIC: AbilityHash = AbilityHash::of("ElementAbility_Electric");
 const FREEZE: AbilityHash = AbilityHash::of("ElementAbility_Freeze");
 const SHOCK_MODIFIERS: [&str; 2] = ["Shock_Modifier", "Shock_Alter_Modifier"];
+const CONDUCT_SHOCK_MODIFIERS: [&str; 2] = ["ConductShock", "ConductShock_Alter"];
 const FREEZE_MODIFIERS: [&str; 2] = ["FreezeModifier", "Freeze_Alter_Modifier"];
 
 /// After `modifier` of `ability` landed on `target`; only a scene caster's modifier counts.
@@ -23,8 +27,11 @@ pub(crate) fn record(
     apply_entity_id: u32,
 ) {
     let shock = ability == ELECTRIC && SHOCK_MODIFIERS.contains(&modifier);
+    let conduct = ability == ELECTRIC && CONDUCT_SHOCK_MODIFIERS.contains(&modifier);
     let freeze = ability == FREEZE && FREEZE_MODIFIERS.contains(&modifier);
-    if !(shock || freeze) || caster.is_none_or(|caster| world.get::<SceneRoot>(caster).is_none()) {
+    if !(shock || conduct || freeze)
+        || caster.is_none_or(|caster| world.get::<SceneRoot>(caster).is_none())
+    {
         return;
     }
     let Some(in_scene) = world.get::<InScene>(target).copied() else {
@@ -37,6 +44,15 @@ pub(crate) fn record(
     };
     if shock {
         world.entity_mut(target).insert(ShockSource(applier));
+        return;
+    }
+    if conduct {
+        let source = entity_by_id(world, in_scene.scene, applier)
+            .and_then(|applier| first_source(world, applier, AbilityState::ElementShock))
+            .and_then(|source| world.get::<InScene>(source).map(|in_scene| in_scene.id));
+        if let Some(source) = source {
+            world.entity_mut(target).insert(ShockSource(source));
+        }
         return;
     }
 
@@ -136,7 +152,7 @@ mod tests {
     }
 
     #[test]
-    fn another_caster_modifier_or_the_conduct_branch_records_nothing() {
+    fn another_caster_modifier_or_a_conduct_without_a_first_shock_records_nothing() {
         let mut level = Level::new();
         let avatar = level.avatar;
 
@@ -147,5 +163,33 @@ mod tests {
 
         assert_eq!(level.shock_source(), None);
         assert!(level.harness.events::<WatchedReaction>().is_empty());
+    }
+
+    #[test]
+    fn a_conduct_shock_takes_the_shock_source_of_its_applier_s_first_shock() {
+        let mut level = Level::new();
+        let conductor = level.harness.monster(level.scene, OWNER);
+        let shocker = level.harness.entity_id(level.avatar);
+        let shock = crate::modifier::AppliedModifier {
+            state: Some(open_shen_resources::AbilityState::ElementShock),
+            apply_entity_id: shocker,
+            ..crate::testing::modifier(conductor, crate::ids::InstancedAbilityId(1), 1)
+        };
+        crate::modifier::apply_modifier(&mut level.harness.world, conductor, shock).unwrap();
+
+        let conductor_id = level.harness.entity_id(conductor);
+        let world = &mut level.harness.world;
+        let ability = AbilityHash::of("ElementAbility_Electric");
+        record(
+            world,
+            level.monster,
+            Some(level.scene),
+            ability,
+            "ConductShock_Alter",
+            conductor_id,
+        );
+
+        let expected = ShockSource(EntityId::from_raw(shocker));
+        assert_eq!(level.shock_source(), Some(expected));
     }
 }
