@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Top-up</title>
+</head>
+<body>
+<p>Free top-up: nothing was charged.</p>
+<iframe id="bridge" hidden></iframe>
+<script>
+  const bridge = document.getElementById("bridge");
+  bridge.src = "uniwebview://pay_ready";
+  setTimeout(() => { bridge.src = "uniwebview://pay_success"; }, 300);
+</script>
+</body>
+</html>

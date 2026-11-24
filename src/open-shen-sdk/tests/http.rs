@@ -149,6 +149,31 @@ async fn an_unknown_path_answers_404_with_an_empty_body() {
 }
 
 #[tokio::test]
+async fn create_order_issues_an_order_whose_pay_page_reports_success() {
+    let harness = harness("").await;
+    let answer = harness
+        .post(
+            "/hk4e_global/mdk/luckycat/luckycat/createOrder",
+            json!({ "order": "{}" }),
+        )
+        .await;
+    let order_no = answer["data"]["order_no"].as_str().unwrap();
+    assert_eq!(retcode(&answer), 0);
+    assert_eq!(answer["data"]["session_token"], order_no);
+    assert_eq!(answer["data"]["cluster"], "default");
+
+    let (status, page) = harness
+        .get(&format!("/payment/index.html?order_no={order_no}"))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        String::from_utf8(page)
+            .unwrap()
+            .contains("uniwebview://pay_success")
+    );
+}
+
+#[tokio::test]
 async fn a_known_path_with_an_unregistered_method_answers_404() {
     let harness = harness("").await;
     let (status, body) = harness.get("/hk4e_global/combo/red_dot/list").await;
@@ -169,6 +194,7 @@ async fn every_stub_answers_json_under_each_prefix() {
         "/device-fp/api/getExtList",
         "/perf/config/verify",
         "/common/hk4e_global/announcement/api/getAlertAnn",
+        "/common/hk4eugc_global/announcement/api/getAlertAnn",
     ] {
         let (status, body) = harness.get(path).await;
         assert_eq!(status, StatusCode::OK, "{path}");
