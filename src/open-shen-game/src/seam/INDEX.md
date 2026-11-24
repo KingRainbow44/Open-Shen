@@ -157,8 +157,9 @@ and info hooks, and the moderation callout.
   `GetDailyDungeonEntryInfoReq`
   handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
-  level and point unlocks, each recommendation filled by `dungeon_records::entry_info` for the
-  requester.
+  level, point unlocks and finished quests, each recommendation filled by
+  `dungeon_records::entry_info` for the requester and the 7.2 `is_explorable` set from the
+  entrance's explore conditions.
   - [x] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
     entry panel opens listing its difficulties, and the first one can be entered.
   - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
@@ -171,6 +172,10 @@ and info hooks, and the moderation callout.
     panel lists every series.
   - [ ] **In-game:** open the Adventurer's Handbook, Domains tab; the daily domains list with
     their rewards for today.
+  - [ ] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
+    then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains
+    instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open
+    domain (scene 3 point 48) and the trials list as open.
   - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same
     domains list as in Teyvat.
   - [ ] **In-game:** from the 2026-11-30 reset (roster 1's first pool), `tp 609 228 1755 3` and
@@ -392,7 +397,8 @@ and info hooks, and the moderation callout.
   owner's current realm (else the first) at its trust rank, from the default save. After a
   successful save or realm change, `LayoutSaved` queues behind 052's facts and calls 075's
   `snapshot::on_layout`; the owner's first home scene reports 075's `self_home_entered`, and each
-  entry into any home's room, a friend's included, its `home_room_entered`.
+  entry into any home's room, a friend's included, its `home_room_entered`; 052's
+  `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
   - [ ] **In-game:** in your realm, place a companion and save, then change the realm layout
     from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and
     the change is answered with the new realm loading.
@@ -777,7 +783,9 @@ and info hooks, and the moderation callout.
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`, and world-gadget's `WatcherProgressAdded`
   into `add_raw` (one step): a finished quest or parent quest, a monster
-  death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
+  death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it
+  (with `MpMonsterKilled` when it lists several, then `MonsterDied` with the world's mode), a
+  `MarkPlayerAction` (`GroupActionMarked`) and a finished commission (`DailyTaskFinished`), a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner,
@@ -793,6 +801,9 @@ and info hooks, and the moderation callout.
     82055 (`BATTLE_FOR_MONSTER_DIE_OR`) progresses for both players.
   - [ ] **In-game:** once 067 adds achievements, kill one of monsters 26040101 to 26040104,
     relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
+  - [ ] **In-game:** with battle pass mission 73004 (`MONSTER_DIE` 29020101 or 29020102,
+    co-op allowed) open, defeat Stormterror in its domain; the mission completes. In co-op, the
+    guest's mission moves too.
   - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it);
     tip 1138 enters the tips list with no relog.
   - [ ] **In-game:** waits on a 7.2 activity listing one of watchers 1503201 to 1503204

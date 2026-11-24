@@ -30,7 +30,7 @@ list).
   `on_scene_tag_changed`, `on_groups_replaced` (a replaced camp group moves its camp),
   `on_chest_opened` (`TRIGGER_OPEN_BLOSSOM_CHEST`) and the `TO_BAG` finish's
   `GrantBlossomBagReward` (`bag_reward`: island blossoms only, as official).
-  - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
+  - [x] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
     shows at its camp, and after the next 04:00 it may show at another.
   - [ ] **In-game:** with a ley line blossom on the host's Mondstadt map, have a second account
     join the world in co-op; the guest's map shows the same blossom at once.
@@ -39,9 +39,9 @@ list).
     co-op player far from the camp gets nothing.
 - `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions,
   `city_of_area` and `fill_scene_area_rsp`.
-  - [ ] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
+  - [x] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max
     stamina rises, and the level reward arrives.
-  - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
+  - [x] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
     level shows as met.
   - [ ] **In-game:** with the Mondstadt statue already at level 10, relog so the achievement
     watchers load, then open the achievements; 80032 shows as complete.

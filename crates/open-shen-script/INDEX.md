@@ -168,7 +168,8 @@ unbound name.
     17 (`ChangeToTargetLevelTagWithParamTable`).
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
-- `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
+- `src/fns/player.rs`: `MarkPlayerAction` (world-group's `PlayerActionMarked` for the scene owner,
+  with the group's block area), `MarkGroupLuaAction` (telemetry, `trace!`),
   `GetPlayerItemNum` (player-core's `item::count`, -1 for an id in no item table),
   `IsPlayerTransmittable` (in the scene and not entering), `IsPlayerAllAvatarDie` (world-combat's
   `Life` over the scene team), `GetPlayerVehicleType` (0, no vehicle is built),

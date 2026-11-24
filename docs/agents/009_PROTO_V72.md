@@ -2098,3 +2098,18 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `paid_platform_flags` 7 and `cur_cycle_points` 14 (the bool at 8 stays unmapped);
   `BattlePassBuySuccNotify` `product_play_type` 2 and `add_point` 5. Overrides with how each was
   read, and v72 goldens for the schedule and the purchase notify.
+- [11-24-2026] (01:30:00) `fix/feature-achievement-handbook-domains-training`, client recovery for
+  the handbook:
+  - `DailyDungeonEntryInfo.is_explorable` (base 5, 7.2 field 13, `FKGGIKIPKOB`): the Domains page
+    files an entry as open when it or the row's `isDefaultOpen` is set, official 3.4's
+    `checkDungeonEntryCanBeExplore` test. Fields 1, 7 (AstaPS's `is_quick_open`) and 12 stay
+    unmapped.
+  - `BatchGetGameplayRecommendationReq` (23630, base 1791) and `Rsp` (9239, base 1792), Open Shen
+    names for the dump's `HNCIKMFJNMH` and `MMKCGHINFFE`, mapped by overrides (the dump's sorted
+    tree leaves both out): the Training Guide's batch of `GetGameplayRecommendationReq`, `reason`,
+    `avatar_id`, the guessed `source_page` and `option_flag`. Base gains
+    `GetGameplayRecommendationReq.type` (5; 7.2 6) and `GetGameplayRecommendationRsp.type` (10; 7.2
+    3), named in the dump.
+  - Golden tests: the captured Training Guide request decodes; the response and the Domains entry
+    round-trip. The regeneration's unrelated reorders in `cmd_dungeon`, `cmd_fight` and `cmd_item`
+    were left out.

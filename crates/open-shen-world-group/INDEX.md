@@ -55,7 +55,8 @@ and the save parts.
 - `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,
   `PatternIdsExhausted` and `PatternGroupExists`.
 - `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, `raise_now`
-  (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
+  (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`,
+  `PlayerActionMarked` (raised by the core script's `MarkPlayerAction`).
 - `src/group.rs`: `Group`, `GroupKey`, `GroupOrigin` (`Pattern` for pattern groups),
   `GroupIndex` and `PatternGroupIndex` (pattern groups and each scene's last id) kept by hooks,
   `FromGroup`, `GroupMembers`,

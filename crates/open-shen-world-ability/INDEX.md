@@ -62,7 +62,7 @@ authorities read.
     Pyro aura and the server log has no `AbilityInvocationFailNotify`.
   - [x] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and
     refills from particles afterwards.
-  - [ ] **In-game:** with Skirk on the field, use her elemental skill; Serpent's Subtlety rises
+  - [x] **In-game:** with Skirk on the field, use her elemental skill; Serpent's Subtlety rises
     by 45 and drains while Seven-Phase Flash lasts, and after another skill fills it past 50 her
     burst is castable.
   - [x] **In-game:** with Skirk on the field and Serpent's Subtlety filled by the `energy`

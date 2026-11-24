@@ -26,6 +26,22 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
   - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
     energy the client shows equals the server's module comfort.
+- `src/crops.rs`: `HomeCrops`, `SubKey`, `refresh_crops` (`All` from `spawn::respawn`, `Changed`
+  from the growth timer, which then sends `HomePlantFieldNotify`), `reschedule` (one wall timer
+  at the live scenes' earliest status change), `clear_sub` and `on_gathered` (a harvested point
+  leaves `gathers_left`, the last one clears the sub field and its gadgets with `VISION_DIE`,
+  then the field notify and `HomePlantGathered`): official `SceneHomeComp::refreshHomePlant`,
+  `createHomePlantGadget` (sprout gadget, the crop's gather gadget, or a tree's base gadget and a
+  gather gadget per point left at its `child_pose`) and `HomePlantComp::gather`.
+  - [ ] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the
+    sprout appears without leaving the realm, and after the full time it turns into the crop.
+  - [ ] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes
+    and the field slot shows empty and can be sown again.
+  - [ ] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe;
+    the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the
+    last.
+  - [ ] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it
+    was and can still be harvested.
 - `src/custom_tree.rs`: `check_tree`, `TreeNode`, `TreeParts`: a custom gadget's part tree against
   its gadget slots, `CusmtomGadgetSlotExcelConfigData` and the parts limit (official
   `convertCustomTreeInfo`, `checkCustomTreeInfo`).
@@ -39,8 +55,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     guest is present and edit mode does not start.
 - `src/error.rs`: `HomeError` and `ArrangementError` with their retcodes.
 - `src/events.rs`: `HomeArrangementChanged` (with the module's room and comfort parts),
-  `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed`, `HomeOwnerLeft` and the visitor
-  events.
+  `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed`, `HomeOwnerLeft`,
+  `HomePlantGathered` and the visitor events.
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
   `update_frame`, `frame_list`; `HomeCustomFurniture`, `sync_custom` (deployed
   `CustomBaseFurnitrue` pieces), `init_custom`, `check_custom_edit`, `custom_edit_items`,
@@ -55,8 +71,10 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     used, then try to put that flower in a second pot; the client or the server refuses it, and
     the first pot keeps its flowers.
 - `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
-  frame requests, `notify_after_init` (plant, custom furniture, then picture frame notify) and
-  `notify_field`.
+  frame requests, the group record get and clear (no record kept yet, type 0),
+  `notify_after_init` (plant, custom furniture, then picture frame notify) and `notify_field`.
+  - [ ] **In-game:** in the realm, open the record board of a placed home gallery piece (the
+    racing track or the balloon range); the board opens empty, with no error.
   - [ ] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
@@ -67,9 +85,11 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     realm loads with the default furniture and the teapot spirit stands at its spot.
   - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
     animals and teapot spirit each appear once, nothing doubled.
-- `src/persist.rs`: The six `world-home/*` save entries and their bin conversions.
-- `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `check_sow`, `apply_sow`, `weed`,
-  `sync_fields`, `field_list`.
+- `src/persist.rs`: The six `world-home/*` save entries and their bin conversions; a sown sub
+  field saved without `gathers_left` loads with its crop's fresh set.
+- `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `next_change`, `fresh_gathers`
+  (a tree's typed bundle points, else point 0), `sown_gathers`, `check_sow`, `apply_sow` (then
+  the crops and the timer), `weed` (and its crop), `sync_fields`, `field_list`.
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the
     realm; the field shows sprouts, and after the full time the crop can be harvested.
   - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client
@@ -99,10 +119,12 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     appears without leaving the realm, and is gone after the Monday 04:00 close.
   - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change
     the realm layout; the merchant stands in the realm both times.
-- `src/spawn.rs`: `HomeSpawned`, `respawn` (companions, animals, teapot spirit, merchant).
+- `src/spawn.rs`: `HomeSpawned`, `respawn` (companions, animals, teapot spirit, merchant, then
+  the scene's crops).
   - [ ] **In-game:** place a companion in the realm and an animal; both appear at their positions
     for the owner and for a visiting friend.
-- `src/testing.rs`: Home tables, arrangements and a bare home world for unit tests.
+- `src/testing.rs`: Home tables, arrangements, a bare home world, and a live one
+  (`live_world_with`) with `crop_gadgets` for the crop tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
   the main house's room), `furniture_needed`, `block_load_cost`; block by block as official
   `checkArrangementData`: each persistent then deployed piece's pose (`POS_ROT_INVALID`) and

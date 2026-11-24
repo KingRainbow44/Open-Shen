@@ -29,7 +29,8 @@ use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
 use open_shen_world_home::validate::furniture_needed;
 use open_shen_world_home::{
-    comfort, home_root, notify_after_init, notify_basic_info, notify_field, plant,
+    HomePlantGathered, comfort, home_root, notify_after_init, notify_basic_info, notify_field,
+    plant,
 };
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
@@ -41,6 +42,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(entered_home_scene);
     r.on_event(entered_home_room);
     r.on_event(layout_saved);
+    r.on_event(plant_gathered);
     r.on_request(on_update_arrangement);
     r.on_request(on_change_module);
     r.on_request(on_plant_seed);
@@ -104,6 +106,14 @@ fn entered_home_room(world: &mut World, event: &EnteredScene) {
         return;
     };
     watchers::home_room_entered(world, player);
+}
+
+/// Official `triggerHomeFieldGather` on the harvester, the owner since guests cannot pick crops.
+fn plant_gathered(world: &mut World, event: &HomePlantGathered) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    watchers::plant_gathered(world, player, event.furniture_id, event.home_gather_id);
 }
 
 /// Emitted after 052 applied a save or a realm change, so it queues behind 052's facts.

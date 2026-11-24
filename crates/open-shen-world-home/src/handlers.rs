@@ -2,18 +2,19 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    HomeChangeEditModeReq, HomeChangeEditModeRsp, HomeEnterEditModeFinishReq,
-    HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq, HomeGetArrangementInfoRsp,
-    HomeKickPlayerReq, HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify,
-    HomePlantInfoNotify, HomePlantWeedReq, HomePlantWeedRsp, HomeSceneJumpReq, HomeSceneJumpRsp,
-    HomeTransferReq, HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
+    HomeChangeEditModeReq, HomeChangeEditModeRsp, HomeClearGroupRecordReq, HomeClearGroupRecordRsp,
+    HomeEnterEditModeFinishReq, HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq,
+    HomeGetArrangementInfoRsp, HomeGetGroupRecordReq, HomeGetGroupRecordRsp, HomeKickPlayerReq,
+    HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify, HomePlantInfoNotify,
+    HomePlantWeedReq, HomePlantWeedRsp, HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq,
+    HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
 };
 use open_shen_types::{Retcode, SceneId, Uid};
 
 use crate::comfort::scene_comfort;
 use crate::module::current_module;
 use crate::root::home_root;
-use crate::visitors::{HomeAction, require, visitors};
+use crate::visitors::{HomeAction, HomeRole, require, role, visitors};
 
 pub(crate) fn on_change_edit_mode(
     world: &mut World,
@@ -161,6 +162,40 @@ pub(crate) fn on_update_picture_frame(
     }
 }
 
+/// Official `onHomeGetGroupRecordReq` with no record kept yet; the type of every group is 0.
+pub(crate) fn on_get_group_record(
+    world: &mut World,
+    _: &HandlerCtx,
+    _: HomeGetGroupRecordReq,
+) -> HomeGetGroupRecordRsp {
+    let result = home_root(world)
+        .map(|_| ())
+        .ok_or(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
+    HomeGetGroupRecordRsp {
+        retcode: retcode(result),
+        ..HomeGetGroupRecordRsp::default()
+    }
+}
+
+/// Official `onHomeClearGroupRecordReq`: the owner's, with nothing kept to clear yet.
+pub(crate) fn on_clear_group_record(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeClearGroupRecordReq,
+) -> HomeClearGroupRecordRsp {
+    let owner = home_root(world).is_some() && role(world, ctx.uid) == HomeRole::Owner;
+    let result = if owner {
+        Ok(())
+    } else {
+        Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD)
+    };
+    HomeClearGroupRecordRsp {
+        group_id: req.group_id,
+        retcode: retcode(result),
+        ..HomeClearGroupRecordRsp::default()
+    }
+}
+
 /// This crate's part of official `notifyHomeDataAftereSceneInitFinish`, for the seam's handler.
 pub fn notify_after_init(world: &mut World, uid: Uid) {
     let plants = HomePlantInfoNotify {
@@ -216,6 +251,85 @@ mod tests {
         assert!(HomePlantInfoNotify::try_from(sent[0].packet.clone()).is_ok());
         assert!(HomeCustomFurnitureInfoNotify::try_from(sent[1].packet.clone()).is_ok());
         assert!(HomePictureFrameInfoNotify::try_from(sent[2].packet.clone()).is_ok());
+    }
+
+    fn ctx(world: &World, uid: Uid) -> HandlerCtx {
+        HandlerCtx {
+            uid,
+            player: world.resource::<PlayerIndex>().get(uid).unwrap(),
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        }
+    }
+
+    fn big_world() -> World {
+        let mut world = World::new();
+        world.insert_resource(WorldOwner {
+            uid: OWNER,
+            kind: WorldKind::Big,
+        });
+        world.init_resource::<PlayerIndex>();
+        world.init_resource::<GuidIndex>();
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        spawn_player(&mut world, OWNER).unwrap();
+        world
+    }
+
+    #[test]
+    fn a_group_record_request_outside_a_home_world_is_refused() {
+        let mut world = big_world();
+        let ctx = ctx(&world, OWNER);
+        let get = HomeGetGroupRecordReq {
+            group_id: 7,
+            ..HomeGetGroupRecordReq::default()
+        };
+        let clear = HomeClearGroupRecordReq {
+            group_id: 7,
+            ..HomeClearGroupRecordReq::default()
+        };
+
+        let got = on_get_group_record(&mut world, &ctx, get);
+        let cleared = on_clear_group_record(&mut world, &ctx, clear);
+
+        let refused = Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD.0;
+        assert_eq!((got.retcode, cleared.retcode), (refused, refused));
+        assert_eq!(cleared.group_id, 7);
+    }
+
+    #[test]
+    fn a_home_answers_no_group_record_of_type_none() {
+        let mut world = crate::testing::world();
+        spawn_player(&mut world, GUEST).unwrap();
+        let ctx = ctx(&world, GUEST);
+        let req = HomeGetGroupRecordReq {
+            group_id: 7,
+            ..HomeGetGroupRecordReq::default()
+        };
+
+        let rsp = on_get_group_record(&mut world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!((rsp.group_record, rsp.record_type), (None, 0));
+    }
+
+    #[test]
+    fn only_the_owner_clears_a_group_record() {
+        let mut world = crate::testing::world();
+        spawn_player(&mut world, OWNER).unwrap();
+        spawn_player(&mut world, GUEST).unwrap();
+        let req = HomeClearGroupRecordReq {
+            group_id: 7,
+            ..HomeClearGroupRecordReq::default()
+        };
+        let (guest, owner) = (ctx(&world, GUEST), ctx(&world, OWNER));
+
+        let guest = on_clear_group_record(&mut world, &guest, req.clone());
+        let owner = on_clear_group_record(&mut world, &owner, req);
+
+        let refused = Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD.0;
+        assert_eq!((guest.retcode, guest.group_id), (refused, 7));
+        assert_eq!((owner.retcode, owner.group_id), (Retcode::SUCC.0, 7));
     }
 
     #[test]

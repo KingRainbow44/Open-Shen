@@ -30,7 +30,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `ActivityCalendar::schedule` and `schedule_day_index` for the `ScriptLib` schedule reads, and
   `ActivityCalendar::schedule_ended` for the `ACTIVITY_END` quest cond (a schedule the calendar
   lacks has ended once a calendar arrived).
-  - [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
+  - [x] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
     after it passes the activity shows as ended without relogging.
 - `src/channeller_slab.rs`: The `CHANNELER_SLAB` kind's camp groups and detail (official
   `ChannellerSlabActivity`, reduced): each open stage's active camp of each round registered
@@ -47,12 +47,12 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the Energy
     Amplifier Initiation tab lists its three stages, each with its camps, instead of a blank page.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp 1145 212 849 3`; group
     133104674 (stage 1's first camp, scene 3) has loaded its treasure hoarders.
-  - [ ] **In-game:** with the same entry, `tp 980 240 918 3` to group 133104668, the next camp of
+  - [x] **In-game:** with the same entry, `tp 980 240 918 3` to group 133104668, the next camp of
     the same round; none of its monsters load.
-  - [ ] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
+  - [x] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
     2004001` while standing at group 133104674; its monsters go at once.
   - [ ] **In-game:** with the same entry, open Events Overview, run `open-shen-cli activity
     calendar remove activity 2004001` and reopen it; the Energy Amplifier Initiation tab, if still
@@ -171,7 +171,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
   client's `ActivityPlayOpenAnimNotify`.
-  - [ ] **In-game:** schedule one `GENERAL_BANNER` activity open now and log in; the events menu
+  - [x] **In-game:** schedule one `GENERAL_BANNER` activity open now and log in; the events menu
     lists it with its begin and end dates and opens without hanging.
   - [ ] **In-game:** finish two watchers of one scheduled activity and claim them with the page's
     claim-all button, where it has one; both rewards arrive together and both turn claimed.
@@ -208,7 +208,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   finished by them, then its carriage and escort registered, the boss from the open; the
   `FINISH_SALVAGE_STAGE` cond and the detail's stage list. Tracking marks and the challenge
   galleries are not built.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin>
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin>
     <end>`, with `<begin>` a time earlier today and `<end>` a month later (both like
     `2026-11-22T05:00:00Z`), log in, then `quest accept 4003912 --force` and `quest finish
     4003912`; the gate trace shows `GroupLinkChangeNotify` for bundles 20104101 to 20104103 and

@@ -850,8 +850,9 @@ intents. Lua reads of activity state are mechanism 7.
   empty list (official keeps the entries before it). Each entrance becomes a
   `DailyDungeonEntryInfo` with its config id, point and `recommend_dungeon_entry_info` from
   `dungeon_records::entry_info` for the requester (an empty entry when nothing is recommended,
-  as official always sets it); `recommend_dungeon_id` stays 0, as official never sets it. No
-  unit test of its own (050 tests the walk); an in-game check.
+  as official always sets it); `recommend_dungeon_id` stays 0, as official never sets it. The
+  7.2 `is_explorable` is 050's `explorable`, with player-quest's `is_quest_finished` for the
+  requester. No unit test of its own (050 tests the walk); an in-game check.
 - `PlayerEnterDungeonReq { point_id, dungeon_id }`: check player-core
   `dungeon_records::check_enter(world, player, dungeon_id)` (level, quest, cost) and 050
   `check_enter(world, &plan)`; apply 050 `enter(world, plan)`; the scene entry notifies precede

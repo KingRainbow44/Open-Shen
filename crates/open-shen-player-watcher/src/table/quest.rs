@@ -106,6 +106,11 @@ fn finished(cx: &Cx, kind: CondKind, id: u32) -> bool {
     cond::eval(cx.world, cx.player, key)
 }
 
+/// Official `DailyTaskWatcher`: every rewarded or withheld commission, params unread.
+pub(super) fn daily_task(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    matches!(event, WatcherEvent::DailyTaskFinished).then_some(Step::Add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::WatcherTriggerType;
@@ -172,5 +177,19 @@ mod tests {
         );
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn daily_task_counts_every_finished_commission() {
+        let mut harness = Harness::new();
+        harness.add(
+            ID,
+            &config(WatcherTriggerType::DailyTask, ["", "", "", "", ""], 4),
+        );
+
+        harness.feed(WatcherEvent::DailyTaskFinished);
+        harness.feed(WatcherEvent::DailyTaskFinished);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
     }
 }

@@ -1,6 +1,7 @@
 //! The facts that move server watchers, built from `PlayerEvent` here and by the game's routes.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::dungeon_records::{FirstPass, RunMode};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{Reliquary, Weapon};
 use open_shen_proto::game::ActionReasonType;
@@ -110,6 +111,29 @@ pub enum WatcherEvent {
         vehicle_type: u32,
         seated_s: u32,
     },
+    /// Official `GroupMarkPlayerActionEvent`; `area_id` is the group's, 0 without one.
+    GroupActionMarked {
+        area_id: u32,
+        params: [u32; 3],
+    },
+    /// Official `FinishDungeonEvent`; a `Multi` run is also official `MpDungeonSucceedEvent`.
+    DungeonFinished {
+        dungeon_id: DungeonId,
+        first_pass: FirstPass,
+        mode: RunMode,
+    },
+    /// Official `DailyTaskRewardEvent`.
+    DailyTaskFinished,
+    /// Official `RoundMonsterDieEvent`; `mode` is the world's, `Multi` in co-op.
+    MonsterDied {
+        monster_id: MonsterId,
+        mode: RunMode,
+    },
+    /// Official `MpKillMonsterNumEvent`, raised only for a monster several players fought.
+    MpMonsterKilled {
+        describe_id: u32,
+        monster_id: MonsterId,
+    },
 }
 
 /// Official `DungeonChallengeSuccessEvent` and a successful `ChallengeFinishEvent` in one.
@@ -156,6 +180,11 @@ pub enum EventKind {
     ChestOpened,
     VehicleEntered,
     VehicleExited,
+    GroupActionMarked,
+    DungeonFinished,
+    DailyTaskFinished,
+    MonsterDied,
+    MpMonsterKilled,
 }
 
 impl WatcherEvent {
@@ -184,6 +213,11 @@ impl WatcherEvent {
             Self::ChestOpened { .. } => EventKind::ChestOpened,
             Self::VehicleEntered { .. } => EventKind::VehicleEntered,
             Self::VehicleExited { .. } => EventKind::VehicleExited,
+            Self::GroupActionMarked { .. } => EventKind::GroupActionMarked,
+            Self::DungeonFinished { .. } => EventKind::DungeonFinished,
+            Self::DailyTaskFinished => EventKind::DailyTaskFinished,
+            Self::MonsterDied { .. } => EventKind::MonsterDied,
+            Self::MpMonsterKilled { .. } => EventKind::MpMonsterKilled,
         }
     }
 }
@@ -340,6 +374,15 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             rank: relic_rank(world, *guid)?,
             old: *old_level,
             new: *new_level,
+        },
+        PlayerEventKind::DungeonFinished {
+            dungeon_id,
+            first_pass,
+            mode,
+        } => WatcherEvent::DungeonFinished {
+            dungeon_id: *dungeon_id,
+            first_pass: *first_pass,
+            mode: *mode,
         },
         _ => return None,
     })

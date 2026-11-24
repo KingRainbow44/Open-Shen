@@ -95,3 +95,15 @@ pub struct HomeShopRefreshed {
 }
 
 impl Event for HomeShopRefreshed {}
+
+/// Official `HomePlantComp::gather`; 032 reports 075's two home gather watchers for `uid`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HomePlantGathered {
+    pub owner: Uid,
+    pub uid: Uid,
+    /// The field furniture the crop grew in.
+    pub furniture_id: ItemId,
+    pub home_gather_id: u32,
+}
+
+impl Event for HomePlantGathered {}
