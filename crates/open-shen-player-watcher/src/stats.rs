@@ -139,14 +139,37 @@ pub fn mark_ability_state(world: &mut World, player: Entity, state: AbilityState
     interval.states.insert(code);
 }
 
-/// The 3.4 `data::AbilityState` bits official code names; the rest are unrecovered.
+/// 3.4's `ConfigElementType` name table; later states and those above 32 bits have none.
 pub fn state_code(state: AbilityState) -> Option<u32> {
     let code = match state {
         AbilityState::Invincible => 0x1,
+        AbilityState::DenyLockOn => 0x2,
+        AbilityState::IsGhostToAllied => 0x4,
+        AbilityState::IsGhostToEnemy => 0x8,
+        AbilityState::ElementBurning => 0x10,
+        AbilityState::ElementWet => 0x20,
+        AbilityState::ElementFrozen => 0x80,
         AbilityState::LockHP => 0x200,
-        AbilityState::ElementFrozen => 0x1_0000,
+        AbilityState::IgnoreTriggerBullet => 0x400,
+        AbilityState::ElementShock => 0x800,
+        AbilityState::Struggle => 0x1000,
+        AbilityState::ElementRock => 0x2000,
+        AbilityState::ElementIce => 0x8000,
+        AbilityState::ElementFreeze => 0x1_0000,
+        AbilityState::AttackUp => 0x2_0000,
+        AbilityState::DefenseUp => 0x4_0000,
+        AbilityState::SpeedUp => 0x8_0000,
+        AbilityState::DefenseDown => 0x10_0000,
+        AbilityState::SpeedDown => 0x20_0000,
         AbilityState::ElementWind => 0x40_0000,
+        AbilityState::ElementElectric => 0x80_0000,
+        AbilityState::ElementFire => 0x100_0000,
         AbilityState::NoHeal => 0x200_0000,
+        AbilityState::Limbo => 0x400_0000,
+        AbilityState::MuteTaunt => 0x800_0000,
+        AbilityState::ElementPetrifaction => 0x1000_0000,
+        AbilityState::IgnoreAddEnergy => 0x4000_0000,
+        AbilityState::ElementGrass => 0x8000_0000,
         _ => return None,
     };
     Some(code)
@@ -483,13 +506,20 @@ mod tests {
     }
 
     #[test]
-    fn only_the_ability_states_official_code_names_have_a_bit() {
+    fn each_ability_state_takes_its_bit_from_the_3_4_name_table() {
         assert_eq!(state_code(AbilityState::Invincible), Some(1));
+        assert_eq!(state_code(AbilityState::ElementWet), Some(0x20));
+        assert_eq!(state_code(AbilityState::ElementFrozen), Some(0x80));
         assert_eq!(state_code(AbilityState::LockHP), Some(0x200));
-        assert_eq!(state_code(AbilityState::ElementFrozen), Some(0x1_0000));
+        assert_eq!(state_code(AbilityState::ElementIce), Some(0x8000));
+        assert_eq!(state_code(AbilityState::ElementFreeze), Some(0x1_0000));
         assert_eq!(state_code(AbilityState::ElementWind), Some(0x40_0000));
+        assert_eq!(state_code(AbilityState::ElementElectric), Some(0x80_0000));
+        assert_eq!(state_code(AbilityState::ElementFire), Some(0x100_0000));
         assert_eq!(state_code(AbilityState::NoHeal), Some(0x200_0000));
-        assert_eq!(state_code(AbilityState::ElementWet), None);
+        assert_eq!(state_code(AbilityState::ElementGrass), Some(0x8000_0000));
+        assert_eq!(state_code(AbilityState::ElementOverdose), None);
+        assert_eq!(state_code(AbilityState::NyxState), None);
     }
 
     #[test]
