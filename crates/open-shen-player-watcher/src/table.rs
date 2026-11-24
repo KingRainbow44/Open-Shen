@@ -50,6 +50,8 @@ pub enum TriggerMode {
     Client,
     /// A leaf crate moves it through `report` or `report_with`, and may install a refresh.
     Leaf,
+    /// Official `CombatMulticondConfigCommonWatcher`: only `WatcherEventStageNotify` moves it.
+    Stage,
 }
 
 pub struct TriggerHandler {
@@ -110,6 +112,11 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::PaimonAngryVoiceEasterEgg),
     client(T::WindCrystal),
     client(T::TakePhoto),
+    TriggerHandler {
+        kind: T::CombatMulticondConfigCommon,
+        provenance: Provenance::Official,
+        mode: TriggerMode::Stage,
+    },
     client(T::GeneralGadget),
     client(T::GeneralGadgetOr),
     server(

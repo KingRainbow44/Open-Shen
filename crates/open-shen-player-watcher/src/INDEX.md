@@ -128,6 +128,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     then open the tip and close it; its new mark clears, and after a relog it stays read.
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
+- `stage.rs`: `COMBAT_MULTICOND_CONFIG_COMMON` (official `CombatMulticondConfigCommonWatcher`):
+  `WatcherEventStageNotify` adds to the stage's var when the stage is in `params[1]`, then sets
+  progress to the lowest (`params[2]` 1, AND) or highest (2, OR) stage count; another logic code
+  keeps the count only.
+  - [ ] **In-game:** with achievement 82276 (`LevelAbility_Combat_Achievement_Watcher_4`, stages
+    1, 2 and 3, AND) open, meet all three stages its level ability reports; the gate trace shows
+    three `WatcherEventStageNotify` and 82276 completes only after the third.
 - `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
   progress and vars), `WatcherIndex`; a live watcher keeps, runtime only, when an add made it new.
@@ -152,8 +159,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     get the current avatar hit by Cryo, Pyro, Hydro and Electro in turn; watchers 5006005,
     5006006, 5006007 and 5006008 each finish within a second of their element.
 - `table.rs`: `TriggerHandler`, `TriggerMode` (`Server` with an optional refresh, `Client`,
-  `Leaf`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`, `id_set` (a `;` or `,`
-  separated param, public for leaf owners); `table/` holds the handlers. The 17 post-3.4
+  `Leaf`, `Stage`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`, `id_set` (a `;` or
+  `,` separated param, public for leaf owners); `table/` holds the handlers. The 17 post-3.4
   client types the 7.2 client reports by code are `Recovered` client entries.
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
