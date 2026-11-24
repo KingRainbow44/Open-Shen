@@ -1083,6 +1083,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` and `KILLED_BY_SPECIFIC_ABILITY` as `Server` entries, and
   the seam's routes from 043's `WatchedReaction`, `CreatureDamaged` and `AvatarDied`; tests on
   `todo!()` stubs seen failing first.
+- [x] M8 mist trial leaves: `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`
+  as `Leaf` entries 062 reports, as designed there under "Mist trial fight statistics"; tests
+  first.
 
 ## Open questions
 

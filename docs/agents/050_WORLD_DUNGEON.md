@@ -852,8 +852,8 @@ pub struct DungeonFightStatistic {
   official enables it past the entrance only, and 070 merges it past the entrance only, so the
   result is the same. `outcome` hands it over; 032 converts it to 070's `FightStatistic`, damage
   taken truncated per avatar as official `updateFightStatistic` does.
-- Mist trial fight statistics (official `enableMistTrialStat`) belong to an activity dungeon, a
-  stub-only area owned by 062; nothing is built for them here.
+- Mist trial fight statistics (official `enableMistTrialStat`) are world-combat's
+  `mist_trial.rs`, designed in 062 under "Mist trial fight statistics".
 
 ### Errors
 
