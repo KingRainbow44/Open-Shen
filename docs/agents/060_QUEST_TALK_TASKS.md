@@ -1112,3 +1112,12 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   official `finishMainCoop` needs one per ending (the other bool is true on 6 points in 2 files).
   The evidence is in the pack repository's `names/SOURCES.md`. Not built: the coop graph step,
   which this plan's Slice B leaves out.
+- [11-24-2026] (23:40:00) Coop graph step, read for R8 and not built (out of the batch's reach):
+  official 3.4 reads only `MainCoopJsonConfig` from `BinOutput/Coop`, five things per main coop:
+  `default_confidence`, `max_confidence`, the save points' `isEnd` (`point_end_map`) and the temp
+  values with their `isCoopVar` and start value (`temp_var_map`). `MainCoop::initStartCoopPointConfig`
+  sets the coop's `self_confidence` and temp vars from them when a chapter's start point is
+  (re)loaded (`reloadChapterStartCoopPointConfig`), refusing a chapter whose default confidence
+  is 0; `saveMainCoop` refuses a save point the config does not list (`isMainCoopSavePoint`) and
+  a `self_confidence` above `max_confidence`. The three top-level bools and the select option's
+  `showCond`/`enableCond` pair are not read by the 3.4 server, so they do not block this step.
