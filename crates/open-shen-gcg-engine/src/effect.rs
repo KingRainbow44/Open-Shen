@@ -1608,6 +1608,13 @@ impl Duel {
                 ..Event::at(TriggerPoint::AddSummon, controller)
             }));
         }
+        if holder.is_some() && self.prepared_skill(catalog, card).is_some() {
+            actions.push(Action::Fire(Event {
+                character: holder,
+                card: Some(card),
+                ..Event::at(TriggerPoint::Prepare, controller)
+            }));
+        }
 
         actions
     }
@@ -3603,6 +3610,41 @@ mod tests {
 
         assert_eq!(costs[..2], [1, 3]);
         assert!(!duel.field(Controller::A).hand.contains(&raised));
+    }
+
+    #[test]
+    fn a_card_that_prepares_a_skill_entering_play_raises_prepare_about_its_holder() {
+        const PLAIN: u32 = STATUS + 10;
+        const PREPARING: u32 = STATUS + 20;
+        let counting = r#""triggers": [{"point": "Prepare",
+            "when": {"type": "EventCharacterIs", "card": 1101},
+            "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            STATUS,
+            GcgCardType::OnStage,
+            counting,
+        );
+        let catalog = with_card(catalog, PLAIN, GcgCardType::State, "");
+        let catalog = with_card(catalog, PREPARING, GcgCardType::State, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let counter = create(&mut duel, &catalog, Controller::A, STATUS, COMBAT);
+        let create_on_a = |card: u32, prepares: &str| {
+            effect(&format!(
+                r#"{{"type": "CreateCard", "card": {card},
+                "place": {{"type": "Status", "on": "Character"}}{prepares}}}"#
+            ))
+        };
+
+        run(&mut duel, &catalog, a, create_on_a(PLAIN, ""));
+        let unprepared = token(&duel, counter, STAT);
+        let prepare = r#", "prepare": 11012"#;
+        run(&mut duel, &catalog, a, create_on_a(PREPARING, prepare));
+        run(&mut duel, &catalog, a, create_on_a(PREPARING, prepare));
+
+        assert_eq!(unprepared, None);
+        assert_eq!(token(&duel, counter, STAT), Some(1));
     }
 
     #[test]

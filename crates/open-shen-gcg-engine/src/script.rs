@@ -173,6 +173,8 @@ pub enum TriggerPoint {
     NightsoulSpent,
     /// A card gained a mark, on its owner's side, the card the cur card.
     Marked,
+    /// A card that prepares a skill entered play, about its holder, that card the cur card.
+    Prepare,
 }
 
 /// Official `GCGExecEffect*`.
