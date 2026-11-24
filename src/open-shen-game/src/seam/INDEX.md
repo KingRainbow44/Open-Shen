@@ -171,7 +171,7 @@ and info hooks, and the moderation callout.
     1001 loads the domain and ticks the quest step.
   - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a Sunday; the
     panel lists every series.
-  - [ ] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
+  - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
     then Artifacts; each row's "Potential Rewards" shows its artifact set icons. Weapon
     Ascension and Talent Ascension rows show today's material icons.
   - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab,
