@@ -38,6 +38,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(add_exp);
     r.login_notify(RANK_HOME, notify_outside_home);
     super::home_world::register(r);
+    crate::multi::blueprint::register(r);
     crate::coop::home_entry::register(r);
     r.on_event(crate::coop::home_save::owner_left);
 }

@@ -376,7 +376,8 @@ and info hooks, and the moderation callout.
   `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
   075's `on_spot_rolled`) and the current realm's
   `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies; it registers
-  033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`.
+  033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`,
+  and the multi glue's `BlueprintCall` executor (`multi/blueprint.rs`).
   - [ ] **In-game:** with scene 101 locked for both A and B and A's home set to "allow friends
     directly", B visits A's Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807
     --force` and `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the
@@ -399,7 +400,10 @@ and info hooks, and the moderation callout.
   of the owner's home and for every entered scene on `HomeLevelChanged`, recorded in 075),
   `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
   a cost), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
-  counts), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
+  counts), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies,
+  then 075's `HomeBlueprintInfoNotify`), `HomePreviewBlueprintReq` (075's `blueprint::preview`
+  with 052's edit mode, the current realm and its unlocked exterior blocks, and the scene the
+  player stands in),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
   notify on a player's first home scene of the world (the owner's home open state and

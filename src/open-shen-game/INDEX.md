@@ -59,7 +59,8 @@ The game server: world tasks, login and save, offline operations.
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` or `watcher-report` runs that subcommand instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
-  partition lookup and the region partition (`mod.rs`), with feature-activity, feature-gacha or
+  partition lookup and the region partition (`mod.rs`), with feature-home 075's `BlueprintCall`
+  on the region's `blueprint.*` subjects (`blueprint.rs`), with feature-activity, feature-gacha or
   feature-shop the region calendar (`calendar.rs`: `activity.global.get` split by kind, the
   `Activity` entries applied through `apply_calendar`, the `GachaBanner` entries
   applied through `apply_banner_windows` and the `BattlePassSeason` entries through

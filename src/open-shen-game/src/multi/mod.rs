@@ -1,5 +1,7 @@
 //! The game's side of multi: `ServerCalls`, multi's pushes, the mail, social, calendar, duel glue.
 
+#[cfg(feature = "feature-home")]
+pub(crate) mod blueprint;
 #[cfg(any(
     feature = "feature-activity",
     feature = "feature-gacha",
