@@ -182,6 +182,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/proto-v72-m8-recovery-r2`).
 - [11-24-2026] (04:26:22) The mist trial level execs entry (062,
   `feat/feature-activity-mist-trial-entry`).
+- [11-24-2026] (11:27:34) The GCG tavern refresh interval entry (074,
+  `feat/feature-gcg-tavern-scene`).
 - [11-24-2026] (12:13:48) The mist trial exhibition server keys entry (062,
   `feat/m8-sweep-e-batch-2`).
 
@@ -1224,6 +1226,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   panel and adds "etc." only to the list's last entry. Weapon panels have one slot, so a weapon
   row lists the one weapon its panel names (the inferred `306` lists all five, so 1306 shows the
   first without "etc."). One `GetGachaInfoRsp` per weapon window gives the official list (063).
+- [11-24-2026] (11:22:07) The chronicled wish (`GACHA_TYPE_ACTIVITY_CITY`, 500) loads as a banner
+  type but the pack has no row, pool, prob rule, guarantee rule or `GachaWishConfig` row for it,
+  and 3.4 had no such banner, so every one is server data. `GetGachaInfoRsp` (1508) on a
+  chronicled window gives its row (with `wish_max_progress` for the Chronicled Path),
+  `DoGachaRsp` (6373) pulls on it give its pool and pity as above, and `GachaWishRsp` (25996)
+  shows whether its path takes a character and a weapon alike (063).
 
 ### Battle pass seasons
 
@@ -2608,6 +2616,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full, or nothing to recover if every block's center is the origin (the two
   positions then agree).
 - **Recorded:** `[11-24-2026]` plan 052, `feat/m8-recovery-r5`.
+
+### GCG tavern refresh interval
+
+- **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `scene.rs`, "Tavern scene").
+- **Missing:** `CONST_VALUE_GCG_TAVERN_REFRESH_INTERVAL`, the game hours that must pass between
+  two reseatings of the card game tavern (official `checkCanRefreshScene`, against the owner's
+  game time at the last refresh). Without it the gate reads 0 and never refuses, so the tavern
+  reseats on every lone entry 12 real seconds after the last one, unless a duel or an invite
+  holds it.
+- **Why server-side:** the 7.2 client's `ConstValueExcelConfigData` has no row of that name (3.4
+  type 518); the client never reseats the tavern itself.
+- **Packets:**
+  - `GCGTavernNpcInfoNotify` (down, 28275): each entry into scene 1076 alone; the seats of its
+    week guests (5) and regulars (9), each `GCGTavernNpcInfo` `id` (2) and `scene_point_id` (15).
+  - `PlayerGameTimeNotify` (down, 2518): `game_time` (9) around each entry.
+- **Derivation:** a reseating shows as a changed seat list between two entries. The interval is
+  above the longest game-time gap between two entries with the same seats (after the first one
+  that reseated) and at or below the shortest gap with changed seats; entries spread over a few
+  game hours narrow it, one recording.
+- **Recoverable:** full, to the precision of the gaps recorded.
+- **Recorded:** `[11-24-2026]` plan 074, `feat/feature-gcg-tavern-scene`.
 
 ### Mist trial exhibition server keys
 

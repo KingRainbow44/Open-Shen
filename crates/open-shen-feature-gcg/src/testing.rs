@@ -11,12 +11,13 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarTables, ConstValueRow, ConstValues, GcgCardFaceRow, GcgCardRow, GcgCharRow,
     GcgDeckCosmeticRow, GcgDeckStorageRow, GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits,
-    GcgTables, GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpenStateRow,
-    QuestTables, ResourcePack, Table, WeaponTables,
+    GcgPointMotionType, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgTables,
+    GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpenStateRow, QuestTables,
+    ResourcePack, Table, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
-use crate::intent::{BackToDuel, CreateDuel, GiveUpDuel, LeaveDungeon};
+use crate::intent::{BackToDuel, CreateDuel, GiveUpDuel, LeaveDungeon, RefreshTavernCats};
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -31,6 +32,8 @@ pub(crate) const BACK_ITEM: ItemId = ItemId(339_001);
 pub(crate) const FIELD_ITEM: ItemId = ItemId(339_501);
 /// 2026-11-18 12:00 UTC.
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+/// `CONST_VALUE_GCG_TAVERN_CONST_NPC_COUNT` of the test pack, of three regulars.
+pub(crate) const TAVERN_REGULARS: usize = 2;
 
 #[derive(Resource, Default)]
 pub(crate) struct Captured {
@@ -38,6 +41,7 @@ pub(crate) struct Captured {
     pub leaves: Vec<LeaveDungeon>,
     pub backs: Vec<BackToDuel>,
     pub give_ups: Vec<GiveUpDuel>,
+    pub cats: Vec<RefreshTavernCats>,
 }
 
 fn captured(world: &mut World) -> Mut<'_, Captured> {
@@ -52,6 +56,7 @@ const CAPTURE: Plugin = Plugin {
         r.on_intent::<LeaveDungeon>(|world, intent| captured(world).leaves.push(intent));
         r.on_intent::<BackToDuel>(|world, intent| captured(world).backs.push(intent));
         r.on_intent::<GiveUpDuel>(|world, intent| captured(world).give_ups.push(intent));
+        r.on_intent::<RefreshTavernCats>(|world, intent| captured(world).cats.push(intent));
     },
 };
 
@@ -119,6 +124,9 @@ pub(crate) fn gcg_tables() -> GcgTables {
         card_backs: Table::from_rows("backs", vec![cosmetic(2, BACK_ITEM)]).unwrap(),
         fields: Table::from_rows("fields", vec![cosmetic(3, FIELD_ITEM)]).unwrap(),
         deck_storages: Table::from_rows("storages", slots).unwrap(),
+        scene_points: Table::from_rows("points", tavern_points()).unwrap(),
+        scene_distributions: Table::from_rows("seatings", tavern_seatings()).unwrap(),
+        scene_const_npcs: Table::from_rows("regulars", tavern_regulars()).unwrap(),
         limits: GcgLimits {
             deck_size: 4,
             character_count: 2,
@@ -127,6 +135,34 @@ pub(crate) fn gcg_tables() -> GcgTables {
         },
         ..GcgTables::default()
     }
+}
+
+/// Three sitting points, each seating using all of them.
+fn tavern_points() -> Vec<GcgScenePointRow> {
+    let sit = |id| GcgScenePointRow {
+        id,
+        motion_type: GcgPointMotionType::Sit,
+    };
+    vec![sit(101), sit(102), sit(103)]
+}
+
+fn tavern_seatings() -> Vec<GcgSceneDistributionRow> {
+    let seating = |id, basic: &[u32]| GcgSceneDistributionRow {
+        id,
+        basic_scene_point_list: basic.to_vec(),
+        cat_suite_index: id,
+        ..GcgSceneDistributionRow::default()
+    };
+    vec![seating(1, &[101, 102, 103]), seating(2, &[103, 102, 101])]
+}
+
+fn tavern_regulars() -> Vec<GcgSceneConstNpcRow> {
+    let regular = |id| GcgSceneConstNpcRow {
+        id,
+        level_id: id,
+        ..GcgSceneConstNpcRow::default()
+    };
+    (1..=3).map(regular).collect()
 }
 
 pub(crate) fn test_pack() -> ResourcePack {
@@ -154,6 +190,10 @@ pub(crate) fn test_pack() -> ResourcePack {
         name: "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID".into(),
         value: vec!["10".into()],
     };
+    let regulars = ConstValueRow {
+        name: "CONST_VALUE_GCG_TAVERN_CONST_NPC_COUNT".into(),
+        value: vec![TAVERN_REGULARS.to_string()],
+    };
     let unlock_item = MaterialRow {
         id: CHARACTER_UNLOCK_ITEM,
         item_type: ItemType::Material,
@@ -179,7 +219,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         gain(FIELD_ITEM, ItemUseOp::GainGcgCardField, "0", 1),
     ];
     pack.set_item(ItemTables {
-        const_values: ConstValues::from_rows("const", vec![init_deck, pvp_game]).unwrap(),
+        const_values: ConstValues::from_rows("const", vec![init_deck, pvp_game, regulars]).unwrap(),
         materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
     });

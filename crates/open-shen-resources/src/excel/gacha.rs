@@ -4,7 +4,7 @@ use serde::Deserialize;
 use crate::excel::item_counts;
 use crate::table::Row;
 
-/// Official `GachaType`; the 7.2 chronicled wish has no 3.4 code, so it reads as `Unknown`.
+/// Official `GachaType`, plus the 7.2 chronicled wish, which has no 3.4 code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum GachaType {
     #[serde(rename = "GACHA_TYPE_NEWBIE")]
@@ -23,13 +23,15 @@ pub enum GachaType {
     ActivityWeapon,
     #[serde(rename = "GACHA_TYPE_SPECIAL_ACTIVITY_AVATAR")]
     SpecialActivityAvatar,
+    #[serde(rename = "GACHA_TYPE_ACTIVITY_CITY")]
+    ActivityCity,
     /// Any other name; the gacha crate drops such a banner with `warn!`.
     #[serde(other)]
     Unknown,
 }
 
 impl GachaType {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Newbie,
         Self::Standard,
         Self::StandardAvatar,
@@ -38,6 +40,7 @@ impl GachaType {
         Self::ActivityAvatar,
         Self::ActivityWeapon,
         Self::SpecialActivityAvatar,
+        Self::ActivityCity,
     ];
 
     pub const fn code(self) -> u32 {
@@ -50,6 +53,8 @@ impl GachaType {
             Self::ActivityAvatar => 301,
             Self::ActivityWeapon => 302,
             Self::SpecialActivityAvatar => 400,
+            // The 7.2 client's; feature-gacha pins it to `v72/client_codes.toml`.
+            Self::ActivityCity => 500,
             Self::Unknown => 0,
         }
     }
@@ -496,6 +501,15 @@ mod tests {
     }
 
     #[test]
+    fn the_chronicled_wish_reads_its_7_2_name_and_code() {
+        let kind: GachaType = serde_json::from_str("\"GACHA_TYPE_ACTIVITY_CITY\"").unwrap();
+
+        assert_eq!(kind, GachaType::ActivityCity);
+        assert_eq!(kind.code(), 500);
+        assert_eq!(GachaType::from_code(500), Some(kind));
+    }
+
+    #[test]
     fn a_prob_rule_reads_its_item_type_rows_and_radiance_table() {
         let json = r#"{ "gachaProbRuleId": 1,
             "itemTypes": [ { "gachaItemType": "GACHA_ITEM_AVATAR_S5", "roundTablePriority": 1,
@@ -566,7 +580,7 @@ mod tests {
         let types: Vec<u32> = GachaType::ALL.iter().map(|kind| kind.code()).collect();
         let items: Vec<u32> = GachaItemType::ALL.iter().map(|kind| kind.code()).collect();
 
-        assert_eq!(types, [100, 200, 201, 202, 300, 301, 302, 400]);
+        assert_eq!(types[..8], [100, 200, 201, 202, 300, 301, 302, 400]);
         assert_eq!(items, [11, 12, 13, 21, 22, 23, 31]);
         assert_eq!(GachaItemParentType::S3.code(), 3);
         assert_eq!(

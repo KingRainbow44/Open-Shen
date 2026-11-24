@@ -89,7 +89,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   given peer, for script calls, kept while that player is in the scene until it first sees it).
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
-  - [ ] **In-game:** two clients in co-op at a hilichurl camp, both fighting for ten minutes,
+  - [x] **In-game:** two clients in co-op at a hilichurl camp, both fighting for ten minutes,
     then `time shift +8h`, 20 s, `time reset` and five more minutes; the host world's
     `world stats` lines keep near 600 ticks a minute and the host's ping stays under a second.
 - `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official

@@ -12,6 +12,7 @@ pub mod model;
 mod persist;
 pub mod progress;
 pub mod proto;
+pub mod scene;
 pub mod tavern;
 #[cfg(test)]
 mod testing;

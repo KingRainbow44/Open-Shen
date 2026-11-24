@@ -3210,12 +3210,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetPlayerItemNum`, `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
   `GetSceneTimeSeconds`, `GetTimeOffsetSec`, and the `KeepRotType` global.
-- [ ] Once 009 maps the 7.2 `BeginCameraSceneLookNotify` `look_pos`, `is_force`, `follow_pos`
-  and flag fields (and the template notify's `look_pos` and `follow_pos`), run the look by
-  position check in `crates/open-shen-script/INDEX.md`.
-- [ ] Once 050 raises `EVENT_DUNGEON_REVIVE` in scene 1032, or 058 raises `EVENT_QUEST_FINISH`
-  1110204 for group 201032001, run the scene 1032 `unlock_input` check in
-  `crates/open-shen-script/INDEX.md`.
+- [ ] Run the look by position check in `crates/open-shen-script/INDEX.md` (009 maps the 7.2
+  `BeginCameraSceneLookNotify` `look_pos` 4, `is_force` 5 and `follow_pos` 3).
+- [ ] Run the scene 1032 `unlock_input` check in `crates/open-shen-script/INDEX.md` (050's
+  `revive.rs` raises `EVENT_DUNGEON_REVIVE`).
 - [x] Pass `INVOLVE_ONLY_SINGLE` dungeons in `GetHostQuestState` once 050's dungeon def reaches
   the scene, and flip the `Dungeon` case in
   `get_host_quest_state_reads_the_owner_in_a_player_scene_only` with it.
@@ -4309,3 +4307,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   other class it names was already bound (`script-world-ability/src/skill.rs`, `fns/points.rs`,
   `fns/vision.rs`, `script-world-gadget/src/platform.rs`). In-game check on
   `crates/open-shen-script/INDEX.md`.
+- [11-24-2026] (11:12:26) Sweep E: the look by position and scene 1032 `unlock_input` boxes no
+  longer wait on anything (009 maps the camera fields, 050's `revive.rs` raises
+  `EVENT_DUNGEON_REVIVE`); both are now plain in-game runs, still unticked.

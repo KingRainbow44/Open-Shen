@@ -202,6 +202,7 @@ pub fn notify_after_init(world: &mut World, uid: Uid) {
         ..HomePlantInfoNotify::default()
     };
     let fish = crate::fish::info_notify(world);
+    let point_fish = crate::fish::point_info_notify(world);
     let custom = crate::frames::custom_info(world);
     let frames = HomePictureFrameInfoNotify {
         picture_frame_info_list: crate::frames::frame_list(world),
@@ -209,6 +210,7 @@ pub fn notify_after_init(world: &mut World, uid: Uid) {
     };
     send(world, Recipient::Player(uid), plants);
     send(world, Recipient::Player(uid), fish);
+    send(world, Recipient::Player(uid), point_fish);
     send(world, Recipient::Player(uid), custom);
     send(world, Recipient::Player(uid), frames);
 }
@@ -231,28 +233,33 @@ fn retcode<T>(result: Result<T, Retcode>) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{HomeCustomFurnitureInfoNotify, HomeFishFarmingInfoNotify};
+    use open_shen_proto::game::{
+        HomeCustomFurnitureInfoNotify, HomeFishFarmingInfoNotify,
+        HomeScenePointFishFarmingInfoNotify,
+    };
 
     use super::*;
     use crate::testing::{GUEST, OWNER};
 
     #[test]
-    fn after_init_sends_the_plant_fish_custom_furniture_then_frame_notify() {
+    fn after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify() {
         let mut world = crate::testing::world();
         crate::module::choose_first_module(&mut world, 1).unwrap();
 
         notify_after_init(&mut world, OWNER);
 
         let sent = world.resource_mut::<Outbox>().take();
-        assert_eq!(sent.len(), 4);
+        assert_eq!(sent.len(), 5);
         assert!(
             sent.iter()
                 .all(|entry| entry.to == Recipient::Player(OWNER))
         );
         assert!(HomePlantInfoNotify::try_from(sent[0].packet.clone()).is_ok());
         assert!(HomeFishFarmingInfoNotify::try_from(sent[1].packet.clone()).is_ok());
-        assert!(HomeCustomFurnitureInfoNotify::try_from(sent[2].packet.clone()).is_ok());
-        assert!(HomePictureFrameInfoNotify::try_from(sent[3].packet.clone()).is_ok());
+        let points = HomeScenePointFishFarmingInfoNotify::try_from(sent[2].packet.clone());
+        assert!(points.is_ok());
+        assert!(HomeCustomFurnitureInfoNotify::try_from(sent[3].packet.clone()).is_ok());
+        assert!(HomePictureFrameInfoNotify::try_from(sent[4].packet.clone()).is_ok());
     }
 
     fn ctx(world: &World, uid: Uid) -> HandlerCtx {
