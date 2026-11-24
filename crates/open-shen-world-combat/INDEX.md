@@ -205,18 +205,23 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `MAX_SPECIAL_ENERGY` gauge) and `burst_pool` (element energy, else the gauge: recalc clamp,
   save and restore).
 - `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,
-  `send_full_avatar_props`, the login burst part for avatars already summed.
+  `send_full_avatar_props` (the appear map, as official), the login burst part for avatars
+  already summed.
   - [ ] **In-game:** take fall damage, kill the client and log in again within the reconnect
     hold; the party and attributes pages show the same damaged HP as the field HP bar.
-- `src/props/recalc.rs`: `CombatSet`, `InCombat`, `Refresh`, `refresh`, the
+- `src/props/recalc.rs`: `CombatSet`, `InCombat`, `Refresh`, `refresh` (diffs the appear map, so
+  an ability-only change sends only max HP and max energy, as official `flushModifiedProps`), the
   `recalc_fight_props` react system; an avatar's first sum sends `AvatarFightPropNotify`.
-  - [x] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
+  - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
     crit rate and energy recharge equal the values computed by hand from the 7.2 tables for that
     level and gear.
-  - [x] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
+  - [ ] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
     the attributes page and the HP bar keeps the same fraction.
-  - [x] **In-game:** open the attributes page of every avatar in the team, detail view included;
+  - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
+  - [ ] **In-game:** eat an ATK-boosting dish and open the attributes page at once, before any
+    teleport; it shows the dish's ATK bonus once, and the gate trace shows no
+    `AvatarFightPropUpdateNotify` carrying ATK for it.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
 - `src/reaction.rs`: Official `tryTriggerElementReactionByHurt` and `ByAttackTag`:
   `reaction_by_attack_tag` (the static 26-tag map), `ShockSource` (official

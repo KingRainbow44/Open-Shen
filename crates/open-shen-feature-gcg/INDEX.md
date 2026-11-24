@@ -53,7 +53,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   multi carries back, and the winner's controller and ends only the matching duel, then reports
   the settle to the watchers and quests). A start forbids the unfinished challenges whose reward
   the bag refuses; a week start needs its guest (`week::start_params`);
-  the start, init finish, ask, back and settle option
+  the start, init finish, the 7.2 duel prepare (answered at once while a duel is active), ask,
+  back and settle option
   (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
   unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;
   guide, break and quest levels unchecked), unmapped on 7.2.
@@ -67,7 +68,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     the first duel is not offered again.
   - [ ] **In-game:** challenge a world card game NPC; the VS screen shows both players' avatars
     and names, not '?', leaves "Preparing..." and the table loads with both sides' characters
-    and the first turn (7.2: `GCGGameBriefDataNotify` 8691, `GCGAskDuelRsp` 27205).
+    and the first turn (7.2: `GCGGameBriefDataNotify` 8691, `GCGAskDuelRsp` 27205,
+    `GCGDuelPrepareReq` 21398 answered on 838, then `GCGInitFinishReq` 28305).
+  - [ ] **In-game:** challenge a world card game NPC and wait two minutes on the table, then
+    relog; no "Failed to connect to match / ErrorCode-3004" dialog shows at any point.
   - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
     loads, and a win shows the settle screen with the challenge rewards in the bag afterwards
     (7.2: `GCGStartChallengeByCheckRewardReq` 834, `GCGSettleNotify` 2722).
