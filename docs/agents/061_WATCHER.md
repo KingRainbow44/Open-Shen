@@ -1093,7 +1093,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` and `KILLED_BY_SPECIFIC_ABILITY` as `Server` entries, and
   the seam's routes from 043's `WatchedReaction`, `CreatureDamaged` and `AvatarDied`; tests on
   `todo!()` stubs seen failing first.
-- [ ] M8 `WORLD_BOSS_REWARD` ("World boss chest takes"): `WatcherEvent::BossChestTaken` from
+- [x] M8 `WORLD_BOSS_REWARD` ("World boss chest takes"): `WatcherEvent::BossChestTaken` from
   057's player event, the `Server` entry with its refresh; tests first.
 
 ## Open questions
@@ -1732,3 +1732,8 @@ None.
   `AvatarDied`. Agent picks: the early-out above, and a p0 pair that fails to parse never holds.
   Not built: `ELEMENT_REACTION` (no 3.4 type, all 29 rows are RoleCombat targets). Tests seen
   failing on `todo!()` first; in-game checks on player-watcher's `stats.rs` and `table/stats.rs`.
+- [11-24-2026] (14:15:29) M8 `WORLD_BOSS_REWARD` on `feat/m8-sweep-e-batch-3`:
+  `WatcherEvent::BossChestTaken` from 057's player event, the `Server` entry adding one per take,
+  and its refresh raising a p0 `is_trace_back` watcher to 057's lifetime takes (official adds
+  `progress - total`, which wraps; `Step::Max` kept). Tests seen failing on `todo!()` first; the
+  in-game check on player-watcher's `table/dungeon.rs`, not run.

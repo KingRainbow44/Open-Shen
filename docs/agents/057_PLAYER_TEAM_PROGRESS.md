@@ -841,7 +841,7 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [ ] Gadget chains: send `SceneOwnerGadgetChainLevelNotify` to a guest entering the world, once
   its 7.2 cmd id and fields are recovered from the client binary.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
-- [ ] M8 world boss chest takes ("Dungeon records"): `boss_chests`, its two functions, the event
+- [x] M8 world boss chest takes ("Dungeon records"): `boss_chests`, its two functions, the event
   and fields 5 and 6; tests first.
 - [x] `scene_progress/mod.rs`: `unlock_all` leaves plot doors out; `relock_points` for 034's
   `lockpoint`.
@@ -1295,3 +1295,7 @@ None.
   3,245 signals. `unlock_all` now returns `Unlocked` and leaves the events to 034, which defers
   each one (`fix/game-ingame-r01-r03-fails`). Test:
   `unlock_all_leaves_its_events_to_the_caller_points_first`.
+- [11-24-2026] (14:15:29) M8 world boss chest takes on `feat/m8-sweep-e-batch-3`:
+  `dungeon_records/boss_chest.rs` (`boss_chest_takes`, `count_boss_chest_take` with the scene's
+  week reset and `BossChestTaken`), save fields 5 and 6 with golden bytes, and `discount_info`
+  made public for 048's boss chest appear. Tests seen failing on `todo!()` first.

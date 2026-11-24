@@ -520,7 +520,8 @@ A boss chest in a dungeon scene keeps refusing as before: its take count is the 
 /// 019's `GadgetScript::boss_chest`: `boss_chest = { monster_config_id, resin, life_time, take_num }`.
 pub struct BossChestConfig { pub monster_config_id: ConfigId, pub resin: u32,
     pub life_time: u32, pub take_num: u32 }
-/// On a `ChestKind::Boss` gadget outside dungeons; saved as part 106.
+/// On a `ChestKind::Boss` gadget outside dungeons; saved as part 108 (official 102, 106 and 107
+/// are taken here or there).
 #[derive(Component)] pub struct BossChest { pub qualify: BTreeSet<Uid>,
     pub remain: BTreeSet<Uid>, /** unix s, 0 until its boss died */ pub dead_time: u32,
     pub dead_level: u32 }
@@ -530,15 +531,15 @@ pub(crate) struct BossDeath { scene_s: u32, level: u32, surround: Vec<Uid> }
 /// What the seam needs after `check`: the cost, the take limit and the roll at the dead level.
 pub struct BossChestClaim { pub gadget: Entity, pub uid: Uid, pub scene_id: SceneId,
     pub group_id: GroupId, pub config_id: ConfigId, pub resin: u32, pub take_num: u32,
-    pub drop: DropId, pub drop_count: u32 }
+    /** `None` fails the roll at Finish, as official's -1 */ pub drop: Option<(DropId, u32)> }
 pub fn is_boss_chest(world: &World, gadget: Entity) -> bool;
 pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestClaim, Retcode>;
 pub fn apply(world: &mut World, claim: &BossChestClaim);
 ```
 
 - Death (official `Monster::dropDie`): official's `rewriteGroup` gives a monster the
-  `chest_config_id` of the gadget whose `boss_chest.monster_config_id` names it, so on
-  `MonsterDied` the chest is the group script's gadget naming the dead monster. The death is
+  `chest_config_id` of the gadget whose `boss_chest.monster_config_id` names it, so the monster
+  pipeline, before `MonsterDied`, finds the group script's gadget naming the dead monster. The death is
   `BossDeath { scene_s, level, surround }`: scene time, the monster's level and `MonsterDied`'s
   `owners` (the stand-in for `getDropSurroundPlayers`, as the drops use). A live chest gadget at
   that config id activates at once with `BossChestActivateNotify` (8678) to its viewers; else
@@ -2349,8 +2350,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Multiple claims, as designed under "Multiple claims": `claim_times` in `reward.rs`, the
   times in `blossom_chest::plan` and 050's `statue::plan`, the seam passing the request's field;
   tests first.
-- [ ] M8 world boss chests outside dungeons, as designed under "World boss chests": 019's
-  `boss_chest` table, `boss_chest.rs` with save part 106, 057's take counts, 061's
+- [x] M8 world boss chests outside dungeons, as designed under "World boss chests": 019's
+  `boss_chest` table, `boss_chest.rs` with save part 108, 057's take counts, 061's
   `WORLD_BOSS_REWARD`, the seam's claim; tests on `todo!()` stubs seen failing first.
 
 ## Open questions
@@ -3360,3 +3361,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   (agent pick: the params say one item replaces 20, the 7.2 client's dialog promises the same
   three rolls). Tests seen failing on a `todo!()` first. In-game checks on `blossom_chest.rs`, not
   run.
+- [11-24-2026] (14:15:29) M8 world boss chests on `feat/m8-sweep-e-batch-3`: 019's `boss_chest`
+  table, `boss_chest.rs` (official `BossChestComp` outside dungeons: activation from a stored death
+  within 300 scene seconds or at once on a live chest with `BossChestActivateNotify`, the
+  `interactCheck` order, the drop at the boss's level, the life timer, save part 108), 057's take
+  counts, 061's `WORLD_BOSS_REWARD` and the seam's claim (week's takes, original resin with the
+  weekly boss discount, `OPEN_WORLD_BOSS_CHEST`, `uid_discount_map` on the appear). Save part 108,
+  not the planned 106, which is official's custom gadget tree. Agent picks: `BossDeaths` unsaved,
+  the boss chest's roll lands in the bag as `addItemBatch`. Not built: dungeon boss chests (050's
+  serial take counts) and condensed resin (open question). Tests seen failing on `todo!()` first;
+  in-game checks on world-gadget's `boss_chest.rs` and the seam's `interact.rs`, not run.
