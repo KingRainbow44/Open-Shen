@@ -255,11 +255,17 @@ impl Duel {
                 actions
             }
 
-            Effect::DiscardHand { highest } => {
+            Effect::DiscardHand { highest, random } => {
                 let hand = self.fields[owner.index()].hand.clone();
-                let picked = match highest {
-                    None => hand,
-                    Some(count) => {
+                let picked = match (highest, random) {
+                    (_, Some(count)) => {
+                        let mut hand = hand;
+                        self.rng.shuffle(&mut hand);
+                        hand.truncate(amount(self, *count).unsigned_abs() as usize);
+                        hand
+                    }
+                    (None, None) => hand,
+                    (Some(count), None) => {
                         let count = amount(self, *count).unsigned_abs() as usize;
                         self.highest_cost(catalog, hand, count)
                     }
@@ -3295,6 +3301,26 @@ mod tests {
                 .iter()
                 .all(|guid| duel.cards[guid].zone == Zone::Deck)
         );
+    }
+
+    #[test]
+    fn discard_hand_with_random_discards_that_many_random_hand_cards() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hand = duel.field(Controller::A).hand.clone();
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "DiscardHand", "random": 2}"#),
+        );
+
+        let left = &duel.field(Controller::A).hand;
+        assert_eq!(left.len(), hand.len() - 2);
+        assert!(left.iter().all(|card| hand.contains(card)));
+        assert_eq!(duel.field(Controller::A).round_vars.discards, 2);
     }
 
     #[test]

@@ -347,13 +347,21 @@ impl Duel {
             prepare: None,
         };
 
+        let selected = Event {
+            card: Some(card),
+            ..Event::at(TriggerPoint::Select, who)
+        };
+
         self.open_pack(ActionKind::Trigger, Some(who));
         self.resolve(
             catalog,
-            vec![Action::Effect {
-                ctx: pending.ctx,
-                effect: create,
-            }],
+            vec![
+                Action::Effect {
+                    ctx: pending.ctx,
+                    effect: create,
+                },
+                Action::Fire(selected),
+            ],
         );
         if self.outcome.is_none() {
             self.hand_turn(catalog);
@@ -1323,6 +1331,47 @@ mod tests {
         create(&mut duel, &catalog, Controller::A, 900_002, on_active);
 
         assert!(duel.can_attack(&catalog, a));
+    }
+
+    #[test]
+    fn picking_a_discover_offer_raises_select_for_the_picker() {
+        let (event, doll, counting) = (900_020, 900_021, 900_030);
+        let body = r#""on_use": [{"type": "Discover", "cards": [900021],
+            "place": {"type": "Summon", "side": "Own"}}]"#;
+        let counts = r#""triggers": [{"point": "Select", "when": {"type": "CurCardIs",
+            "card": 900021}, "then": [{"type": "ChangeCardVar", "token": 16, "op": "Add",
+            "value": 1}]}]"#;
+        let catalog = CardCatalog::for_tests().card(doll, GcgCardType::Summon, &[], &[]);
+        let catalog = with_card(catalog, event, GcgCardType::Event, body);
+        let catalog = with_card(catalog, counting, GcgCardType::OnStage, counts).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let counter = create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            counting,
+            Place::CombatStatus { side: Side::Own },
+        );
+        let card = add_to_hand(&mut duel, Controller::A, event);
+        give_omni(&mut duel, Controller::A, 1);
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", duel.awaiting());
+        };
+
+        let pick = Operation::Discover { card: offered[0] };
+        duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        assert_eq!(
+            duel.cards[&counter].tokens.get(&TokenKey::COUNTER),
+            Some(&1)
+        );
     }
 
     #[test]

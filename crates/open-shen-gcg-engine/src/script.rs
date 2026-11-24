@@ -175,6 +175,8 @@ pub enum TriggerPoint {
     Marked,
     /// A card that prepares a skill entered play, about its holder, that card the cur card.
     Prepare,
+    /// The side picked a Select (Discover) offer, the picked card the cur card.
+    Select,
 }
 
 /// Official `GCGExecEffect*`.
@@ -367,6 +369,9 @@ pub enum Effect {
     DiscardHand {
         #[serde(default)]
         highest: Option<Value>,
+        /// That many random hand cards instead.
+        #[serde(default)]
+        random: Option<Value>,
     },
     /// A copy of the top card of `side`'s deck goes to the owner's hand.
     CopyDeckTop {
@@ -508,9 +513,10 @@ impl Effect {
             Self::CreateRandomCard { count, .. } => out.push(*count),
             Self::CycleHand { highest } | Self::StealHand { highest } => out.push(*highest),
             Self::MarkCards { count, .. } => out.push(*count),
-            Self::DiscardHand { highest } | Self::ConvertDice { count: highest, .. } => {
-                out.extend(highest.iter().copied());
+            Self::DiscardHand { highest, random } => {
+                out.extend(highest.iter().chain(random).copied());
             }
+            Self::ConvertDice { count, .. } => out.extend(count.iter().copied()),
             Self::Conditional { when, .. } => {
                 when.values(out);
                 for effect in self.inner() {
