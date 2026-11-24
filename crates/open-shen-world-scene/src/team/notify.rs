@@ -1,8 +1,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityControlBlock, AbilitySyncStateInfo, AvatarEnterSceneInfo, MPLevelEntityInfo,
-    PlayerEnterSceneInfoNotify, SceneTeamAvatar, SceneTeamUpdateNotify, SyncTeamEntityNotify,
-    TeamEnterSceneInfo, TeamEntityInfo,
+    PlayerEnterSceneInfoNotify, SceneAvatarInfo, SceneTeamAvatar, SceneTeamUpdateNotify,
+    SyncTeamEntityNotify, TeamEnterSceneInfo, TeamEntityInfo,
 };
 
 use open_shen_types::Uid;
@@ -49,6 +49,7 @@ pub(crate) fn scene_team_update(world: &World) -> SceneTeamUpdateNotify {
         let scene_id = world
             .get::<ScenePresence>(player)
             .map_or(0, |presence| presence.scene_id.0);
+        let peer_id = peer_of(world, uid).map_or(0, |peer| peer.0);
         for avatar in on_field(world, player) {
             let current = world.get::<CurrentAvatar>(avatar).is_some();
             let mut entry = SceneTeamAvatar {
@@ -65,10 +66,13 @@ pub(crate) fn scene_team_update(world: &World) -> SceneTeamUpdateNotify {
                 scene_entity_info: Some(build_entity_info(world, avatar)),
                 ..SceneTeamAvatar::default()
             };
+            // The 7.2 client takes this peer as the avatar's authority; 0 skips its ability init.
             if is_in_mp {
-                entry.scene_avatar_info = world
-                    .get::<AvatarSceneInfo>(avatar)
-                    .map(|info| info.0.clone());
+                let info = world.get::<AvatarSceneInfo>(avatar);
+                entry.scene_avatar_info = info.map(|info| SceneAvatarInfo {
+                    peer_id,
+                    ..info.0.clone()
+                });
             }
             for hook in &world.resource::<InfoHooks>().team_avatar {
                 hook(world, avatar, &mut entry);
@@ -207,6 +211,32 @@ mod tests {
         harness.add_player(Uid(20));
         set_mode(&mut harness.world, WorldMode::Single);
         assert!(scene_team_update(&harness.world).is_in_mp);
+    }
+
+    #[test]
+    fn mp_scene_avatar_info_carries_each_owner_peer() {
+        use open_shen_types::Vec3;
+
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.add_player(Uid(20));
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+
+        let notify = scene_team_update(&harness.world);
+
+        assert!(notify.is_in_mp);
+        let peers: Vec<(u32, u32)> = notify
+            .scene_team_avatar_list
+            .iter()
+            .map(|entry| {
+                (
+                    entry.player_uid,
+                    entry.scene_avatar_info.as_ref().unwrap().peer_id,
+                )
+            })
+            .collect();
+        assert_eq!(peers, [(harness.owner.0, 1), (20, 2)]);
     }
 
     #[test]
