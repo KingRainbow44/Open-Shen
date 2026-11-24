@@ -126,7 +126,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
 - `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
   `FINISH_CHALLENGE_IN_DURATION`, `FINISH_CHALLENGE_LEFT_TIME`, fed by the game seam.
-  - [ ] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
+  - [x] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
     133213151 within 30 seconds of the fight starting; achievement 81120
     (`FINISH_CHALLENGE_IN_DURATION`) completes.
 - `table/dungeon.rs`: `FINISH_DUNGEON`, `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads
@@ -138,14 +138,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
   (refreshes read the bag).
-  - [ ] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
+  - [x] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
     `give 104013 100`, `give 114001 1`, `give 114002 1`, `give 112014 5`, `give 112011 3`; level
     the new Dull Blade to 20, ascend it, level it to 40 and ascend it again; achievement 80017
     (`WEAPON_PROMOTE` 2) completes.
-  - [ ] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
+  - [x] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
     4-star ring to +16; achievement 80027 (`RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` 17, rank 4)
     completes.
-  - [ ] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
+  - [x] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
     (`WEAPON_UPGRADE` 10) shows done, and still does after a relog.
   - [ ] **In-game:** `give 11406`, `give 104013 100`, `give 202 1000000`; level the new
     sword 11406 to 20; handbook row 62029 (`SPECIFIED_WEAPON_UPGRADE` 11406, 20) shows

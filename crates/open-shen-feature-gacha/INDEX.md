@@ -69,8 +69,8 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   141 and the notify does nothing. `notify_simple_info`: the login `GachaSimpleInfoNotify`.
   - [x] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog;
     reopening the dialog shows the chosen item and its fate points.
-  - [ ] **In-game:** on a weapon banner with a wish item set, pull until two five-star weapons
-    other than it land; the next five-star is the wish item and the fate points go back to 0.
+  - [x] **In-game:** on a weapon banner with a wish item set, pull until a five-star weapon other
+    than it lands; the path shows 1/1, the next five-star is the wish item and it goes back to 0/1.
   - [x] **In-game:** on a weapon banner of a new schedule the epitomized path shows as new; open
     it, reopen the wish menu, and it no longer does.
   - [ ] **In-game:** on a pack without the `Server/Gacha*` overlay rows, open the wish menu from

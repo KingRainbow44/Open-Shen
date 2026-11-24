@@ -187,7 +187,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
     `tp 2683 200 -1642 3` (Mondstadt), open Blanche's general goods (shop 1004) and select Wheat;
     its refresh countdown ends at 04:00 New York time (09:00 UTC in winter), not 04:00 UTC.
 - `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
-  - [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
+  - [x] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
     on sale match the official rotation for the current month from the 2020-10-01 anchor.
 - `src/shop/watchers.rs`: `ShopBuy` (official `PlayerBuyShopEvent`) and `report_buy` to the
   `TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID` and `_AND` leaves; a row naming material types
