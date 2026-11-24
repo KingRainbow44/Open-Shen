@@ -19,7 +19,7 @@ authorities read.
   (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
   `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
   `SetTeamFightPropertyToOverrideMapKey`, `ResetAbilitySpecial`, `SetCrashDamage`,
-  `GetFightProperty`, `SetGlobalValueV2`, in `values.rs`), `EquipAffixStart` with the runtime
+  `GetFightProperty`, `SetGlobalValueV2`, `CopyGlobalValue`, in `values.rs`), `EquipAffixStart` with the runtime
   `AffixCooldowns` (`affix.rs`), `DebugLog` and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and
   `ReduceHPDebts` through `HpDebtHooks`, which init fills with world-combat's debt calls
   (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
@@ -39,7 +39,7 @@ authorities read.
   - [ ] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
     than 5 s left, and log back in; the skill button shows the cooldown still running from where
     it was, and the skill cannot be used again until it ends.
-  - [ ] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show
+  - [x] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show
     as cooling, the first returns after one cooldown and the second after another.
   - [ ] **In-game:** in the diving activity, use the swordfish slash, then the other skill sharing
     its share cooldown; the second is refused while the first cools, and the server log shows
@@ -348,6 +348,8 @@ authorities read.
   keys on an entity not yet shown, no notify), `add_server_global_value`,
   `dynamic_value` (client values, then server ones, official's single map),
   `send_global_value_update` (a `ServerUpdateGlobalValueNotify` add or set the server does not
-  keep) and the server-side global value writes the value actions share.
+  keep), `ServerDynamicValues` with `set_server_dynamic_value` and `read_dynamic_float`
+  (official `server_dynamic_value_map_`, never synced) and the server-side global value writes
+  the value actions share.
 - `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,
   then its config abilities).
