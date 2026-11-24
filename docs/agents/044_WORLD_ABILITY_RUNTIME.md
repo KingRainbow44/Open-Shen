@@ -442,6 +442,16 @@ lifetimes. Official never expires a modifier; as a leak guard, off by default, t
 expire one whose `duration` ran out without a remove, after a grace of one second
 (`tick_modifiers`).
 
+After an added modifier, `meta.rs` runs official `recordElementReactionModifierSource`
+(`reaction_source.rs`) when the parent ability's caster is the scene entity: on
+`ElementAbility_Electric`, `Shock_Modifier` or `Shock_Alter_Modifier` sets the target's 043
+`ShockSource` to the applier (`apply_entity_id`, else the target); on `ElementAbility_Freeze`,
+`FreezeModifier` or `Freeze_Alter_Modifier` emits 043's `WatchedReaction` (`Freeze`, drop 0, no
+death, `site: Modifier`) for the applier's `original_player`, any target. The names compare as
+`AbilityHash`es. The `ConductShock` branch is not built: it reads the applier's first source of
+`ElementShock`, which `AbilityStates` does not keep. Tests on both modifiers, a non-scene caster
+and the conduct branch left alone.
+
 ### Ability props (`props.rs`)
 
 A modifier's `properties` use ability prop names. 140 distinct names in 7.2; `props.rs` maps them
@@ -1048,6 +1058,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on. Done:
   `docs/agents/056_PLAYER_AVATAR.md` follows official `foreachMyTalent` order (11-20).
 - [ ] `crates/open-shen-world-ability/INDEX.md` with the in-game items; run the full gate.
+- [ ] M8 `reaction_source.rs` (Modifiers design): tests on a `todo!()` stub seen failing, then
+  the shock source and the freeze reaction; `ConductShock` waits on a state's first source.
 
 ## Open questions
 

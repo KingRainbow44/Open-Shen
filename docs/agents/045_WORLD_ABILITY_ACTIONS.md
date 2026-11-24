@@ -1542,6 +1542,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   resistance actions, the
   shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says),
   the damage mixins 7.2 hides a field of (15:20:00).
+- [ ] M8 for 043's server-side reactions, tests first: `exec/damage.rs` fills
+  `DamageHooks.hit_source` (official `fromClient`'s ability and modifier lookups, on every hit,
+  not behind `recompute_damage`), and `LoseHP` and `AttackByEnergy` put their ability on
+  `HpChange.ability`, as official `loseHPHandler` and `attackByEnergyHandler` fill
+  `ChangeHpContext::ability_wtr`.
 
 ## Open questions
 
