@@ -103,7 +103,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     stealth or dive skill); the guest sees the model hide and return with the host's.
 - `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
   lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
-  - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
+  - [x] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
     Run `godmode off`; the next hit lowers it.
 - `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, `recompute_damage`, all
   off), `HitVerdict`, `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds),

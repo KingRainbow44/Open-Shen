@@ -39,7 +39,7 @@ authorities read.
   - [ ] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
     than 5 s left, and log back in; the skill button shows the cooldown still running from where
     it was, and the skill cannot be used again until it ends.
-  - [ ] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show
+  - [x] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show
     as cooling, the first returns after one cooldown and the second after another.
   - [ ] **In-game:** in the diving activity, use the swordfish slash, then the other skill sharing
     its share cooldown; the second is refused while the first cools, and the server log shows
