@@ -642,9 +642,9 @@ mod tests {
         let mut harness = testing::harness();
         let scene = harness.big_world();
         harness.field_avatar(harness.owner, scene, Vec3::ZERO);
-        // 7.2 numbering: damage 100.0 at 14, then 1900 = 1 and 801 = { 1 = 1 }, which 7.2 lacks.
+        // 7.2 numbering: damage 100.0 at 14, then 547 = 1 and 1995 = { 1 = 1 }, which 7.2 lacks.
         let attack = [
-            0x75, 0, 0, 0xc8, 0x42, 0xe0, 0x76, 0x01, 0x8a, 0x32, 0x02, 0x08, 0x01,
+            0x75, 0, 0, 0xc8, 0x42, 0x98, 0x22, 0x01, 0xda, 0x7c, 0x02, 0x08, 0x01,
         ];
         let hit = [&[0x62, attack.len() as u8][..], &attack, &[0x30, 0x05]].concat();
         let rest = [0x30, 0x01, 0x78, 0x01, 0x20, 0x09];
