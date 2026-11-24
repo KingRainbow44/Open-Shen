@@ -47,6 +47,7 @@ message SeatBin
   field 4 nickname string implicit
   field 5 head_avatar_id uint32 implicit
   field 6 head_costume_id uint32 implicit
+  field 7 forbid_finish_challenges uint32 repeated
 message SettleBin
   field 1 uid uint32 implicit
   field 2 settle bytes implicit
