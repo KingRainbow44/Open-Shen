@@ -29,7 +29,7 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 35] = [
+    let own: [(ActionKind, ActionFn); 36] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (ActionKind::AddServerBuff, buff::add_server_buff),
@@ -45,6 +45,7 @@ pub(super) fn register(executors: &mut Executors) {
         ),
         (ActionKind::ChangeTag, tag::change_tag),
         (ActionKind::ClearShareCd, cooldown::clear_share_cd),
+        (ActionKind::CopyGlobalValue, values::copy_global_value),
         (ActionKind::DebugLog, log::log),
         (ActionKind::DeductStamina, stamina::deduct_stamina),
         (ActionKind::EquipAffixStart, affix::equip_affix_start),

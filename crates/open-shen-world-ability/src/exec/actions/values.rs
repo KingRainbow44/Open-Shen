@@ -5,27 +5,73 @@ use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::server_update_global_value_notify::UpdateType;
 use open_shen_proto::game::{AbilityActionSetCrashDamage, ServerUpdateGlobalValueNotify};
 use open_shen_resources::{
-    AbilityFormula, ActionParams, ConfigAction, ConfigTypeName, FightPropSource, TeamPropPick,
-    TeamType, key_hash,
+    AbilityFormula, ActionParams, ActionTarget, ConfigAction, ConfigTypeName, FightPropSource,
+    REACTION_DAMAGE_SUFFIX, TeamPropPick, TeamType, key_hash,
 };
 use open_shen_types::FightProp;
 use open_shen_world_combat::{FightProps, KillHooks, Layer};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::players_in_scene;
 use open_shen_world_scene::team::on_field;
 use tracing::{debug, warn};
 
 use crate::exec::{ExecCtx, ExecError, eval, prop};
 use crate::instance::Abilities;
-use crate::values::{dynamic_value, scene_and_id, set_dynamic_value, write_server_global_value};
+use crate::invoke::resolve;
+use crate::modifier::{AbilitySwitches, Modifiers};
+use crate::values::{
+    dynamic_value, read_dynamic_float, scene_and_id, set_dynamic_value, set_server_dynamic_value,
+    write_server_global_value,
+};
 
 /// Official `findTopOwner` gives up past this many owners.
 const MAX_OWNER_HOPS: usize = 10;
 
 /// Official `calcAbilityFormula`'s launch angle.
 const THROW_ANGLE_RAD: f64 = 0.942_477_76;
+
+/// Official `CopyGlobalValueImpl`: under the switch, an `Applier` copy into a reaction damage key.
+pub(super) fn copy_global_value(
+    world: &mut World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+) -> Result<(), ExecError> {
+    let ActionParams::CopyGlobalValue(params) = &action.params else {
+        return Err(ExecError::Invalid(action.type_name.clone()));
+    };
+    let switched = world
+        .get_resource::<AbilitySwitches>()
+        .is_some_and(|switches| switches.use_server_dynamic_value);
+    if !switched || !params.dst_key.ends_with(REACTION_DAMAGE_SUFFIX) {
+        return Ok(());
+    }
+    if params.src_target != ActionTarget::Applier {
+        debug!(
+            "{}: reaction damage copy from a non-applier source",
+            ctx.target
+        );
+        return Ok(());
+    }
+    let Some(applier) = modifier_applier(world, ctx) else {
+        debug!("{}: reaction damage copy without an applier", ctx.target);
+        return Ok(());
+    };
+
+    let value = read_dynamic_float(world, applier, &params.src_key);
+    set_server_dynamic_value(world, ctx.target, key_hash(&params.dst_key), value);
+    Ok(())
+}
+
+/// Official `getApplyEntityId`, looked up in the target's scene; 0 names nobody.
+fn modifier_applier(world: &World, ctx: &ExecCtx) -> Option<Entity> {
+    let key = ctx.modifier?;
+    let applied = world.get::<Modifiers>(ctx.entity)?.get(key)?;
+    let scene = world.get::<InScene>(ctx.target)?.scene;
+    resolve(world, scene, applied.apply_entity_id)
+}
 
 /// Official `setServerFloatParam`: the server's own map, read only under the switch.
 pub(super) fn set_override_map_value(
@@ -399,10 +445,11 @@ mod tests {
         ServerGlobalValueChangeNotify, Vector,
     };
     use open_shen_resources::{
-        ActionKind, CrashDamageParams, DynamicFloat, FightPropSource, FightPropertyParams,
-        GlobalValueToOverrideMapParams, GlobalValueV2Params, LocalId, RandomOverrideMapValueParams,
-        ResetAbilitySpecialParams, SetOverrideMapValueParams, Site, TargetDistanceParams,
-        TeamFightPropertyParams, TeamMaxEnergyParams,
+        ActionKind, ActionTarget, CopyGlobalValueParams, CrashDamageParams, DynamicFloat,
+        FightPropSource, FightPropertyParams, GlobalValueToOverrideMapParams, GlobalValueV2Params,
+        LocalId, RandomOverrideMapValueParams, ResetAbilitySpecialParams,
+        SetOverrideMapValueParams, Site, TargetDistanceParams, TeamFightPropertyParams,
+        TeamMaxEnergyParams,
     };
     use open_shen_types::Vec3;
 
@@ -411,7 +458,7 @@ mod tests {
     use crate::ids::InstancedAbilityId;
     use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::testing::{GUEST, OWNER, modifier};
-    use crate::values::{GlobalValues, ServerGlobalValues};
+    use crate::values::{GlobalValues, ServerDynamicValues, ServerGlobalValues};
 
     const BASE: [(FightProp, f32); 2] =
         [(FightProp::BaseHp, 1000.0), (FightProp::BaseAttack, 100.0)];
@@ -1043,5 +1090,91 @@ mod tests {
         let sent = stage.harness.sent::<ServerUpdateGlobalValueNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.value, 3.0);
+    }
+
+    const REACTION_DAMAGE: &str = "ElementAbility_Electric_BaseReactionDamage";
+
+    fn reaction_copy(src_target: ActionTarget, dst_key: &str) -> Site {
+        let params = CopyGlobalValueParams {
+            src_target,
+            src_key: REACTION_DAMAGE.to_owned(),
+            dst_key: dst_key.to_owned(),
+        };
+        action(
+            ActionKind::CopyGlobalValue,
+            ActionParams::CopyGlobalValue(Box::new(params)),
+        )
+    }
+
+    /// Runs `site` from the avatar's modifier on the monster; the avatar's server copy holds 40.
+    fn copy_from_applier(server_switch: bool, site: Site) -> Stage {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        stage.harness.world.insert_resource(AbilitySwitches {
+            use_server_dynamic_value: server_switch,
+            ..AbilitySwitches::default()
+        });
+        let world = &mut stage.harness.world;
+        set_dynamic_value(world, avatar, key_hash(REACTION_DAMAGE), 99.0);
+        set_server_dynamic_value(world, avatar, key_hash(REACTION_DAMAGE), 40.0);
+        let local = LocalId::ModifierAction {
+            modifier: 0,
+            config: 0,
+            action: 1,
+        };
+        let id = stage.ability(avatar, vec![(local, site)], &[]);
+        let applied = AppliedModifier {
+            parent_name: TESTED,
+            apply_entity_id: stage.harness.entity_id(avatar),
+            ..modifier(avatar, id, 7)
+        };
+        apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
+        let head = AbilityInvokeEntryHead {
+            instanced_modifier_id: 7,
+            local_id: local.encode(),
+            ..AbilityInvokeEntryHead::default()
+        };
+        stage.harness.clear_sent();
+
+        stage.invoke_head(monster, head, AbilityData::default());
+        stage
+    }
+
+    fn server_dynamic(stage: &Stage, entity: Entity, key: &str) -> Option<f32> {
+        let values = stage.harness.world.get::<ServerDynamicValues>(entity)?;
+        values.get(key_hash(key))
+    }
+
+    #[test]
+    fn copy_global_value_copies_the_applier_reaction_damage_into_the_server_map() {
+        let site = reaction_copy(ActionTarget::Applier, REACTION_DAMAGE);
+        let mut stage = copy_from_applier(true, site);
+        let monster = stage.monster;
+
+        assert_eq!(server_dynamic(&stage, monster, REACTION_DAMAGE), Some(40.0));
+        assert_eq!(global(&stage, monster, REACTION_DAMAGE), None);
+        assert!(
+            stage
+                .harness
+                .sent::<ServerGlobalValueChangeNotify>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn copy_global_value_copies_nothing_off_the_switch_or_its_one_rule() {
+        let off = copy_from_applier(false, reaction_copy(ActionTarget::Applier, REACTION_DAMAGE));
+        let caster = copy_from_applier(true, reaction_copy(ActionTarget::Caster, REACTION_DAMAGE));
+        let other_key = copy_from_applier(true, reaction_copy(ActionTarget::Applier, "_Damage"));
+
+        assert_eq!(server_dynamic(&off, off.monster, REACTION_DAMAGE), None);
+        assert_eq!(
+            server_dynamic(&caster, caster.monster, REACTION_DAMAGE),
+            None
+        );
+        assert_eq!(
+            server_dynamic(&other_key, other_key.monster, "_Damage"),
+            None
+        );
     }
 }
