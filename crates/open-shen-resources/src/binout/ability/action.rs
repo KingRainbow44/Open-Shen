@@ -1698,12 +1698,7 @@ mod tests {
             ratio: DynamicFloat::Key(key_hash("Final")),
         };
         assert_eq!(switch, MixinParams::SwitchHeal(expected));
-        for name in [
-            "AvatarCombatMixin",
-            "DebugMixin",
-            "ElementShieldMixin",
-            "ShieldBarMixin",
-        ] {
+        for name in ["AvatarCombatMixin", "DebugMixin", "ShieldBarMixin"] {
             assert_eq!(
                 parse(&format!(r#"{{ "$type": "{name}" }}"#)),
                 MixinParams::None
