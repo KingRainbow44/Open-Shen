@@ -558,7 +558,12 @@ and info hooks, and the moderation callout.
   whose context is 062's `MistTrial` lends its picks (official `checkGrantDungeonAvatars`: reason
   4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team, all taken back when one
   fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
-  creator goes to 062's `gallery_settled` with the lent team, a success being `LuaSuccess`.
+  creator goes to 062's `gallery_settled` with the lent team, the strongest blow and the avatar
+  that dealt it, a success being `LuaSuccess`. The first joining enables world-combat's mist
+  trial stats with the level's `statisticsIdList`; `MistTrialStatRaised` of a player in the scene
+  reports 062's `DUNGEON_MIST_TRIAL_STAT`; `WatchedReaction`, `GadgetStateChanged` and
+  `ChallengeFinished` feed the counts; `DungeonSettled` settles them and calls 062's
+  `dungeon_settled` per settled player.
   - [x] **In-game:** with the calendar below, start level 14 from its domain entrance with two
     trial characters and one of your own; dungeon 8301 loads with exactly those three, the own one
     at its own level and gear.
@@ -571,6 +576,11 @@ and info hooks, and the moderation callout.
     2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201); when gallery 31001
     starts, the gate trace shows a `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level`
     with value 1 on the team entity, before any floor level rise.
+  - [ ] **In-game:** clear level 14 with a Melt and a burst landed; the level's reaction and burst
+    lines on the event page's challenge list count them, and the result screen and event page
+    show the avatar of the biggest hit.
+  - [ ] **In-game:** fail level 14 once, then clear it; a challenge line asking for a clear with
+    a stat under a bound completes only when the clear meets it.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
