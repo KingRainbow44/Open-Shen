@@ -1,6 +1,7 @@
 //! The card duel (Genius Invokation) as a pure, deterministic state machine.
 
 pub mod ai;
+mod builtin;
 mod catalog;
 mod damage;
 mod dice;

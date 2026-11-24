@@ -28,6 +28,22 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/ai/tree.rs`: `AiNode`, `AiTree`, `AiTrees` (per-deck trees, `default` fallback),
   `PhaseKind`; include inlining with the official depth limit and a node limit, and the node
   runtime.
+- `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117) and
+  their created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) that
+  load for any skill row naming one the pack lacks; a test per reaction from the rule text.
+  - [ ] **In-game:** start a tavern card duel on a rule 2 level; the table loads and round 1
+    starts instead of the challenge panel staying up with 12114.
+  - [ ] **In-game:** in a duel, hit a Cryo-affected character with Pyro (or Hydro with Pyro); the
+    client shows Melt (Vaporize) and the hit deals 2 more.
+  - [ ] **In-game:** freeze the opposing active character (Cryo onto Hydro or back); the client
+    shows the Frozen status, the frozen character cannot use a skill that round, and the status
+    is gone in the next round.
+  - [ ] **In-game:** trigger Bloom, Quicken and Burning; Dendro Core and Catalyzing Field appear
+    as your combat statuses and Burning Flame as your summon, each with the usage count the
+    client expects, and the next matching hit or the End phase uses them up.
+  - [ ] **In-game:** trigger Overloaded on the opposing active character; their next character
+    is switched in. Trigger Crystallize twice; your shield shows 1, then 2.
+- `src/builtin/`: One script per `skillJson`, in the `Server/Gcg/Skill/` schema.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
@@ -56,9 +72,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/lib.rs`: Re-exports only.
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
   modifiers, skill, card and switch cost revisions with `apply_delta`, quick switches, fixed dice.
-- `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack, play
-  card, tune (any die, Omni and own element included, as official), switch, pass, die select,
-  surrender. A refused operation changes nothing.
+- `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
+  by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached), play card, tune (any
+  die, Omni and own element included, as official), switch, pass, die select, surrender. A
+  refused operation changes nothing.
   - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
     selected dice disappear and the rest keep their order.
   - [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
@@ -86,8 +103,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `CharacterDefeated` triggers, the win check and the die queue.
 - `src/rng.rs`: `DuelRng`, xoshiro256** seeded through SplitMix64, with `below` and `shuffle`.
 - `src/script.rs`: The `Server/Gcg/Skill/` script schema: `SkillScript` (with the declared keys
-  it reads), `Trigger`, `TriggerPoint`, `Effect`, `Modifier`, `Condition`, `Value`, and
-  `DeclaredValues`.
+  it reads), `Trigger`, `TriggerPoint`, `Effect`, `Modifier`, `ReviseScope`, `Condition`,
+  `Value`, and `DeclaredValues`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,

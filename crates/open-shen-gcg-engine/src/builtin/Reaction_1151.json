@@ -1,0 +1,22 @@
+{
+  "name": "Reaction_1151",
+  "triggers": [
+    {
+      "point": "EndPhase",
+      "then": [
+        {
+          "type": "Damage",
+          "element": {
+            "Of": "Pyro"
+          },
+          "amount": 1,
+          "target": "OpponentActive"
+        }
+      ],
+      "consume": 1
+    }
+  ],
+  "usage": {
+    "count": 1
+  }
+}
