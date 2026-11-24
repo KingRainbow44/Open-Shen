@@ -15,10 +15,10 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, AvatarTalentRow, ConstValueRow, ConstValues,
     GachaBannerRow, GachaItemType, GachaNewbieCost, GachaPoolRow, GachaProbRow, GachaProbRuleRow,
-    GachaRadianceRow, GachaRuleRow, GachaTables, GachaTokenDropRow, GachaType, GachaUpRow,
-    GachaWishRow, GuaranteeKind, GuaranteeReset, ItemTables, ItemUse, ItemUseOp, MaterialRow,
-    MaterialType, MultiTable, OpenStateRow, QualityType, ResourcePack, Table, TokenOutcome,
-    WeaponRow, WeaponTables,
+    GachaRadianceRow, GachaRestrictRow, GachaRuleRow, GachaTables, GachaTokenDropRow, GachaType,
+    GachaUpRow, GachaWishRow, GuaranteeKind, GuaranteeReset, ItemTables, ItemUse, ItemUseOp,
+    MaterialRow, MaterialType, MultiTable, OpenStateRow, QualityType, ResourcePack, Table,
+    TokenOutcome, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ItemCount, ItemId, ItemType, SkillDepotId, Uid, UnixMillis,
@@ -76,6 +76,8 @@ pub(crate) const NEWBIE_SCHEDULE: u32 = 803;
 pub(crate) const STANDARD_SCHEDULE: u32 = 893;
 /// The five-star guarantee rule of `CHARACTER`, reset on a schedule change.
 pub(crate) const FIVE_STAR_RULE: u32 = 1;
+/// The 301 and 400 rows' general daily limit; the pack's is 2000.
+pub(crate) const RESTRICT_LIMIT: u32 = 12;
 /// `SPECIAL`'s copy of the five-star rule under another id; with a 301 open it never counts.
 pub(crate) const SPECIAL_RULE: u32 = 2;
 /// `NEWBIE`'s `SPECIFIED_COUNT` rule: `FOUR_UP` on the tenth pull.
@@ -445,6 +447,12 @@ fn gacha_tables() -> GachaTables {
         token(5, GachaItemType::WeaponS3, None, STARDUST, 15),
     ];
 
+    let restrict = |gacha_type, general_limit_count| GachaRestrictRow {
+        gacha_type,
+        general_limit_count,
+    };
+    let restricts = vec![restrict(301, RESTRICT_LIMIT), restrict(400, RESTRICT_LIMIT)];
+
     GachaTables {
         banners: Table::from_rows("banners", banners()).unwrap(),
         pools: MultiTable::from_rows("pools", pools),
@@ -452,6 +460,7 @@ fn gacha_tables() -> GachaTables {
         rules: Table::from_rows("rules", rules).unwrap(),
         wishes: Table::from_rows("wishes", wishes).unwrap(),
         token_drops: Table::from_rows("tokens", tokens).unwrap(),
+        restricts: Table::from_rows("restricts", restricts).unwrap(),
     }
 }
 
