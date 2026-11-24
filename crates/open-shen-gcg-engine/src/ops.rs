@@ -12,6 +12,9 @@ use crate::script::TriggerPoint;
 use crate::state::{Duel, EndReason, Life, Zone};
 use crate::trigger::Event;
 
+/// Official `GCGUtils::isCardBlockAttack`'s tag, on Frozen among others.
+const FORBIDDEN_ATTACK: &str = "GCG_TAG_FORBIDDEN_ATTACK";
+
 /// One client operation (`GCGOperation`); the host logs each applied one for replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Operation {
@@ -349,7 +352,7 @@ impl Duel {
         let (Some(cost), true) = (&skill_def.cost, runnable) else {
             return Err(OpError::SkillUnavailable(skill));
         };
-        if skill_def.tag == Some(SkillTag::Passive) {
+        if skill_def.tag == Some(SkillTag::Passive) || !self.can_attack(catalog, active) {
             return Err(OpError::SkillUnavailable(skill));
         }
         let revised = self.skill_cost(catalog, who, active, skill, cost);
@@ -367,11 +370,25 @@ impl Duel {
             skill,
             from_seq: 0,
             use_kind: SkillUse::Active,
+            reacted: None,
         });
         self.resolve(catalog, actions);
         self.after_combat_action(who);
 
         Ok(())
+    }
+
+    /// Official `GCGUtils::isCanAttack`: alive and holding no `FORBIDDEN_ATTACK` card.
+    pub(crate) fn can_attack(&self, catalog: &CardCatalog, character: CardGuid) -> bool {
+        let Some(state) = self.character(character) else {
+            return false;
+        };
+        let blocks = |card: &CardGuid| {
+            catalog
+                .card(self.cards[card].id)
+                .is_some_and(|def| def.tags.iter().any(|tag| tag.0 == FORBIDDEN_ATTACK))
+        };
+        state.life == Life::Alive && !state.attachments.iter().any(blocks)
     }
 
     fn check_payment(
@@ -456,6 +473,7 @@ impl Duel {
             skill: *skill,
             from_seq: 0,
             use_kind: SkillUse::Effect,
+            reacted: None,
         }));
         let event = |point| Event {
             card: Some(card),
@@ -701,7 +719,7 @@ mod tests {
     use crate::dice::{Dice, Element};
     use crate::ids::TokenKey;
     use crate::phase::Phase;
-    use crate::script::{Place, Side};
+    use crate::script::{Place, Side, Target};
     use crate::testing::{T0, TestCatalog, create, give_omni, in_main, msgs, with_card};
 
     const SCRIPTED: u32 = 900_001;
@@ -906,6 +924,34 @@ mod tests {
         );
         assert_eq!(duel.character(attacker).unwrap().energy, 1);
         assert_eq!(duel.character(target).unwrap().hp, 8);
+    }
+
+    #[test]
+    fn a_character_holding_a_forbidden_attack_card_cannot_attack() {
+        let catalog = with_card(CardCatalog::for_tests(), 900_001, GcgCardType::State, "")
+            .tags(900_001, &["GCG_TAG_FORBIDDEN_ATTACK"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let on_active = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, 900_001, on_active);
+
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        let refused = duel.apply(&catalog, Controller::A, normal, T0);
+        let switch = Operation::SelectOnStage {
+            character: duel.field(Controller::A).characters[1],
+            dice: vec![0],
+        };
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+
+        assert_eq!(
+            refused.unwrap_err(),
+            OpError::SkillUnavailable(SkillId(11011))
+        );
+        assert_eq!(duel.current(), Controller::B);
     }
 
     #[test]

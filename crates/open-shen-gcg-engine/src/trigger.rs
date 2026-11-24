@@ -1,6 +1,7 @@
 use tracing::debug;
 
 use crate::catalog::{CardCatalog, CardKind};
+use crate::damage::DamageElement;
 use crate::ids::{CardGuid, Controller, SkillId};
 use crate::resolve::Action;
 use crate::script::{Condition, Count, Parity, TriggerPoint, Value};
@@ -17,6 +18,10 @@ pub(crate) struct Event {
     pub(crate) card: Option<CardGuid>,
     /// The cur skill.
     pub(crate) skill: Option<SkillId>,
+    /// The element of the damage being revised.
+    pub(crate) element: Option<DamageElement>,
+    /// The character the damage being revised goes to.
+    pub(crate) target: Option<CardGuid>,
 }
 
 impl Event {
@@ -27,6 +32,8 @@ impl Event {
             character: None,
             card: None,
             skill: None,
+            element: None,
+            target: None,
         }
     }
 }
@@ -265,6 +272,15 @@ impl Duel {
                 even == (*parity == Parity::Even)
             }
             Condition::CurRoundHasCharacterDie => self.fields[owner.index()].round_vars.defeats > 0,
+            Condition::CurDamageElement { of } => event
+                .and_then(|event| event.element)
+                .is_some_and(|element| of.contains(&element)),
+            Condition::DamageToOpponentActive => {
+                event.and_then(|event| event.target).is_some_and(|target| {
+                    let side = self.owner(target);
+                    side != owner && self.active(side) == Some(target)
+                })
+            }
         }
     }
 
@@ -417,6 +433,42 @@ mod tests {
         };
 
         assert!(!duel.holds(&catalog, &ctx, &never));
+    }
+
+    #[test]
+    fn cur_damage_element_reads_the_damage_being_revised() {
+        let pyro = DamageElement::Of(Element::Pyro);
+        let event = Event {
+            element: Some(pyro),
+            ..any_event()
+        };
+        let (catalog, duel, ctx) = ctx_on_status(event);
+        let (_, _, without) = ctx_on_status(any_event());
+        let of = |of: &[DamageElement]| Condition::CurDamageElement { of: of.to_vec() };
+
+        assert!(duel.holds(&catalog, &ctx, &of(&[DamageElement::Physical, pyro])));
+        assert!(!duel.holds(&catalog, &ctx, &of(&[DamageElement::Physical])));
+        assert!(!duel.holds(&catalog, &without, &of(&[pyro])));
+    }
+
+    #[test]
+    fn damage_to_opponent_active_needs_the_opposing_active_character_as_target() {
+        let (catalog, duel, _) = ctx_on_status(any_event());
+        let foes = duel.field(Controller::B).characters.clone();
+        let own = duel.active(Controller::A).unwrap();
+        let status = duel.field(Controller::A).combat_statuses[0];
+        let to = |target| ScriptCtx {
+            event: Some(Event {
+                target: Some(target),
+                ..any_event()
+            }),
+            ..ScriptCtx::new(status, SkillId(0))
+        };
+        let holds = |target| duel.holds(&catalog, &to(target), &Condition::DamageToOpponentActive);
+
+        assert!(holds(foes[0]));
+        assert!(!holds(foes[1]));
+        assert!(!holds(own));
     }
 
     #[test]

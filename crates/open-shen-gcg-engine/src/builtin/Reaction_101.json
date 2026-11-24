@@ -1,0 +1,9 @@
+{
+  "name": "Reaction_101",
+  "on_use": [
+    {
+      "type": "DamageRevise",
+      "delta": 2
+    }
+  ]
+}

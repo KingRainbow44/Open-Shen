@@ -98,6 +98,7 @@ impl Duel {
                             skill: reaction.skill,
                             from_seq: seq,
                             use_kind: SkillUse::Effect,
+                            reacted: Some(target),
                         },
                         Action::ReactionEnd {
                             skill: reaction.skill,
@@ -114,7 +115,11 @@ impl Duel {
                 actions
             }
 
-            Effect::CreateCard { card, place } => self.create_card(catalog, ctx, *card, *place),
+            Effect::CreateCard {
+                card,
+                place,
+                max_stack,
+            } => self.create_card(catalog, ctx, *card, *place, *max_stack),
 
             Effect::DestroyCard { target } => {
                 let mut actions = Vec::new();
@@ -178,7 +183,10 @@ impl Duel {
                 Vec::new()
             }
 
-            Effect::ChangeOnstage { to } => self.change_onstage(catalog, owner, *to),
+            Effect::ChangeOnstage { to } => match self.switching(ctx, *to) {
+                Some((side, step_back)) => self.change_onstage(catalog, side, step_back),
+                None => Vec::new(),
+            },
 
             Effect::ChangeCardVar { token, op, value } => {
                 let value = self.value(catalog, ctx, *value);
@@ -235,6 +243,16 @@ impl Duel {
                 .and_then(|event| event.character)
                 .into_iter()
                 .collect(),
+            Target::EventCharacterOthers => {
+                let Some(character) = ctx.event.as_ref().and_then(|event| event.character) else {
+                    return Vec::new();
+                };
+                let mut others = self.fields[self.owner(character).index()]
+                    .characters
+                    .clone();
+                others.retain(|guid| *guid != character);
+                others
+            }
         }
     }
 
@@ -438,19 +456,30 @@ impl Duel {
         self.set_token(catalog, card, token, after, Reason::Effect)
     }
 
-    /// Switches `owner`'s (or the opponent's) active character to the next living one, wrapping.
+    /// The side `to` switches and whether it steps back; `None` when nothing switches.
+    fn switching(&self, ctx: &ScriptCtx, to: SwitchTo) -> Option<(Controller, bool)> {
+        let owner = self.owner(ctx.this);
+        match to {
+            SwitchTo::Next => Some((owner, false)),
+            SwitchTo::Previous => Some((owner, true)),
+            SwitchTo::OpponentNext => Some((owner.other(), false)),
+            SwitchTo::OpponentPrevious => Some((owner.other(), true)),
+            SwitchTo::EventCharacterNext => {
+                let character = ctx.event.as_ref()?.character?;
+                let side = self.owner(character);
+                let active = self.active(side) == Some(character);
+                (active && self.life(character) == Some(Life::Alive)).then_some((side, false))
+            }
+        }
+    }
+
+    /// Switches `side`'s active character to the next living one, wrapping.
     fn change_onstage(
         &mut self,
         catalog: &CardCatalog,
-        owner: Controller,
-        to: SwitchTo,
+        side: Controller,
+        step_back: bool,
     ) -> Vec<Action> {
-        let (side, step_back) = match to {
-            SwitchTo::Next => (owner, false),
-            SwitchTo::Previous => (owner, true),
-            SwitchTo::OpponentNext => (owner.other(), false),
-            SwitchTo::OpponentPrevious => (owner.other(), true),
-        };
         let field = &self.fields[side.index()];
         let Some(from) = field.active else {
             return Vec::new();
@@ -568,6 +597,7 @@ impl Duel {
         ctx: &ScriptCtx,
         id: CardId,
         place: Place,
+        max_stack: Option<Value>,
     ) -> Vec<Action> {
         let owner = self.owner(ctx.this);
         let side = |side: Side| match side {
@@ -592,8 +622,11 @@ impl Duel {
             .copied()
             .find(|guid| self.cards[guid].id == id);
         if let Some(existing) = existing {
+            let cap = max_stack.map(|max| self.value(catalog, ctx, max));
             let mut actions = Vec::new();
-            for (token, value) in self.starting_tokens(catalog, existing) {
+            for (token, start) in self.starting_tokens(catalog, existing) {
+                let held = self.cards[&existing].tokens.get(&token).copied();
+                let value = stacked(held.unwrap_or(0), start, cap);
                 actions.extend(self.set_token(catalog, existing, token, value, Reason::Effect));
             }
             return actions;
@@ -634,6 +667,7 @@ impl Duel {
             skill,
             from_seq: 0,
             use_kind: SkillUse::Effect,
+            reacted: None,
         }));
         let event = Event {
             card: Some(card),
@@ -753,6 +787,15 @@ impl Duel {
     }
 }
 
+/// A refreshed token: reset to `start`, or with a cap, `start` added up to it (never lowered).
+fn stacked(held: i32, start: i32, cap: Option<i32>) -> i32 {
+    match cap {
+        None => start,
+        Some(cap) if held >= cap => held,
+        Some(cap) => held.saturating_add(start).min(cap),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::GcgCardType;
@@ -760,6 +803,7 @@ mod tests {
     use super::*;
     use crate::damage::DamageElement;
     use crate::dice::Element;
+    use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};
     use crate::testing::{
@@ -1002,6 +1046,7 @@ mod tests {
             Effect::CreateCard {
                 card: CardId(SUMMON + 1),
                 place: summon,
+                max_stack: None,
             },
         );
         assert_eq!(duel.next_guid, full);
@@ -1319,6 +1364,79 @@ mod tests {
         assert_eq!(next, Some(own[2]));
         assert_eq!(duel.active(Controller::A), Some(own[0]));
         assert_eq!(duel.active(Controller::B), Some(foes[2]));
+    }
+
+    /// A context on `this` for an event about `character`, as a reaction skill runs.
+    fn about(this: CardGuid, character: CardGuid) -> ScriptCtx {
+        ScriptCtx {
+            event: Some(Event {
+                character: Some(character),
+                ..Event::at(TriggerPoint::Reaction, Controller::A)
+            }),
+            ..ScriptCtx::new(this, SkillId(0))
+        }
+    }
+
+    #[test]
+    fn event_character_others_names_the_event_characters_side_but_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let foes = duel.field(Controller::B).characters.clone();
+
+        let others = duel.targets(&about(a, foes[1]), Target::EventCharacterOthers);
+        let no_event = duel.targets(&ScriptCtx::new(a, SkillId(0)), Target::EventCharacterOthers);
+
+        assert_eq!(others, [foes[0], foes[2]]);
+        assert!(no_event.is_empty());
+    }
+
+    #[test]
+    fn change_onstage_to_the_event_characters_next_needs_it_active_and_alive() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let foes = duel.field(Controller::B).characters.clone();
+        let switch = |duel: &mut Duel, character| {
+            let effect = Effect::ChangeOnstage {
+                to: SwitchTo::EventCharacterNext,
+            };
+            let ctx = about(a, character);
+            duel.resolve(&catalog, vec![Action::Effect { ctx, effect }]);
+            duel.active(Controller::B)
+        };
+
+        let after_standby = switch(&mut duel, foes[1]);
+        let after_active = switch(&mut duel, foes[0]);
+        set_hp(&mut duel, foes[1], 0);
+        let after_defeated = switch(&mut duel, foes[1]);
+
+        assert_eq!(after_standby, Some(foes[0]));
+        assert_eq!(after_active, Some(foes[1]));
+        assert_eq!(after_defeated, Some(foes[1]));
+        assert_eq!(duel.active(Controller::A), Some(a));
+    }
+
+    #[test]
+    fn create_card_with_a_max_stack_adds_its_starting_tokens_up_to_it() {
+        let catalog = status(r#""usage": {"count": 2}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let stacked = Effect::CreateCard {
+            card: CardId(STATUS),
+            place: ON_CHARACTER,
+            max_stack: Some(Value::Const(5)),
+        };
+
+        let mut usages = Vec::new();
+        for _ in 0..3 {
+            run(&mut duel, &catalog, a, stacked.clone());
+            let status = duel.character(a).unwrap().attachments[0];
+            usages.push(token(&duel, status, TokenKey::LIFE));
+        }
+
+        assert_eq!(usages, [Some(2), Some(4), Some(5)]);
+        assert_eq!(duel.character(a).unwrap().attachments.len(), 1);
     }
 
     #[test]
