@@ -75,7 +75,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `notify_after_init` (plant, custom furniture, then picture frame notify) and `notify_field`.
   - [ ] **In-game:** in the realm, open the record board of a placed home gallery piece (the
     racing track or the balloon range); the board opens empty, with no error.
-  - [ ] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
+  - [x] **In-game:** in your realm, enter edit mode (7.2 `HomeEnterEditModeFinishReq`, 7167),
     move a furnishing and save; the save is accepted and the furnishing stays moved after a relog.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
