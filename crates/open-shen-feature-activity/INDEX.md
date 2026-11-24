@@ -287,7 +287,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `DUNGEON_MIST_TRIAL_STAT`), and for 053 `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114 <begin>
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114 <begin>
     <end>` with `<begin>` before today's 04:00 reset and `<end>` a month later, log in and open
     the event page; levels 14 and 15 are open and 16 shows as opening two days later.
 - `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
