@@ -18,6 +18,9 @@ use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
 use open_shen_feature_exploration::{CityId, aranara, city, death_zone, explore, request, routine};
 use open_shen_lua::{GroupScript, ScriptEvent};
+use open_shen_player_core::dungeon_records::{
+    WeeklyBossRules, discount_info, is_weekly_boss_chest,
+};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant_with_stack_limit};
 use open_shen_player_core::scene_progress::is_area_unlocked;
@@ -27,7 +30,7 @@ use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, GetInvestigationMonsterReq, GetInvestigationMonsterRsp,
     InvestigationMonster, InvestigationMonsterBasicInfo, InvestigationMonsterInfo,
-    InvestigationMonsterUpdateNotify, PlayerDeathZoneNotify, Vector,
+    InvestigationMonsterUpdateNotify, PlayerDeathZoneNotify, Vector, WeeklyBossResinDiscountInfo,
 };
 use open_shen_resources::{
     ExplorationTables, HuntingPointType, InvestigationMonsterRow, ResourcePack, drop,
@@ -928,6 +931,10 @@ struct Candidate {
     is_area_locked: bool,
     /// 0 outside a loaded group with a refresh policy.
     next_refresh_secs: u32,
+    /// Its boss chest's original resin, 0 without one.
+    resin: u32,
+    /// World weekly bosses only.
+    weekly_boss_resin_discount_info: Option<WeeklyBossResinDiscountInfo>,
 }
 
 /// Official `getStatusByInvestigationMonsterConfig`: alive, then unlocked, then here, then nearest.
@@ -1008,6 +1015,7 @@ fn is_alive(world: &World, scene_id: SceneId, group_id: GroupId, config: ConfigI
 
 fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) -> Vec<Candidate> {
     let scripts = world.resource::<SceneScripts>().0.clone();
+    let weekly_bosses = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
     let now = world.resource::<WallClock>().now().as_secs();
     let now_secs = i64::try_from(now).unwrap_or(i64::MAX);
     let mut found = Vec::new();
@@ -1034,6 +1042,9 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
             let area = monster.area_id.or(entry_area);
             let is_area_locked =
                 area.is_some_and(|area| !is_area_unlocked(world, player, scene_id, area));
+            let resin = boss_chest_resin(&script, monster.config_id);
+            let weekly = is_weekly_boss_chest(&weekly_bosses, None, scene_id, group_id);
+            let discount = weekly.then(|| discount_info(world, player, &weekly_bosses, resin));
             found.push(Candidate {
                 scene_id,
                 group_id,
@@ -1043,11 +1054,20 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
                 is_alive: refresh_due || is_alive(world, scene_id, group_id, monster.config_id),
                 is_area_locked,
                 next_refresh_secs: next_refresh_at,
+                resin,
+                weekly_boss_resin_discount_info: discount,
             });
         }
     }
 
     found
+}
+
+/// Official reads the monster's `chest_config_id`; here the chest naming the monster, as 048's.
+fn boss_chest_resin(script: &GroupScript, monster: ConfigId) -> u32 {
+    let mut chests = script.gadgets.iter().filter_map(|gadget| gadget.boss_chest);
+    let naming = chests.find(|chest| chest.monster_config_id == monster);
+    naming.map_or(0, |chest| chest.resin)
 }
 
 fn info(candidate: &Candidate) -> InvestigationMonsterInfo {
@@ -1057,6 +1077,8 @@ fn info(candidate: &Candidate) -> InvestigationMonsterInfo {
         pos: Some(vector(candidate.pos)),
         is_area_locked: candidate.is_area_locked,
         next_refresh_time: candidate.next_refresh_secs,
+        resin: candidate.resin,
+        weekly_boss_resin_discount_info: candidate.weekly_boss_resin_discount_info.clone(),
         monster_basic_info: Some(InvestigationMonsterBasicInfo {
             group_id: candidate.group_id.0,
             scene_id: candidate.scene_id.0,
@@ -1223,8 +1245,8 @@ mod tests {
         WorldOwnerBlossomBriefInfoNotify,
     };
     use open_shen_resources::{
-        AbilityTables, AvatarTables, CityRow, DropTables, ExplorationTables, GadgetRow,
-        GadgetTables, GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow,
+        AbilityTables, AvatarTables, CityRow, DropTables, DungeonTables, ExplorationTables,
+        GadgetRow, GadgetTables, GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow,
         HuntingGroupRow, ItemTables, MonsterRow, MonsterTables, RefreshPolicyRow, RefreshType,
         ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
     };
@@ -1291,6 +1313,8 @@ gadgets = {
     { config_id = 4, gadget_id = 70210101, pos = { x = 155, y = 0, z = 152 }, level = 1,
       interact_id = 2, explore = { name = "temple", exp = 14 }, area_id = 1 },
     { config_id = 5, gadget_id = 70220012, pos = { x = 157, y = 0, z = 152 }, level = 1 },
+    { config_id = 6, gadget_id = 70210101, pos = { x = 158, y = 0, z = 152 }, level = 1,
+      boss_chest = { monster_config_id = 1, resin = 40, life_time = 0, take_num = 1 } },
 }
 init_config = { suite = 1 }
 suites = {
@@ -1331,6 +1355,7 @@ suites = {
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
         pack.set_item(ItemTables::default());
+        pack.set_dungeon(DungeonTables::default());
         pack.set_drops(DropTables::default());
         let scene = SceneRow {
             id: BIG_WORLD,
@@ -1871,6 +1896,24 @@ suites = {
     }
 
     #[test]
+    fn an_enemy_with_a_boss_chest_lists_its_resin_and_no_discount_outside_weekly_bosses() {
+        let mut harness = Harness::new();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let row = data.exploration().investigation_monsters.get(ENEMY_IN_CAMP);
+
+        let found = candidates(&mut harness.world, harness.owner, row.unwrap());
+
+        let chests: Vec<(u32, bool)> = found
+            .iter()
+            .map(|candidate| {
+                let discount = candidate.weekly_boss_resin_discount_info.is_some();
+                (candidate.resin, discount)
+            })
+            .collect();
+        assert_eq!(chests, [(40, false), (0, false)]);
+    }
+
+    #[test]
     fn an_enemy_with_no_place_in_any_group_script_is_left_out() {
         let mut harness = Harness::new();
 
@@ -1898,6 +1941,8 @@ suites = {
             is_alive,
             is_area_locked,
             next_refresh_secs: 0,
+            resin: 0,
+            weekly_boss_resin_discount_info: None,
         }
     }
 

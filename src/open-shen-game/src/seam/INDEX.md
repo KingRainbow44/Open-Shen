@@ -241,7 +241,7 @@ and info hooks, and the moderation callout.
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
   items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
-  loaded or saved), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
+  loaded or saved, and a boss chest's resin with the weekly boss discount), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
@@ -314,6 +314,9 @@ and info hooks, and the moderation callout.
     marked monster; the map marker moves to the next live place of that enemy, or goes away.
   - [ ] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows
     the boss as defeated with its respawn time.
+  - [ ] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
+    `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin
+    cost and, while the week's discounted claims last, the discounted cost.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon) and `FieldAvatars`, rewritten for every

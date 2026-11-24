@@ -24,8 +24,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   places; no gadget is known to send `ExecuteGadgetLuaReq` in 7.2.
   - [ ] **In-game:** with `Server/GadgetController.json` in the pack, go to windmill 127001 of
     group 133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it
-    turns (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it. Waits
-    on the ability invoke path for gadget abilities, which runs its `ExecuteGadgetLua` action.
+    turns (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it.
   - [x] **In-game:** teleport to group 133001146 in Galesong Hill (scene 3, near x 1860, y 202,
     z -1240); hit Pyro monument 146001 with a Pyro attack, Electro monument 146002 with Electro
     and Cryo monument 146003 with Cryo. Each lights up (`GearStart`) on its own element only,
@@ -59,10 +58,10 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     (`SGV_Shoot_Sandworm`, also passed to the create when the sandworm is gone).
   - [ ] **In-game:** with quest 7330510 finished, load group 133307259 (scene 3, near x -1497,
     y 45, z 5614); `GROUP_LOAD_259005` calls `SetGadgetTalkByConfigId` with talk state 1 on 259001
-    and 259003, and both offer their changed talk. Waits on 058's host quest state.
+    and 259003, and both offer their changed talk.
   - [ ] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280,
     z -1510); its `GADGET_STATE_CHANGE` trigger calls `SetGadgetStateByConfigId` on chest 328003
-    and the chest beside it unlocks. Waits on 032's `GadgetInteractReq` handler.
+    and the chest beside it unlocks.
   - [ ] **In-game:** in group 133101085 (scene 3, near x 1246, y 256, z 1197), uncover mole
     hole 85004 so its option 171 shows, then walk away until the group unloads and come back;
     `GROUP_LOAD_85010` sees `HoleHasShowed` at 1 and sets the non-persistent hole to
@@ -86,8 +85,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     bar shows just over half before it is hit.
   - [ ] **In-game:** with suite 4 of group 133003504 up (scene 3, near x 2758, y 195, z -1734),
     start the fight; `MONSTER_BATTLE_504010` locks 504004 and 504005, which take no damage
-    until 504006 dies (`UnlockMonsterHp` on 504005), and 504004 none until 504005 dies. Waits on
-    058's quest state, whose quest adds suite 4.
+    until 504006 dies (`UnlockMonsterHp` on 504005), and 504004 none until 504005 dies. Suite 4
+    comes with its quest.
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`), the installer pushed into 046's
   `VmInstallers` after the core's, the request handler, the ability action, the gear tick and
   the hurt.
@@ -124,7 +123,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     (`RefreshHuntingClueGroup`, M8).
   - [ ] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252,
     z -1157); after the last one its `ANY_MONSTER_DIE` condition sees `GetGroupMonsterCount` at 0
-    and the locked chest 21001 unlocks. Waits on 034's kill command or 043's damage.
+    and the locked chest 21001 unlocks.
   - [ ] **In-game:** walk into region 130 of group 133002115 (scene 3, near x 1767, y 249,
     z -687); its delayed `CreateMonster` calls spawn 291 at once (0.5 truncates to 0), 292 and 293
     together after 1 s (1.5 truncates to 1) and 294 after 2 s. Re-read if 053's `delay_time`
@@ -133,7 +132,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** with group 133001073 (scene 3, near x 1950, y 197, z -1163) on suite 2,
     finish quest 2000907; `QUEST_FINISH_465` creates monster 279 and calls
     `SetMonsterBattleByGroup` on 1308, 1309, 1310 and 279, which turn to fight at once
-    (`MonsterForceAlertNotify`). Waits on 058's quest finish event.
+    (`MonsterForceAlertNotify`).
   - [ ] **In-game:** walk into region 145004 of group 133001145 (scene 3, near x 1729, y 214,
     z -1356); `CreateMonsterFaceAvatar` spawns slimes 145001, 145002 and 145003 5 to 10 m in
     front of the avatar, within 7.5 degrees of its facing, turned towards it.
