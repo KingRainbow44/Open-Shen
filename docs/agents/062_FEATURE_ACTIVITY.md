@@ -826,6 +826,65 @@ part of the "Not built" line above.
 - Test: `effigy_v2.rs` `the_detail_lists_every_level_open_from_its_day`.
 - In-game, unticked on the crate index: the 5107 Events Overview page lists its levels.
 
+### Play watcher leaves (agent, M8 sweep)
+
+Read against official 3.4 `watcher_for_activity.cpp` (`FindHilichurlFinishLevelWatcher`,
+`FungusFighterCaptureFungusWatcher`, `VintageFinishCampWatcher`,
+`GalleryBalloonReachScoreWatcher`, `GalleryFallReachScoreWatcher`) and the places that raise
+their events: `FindHilichurlActivity::finishLevel`, `FungusFighterActivity::fungusCapture` and
+`captureFungusByGm`, `VintageActivity::onGroupBundleFinishEvent`, `BalloonGallery::onStop` and
+`FallGallery::onStop`. Replaces the watcher event parts of the "Not built" lines under "Fungus
+fighter" and the vintage camp challenges. Each kind reports only where its play's settle already
+exists here. 061's `HANDLERS` gains the five triggers as leaves. Slots are read off the 7.2 rows,
+which agree with the official param fields.
+
+```rust
+// find_hilichurl.rs
+/// Official `FindHilichurlFinishLevelWatcher`: `param[0]` the day index, 0 or empty for any.
+fn finish_level_step(config: &WatcherConfig, day_index: &u32) -> Option<Step>;
+
+// fungus_fighter.rs
+/// Official `FungusFighterCaptureFungusWatcher`: `param[0]` the fungus.
+fn capture_step(config: &WatcherConfig, fungus_id: &u32) -> Option<Step>;
+
+// vintage_camp.rs
+/// Official `VintageFinishCampWatcher`: `param[0]` the camp row id.
+fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
+```
+
+- `FINISH_FIND_HILICHURL_LEVEL`: `finish_level`, once the finished day index moved, reports the
+  new index before the conds are rechecked, as official raises `FindHilichurlFinishLevelEvent`
+  before `updateAllConds`. One step when `param[0]` is 0, empty (battle pass 75507) or the
+  index (7.2's 1502401 to 1502407 name days 1 to 7).
+- `FUNGUS_FIGHTER_CAPTURE_FUNGUS`: the fungus a capture or a GM capture newly holds, one step
+  when `param[0]` is its id (7.2's 1201701 to 1201710); a fungus already held raises nothing,
+  as official returns before the event.
+- `VINTAGE_FINISH_CAMP`: each camp `on_bundle_finished` accepts, the camp row id, one step when
+  `param[0]` is it (7.2's 12016018 to 12016032 name camps 1 to 15). A camp finished again passes
+  official's order check and reports again, as here.
+- `GALLERY_BALLOON_REACH_SCORE` and `GALLERY_FALL_REACH_SCORE` are 051's settle scores, reported
+  by the game seam: designed in 051 under "Stage A settle scores".
+- Not built, each because its play or settle is not here: `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`
+  (official `SummerTimeActivity::onMarkedChallengeEvent` sums a race's time and gather marks;
+  `summer_time.rs` builds no race and 047's challenge event mark feeds nothing),
+  `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
+  `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` (official
+  `MistTrialDungeonStatProxy`, the fight statistics under "Stub rule for world-side activity
+  play"), `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play),
+  `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps only skill choices, no coin
+  result), `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (official `tryRecordGalleryScore` on the final
+  gallery's settle, the best score this crate does not keep), the vintage hunting and market
+  kinds, and `VINTAGE_COLLECT_DECORATION_NUM` and `VINTAGE_DECORATION_COMPLETE` (official's booth
+  decoration, `onObtainItemEvent` over `ActivityVintageDecoExcelConfigData` and
+  `onVintageDecorateBoothReq`, not built). `VINTAGE_POPULARITY` has no 7.2 row.
+- Tests (each against a `todo!()` step first): `find_hilichurl.rs`
+  `a_finished_level_moves_the_watchers_of_its_day_and_of_any_day`; `fungus_fighter.rs`
+  `a_new_capture_moves_its_fungus_watcher_once`; `vintage_camp.rs`
+  `a_finished_camp_moves_its_finish_camp_watcher`.
+- In-game, unticked on the crate index: finishing find hilichurl day 1 ticks watcher 1502401;
+  a GM capture of fungus 1 ticks watcher 1201701; clearing vintage camp 1 ticks watcher
+  12016018.
+
 ### Exhibitions (`exhibition.rs`)
 
 Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
@@ -2581,6 +2640,10 @@ entry, set through admin):
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [ ] The best hit avatar, `try_times`, `FinishMistTrialDungeonEvent` and the settle's
     exhibition keys, once 050 collects the mist trial fight statistics.
+- [x] The play watcher leaves `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS` and
+  `VINTAGE_FINISH_CAMP`, and 051's balloon and fall reach score reports, as designed under "Play
+  watcher leaves"; tests first.
+  - [ ] The kinds listed there as not built, each with its play or settle.
 
 ## Open questions
 
@@ -3045,3 +3108,10 @@ None.
   the trigger is the scene's level team ability `ActivityAbility_MistTrialV3_Team_47201`, which
   the team entity never held. Fixed in world-ability (044's progress, `team.rs`); nothing in this
   crate or the seam's `mist_trial.rs` changed. The floor level still waits on that gallery start.
+- [11-24-2026] (09:41:00) Built the play watcher leaves as designed under "Play watcher leaves"
+  (`feat/feature-activity-play-watchers`): `FINISH_FIND_HILICHURL_LEVEL`,
+  `FUNGUS_FIGHTER_CAPTURE_FUNGUS` and `VINTAGE_FINISH_CAMP` from this crate, the balloon and fall
+  reach scores from 051's settle through the game seam. Tests seen failing on `todo!()` steps,
+  then passing. Not built, each waiting on its play or settle: sprint boat, fungus training
+  score, both mist trial stat kinds, instable spray, coin collect, luminance score, vintage
+  hunting, market and decoration kinds. In-game checks unticked, not run.

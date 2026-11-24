@@ -29,7 +29,8 @@ mechanicus kinds.
 - `src/gallery/balloon.rs`: Official `BalloonGallery`: `BalloonParam` (balloon scores, combo
   window, combo ratios), `Balloon` and `BalloonPlayer` (score, combo, max combo, shots, window
   end), `trigger_gadget_id` shots, `GalleryBalloonShootNotify` to the shooter,
-  `GalleryBalloonScoreNotify` to the players, `balloon_info`.
+  `GalleryBalloonScoreNotify` to the players, `balloon_info`, and the settle's
+  `SettleDetail::Balloon` (every player's score, the owner, single player at the launch).
   - [ ] **In-game:** waits on the `FleurFair_BalloonShoot` common module body, activity-loaded
     dynamic groups and the notifies' 7.2 command ids: with balloon gallery 1001 of group
     133003788 running (scene 3, `tp 2887 260 -1841 3`), shoot the balloons; each raises the
@@ -55,7 +56,8 @@ mechanicus kinds.
 - `src/gallery/fall.rs`: Official `FallGallery`: `FallParam` (ball scores, score per second
   left), `Fall` and `FallPlayer` (score, catches by ball, landed, time cost), catches and the
   landing, `GalleryFallCatchNotify` to the player, `GalleryFallScoreNotify` to the players, the
-  stop once everyone in the scene landed, `fall_info`.
+  stop once everyone in the scene landed, `fall_info`, and the settle's `SettleDetail::Fall`
+  (every player's score, the owner, single player at the launch).
   - [ ] **In-game:** waits on the `FleurFair_Parachute` common module body, activity-loaded
     dynamic groups and the notifies' 7.2 command ids: with fall gallery 2001 of group 133001591
     running (scene 3, `tp 1813 200 -1549 3`), glide through the balls and land; each ball raises
@@ -80,7 +82,8 @@ mechanicus kinds.
   row's `param`, kill and mud scores through `update_player_score`, its info oneof, the stop when
   the team falls, the settle detail on a time up or client quit.
 - `src/gallery/mod.rs`: Official `BaseGallery` and `SceneGalleryComp`: `Gallery`, `GalleryId`,
-  `GalleryStage`, `StopReason`, `SceneGalleries` on the scene, `start` (every scene player, the
+  `GalleryStage`, `StopReason`, `SettleDetail` and `PlayerScores` (the balloon and fall settles),
+  `is_single`, `SceneGalleries` on the scene, `start` (every scene player, the
   scene owner's, official refusal order), `start_for` (a given uid set), `start_home` (052's home galleries), `any_running`,
   the single prepare, the duration timer on the scene clock, `stop` (the caller's interrupt flag,
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,

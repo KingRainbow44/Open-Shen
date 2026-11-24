@@ -1093,6 +1093,54 @@ paragraph "Stage A kinds run on the base ..." under "Gallery kinds" where they d
   Notifies and stops are checked on the test world, as the other kinds.
 - In-game, unticked on each module's entry: blocked on the common module bodies above.
 
+### Stage A settle scores (agent, M8 sweep)
+
+Read against official 3.4 `BalloonGallery::onStop`, `FallGallery::onStop`, `BaseGallery::start`
+(`is_single_`), `GalleryBalloonReachScoreWatcher` and `GalleryFallReachScoreWatcher`. Replaces
+the settle events part of the "Not built" line under "Stage A kinds". Official raises
+`GalleryBalloonSettleEvent` and `GalleryFallSettleEvent` on the gallery owner alone, at every
+stop (its interrupt flag is never set), with each gallery player's final score; the owner's
+reach score watcher steps once when the gallery started outside co-op (`is_single`), the
+gallery is `param[0]` and the owner's own score is at least `param[1]`. The Fleur Fair activity
+those events also feed stays unbuilt (062).
+
+```rust
+// gallery/mod.rs
+pub enum SettleDetail {
+    None,
+    LuminanceStone(LuminanceStoneChallengeGallerySettleInfo),
+    Balloon(PlayerScores),
+    Fall(PlayerScores),
+}
+
+/// Official `GalleryBalloonSettleEvent` and `GalleryFallSettleEvent`, for the owner's watchers.
+pub struct PlayerScores {
+    pub owner: Uid,
+    /// Official `is_single_`: the world was single player when the gallery launched.
+    pub single: bool,
+    /// Every gallery player's final score, 0 for one who never scored.
+    pub scores: BTreeMap<Uid, u32>,
+}
+```
+
+- `Balloon` and `Fall` keep `single` from their `init`, which runs at the launch (the world's
+  mode then, as the base's single prepare check reads it); their `settle_detail` fills
+  `PlayerScores` from the gallery's owner and `players`. `SettleDetail::score` stays 0 for them,
+  as there is no single score.
+- The game seam's `seam/watcher.rs` takes a `GallerySettled` whose `uid` is the detail's owner
+  (one report, though every online player gets the event) and, when `single`, reports
+  `TRIGGER_GALLERY_BALLOON_REACH_SCORE` or `TRIGGER_GALLERY_FALL_REACH_SCORE` to that player
+  with the gallery id and the owner's score: one step when `param[0]` is the gallery and the
+  score is at least `param[1]` (an empty one reads 0). An owner missing from `scores` reports
+  nothing, as official logs and returns. 7.2's watchers 1200311 to 1200334 (activity 2003, the
+  Fleur Fair) name each balloon and fall gallery with three scores.
+- Tests: `balloon.rs` `the_settle_scores_every_player_for_the_owner`, `fall.rs`
+  `the_settle_scores_every_player_for_the_owner`; the seam's `watcher.rs`
+  `only_the_single_owner_s_balloon_or_fall_score_reaches_its_watchers` and
+  `a_reach_score_watcher_needs_its_gallery_and_at_least_its_score`; each against a `todo!()`
+  first.
+- In-game, unticked on the seam's index: waits on the Stage A blockers above.
+
 ### Effigy challenge V2 kind (agent, M8 sweep)
 
 Read against official 3.4 `EffigyChallengeV2Gallery` (`onStart`, `updatePlayerScore`, `toClient`,
@@ -1371,6 +1419,8 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
 - [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
+- [x] The balloon and fall settle scores and their watcher reports in the game seam, as designed
+  under "Stage A settle scores"; tests first.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [x] Stage B `EFFIGY_CHALLENGE_V2` in the game seam, with 062's dungeon context and excels, as
   designed under "Effigy challenge V2 kind".
@@ -1546,3 +1596,9 @@ None.
   per slot or 0. Unit test: the prepare notify's map for a hunter, a hider and an absent hider.
   Whether the map is what the client was missing needs a runtime trace; the field numbers were
   checked against the 7.2 dump. In-game check stays unticked.
+- [11-24-2026] (09:41:00) Balloon and fall galleries settle with `SettleDetail::Balloon` and
+  `Fall` (`PlayerScores`: owner, single player at the launch, every player's score), and the game
+  seam reports the owner's score to `GALLERY_BALLOON_REACH_SCORE` and `GALLERY_FALL_REACH_SCORE`,
+  as designed under "Stage A settle scores" (`feat/feature-activity-play-watchers`). Tests seen
+  failing on `todo!()` stubs, then passing. In-game checks unticked, waiting on the Stage A
+  common module bodies.

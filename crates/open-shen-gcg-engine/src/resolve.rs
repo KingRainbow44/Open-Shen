@@ -204,7 +204,7 @@ impl Duel {
             *uses.entry((source, skill)).or_default() += 1;
             *self.match_skill_uses.entry((source, skill)).or_default() += 1;
             self.skill_hits.clear();
-            self.skill_reacted = false;
+            self.skill_reactions.clear();
         }
 
         let owner = self.owner(source);
@@ -356,6 +356,10 @@ impl Duel {
                 ..Event::at(TriggerPoint::LeavePlay, owner)
             };
             left.extend(self.collect(catalog, &event));
+            left.push(Action::Fire(Event {
+                point: TriggerPoint::CardLeavePlay,
+                ..event
+            }));
             let state = self.cards.get_mut(card).expect("attachments exist");
             state.zone = Zone::Removed;
             state.attached_to = None;

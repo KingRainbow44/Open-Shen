@@ -176,21 +176,52 @@ pub struct GalleryResult {
     pub detail: SettleDetail,
 }
 
-/// A kind's settle payload, for the activity's settle notify.
+/// A kind's settle payload, for the activity's settle notify or the owner's watchers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum SettleDetail {
     #[default]
     None,
     LuminanceStone(LuminanceStoneChallengeGallerySettleInfo),
+    Balloon(PlayerScores),
+    Fall(PlayerScores),
 }
 
 impl SettleDetail {
+    /// 0 for a kind scored per player.
     pub const fn score(&self) -> u32 {
         match self {
-            Self::None => 0,
+            Self::None | Self::Balloon(_) | Self::Fall(_) => 0,
             Self::LuminanceStone(info) => info.final_score,
         }
     }
+}
+
+/// Official `GalleryBalloonSettleEvent` and `GalleryFallSettleEvent`, for the owner's watchers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerScores {
+    pub owner: Uid,
+    /// Official `is_single_`: the world was single player when the gallery launched.
+    pub single: bool,
+    /// Every gallery player's final score, 0 for one who never scored.
+    pub scores: BTreeMap<Uid, u32>,
+}
+
+impl PlayerScores {
+    pub(crate) fn of(held: &Gallery, single: bool, score: impl Fn(Uid) -> Option<u32>) -> Self {
+        let scores = held.players.iter();
+        let scores = scores.map(|uid| (*uid, score(*uid).unwrap_or(0)));
+
+        Self {
+            owner: held.owner,
+            single,
+            scores: scores.collect(),
+        }
+    }
+}
+
+/// Official `BaseGallery::start`'s `is_single_`: the world is not in co-op.
+pub(crate) fn is_single(world: &World) -> bool {
+    world.resource::<WorldState>().mode == WorldMode::Single
 }
 
 /// Official `StartGallery`: every player of `scene` joins, the scene's owner owns it.

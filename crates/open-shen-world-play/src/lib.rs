@@ -24,7 +24,8 @@ pub use gallery::kinds::{
 };
 pub use gallery::progress::{GalleryProgress, ScoreType};
 pub use gallery::{
-    Gallery, GalleryId, GalleryResult, GalleryStage, SceneGalleries, SettleDetail, StopReason,
+    Gallery, GalleryId, GalleryResult, GalleryStage, PlayerScores, SceneGalleries, SettleDetail,
+    StopReason,
 };
 pub use seal::{SealBattle, SealBattles, SealKind, SealParams};
 

@@ -814,6 +814,39 @@ source is named):
 chosen character, Kid Kujirai changing sides, a revive by Teyvat Fried Egg, a plunging attack's
 bonus and a returned weapon are in-game checks.
 
+### Wave 5 vocabulary (stage 3)
+
+Yae Miko (weekly guest 234), Kazuha (236), then the weekly guests from 243 on need (agent, unless
+an official source is named):
+
+- `TriggerPoint::DeclareEnd`, raised for the side that passed, in the Pass pack, before the round
+  ends or the turn moves (official `GCG_TRIGGER_ACTION_PASS_POST`, `GCGPhaseMain::handleOperation`);
+  `TriggerPoint::BeforeAction`, raised for `current` as each Main turn opens, after a prepared
+  skill would have spent it (official `GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`,
+  `GCGPhaseMain::onBeforeOperation`); a defeat it deals is replaced first and the turn opens anew.
+- `TriggerPoint::CardLeavePlay`: every card leaving play, attachments a defeat strips included,
+  heard by its owner's cards (official `GCG_TRIGGER_ON_CARD_DIE` from `GCGCardZone::onDelCard`), read
+  with `Condition::CurCardKind` and `Condition::CurCardIs` (Hanachirusato, Seamless Shield).
+- `Condition::SkillReactionIn`: the reaction skills the last skill set off; a Swirl's skill names
+  its element (Kazuha's and Sayu's conversions). `Condition::TargetAura`: the elements on a hit's
+  target before it (`Event.aura`); `Condition::HasAura { target, element }`.
+- `CreateCard.prepare`: the created card prepares that skill (`CardState.prepares`), for a prepare
+  status whose own scripts are shared ones (Heron Shield).
+- `Target::CombatStatuses`; `Count::ElementKinds`, `EquippedCost`, `DiceKinds`,
+  `SupportsDiscarded` (`Field.supports_discarded`); `Value::Count.of` reads the opponent's count;
+  `Condition::CurCardPlayedBefore` (`Field.played`); `Condition::CostDice`, the cost being revised
+  as revised so far; `Condition::SwitchedFrom` (`Event.from`).
+- Modifiers: `FixRerollDice.when`; `BeingHitDamageRevise.keep_usage`; `spend` on
+  `SkillUseCostRevise` and `PlayCardCostRevise`, one of that token per use.
+
+The pack replaces built-in `Reaction_116` so Golden Chalice's Bounty turns a Bloom's Dendro Core
+into Bountiful Core. Mamere (322021) creates a random Food, Location, Companion or Item card, so it
+stays unplayable until all 104 of them are, which holds back Yelan (246) and Lynette (248); Fortress
+of Meropide's Invalidation (keyword 3008, no rule text in 7.2) holds back Kuki Shinobu (254).
+
+`RULES_REVISION` is 8. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub; `tests/pack_decks.rs` adds one game per wave 5 guest deck.
+
 ### Catalog
 
 ```rust
@@ -1385,7 +1418,7 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
 - [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  242 done but 234 and 236 (wave 4: 231 to 242), Yae Miko (234) next.
+  253 done but 246, 248 (Mamere's random pool) and 254 (Invalidation); 255 Faruzan next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1550,3 +1583,14 @@ None.
   in `COUNTER`. Yae Miko (234) and Kazuha (236), Nilou (243) and the guests after her, and the
   NPC guests stay refused (`SetupError::Unplayable`); 234 needs triggers on declaring the round's
   end, before choosing an action and on any summon leaving play, 236 a swirl-converted element.
+- [11-24-2026] (09:00:29) Stage 3 wave 5 (`feat/gcg-engine-wave5-vocabulary`): 591 scripts in the
+  pack's `Server/Gcg/Skill/` make the decks of weekly guests 234, 236, 243 to 245, 247 and 249 to
+  253 playable as well; the vocabulary is under "Wave 5 vocabulary (stage 3)", `RULES_REVISION` 8.
+  Agent picks: Hanachirusato counts summons of both sides; Midare Ranzan's Normal Attack is its
+  prepared skill, so it raises no skill triggers; Sesshou Sakura's +1 lives in `COUNTER`; Seamless
+  Shield's heal on leaving rides on Baizhu's Burst script, so it needs Baizhu alive; Shooting Star
+  keeps Night Stars in `COUNTER` and starts at 1 for the skill that made it; Lynette's Overawing
+  Assault comes only with the heal; Urgent Neko Parcel fires on switching away from Kirara; Jeht's
+  row lists one script twice, so its counting trigger lives in its second script. Yelan (246) and
+  Lynette (248) wait on Mamere's pool, Kuki Shinobu (254) on Invalidation, and 255 on, then the NPC
+  guests, stay refused (`SetupError::Unplayable`).

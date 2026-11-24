@@ -648,9 +648,20 @@ left time without reading the clock at load. Only a skill with at least
 Sync, both player-core: `AvatarInfo.skill_map` (official `SkillComp::toClient`) lists every skill
 with a cooldown left or a charge delta, with `pass_cd_time` and `full_cd_time_list` of the settled
 cooldown and `max_charge_count`; read from the seam component, not through `WorldAvatarView`.
-`AvatarSkillInfoNotify` (7.2 cmd 23069) goes out where official `notifySkillInfo` sends it, after
-a successful `AvatarChangeCostumeReq`: the avatar's guid and the same map, only when non-empty,
-to the avatar's player.
+`AvatarSkillInfoNotify` (7.2 cmd 23069) goes out where official `notifySkillInfo` sends it: the
+avatar's guid and the same map, only when non-empty, to the avatar's player (`Avatar::sendMessage`,
+so a co-op player never gets another's). Official sends it after a successful
+`AvatarChangeCostumeReq`, and for each avatar joining its player's scene team: every one on a
+scene entry, relogin or new scene (`Scene::notifySceneAndHostData`), only the new ones on a
+same-scene entry (`Scene::playerEnter`'s old team check) or a team change
+(`setSceneTeamAndAddToScene`). The 7.2 client showed no cooldown after a relog although the login
+`AvatarDataNotify` carried it, and no notify was sent then. player-core's `notify_skill_info` is the send; the game seam runs it
+from world-scene's `InfoHooks::avatar_entered`, which fires for exactly the avatars that join a
+field (an avatar kept across a same-scene entry keeps its `InScene`). Agent pick: it goes out at
+the avatar's add, ahead of the scene init burst, where official sends it after
+`PlayerGameTimeNotify`; both sit in the `SceneInitFinishReq` answer, before any avatar appears.
+Test: the seam, an avatar with a cooling skill entering a scene sends its own player the notify,
+one without sends nothing. In-game: the relog and domain checks on world-ability's cooldown entry.
 
 Not built: the share cooldown's client sync (`AllShareCDDataNotify`, which official
 `updateShareCD` sends; 7.2 keeps no field of it recovered, 043's); `ModifySkillCD` (no 7.2 use);
@@ -2523,3 +2534,11 @@ share cooldown of the player owning the invoke entity's top owner; a depot chang
 `LJGDCEHKPDC` and `NHNGMHMKHFE` on `ModifyAvatarSkillCD` (no recovered meaning, ignored). The
 damage mixins carrying `BHKOMONNCEE` stay inert. In-game checks recorded unticked in world-ability's
 and player-core's indexes; none run.
+
+[11-24-2026] (09:18:29) On `fix/player-core-skill-info-on-enter`: a skill cooldown was lost on a
+relog and on a scene change although `AvatarInfo.skill_map` carried it. Official 3.4 sends
+`AvatarSkillInfoNotify` for each avatar joining its player's scene team (`Scene::playerEnter` via
+`notifySceneAndHostData` or its same-scene old team check, `setSceneTeamAndAddToScene`); Open
+Shen sent it only after a costume change. Now sent from world-scene's `avatar_entered` hook, to
+the avatar's own player ("Skill cooldowns", Sync). The v72 mapping (guid 1, skill_map 15) is
+complete. Test seen failing on a `todo!()` first. In-game checks on the seam's `avatar.rs`, unticked.

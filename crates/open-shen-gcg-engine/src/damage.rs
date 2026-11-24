@@ -42,13 +42,19 @@ impl Duel {
         if !piercing {
             used.extend(self.convert_element(catalog, &mut damage));
         }
+        let aura = self
+            .character(damage.target)
+            .expect("checked alive above")
+            .aura
+            .elements()
+            .to_vec();
         let reaction = match damage.element {
             DamageElement::Of(element) => self.react(catalog, damage.target, element),
             DamageElement::Physical | DamageElement::Piercing => None,
         };
         if let Some(reaction) = reaction {
             self.stats[source_side].reactions += 1;
-            self.skill_reacted = true;
+            self.skill_reactions.push(reaction.skill);
             let bonus = self.reaction_revise(catalog, &damage, reaction.skill);
             damage.amount = damage.amount.saturating_add_signed(bonus);
         }
@@ -57,7 +63,7 @@ impl Duel {
             damage.amount
         } else {
             let reacted = reaction.map(|reaction| reaction.skill);
-            used.extend(self.revise_damage(catalog, &mut damage, reacted));
+            used.extend(self.revise_damage(catalog, &mut damage, reacted, &aura));
             let (left, emptied) = self.absorb(damage.target, damage.amount);
             for shield in emptied {
                 if self.leaves_when_emptied(catalog, shield) {
@@ -165,14 +171,13 @@ impl Duel {
 
     /// A shield card leaves once emptied, unless it still prepares a skill.
     fn leaves_when_emptied(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
-        let scripts: Vec<_> = self
+        let shields = self
             .scripted_skills(catalog, card)
             .into_iter()
             .filter_map(|skill| catalog.script(skill))
-            .collect();
+            .any(|script| script.adds_shield());
 
-        scripts.iter().any(|script| script.adds_shield())
-            && !scripts.iter().any(|script| script.prepare.is_some())
+        shields && self.prepared_skill(catalog, card).is_none()
     }
 
     /// Applies `element` to the target's aura; the caller queues the reaction it returns.

@@ -491,6 +491,7 @@ impl Duel {
         }
         self.stats[who.index()].cards_played += 1;
         self.fields[who.index()].round_vars.plays += 1;
+        self.fields[who.index()].played.insert(def.id);
         let targets = match placement {
             Placement::Event { targets } => targets,
             Placement::Support { .. } | Placement::Equip { .. } => Vec::new(),
@@ -754,6 +755,7 @@ impl Duel {
 
         self.open_pack(ActionKind::SelectOnStage, Some(who));
         self.spend(who, &payment, character);
+        let from = self.active(who);
         let field = &mut self.fields[who.index()];
         field.active = Some(slot);
         field.round_vars.switches += 1;
@@ -766,6 +768,7 @@ impl Duel {
         let mut actions = consumed(revised.used);
         actions.push(Action::Fire(Event {
             character: Some(character),
+            from,
             ..Event::at(TriggerPoint::AfterSwitch, who)
         }));
         self.resolve(catalog, actions);
@@ -783,6 +786,11 @@ impl Duel {
         self.fields[who.index()].passed = true;
         self.first_passer.get_or_insert(who);
         self.emit(Msg::Pass { controller: who });
+        let declared = Event::at(TriggerPoint::DeclareEnd, who);
+        self.resolve(catalog, vec![Action::Fire(declared)]);
+        if self.outcome.is_some() {
+            return;
+        }
 
         if self.fields[who.other().index()].passed {
             self.enter_end(catalog);

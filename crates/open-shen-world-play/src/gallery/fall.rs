@@ -12,7 +12,8 @@ use open_shen_types::{GadgetId, Retcode, Uid};
 use crate::gallery::kinds::{GalleryKind, GalleryKindDef, ScoreUpdate};
 use crate::gallery::param::{row_param, split_map};
 use crate::gallery::{
-    Gallery, GalleryStage, StopReason, recipients, scene_s, scoring_player, stop,
+    Gallery, GalleryStage, PlayerScores, SettleDetail, StopReason, is_single, recipients, scene_s,
+    scoring_player, stop,
 };
 
 pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
@@ -23,7 +24,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_stop: None,
     on_player_enter: None,
     fill_info: Some(fill_info),
-    settle_detail: None,
+    settle_detail: Some(settle_detail),
     update_score: Some(update_score),
     on_avatar_died: None,
 };
@@ -103,6 +104,7 @@ impl FallPlayer {
 pub struct Fall {
     param: FallParam,
     pub players: BTreeMap<Uid, FallPlayer>,
+    single: bool,
 }
 
 fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
@@ -110,9 +112,20 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     let fall = Fall {
         param: param.ok_or(Retcode::FAIL)?,
         players: BTreeMap::new(),
+        single: is_single(world),
     };
     world.entity_mut(gallery).insert(fall);
     Ok(())
+}
+
+/// Official `onStop`'s `GalleryFallSettleEvent`.
+fn settle_detail(world: &World, gallery: Entity, _: StopReason) -> SettleDetail {
+    let (Some(held), Some(fall)) = (world.get::<Gallery>(gallery), world.get::<Fall>(gallery))
+    else {
+        return SettleDetail::None;
+    };
+    let score = |uid| fall.players.get(&uid).map(|player| player.score);
+    SettleDetail::Fall(PlayerScores::of(held, fall.single, score))
 }
 
 /// Table keys `trigger_gadget_id` (a ball caught, 0 for none) and `has_end_game` (landed).
@@ -129,7 +142,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     let now_s = scene_s(world, scene);
 
     let mut fall = world.get_mut::<Fall>(gallery).ok_or(Retcode::FAIL)?;
-    let Fall { param, players } = &mut *fall;
+    let Fall { param, players, .. } = &mut *fall;
     let player = players.entry(uid).or_default();
     let add_score = if ball.0 == 0 {
         0
@@ -236,7 +249,7 @@ mod tests {
 
     use super::*;
     use crate::GallerySettled;
-    use crate::gallery::{find, start, update_player_score};
+    use crate::gallery::{find, start, stop, update_player_score};
     use crate::testing::*;
 
     const SMALL: GadgetId = GadgetId(70360137);
@@ -358,5 +371,39 @@ mod tests {
         assert_eq!(harness.sequence(), ["9 71 2001 0"]);
         let settled = harness.events::<GallerySettled>();
         assert_eq!(settled[0].result.reason, StopReason::None);
+    }
+
+    fn last_settle(harness: &Harness) -> PlayerScores {
+        let settled = harness.events::<GallerySettled>();
+        match &settled.last().unwrap().result.detail {
+            SettleDetail::Fall(scores) => scores.clone(),
+            other => panic!("not a fall settle: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_settle_scores_every_player_for_the_owner() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let scene = harness.scene();
+
+        let gallery = start(&mut harness.world, scene, FALL).unwrap();
+        harness.advance(Duration::from_secs(5));
+        update_player_score(&mut harness.world, gallery, &play(OWNER, LARGE, true)).unwrap();
+        harness.settle();
+        let alone = last_settle(&harness);
+        harness.add_guest();
+        let gallery = start(&mut harness.world, scene, FALL).unwrap();
+        update_player_score(&mut harness.world, gallery, &play(GUEST, SMALL, false)).unwrap();
+        stop(&mut harness.world, gallery, StopReason::TimeUp, false);
+        harness.settle();
+        let co_op = last_settle(&harness);
+
+        let alone_scores = BTreeMap::from([(OWNER, 400 + 145 * 10)]);
+        assert_eq!((alone.owner, alone.single), (OWNER, true));
+        assert_eq!(alone.scores, alone_scores);
+        let co_op_scores = BTreeMap::from([(OWNER, 0), (GUEST, 35)]);
+        assert_eq!((co_op.owner, co_op.single), (OWNER, false));
+        assert_eq!(co_op.scores, co_op_scores);
     }
 }

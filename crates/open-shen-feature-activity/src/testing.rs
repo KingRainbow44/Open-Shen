@@ -155,6 +155,8 @@ pub(crate) const VINTAGE_CAMP_BUNDLES: [u32; 3] = [20_160_107, 20_160_108, 20_16
 pub(crate) const NO_CAMP_BUNDLE: u32 = 20_160_101;
 /// The vintage's: camp 1's bundle finished.
 pub(crate) const COND_CAMP_BUNDLE: u32 = 2_016_002;
+/// The vintage's finish camp watcher on camp 2, two steps long.
+pub(crate) const VINTAGE_CAMP_WATCHER: u32 = 12_016_019;
 /// A `DIG` whose `condGroupId` names `DIG_COND_GROUP`, as 7.2's 5049 does.
 pub(crate) const GROUPED_DIG: u32 = 5049;
 pub(crate) const DIG_COND_GROUP: u32 = 504_901;
@@ -248,6 +250,8 @@ pub(crate) const FUNGUS: u32 = 2017;
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
 /// Fungus 1's cultivate `taskId`; fungus 2's cultivate row has none.
 pub(crate) const FUNGUS_CULTIVATE_TASK: u32 = 4_008_120;
+/// The fungus fighter's capture watcher on fungus 1, two steps long.
+pub(crate) const FUNGUS_CAPTURE_WATCHER: u32 = 1_201_701;
 /// A `TREASURE_MAP`: one region of one spot group, one bonus spot with one solution.
 pub(crate) const TREASURE_MAP: u32 = 5011;
 pub(crate) const TREASURE_SPOT_GROUP: GroupId = GroupId(133_220_219);
@@ -266,6 +270,10 @@ pub(crate) const HILICHURL: u32 = 5024;
 pub(crate) const HILICHURL_GROUPS: [GroupId; 2] = [GroupId(133_001_603), GroupId(133_107_170)];
 /// The find hilichurl's: exactly two levels finished.
 pub(crate) const COND_HILICHURL_TWO: u32 = 5_024_001;
+/// The find hilichurl's finish level watcher on day 2.
+pub(crate) const HILICHURL_DAY_WATCHER: u32 = 1_502_402;
+/// The find hilichurl's finish level watcher on any day (param 0), three steps long.
+pub(crate) const HILICHURL_ANY_WATCHER: u32 = 1_502_400;
 /// Fungus 1, camp 1, open on day 1; locked in both plot dungeons.
 pub(crate) const FUNGUS_ONE_MONSTER: MonsterId = MonsterId(26_090_191);
 /// Fungus 2, camp 3, open on day 2.
@@ -489,6 +497,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let settle = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
     let stage = WatcherTriggerType::CharAmusementFinishStageId;
     let room = WatcherTriggerType::EffigyChallengeV2FinishRoom;
+    let finish_level = WatcherTriggerType::FinishFindHilichurlLevel;
+    let capture = WatcherTriggerType::FungusFighterCaptureFungus;
+    let finish_camp = WatcherTriggerType::VintageFinishCamp;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -501,6 +512,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(AMUSEMENT_WATCHER, stage, [AMUSEMENT_STAGE, 0], 1),
         exhibition_watcher(V2_ROOM_WATCHER, room, [V2_ROOM_GALLERY, 0], 1),
         exhibition_watcher(V2_HARD_ROOM_WATCHER, room, [V2_ROOM_GALLERY, HARD], 1),
+        exhibition_watcher(HILICHURL_DAY_WATCHER, finish_level, [2, 0], 1),
+        exhibition_watcher(HILICHURL_ANY_WATCHER, finish_level, [0, 0], 3),
+        exhibition_watcher(FUNGUS_CAPTURE_WATCHER, capture, [1, 0], 2),
+        exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -602,27 +617,37 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
         with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
-        with_conds(
-            VINTAGE,
-            NewActivityType::Vintage,
-            vec![COND_SEEK, COND_CAMP_BUNDLE],
-        ),
+        NewActivityRow {
+            watchers: vec![VINTAGE_CAMP_WATCHER],
+            ..with_conds(
+                VINTAGE,
+                NewActivityType::Vintage,
+                vec![COND_SEEK, COND_CAMP_BUNDLE],
+            )
+        },
         with_conds(
             LUMINANCE,
             NewActivityType::LuminanceStoneChallenge,
             vec![COND_STAGE_TWO, COND_STAGE_TWO_UP, COND_FINAL_GALLERY],
         ),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
-        kind(FUNGUS, NewActivityType::FungusFighter),
+        with_watchers(
+            FUNGUS,
+            NewActivityType::FungusFighter,
+            vec![FUNGUS_CAPTURE_WATCHER],
+        ),
         kind(SEELIE, NewActivityType::TreasureSeelie),
         kind(SUMMER_TIME, NewActivityType::SummerTime),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
         kind(WINTER_CAMP, NewActivityType::WinterCamp),
-        with_conds(
-            HILICHURL,
-            NewActivityType::FindHilichurl,
-            vec![COND_HILICHURL_TWO],
-        ),
+        NewActivityRow {
+            watchers: vec![HILICHURL_DAY_WATCHER, HILICHURL_ANY_WATCHER],
+            ..with_conds(
+                HILICHURL,
+                NewActivityType::FindHilichurl,
+                vec![COND_HILICHURL_TWO],
+            )
+        },
         kind(DELIVERY, NewActivityType::Delivery),
     ];
     let level =

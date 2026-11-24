@@ -77,6 +77,8 @@ pub struct CardState {
     pub round_uses: BTreeMap<SkillId, u8>,
     /// Dice an `AbsorbUnusedDice` took into this card, for a `ReclaimDice`.
     pub absorbed: Vec<DieFace>,
+    /// The skill its creator had it prepare, besides any `prepare` of its own scripts.
+    pub prepares: Option<SkillId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -110,6 +112,10 @@ pub struct Field {
     pub passed: bool,
     pub round_vars: RoundVars,
     pub used_legend: bool,
+    /// Ids of the cards played this match.
+    pub played: BTreeSet<CardId>,
+    /// Supports that left play this match.
+    pub supports_discarded: u32,
 }
 
 /// `GCGEndReason` without `DEFAULT` and `GM`.
@@ -225,8 +231,8 @@ pub struct Duel {
     pub(crate) starting_decks: [Vec<CardId>; 2],
     /// Elements of the hits the last skill a character used dealt, reactions' included.
     pub(crate) skill_hits: Vec<DamageElement>,
-    /// The last skill a character used set off a reaction.
-    pub(crate) skill_reacted: bool,
+    /// The reaction skills the last skill a character used set off.
+    pub(crate) skill_reactions: Vec<SkillId>,
     /// Uses of each skill by each character this duel, effects and talents included.
     pub(crate) match_skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
     /// The attacking side's dice before paying, while its attack resolves.
@@ -281,7 +287,7 @@ impl Duel {
             log: Vec::new(),
             starting_decks: setup.seats.clone().map(|seat| seat.deck.cards),
             skill_hits: Vec::new(),
-            skill_reacted: false,
+            skill_reactions: Vec::new(),
             match_skill_uses: BTreeMap::new(),
             attack_dice: None,
             chosen_statuses: Vec::new(),
@@ -372,6 +378,7 @@ impl Duel {
             attached_to: None,
             round_uses: BTreeMap::new(),
             absorbed: Vec::new(),
+            prepares: None,
         };
         self.cards.insert(guid, card);
 
