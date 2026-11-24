@@ -1837,6 +1837,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ModifyBeHitDamageMixin", (28, 0)),
         ("ModifyDamageCountMixin", (48, 0)),
         ("ModifyDamageMixin", (1_694, 0)),
+        ("ModifySkillCDByModifierCountMixin", (3, 0)),
         ("MonsterDefendMixin", (68, 0)),
         ("MoveStateMixin", (1, 0)),
         ("ReduceHPDebts", (1, 0)),
