@@ -3,7 +3,9 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ActionParams, AvatarSkillRow, ConfigAction, TalentMixin};
+use open_shen_resources::{
+    ActionParams, AvatarSkillRow, ConfigAction, ConfigMixin, MixinParams, TalentMixin,
+};
 use open_shen_types::{FightProp, SkillDepotId, SkillId};
 use open_shen_world_combat::{
     FightProps, Layer, ShareCdId, check_share_cd, clear_share_cd as clear_player_share_cd,
@@ -13,6 +15,7 @@ use tracing::{debug, warn};
 
 use crate::exec::actions::skill::AvatarSkillStarted;
 use crate::exec::actions::top_owner;
+use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, eval};
 
 /// The `AbilityPropExcelConfigData` row official clamps `SKILL_CD_MINUS_RATIO` into.
@@ -276,6 +279,39 @@ pub(super) fn modify_avatar_skill_cd(
     Ok(())
 }
 
+/// Official `AbilityModifySkillCDByModifierCountMixin::handleMixinInvokeEntry`, per client invoke.
+pub(crate) fn modify_skill_cd_by_modifier_count(
+    world: &mut World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    _: MixinSlot,
+) -> Result<(), ExecError> {
+    let MixinParams::ModifySkillCdByModifierCount(params) = &mixin.params else {
+        return Err(ExecError::Invalid(mixin.type_name.clone()));
+    };
+    let avatar = ctx.entity;
+    if world.get::<Avatar>(avatar).is_none() {
+        debug!("{avatar}: ModifySkillCDByModifierCountMixin on a non-avatar");
+        return Ok(());
+    }
+    let skill = SkillId(params.skill_id);
+    let in_depot = depot_slots(world, avatar)
+        .iter()
+        .any(|(id, _)| *id == skill);
+    if skill.0 == 0 || !in_depot {
+        debug!(
+            "{avatar}: modifier count cd change for skill {} outside its depot",
+            skill.0
+        );
+        return Ok(());
+    }
+
+    let delta_s = eval(world, ctx, &mixin.type_name, &params.cd_delta);
+    change_skill_cd(world, avatar, skill, delta_s, 0.0);
+
+    Ok(())
+}
+
 /// Official `avatarShareCDSkillStartHandler`: the skill row's share cooldown, no skill cooldown.
 pub(super) fn avatar_share_cd_skill_start(
     world: &mut World,
@@ -335,14 +371,15 @@ mod tests {
     use open_shen_proto::game::SceneAvatarInfo;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{
-        ActionKind, ClearShareCdParams, DynamicFloat, ModifySkillCdParams, ShareCdSkillStartParams,
+        ActionKind, ClearShareCdParams, DynamicFloat, LocalId, MixinKind,
+        ModifySkillCdByModifierCountParams, ModifySkillCdParams, ShareCdSkillStartParams,
         SkillStartParams,
     };
     use open_shen_types::UnixMillis;
     use open_shen_world_combat::{ShareCharge, ShareCooldowns};
 
     use super::*;
-    use crate::exec::testing::{Stage, action, on_added};
+    use crate::exec::testing::{Stage, action, mixin, on_added};
     use crate::ids::InstancedAbilityId;
     use crate::testing::{
         BURST_SKILL, CD_DEPOT, CD_SKILL, CD_TALENT, ENERGY_CD_SKILL, ENERGY_CD_TALENT, OWNER,
@@ -574,6 +611,61 @@ mod tests {
         run(&mut stage, ability, 1);
 
         assert_eq!(cooldown(&stage, CD_SKILL), Some((10_000, vec![6_000])));
+    }
+
+    const COUNT_MIXIN: LocalId = LocalId::AbilityMixin {
+        mixin: 0,
+        config: 0,
+        action: 0,
+    };
+
+    fn by_modifier_count(skill: SkillId, delta_s: f32) -> open_shen_resources::Site {
+        let params = ModifySkillCdByModifierCountParams {
+            skill_id: skill.0,
+            cd_delta: DynamicFloat::Const(delta_s),
+        };
+        mixin(
+            MixinKind::ModifySkillCdByModifierCount,
+            MixinParams::ModifySkillCdByModifierCount(params),
+        )
+    }
+
+    #[test]
+    fn a_modifier_count_invoke_changes_the_skills_oldest_charge_by_its_delta() {
+        let mut stage = stage(&[]);
+        let avatar = stage.avatar;
+        let sites = vec![
+            (on_added(1), skill_start(CD_SKILL, 1.0)),
+            (COUNT_MIXIN, by_modifier_count(CD_SKILL, -2.0)),
+        ];
+        let ability = stage.ability(avatar, sites, &[]);
+        run(&mut stage, ability, 1);
+        run(&mut stage, ability, 1);
+
+        stage.invoke(avatar, ability, COUNT_MIXIN, None, AbilityData::default());
+
+        assert_eq!(
+            cooldown(&stage, CD_SKILL),
+            Some((10_000, vec![4_000, 6_000]))
+        );
+    }
+
+    #[test]
+    fn a_modifier_count_invoke_for_a_skill_outside_the_depot_changes_nothing() {
+        let mut stage = stage(&[]);
+        let avatar = stage.avatar;
+        let cooling = SkillCooldown {
+            start_ms: 10_000,
+            full_cd_ms: [6_000].into(),
+        };
+        let cooldowns = SkillCooldowns([(BURST_SKILL, cooling)].into());
+        stage.harness.world.entity_mut(avatar).insert(cooldowns);
+        let sites = vec![(COUNT_MIXIN, by_modifier_count(BURST_SKILL, -2.0))];
+        let ability = stage.ability(avatar, sites, &[]);
+
+        stage.invoke(avatar, ability, COUNT_MIXIN, None, AbilityData::default());
+
+        assert_eq!(cooldown(&stage, BURST_SKILL), Some((10_000, vec![6_000])));
     }
 
     fn share_charges(stage: &mut Stage) -> Vec<ShareCharge> {
