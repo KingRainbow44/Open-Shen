@@ -1169,7 +1169,7 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [x] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
   tell 045 the signatures.
 - [x] Add the in-game items to `crates/open-shen-world-combat/INDEX.md`; run the full gate.
-- [ ] M8 `reaction.rs` (design above): tests on `todo!()` stubs seen failing, then `HitSource`,
+- [x] M8 `reaction.rs` (design above): tests on `todo!()` stubs seen failing, then `HitSource`,
   `ShockSource`, `WatchedReaction` and the ability on `HpChange`, `CreatureDamaged` and
   `AvatarDied`; the amplify half waits on `amplify_reaction_type`.
 - [x] Route the four other official `Avatar::changeStamina` callers through
@@ -1637,3 +1637,9 @@ None.
 - [11-24-2026] (07:39:58) On `feat/world-ability-skill-cooldowns`: `share_cd.rs` gains
   `clear_share_cd` for 045's `ClearShareCD`; 045's `AvatarShareCDSkillStart` now calls
   `check_share_cd` and `update_share_cd`. In-game checks are on 045's entries.
+- [11-24-2026] (10:52:00) M8 server-side reactions on `feat/world-combat-server-reactions`:
+  `reaction.rs` resolves each hit's attack tag through official's 26-tag map to its source's
+  player and emits `WatchedReaction` after the damage; `HitSource` carries the hit's ability onto
+  `CreatureDamaged`, `HpChange` and `AvatarDied`. Not built: the Melt and Vaporize amplify half
+  (7.2 maps no `amplify_reaction_type`, client recovery). Tests seen failing on `todo!()` first;
+  in-game checks on the `reaction.rs` entry, unticked.

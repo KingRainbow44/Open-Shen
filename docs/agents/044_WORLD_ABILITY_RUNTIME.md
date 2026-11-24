@@ -1058,7 +1058,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on. Done:
   `docs/agents/056_PLAYER_AVATAR.md` follows official `foreachMyTalent` order (11-20).
 - [ ] `crates/open-shen-world-ability/INDEX.md` with the in-game items; run the full gate.
-- [ ] M8 `reaction_source.rs` (Modifiers design): tests on a `todo!()` stub seen failing, then
+- [x] M8 `reaction_source.rs` (Modifiers design): tests on a `todo!()` stub seen failing, then
   the shock source and the freeze reaction; `ConductShock` waits on a state's first source.
 
 ## Open questions
@@ -1641,3 +1641,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `TestLevel_Cold`), and `server_entity_wanted` puts the team entity's scene list between the
   defaults and the groups. Unit tests: the reader by plain and 7.2 keys, and a team entity in a
   level dungeon holding the default then the level team ability. In-game check on `team.rs`.
+- [11-24-2026] (10:52:00) M8 `reaction_source.rs` on `feat/world-combat-server-reactions`: a scene
+  caster's shock modifier keeps its applier as the target's `ShockSource`, a freeze modifier
+  reports `Freeze` for its applier's player. `ConductShock` stays unbuilt (no state first-source
+  tracking). Tests seen failing on `todo!()` first.

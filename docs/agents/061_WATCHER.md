@@ -518,7 +518,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `UseItemEvent` | 6 | `USE_ITEM` 6 | 054 `ItemUsed` | M5 |
 | `AvatarLevelupEvent` | 5 | `AVATAR_UPGRADE` 5 | 054 `AvatarLevelUp` | M5 |
 | `CombatMulticondConfigCommonEvent` | 5 | `COMBAT_MULTICOND_CONFIG_COMMON` 5 | client report (`WatcherEventTypeNotify`) | M5 |
-| `KilledBySpecificAbilityEvent` | 5 | `KILLED_BY_SPECIFIC_ABILITY` 5 | 043 `CreatureDied { attack_tag: Option<Arc<str>>, .. }`, matched on the tag (route) | M5 |
+| `KilledBySpecificAbilityEvent` | 5 | `KILLED_BY_SPECIFIC_ABILITY` 5 | 043 `AvatarDied { ability, .. }`, matched on the ability's name (route) | M5 |
 | `WeaponAwakenEvent` | 4 | `SPECIFIED_WEAPON_AWAKEN` 4 | 054 `WeaponRefined` | M5 |
 | `WearOrTakeOffEquipEvent` | 4 | `RELIQUARY_SET_NUM` 3, `WEAR_RELIQUARY` 1 | 054 `EquipChanged` | M5 |
 | `AbilityStatePassTimeEvent` | 3 | `ABILITY_STATE_PASS_TIME` 3 | 044 `AbilityStateChanged` (route) | M5 |
@@ -1078,7 +1078,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   and `VINTAGE_FINISH_CAMP` (062 reports), `GALLERY_BALLOON_REACH_SCORE` and
   `GALLERY_FALL_REACH_SCORE` (032 reports 051's settle scores), as designed in 062 under "Play
   watcher leaves". The other activity play kinds wait on their plays (listed there).
-- [ ] M8 combat reaction and ability kinds ("Stat collectors and records"): the reaction collector
+- [x] M8 combat reaction and ability kinds ("Stat collectors and records"): the reaction collector
   with `ELEMENT_REACTION_TIMELIMIT_NUM`, `_KILL_NUM` and `_DAMAGE_NUM` as `Leaf` entries,
   `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` and `KILLED_BY_SPECIFIC_ABILITY` as `Server` entries, and
   the seam's routes from 043's `WatchedReaction`, `CreatureDamaged` and `AvatarDied`; tests on
@@ -1712,3 +1712,11 @@ None.
   `GALLERY_FALL_REACH_SCORE` (032 from 051's settle), each step transcribed from its 3.4 class
   (`feat/feature-activity-play-watchers`). The other 3.4 activity play kinds of the catalog keep no
   entry until their plays exist (062 "Play watcher leaves").
+- [11-24-2026] (10:52:00) M8 combat reaction and ability kinds on
+  `feat/world-combat-server-reactions`: `stats::element_reaction` with `ReactionStats` (kept only
+  while the player holds one of the three reaction kinds) steps the `ELEMENT_REACTION_TIMELIMIT_*`
+  leaves; `hurt_by_ability` and `KilledByAbility` move `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` and
+  `KILLED_BY_SPECIFIC_ABILITY`; the seam routes 043's `WatchedReaction`, `CreatureDamaged` and
+  `AvatarDied`. Agent picks: the early-out above, and a p0 pair that fails to parse never holds.
+  Not built: `ELEMENT_REACTION` (no 3.4 type, all 29 rows are RoleCombat targets). Tests seen
+  failing on `todo!()` first; in-game checks on player-watcher's `stats.rs` and `table/stats.rs`.

@@ -13,7 +13,7 @@ authorities read.
 
 - `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
 - `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
-  (`hp.rs`), `AvatarSkillStart` (emitting `AvatarSkillStarted`; a burst with a special energy
+  (`hp.rs`; a parented `LoseHP` and `AttackByEnergy` name their ability on the `HpChange`), `AvatarSkillStart` (emitting `AvatarSkillStarted`; a burst with a special energy
   start cost spends the gauge unless the site's energy ratio is 0) and `ReviveElemEnergy`
   (`skill.rs`), `ReviveStamina` and `DeductStamina` (`stamina.rs`), the server override map and global value actions
   (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
@@ -113,7 +113,8 @@ authorities read.
   holds a shield mixin, or either holds a 7.2 mixin with no 3.4 hook that changes, absorbs or
   rejects a hit (`DEFENDER_7_2`, `ATTACKER_7_2`, audited against the whole 7.2 pack), or the
   attacker's or defender's team entity holds `AreaLevelOverrideMixin` (walked as official
-  `AbilityGlobalSubShieldMixin` walks it).
+  `AbilityGlobalSubShieldMixin` walks it). `DamageHooks.hit_source` runs whatever the switch: the
+  hit's ability from its caster's instance, and its modifier's applier, else the modifier owner.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
     `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack while an
     ability holding a `ModifyDamageMixin` for normal attacks is up; the HP bar drops by the
@@ -280,7 +281,8 @@ authorities read.
     page shows the new value at once, without a relog.
 - `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
   properties and `duration` evaluated on the parent instance; an applied one with a
-  `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`), lose
+  `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`, and
+  every applied one passes `reaction_source.rs`), lose
   HP, special float argument, override params, global values, add and remove ability (the
   client's echo of a held embryo is ignored, an add of another ability at an embryo id is
   refused while the embryo's instance is live), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
@@ -305,6 +307,10 @@ authorities read.
   `FallingDamageRatio` and the mute and rock ratio props into its `DamageProps`.
   - [ ] **In-game:** use Bennett's burst and stand in its field; the attributes page shows the
     attack bonus while inside and drops it after leaving.
+- `src/reaction_source.rs`: Official `recordElementReactionModifierSource`, for a scene caster's
+  modifier: `ElementAbility_Electric`'s shock modifiers keep their applier as the target's
+  world-combat `ShockSource`, `ElementAbility_Freeze`'s freeze modifiers report a `Freeze`
+  `WatchedReaction` for the applier's player. The `ConductShock` branch is not built.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,
   which also set world-combat's `HpGuards` slots (`Invincible`, `LockHP`, `NoHeal`, `Limbo`) as
   official `addAbilityState`; `HpThresholdRatios`, official's `Actor_HpThresholdRatio` pile
