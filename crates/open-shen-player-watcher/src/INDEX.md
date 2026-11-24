@@ -165,14 +165,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
   empty p0 or one listing the expedition's city) and `UPGRADE_TALENT` (no refresh).
-  - [ ] **In-game:** `avatar add 10000021 @<uid>`, `give 202 1000000`, `give 104003 20`,
+  - [x] **In-game:** `avatar add 10000021 @<uid>`, `give 202 1000000`, `give 104003 20`,
     `give 104111 1`, `give 100055 3`, `give 112011 3`; level Amber to 20 and ascend her once;
     handbook row 62000 (`AVATAR_PROMOTE_EXCLUDING_PLAYER` 1, Pyro) shows done.
   - [ ] **In-game:** resonate the traveler with Geo at a statue; achievement 80002
     (`ELEMENT_TYPE_CHANGE` 8) completes.
   - [ ] **In-game:** send any avatar on an expedition and wait it out; handbook row 60024
     (`AVATAR_EXPEDITION`) shows done.
-  - [ ] **In-game:** give Mora and an avatar's talent books, then level its talents three times;
+  - [x] **In-game:** give Mora and an avatar's talent books, then level its talents three times;
     handbook row 60053 (`UPGRADE_TALENT` 3) counts each one.
 - `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
   `FINISH_CHALLENGE_IN_DURATION`, `FINISH_CHALLENGE_LEFT_TIME`, fed by the game seam.
@@ -196,16 +196,16 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     it; reunion mission 52018 (`ANY_RELIQUARY_UPGRADE_NUM`) completes.
   - [ ] **In-game:** waits on the 7.2 web event listing watcher 5002005
     (`ANY_RELIQUARY_UPGRADE`): with it open, enhance any artifact once; 5002005 finishes.
-  - [ ] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
+  - [x] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
     `give 104013 100`, `give 114001 1`, `give 114002 1`, `give 112014 5`, `give 112011 3`; level
     the new Dull Blade to 20, ascend it, level it to 40 and ascend it again; achievement 80017
     (`WEAPON_PROMOTE` 2) completes.
-  - [ ] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
+  - [x] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
     4-star ring to +16; achievement 80027 (`RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` 17, rank 4)
     completes.
-  - [ ] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
+  - [x] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
     (`WEAPON_UPGRADE` 10) shows done, and still does after a relog.
-  - [ ] **In-game:** `give 11406`, `give 104013 100`, `give 202 1000000`; level the new
+  - [x] **In-game:** `give 11406`, `give 104013 100`, `give 202 1000000`; level the new
     sword 11406 to 20; handbook row 62029 (`SPECIFIED_WEAPON_UPGRADE` 11406, 20) shows
     done.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
@@ -235,7 +235,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     81074 completes on boarding and 81075 on getting off.
   - [x] **In-game:** on an account that never ran `unlockmap`, check achievement 80030
     (`UNLOCK_AREA` 1;2;3;4) is open, run `unlockmap`; 80030 completes with no relog.
-  - [ ] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
+  - [x] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
     `tp 1394 242 -316 3` and open the common chest of group 133002424 (config 424001); 80061
     shows one more. Open a chest outside Dragonspine; it does not move.
   - [x] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
@@ -266,7 +266,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [x] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run
     `tp 1338 290 -455 3` and ride the moving platform of group 133002434 (config 434002) to its
     last point, whose action marks `2013, 3, 1`; 80058 shows one more.
-  - [ ] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
+  - [x] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
     open a common chest; it shows one more.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city
