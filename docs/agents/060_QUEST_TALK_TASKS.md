@@ -637,7 +637,7 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   its claim-attendance path.
 - [x] Common pool from `Server/DailyTaskPool.json`: loader and fixture tests, then the draw's
   tag, related tag and satisfied cond tests, then `generate_tasks` builds the pool from it.
-- [ ] Coop graph step (design: Progress 11-24-2026 17:38): `BinOutput/Coop` loader and point
+- [x] Coop graph step (design: Progress 11-24-2026 17:38): `BinOutput/Coop` loader and point
   row fields, then `coop.rs` tests on `todo!()` stubs, then unlock, start, save, finish, the
   point finish by quest, the save point contents and conds, the `MAIN_COOP_*` watcher leaves.
 
@@ -1200,3 +1200,13 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
     with and without a configured end point, the point finish by quest, the end count conds, the
     login reload, the burst's chapter, the contents; the watcher matchers in the seam; one save
     round trip. In-game checks on `coop.rs` and the seam's watcher entry.
+- [11-24-2026] (18:32:25) Coop graph step built on `feat/quest-coop-graph` as designed at 17:38:
+  `MainCoopConfig` from `BinOutput/Coop` (19 configs in the pack), the point row graph columns
+  and lookups, and in `coop.rs` the unlock with its points and start coop, point start, save,
+  finish, the point finish by `endQuestList`, the login reload, the chapter and point protos,
+  `COND_MEET`, the two save point contents and the `MAIN_COOP_*` leaves (061). Tests seen failing
+  on `todo!()` first. Starting a middle point cancels the series, then the start point's quest is
+  accepted again while `MAIN_COOP_START` still holds (agent pick: left as the accept rechecks
+  give it). fmt and clippy pass; every test passes but five `open-shen-gcg-engine` pack tests,
+  which fail on card scripts in the current pack the engine does not read yet. In-game checks on
+  `coop.rs` and the seam's `watcher.rs`, not run. Not built as listed at 17:38.

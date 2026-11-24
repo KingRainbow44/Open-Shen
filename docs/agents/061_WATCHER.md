@@ -1803,3 +1803,8 @@ None.
   `Server` entry (p0 the bit, p1 the least ms), and the seam's route of 044's `AbilityStatePassed`
   with `is_non_animal_monster` as its timer hook. Tests seen failing on `todo!()` first; the
   in-game check on player-watcher's `table/stats.rs`, not run.
+- [11-24-2026] (18:32:25) `MAIN_COOP_SAVE_POINT_AND`, `MAIN_COOP_SAVE_POINT_OR` and
+  `MAIN_COOP_VAR_EQUAL` on `feat/quest-coop-graph`: `Leaf` entries the seam reports from
+  player-quest's `MainCoopSaved` (the `_AND` matcher marks each listed save point and steps on
+  the last) and `MainCoopVarSet`. Tests seen failing on `todo!()` first; the in-game check on the
+  seam's `watcher.rs`, not run.
