@@ -532,11 +532,22 @@ pub struct RaiseFishRow {
     pub fish_types: Vec<String>,
 }
 
-/// Official `ConfigHomeFishpond`; only the capacity is read.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+/// Official `ConfigHomeFishpond`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FishpondConfig {
     pub max_fish_count: u32,
+    pub fish_born_pos_list: Vec<HomeCommonPos>,
+}
+
+/// Official `ConfigHomeCommonPos`: a fish born point, relative to its pond.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct HomeCommonPos {
+    /// The 7.2 `Fishpond.json` names it `eulerAngles`, the scene point files `position`.
+    #[serde(alias = "eulerAngles")]
+    pub position: Vec3,
+    pub rotation: Vec3,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -1009,6 +1020,24 @@ mod tests {
         assert_eq!(save.main_house.furniture_id, ItemId(0));
         assert_eq!(save.door_list[0].furniture_id, ItemId(364302));
         assert!(save.is_set_born_pos);
+    }
+
+    #[test]
+    fn the_fishpond_file_reads_born_points_under_either_position_name() {
+        let file: FishpondFile = serde_json::from_str(
+            r#"{"fishpondMap": {"373601": {"fishBornPosList": [
+                 {"eulerAngles": {"x": -0.5, "z": -1.0}, "rotation": {"y": 300.0}},
+                 {"position": {"x": 2.0}}]}}}"#,
+        )
+        .unwrap();
+
+        let ponds = fishponds_by_id(file);
+
+        let born = &ponds[&ItemId(373601)].fish_born_pos_list;
+        assert_eq!(born[0].position, Vec3::new(-0.5, 0.0, -1.0));
+        assert_eq!(born[0].rotation, Vec3::new(0.0, 300.0, 0.0));
+        assert_eq!(born[1].position, Vec3::new(2.0, 0.0, 0.0));
+        assert_eq!(born.len(), 2);
     }
 
     #[test]

@@ -25,4 +25,16 @@ mod tests {
         assert_ne!(special, PityKey::of(GachaType::ActivityWeapon));
         assert_eq!(PityKey::of(GachaType::Standard).0, GachaType::Standard);
     }
+
+    #[test]
+    fn the_chronicled_wish_code_is_the_7_2_client_s() {
+        let codes = open_shen_proto::client_codes("v72").iter();
+        let mut gacha_types = codes.filter(|code| code.family == "gacha_type");
+        let chronicled = gacha_types.find(|code| code.name == "GACHA_TYPE_ACTIVITY_CITY");
+
+        assert_eq!(
+            chronicled.map(|code| code.code),
+            Some(GachaType::ActivityCity.code())
+        );
+    }
 }

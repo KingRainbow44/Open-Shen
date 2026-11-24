@@ -21,8 +21,8 @@ use crate::proto::{
     HomeDotPatternBin, HomeFieldBin, HomeFishCompBin, HomeFurnitureBin, HomeFurnitureGroupBin,
     HomeLimitedShopCompBin, HomeModuleBin, HomeNpcBin, HomePictureFrameBin,
     HomePictureFrameCompBin, HomePlantCompBin, HomePlantFieldBin, HomePlantSubFieldBin,
-    HomePondBin, HomePoseBin, HomeSceneArrangementBin, HomeSceneCompBin, HomeShopPoolRecordBin,
-    HomeSuiteBin,
+    HomePondBin, HomePoseBin, HomeSceneArrangementBin, HomeSceneCompBin, HomeScenePointFishBin,
+    HomeShopPoolRecordBin, HomeSuiteBin,
 };
 use crate::root::{HomeClock, HomeLevel, HomeOwnerCard};
 use crate::shop::{DjinnSpot, HomeLimitedShop};
@@ -360,7 +360,7 @@ fn load_frames(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 fn save_fish(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let fish = cx.root().get::<HomeFish>().cloned().unwrap_or_default();
     let mut ponds = Vec::new();
-    for (&module_id, module) in &fish.0 {
+    for (&module_id, module) in &fish.ponds {
         for (&guid, pond) in module {
             ponds.push(HomePondBin {
                 module_id,
@@ -373,8 +373,22 @@ fn save_fish(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         }
     }
 
+    let mut points = Vec::new();
+    for (&module_id, module) in &fish.points {
+        for (&(scene_id, local_entity_id), fish) in module {
+            points.push(HomeScenePointFishBin {
+                module_id,
+                scene_id: scene_id.0,
+                local_entity_id,
+                fish_ids: fish.iter().map(|id| id.0).collect(),
+                ..HomeScenePointFishBin::default()
+            });
+        }
+    }
+
     HomeFishCompBin {
         ponds,
+        points,
         ..HomeFishCompBin::default()
     }
     .encode(out);
@@ -392,8 +406,13 @@ fn load_fish(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             furniture_id: ItemId(pond.furniture_id),
             fish: pond.fish_ids.into_iter().map(ItemId).collect(),
         };
-        let module = fish.0.entry(pond.module_id).or_default();
+        let module = fish.ponds.entry(pond.module_id).or_default();
         module.insert(pond.guid, loaded);
+    }
+    for point in bin.points {
+        let key = (SceneId(point.scene_id), point.local_entity_id);
+        let module = fish.points.entry(point.module_id).or_default();
+        module.insert(key, point.fish_ids.into_iter().map(ItemId).collect());
     }
 
     cx.world().entity_mut(root).insert(fish);
@@ -939,10 +958,13 @@ mod tests {
             furniture_id: ItemId(373601),
             fish: vec![ItemId(379001), ItemId(379001)],
         };
-        entity.insert(HomeFish(BTreeMap::from([(
-            1,
-            BTreeMap::from([(30, pond)]),
-        )])));
+        entity.insert(HomeFish {
+            ponds: BTreeMap::from([(1, BTreeMap::from([(30, pond)]))]),
+            points: BTreeMap::from([(
+                1,
+                BTreeMap::from([((SceneId(2005), 2), vec![ItemId(379001)])]),
+            )]),
+        });
         mark_dirty(&mut world, root);
         let saved = snapshot(&mut world, registry.persist(), root)
             .unwrap()

@@ -1,15 +1,28 @@
-//! Fishponds and the fish each holds (official `HomeFishFarmingComp`).
+//! Fishponds, fishpond scene points and their fish (official `HomeFishFarmingComp`).
 
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{HomeFishFarmingInfo, HomeFishFarmingInfoNotify};
-use open_shen_resources::{HomeTables, RaiseFishRow};
-use open_shen_types::{ItemId, Retcode, SceneId, Uid};
+use open_shen_proto::game::{
+    HomeFishFarmingInfo, HomeFishFarmingInfoNotify, HomeScenePointFishFarmingInfo,
+    HomeScenePointFishFarmingInfoNotify, MonsterBornType, VisionType,
+};
+use open_shen_resources::{HomeCommonPos, HomeTables, RaiseFishRow, ResourcePack};
+use open_shen_types::{ItemId, MonsterId, Retcode, SceneId, Uid};
+use open_shen_world_gadget::{MonsterSpawn, child_pose, spawn_monster};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+use tracing::debug;
 
-use crate::module::{HomeModules, ModuleState};
+use crate::arrangement::{Furniture, Pose};
+use crate::module::{HomeModules, ModuleState, current_module};
 use crate::root::home_root;
+use crate::scenes::live_scene;
+use crate::spawn::{HomeSpawned, SpawnSource};
 use crate::visitors::{HomeRole, role};
+
+/// The special furniture type official 3.4 lets into a fishpond scene point.
+const POINT_FISH_TYPE: &str = "Fish";
 
 /// A pond piece's fish; they stay while its guid holds the same furniture.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -19,16 +32,37 @@ pub struct Pond {
     pub fish: Vec<ItemId>,
 }
 
-/// Module id to pond guid to its pond, saved in `world-home/fish`.
+/// Each module's ponds by guid and scene point fish, saved in `world-home/fish`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct HomeFish(pub BTreeMap<u32, BTreeMap<u32, Pond>>);
+pub struct HomeFish {
+    pub ponds: BTreeMap<u32, BTreeMap<u32, Pond>>,
+    /// By scene and local entity id.
+    pub points: BTreeMap<u32, BTreeMap<(SceneId, u32), Vec<ItemId>>>,
+}
 
 /// A checked `HomeUpdateFishFarmingInfoReq`; `needed` is what the owner must hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FishPlan {
     module_id: u32,
+    guid: u32,
     ponds: BTreeMap<u32, Pond>,
     pub needed: BTreeMap<ItemId, u32>,
+}
+
+/// A checked `HomeUpdateScenePointFishFarmingInfoReq`; `needed` is what the owner must hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PointFishPlan {
+    module_id: u32,
+    point: (SceneId, u32),
+    fish: Vec<ItemId>,
+    pub needed: BTreeMap<ItemId, u32>,
+}
+
+/// The pond a spawned fish swims in, so one pond's fish refresh alone.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FishPond {
+    Furniture(u32),
+    ScenePoint(u32),
 }
 
 /// Official `HomeModuleFishFarmingData::fromData` for every scene of `module`.
@@ -92,20 +126,105 @@ pub fn check_update(
     }
     pond.fish = fish;
 
-    let mut needed = BTreeMap::new();
-    for id in ponds.values().flat_map(|pond| &pond.fish) {
-        *needed.entry(*id).or_default() += 1;
-    }
+    let points = current_points(world);
+    let needed = count_fish(&ponds, &points);
 
     Ok(FishPlan {
         module_id,
+        guid,
         ponds,
         needed,
     })
 }
 
+/// Stores the ponds, then official `refreshHomeFishMonster` for the updated one.
 pub fn apply_update(world: &mut World, plan: FishPlan) {
+    let scene_id = plan.ponds.get(&plan.guid).map(|pond| pond.scene_id);
     store(world, plan.module_id, plan.ponds);
+    if let Some(scene_id) = scene_id {
+        refresh_fish(world, scene_id, FishPond::Furniture(plan.guid));
+    }
+}
+
+/// Official `onHomeUpdateScenePointFishFarmingInfoReq` up to the owner's fish counts.
+pub fn check_point_update(
+    world: &World,
+    player: Entity,
+    uid: Uid,
+    info: &HomeScenePointFishFarmingInfo,
+) -> Result<PointFishPlan, Retcode> {
+    if role(world, uid) != HomeRole::Owner || home_root(world).is_none() {
+        return Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
+    }
+    let presence = world
+        .get::<ScenePresence>(player)
+        .ok_or(Retcode::CUR_SCENE_IS_NULL)?;
+    let scene_id = SceneId(info.scene_id);
+    if presence.scene_id != scene_id {
+        return Err(Retcode::FAIL);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let point = (scene_id, info.local_entity_id);
+    let config = data
+        .scene()
+        .fishpond_points
+        .get(&point)
+        .ok_or(Retcode::FAIL)?;
+    let fish: Vec<ItemId> = info.fish_id_list.iter().copied().map(ItemId).collect();
+    if fish.len() > config.max_fish_count as usize {
+        return Err(Retcode::FAIL);
+    }
+    let tables = data.home();
+    if fish
+        .iter()
+        .any(|id| special_type(tables, *id) != POINT_FISH_TYPE)
+    {
+        return Err(Retcode::HOME_INVALID_CLIENT_PARAM);
+    }
+
+    let (module_id, ponds) = current_ponds(world).ok_or(Retcode::FAIL)?;
+    let mut points = current_points(world);
+    points.insert(point, fish.clone());
+    let needed = count_fish(&ponds, &points);
+
+    Ok(PointFishPlan {
+        module_id,
+        point,
+        fish,
+        needed,
+    })
+}
+
+/// Stores the point's fish, then official `refreshHomeScenePointFishMonster` for it.
+pub fn apply_point_update(world: &mut World, plan: PointFishPlan) {
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    let (scene_id, local_id) = plan.point;
+    if let Some(mut fish) = world.get_mut::<HomeFish>(root) {
+        let points = fish.points.entry(plan.module_id).or_default();
+        points.insert(plan.point, plan.fish);
+    }
+
+    refresh_fish(world, scene_id, FishPond::ScenePoint(local_id));
+}
+
+/// Official `fillScenePointFishFarmingData`: every scene point of the current module.
+pub fn point_info_notify(world: &World) -> HomeScenePointFishFarmingInfoNotify {
+    let points = current_points(world);
+    let list = points.iter().map(
+        |(&(scene_id, local_id), fish)| HomeScenePointFishFarmingInfo {
+            scene_id: scene_id.0,
+            local_entity_id: local_id,
+            fish_id_list: fish.iter().map(|id| id.0).collect(),
+            ..HomeScenePointFishFarmingInfo::default()
+        },
+    );
+    HomeScenePointFishFarmingInfoNotify {
+        fish_farming_info_list: list.collect(),
+        ..HomeScenePointFishFarmingInfoNotify::default()
+    }
 }
 
 /// Official `fillCurFishFarmingData`: every pond of the current module.
@@ -139,6 +258,81 @@ pub(crate) fn on_arranged(world: &mut World) {
     }
 }
 
+/// Official `fillAllHomeFishMonsterInfo` for one live scene: its ponds' fish, then its points'.
+pub(crate) fn spawn_scene_fish(world: &mut World, scene: Entity, scene_id: SceneId) {
+    let ponds = current_ponds(world)
+        .map(|(_, ponds)| ponds)
+        .unwrap_or_default();
+    for (guid, pond) in ponds.iter().filter(|(_, pond)| pond.scene_id == scene_id) {
+        spawn_pond_fish(
+            world,
+            scene,
+            scene_id,
+            FishPond::Furniture(*guid),
+            &pond.fish,
+        );
+    }
+
+    let points = current_points(world);
+    for ((_, local_id), fish) in points.iter().filter(|((scene, _), _)| *scene == scene_id) {
+        spawn_pond_fish(
+            world,
+            scene,
+            scene_id,
+            FishPond::ScenePoint(*local_id),
+            fish,
+        );
+    }
+}
+
+/// Official `randomSelect`: all in order when `count` covers them, else a sample in list order.
+pub(crate) fn pick_born(
+    rng: &mut WorldRng,
+    list: &[HomeCommonPos],
+    count: usize,
+) -> Vec<HomeCommonPos> {
+    if count >= list.len() {
+        return list.to_vec();
+    }
+    if count == 1 {
+        let index = rng.below(list.len() as u32) as usize;
+        return vec![list[index]];
+    }
+
+    let mut picked = Vec::with_capacity(count);
+    for (index, point) in list.iter().enumerate() {
+        let wanted = count - picked.len();
+        if wanted == 0 {
+            break;
+        }
+        if (rng.below((list.len() - index) as u32) as usize) < wanted {
+            picked.push(*point);
+        }
+    }
+
+    picked
+}
+
+/// Official `fillFishAnimalInfo`: fish `i` on `born[i]`, turned by `parent`, if it has an animal row.
+pub(crate) fn place_fish(
+    tables: &HomeTables,
+    fish: &[ItemId],
+    parent: Pose,
+    born: &[HomeCommonPos],
+) -> Vec<(MonsterId, Pose)> {
+    let mut placed = Vec::new();
+    for (id, point) in fish.iter().zip(born) {
+        let Some(row) = tables.animals.get(*id) else {
+            debug!("home fish {id} has no animal row, not spawned");
+            continue;
+        };
+        let (pos, rot) = child_pose(parent.pos, parent.rot, point.position, point.rotation);
+        placed.push((row.monster_id, Pose { pos, rot }));
+    }
+
+    placed
+}
+
 /// The current module's ponds, the stored fish synced to its layout.
 fn current_ponds(world: &World) -> Option<(u32, BTreeMap<u32, Pond>)> {
     let root = home_root(world)?;
@@ -147,11 +341,126 @@ fn current_ponds(world: &World) -> Option<(u32, BTreeMap<u32, Pond>)> {
     let empty = BTreeMap::new();
     let stored = world
         .get::<HomeFish>(root)
-        .and_then(|fish| fish.0.get(&module.module_id))
+        .and_then(|fish| fish.ponds.get(&module.module_id))
         .unwrap_or(&empty);
     let tables = world.resource::<GameData>().0.home();
 
     Some((module.module_id, sync_ponds(tables, module, stored)))
+}
+
+fn current_points(world: &World) -> BTreeMap<(SceneId, u32), Vec<ItemId>> {
+    let Some(root) = home_root(world) else {
+        return BTreeMap::new();
+    };
+    let module_id = world
+        .get::<HomeModules>(root)
+        .and_then(|modules| modules.current);
+    let fish = world.get::<HomeFish>(root);
+    let points = module_id.and_then(|module_id| fish?.points.get(&module_id));
+
+    points.cloned().unwrap_or_default()
+}
+
+fn count_fish(
+    ponds: &BTreeMap<u32, Pond>,
+    points: &BTreeMap<(SceneId, u32), Vec<ItemId>>,
+) -> BTreeMap<ItemId, u32> {
+    let mut needed = BTreeMap::new();
+    let pond_fish = ponds.values().flat_map(|pond| &pond.fish);
+    for id in pond_fish.chain(points.values().flatten()) {
+        *needed.entry(*id).or_default() += 1;
+    }
+    needed
+}
+
+/// Official `clearHomeFishMonster` then the pond's spawn, in its scene while that is live.
+fn refresh_fish(world: &mut World, scene_id: SceneId, pond: FishPond) {
+    let Some(scene) = live_scene(world, scene_id) else {
+        return;
+    };
+    let mut spawned = world.query::<(Entity, &HomeSpawned, &FishPond)>();
+    let old: Vec<Entity> = spawned
+        .iter(world)
+        .filter(|(_, spawned, swims_in)| spawned.scene_id == scene_id && **swims_in == pond)
+        .map(|(entity, _, _)| entity)
+        .collect();
+    let vision = VisionContext {
+        kind: VisionType::MISS,
+        param: 0,
+    };
+    despawn_entities(world, &old, vision);
+
+    let fish = match pond {
+        FishPond::Furniture(guid) => current_ponds(world)
+            .and_then(|(_, mut ponds)| ponds.remove(&guid))
+            .map(|pond| pond.fish),
+        FishPond::ScenePoint(local_id) => current_points(world).remove(&(scene_id, local_id)),
+    };
+    spawn_pond_fish(world, scene, scene_id, pond, &fish.unwrap_or_default());
+}
+
+/// Official `fillHomeFishMonsterInfo` and `fillHomeScenePointFishMonsterInfo`, then each spawn.
+fn spawn_pond_fish(
+    world: &mut World,
+    scene: Entity,
+    scene_id: SceneId,
+    pond: FishPond,
+    fish: &[ItemId],
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some((parent, born_list)) = pond_config(world, &data, scene_id, pond) else {
+        return;
+    };
+    let born = pick_born(&mut world.resource_mut::<WorldRng>(), born_list, fish.len());
+
+    for (monster_id, pose) in place_fish(data.home(), fish, parent, &born) {
+        let source = HomeSpawned {
+            scene_id,
+            source: SpawnSource::Fish,
+        };
+        let entity = world.spawn((source, pond)).id();
+        let spawn = MonsterSpawn {
+            entity: Some(entity),
+            scene,
+            monster_id,
+            pos: pose.pos,
+            rot: pose.rot,
+            level: 1,
+            born: MonsterBornType::DEFAULT,
+            script: None,
+        };
+        if let Err(error) = spawn_monster(world, spawn) {
+            debug!("home fish monster {monster_id} not spawned: {error}");
+            world.despawn(entity);
+        }
+    }
+}
+
+/// The pond's pose and born points; a scene point's are absolute, so its pose is zero.
+fn pond_config<'d>(
+    world: &World,
+    data: &'d ResourcePack,
+    scene_id: SceneId,
+    pond: FishPond,
+) -> Option<(Pose, &'d [HomeCommonPos])> {
+    match pond {
+        FishPond::Furniture(guid) => {
+            let piece = pond_piece(world, scene_id, guid)?;
+            let config = data.home().fishponds.get(&piece.furniture_id)?;
+            Some((piece.pose, &config.fish_born_pos_list))
+        }
+        FishPond::ScenePoint(local_id) => {
+            let config = data.scene().fishpond_points.get(&(scene_id, local_id))?;
+            Some((Pose::default(), &config.fish_born_pos_list))
+        }
+    }
+}
+
+/// The deployed piece `guid` of the current module's `scene_id`.
+fn pond_piece(world: &World, scene_id: SceneId, guid: u32) -> Option<Furniture> {
+    let scene = current_module(world)?.scenes.get(&scene_id)?;
+    let mut deployed = scene.blocks.values().flat_map(|block| &block.deployed);
+    deployed.find(|piece| piece.guid == guid).copied()
 }
 
 fn store(world: &mut World, module_id: u32, ponds: BTreeMap<u32, Pond>) {
@@ -159,7 +468,7 @@ fn store(world: &mut World, module_id: u32, ponds: BTreeMap<u32, Pond>) {
         return;
     };
     if let Some(mut fish) = world.get_mut::<HomeFish>(root) {
-        fish.0.insert(module_id, ponds);
+        fish.ponds.insert(module_id, ponds);
     }
 }
 
@@ -182,9 +491,12 @@ mod tests {
     use super::*;
     use crate::arrangement::Furniture;
     use crate::module::choose_first_module;
+    use open_shen_types::Vec3;
+    use open_shen_world_scene::kind::SceneKind;
+
     use crate::testing::{
-        EXTERIOR, FISH, GUEST, LAVA_FISH, LAVA_POND, OWNER, POND, POND_CAPACITY, ROOM, TABLE, TANK,
-        piece, tables, world,
+        EXTERIOR, FISH, FISH_MONSTER, FISH_POINT, GUEST, LAVA_FISH, LAVA_POND, OTHER_FISH_POINT,
+        OWNER, POINT_CAPACITY, POND, POND_CAPACITY, ROOM, TABLE, TANK, piece, tables, world,
     };
 
     fn module_with(pieces: &[(SceneId, Furniture)]) -> ModuleState {
@@ -212,10 +524,54 @@ mod tests {
         let root = home_root(&world).unwrap();
         let mut modules = world.get_mut::<HomeModules>(root).unwrap();
         *modules.modules.get_mut(&1).unwrap() = module_with(pieces);
+        let fish = HomeFish {
+            ponds: BTreeMap::from([(1, ponds)]),
+            ..HomeFish::default()
+        };
+        world.entity_mut(root).insert(fish);
         world
-            .entity_mut(root)
-            .insert(HomeFish(BTreeMap::from([(1, ponds)])));
-        world
+    }
+
+    /// `pond_world` with `OWNER` spawned in `scene_id` and `points` stored for module 1.
+    fn point_world(
+        scene_id: SceneId,
+        ponds: BTreeMap<u32, Pond>,
+        points: BTreeMap<(SceneId, u32), Vec<ItemId>>,
+    ) -> (World, Entity) {
+        let mut world = pond_world(&[(EXTERIOR, piece(POND, 30))], ponds);
+        let root = home_root(&world).unwrap();
+        let mut fish = world.get_mut::<HomeFish>(root).unwrap();
+        fish.points.insert(1, points);
+        let player = spawn_player(&mut world, OWNER).unwrap();
+        let presence = ScenePresence {
+            scene: Entity::PLACEHOLDER,
+            scene_id,
+            kind: SceneKind::HomeWorld,
+        };
+        world.entity_mut(player).insert(presence);
+        (world, player)
+    }
+
+    fn point_info(local_id: u32, fish: &[ItemId]) -> HomeScenePointFishFarmingInfo {
+        HomeScenePointFishFarmingInfo {
+            scene_id: EXTERIOR.0,
+            local_entity_id: local_id,
+            fish_id_list: fish.iter().map(|id| id.0).collect(),
+            ..HomeScenePointFishFarmingInfo::default()
+        }
+    }
+
+    fn born(x: f32, yaw: f32) -> HomeCommonPos {
+        HomeCommonPos {
+            position: Vec3::new(x, 0.0, 0.0),
+            rotation: Vec3::new(0.0, yaw, 0.0),
+        }
+    }
+
+    fn near(got: Vec3, want: Vec3) -> bool {
+        (got.x - want.x).abs() < 1e-4
+            && (got.y - want.y).abs() < 1e-4
+            && (got.z - want.z).abs() < 1e-4
     }
 
     fn info(guid: u32, fish: &[ItemId]) -> HomeFishFarmingInfo {
@@ -332,11 +688,145 @@ mod tests {
         on_arranged(&mut world);
 
         let root = home_root(&world).unwrap();
-        let stored = &world.get::<HomeFish>(root).unwrap().0[&1];
+        let stored = &world.get::<HomeFish>(root).unwrap().ponds[&1];
         assert_eq!(*stored, BTreeMap::from([(30, pond(EXTERIOR, POND, &[]))]));
         let sent = world.resource_mut::<Outbox>().take();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].to, Recipient::Player(OWNER));
         assert!(HomeFishFarmingInfoNotify::try_from(sent[0].packet.clone()).is_ok());
+    }
+
+    #[test]
+    fn born_points_are_all_kept_in_order_when_the_pond_has_no_more() {
+        let list = [born(1.0, 0.0), born(2.0, 0.0), born(3.0, 0.0)];
+        let mut rng = WorldRng::from_seed(1);
+
+        assert_eq!(pick_born(&mut rng, &list, 3), list);
+        assert_eq!(pick_born(&mut rng, &list, 5), list);
+        assert!(pick_born(&mut rng, &list, 0).is_empty());
+    }
+
+    #[test]
+    fn born_points_are_a_sample_in_list_order_when_the_pond_has_more() {
+        let list: Vec<HomeCommonPos> = (0..10).map(|x| born(x as f32, 0.0)).collect();
+        let mut rng = WorldRng::from_seed(1);
+
+        let picked = pick_born(&mut rng, &list, 4);
+        let one = pick_born(&mut rng, &list, 1);
+
+        assert_eq!(picked.len(), 4);
+        let xs: Vec<f32> = picked.iter().map(|point| point.position.x).collect();
+        assert!(xs.windows(2).all(|pair| pair[0] < pair[1]), "{xs:?}");
+        assert_eq!(one.len(), 1);
+        assert!(list.contains(&one[0]));
+    }
+
+    #[test]
+    fn each_fish_lands_on_its_born_point_turned_by_the_ponds_pose() {
+        let parent = piece(POND, 30).pose;
+
+        let placed = place_fish(&tables(), &[FISH], parent, &[born(1.0, 30.0)]);
+
+        assert_eq!(placed.len(), 1);
+        let (monster_id, pose) = placed[0];
+        assert_eq!(monster_id, FISH_MONSTER);
+        assert!(near(pose.pos, Vec3::new(1.0, 2.0, 2.0)), "{:?}", pose.pos);
+        assert!(near(pose.rot, Vec3::new(0.0, 120.0, 0.0)), "{:?}", pose.rot);
+    }
+
+    #[test]
+    fn a_fish_without_an_animal_row_is_left_out_and_keeps_its_point() {
+        let parent = Pose::default();
+        let points = [born(1.0, 0.0), born(2.0, 0.0), born(3.0, 0.0)];
+
+        let placed = place_fish(&tables(), &[TABLE, FISH], parent, &points);
+
+        assert_eq!(placed.len(), 1);
+        assert!(near(placed[0].1.pos, Vec3::new(2.0, 0.0, 0.0)));
+    }
+
+    #[test]
+    fn a_scene_point_update_is_refused_in_official_order() {
+        let (mut world, player) = point_world(EXTERIOR, BTreeMap::new(), BTreeMap::new());
+        let too_many = vec![FISH; POINT_CAPACITY as usize + 1];
+        let code = |world: &World, uid, info: HomeScenePointFishFarmingInfo| {
+            check_point_update(world, player, uid, &info).unwrap_err()
+        };
+
+        assert_eq!(
+            code(&world, GUEST, point_info(FISH_POINT, &[FISH])),
+            Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD
+        );
+        assert_eq!(code(&world, OWNER, point_info(9, &[FISH])), Retcode::FAIL);
+        assert_eq!(
+            code(&world, OWNER, point_info(FISH_POINT, &too_many)),
+            Retcode::FAIL
+        );
+        assert_eq!(
+            code(&world, OWNER, point_info(FISH_POINT, &[LAVA_FISH])),
+            Retcode::HOME_INVALID_CLIENT_PARAM
+        );
+        assert!(
+            check_point_update(&world, player, OWNER, &point_info(FISH_POINT, &[FISH])).is_ok()
+        );
+        let room = ScenePresence {
+            scene: Entity::PLACEHOLDER,
+            scene_id: ROOM,
+            kind: SceneKind::HomeRoom,
+        };
+        world.entity_mut(player).insert(room);
+        assert_eq!(
+            code(&world, OWNER, point_info(FISH_POINT, &[FISH])),
+            Retcode::FAIL
+        );
+        world.entity_mut(player).remove::<ScenePresence>();
+        assert_eq!(
+            code(&world, OWNER, point_info(FISH_POINT, &[FISH])),
+            Retcode::CUR_SCENE_IS_NULL
+        );
+    }
+
+    #[test]
+    fn a_scene_point_update_needs_the_fish_of_every_pond_and_other_point() {
+        let ponds = BTreeMap::from([(30, pond(EXTERIOR, POND, &[FISH]))]);
+        let points = BTreeMap::from([
+            ((EXTERIOR, FISH_POINT), vec![FISH, FISH, FISH]),
+            ((EXTERIOR, OTHER_FISH_POINT), vec![FISH]),
+        ]);
+        let (world, player) = point_world(EXTERIOR, ponds, points);
+
+        let plan = check_point_update(
+            &world,
+            player,
+            OWNER,
+            &point_info(FISH_POINT, &[FISH, FISH]),
+        )
+        .unwrap();
+
+        assert_eq!(plan.needed, BTreeMap::from([(FISH, 4)]));
+    }
+
+    #[test]
+    fn an_applied_scene_point_update_is_stored_and_notified() {
+        let (mut world, player) = point_world(EXTERIOR, BTreeMap::new(), BTreeMap::new());
+        let info = point_info(FISH_POINT, &[FISH]);
+        let plan = check_point_update(&world, player, OWNER, &info).unwrap();
+
+        apply_point_update(&mut world, plan);
+
+        let root = home_root(&world).unwrap();
+        let stored = &world.get::<HomeFish>(root).unwrap().points[&1];
+        assert_eq!(stored[&(EXTERIOR, FISH_POINT)], [FISH]);
+        assert_eq!(point_info_notify(&world).fish_farming_info_list, [info]);
+    }
+
+    #[test]
+    fn the_pond_check_counts_the_scene_point_fish() {
+        let points = BTreeMap::from([((EXTERIOR, FISH_POINT), vec![FISH])]);
+        let (world, _) = point_world(EXTERIOR, BTreeMap::new(), points);
+
+        let plan = check_update(&world, OWNER, &info(30, &[FISH])).unwrap();
+
+        assert_eq!(plan.needed, BTreeMap::from([(FISH, 2)]));
     }
 }
