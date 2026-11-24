@@ -236,7 +236,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     command, then log back in; Events Overview does not list Wavebinder.
   - [x] **In-game:** run the same `set` and `remove` commands with the player in the world, then
     the same `set` again; Events Overview lists Wavebinder again without relogging.
-  - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
+  - [x] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without
     relogging.
 - `src/luminance.rs`: The `LUMINANCE_STONE_CHALLENGE` kind's stage track (official
