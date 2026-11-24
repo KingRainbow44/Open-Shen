@@ -474,6 +474,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::ElementReactionTimelimitKillNum),
     leaf(T::ElementReactionTimelimitDamageNum),
     server(
+        T::AbilityStatePassTime,
+        On::AbilityStatePassed,
+        stats::ability_state_pass_time,
+        None,
+    ),
+    server(
         T::MaxCriticalDamage,
         On::RecordRaised,
         stats::max_critical_damage,

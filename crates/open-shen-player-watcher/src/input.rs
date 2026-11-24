@@ -180,6 +180,11 @@ pub enum WatcherEvent {
     },
     /// Official `TimeIntervalHurtByAbilityEvent`, once per ability name kept in the interval.
     IntervalHurtByAbility(&'static str),
+    /// Official `AbilityStatePassTimeEvent`: a 3.4 state bit a monster held that long.
+    AbilityStatePassed {
+        state: u32,
+        pass_time_ms: u64,
+    },
     /// Official `KilledBySpecificAbilityEvent`: the ability behind the avatar's death.
     KilledByAbility {
         ability: String,
@@ -260,6 +265,7 @@ pub enum EventKind {
     Interval,
     IntervalAbilityStates,
     IntervalHurtByAbility,
+    AbilityStatePassed,
     KilledByAbility,
     RecordRaised,
 }
@@ -307,6 +313,7 @@ impl WatcherEvent {
             Self::Interval(_) => EventKind::Interval,
             Self::IntervalAbilityStates { .. } => EventKind::IntervalAbilityStates,
             Self::IntervalHurtByAbility(_) => EventKind::IntervalHurtByAbility,
+            Self::AbilityStatePassed { .. } => EventKind::AbilityStatePassed,
             Self::KilledByAbility { .. } => EventKind::KilledByAbility,
             Self::RecordRaised(_) => EventKind::RecordRaised,
         }

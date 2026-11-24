@@ -150,7 +150,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `Interval`, `IntervalAbilityStates` and `IntervalHurtByAbility`, then clears; only
   `SceneObj_Storm_Lightning` is kept, official `ALLOW_ABILITY_NAME_SET`), `state_code` (3.4's `ConfigElementType` bits, as the 7.2 client keeps them), `Records`
   (saved, each only rises, `RecordRaised` on a rise), `raise_dash`, `raise_fly`,
-  `raise_critical_damage`, `is_animal` (feature tag 9001), and `motion_changed`
+  `raise_critical_damage`, `ability_state_passed` (a monster's state held above 2999 ms with a
+  3.4 bit, as `AbilityStatePassed`), `is_animal` (feature tag 9001), and `motion_changed`
   (`MotionTimes` on the avatar: a dash start shake, a climb, a dash or glide starting, a stop
   raising its record, a running one raising it at most every 2 s; no fly record in a transfer).
   - [ ] **In-game:** with achievement 82061 (`USE_ENERGY_SKILL_NUM_TIMELIMIT` 5) open, cast five
@@ -298,7 +299,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   and `KILLED_BY_SPECIFIC_ABILITY` (p0's names, `;` or `,` separated, list the tick's or the
   death's ability), `MAX_DASH_TIME`, `MAX_FLY_TIME` and
   `MAX_FLY_MAP_DISTANCE` (progress set to the record, the last only above 0, on a rise and as
-  their refresh).
+  their refresh), and `ABILITY_STATE_PASS_TIME` (p0's state bit held at least p1 ms).
+  - [ ] **In-game:** with achievement 82019 (`ABILITY_STATE_PASS_TIME` 65536, 10000 ms) open,
+    freeze a hilichurl (Hydro, then Cryo) and keep it frozen for more than 10 s; 82019 completes.
+    A freeze of a few seconds leaves it open.
   - [ ] **In-game:** with activity watchers 5006001 to 5006004 (`CLIMB`, `FLY`, `DASH`,
     `CUR_AVATAR_HURT`) live, climb, glide, sprint and take a hit, a second apart; each counts one.
   - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a
