@@ -91,8 +91,8 @@ pub enum ItemClass {
     UsedOnGain,
 }
 
-/// The `useOnGain` ops; the codex runs its own on `ItemUsed`. Any other stays unclassified.
-const ON_GAIN_OPS: [ItemUseOp; 7] = [
+/// The `useOnGain` ops; the codex and card game run theirs on `ItemUsed`. Others stay unclassified.
+const ON_GAIN_OPS: [ItemUseOp; 11] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
@@ -100,6 +100,10 @@ const ON_GAIN_OPS: [ItemUseOp; 7] = [
     ItemUseOp::GainCostume,
     ItemUseOp::GainAvatarTalentMaterial,
     ItemUseOp::UnlockCodex,
+    ItemUseOp::GainGcgCard,
+    ItemUseOp::GainGcgCardFace,
+    ItemUseOp::GainGcgCardBack,
+    ItemUseOp::GainGcgCardField,
 ];
 
 /// Virtual items that are applied on gain and never stored.
@@ -215,9 +219,11 @@ fn init_world(world: &mut World, _: &WorldInit) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{ItemTables, ItemUse, MaterialRow, Table, WeaponTables};
+
     use super::*;
     use crate::basic::testing::{
-        CHAIR, DULL_BLADE, Harness, NOW, ON_GAIN, ORE, RELIC, UID, UNWEIGHTED_RELIC,
+        CHAIR, DULL_BLADE, GCG_CARD, Harness, NOW, ON_GAIN, ORE, RELIC, UID, UNWEIGHTED_RELIC,
     };
 
     #[test]
@@ -282,11 +288,45 @@ mod tests {
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
         assert_eq!(classify(&data, ORE), Some(ItemClass::Material));
         assert_eq!(classify(&data, ON_GAIN), None);
+        assert_eq!(classify(&data, GCG_CARD), Some(ItemClass::UsedOnGain));
         assert_eq!(classify(&data, RELIC), Some(ItemClass::Reliquary));
         assert_eq!(classify(&data, UNWEIGHTED_RELIC), None);
         assert_eq!(classify(&data, CHAIR), Some(ItemClass::Furniture));
         assert_eq!(class(104_014), None);
         assert_eq!(class(319), None);
         assert_eq!(class(42), None);
+    }
+
+    #[test]
+    fn every_card_game_gain_op_is_used_on_gain() {
+        let ops = [
+            ItemUseOp::GainGcgCard,
+            ItemUseOp::GainGcgCardFace,
+            ItemUseOp::GainGcgCardBack,
+            ItemUseOp::GainGcgCardField,
+        ];
+        let row = |(id, use_op)| MaterialRow {
+            id: ItemId(id),
+            item_type: ItemType::Material,
+            stack_limit: 1,
+            use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op,
+                use_param: vec!["0".to_owned()],
+            }],
+            ..MaterialRow::default()
+        };
+        let rows = (1..).zip(ops).map(row).collect();
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_weapon(WeaponTables::default());
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", rows).unwrap(),
+            ..ItemTables::default()
+        });
+
+        for (id, op) in (1..).zip(ops) {
+            let class = classify(&pack, ItemId(id));
+            assert_eq!(class, Some(ItemClass::UsedOnGain), "{op:?}");
+        }
     }
 }

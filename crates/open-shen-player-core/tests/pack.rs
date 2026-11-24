@@ -142,6 +142,38 @@ fn every_7_2_book_item_is_used_on_gain() {
 }
 
 #[test]
+fn every_7_2_card_game_gain_item_is_used_on_gain() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon]).unwrap();
+    let ops = [
+        ItemUseOp::GainGcgCard,
+        ItemUseOp::GainGcgCardFace,
+        ItemUseOp::GainGcgCardBack,
+        ItemUseOp::GainGcgCardField,
+    ];
+
+    let gains: Vec<_> = data
+        .item()
+        .materials
+        .iter()
+        .filter(|row| {
+            let mut uses = row.item_use.iter();
+            uses.any(|item_use| ops.contains(&item_use.use_op))
+        })
+        .collect();
+
+    assert_eq!(gains.len(), 1958);
+    for row in gains {
+        let class = classify(&data, row.id);
+        assert_eq!(class, Some(ItemClass::UsedOnGain), "{}", row.id.0);
+    }
+}
+
+#[test]
 fn every_7_2_level_reward_item_classifies() {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");

@@ -191,6 +191,8 @@ pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
 /// The 7.2 book 100178: `ITEM_USE_UNLOCK_CODEX` of books entry 50001001 on gain, stack limit 5.
 pub(crate) const BOOK: ItemId = ItemId(100_178);
+/// The 7.2 Oceanid card 330019: `ITEM_USE_GAIN_GCG_CARD` of card 2201 on gain, stack limit 1.
+pub(crate) const GCG_CARD: ItemId = ItemId(330_019);
 /// `OTHER_AVATAR`'s friendship entries: always finished, from friendship level 2, never finished.
 pub(crate) const OPEN_FETTER: u32 = 990_401;
 pub(crate) const LEVEL_2_FETTER: u32 = 990_402;
@@ -687,6 +689,13 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec!["50001001".to_owned()],
             }],
             ..material(BOOK, 5, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::GainGcgCard,
+                use_param: vec!["2201".to_owned()],
+            }],
+            ..material(GCG_CARD, 1, true)
         },
     ]
 }
