@@ -199,6 +199,9 @@ pub enum Effect {
         /// Starts its `GCG_TOKEN_SHIELD` at this, over its scripts'.
         #[serde(default)]
         shield: Option<Value>,
+        /// The card prepares this skill, as a `prepare` of its own scripts would.
+        #[serde(default)]
+        prepare: Option<SkillId>,
     },
     /// `count` picks of `cards`; `prefer_absent` first picks ids not in `place` nor picked yet.
     CreateRandomCard {

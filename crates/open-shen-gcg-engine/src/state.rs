@@ -77,6 +77,8 @@ pub struct CardState {
     pub round_uses: BTreeMap<SkillId, u8>,
     /// Dice an `AbsorbUnusedDice` took into this card, for a `ReclaimDice`.
     pub absorbed: Vec<DieFace>,
+    /// The skill its creator had it prepare, besides any `prepare` of its own scripts.
+    pub prepares: Option<SkillId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -372,6 +374,7 @@ impl Duel {
             attached_to: None,
             round_uses: BTreeMap::new(),
             absorbed: Vec::new(),
+            prepares: None,
         };
         self.cards.insert(guid, card);
 

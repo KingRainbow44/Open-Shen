@@ -386,14 +386,21 @@ impl Duel {
         self.wait(Awaiting::Action { who: self.current });
     }
 
-    /// The card on `who`'s active character holding a `prepare`, and the skill it prepares.
+    /// The card on `who`'s active character preparing a skill, and that skill.
     fn preparing(&self, catalog: &CardCatalog, who: Controller) -> Option<(CardGuid, SkillId)> {
         let active = self.active(who)?;
-        self.character(active)?.attachments.iter().find_map(|card| {
-            self.scripted_skills(catalog, *card)
+        self.character(active)?
+            .attachments
+            .iter()
+            .find_map(|card| Some((*card, self.prepared_skill(catalog, *card)?)))
+    }
+
+    /// The skill `card` prepares: the one its creator named, else a `prepare` of its scripts.
+    pub(crate) fn prepared_skill(&self, catalog: &CardCatalog, card: CardGuid) -> Option<SkillId> {
+        self.cards[&card].prepares.or_else(|| {
+            self.scripted_skills(catalog, card)
                 .into_iter()
                 .find_map(|skill| catalog.script(skill)?.prepare)
-                .map(|prepared| (*card, prepared))
         })
     }
 
@@ -540,9 +547,9 @@ mod tests {
 
     use super::*;
     use crate::ids::CardId;
-    use crate::script::{Place, Side, Target};
+    use crate::script::{Effect, Place, Side, Target};
     use crate::testing::{
-        T0, create, in_main, msgs, pass_round, setup, started, timed, to_main, with_card,
+        T0, create, in_main, msgs, pass_round, run, setup, started, timed, to_main, with_card,
     };
     use crate::{Operation, Zone};
 
@@ -1080,6 +1087,7 @@ mod tests {
     const PREPARING: u32 = 900_001;
     const WATCHING: u32 = 900_002;
     const FROZEN: u32 = 900_003;
+    const SHIELDED: u32 = 900_004;
 
     /// A 2-shield status preparing 11012 (Cryo 3), a combat status counting `AfterSkill`, a freeze.
     fn preparing_catalog() -> CardCatalog {
@@ -1094,6 +1102,9 @@ mod tests {
                 ),
             );
         let catalog = with_card(catalog, WATCHING, GcgCardType::OnStage, counting);
+
+        let shielded = r#""modifiers": [{"type": "AddShield", "points": 2}]"#;
+        let catalog = with_card(catalog, SHIELDED, GcgCardType::State, shielded);
 
         with_card(catalog, FROZEN, GcgCardType::State, "")
             .tags(FROZEN, &["GCG_TAG_FORBIDDEN_ATTACK"])
@@ -1168,5 +1179,42 @@ mod tests {
         assert_eq!(duel.character(a).unwrap().hp, 10 - 1);
         assert_eq!(duel.character(b).unwrap().hp, 10 - 3);
         assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
+    }
+
+    #[test]
+    fn a_card_created_to_prepare_a_skill_keeps_its_emptied_shield_and_spends_the_turn() {
+        let catalog = preparing_catalog();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        let shield = Effect::CreateCard {
+            card: CardId(SHIELDED),
+            place: ON_ACTIVE,
+            max_stack: None,
+            duration: None,
+            counter: None,
+            one_per_side: false,
+            usage: None,
+            shield: None,
+            prepare: Some(SkillId(11012)),
+        };
+        run(&mut duel, &catalog, a, shield);
+        let preparing = CardGuid::new(duel.next_guid - 1).unwrap();
+        let hit = Action::Damage(crate::damage::Damage {
+            source: b,
+            target: a,
+            element: crate::damage::DamageElement::Physical,
+            amount: 3,
+            skill: SkillId(12011),
+            from_seq: 0,
+        });
+
+        duel.resolve(&catalog, vec![hit]);
+        let zone = duel.card(preparing).unwrap().zone;
+        duel.hand_turn(&catalog);
+
+        assert_eq!(zone, Zone::Modify);
+        assert_eq!(duel.character(b).unwrap().hp, 10 - 3);
+        assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
     }
 }

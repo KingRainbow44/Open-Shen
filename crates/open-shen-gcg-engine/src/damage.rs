@@ -165,14 +165,13 @@ impl Duel {
 
     /// A shield card leaves once emptied, unless it still prepares a skill.
     fn leaves_when_emptied(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
-        let scripts: Vec<_> = self
+        let shields = self
             .scripted_skills(catalog, card)
             .into_iter()
             .filter_map(|skill| catalog.script(skill))
-            .collect();
+            .any(|script| script.adds_shield());
 
-        scripts.iter().any(|script| script.adds_shield())
-            && !scripts.iter().any(|script| script.prepare.is_some())
+        shields && self.prepared_skill(catalog, card).is_none()
     }
 
     /// Applies `element` to the target's aura; the caller queues the reaction it returns.

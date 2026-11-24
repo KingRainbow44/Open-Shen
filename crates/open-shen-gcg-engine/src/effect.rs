@@ -1,7 +1,7 @@
 use crate::catalog::{CardCatalog, SkillTag};
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{Dice, DieFace, Element};
-use crate::ids::{CardGuid, CardId, Controller, TokenKey};
+use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
 use crate::resolve::{Action, SkillUse};
 use crate::script::{
@@ -135,6 +135,7 @@ impl Duel {
                 one_per_side,
                 usage,
                 shield,
+                prepare,
             } => {
                 let created = Created {
                     id: *card,
@@ -145,6 +146,7 @@ impl Duel {
                     one_per_side: *one_per_side,
                     usage: *usage,
                     shield: *shield,
+                    prepare: *prepare,
                 };
                 self.create_card(catalog, ctx, created)
             }
@@ -167,6 +169,7 @@ impl Duel {
                         one_per_side: false,
                         usage: None,
                         shield: None,
+                        prepare: None,
                     };
                     actions.extend(self.create_card(catalog, ctx, created));
                 }
@@ -1041,6 +1044,7 @@ impl Duel {
             one_per_side,
             usage,
             shield,
+            prepare,
         } = created;
         let duration =
             duration.map(|rounds| (TokenKey::ROUND_COUNT, self.value(catalog, ctx, rounds)));
@@ -1095,6 +1099,9 @@ impl Duel {
             for &(token, value) in &overrides {
                 actions.extend(self.set_token(catalog, existing, token, value, Reason::Effect));
             }
+            if prepare.is_some() {
+                self.cards.get_mut(&existing).expect("in play").prepares = prepare;
+            }
             return actions;
         }
         let limit = match zone {
@@ -1108,13 +1115,9 @@ impl Duel {
 
         let card = self.add_card(id, controller, zone);
         let tokens = self.starting_tokens(catalog, card);
-        for (token, value) in tokens.into_iter().chain(overrides) {
-            self.cards
-                .get_mut(&card)
-                .expect("just added")
-                .tokens
-                .insert(token, value);
-        }
+        let state = self.cards.get_mut(&card).expect("just added");
+        state.tokens.extend(tokens.into_iter().chain(overrides));
+        state.prepares = prepare;
         self.place_created(controller, zone, holder, card);
         if zone == Zone::Summon {
             self.stats[controller.index()].summons_created += 1;
@@ -1423,6 +1426,7 @@ pub(crate) struct Created {
     one_per_side: bool,
     usage: Option<Value>,
     shield: Option<Value>,
+    prepare: Option<SkillId>,
 }
 
 /// A refreshed token: reset to `start`, or with a cap, `start` added up to it (never lowered).
@@ -1690,6 +1694,7 @@ mod tests {
                 one_per_side: false,
                 usage: None,
                 shield: None,
+                prepare: None,
             },
         );
         assert_eq!(duel.next_guid, full);
@@ -2083,6 +2088,7 @@ mod tests {
             one_per_side: false,
             usage: None,
             shield: None,
+            prepare: None,
         };
 
         let mut usages = Vec::new();
