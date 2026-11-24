@@ -1,5 +1,7 @@
 //! Death and revive: the die animation end, the revive button, the entry invincibility.
 
+use std::time::Duration;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_core::team::replace_current;
@@ -8,9 +10,9 @@ use open_shen_proto::game::{
     AvatarDieAnimationEndReq, AvatarDieAnimationEndRsp, PlayerDieType, WorldPlayerDieNotify,
     WorldPlayerReviveReq, WorldPlayerReviveRsp, world_player_die_notify,
 };
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::{LifeState, Retcode, Uid};
 use open_shen_world_combat::{
-    AfterDie, KillHooks, LastDeath, ReviveHooks, after_die_animation, start_die_invincible,
+    AfterDie, KillHooks, LastDeath, Life, ReviveHooks, after_die_animation, start_die_invincible,
     take_all_died_entry, team_death,
 };
 use open_shen_world_dungeon::{DungeonDeath, on_all_dead, revive_by_slip};
@@ -22,9 +24,18 @@ use open_shen_world_scene::enter::{
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::team::on_field;
+use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::debug;
 
 use super::scene::owner_or;
+
+/// Neither 3.4's server nor the 7.2 client holds it; the official wait is unrecorded.
+const MP_REVIVE_WAIT: Duration = Duration::from_secs(5);
+
+/// On a player downed in a co-op world, whose 7.2 down screen has no revive button.
+#[derive(Component, Clone, Copy, Debug)]
+struct PendingMpRevive(TimerId);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
@@ -98,7 +109,60 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
         ..WorldPlayerDieNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+    if in_multiplayer(world) {
+        schedule_mp_revive(world, player);
+    }
+
     Retcode::SUCC
+}
+
+fn in_multiplayer(world: &World) -> bool {
+    world
+        .get_resource::<WorldState>()
+        .is_some_and(|state| state.mode == WorldMode::Multi)
+}
+
+fn schedule_mp_revive(world: &mut World, player: Entity) {
+    cancel_mp_revive(world, player);
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: MP_REVIVE_WAIT,
+        repeat: Repeat::Once,
+        owner: player,
+        callback: mp_revive,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(timer) => {
+            world.entity_mut(player).insert(PendingMpRevive(timer));
+        }
+        Err(error) => debug!("{player} could not wait for its co-op revive: {error}"),
+    }
+}
+
+fn cancel_mp_revive(world: &mut World, player: Entity) {
+    let Some(PendingMpRevive(timer)) = world.entity_mut(player).take::<PendingMpRevive>() else {
+        return;
+    };
+    cancel(world, timer);
+}
+
+/// Official `rebornTeam`, unless a heal or revive item stood the team up during the wait.
+fn mp_revive(world: &mut World, fired: Fired) {
+    let player = fired.owner;
+    world.entity_mut(player).remove::<PendingMpRevive>();
+    let standing = on_field(world, player).into_iter().any(|avatar| {
+        world
+            .get::<Life>(avatar)
+            .is_some_and(|life| life.state == LifeState::Alive)
+    });
+    if standing {
+        return;
+    }
+
+    if let Err(retcode) = reborn_team(world, player) {
+        debug!("{player}'s co-op revive failed: {retcode:?}");
+    }
 }
 
 /// A team with HP left slips back; else the dungeon's prompt replaces `WorldPlayerDieNotify`.
@@ -134,6 +198,7 @@ fn world_player_revive(
     ctx: &HandlerCtx,
     _: WorldPlayerReviveReq,
 ) -> WorldPlayerReviveRsp {
+    cancel_mp_revive(world, ctx.player);
     let retcode = match reborn_team(world, ctx.player) {
         Ok(()) => Retcode::SUCC,
         Err(retcode) => retcode,
@@ -180,5 +245,68 @@ fn transfer_finished(world: &mut World, event: &TransferFinished) {
     };
     if take_all_died_entry(world, player) {
         start_die_invincible(world, player);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_world_combat::ReviveRules;
+    use open_shen_world_scene::enter::Entering;
+
+    use super::*;
+    use crate::coop::testing::{self, GUEST, HOST, NOW};
+
+    fn downed_guest(mode: WorldMode) -> (World, Entity) {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        world.resource_mut::<WorldState>().mode = mode;
+        world.init_resource::<ReviveRules>();
+
+        assert_eq!(all_dead(&mut world, guest, GUEST), Retcode::SUCC);
+
+        (world, guest)
+    }
+
+    fn after(world: &mut World, wait: Duration) -> Option<TransferReason> {
+        world
+            .resource_mut::<WallClock>()
+            .set(NOW.saturating_add(wait));
+        fire_due(world, &mut |_| {});
+        let player = world.resource::<PlayerIndex>().get(GUEST)?;
+        world
+            .get::<Entering>(player)
+            .map(|entering| entering.reason)
+    }
+
+    #[test]
+    fn a_team_downed_in_a_multiplayer_world_revives_after_the_wait() {
+        let (mut world, _) = downed_guest(WorldMode::Multi);
+
+        let early = MP_REVIVE_WAIT - Duration::from_millis(1);
+        assert_eq!(after(&mut world, early), None);
+        assert_eq!(
+            after(&mut world, MP_REVIVE_WAIT),
+            Some(TransferReason::Revival)
+        );
+    }
+
+    #[test]
+    fn a_team_downed_alone_waits_for_the_revive_button() {
+        let (mut world, guest) = downed_guest(WorldMode::Single);
+
+        assert!(world.get::<PendingMpRevive>(guest).is_none());
+        assert_eq!(after(&mut world, MP_REVIVE_WAIT * 2), None);
+    }
+
+    #[test]
+    fn a_revive_request_cancels_the_pending_revive() {
+        let (mut world, guest) = downed_guest(WorldMode::Multi);
+
+        cancel_mp_revive(&mut world, guest);
+
+        assert!(world.get::<PendingMpRevive>(guest).is_none());
+        assert_eq!(after(&mut world, MP_REVIVE_WAIT), None);
     }
 }
