@@ -111,7 +111,10 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   - [x] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
     realm screen does not change (the official server adds none for a placement).
 - `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
-  `transfer`, the exterior born point.
+  `transfer`, `transfer_to_safe_point` (the exterior's scene script born pose), the exterior born
+  point.
+  - [ ] **In-game:** in the realm's room, use the map's teleport to the realm's safe point; the
+    player lands at the exterior's spawn point.
   - [ ] **In-game:** walk through the main house door; the interior loads, and walking out
     returns to the door outside.
 - `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,

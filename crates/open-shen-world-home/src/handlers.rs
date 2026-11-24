@@ -79,14 +79,13 @@ pub(crate) fn on_scene_jump(
     }
 }
 
-/// The safe-point transfer is not built, it needs the client's per-scene safe points.
 pub(crate) fn on_transfer(
     world: &mut World,
     ctx: &HandlerCtx,
     req: HomeTransferReq,
 ) -> HomeTransferRsp {
     let result = if req.is_transfer_to_safe_point {
-        Err(Retcode::HOME_NOT_SUPPORT)
+        crate::scenes::transfer_to_safe_point(world, ctx.player)
     } else {
         crate::scenes::transfer(world, ctx.player, req.guid, req.is_transfer_to_main_house)
     };
