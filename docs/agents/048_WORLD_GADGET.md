@@ -2255,7 +2255,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   tick; `AnglerExited` carries the pool; the live fish are `PoolFish`, not a tuple;
   `CONDENSED_ROLLS` has one home in `reward.rs`, shared with 050's statue.
 
-- [ ] Multiple claims, as designed under "Multiple claims": `claim_times` in `reward.rs`, the
+- [x] Multiple claims, as designed under "Multiple claims": `claim_times` in `reward.rs`, the
   times in `blossom_chest::plan` and 050's `statue::plan`, the seam passing the request's field;
   tests first.
 
@@ -3241,3 +3241,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `a_viewpoint_without_one_off_stays_gone_after_a_reload_but_not_a_suite_refresh`, which pins the
   re-read and passed from the start. The 7.2.0 pack does not carry the overlay yet: its generator
   is the pack repository's (018). In-game check on the crate's `INDEX.md`, not run.
+- [11-24-2026] (00:30:00) Multiple claims (in-game R16-1: a ley line chest's 40 resin double
+  claim charged 20 and paid once). 009 mapped the 7.2 `GadgetInteractReq` field 1 as base
+  `claim_times`; `reward::claim_times` passes 0 to 2 with original resin and refuses the rest
+  with 830, and `blossom_chest::plan` and 050's `statue::plan` multiply the resin and roll the
+  drop that many times. Tests seen failing on a `todo!()` stub first, then passing; the seam's
+  `a_double_blossom_chest_claim_pays_twice_the_resin_and_grants_two_rolls` pays 40 and grants
+  two rolls. In-game checks on the gadget and dungeon indexes, not run.
