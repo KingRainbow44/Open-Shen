@@ -360,7 +360,7 @@ impl<'a> Tick<'a> {
 
     /// Dice a switch costs now (official `getReviseOnStageChangeCostPreview`).
     fn switch_dice(&self) -> u32 {
-        let (revised, _) = self.duel.switch_cost(self.catalog, self.who);
+        let (revised, _) = self.duel.switch_cost(self.catalog, self.who, None);
 
         u32::try_from(revised.cost.dice_count()).unwrap_or(u32::MAX)
     }

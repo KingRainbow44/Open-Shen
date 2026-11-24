@@ -700,6 +700,45 @@ Tests: one unit test per item in its module, and `tests/pack_decks.rs` under
 `OPEN_SHEN_TEST_PACK`: every wave 1 deck sets up with no unplayable card and the starter deck
 plays four rounds against each over three seeds, plus a starter mirror.
 
+### Wave 2 vocabulary (stage 3)
+
+Tavern games 40001, 40002, 40004 and 40005 and the decks of weekly guests 201 to 221 need (agent,
+unless an official source is named):
+
+- `Trigger.either_side`: the trigger hears every event of both sides, whatever character it is
+  about (Parametric Transformer, Chang the Ninth, Gambler's Earrings, Aquila Favonia).
+- Effects: `CreateCard.usage` and `CreateCard.shield` (starting `LIFE` or `SHIELD` over its
+  scripts', for a talent's stronger copy); `DestroyCard.card` (the target characters'
+  attachments of that id); `Charge.element` and `Charge.first` (only characters of that element,
+  only the first left); `DiceGen::CharacterElement` (the cur character's element) and
+  `DiceGen::DifferentBasic` (`count` dice of different random basic elements);
+  `AbsorbUnusedDice.distinct` (one die per basic element, never Omni), with `max` now the most
+  the token holds, as official `maxAbsorbNumTotal`; `UseSkill.by` (the owner's living character
+  of that id uses it); `SwitchTo::Character(id)`; `Place::Hand` (into the owner's hand, nothing
+  past the hand limit); `DiscardCard { card }` (one copy of that id leaves the owner's hand).
+- Modifiers: `DamageMultiply { factor, when }` after every `DamageRevise` of the hit;
+  `DamageRevise.keep_usage` (acts without taking a usage, a trigger spends it);
+  `ChangeCharacterSetQuick.when`; `PlayCardCostFromToken { token, when }` (a cost the token holds
+  is paid from it, the card is free); `BeingHitDamageReduceToHalf.when`;
+  `AttachPhysicDamageToElement.when`; `FixRerollDice.face` is a `DiceGen`, so a die can follow
+  the active character. `AttachPhysicDamageToElement` and `SetDamageElement` no longer take a
+  usage: every infusion with usages counts the hits its other modifiers revise.
+- Conditions: `TargetHp` and `TargetDefeated` (the damage's target), `DeckTagKinds` and
+  `DeckTagCards` (the owner's starting deck), `SkillDealt { of }` and `SkillReacted` (the hits
+  and reactions of the last skill a character used), `SkillUsesThisMatch`, `EventCharacterIs`,
+  `EventByCharacter` (the event is about a character, not a summon or status), `EventOnSide`,
+  `DamageAmount` and `HitReactionIn` (the damage being revised, and the reaction it sets off),
+  `CurCharacterHasTag` and `CharactersWithTag` (character rows' `tagList`, now in the catalog and
+  its fingerprint), `AttachmentVar` (a token of the cur character's attachment), `CardInHand`.
+  Targets `MissingEnergy` (the owner's living characters below their maximum energy, the active
+  one first) and `StandbyMissingEnergy` (the same without the active one).
+- A switch's cost revisions read the character switched to as the event character.
+
+`RULES_REVISION` is 5. Tests: one unit test per item in its module; `tests/pack_decks.rs` adds
+the tavern games and one game per weekly guest deck. Cards that show in the client (a created
+hand card, Parametric Transformer's progress, a free equip by Wagner, Lithic Spear's shield,
+Cyno's Indwelling level) are in-game checks.
+
 ### Catalog
 
 ```rust
@@ -1406,3 +1445,10 @@ None.
   tavern game 40003 playable; the vocabulary they need is under "Wave 1 vocabulary (stage 3)".
   `RULES_REVISION` 4. Tavern games 40001, 40002, 40004, 40005 and the weekly guests stay refused
   (`SetupError::Unplayable`) until wave 2.
+- [11-24-2026] (04:57:21) Stage 3 wave 2 (`feat/gcg-engine-wave2-vocabulary`): 253 scripts in
+  the pack's `Server/Gcg/Skill/` make tavern games 40001 to 40005 and the 38 decks of weekly
+  guests 201 to 221 playable as well; the vocabulary is under "Wave 2 vocabulary (stage 3)".
+  Agent picks: Liben takes no Omni dice; Timmie starts at 1 pigeon; Cyno's Indwelling rises
+  before the skill's damage; Lithic Spear counts defeated Liyue members. Guests from 222 on
+  (Klee's charged attack, Beidou's prepared skill, Eula's Zeal) and the NPC guests stay refused
+  (`SetupError::Unplayable`).

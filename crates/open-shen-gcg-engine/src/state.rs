@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::catalog::{CardCatalog, RuleConfig};
+use crate::damage::DamageElement;
 use crate::dice::{Dice, Element};
 use crate::error::SetupError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
@@ -214,6 +215,14 @@ pub struct Duel {
     pub(crate) outcome: Option<Outcome>,
     pub(crate) now: DuelTime,
     pub(crate) log: Vec<Pack>,
+    /// Each side's deck cards as the duel began, indexed by `Controller::index`.
+    pub(crate) starting_decks: [Vec<CardId>; 2],
+    /// Elements of the hits the last skill a character used dealt, reactions' included.
+    pub(crate) skill_hits: Vec<DamageElement>,
+    /// The last skill a character used set off a reaction.
+    pub(crate) skill_reacted: bool,
+    /// Uses of each skill by each character this duel, effects and talents included.
+    pub(crate) match_skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
 }
 
 impl Duel {
@@ -260,6 +269,10 @@ impl Duel {
             outcome: None,
             now: DuelTime::default(),
             log: Vec::new(),
+            starting_decks: setup.seats.clone().map(|seat| seat.deck.cards),
+            skill_hits: Vec::new(),
+            skill_reacted: false,
+            match_skill_uses: BTreeMap::new(),
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);

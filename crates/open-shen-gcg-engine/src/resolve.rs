@@ -5,7 +5,7 @@ use tracing::{debug, error};
 use crate::catalog::{CardCatalog, SkillRun};
 use crate::damage::Damage;
 use crate::ids::{CardGuid, Controller, SkillId, TokenKey};
-use crate::modifier::Used;
+use crate::modifier::{Spend, Used};
 use crate::output::{Msg, Reason};
 use crate::script::{Effect, TriggerPoint};
 use crate::state::{Duel, EndReason, Life, Zone};
@@ -160,15 +160,23 @@ impl Duel {
         }
         self.mark_round_use(catalog, used.card, used.skill);
 
-        let Some(token) = used.spend else {
-            return self.consume(catalog, used.card, 1);
+        let (token, amount) = match used.spend {
+            Spend::Usage => return self.consume(catalog, used.card, 1),
+            Spend::Nothing => return Vec::new(),
+            Spend::Token(token, amount) => (token, amount),
         };
         let held = self.cards[&used.card]
             .tokens
             .get(&token)
             .copied()
             .unwrap_or(0);
-        self.set_token(catalog, used.card, token, (held - 1).max(0), Reason::Effect)
+        self.set_token(
+            catalog,
+            used.card,
+            token,
+            (held - amount).max(0),
+            Reason::Effect,
+        )
     }
 
     fn use_skill(
@@ -192,6 +200,9 @@ impl Duel {
             let owner = self.owner(source).index();
             let uses = &mut self.fields[owner].round_vars.skill_uses;
             *uses.entry((source, skill)).or_default() += 1;
+            *self.match_skill_uses.entry((source, skill)).or_default() += 1;
+            self.skill_hits.clear();
+            self.skill_reacted = false;
         }
 
         let owner = self.owner(source);
