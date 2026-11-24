@@ -691,12 +691,17 @@ same-scene entry (`Scene::playerEnter`'s old team check) or a team change
 the send. On a full entry or relogin it sits where official puts it: world-scene's
 `InfoHooks::entry_avatar_rows`, asked for each field avatar right after `PlayerGameTimeNotify`
 in the scene init rows (sent at the avatar's add instead, a relog still lost it on the 7.2
-client while a scene change kept it). For a team change or same-scene entry the game seam runs
+client while a scene change kept it). The rows still reach a relogging 7.2 client before its
+avatar's `SceneEntityAppearNotify` and the cooldown was lost again, so the seam also sends it on
+world-scene's `EnteredScene` (`PostEnterScene` of a full entry), once the avatar exists (not
+official). For a team change or same-scene entry the game seam runs
 it from `InfoHooks::avatar_entered`, which fires for exactly the avatars that join a field (an
 avatar kept across a same-scene entry keeps its `InScene`) and skips a full entry. Tests: the
 seam, an avatar with a cooling skill joining a field sends its own player the notify, one without
 sends nothing, a full entry leaves it to the rows; world-scene, the rows sit between the game
-time and `PlayerEnterSceneInfoNotify`, one per field avatar, none on a same-scene entry.
+time and `PlayerEnterSceneInfoNotify`, one per field avatar, none on a same-scene entry; the
+game, a relogin sends the rows' notify, the avatar's appear, the notify again, then
+`PostEnterSceneRsp`.
 In-game: the relog and domain checks on world-ability's cooldown entry and the seam's.
 
 The costume change follows official `onAvatarChangeCostumeReq` order: `avatarChangeCostume` (whose
@@ -2670,3 +2675,9 @@ like the rest of the skill cooldowns; the S4 mixin table row is corrected and th
 own S1 row. 017 gains `MixinKind::ModifySkillCdByModifierCount` and its params. Tests seen failing
 on a `todo!()` stub and an unparsed kind first. In-game check (Noelle's passive) on
 world-ability's cooldown entry, unticked.
+
+[11-24-2026] (19:33:52) On `fix/game-midsession-abilities` (L4-12): the relog cooldown was still
+lost with the notify in the scene init rows, which reach the 7.2 client before its avatar's
+`SceneEntityAppearNotify`. The game seam now sends each field avatar's notify again on
+`EnteredScene` (`PostEnterScene` of a full entry); the rows' copy stays. Test seen failing first.
+The domain check on the seam's `avatar.rs` is unticked again.

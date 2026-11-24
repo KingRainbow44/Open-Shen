@@ -726,7 +726,7 @@ mod tests {
     }
 
     #[test]
-    fn a_talent_change_after_init_refreshes_the_viewers() {
+    fn a_talent_change_after_init_refreshes_the_owner() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
@@ -994,7 +994,7 @@ mod tests {
     }
 
     #[test]
-    fn a_depot_swap_keeps_the_talent_instances_and_refreshes_the_viewers() {
+    fn a_depot_swap_keeps_the_talent_instances_and_refreshes_the_owner() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
@@ -1105,7 +1105,7 @@ mod tests {
     }
 
     #[test]
-    fn a_grant_change_after_init_refreshes_the_viewers() {
+    fn a_grant_change_after_init_refreshes_the_owner() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
@@ -1120,7 +1120,7 @@ mod tests {
 
         let sent = harness.sent::<AbilityChangeNotify>();
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
+        assert_eq!(sent[0].0, Recipient::Player(OWNER));
         assert_eq!(sent[0].1.entity_id, harness.entity_id(avatar));
         let embryos = &sent[0]
             .1

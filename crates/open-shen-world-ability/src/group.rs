@@ -326,10 +326,30 @@ mod tests {
     }
 
     #[test]
-    fn detaching_removes_the_abilities_and_notifies_the_viewers() {
+    fn a_team_group_change_tells_the_team_owner() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
+        harness.world.get_mut::<Abilities>(team).unwrap().init = InitState::Finished;
+        let player = harness.player(OWNER);
+
+        attach_ability_groups(&mut harness.world, player, GroupTarget::Team, [TEAM_GROUP]);
+
+        let sent = harness.sent::<AbilityChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Player(OWNER));
+        assert_eq!(sent[0].1.entity_id, harness.entity_id(team));
+    }
+
+    #[test]
+    fn detaching_removes_the_abilities_and_notifies_only_the_owner() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
         harness.world.get_mut::<Abilities>(avatar).unwrap().init = InitState::Finished;
         let player = harness.player(OWNER);
         let groups = GroupTarget::Avatars;
@@ -346,6 +366,7 @@ mod tests {
         assert!(!holds(&harness, avatar, AVATAR_GROUP_ABILITY));
         let sent = harness.sent::<AbilityChangeNotify>();
         assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Player(OWNER));
         assert_eq!(sent[0].1.entity_id, harness.entity_id(avatar));
     }
 

@@ -62,12 +62,14 @@ and info hooks, and the moderation callout.
   `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for each avatar joining a
   field on a team change or same-scene entry (official `notifySkillInfo`), to its own player
   only; on a full entry or relogin the `InfoHooks::entry_avatar_rows` hook puts it in the scene
-  init rows after `PlayerGameTimeNotify` instead (official `notifySceneAndHostData`). On
+  init rows after `PlayerGameTimeNotify` instead (official `notifySceneAndHostData`), and
+  world-scene's `EnteredScene` at `PostEnterScene` sends it again for each field avatar, after
+  the avatar's appear (the 7.2 client dropped the rows' copy on a relog). On
   player-core's `CostumeChanged` it defers `notify_skill_info` past the flush carrying the
   costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order).
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
-  - [x] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
+  - [ ] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
     more than 5 s left; after the load her skill button still shows the cooldown running.
   - [ ] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
     that avatar and back while it cools; the button shows the cooldown still running, and the
