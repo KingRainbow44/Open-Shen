@@ -630,7 +630,7 @@ pub fn buy_levels(world: &mut World, player: Entity, levels: u32) -> Result<(), 
     Ok(())
 }
 
-/// Official `unlockPaidBattlePass`, for the admin product grant.
+/// Official `normalUnlockPaidBattlePass`, for the admin grant and the Gnostic Hymn order.
 pub fn unlock_paid(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let (mut pass, season) = current(world, player).ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
     if pass.track != Track::Free {
@@ -639,12 +639,13 @@ pub fn unlock_paid(world: &mut World, player: Entity) -> Result<(), Retcode> {
 
     pass.track = Track::Paid;
     world.entity_mut(player).insert(pass);
+    send_cur_schedule(world, player);
     let notify = BattlePassBuySuccNotify {
         schedule_id: season.schedule_id,
+        product_play_type: ProductPlayType::BattlePassNormal.code(),
         ..BattlePassBuySuccNotify::default()
     };
     send_to(world, player, notify);
-    send_cur_schedule(world, player);
     save(world, player);
     Ok(())
 }
@@ -902,7 +903,21 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.pass().track, Track::Paid);
-        assert_eq!(harness.sent_of::<BattlePassBuySuccNotify>().len(), 1);
+        let sent = harness.sent();
+        let schedule = sent
+            .iter()
+            .position(|packet| matches!(packet, Packet::BattlePassCurScheduleUpdateNotify(_)));
+        let bought = sent
+            .iter()
+            .position(|packet| matches!(packet, Packet::BattlePassBuySuccNotify(_)));
+        assert!(schedule.is_some() && schedule < bought);
+        let Some(Packet::BattlePassBuySuccNotify(bought)) = bought.map(|at| &sent[at]) else {
+            panic!("a battle pass purchase notify expected");
+        };
+        assert_eq!(
+            bought.product_play_type,
+            ProductPlayType::BattlePassNormal.code()
+        );
         assert_eq!(unlock_paid(&mut harness.world, player), Err(Retcode::FAIL));
     }
 
