@@ -934,7 +934,11 @@ and info hooks, and the moderation callout.
   `ability_state_passed`; the seam installs `is_non_animal_monster` as world-ability's
   `StateTimerHooks::timed`, so only such monsters' states are timed. `QUEST_GLOBAL_VAR_EQUAL` and
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
-  `DailyTaskVarChanged`.
+  `DailyTaskVarChanged`. Player-quest's `MainCoopSaved` feeds `MAIN_COOP_SAVE_POINT_AND` (each
+  save point marked) and `MAIN_COOP_SAVE_POINT_OR`, and `MainCoopVarSet` feeds
+  `MAIN_COOP_VAR_EQUAL`.
+  - [ ] **In-game:** with achievement 84100 (`MAIN_COOP_SAVE_POINT_AND`, hangout 103201, save
+    point 201) open, reach save point 201 in that hangout; the achievement completes.
   - [ ] **In-game:** with the coin collect activity open, finish level 1 (gallery 33001) with at
     least 20 coins; activity watcher 1511201 counts one, and 1511203 only with 30 or more.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play
