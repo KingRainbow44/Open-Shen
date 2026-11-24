@@ -25,12 +25,15 @@ authorities read.
   (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
   `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`; `ReviveDeadAvatar` reaches every
   player's field avatars under `isReviveOtherPlayerAvatar`, each within `range` of the target's
-  player location), `AddServerBuff` on an avatar target through world-combat's
-  `add_avatar_buff` (`buff.rs`), `ChangeTag` into the target's `EntityTags`, with an
-  `EntityTagChangeNotify` to its whole scene on every change (none off any scene) and the tags
-  in `SceneEntityInfo`'s `tag_list` (`tag.rs`), `UseItem` into the `UseItemFromAbility` intent
-  for an avatar using it on itself (`item.rs`), `RequestEscoffierFood` emitting
-  `AbilityCookRequested` for the target avatar or the target's top owner avatar (`cook.rs`).
+  player location), `AddServerBuff` and `RemoveServerBuff` on an avatar target through
+  world-combat's `add_avatar_buff`, `del_avatar_buff` and, for a held team buff,
+  `del_team_buff_id` (`buff.rs`), `AddClimateMeter`, `ResetClimateMeter` and
+  `ChangeEnviroWeather` over world-scene's climate meter and weather areas (`climate.rs`),
+  `ChangeTag` into the target's `EntityTags`, with an `EntityTagChangeNotify` to its whole scene
+  on every change (none off any scene) and the tags in `SceneEntityInfo`'s `tag_list` (`tag.rs`),
+  `UseItem` into the `UseItemFromAbility` intent for an avatar using it on itself (`item.rs`),
+  `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
+  top owner avatar (`cook.rs`).
   - [ ] **In-game:** once the seam routes `UseItemFromAbility` to the player's materials, with
     item 100084 in the bag, throw during the quest that grants `Avatar_PlayerBoy_FindCatThrow`;
     the bag holds one fewer after each throw.
@@ -77,6 +80,11 @@ authorities read.
     there after swapping avatars.
   - [ ] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
     client's bar after release.
+  - [ ] **In-game:** in Dragonspine with the cold meter partly filled, stand by a warming source
+    (a lit bonfire or a Scarlet Quartz); the Sheer Cold meter drops and the props follow.
+  - [ ] **In-game:** fight a boss whose ability runs `ChangeEnviroWeather` (Andrius, Azhdaha or
+    the Raiden Shogun weekly boss); the arena's sky changes with a smooth transition and returns
+    after the phase.
 - `src/exec/damage.rs`: S4 behind world-combat's `[game.combat] recompute_damage` (off, every
   hook returns at once): `DamageHooks.attack` (the hit's `DamageByAttackValue` or
   `TriggerAttackEvent` site by its `ability_identifier`, floats through `eval`; none for an anim
@@ -129,7 +137,9 @@ authorities read.
   dying creature, a `KillFn` hook handed the `CreatureDied`; no subscriber yet), `MixinStates`
   and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
-  `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ReviveElemEnergyMixin` (`energy.rs`), the
+  `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
+  `ClimateResists` and `climate_resist_ratio`, world-scene's `ClimateResistHook` (`climate.rs`),
+  `ReviveElemEnergyMixin` (`energy.rs`), the
   element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s
   stamina hold (`steer.rs`), and `LimitHpDebtsByTagMixin` with `SwitchHealToHPDebtsMixin`, whose
   `switch_heal` `HealHP` asks first with its heal tag (`debt.rs`; inert while its predicates hold
@@ -165,6 +175,8 @@ authorities read.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, fight until a monster's modifier sends
     an `ABILITY_META_LOSE_HP` invoke; its HP bar drops and the server log has no
     `AbilityInvocationFailNotify` for it.
+  - [ ] **In-game:** in Dragonspine, stand inside a warm bonfire's range while the cold rises;
+    the meter stops rising (`ResistClimateMixin`), and it rises again once out of range.
 - `src/exec/predicates.rs`: The 16 Stage 1 predicates as official checks them (`run_predicates`,
   `PredicateCtx`, official target resolution), the S4 hit predicates on `PredicateCtx::hit`
   (`ByAttackTags`, `ByAttackType`, `ByHitElement`, `ByElementReactionType`; false without a

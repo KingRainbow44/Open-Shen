@@ -78,7 +78,7 @@ pub struct GameSections {
     pub debug: DebugSection,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WorldSection {
     pub area_polygon_check: bool,
@@ -90,6 +90,23 @@ pub struct WorldSection {
     pub drop: DropSection,
     pub gather: GatherSection,
     pub interact_log: InteractLogSection,
+}
+
+/// Only `climate_meter` starts on: official always runs the meter.
+impl Default for WorldSection {
+    fn default() -> Self {
+        Self {
+            area_polygon_check: false,
+            climate_meter: true,
+            strict_point_scene: false,
+            strict_force_sync: false,
+            world_spawns: false,
+            speed_check: SpeedCheckSection::default(),
+            drop: DropSection::default(),
+            gather: GatherSection::default(),
+            interact_log: InteractLogSection::default(),
+        }
+    }
 }
 
 /// World-dungeon's switches, both stricter than official.

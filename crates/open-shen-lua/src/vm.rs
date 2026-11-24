@@ -35,11 +35,13 @@ impl Default for VmLimits {
     }
 }
 
-/// One argument after the context in a gadget controller call.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One argument after the context in a gadget controller or ability call.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CallArg {
     Int(i64),
     Bool(bool),
+    /// An ability call's evaluated param, official `float`.
+    Float(f32),
 }
 
 impl IntoLua for CallArg {
@@ -47,6 +49,7 @@ impl IntoLua for CallArg {
         Ok(match self {
             Self::Int(value) => Value::Integer(value),
             Self::Bool(value) => Value::Boolean(value),
+            Self::Float(value) => Value::Number(value.into()),
         })
     }
 }

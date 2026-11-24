@@ -200,7 +200,7 @@ area_polygon_check = false
 strict_point_scene = false
 strict_force_sync = false
 world_spawns = false
-climate_meter = false
+climate_meter = true
 [game.world.speed_check]      # 039
 enforce = false
 kick = false

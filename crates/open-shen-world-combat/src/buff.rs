@@ -391,7 +391,7 @@ fn detach(world: &mut World, avatar: Entity, doomed: impl Fn(&World, &AvatarBuff
 }
 
 /// Official `BuffComp::delBuff`: every entry of the id, team copies included.
-fn del_avatar_buff(world: &mut World, avatar: Entity, buff: BuffId) {
+pub fn del_avatar_buff(world: &mut World, avatar: Entity, buff: BuffId) {
     detach(world, avatar, |_, held| held.id == buff);
 }
 

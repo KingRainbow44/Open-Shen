@@ -82,6 +82,7 @@ pub(crate) const LEVEL_ABILITIES: [AbilityHash; 4] = [
 
 /// 7.2's first avatar heal buff.
 pub(crate) const HEAL_BUFF: BuffId = BuffId(100_101);
+pub(crate) const TEAM_BUFF: BuffId = BuffId(300_001);
 
 pub(crate) const MONSTER: MonsterId = MonsterId(21010101);
 const MONSTER_CONFIG: &str = "BinOutput/Monster/ConfigMonster_Test.json";
@@ -361,8 +362,13 @@ pub(crate) fn pack() -> ResourcePack {
         time_s: 31.0,
         ..BuffRow::default()
     };
+    let team = BuffRow {
+        server_buff_id: TEAM_BUFF.0,
+        server_buff_type: ServerBuffType::Team,
+        ..BuffRow::default()
+    };
     pack.set_item(ItemTables {
-        buffs: Table::from_rows("BuffExcelConfigData.json", vec![heal]).unwrap(),
+        buffs: Table::from_rows("BuffExcelConfigData.json", vec![heal, team]).unwrap(),
         ..ItemTables::default()
     });
     let avatar = AvatarRow {

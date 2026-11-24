@@ -1691,12 +1691,14 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     println!("{total} sites, server kinds (sites, invalid): {kinds:?}");
     assert_eq!(total, 383_657);
     let expected = [
+        ("AddClimateMeter", (36, 0)),
         ("AddHPDebts", (22, 0)),
         ("AttackByEnergy", (19, 0)),
         ("AvatarCombatMixin", (46, 0)),
         ("AvatarShareCDSkillStart", (52, 0)),
         ("AvatarSkillStart", (843, 0)),
         ("AvatarSteerByCameraMixin", (75, 0)),
+        ("ChangeEnviroWeather", (33, 0)),
         ("ChangeGadgetState", (2_114, 0)),
         ("ChangeTag", (1_062, 0)),
         ("ClampDamageReceivedMixin", (2, 0)),
@@ -1731,6 +1733,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ReduceHPDebts", (1, 0)),
         ("RemoveServerBuff", (40, 0)),
         ("RequestEscoffierFood", (1, 0)),
+        ("ResistClimateMixin", (48, 0)),
         ("ReviveAvatar", (14, 0)),
         ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),

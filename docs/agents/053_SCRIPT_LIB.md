@@ -704,15 +704,23 @@ from official only on such lookups.
   to `param3` (0 without an ability). The context also holds `source_entity_id` and
   `target_entity_id`, the action's source and target. The function returns an int; non-zero logs
   `execute fails`. `call_param_list` is never passed, it only names `SpecificGroup`'s groups.
-  `call_gadget` cannot serve this yet: it takes `&[i64]`, reports only whether the function ran,
-  and its frame has no uid, source or target. Float arguments, the int return and those three
-  context fields come with the executor.
+  Built in `ability_lua.rs` through `gadget.rs`'s `run_controller`, which `call_gadget` now wraps:
+  019's `CallArg::Float` carries the params, the frame the uid and the source and target ids,
+  and the function's int return comes back. The context gadget is the live entity under the
+  captured entity id, or none once despawned.
 - `ServerLuaTriggerEvent` runs no controller function. `src` must have a controller (none: logs
   and drops the event); the configured event, with `source_name`, the action's source and target
   entity ids and `param1` to `param3` evaluated and truncated to ints (0 without an ability or
   `param_num`), is then raised on `src`'s group through 046's `raise`, and nowhere without one.
 
 `FromGroup`, `OwnerFromGroup`, `SpecificGroup` and `CurScenePlay` run group chunks instead.
+Built for the first three as official `getLuaCallScriptAndCtxVec`: `src`'s loaded group (from
+`LuaCallSrc::config`), or each `call_param_list` group through `find_or_load_group`, each run as
+`funcName(context, p1..p_param_num)` with a fresh context (scene, owner, group, the invoking
+uid, the source and target ids) and its int return read; a group without the function logs and
+is skipped. `CurScenePlay`, `CurChallengeGroup`, `CurGalleryControlGroup`, `CurRogueBossGroup`,
+`AbilityGroupSourceGroup` and 7.2's other types name the groups of features this executor does
+not reach yet, so it logs and runs nothing for them.
 
 The frame is popped on every return path. A panic inside `resource_scope` leaves `ScriptVm` out
 of the world; 046 rebuilds it on the next call and reruns `VmInstallers`, which reinstalls
@@ -3216,7 +3224,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   list stays `Kill`, which leaves an HP-less gadget with no death.
 - [x] Register `open_shen_script::PLUGIN` in the game's stock plugins after world-group's (022,
   030); until then no `ScriptLib` exists in the game and no in-game check can run.
-- [ ] Stages 2 to 5 with their milestones, each class in the binding crate the table above names
+- [x] Stages 2 to 5 with their milestones, each class in the binding crate the table above names
   (`player-quest` at M5, `world-dungeon` at M7): `SetIsAllowUseSkill` on 044 at M3; scene point
   hiding and locks on 057 and point-array moves on 041 at M5; eye points and group vision types
   on 040 at M6; the `AbilityLuaCall` executor with 044, its `Gadget` and `OwnerGadget` calls
@@ -4285,3 +4293,19 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-23-2026] (17:41:45) On `feat/world-scene-death-zones-and-climate`: `CloseClimateArea` passes
   ratio 0 and `ModifyClimatePolygonParamTable` its `meter_inherit_ratio` to 039's
   `modify_climate_area`, which rechecks the meters of the players in the scene.
+- [11-23-2026] (22:26:48) M8 W6 on `feat/world-ability-climate-and-lua-calls`: the
+  `AbilityLuaCall` executor, design against official 3.4 `Scene::handleAbilityLuaCall` and
+  `getLuaCallScriptAndCtxVec`. `ability_lua.rs` registers `execute` as the intent's executor
+  (the core now depends on world-ability, as 032 lists); the scripts per call type are the gadget
+  half and group half above, the other types log. Each script runs with a pushed frame through
+  `gadget.rs`'s `with_frame`; `call_gadget` keeps its contract over the new `run_controller`.
+  019's `CallArg` gains `Float(f32)`. Tests:
+  `a_gadget_call_runs_the_controller_with_its_params_and_ids`,
+  `a_gadget_call_still_runs_once_its_source_is_despawned` (its `GadgetLuaNotifyGroup` finds no
+  live context gadget, -1), `a_gadget_call_without_a_controller_runs_nothing`,
+  `a_from_group_call_runs_the_sources_group_function`,
+  `a_specific_group_call_loads_and_runs_each_listed_group`,
+  `a_call_type_whose_feature_is_not_built_runs_nothing`. The stages 2 to 5 box is ticked: every
+  other class it names was already bound (`script-world-ability/src/skill.rs`, `fns/points.rs`,
+  `fns/vision.rs`, `script-world-gadget/src/platform.rs`). In-game check on
+  `crates/open-shen-script/INDEX.md`.

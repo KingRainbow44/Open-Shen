@@ -1014,9 +1014,8 @@ strip test (`InteriorCheckablePolygon`); they differ on the edge only.
 
 Official `PlayerBasicComp`'s climate half: `updateClimateMeter`, `onClimateAreaChange`,
 `updateClimateMeterByCurAreaClimate`, `changeCurJsonClimateType` and
-`calcCurrentClimateServerBuffs`. It runs only with `[game.world] climate_meter` (022), off by
-default: 045's `ResistClimateMixin` is not built, so no warmth source slows the meter, which is
-stricter than official.
+`calcCurrentClimateServerBuffs`. It runs only with `[game.world] climate_meter` (022), on by
+default since 045's `ResistClimateMixin` resists it through `ClimateResistHook`.
 
 ```rust
 /// Official `PlayerBasicComp`'s climate fields; a player without one reads as fresh.
@@ -2192,3 +2191,33 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-23-2026] (18:04:50) Climate meter task ticked: tests seen failing on `todo!()` stubs of
   `update_by_area`, `server_buffs` and `climate_area_at` first; fmt, workspace clippy with
   `-D warnings` and workspace tests pass. Its in-game checks stay unticked.
+- [11-23-2026] (22:26:48) 045 knock-on on `feat/world-ability-climate-and-lua-calls`, design
+  against official 3.4 `PlayerBasicComp` and `WeatherArea`. `climate.rs`: `ResistQuery {
+  climate_type, source, trend }`, `ClimateResistHook(Option<fn(&World, Entity, ResistQuery) ->
+  f32>)` (045 installs `climate_resist_ratio`; unset reads 1). `update_by_area` takes the ratio:
+  entering another type under a zero `Climate`/`Rise` ratio keeps the held type and meter, a rise
+  is `ratio * speed`, a fade `ratio * fade_speed`, as official `updateClimateMeterByCurAreaClimate`.
+  `ClimateMeter::change(type, delta, ratio)`, official `changeCurClimateMeter`: a zero ratio does
+  nothing, another type starts empty, the meter clamps to `0..length`, an empty meter turns
+  `Normal`. `change_climate_meter(world, player, type, delta)` (source `Other`, trend by the sign)
+  and `reset_climate_meter` (type `Normal`, minus the meter), with `climate_meter` on; a change
+  emits `ClimateChanged`, and a full trans meter resets and emits `ClimateMeterFull`, as official
+  `ClimateMeterFullEvent`. `weather.rs`: `AbilityClimates` (runtime, official
+  `ability_climate_type_` and `trans_duration_`), `set_ability_climate(world, scene, area,
+  AbilityClimate)` on an open height area (else `WeatherAreaNotOpen`), its players told with the
+  area's `trans_duration`; the ability climate wins over a GM forced one and the default, 0 shows
+  the area's own (official `getCurClimateType`); closing the area drops it.
+  `weather_area_by_position(world, scene, pos)`, official `findWeatherAreaByPosition` with no
+  previous area. 022's `climate_meter` defaults on. Tests:
+  `a_resist_ratio_scales_the_rise_and_the_fade`,
+  `a_zero_rise_ratio_keeps_the_held_type_and_meter`,
+  `an_ability_change_of_another_type_starts_it_empty`,
+  `an_ability_change_under_a_zero_ratio_does_nothing`,
+  `draining_the_meter_by_ability_falls_back_to_normal`,
+  `reset_climate_meter_drains_the_meter_and_emits_a_change`,
+  `an_ability_change_reads_the_resist_hook_as_another_source`,
+  `an_ability_change_filling_a_trans_meter_asks_for_the_transfer`,
+  `with_the_meter_off_an_ability_change_does_nothing`,
+  `an_ability_climate_wins_over_the_default_and_keeps_its_transition`,
+  `an_ability_climate_needs_an_open_area_and_closing_drops_it`,
+  `the_area_by_position_is_the_open_height_area_there`.

@@ -32,8 +32,8 @@ Left to other plans: instances, modifiers, values, local ids and the invoke stre
 these tables (044); HP, energy, stamina, buffs, kills and share cooldowns that the stage 1
 executors call (042, 043); gadget creation, drops and monster equip parts (048, 049); running
 Lua (046, 053; the Lua intents are defined here); weather state (039); climate meters (039's
-`ClimateMeter`; the actions and the resist mixin below are not built yet); regional play and
-logic state (activities, stub-only, blocked).
+`ClimateMeter`, which the climate actions and the resist mixin below move and resist); regional
+play and logic state (activities, stub-only, blocked).
 
 ## Depends on
 
@@ -49,8 +49,9 @@ logic state (activities, stub-only, blocked).
   `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`, `FightProps`,
   `ElementAura`, `HpGuards`, `Life`, `InCombat` (042's component, written here),
   `ShieldAbsorbed` (043's event, emitted here).
-- 039_WORLD_SCENE_CORE: `WeatherAreaId`, `EntityKind` (for `ByEntityTypes`); a climate setter on
-  a scene's weather area for `ChangeEnviroWeather` (not built in 039).
+- 039_WORLD_SCENE_CORE: `WeatherAreaId`, `EntityKind` (for `ByEntityTypes`);
+  `set_ability_climate` and `weather_area_by_position` for `ChangeEnviroWeather`;
+  `change_climate_meter`, `reset_climate_meter` and the `ClimateResistHook` this crate fills.
 - 007_PROTOBUF_COMPILER: the typed `ability_invoke_entry::AbilityData` enum.
 - 020_ECS_CORE: prelude, `Registrar::init_world`, `request` (intents), `emit`, `WorldRng`,
   `Timers`, `GameData`.
@@ -393,8 +394,8 @@ Actions:
 | `UseItem` | 2 | S3 | ability, then seam | official `useItemHandler`: only when the invoke's entity is its target and an avatar with a player, intent `UseItemFromAbility { uid, item, count }` with `itemId` and `itemNum`; the seam takes the smaller of `count` and the player's material count, nothing at 0, with `ACTION_REASON_ABILITY` (official `subItem`) |
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 does not route (068 Open question 4: only `AvatarEscoffierSkillCookReq` cooks); if the client sends it as its own command instead, the executor never runs |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
-| `ChangeEnviroWeather` | 14 | blocked | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's weather area `areaId`, else for an avatar its player's current area, else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration`, then `SceneAreaWeatherNotify` to the players in it; blocked on 039's climate setter, relayed |
-| `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | none | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the owner's 039 `ClimateMeter`; not built, relayed |
+| `ChangeEnviroWeather` | 14 | S3 | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's open height area `areaId`, else for an avatar with a player that player's current area (none: nothing), else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration` through 039's `set_ability_climate`, which sends `SceneAreaWeatherNotify` to the players in it (`actions/climate.rs`) |
+| `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | ability | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the target's player through 039's `change_climate_meter` and `reset_climate_meter`, with `climate_meter` on; a 7.2 `climateType` with no recovered code (`ColdHideAndSeek`) moves nothing (`actions/climate.rs`) |
 | `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue`, `SetLogicStateValue`, `AddLogicStateValue` | 1, 11, 0, 0 | blocked | none | regional play and logic state belong to activities, stub-only; relayed |
 | `ModifyAvatarSkillCD` | 102 | S4 | ability | skill cooldown tracking |
 | `AttachAbilityStateResistance`, `AttachElementTypeResistance` | 654, 15 | S4 | ability | state and element resistance lists |
@@ -417,7 +418,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | `ServerCreateGadgetOnKillMixin` | 90 | S2 | gadget (048) | `on_owner_killed`: create the configured gadget |
 | `ServerFinishWatcherMixin` | 58 | S2 | gadget (049) | `on_owner_killed`, official `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its predicates with the killer as target and the kill's attack tag; then `WatcherProgressAdded { uid, watcher_id }` for each player official `getEngagedPlayerOnScene` names (the engaged players and the killer, in the scene), which 032 routes to 061's `add_raw(.., 1)` (official `tryAddWatcherProgress(id, 1)`: one step, not a finish); registered from world-gadget, which owns the engaged players; 7.2's `predicatesForeach` is not read |
 | `FieldEntityCountChangeMixin`, `ScenePropSyncMixin`, `MoveStateMixin`, `WindSeedSpawnerMixin` | 79, 12, 1, 0 | S2 | gadget (048) | field entity counts, scene prop sync, move state, wind seeds |
-| `ResistClimateMixin` | 29 | S3 | none | official `addResistClimateMixin` and `delResistClimateMixin`: a resist entry (`climateTypes`, `sourceType`, `trendType`, `ratio`, avatar stage) on the owner's 039 `ClimateMeter`, summed by `calcTotalClimateMeterResistRatio`; not built, so 039's meter runs behind `climate_meter`, off by default; relayed |
+| `ResistClimateMixin` | 29 | S3 | ability | official `addResistClimateMixin` and `delResistClimateMixin` (also on kill): on an avatar of a player only, a `ClimateResist` (`climateTypes`, `source`, `trend`, `ratio` evaluated once, avatar stage `type`) in the player's `ClimateResists`, 101 at most; `climate_resist_ratio`, installed as 039's `ClimateResistHook`, is official `calcTotalClimateMeterResistRatio`: 1 plus the ratios of the resists of the player's field avatars that count, never below 0; a resist naming a type with no recovered code is not listed (`mixins/climate.rs`) |
 | `FireworksLauncherMixin`, `UGCTimeControlMixin`, `DeathZoneRegionalPlayMixin`, `EraseBrickActivityMixin`, `BreakoutMixin` | 1, 4, 1, 1, 1 | relay only | none | stub-only area (UGC, activities): never executed |
 | `ModifyDamageMixin`, `ModifyDamageCountMixin`, `ModifyBeHitDamageMixin`, `ClampDamageReceivedMixin`, `ElementHittingOtherPredicatedMixin`, `DamageStatisticsMixin`, `EntityDefenceMixin`, `MonsterDefendMixin`, `ModifySkillCDByModifierCountMixin`, `DoActionBySelfModifierElementDurabilityRatioMixin` | 755, 25, 21, 2, 12, 7, 1, 53, 2, 5 | S4 | ability | damage and CD modifiers, `on_being_hit` |
 
@@ -1283,8 +1284,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] S1 actions: `AddServerBuff` on an avatar target. `KillSelf`, `GenerateElemBall`,
   `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`, `GetFightProperty`, `SetGlobalValueV2`
   and the other value actions are built.
-- [ ] S1 actions left: `RemoveServerBuff`, `AvatarShareCDSkillStart`,
-  `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap`,
+- [ ] S1 actions left (`RemoveServerBuff` built, 11-23-2026 22:26:48 entry):
+  `AvatarShareCDSkillStart`, `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap`,
   `SetOvergrowDamgeToGlobalValue` and `CopyGlobalValue`, each blocked as the 17:25:00 entry says
   (see also the 10:23:16 Progress entry).
 - [x] Special energy (design above): the fight props, the skill row keys, the gauge in `Base`,
@@ -1321,10 +1322,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   (`exec::lua::AbilityLuaCall`, no result type); 032 and 068 already name the
   `AbilityCookRequested` shape. The seam routes for both are 032's, built (`intents.rs`,
   `craft.rs`); `ability_cook` refuses until 068 recovers the 7.2 rule.
-- [ ] S3 climate on 039's `ClimateMeter`: `AddClimateMeter`, `ResetClimateMeter` and
+- [x] S3 climate on 039's `ClimateMeter`: `AddClimateMeter`, `ResetClimateMeter` and
   `ResistClimateMixin` (the resist list and official `calcTotalClimateMeterResistRatio`, which
   039 reads as 1 until then); with them, 022's `climate_meter` can default on.
-- [ ] S3 `ChangeEnviroWeather`, blocked on a 039 climate setter on a scene's weather area (official
+- [x] S3 `ChangeEnviroWeather`, blocked on a 039 climate setter on a scene's weather area (official
   `setAbilityClimateType` and `setTransDuration`, then the notify with `trans_duration`); the
   executor then resolves the area as its catalogue row says.
 - [x] S4 in M3 behind `recompute_damage`: `ModifyDamageMixin`, `ModifyBeHitDamageMixin`,
@@ -2240,3 +2241,31 @@ the design above, official is built:
   a fixed32 float at field 5, `ONLY_SERVER`; the protocol gains argument 25 and
   `AbilityMetaAddSpecialEnergyValue` (base, v72 at 5) and `meta.rs` applies the delta. In-game
   checks on `crates/open-shen-world-ability/INDEX.md`, not run.
+- [11-23-2026] (22:26:48) M8 W6 on `feat/world-ability-climate-and-lua-calls`, design against
+  official 3.4 (`AbilityComp` handlers, `AbilityResistClimateMixin`, `PlayerBasicComp`).
+  Resources: `ActionKind` gains `AddClimateMeter` (`ClimateMeterParams { climate_type, value }`,
+  type default `Normal`), `ResetClimateMeter` (no params) and `ChangeEnviroWeather`
+  (`EnviroWeatherParams { area_id, climate_type, trans_duration_s }`); `MixinKind` gains
+  `ResistClimate` (`ResistClimateParams { climate_types, source, trend, ratio, stage }`, the 3.4
+  defaults `All`, `All`, `Both`, with `ClimateSourceType`, `ClimateTrendType` and
+  `AvatarStageType`). `actions/buff.rs` `remove_server_buff`, official `removeServerBuffHandler`:
+  an avatar target only; `isTeamBuff` removes the player's team buff through world-combat's
+  `del_team_buff_id` only while the player holds it, else the avatar's own through
+  `del_avatar_buff`, now public. `actions/climate.rs`: `AddClimateMeter` evaluates `value` and
+  calls 039's `change_climate_meter` on the target's player with the named type's code;
+  `ResetClimateMeter` calls `reset_climate_meter`; `ChangeEnviroWeather` resolves its area as the
+  catalogue row says and calls `set_ability_climate`, a refused area only logging.
+  `mixins/climate.rs`: `ClimateResists` on the player, `ClimateResist::counts(on_stage, query)`
+  and `climate_resist_ratio`, installed as 039's `ClimateResistHook`. Agent pick, literal 3.4: the
+  decompiled `calcTotalClimateMeterResistRatio` checks `climate_type_vec` only for an `OffStage`
+  entry, so a `Current` or `Both` resist counts for every climate type that passes its source and
+  trend. Tests (world-ability): `remove_server_buff_takes_the_buff_off_the_avatar_target`,
+  `a_team_remove_takes_the_buff_off_the_player_and_its_copies`,
+  `a_resist_counts_for_its_stage_source_and_trend`,
+  `only_an_off_stage_resist_checks_the_climate_type_as_3_4_does`,
+  `an_avatar_resist_mixin_sums_into_the_players_ratio_until_removed`,
+  `a_resist_mixin_off_an_avatar_is_not_listed`, `a_resist_of_an_avatar_off_the_team_does_not_count`,
+  the three climate action tests and the area resolution test; resources
+  `the_climate_actions_read_their_type_value_area_and_duration` and
+  `the_resist_climate_mixin_reads_its_filters_with_official_defaults`. In-game checks on
+  `crates/open-shen-world-ability/INDEX.md`.
