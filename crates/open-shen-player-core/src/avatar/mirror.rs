@@ -8,8 +8,7 @@ use open_shen_types::{Guid, Uid};
 use tracing::warn;
 
 use super::{
-    AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, avatar_info, by_guid, info, is_formal,
-    props,
+    AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, avatar_info, info, is_formal, props,
 };
 use crate::basic::guid::next_guid;
 use crate::equip::EquipSlot;
@@ -67,6 +66,13 @@ fn of_kind(
         .collect()
 }
 
+pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
+    mirrors(world, player)
+        .into_iter()
+        .find(|(mirror, _)| *mirror == guid)
+        .map(|(_, avatar)| avatar)
+}
+
 /// The snapshot of `source` for `kind`, if one was taken.
 pub fn mirror_of(world: &World, player: Entity, source: Guid, kind: SnapshotKind) -> Option<Guid> {
     let wanted = MirrorAvatar { kind, source };
@@ -82,7 +88,7 @@ pub fn snapshot(
     source: Guid,
     kind: SnapshotKind,
 ) -> Result<Guid, Retcode> {
-    let from = by_guid(world, player, source)
+    let from = super::by_guid(world, player, source)
         .filter(|avatar| is_formal(world, *avatar))
         .ok_or(Retcode::FAIL)?;
     let (Some(avatar), Some(core), Some(depots)) = (
@@ -247,8 +253,8 @@ mod tests {
     use super::*;
     use crate::avatar::expedition::check_start;
     use crate::avatar::{
-        AddNotify, ObtainOutcome, add_exp, by_id, change_element, check_change_element_to,
-        check_promote, check_upgrade, obtain,
+        AddNotify, ObtainOutcome, add_exp, by_guid_with_trials, by_id, change_element,
+        check_change_element_to, check_promote, check_upgrade, obtain,
     };
     use crate::basic::born::set_born_data;
     use crate::basic::guid::GuidSeq;
@@ -258,6 +264,7 @@ mod tests {
     };
     use crate::equip::{check_wear, wear};
     use crate::item::{EquipInit, TrialEquip, grant_equipment};
+    use crate::team::specified::set_scene_team;
 
     fn obtained(harness: &mut Harness, avatar_id: open_shen_types::AvatarId) -> (Entity, Guid) {
         let player = harness.player;
@@ -469,5 +476,22 @@ mod tests {
         assert_eq!(dels.len(), 1);
         assert_eq!(dels[0].avatar_guid_list, [first.0, second.0]);
         assert_eq!(remove_kind(&mut harness.world, player, rogue), 0);
+    }
+
+    #[test]
+    fn a_mirror_on_the_scene_team_is_fielded() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let (_, other) = obtained(&mut harness, OTHER_AVATAR);
+        let kind = SnapshotKind::MIST_TRIAL_ACTIVITY;
+        let copy = snapshot(&mut harness.world, player, other, kind).unwrap();
+
+        set_scene_team(&mut harness.world, player, &[copy]);
+
+        let copied = mirror(&harness, copy);
+        let team = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!((team.avatars.clone(), team.current), (vec![copied], copied));
+        let found = by_guid_with_trials(&harness.world, player, copy);
+        assert_eq!(found, Some(copied));
     }
 }
