@@ -6,20 +6,21 @@ use open_shen_ecs::prelude::{
     Entity, PlayerIndex, PlayerUid, Registrar, Resource, World, request as push_intent,
 };
 use open_shen_feature_gcg::challenge::{DuelStats, Settle};
-use open_shen_feature_gcg::duel::{self, Created, DuelPlan, OpAnswer};
+use open_shen_feature_gcg::duel::{self, Created, DuelPlan, DuelProfile, MatchDuel, OpAnswer};
 use open_shen_feature_gcg::intent::{
     AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, GiveUpDuel,
     LeaveDungeon,
 };
-use open_shen_feature_gcg::model::{GameId, GcgActiveDuel, GcgCardId};
+use open_shen_feature_gcg::matching::{MatchSeat, check_can_match, refuse_match};
+use open_shen_feature_gcg::model::{GameId, GcgActiveDuel, GcgCardId, GcgDeck};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GCGAskDuelRsp, GCGGameBriefData, GCGGameBriefDataNotify};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
-    GcgBackToDuelReq, GcgDuelStats, GcgGiveUpReq, GcgInitFinishNotify, GcgOperateNotify,
-    GcgPlayerData, GcgPushNotify, GcgSettle, OfflineOp, offline_op,
+    GcgBackToDuelReq, GcgDuelStats, GcgGiveUpReq, GcgInitFinishNotify, GcgMatchDeck,
+    GcgOperateNotify, GcgPlayerData, GcgPushNotify, GcgSettle, OfflineOp, offline_op,
 };
 use open_shen_transport::{BrokerError, Delivery, PartitionRpc, PartitionTopic};
 use open_shen_types::{Retcode, Uid};
@@ -344,12 +345,25 @@ fn answered(reply: Result<i32, String>, duel_id: u32) -> Retcode {
     )
 }
 
-/// `game` 0 makes multi seat the player on the game that sent the create.
 fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
     let CreateDuel { uid, plan, player } = intent;
-    let deck = &plan.deck;
+    let business_type = u32::try_from(plan.business.wire().0)
+        .expect("every offered GCGGameBusinessType is positive");
+
+    CreateGcgDuelReq {
+        business_type,
+        game_id: plan.game_id.0,
+        custom_params: plan.custom_params.clone(),
+        players: vec![seat(*uid, &plan.deck, plan.fixed_deck, player)],
+        ..CreateGcgDuelReq::default()
+    }
+}
+
+/// `game` 0 makes multi seat the player on the game that sent the create.
+fn seat(uid: Uid, deck: &GcgDeck, fixed_deck: bool, player: &DuelProfile) -> GcgPlayerData {
     let ids = |cards: &[GcgCardId]| -> Vec<u32> { cards.iter().map(|card| card.0).collect() };
-    let seat = GcgPlayerData {
+
+    GcgPlayerData {
         uid: uid.0,
         nickname: player.nickname.clone(),
         head_avatar_id: player.head_avatar_id,
@@ -363,18 +377,47 @@ fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
             .collect(),
         card_back_id: deck.card_back,
         field_id: deck.field,
-        fixed_deck: plan.fixed_deck,
+        fixed_deck,
         ..GcgPlayerData::default()
-    };
-    let business_type = u32::try_from(plan.business.wire().0)
-        .expect("every offered GCGGameBusinessType is positive");
+    }
+}
 
-    CreateGcgDuelReq {
-        business_type,
-        game_id: plan.game_id.0,
-        custom_params: plan.custom_params.clone(),
-        players: vec![seat],
-        ..CreateGcgDuelReq::default()
+/// `GcgMatchDeck.deck` is the encoded `GcgPlayerData` multi seats once a team forms.
+pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMatchDeck, Retcode> {
+    let player = world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .ok_or(Retcode::FAIL)?;
+    let MatchSeat { deck, player } = check_can_match(world, player, match_id)?;
+
+    Ok(GcgMatchDeck {
+        deck: seat(uid, &deck, false, &player).encode_to_vec(),
+        ..GcgMatchDeck::default()
+    })
+}
+
+/// A refused card game match punishes; a formed team's duel takes the player.
+pub(super) fn on_match_result(
+    world: &mut World,
+    uid: Uid,
+    refused: Option<u32>,
+    duel: Option<&CreateGcgDuelRsp>,
+) {
+    if let Some(match_id) = refused {
+        refuse_match(world, uid, match_id);
+    }
+    if let Some(rsp) = duel {
+        duel::on_match_formed(world, uid, match_duel(rsp));
+    }
+}
+
+/// A formed card game team's duel, as multi created it before the push.
+fn match_duel(rsp: &CreateGcgDuelRsp) -> MatchDuel {
+    MatchDuel {
+        retcode: Retcode(rsp.retcode),
+        duel_id: rsp.duel_id,
+        verify_code: rsp.verify_code,
+        brief: rsp.brief.as_ref().and_then(brief_data),
     }
 }
 
@@ -518,8 +561,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_ecs::prelude::{SignalQueue, spawn_player};
-    use open_shen_feature_gcg::duel::DuelProfile;
-    use open_shen_feature_gcg::model::{BusinessType, GcgDeck, GcgDuelLink};
+    use open_shen_feature_gcg::model::{BusinessType, GcgDuelLink};
     use open_shen_proto::game::{GCGHeartBeatNotify, GCGOperationReq};
     use open_shen_transport::proto::GcgOperationAnswer;
     use open_shen_types::{DungeonId, PointId};
