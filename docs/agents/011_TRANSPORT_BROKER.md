@@ -868,6 +868,7 @@ R.multi.{part}.activity.data.update     rpc    Q  game -> multi        UpdateAct
 R.multi.{part}.blueprint.publish        rpc    Q  game -> multi        PublishBlueprintReq (0)  036
 R.multi.{part}.blueprint.lookup         rpc    Q  game -> multi        LookupBlueprintReq (0)   036
 R.multi.{part}.blueprint.delete         rpc    Q  game -> multi        DeleteBlueprintReq (0)   036
+R.multi.{part}.blueprint.update         rpc    Q  game -> multi        UpdateBlueprintReq (0)   036
 R.multi.{part}.mp.status.update         topic  Q  game -> multi        UpdateMpStatusNotify (0) 037
 R.multi.{part}.mp.status.remove         topic  Q  game -> multi        RemoveMpStatusNotify (0) 037
 R.multi.{part}.mp.status.list           rpc    Q  game -> multi        GetMpStatusListReq (0)   037
