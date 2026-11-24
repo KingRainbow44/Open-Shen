@@ -410,7 +410,7 @@ fn energy_skill(tables: &AvatarTables, depots: Option<&AvatarDepots>) -> Option<
     Some(depot.energy_skill)
 }
 
-/// Official `Avatar::doHurt` marks the owner hurt for damage above 0.
+/// Official `Avatar::doHurt` marks the owner hurt, `Creature::doHurt` raises the critical record.
 fn creature_damaged(world: &mut World, event: &CreatureDamaged) {
     if event.amount <= 0.0 {
         return;
@@ -418,6 +418,31 @@ fn creature_damaged(world: &mut World, event: &CreatureDamaged) {
     if let Some(player) = avatar_owner(world, event.target) {
         stats::mark(world, player, Activity::Hurt);
     }
+
+    if event.critical && is_non_animal_monster(world, event.target) {
+        let Some(uid) = event.attacker_uid else {
+            return;
+        };
+        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+            return;
+        };
+
+        stats::raise_critical_damage(world, player, event.amount);
+    }
+}
+
+/// Official `Creature::doHurt`'s critical record skips non-monsters and animals.
+fn is_non_animal_monster(world: &World, entity: Entity) -> bool {
+    let Some(monster) = world.get::<Monster>(entity) else {
+        return false;
+    };
+
+    let data = &world.resource::<GameData>().0;
+    let Some(row) = data.monster().monsters.get(monster.monster_id) else {
+        return false;
+    };
+
+    !stats::is_animal(&data.ability().feature_tags, row.feature_tag_group_id)
 }
 
 fn avatar_fell_hurt(world: &mut World, event: &AvatarFellHurt) {
@@ -473,7 +498,8 @@ mod tests {
 
     use open_shen_proto::game::{GadgetBornType, MonsterBornType};
     use open_shen_resources::{
-        AvatarSkillDepotRow, MonsterDescribeRow, MonsterTables, ResourcePack, Table,
+        AbilityTables, AvatarSkillDepotRow, FeatureTagGroupRow, FeatureTagGroups,
+        MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack, Table,
     };
     use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, SceneId, SkillDepotId};
     use open_shen_world_gadget::{Gadget, GadgetType, MonsterKind};
@@ -514,6 +540,40 @@ mod tests {
             })
             .id();
         (world, monster)
+    }
+
+    #[test]
+    fn only_a_monster_without_the_animal_tag_keeps_a_critical_record() {
+        const BOAR: MonsterId = MonsterId(28020101);
+        let (mut world, hilichurl) = world_with_hilichurl();
+
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        let row = |id, feature_tag_group_id| MonsterRow {
+            id,
+            feature_tag_group_id,
+            ..MonsterRow::default()
+        };
+        pack.set_monster(MonsterTables {
+            monsters: Table::from_rows("monsters", vec![row(HILICHURL, 1), row(BOAR, 2)]).unwrap(),
+            ..MonsterTables::default()
+        });
+
+        let group = |group_id, tag_ids| FeatureTagGroupRow { group_id, tag_ids };
+        let groups = vec![group(1, vec![9004]), group(2, vec![9001, 9004])];
+        pack.set_ability(AbilityTables {
+            feature_tags: FeatureTagGroups::from_rows("groups", groups).unwrap(),
+            ..AbilityTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+
+        let mut monster = world.get::<Monster>(hilichurl).unwrap().clone();
+        monster.monster_id = BOAR;
+        let boar = world.spawn(monster).id();
+        let stone = world.spawn_empty().id();
+
+        assert!(is_non_animal_monster(&world, hilichurl));
+        assert!(!is_non_animal_monster(&world, boar));
+        assert!(!is_non_animal_monster(&world, stone));
     }
 
     fn spawn_gadget(world: &mut World, owner: Option<Entity>) -> Entity {
