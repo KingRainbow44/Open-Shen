@@ -21,7 +21,9 @@ use open_shen_player_watcher::{
 };
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
 use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, SkillId, Uid};
-use open_shen_world_ability::{AbilityStateChanged, AvatarSkillStarted, StateChange};
+use open_shen_world_ability::{
+    AbilityStateChanged, AbilityStatePassed, AvatarSkillStarted, StateChange, StateTimerHooks,
+};
 use open_shen_world_combat::{
     AvatarDied, AvatarFellHurt, AvatarMotionChanged, CreatureDamaged, ElementEnergyItemUsed,
     ReactionSite, WatchedReaction,
@@ -39,7 +41,9 @@ use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::PlayerActionMarked;
 use open_shen_world_group::group::Group;
 #[cfg(feature = "world-play")]
-use open_shen_world_play::{GalleryId, GallerySettled, SettleDetail, StopReason};
+use open_shen_world_play::{
+    CoinCollectResult, GalleryId, GallerySettled, SettleDetail, StopReason,
+};
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::EnteredScene;
@@ -89,6 +93,7 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(watched_reaction);
     r.on_event(avatar_fell_hurt);
     r.on_event(ability_state_changed);
+    r.on_event(ability_state_passed);
     r.on_event(avatar_motion_changed);
     r.on_event(gathered);
     r.on_event(dungeon_settled);
@@ -96,6 +101,7 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.init_world(|world, _| {
         let mut hooks = world.resource_mut::<VehicleExitHooks>();
         hooks.0.push(vehicle_exited);
+        world.resource_mut::<StateTimerHooks>().timed = Some(is_non_animal_monster);
     });
 }
 
@@ -103,6 +109,7 @@ pub(super) fn register_world(r: &mut Registrar) {
 pub(super) fn register_play(r: &mut Registrar) {
     r.on_event(gallery_settled);
     r.on_event(gallery_scored);
+    r.on_event(coin_collect_settled);
 }
 
 fn quest_state_changed(world: &mut World, event: &QuestStateChanged) {
@@ -329,6 +336,34 @@ fn reach_score_step(config: &WatcherConfig, reached: &GalleryScore) -> Option<St
     let gallery = config.param(0) == Some(reached.gallery_id);
     let enough = reached.score >= config.param(1).unwrap_or(0);
     (gallery && enough).then_some(Step::Add(1))
+}
+
+/// Official `CoinCollectGalleryFinishEvent`, to each gallery player standing in its scene.
+#[cfg(feature = "world-play")]
+fn coin_collect_settled(world: &mut World, event: &GallerySettled) {
+    let SettleDetail::CoinCollect(result) = event.result.detail else {
+        return;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let in_scene = world
+        .get::<ScenePresence>(player)
+        .is_some_and(|presence| presence.scene == event.scene);
+
+    if in_scene {
+        let kind = WatcherTriggerType::CoinCollectResultReach;
+        report_with(world, player, kind, &result, coin_collect_step);
+    }
+}
+
+/// Official `CoinCollectResultReachWatcher`: p0 the level, p1 the most ms, p2 the least coins.
+#[cfg(feature = "world-play")]
+fn coin_collect_step(config: &WatcherConfig, result: &CoinCollectResult) -> Option<Step> {
+    let level = config.param(0) == Some(result.level_id);
+    let coins = result.coin_num >= config.param(2).unwrap_or(0);
+    let time = result.time_ms <= config.param(1).unwrap_or(0);
+    (level && coins && time).then_some(Step::Add(1))
 }
 
 /// Official `GalleryTimeUpEvent` comes from the timer alone, not from any other stop.
@@ -658,6 +693,13 @@ fn ability_state_changed(world: &mut World, event: &AbilityStateChanged) {
     }
 }
 
+/// Official `removeAbilityState`'s watcher call, for the player who started the state.
+fn ability_state_passed(world: &mut World, event: &AbilityStatePassed) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        stats::ability_state_passed(world, player, event.state, event.pass_time_ms);
+    }
+}
+
 fn avatar_motion_changed(world: &mut World, event: &AvatarMotionChanged) {
     let pos = world
         .get::<Transform>(event.avatar)
@@ -909,6 +951,34 @@ mod tests {
 
         let one = Some(Step::Add(1));
         assert_eq!(steps, [one, one, one, None, None]);
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn a_coin_collect_result_needs_its_level_enough_coins_and_little_enough_time() {
+        use open_shen_resources::TypeName;
+
+        let config = |level: &str, most_ms: &str, coins: &str| WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::CoinCollectResultReach),
+            params: [level, most_ms, coins, "", ""].map(Box::from),
+            progress: 1,
+        };
+        let result = CoinCollectResult {
+            level_id: 1,
+            coin_num: 20,
+            time_ms: 120_000,
+            coin_total: 40,
+        };
+
+        let steps = [
+            config("1", "120000", "20"),
+            config("1", "119999", "20"),
+            config("1", "120000", "21"),
+            config("2", "120000", "20"),
+        ]
+        .map(|config| coin_collect_step(&config, &result));
+
+        assert_eq!(steps, [Some(Step::Add(1)), None, None, None]);
     }
 
     #[test]

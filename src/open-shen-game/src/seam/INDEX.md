@@ -520,7 +520,14 @@ and info hooks, and the moderation callout.
   `blossom_chest::plan`, `check_cost` (any item refusal `RESIN_NOT_ENOUGH`, as official;
   Primogems as the statue's), the drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
-  `GADGET_NOT_INTERACTIVE`. A general reward gadget takes world-gadget's `reward` path
+  `GADGET_NOT_INTERACTIVE`. A boss chest outside dungeons takes world-gadget's `boss_chest` path
+  (`OPEN_CHEST`): `reachable`, `boss_chest::check`, the week's takes from player-core at or above
+  the script's `take_num` `BOSS_CHEST_WEEK_NUM_LIMIT`, open state 45, original resin only (the
+  script's `resin`, halved by the weekly boss discount on a listed world boss), `check_cost`
+  (`RESIN_NOT_ENOUGH`), then the drop at the boss's level, `FAIL` on an empty roll, `check_loose`,
+  the take counted, `pay`, `grant` under `OPEN_WORLD_BOSS_CHEST`, the discount counted and
+  `boss_chest::apply`. Its appear carries each qualified player's weekly discount in the scene. A
+  general reward gadget takes world-gadget's `reward` path
   (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal
   `RESIN_NOT_ENOUGH`), then under `TAKE_GENERAL_REWARD` the reward id's items through
   `check_grant` and `grant`, or the `drop_id` rolls to the bag when auto-picked and they fit,
@@ -544,6 +551,12 @@ and info hooks, and the moderation callout.
     Return after `respawn_after`; it is back.
   - [ ] **In-game:** clear a domain and claim its reward tree; the reward panel lists what reached
     the bag, with Exit and Continue challenge, and leaving warns of no unclaimed rewards.
+  - [ ] **In-game:** defeat Andrius (scene 3, group 133002259) with at least 60 Original Resin;
+    his chest's dialog shows the weekly discount (30 resin, discounts left), claiming takes 30
+    resin and grants once, and a second claim after his next defeat that week is refused with the
+    weekly limit message, charging nothing.
+  - [ ] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
+    3, group 133001313); the resin shortage message shows and the chest stays.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
@@ -907,7 +920,9 @@ and info hooks, and the moderation callout.
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
   gallery's scene, and a balloon or fall gallery's settle, to its owner alone and only when it
   launched single player, as the `GALLERY_BALLOON_REACH_SCORE` or `GALLERY_FALL_REACH_SCORE`
-  report of the owner's score (p0 the gallery, p1 the least score). Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
+  report of the owner's score (p0 the gallery, p1 the least score), and a coin collect settle to
+  each settled player standing in the gallery's scene as `COIN_COLLECT_RESULT_REACH` (p0 the
+  level, p1 the most ms, p2 the least coins). Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
   watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
   monster without feature tag 9001 (the attacker's critical record), `AbilityStateChanged` adding a
@@ -915,9 +930,13 @@ and info hooks, and the moderation callout.
   is entering a scene) reach the owner's `stats`, as do a damaging `CreatureDamaged` on an avatar
   with its ability's name, and world-combat's `WatchedReaction` for its uid (a hit's only on a
   monster neither `MONSTER_ENV_ANIMAL` nor tagged 9001). An `AvatarDied` with an ability also
-  feeds `KilledByAbility`. `QUEST_GLOBAL_VAR_EQUAL` and
+  feeds `KilledByAbility`. World-ability's `AbilityStatePassed` reaches its player's
+  `ability_state_passed`; the seam installs `is_non_animal_monster` as world-ability's
+  `StateTimerHooks::timed`, so only such monsters' states are timed. `QUEST_GLOBAL_VAR_EQUAL` and
   `DAILY_TASK_VAR_EQUAL` get their refreshes here, rerun on `QuestGlobalVarChanged` and
   `DailyTaskVarChanged`.
+  - [ ] **In-game:** with the coin collect activity open, finish level 1 (gallery 33001) with at
+    least 20 coins; activity watcher 1511201 counts one, and 1511203 only with 30 or more.
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play
     until quest global var 40001 reaches 3; 84506 completes with no relog.
   - [ ] **In-game:** in co-op as the guest, pick a gather point whose row has area 2 (item

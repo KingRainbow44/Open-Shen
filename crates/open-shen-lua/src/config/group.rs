@@ -73,7 +73,7 @@ pub struct GadgetScript {
     pub chest_drop_id: Option<u32>,
     pub drop_count: Option<u32>,
     /// A `boss_chest` table with a nonzero `monster_config_id`, official `BossChestComp`.
-    pub is_boss_chest: bool,
+    pub boss_chest: Option<BossChestConfig>,
     pub is_blossom_chest: bool,
     pub route_id: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
@@ -102,6 +102,16 @@ pub struct GadgetScript {
     /// A fish pool's `FishPoolExcelConfigData` id.
     pub fishing_id: Option<u32>,
     pub fishing_areas: Vec<u32>,
+}
+
+/// Official `GadgetScriptConfig::boss_chest`; `life_time` and `take_num` 0 when absent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BossChestConfig {
+    pub monster_config_id: ConfigId,
+    pub resin: u32,
+    /// 0 is official's week.
+    pub life_time_s: u32,
+    pub take_num: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -394,10 +404,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         }),
         None => None,
     };
-    let boss_monster = match reader.child("boss_chest")? {
-        Some(boss_chest) => boss_chest.opt::<u32>("monster_config_id")?,
-        None => None,
-    };
+    let boss_chest = boss_chest(reader)?;
     Ok(GadgetScript {
         config_id: reader.req::<u32>("config_id")?.into(),
         gadget_id: reader.req::<u32>("gadget_id")?.into(),
@@ -411,7 +418,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         drop_id: reader.opt("drop_id")?,
         chest_drop_id: reader.opt("chest_drop_id")?,
         drop_count: reader.opt("drop_count")?,
-        is_boss_chest: boss_monster.is_some_and(|monster| monster != 0),
+        boss_chest,
         is_blossom_chest: reader.flag("is_blossom_chest")?,
         route_id: reader.opt("route_id")?,
         start_route: reader.opt("start_route")?.unwrap_or(true),
@@ -435,6 +442,23 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         fishing_id: reader.opt("fishing_id")?,
         fishing_areas: reader.ids("fishing_areas")?,
     })
+}
+
+fn boss_chest(reader: &TableReader) -> Result<Option<BossChestConfig>, LuaError> {
+    let Some(boss_chest) = reader.child("boss_chest")? else {
+        return Ok(None);
+    };
+    let monster = boss_chest.opt::<u32>("monster_config_id")?.unwrap_or(0);
+    if monster == 0 {
+        return Ok(None);
+    }
+
+    Ok(Some(BossChestConfig {
+        monster_config_id: ConfigId(monster),
+        resin: boss_chest.opt("resin")?.unwrap_or_default(),
+        life_time_s: boss_chest.opt("life_time")?.unwrap_or_default(),
+        take_num: boss_chest.opt("take_num")?.unwrap_or_default(),
+    }))
 }
 
 fn worktop_config(reader: &TableReader) -> Result<Option<WorktopConfig>, LuaError> {
@@ -1113,11 +1137,22 @@ gadgets = {
         let kinds: Vec<_> = group
             .gadgets
             .iter()
-            .map(|gadget| (gadget.is_boss_chest, gadget.is_blossom_chest))
+            .map(|gadget| (gadget.boss_chest, gadget.is_blossom_chest))
             .collect();
+        let boss = BossChestConfig {
+            monster_config_id: ConfigId(1001),
+            resin: 60,
+            life_time_s: 1800,
+            take_num: 1,
+        };
         assert_eq!(
             kinds,
-            [(true, false), (false, false), (false, true), (false, false)]
+            [
+                (Some(boss), false),
+                (None, false),
+                (None, true),
+                (None, false)
+            ]
         );
     }
 

@@ -111,6 +111,24 @@ pub(super) fn max_fly_map_distance_refresh(cx: &Cx, _: &WatcherConfig) -> Option
 }
 
 /// Official `MaxCriticalDamageWatcher`: as the fly distance, once the record is above 0.
+/// Official `AbilityStatePassTimeWatcher`: p0 the 3.4 state bit, p1 the least hold in ms.
+pub(super) fn ability_state_pass_time(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::AbilityStatePassed {
+        state,
+        pass_time_ms,
+    } = *event
+    else {
+        return None;
+    };
+    let least_ms = u64::from(config.param(1).unwrap_or(0));
+
+    (pass_time_ms >= least_ms && config.param(0) == Some(state)).then_some(Step::Add(1))
+}
+
 pub(super) fn max_critical_damage(
     cx: &Cx,
     config: &WatcherConfig,
@@ -144,7 +162,9 @@ mod tests {
 
     use crate::input::WatcherEvent;
     use crate::state::{WatcherId, WatcherKind, Watchers};
-    use crate::stats::{Activity, Record, Records};
+    use open_shen_resources::AbilityState;
+
+    use crate::stats::{Activity, Record, Records, ability_state_passed};
     use crate::testing::{Harness, config};
 
     const ID: WatcherId = WatcherId::new(WatcherKind::Achievement, 81022);
@@ -291,5 +311,42 @@ mod tests {
         harness.feed(WatcherEvent::RecordRaised(Record::FlyDistance));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 120);
+    }
+
+    fn pass(harness: &mut Harness, state: AbilityState, pass_time_ms: u64) {
+        harness.run(|world, player| ability_state_passed(world, player, state, pass_time_ms));
+    }
+
+    #[test]
+    fn ability_state_pass_time_counts_a_hold_of_its_state_bit_at_least_p1_long() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::AbilityStatePassTime,
+            ["65536", "10000", "", "", ""],
+            9,
+        );
+        harness.add(ID, &watcher);
+
+        pass(&mut harness, AbilityState::ElementFreeze, 10_000);
+        pass(&mut harness, AbilityState::ElementFreeze, 9_999);
+        pass(&mut harness, AbilityState::ElementFrozen, 20_000);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn a_hold_of_three_seconds_or_less_reaches_no_watcher() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::AbilityStatePassTime,
+            ["65536", "0", "", "", ""],
+            9,
+        );
+        harness.add(ID, &watcher);
+
+        pass(&mut harness, AbilityState::ElementFreeze, 2_999);
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        pass(&mut harness, AbilityState::ElementFreeze, 3_000);
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 }

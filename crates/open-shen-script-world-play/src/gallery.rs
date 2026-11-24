@@ -170,7 +170,6 @@ fn set_revive_point(
     Ok(0)
 }
 
-/// Only string keys with whole number or boolean values reach the kind; it reads those it knows.
 fn update_player_score(
     cx: &mut ScriptCx,
     (gallery_id, params): (u32, Table),
@@ -181,6 +180,13 @@ fn update_player_score(
         source_entity: cx.frame.source_entity,
         ..ScoreUpdate::default()
     };
+    read_score_table(&mut update, &params);
+    gallery::update_player_score(cx.world, gallery, &update).map_err(refused)?;
+    Ok(0)
+}
+
+/// Only string keys with number or boolean values reach the kind; it reads those it knows.
+fn read_score_table(update: &mut ScoreUpdate, params: &Table) {
     for pair in params.pairs::<Value, Value>() {
         let Ok((Value::String(key), value)) = pair else {
             continue;
@@ -188,10 +194,14 @@ fn update_player_score(
         let key = key.to_string_lossy();
         match value {
             Value::Integer(value) => {
-                update.numbers.insert(key, value);
+                update.numbers.insert(key.clone(), value);
+                update.floats.insert(key, value as f64);
             }
-            Value::Number(value) if value.fract() == 0.0 => {
-                update.numbers.insert(key, value as i64);
+            Value::Number(value) => {
+                if value.fract() == 0.0 {
+                    update.numbers.insert(key.clone(), value as i64);
+                }
+                update.floats.insert(key, value);
             }
             Value::Boolean(flag) => {
                 update.flags.insert(key, flag);
@@ -199,8 +209,6 @@ fn update_player_score(
             _ => {}
         }
     }
-    gallery::update_player_score(cx.world, gallery, &update).map_err(refused)?;
-    Ok(0)
 }
 
 fn get_uid_list(cx: &mut ScriptCx, gallery_id: u32) -> Result<Vec<u32>, ScriptError> {
@@ -453,5 +461,24 @@ mod tests {
         let gallery = gallery::find(&harness.world, harness.scene(), GalleryId(LUMINANCE));
         let stone = harness.world.get::<LuminanceStone>(gallery.unwrap());
         assert_eq!(stone.unwrap().score, 100);
+    }
+
+    #[test]
+    fn a_score_table_keeps_whole_numbers_every_number_as_a_float_and_flags() {
+        let lua = open_shen_lua::mlua::Lua::new();
+        let params: open_shen_lua::mlua::Table = lua
+            .load("{ coins = 3, last = 47.5, whole = 2.0, done = true, note = 'x', 9 }")
+            .eval()
+            .unwrap();
+        let mut update = open_shen_world_play::ScoreUpdate::default();
+
+        super::read_score_table(&mut update, &params);
+
+        let numbers = [("coins", 3), ("whole", 2)].map(|(key, value)| (key.to_owned(), value));
+        let floats = [("coins", 3.0), ("last", 47.5), ("whole", 2.0)];
+        let floats = floats.map(|(key, value)| (key.to_owned(), value));
+        assert_eq!(update.numbers, numbers.into());
+        assert_eq!(update.floats, floats.into());
+        assert_eq!(update.flags, [("done".to_owned(), true)].into());
     }
 }

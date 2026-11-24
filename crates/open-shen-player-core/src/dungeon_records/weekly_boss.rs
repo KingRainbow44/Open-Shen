@@ -103,7 +103,7 @@ fn discounted(rules: &WeeklyBossRules, original_resin: u32) -> u32 {
 }
 
 /// Official `fillWeeklyBossResinDiscountInfo`: `resin_cost` stays discounted once claims run out.
-pub(super) fn discount_info(
+pub fn discount_info(
     world: &World,
     player: Entity,
     rules: &WeeklyBossRules,
@@ -143,15 +143,21 @@ fn discounts_used(world: &World, player: Entity) -> u32 {
     let Some(records) = world.get::<DungeonRecords>(player) else {
         return 0;
     };
-    let rules = *world.resource::<DailyRules>();
-    let now = world.resource::<WallClock>().now();
     let weekly = records.weekly_boss;
-    let monday = |at| rules.timezone.monday(at, reset_ms(rules));
-    if monday(weekly.last_discount) == monday(now) {
+    if same_week(world, weekly.last_discount) {
         weekly.discounts_used
     } else {
         0
     }
+}
+
+/// Official `isSameWeek` against now; weeks start on Monday at the daily reset.
+pub(super) fn same_week(world: &World, at: UnixMillis) -> bool {
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    let monday = |at| rules.timezone.monday(at, reset_ms(rules));
+
+    monday(at) == monday(now)
 }
 
 /// Official `getTimeWeekDay(now, time offset)`: Monday 1 to Sunday 7, days start at the reset.

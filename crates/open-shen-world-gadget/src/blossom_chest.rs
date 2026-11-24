@@ -199,7 +199,7 @@ pub fn plan(
 }
 
 /// Official compares the guest's own world against the host's.
-fn guest_below_host(world: &World, guest: Entity) -> bool {
+pub(crate) fn guest_below_host(world: &World, guest: Entity) -> bool {
     let level = |player: Option<Entity>| {
         player
             .and_then(|player| world.get::<WorldLevel>(player))

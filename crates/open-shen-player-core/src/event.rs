@@ -169,6 +169,8 @@ pub enum PlayerEventKind {
         first_pass: FirstPass,
         mode: RunMode,
     },
+    /// Official `BossChestTakeEvent`, once per open-world boss chest take.
+    BossChestTaken,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

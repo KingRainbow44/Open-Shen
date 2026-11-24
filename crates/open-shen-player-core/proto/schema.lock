@@ -50,6 +50,10 @@ message BasicCompBin
   field 17 client_total_tick_secs double implicit
   field 18 last_login_time_ms fixed64 implicit
   field 19 cur_login_time_ms fixed64 implicit
+message BossChestTakeBin
+  field 1 group_id uint32 implicit
+  field 2 config_id uint32 implicit
+  field 3 count uint32 implicit
 message ContentAuditBin
   field 1 content string implicit
   field 2 submit_time_ms fixed64 implicit
@@ -65,6 +69,8 @@ message DungeonRecordsCompBin
   field 2 daily map<uint32,uint32> repeated
   field 3 weekly_discounts_used uint32 implicit
   field 4 last_weekly_discount_ms fixed64 implicit
+  field 5 boss_chests map<uint32,SceneBossChestsBin> repeated
+  field 6 total_boss_chest_takes uint32 implicit
 message ExpeditionBin
   field 1 state uint32 implicit
   field 2 exp_id uint32 implicit
@@ -119,6 +125,9 @@ message ReliquaryBin
 message ResinRecordBin
   field 1 next_add_ms fixed64 implicit
   field 2 bought_today uint32 implicit
+message SceneBossChestsBin
+  field 1 last_take_ms fixed64 implicit
+  field 2 takes BossChestTakeBin repeated
 message ScenePointsBin
   field 1 points uint32 repeated
   field 2 locked_points uint32 repeated
