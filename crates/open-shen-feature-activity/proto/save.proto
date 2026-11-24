@@ -167,3 +167,22 @@ message CharAmusementDetailBin {
   // Stage id to its best finish time in seconds.
   map<uint32, uint32> finish_times = 1;
 }
+
+// `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
+message MistTrialDetailBin {
+  // Level row id to its record.
+  map<uint32, MistTrialLevelBin> levels = 1;
+}
+
+message MistTrialLevelBin {
+  uint32 first_pass_time = 1;
+  // Official keeps it as exhibition `MIST_TRIAL_SHORTEST_SUCCESS_TIME`; 0 before a success.
+  uint32 shortest_success_s = 2;
+  repeated MistTrialBestAvatarBin best_avatars = 3;
+}
+
+message MistTrialBestAvatarBin {
+  uint32 avatar_id = 1;
+  uint32 avatar_type = 2;
+  uint32 costume_id = 3;
+}

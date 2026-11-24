@@ -627,7 +627,7 @@ fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
     Ok(vec![format!("entering dungeon {dungeon}")])
 }
 
-/// The effigy and slab starts; a fungus fighter context is no request `act_dungeon_arg` parses.
+/// The effigy and slab starts; `act_dungeon_arg` parses no fungus fighter or mist trial.
 #[cfg(feature = "feature-activity")]
 fn start_of(
     world: &World,
@@ -658,7 +658,9 @@ fn start_of(
         ActivityDungeon::CharAmusement { stage_id } => {
             start_char_amusement(world, player, stage_id)
         }
-        ActivityDungeon::FungusFighter(_) => return Err(format!("usage: {ACTDUNGEON_USAGE}")),
+        ActivityDungeon::FungusFighter(_) | ActivityDungeon::MistTrial { .. } => {
+            return Err(format!("usage: {ACTDUNGEON_USAGE}"));
+        }
     };
     Ok(start)
 }

@@ -61,6 +61,16 @@ message LuminanceDetailBin
   field 1 current_stage_id uint32 implicit
   field 2 is_final_gallery_complete bool implicit
   field 3 is_content_closed bool implicit
+message MistTrialBestAvatarBin
+  field 1 avatar_id uint32 implicit
+  field 2 avatar_type uint32 implicit
+  field 3 costume_id uint32 implicit
+message MistTrialDetailBin
+  field 1 levels map<uint32,MistTrialLevelBin> repeated
+message MistTrialLevelBin
+  field 1 first_pass_time uint32 implicit
+  field 2 shortest_success_s uint32 implicit
+  field 3 best_avatars MistTrialBestAvatarBin repeated
 message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit
