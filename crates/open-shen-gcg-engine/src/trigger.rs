@@ -1,6 +1,6 @@
 use tracing::debug;
 
-use crate::catalog::{CardCatalog, CardKind};
+use crate::catalog::{CardCatalog, CardKind, SkillTag};
 use crate::damage::DamageElement;
 use crate::ids::{CardGuid, CardId, Controller, SkillId};
 use crate::resolve::Action;
@@ -328,8 +328,10 @@ impl Duel {
                     side != owner && self.active(side) == Some(target)
                 })
             }
-            Condition::SkillUsesThisRound { cmp, value } => {
-                let skill = event.and_then(|event| event.skill).unwrap_or(ctx.skill);
+            Condition::SkillUsesThisRound { cmp, value, skill } => {
+                let skill = skill
+                    .or_else(|| event.and_then(|event| event.skill))
+                    .unwrap_or(ctx.skill);
                 let character = event
                     .and_then(|event| event.character)
                     .or_else(|| self.cur_character(ctx.this));
@@ -461,6 +463,19 @@ impl Duel {
                 .hand
                 .iter()
                 .any(|guid| self.cards[guid].id == *card),
+            Condition::ChargedAttack => {
+                let normal = event
+                    .and_then(|event| event.skill)
+                    .and_then(|skill| catalog.skill(skill))
+                    .is_some_and(|def| def.tag == Some(SkillTag::Normal));
+                let side = event
+                    .and_then(|event| event.character)
+                    .map_or(owner, |character| self.owner(character));
+                let dice = self
+                    .attack_dice
+                    .unwrap_or_else(|| self.fields[side.index()].dice.len());
+                normal && dice.is_multiple_of(2)
+            }
             Condition::TargetHolds { target, card } => {
                 let holder = self.targets(ctx, *target).into_iter().next();
                 holder
@@ -1584,5 +1599,66 @@ mod tests {
         duel.apply(&catalog, Controller::B, normal, T0).unwrap();
 
         assert_eq!(count(&duel, status), 1);
+    }
+
+    #[test]
+    fn skill_uses_this_round_counts_a_named_skill_instead_of_the_cur_one() {
+        let (catalog, mut duel, mut ctx) = ctx_on_status(any_event());
+        let a = duel.active(Controller::A).unwrap();
+        duel.fields[0]
+            .round_vars
+            .skill_uses
+            .insert((a, SkillId(11012)), 1);
+        ctx.event = Some(Event {
+            character: Some(a),
+            skill: Some(SkillId(11011)),
+            ..any_event()
+        });
+        let named = r#"{"type": "SkillUsesThisRound", "cmp": "Eq", "value": 1, "skill": 11012}"#;
+        let cur = r#"{"type": "SkillUsesThisRound", "cmp": "Eq", "value": 1}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, named));
+        assert!(!holds_on(&duel, &catalog, &ctx, cur));
+    }
+
+    /// A's normal attack against B with `dice` Omni held, under a +1 on charged attacks.
+    fn normal_attack_with(dice: usize) -> u32 {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "DamageRevise", "delta": 1,
+                "when": {"type": "ChargedAttack"}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, dice);
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let b = duel.active(Controller::B).unwrap();
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        duel.character(b).unwrap().hp
+    }
+
+    #[test]
+    fn a_charged_attack_is_a_normal_attack_begun_on_an_even_dice_count() {
+        let (catalog, mut duel, mut ctx) = ctx_on_status(any_event());
+        give_omni(&mut duel, Controller::A, 4);
+        let charged = r#"{"type": "ChargedAttack"}"#;
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11012)),
+            ..any_event()
+        });
+        let elemental = holds_on(&duel, &catalog, &ctx, charged);
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11011)),
+            ..any_event()
+        });
+
+        assert!(!elemental);
+        assert!(holds_on(&duel, &catalog, &ctx, charged));
+        assert_eq!(normal_attack_with(8), 10 - 3);
+        assert_eq!(normal_attack_with(7), 10 - 2);
     }
 }

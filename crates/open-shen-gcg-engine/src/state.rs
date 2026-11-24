@@ -223,6 +223,8 @@ pub struct Duel {
     pub(crate) skill_reacted: bool,
     /// Uses of each skill by each character this duel, effects and talents included.
     pub(crate) match_skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
+    /// The attacking side's dice before paying, while its attack resolves.
+    pub(crate) attack_dice: Option<usize>,
 }
 
 impl Duel {
@@ -273,6 +275,7 @@ impl Duel {
             skill_hits: Vec::new(),
             skill_reacted: false,
             match_skill_uses: BTreeMap::new(),
+            attack_dice: None,
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);

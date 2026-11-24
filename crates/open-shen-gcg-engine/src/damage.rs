@@ -60,7 +60,7 @@ impl Duel {
             used.extend(self.revise_damage(catalog, &mut damage, reacted));
             let (left, emptied) = self.absorb(damage.target, damage.amount);
             for shield in emptied {
-                if self.adds_shield(catalog, shield) {
+                if self.leaves_when_emptied(catalog, shield) {
                     actions.extend(self.leave_play(catalog, shield, Reason::EffectDamage));
                 }
             }
@@ -162,11 +162,16 @@ impl Duel {
             .sum()
     }
 
-    fn adds_shield(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
-        self.scripted_skills(catalog, card)
+    /// A shield card leaves once emptied, unless it still prepares a skill.
+    fn leaves_when_emptied(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
+        let scripts: Vec<_> = self
+            .scripted_skills(catalog, card)
             .into_iter()
             .filter_map(|skill| catalog.script(skill))
-            .any(|script| script.adds_shield())
+            .collect();
+
+        scripts.iter().any(|script| script.adds_shield())
+            && !scripts.iter().any(|script| script.prepare.is_some())
     }
 
     /// Applies `element` to the target's aura; the caller queues the reaction it returns.

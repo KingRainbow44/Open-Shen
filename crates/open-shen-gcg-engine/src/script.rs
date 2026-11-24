@@ -32,6 +32,9 @@ pub struct SkillScript {
     /// A card is refused from the hand unless this holds for its skill's script.
     #[serde(default)]
     pub play_when: Condition,
+    /// On its side's active character, that side's next turn is spent using this skill.
+    #[serde(default)]
+    pub prepare: Option<SkillId>,
 }
 
 impl SkillScript {
@@ -434,6 +437,9 @@ pub enum Modifier {
         when: Condition,
         #[serde(default)]
         on: Option<CostSlot>,
+        /// Takes no usage, so another modifier of the card can spend it.
+        #[serde(default)]
+        keep_usage: bool,
     },
     PlayCardCostRevise {
         delta: CostDelta,
@@ -464,6 +470,11 @@ pub enum Modifier {
     FixRerollDice {
         face: DiceGen,
     },
+    /// A skill of the owner's characters gains no energy while `when` holds on its event.
+    NoEnergyGain {
+        #[serde(default)]
+        when: Condition,
+    },
 }
 
 impl Modifier {
@@ -486,7 +497,8 @@ impl Modifier {
             | Self::ChangeCharacterSetQuick { when }
             | Self::BeingHitDamageReduceToHalf { when }
             | Self::AttachPhysicDamageToElement { when, .. }
-            | Self::SetDamageElement { when, .. } => {
+            | Self::SetDamageElement { when, .. }
+            | Self::NoEnergyGain { when } => {
                 when.values(out);
             }
             Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::FixRerollDice { .. } => {}
@@ -562,10 +574,12 @@ pub enum Condition {
     },
     /// The damage being revised goes to the active character of this card's opponent.
     DamageToOpponentActive,
-    /// Uses this round of the cur skill by the cur character, the running one included.
+    /// This round's uses of `skill` (else the cur skill) by the cur character, this one included.
     SkillUsesThisRound {
         cmp: Cmp,
         value: Value,
+        #[serde(default)]
+        skill: Option<SkillId>,
     },
     CountOf {
         of: Count,
@@ -667,6 +681,8 @@ pub enum Condition {
     CardInHand {
         card: CardId,
     },
+    /// The cur skill is a Normal Attack begun on an even count of its side's dice.
+    ChargedAttack,
 }
 
 impl Condition {
@@ -712,7 +728,8 @@ impl Condition {
             | Self::CurCharacterHasTag { .. }
             | Self::EventCharacterIs { .. }
             | Self::EventByCharacter
-            | Self::CardInHand { .. } => {}
+            | Self::CardInHand { .. }
+            | Self::ChargedAttack => {}
         }
     }
 }
@@ -967,6 +984,7 @@ mod tests {
                 delta: CostDelta(-1),
                 when: Condition::Always,
                 on: None,
+                keep_usage: false,
             }
         );
         let Modifier::DamageRevise { when, .. } = &script.modifiers[0] else {
@@ -1059,6 +1077,42 @@ mod tests {
             script.modifiers[0],
             Modifier::ChangeCharacterSetQuick {
                 when: Condition::Always
+            }
+        );
+    }
+
+    #[test]
+    fn the_wave_three_shapes_parse() {
+        let json = r#"{
+            "name": "Wave_Three",
+            "prepare": 14054,
+            "modifiers": [
+                {"type": "SkillUseCostRevise", "delta": -1, "keep_usage": true,
+                    "when": {"type": "ChargedAttack"}},
+                {"type": "NoEnergyGain", "when": {"type": "SkillUsesThisRound", "cmp": "Ge",
+                    "value": 1, "skill": 14054}}]
+        }"#;
+
+        let script: SkillScript = serde_json::from_str(json).unwrap();
+
+        assert_eq!(script.prepare, Some(SkillId(14054)));
+        assert_eq!(
+            script.modifiers[0],
+            Modifier::SkillUseCostRevise {
+                delta: CostDelta(-1),
+                when: Condition::ChargedAttack,
+                on: None,
+                keep_usage: true,
+            }
+        );
+        assert_eq!(
+            script.modifiers[1],
+            Modifier::NoEnergyGain {
+                when: Condition::SkillUsesThisRound {
+                    cmp: Cmp::Ge,
+                    value: Value::Const(1),
+                    skill: Some(SkillId(14054)),
+                }
             }
         );
     }
