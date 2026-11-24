@@ -147,7 +147,8 @@ The game server: world tasks, login and save, offline operations.
   `[game.mail]` as feature-mail's `MailSettings`, with `feature-exploration` `[game.exploration]`
   as feature-exploration's `TribalRules`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
-  player-core's `TeamLimits`, with `feature-gcg` `[game.gcg]` as feature-gcg's `MatchRules`,
+  player-core's `TeamLimits`, with `feature-gacha` `[game.gacha]` as feature-gacha's
+  `GachaRules`, with `feature-gcg` `[game.gcg]` as feature-gcg's `MatchRules`,
   and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,

@@ -149,6 +149,10 @@ legendary_key_limit = 3
 # Off, a purchase is refused (retcode 661); the admin product grant still works.
 free_recharge = true
 
+[game.gacha]
+# Refuse a wish past its banner type's daily limit (retcode 1410), as official's switch does.
+general_restrict = false
+
 [game.gcg]
 match_punish_secs = []
 

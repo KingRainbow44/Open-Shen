@@ -61,6 +61,8 @@ pub struct GameSections {
     #[serde(default)]
     pub shop: ShopSection,
     #[serde(default)]
+    pub gacha: GachaSection,
+    #[serde(default)]
     pub gcg: GcgSection,
     #[serde(default)]
     pub home: HomeSection,
@@ -386,6 +388,14 @@ fn rfc3339_millis<'de, D: Deserializer<'de>>(
     let millis = u64::try_from(anchor.as_millisecond())
         .map_err(|_| D::Error::custom(format!("rotate_anchor {text:?} is before 1970")))?;
     Ok(Some(UnixMillis(millis)))
+}
+
+/// Official's server-side gacha switches, all off by default.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GachaSection {
+    /// Refuses a wish past its type's `GachaRestrictConfigData` daily limit with 1410.
+    pub general_restrict: bool,
 }
 
 /// Empty means a refused match goes unpunished.
@@ -962,6 +972,7 @@ mod tests {
         assert_eq!(game.region_id, 0);
         assert_eq!(game.shop.rotate_anchor, None);
         assert!(game.gcg.match_punish_secs.is_empty());
+        assert!(!game.gacha.general_restrict);
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));
     }
