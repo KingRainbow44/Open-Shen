@@ -114,8 +114,8 @@ Codes from the 3.4 server's `GachaExcelConfig.gen.cpp`. As built, the three enum
 overlay rows in 017's `excel/gacha.rs` (`GachaType`, `GachaItemParentType`, `GachaItemType`, serde
 names, `code()` and `from_code()`), since the rows parse them, and `types.rs` re-exports them with
 `GachaItemParentType` as `Rarity` (agent); a common material counts as `S3`. A banner row whose
-`gachaType` is none of the eight reads as `GachaType::Unknown` and is dropped at load. The shape
-below is the original sketch:
+`gachaType` is none of the eight or the chronicled wish's reads as `GachaType::Unknown` and is
+dropped at load. The shape below is the original sketch:
 
 ```rust
 code_enum! { pub enum GachaType: u32 {
@@ -147,10 +147,15 @@ impl PityKey { pub fn of(gacha_type: GachaType) -> Self; }
 
 The 7.2 chronicled wish has no 3.4 type code; its code is recovered from the 7.2 client's gacha
 type enum by static analysis, written in Open-Shen-Protocol's `v72/client_codes.toml` with how it
-was read (009), and read from `open_shen_proto::client_codes("v72")`, family `"gacha_type"`,
-matched by the client enum member name. Its banners are refused at load while that file has no
-entry for it. Not built: `v72/client_codes.toml` has no `gacha_type` family yet, so no chronicled
-banner can load (see Progress).
+was read (009): `GACHA_TYPE_ACTIVITY_CITY`, 500, family `"gacha_type"`. 017's
+`GachaType::ActivityCity` reads that name and carries 500 in `code()` and `from_code()` beside
+the eight 3.4 codes. Resources does not depend on the protocol crate, so instead of a lookup at
+load the gacha crate pins the constant to `open_shen_proto::client_codes("v72")` by name in a
+test (agent, rust.md's cross-file rule): a changed or missing entry fails the suite, not a banner.
+A chronicled banner is its own pity key and rolls on what its row names: no 3.4 source has the
+chronicled wish's pity or Chronicled Path rules, so its prob rule, guarantee rules and
+`GachaWishConfig` row are pack data, and the pack holds none yet (079 "Gacha banners and pools").
+Its wish records keep type 500; the 3.4 history page (024) has no tab listing them.
 
 ### Banners
 
@@ -872,14 +877,15 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `opening_a_path_while_the_wish_state_is_locked_leaves_it_new`,
   `the_simple_info_is_new_until_the_open_path_is_opened`,
   `the_simple_info_is_not_new_without_a_path`,
-  `no_simple_info_is_sent_with_no_schedule_open`.
-- `types.rs`: `special_activity_avatar_shares_pity_with_activity_avatar`; resources
+  `no_simple_info_is_sent_with_no_schedule_open`, `a_chronicled_banner_is_listed_under_type_500`.
+- `types.rs`: `special_activity_avatar_shares_pity_with_activity_avatar`,
+  `the_chronicled_wish_code_is_the_7_2_client_s`; resources
   `excel/gacha.rs`: `a_banner_row_reads_the_schedule_config_shape`,
   `a_permanent_newbie_row_reads_its_costs_and_schedule_id`,
   `a_banner_row_of_the_2_6_shape_is_refused`, `an_unknown_gacha_type_reads_as_unknown`,
   `a_prob_rule_reads_its_item_type_rows_and_radiance_table`, `rule_rows_read_each_kind_of_param`,
   `a_wish_row_is_keyed_by_its_gacha_type_code`, `pool_and_token_rows_read_their_shapes`,
-  `codes_match_the_3_4_server`.
+  `codes_match_the_3_4_server`, `the_chronicled_wish_reads_its_7_2_name_and_code`.
 - `wish.rs` (in-process world, no client): `a_wish_with_a_stale_random_charges_nothing`,
   `a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it`,
   `a_single_pull_on_the_beginner_banner_is_refused`,
@@ -887,6 +893,7 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `alternating_character_event_and_wish_2_pulls_keep_the_shared_schedule`,
   `a_wish_2_pull_is_recorded_under_its_own_type`,
   `a_wish_2_pull_counts_on_its_own_record_and_on_the_shared_pity`,
+  `a_chronicled_pull_counts_on_its_own_pity_record`,
   `the_general_restriction_refuses_a_wish_past_its_types_daily_limit`,
   `with_the_restriction_off_a_wish_passes_its_types_limit`,
   `a_wish_without_enough_fates_charges_nothing`, `a_wish_on_a_schedule_that_is_not_open_is_refused`,
@@ -967,6 +974,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [ ] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
   the account never wished on, then relog; the login `GachaSimpleInfoNotify` carries `is_new` and
   the HUD's wish icon shows its red dot (the 7.2 Paimon menu's wish tile has none).
+- [ ] **In-game:** on a pack with a `GACHA_TYPE_ACTIVITY_CITY` banner row (the 7.2.0 pack has
+  none), add its calendar entry and open the wish menu; the chronicled wish shows with the row's
+  art, and a single pull plays its animation and lands in the bag.
 
 ## References
 
@@ -1022,8 +1032,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [x] 061's `TRIGGER_GACHA_NUM` leaf entry, so the wish's `GachaNum` report moves watchers.
 - [x] Avatar pool items as `MATERIAL_AVATAR` cards: `card.rs`, both id forms load, the card on
   the wire and in records; the pack repository's 7.2.0 overlay converted by a rerunnable script.
-- [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
-  `GachaType` variant once 009 records it, then accept its banners.
+- [x] Chronicled wish: `GachaType::ActivityCity` (500, pinned to `open_shen_proto::client_codes`
+  `("v72")` family `gacha_type` by a test), its banners accepted at load on their own pity key.
+  Its banner rows, pool, pity and Chronicled Path rules are pack data the pack lacks (079).
 - [x] Event banner rows in the pack repository for every prefab Grasscutter or AstaPS names
   (human, 11-22-2026), weapon rule `3`, Vesna, Vodyanitsa and Mitya reported without a prefab.
 - [x] Rows for the prefabs the 7.2 client ships past every source (`302`, `304` to `306`, `308`),
@@ -1293,3 +1304,11 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   rows that carry one are pack data), and the four-stars appear only in the panel art, which
   needs the client rendering it; the box stays open for an in-game look at each panel's Details
   page.
+- [11-24-2026] (11:22:07) Chronicled wish on `feat/m8-sweep-e-batch-1`: 017's `GachaType` gains
+  `ActivityCity` (`GACHA_TYPE_ACTIVITY_CITY`, 500), so its banner rows load, open under type 500
+  and roll on their own pity record. Agent pick: the code is a constant in resources, which does
+  not depend on the protocol crate, pinned to `v72/client_codes.toml` by
+  `the_chronicled_wish_code_is_the_7_2_client_s`, instead of a lookup at load. No 3.4 source has
+  the chronicled wish's pity or Chronicled Path rules and the pack has no row of the type, so
+  nothing opens until a pack carries one (079 "Gacha banners and pools"); the 3.4 history page
+  lists no type 500 tab. Tests seen failing on a `todo!()` code first; in-game check unticked.
