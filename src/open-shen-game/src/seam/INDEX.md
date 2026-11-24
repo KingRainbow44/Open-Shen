@@ -255,9 +255,12 @@ and info hooks, and the moderation callout.
     through its group's `ChangeDeathZone` on the host, then have a second account join in co-op;
     the guest gets the host's `DeathZoneInfoNotify` with that zone closed on joining and on each
     scene entry.
-  - [ ] **In-game:** on a pack without `Server/ConfigDeathZone.json`, walk into a Sumeru death
-    zone (zone 330111 around the Marana boss); the client gets `PlayerDeathZoneNotify` naming
-    the zone, `DeathZoneInfoNotify` lists every matched zone closed, and no death field acts.
+  - [ ] **In-game:** on a pack without `Server/ConfigDeathZone.json`, log in and walk into a
+    Sumeru death zone (zone 330111 around the Marana boss); the client gets
+    `PlayerDeathZoneNotify` naming the zone and the first `DeathZoneInfoNotify` lists every
+    matched zone closed. Marana's group 133301038 reopens 330111 on its load through its own
+    script (`LF_InitLevel`, as official), so a later notify lists that zone open and its death
+    field groups switch to logic state 1.
   - [ ] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
     `open-shen-cli activity calendar remove activity 2016001`; the camp's map mark near
     `tp 2031 230 -686 3` goes away.

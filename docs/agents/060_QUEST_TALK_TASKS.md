@@ -1066,3 +1066,11 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   optional `Server/DailyAttendanceConfig.json` with the human's defaults, spent resin releases the
   long-term store, and the notify and both replies are wired. Pure and resources tests seen
   failing on `todo!()` stubs first; the `daily.rs` integration tests were written with the code.
+- [11-23-2026] (21:34:00) In-game T2-3 on `fix/game-ingame-t2-findings`: the run that saw no
+  `DailyAttendanceDataNotify` used a server binary built without the encounter points (it lacks
+  the `Server/DailyAttendanceConfig.json` overlay name every later binary carries); on the later
+  build every login burst, fresh or rebound, sends it right after the commission notifies. The
+  send rule is kept: open states 4104 and 4105 are what the 7.2 client names the page by
+  (`OPEN_STATE_DAILY_ATTENDANCE_UNLOCK_LEVEL`, `_UNLOCK_QUEST`), and the burst already carries
+  it. What else shows the handbook's commission tab (`MonoAdventureHandbookPage._taskBtn`) was
+  not settled statically; a runtime trace is requested. The five checks stay unticked.

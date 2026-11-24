@@ -115,8 +115,14 @@ pub struct HomeUnlock {
     pub suites: BTreeSet<u32>,
     pub bgms: BTreeSet<u32>,
     pub friend_option: FriendEnterHomeOption,
+    /// Official `PlayerHomeModule` scenes: each scene entered, with its granted blocks (052).
+    pub scenes: BTreeMap<(HomeModuleId, SceneId), BTreeSet<u32>>,
 }
 ```
+
+`scenes` is what 052's default furniture rule (`defaults.rs`) reads and fills through the seam:
+the first entry into a scene of the owner's home, and each block unlocked later, grants that
+scene's default pieces as furniture items, and 052's count check counts only those blocks.
 
 The open states are read live (`basic::is_open`), so there is no stored home state.
 
@@ -517,7 +523,9 @@ message SceneSuitesBin { uint32 scene = 1; reserved 2; repeated SuiteBin summon_
 message SuiteBin { uint32 suite_id = 1; uint32 guid = 2; }
 ```
 
-Stage 2's blueprints take the next free `HomeCompBin` field, 18. `HomeSnapshotBin` carries
+Stage 2's blueprints take the next free `HomeCompBin` field, 18. `HomeUnlock::scenes` is
+`repeated PlayerHomeSceneBin entered_scenes = 19` (`module = 1`, `scene = 2`,
+`repeated uint32 granted_blocks = 3`). `HomeSnapshotBin` carries
 `trust_level`, the level of the official `HomeSnapshotBin.basic_snapshot`
 (`HomeBasicCompSnapshotBin`, level and exp; exp is not needed on this side). Official
 counterpart: `PlayerHomeCompBin` (48) with its `furniture_make_bin`, `home_resource_bin`,
