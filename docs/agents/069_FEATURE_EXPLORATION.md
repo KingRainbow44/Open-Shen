@@ -775,9 +775,15 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   refresh clears (agent: world-group never respawns a one-off kill).
 - `next_refresh_time` is official `getNextRefreshTimeAndRefreshInterval` over the group entry's
   `refresh_id` policy and the group's last refresh; once now is past it, the enemy lists alive
-  (official `isGroupMonsterAlive` is read only before it). Only a loaded group's last refresh is
-  reachable, so an unloaded group, or one without a policy row, sends 0 and keeps the alive rule
-  above (agent: the decompiled sources lack the refresh id overload's missing-row value).
+  (official `isGroupMonsterAlive` is read only before it). The last refresh is official
+  `SceneBlockGroupComp::getGroupLastRefreshTime`: the loaded group's, else the saved group bin's
+  `last_refresh_time`, else 0. World-group answers it with `load::last_refresh(world, scene,
+  group_id) -> UnixMillis` (the loaded `GroupRecords`, else the `world-group/group` part of the
+  group's saved envelope in the block store or the instance seeds, else 0), and the seam takes the
+  policy from the block entry's `refresh_id`, loaded or not. A group without a policy row sends 0
+  and keeps the alive rule above (agent: the decompiled sources lack the refresh id overload's
+  missing-row value). Test (world-group): a loaded group's, an unloaded saved group's and a never
+  saved group's last refresh.
 - The tracked enemy (`TrackedMonster`, set by `MarkTargetInvestigationMonsterNotify`) is
   refreshed as official `refreshTrackingTarget`: on `MonsterDied` of the tracked scene, group and
   monster while the tracker stands in that scene, and on `GroupsReplaced` naming the tracked
@@ -1713,10 +1719,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `exploreRatio`, agent pick of the const), the temple interact and the dungeon item add.
 - [x] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced, and
   a loaded group's refresh time in the enemy list.
+- [x] An unloaded group's refresh time in the enemy list, from its saved last refresh
+  (`load::last_refresh`); tests first.
 - [ ] Enemy list fields not built: `resin` and the weekly boss discount (open-shen-lua's group
-  script model lacks the monster's `chest_config_id` and the boss chest's `resin`), an unloaded
-  group's refresh time (world-group keeps no unloaded group's last refresh), and the boss chest
-  counts, which no 7.2 field carries.
+  script model lacks the monster's `chest_config_id` and the boss chest's `resin`), and the boss
+  chest counts, which no 7.2 field carries.
 - [ ] The daily investigation quest notify with its ack flag in `Investigations` (its client ack
   has no 7.2 command).
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
@@ -2159,3 +2166,8 @@ None.
   meter read from 054's climate props), with player-watcher's `Leaf` entry. Tests seen failing on
   a `todo!()` stub first. In-game check on `watchers.rs`, not run (no 7.2 activity lists either
   watcher).
+- [11-24-2026] (05:57:28) On `feat/m8-small-leftovers-2`: an unloaded group's refresh time in
+  the enemy list, as designed under the investigation notes: world-group's `load::last_refresh`
+  (official `getGroupLastRefreshTime`: loaded, else the saved bin, else 0) and the seam's policy
+  from the block entry. Test seen failing on a `todo!()` stub first. In-game check on the seam's
+  `exploration.rs`, not run.
