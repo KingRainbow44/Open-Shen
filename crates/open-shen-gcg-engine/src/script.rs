@@ -32,6 +32,9 @@ pub struct SkillScript {
     /// A card is refused from the hand unless this holds for its skill's script.
     #[serde(default)]
     pub play_when: Condition,
+    /// On its side's active character, that side's next turn is spent using this skill.
+    #[serde(default)]
+    pub prepare: Option<SkillId>,
 }
 
 impl SkillScript {
@@ -73,7 +76,9 @@ impl SkillScript {
             .into_iter()
             .filter_map(|value| match value {
                 Value::Declared { declared } => Some(declared),
-                Value::Const(_) | Value::Var { .. } => None,
+                Value::Const(_) | Value::Var { .. } | Value::Count { .. } | Value::Event { .. } => {
+                    None
+                }
             })
             .collect()
     }
@@ -81,15 +86,7 @@ impl SkillScript {
     /// True for a `DamageRevise` in a trigger, a branch, or `on_use` of a skill no reaction names.
     pub(crate) fn misplaces_damage_revise(&self, reaction_skill: bool) -> bool {
         let revise = |effect: &Effect| matches!(effect, Effect::DamageRevise { .. });
-        let branched = |effect: &Effect| match effect {
-            Effect::Conditional {
-                then, otherwise, ..
-            } => then
-                .iter()
-                .chain(otherwise)
-                .any(|inner| inner.holds_damage_revise()),
-            _ => false,
-        };
+        let branched = |effect: &Effect| effect.inner().any(Effect::holds_damage_revise);
         let mut triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
         triggered.any(|effect| effect.holds_damage_revise())
             || self.on_use.iter().any(branched)
@@ -150,6 +147,20 @@ pub enum TriggerPoint {
     LeavePlay,
     /// Each character as round 1's action phase begins (official `GCG_TRIGGER_ON_ADD_CHARACTER`).
     AddCharacter,
+    /// A character of `side` gained HP from a heal; the event's `amount` is the HP gained.
+    Healed,
+    /// `side` declared the end of its round (official `GCG_TRIGGER_ACTION_PASS_POST`).
+    DeclareEnd,
+    /// `side`'s turn opens in Main (official `GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`).
+    BeforeAction,
+    /// A card of `side` left play, as every one does (official `GCG_TRIGGER_ON_CARD_DIE`).
+    CardLeavePlay,
+    /// A card left `side`'s hand by a discard effect or a tune; the cur card is that card.
+    Discard,
+    /// An effect gave `side` one die; heard once per die.
+    GainDice,
+    /// The holder of this card would be defeated; the first that holds keeps it alive at 0 HP.
+    WouldBeDefeated,
 }
 
 /// Official `GCGExecEffect*`.
@@ -194,6 +205,9 @@ pub enum Effect {
         /// Starts its `GCG_TOKEN_SHIELD` at this, over its scripts'.
         #[serde(default)]
         shield: Option<Value>,
+        /// The card prepares this skill, as a `prepare` of its own scripts would.
+        #[serde(default)]
+        prepare: Option<SkillId>,
     },
     /// `count` picks of `cards`; `prefer_absent` first picks ids not in `place` nor picked yet.
     CreateRandomCard {
@@ -205,7 +219,7 @@ pub enum Effect {
     },
     DestroyCard {
         target: Target,
-        /// The attachments of this id on the characters `target` names, instead of the targets.
+        /// Only cards of this id: attachments of the characters `target` names, else the targets.
         #[serde(default)]
         card: Option<CardId>,
     },
@@ -250,6 +264,9 @@ pub enum Effect {
         /// Only the targets of this element.
         #[serde(default)]
         element: Option<Element>,
+        /// Only the targets whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
         /// Only the first target left.
         #[serde(default)]
         first: bool,
@@ -271,6 +288,9 @@ pub enum Effect {
         /// The cards changed; this card unless named.
         #[serde(default = "this")]
         target: Target,
+        /// Only the targets of this id.
+        #[serde(default)]
+        card: Option<CardId>,
     },
     /// A reaction skill's bonus to the hit that set it off; the load refuses it anywhere else.
     DamageRevise {
@@ -293,6 +313,51 @@ pub enum Effect {
         #[serde(default)]
         otherwise: Vec<Effect>,
     },
+    /// Runs `then` once for each living character `target` names, as its `Selected` one.
+    ForEach {
+        target: Target,
+        then: Vec<Effect>,
+    },
+    /// This support moves to the opponent's support zone, unless that zone is full.
+    TransferToOpponent,
+    /// The first living character `by` names uses its Normal Attack as if from its own action.
+    UseNormalAttack {
+        by: Target,
+    },
+    /// The attached cards `target` names go back to their owner's hand, fresh.
+    ReturnToHand {
+        target: Target,
+    },
+    /// The dice this card absorbed into `token` go back to its owner, and `token` to 0.
+    ReclaimDice {
+        token: TokenKey,
+    },
+    /// The owner's whole hand, or that many of its highest current cost cards, ties at random.
+    DiscardHand {
+        #[serde(default)]
+        highest: Option<Value>,
+    },
+    /// A copy of the top card of `side`'s deck goes to the owner's hand.
+    CopyDeckTop {
+        side: Side,
+    },
+    /// The top card of the owner's deck is discarded; `then` hears it, its current cost the amount.
+    DiscardDeckTop {
+        #[serde(default)]
+        then: Vec<Effect>,
+    },
+    /// A copy of the event's card goes to the owner's hand.
+    CopyEventCard,
+    /// One random card of `side`'s hand without Invalidation gains it.
+    Invalidate {
+        side: Side,
+    },
+    /// The owner's dice, or that many of them, become `face`.
+    ConvertDice {
+        face: DiceGen,
+        #[serde(default)]
+        count: Option<Value>,
+    },
 }
 
 const fn one() -> u8 {
@@ -304,28 +369,35 @@ const fn this() -> Target {
 }
 
 impl Effect {
+    /// The effects a `Conditional` or `ForEach` runs.
+    fn inner(&self) -> impl Iterator<Item = &Effect> {
+        let (first, second): (&[Effect], &[Effect]) = match self {
+            Self::Conditional {
+                then, otherwise, ..
+            } => (then, otherwise),
+            Self::ForEach { then, .. } | Self::DiscardDeckTop { then } => (then, &[]),
+            _ => (&[], &[]),
+        };
+
+        first.iter().chain(second)
+    }
+
     fn created_cards(&self, out: &mut Vec<CardId>) {
         match self {
             Self::CreateCard { card, .. } => out.push(*card),
             Self::CreateRandomCard { cards, .. } => out.extend(cards),
-            Self::Conditional {
-                then, otherwise, ..
-            } => {
-                for effect in then.iter().chain(otherwise) {
+            _ => {
+                for effect in self.inner() {
                     effect.created_cards(out);
                 }
             }
-            _ => {}
         }
     }
 
     fn holds_damage_revise(&self) -> bool {
         match self {
             Self::DamageRevise { .. } => true,
-            Self::Conditional {
-                then, otherwise, ..
-            } => then.iter().chain(otherwise).any(Self::holds_damage_revise),
-            _ => false,
+            _ => self.inner().any(Self::holds_damage_revise),
         }
     }
 
@@ -354,13 +426,17 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
-            Self::Conditional {
-                when,
-                then,
-                otherwise,
-            } => {
+            Self::DiscardHand { highest } | Self::ConvertDice { count: highest, .. } => {
+                out.extend(highest.iter().copied());
+            }
+            Self::Conditional { when, .. } => {
                 when.values(out);
-                for effect in then.iter().chain(otherwise) {
+                for effect in self.inner() {
+                    effect.values(out);
+                }
+            }
+            Self::ForEach { .. } | Self::DiscardDeckTop { .. } => {
+                for effect in self.inner() {
                     effect.values(out);
                 }
             }
@@ -371,7 +447,14 @@ impl Effect {
             | Self::TransferModifyCard { .. }
             | Self::TransferEnergy { .. }
             | Self::ChangeOnstage { .. }
-            | Self::FinishDuel { .. } => {}
+            | Self::FinishDuel { .. }
+            | Self::TransferToOpponent
+            | Self::UseNormalAttack { .. }
+            | Self::ReturnToHand { .. }
+            | Self::ReclaimDice { .. }
+            | Self::CopyDeckTop { .. }
+            | Self::CopyEventCard
+            | Self::Invalidate { .. } => {}
         }
     }
 }
@@ -392,6 +475,9 @@ pub enum Modifier {
         /// Takes one of this token per use, instead of a usage, and never leaves play for it.
         #[serde(default)]
         spend: Option<TokenKey>,
+        /// Takes no usage.
+        #[serde(default)]
+        keep_usage: bool,
     },
     BeingHitDamageReduceToHalf {
         #[serde(default)]
@@ -434,6 +520,14 @@ pub enum Modifier {
         when: Condition,
         #[serde(default)]
         on: Option<CostSlot>,
+        /// Takes no usage, so another modifier of the card can spend it.
+        #[serde(default)]
+        keep_usage: bool,
+        #[serde(default)]
+        scope: ReviseScope,
+        /// Takes one of this token per use instead of a usage.
+        #[serde(default)]
+        spend: Option<TokenKey>,
     },
     PlayCardCostRevise {
         delta: CostDelta,
@@ -441,6 +535,9 @@ pub enum Modifier {
         when: Condition,
         #[serde(default)]
         on: Option<CostSlot>,
+        /// Takes one of this token per use instead of a usage.
+        #[serde(default)]
+        spend: Option<TokenKey>,
     },
     ChangeCharacterReviseCost {
         delta: CostDelta,
@@ -463,6 +560,13 @@ pub enum Modifier {
     },
     FixRerollDice {
         face: DiceGen,
+        #[serde(default)]
+        when: Condition,
+    },
+    /// A skill of the owner's characters gains no energy while `when` holds on its event.
+    NoEnergyGain {
+        #[serde(default)]
+        when: Condition,
     },
 }
 
@@ -486,10 +590,12 @@ impl Modifier {
             | Self::ChangeCharacterSetQuick { when }
             | Self::BeingHitDamageReduceToHalf { when }
             | Self::AttachPhysicDamageToElement { when, .. }
-            | Self::SetDamageElement { when, .. } => {
+            | Self::SetDamageElement { when, .. }
+            | Self::FixRerollDice { when, .. }
+            | Self::NoEnergyGain { when } => {
                 when.values(out);
             }
-            Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::FixRerollDice { .. } => {}
+            Self::ElementShell { .. } | Self::ExtraReroll { .. } => {}
         }
     }
 }
@@ -562,15 +668,19 @@ pub enum Condition {
     },
     /// The damage being revised goes to the active character of this card's opponent.
     DamageToOpponentActive,
-    /// Uses this round of the cur skill by the cur character, the running one included.
+    /// This round's uses of `skill` (else the cur skill) by the cur character, this one included.
     SkillUsesThisRound {
         cmp: Cmp,
         value: Value,
+        #[serde(default)]
+        skill: Option<SkillId>,
     },
     CountOf {
         of: Count,
         cmp: Cmp,
         value: Value,
+        #[serde(default)]
+        side: Side,
     },
     /// A token of this card, 0 when absent.
     CardVar {
@@ -615,6 +725,9 @@ pub enum Condition {
         tag: CardTag,
         cmp: Cmp,
         value: Value,
+        /// Counts each card id once.
+        #[serde(default)]
+        distinct: bool,
     },
     /// The last skill a character used dealt damage of one of `of`, reactions' hits included.
     SkillDealt {
@@ -622,12 +735,44 @@ pub enum Condition {
     },
     /// The last skill a character used set off a reaction.
     SkillReacted,
+    /// The cur card is of this kind.
+    CurCardKind {
+        kind: CardKind,
+    },
+    /// The dice of the cost being revised, as revised so far.
+    CostDice {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The first character `target` names has `element` applied.
+    HasAura {
+        target: Target,
+        element: Element,
+    },
+    /// The event's switch left a character of id `card`.
+    SwitchedFrom {
+        card: CardId,
+    },
+    /// The damage's target had `element` applied before the hit.
+    TargetAura {
+        element: Element,
+    },
+    /// The cur card has id `card`.
+    CurCardIs {
+        card: CardId,
+    },
+    /// The owner played a card of the cur card's id earlier this match.
+    CurCardPlayedBefore,
+    /// The last skill a character used set off one of these reaction skills (a Swirl's element).
+    SkillReactionIn {
+        skills: Vec<SkillId>,
+    },
     /// Uses this duel of the cur skill by the cur character, the running one included.
     SkillUsesThisMatch {
         cmp: Cmp,
         value: Value,
     },
-    /// The event's character belongs to `side`, from this card's owner.
+    /// The event's character belongs to `side`, from this card's owner; else the event's side does.
     EventOnSide {
         side: Side,
     },
@@ -667,6 +812,59 @@ pub enum Condition {
     CardInHand {
         card: CardId,
     },
+    /// The cur skill is a Normal Attack begun on an even count of its side's dice.
+    ChargedAttack,
+    /// The dice and energy of the cur skill's cost as its row writes it.
+    CurSkillCost {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The dice of the cur skill's cost as its row writes it, energy left out.
+    CurSkillDice {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// `side` declared the end of its round.
+    Passed {
+        side: Side,
+    },
+    /// A token of the owner's first card in play of id `card`, 0 when there is none.
+    InPlayVar {
+        card: CardId,
+        token: TokenKey,
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The event's damage set off a reaction.
+    HitReacted,
+    /// The first character `target` names is below its maximum HP.
+    Hurt {
+        target: Target,
+    },
+    /// The cur skill is a Normal Attack, its character's first since switching in this round or
+    /// holding a `GCG_TAG_FALL_ATTACK` card.
+    PlungingAttack,
+    /// The dice of the cur card's cost as its row writes it.
+    CurCardCost {
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The owner's living characters holding a card tagged `tag`.
+    CharactersHolding {
+        tag: CardTag,
+        cmp: Cmp,
+        value: Value,
+    },
+    /// HP of the first living character `target` names; never holds when none lives.
+    CharacterHp {
+        target: Target,
+        cmp: Cmp,
+        value: Value,
+    },
+    /// The first character `target` names is its side's living active one.
+    Active {
+        target: Target,
+    },
 }
 
 impl Condition {
@@ -689,7 +887,14 @@ impl Condition {
             | Self::SkillUsesThisMatch { value, .. }
             | Self::DamageAmount { value, .. }
             | Self::CharactersWithTag { value, .. }
-            | Self::AttachmentVar { value, .. } => {
+            | Self::AttachmentVar { value, .. }
+            | Self::CurSkillCost { value, .. }
+            | Self::CurSkillDice { value, .. }
+            | Self::InPlayVar { value, .. }
+            | Self::CurCardCost { value, .. }
+            | Self::CharactersHolding { value, .. }
+            | Self::CharacterHp { value, .. }
+            | Self::CostDice { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -707,17 +912,30 @@ impl Condition {
             | Self::TargetDefeated
             | Self::SkillDealt { .. }
             | Self::SkillReacted
+            | Self::SkillReactionIn { .. }
+            | Self::CurCardKind { .. }
+            | Self::CurCardIs { .. }
+            | Self::CurCardPlayedBefore
+            | Self::TargetAura { .. }
+            | Self::HasAura { .. }
+            | Self::SwitchedFrom { .. }
             | Self::EventOnSide { .. }
             | Self::HitReactionIn { .. }
             | Self::CurCharacterHasTag { .. }
             | Self::EventCharacterIs { .. }
             | Self::EventByCharacter
-            | Self::CardInHand { .. } => {}
+            | Self::CardInHand { .. }
+            | Self::ChargedAttack
+            | Self::HitReacted
+            | Self::Hurt { .. }
+            | Self::PlungingAttack
+            | Self::Passed { .. }
+            | Self::Active { .. } => {}
         }
     }
 }
 
-/// A number: literal, from the skill's `Gcg_DeclaredValueSet` entry, or a token of this card.
+/// A number: literal, the skill's `Gcg_DeclaredValueSet` entry, a token of this card, or a count.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum Value {
@@ -729,6 +947,22 @@ pub enum Value {
     Var {
         token: TokenKey,
     },
+    /// That count of the owner's, or of the opponent's with `of`.
+    Count {
+        count: Count,
+        #[serde(default)]
+        of: Side,
+    },
+    /// A number the firing event carries, 0 when it has none.
+    Event {
+        event: EventValue,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub enum EventValue {
+    /// The damage being revised, or the HP a heal gave.
+    Amount,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -753,12 +987,24 @@ pub enum Target {
     SelectedSecond,
     Summons,
     OpponentSummons,
+    /// The owner's combat statuses.
+    CombatStatuses,
     /// The owner's standby character missing the most HP, the first of a tie; none unhurt.
     StandbyMostHurt,
     /// The owner's living characters below their maximum energy, the active one then the next.
     MissingEnergy,
     /// `MissingEnergy` but the active character.
     StandbyMissingEnergy,
+    /// The owner's character of this id.
+    OwnCharacter(CardId),
+    /// The character the event's damage goes to.
+    DamageTarget,
+    /// The owner's living character missing the most HP, the first of a tie; none unhurt.
+    MostHurt,
+    /// The opponent's next living character after its active one.
+    OpponentNext,
+    /// `Active`; a status created on it while it is defeated goes on the one its side picks next.
+    ActiveOrChosen,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -778,10 +1024,29 @@ pub enum Place {
     },
     /// The owner's hand; nothing past the hand limit.
     Hand,
+    Deck {
+        side: Side,
+        #[serde(default)]
+        at: DeckSpot,
+    },
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+/// Where in a deck a created card goes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum DeckSpot {
+    #[default]
+    Random,
+    Top,
+    /// The start of stretch `part` of `parts` equal ones, counted from the bottom.
+    Spread {
+        part: u8,
+        parts: u8,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum Side {
+    #[default]
     Own,
     Opponent,
 }
@@ -805,6 +1070,8 @@ pub enum DiceGen {
     CharacterElement,
     /// Each die a different random basic element.
     DifferentBasic,
+    /// The element of the owner's next living character after the active one.
+    NextElement,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -817,6 +1084,8 @@ pub enum SwitchTo {
     EventCharacterNext,
     /// The owner's living character of this id.
     Character(CardId),
+    /// The played card's first target, the owner's living character.
+    Selected,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -866,6 +1135,20 @@ pub enum Count {
     Hand,
     /// The owner's summons.
     Summons,
+    /// Cards the owner played this round, the running one included.
+    Plays,
+    /// Distinct elements of the owner's characters, defeated ones included.
+    ElementKinds,
+    /// Dice of the row costs of the cards attached to the owner's characters.
+    EquippedCost,
+    /// Distinct faces among the owner's dice, Omni included.
+    DiceKinds,
+    /// The owner's supports that left play this match.
+    SupportsDiscarded,
+    /// The owner's supports in play.
+    Supports,
+    /// Cards the owner discarded or tuned this round.
+    Discards,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -959,6 +1242,7 @@ mod tests {
                     token: TokenKey::SHIELD
                 },
                 target: Target::This,
+                card: None,
             }
         );
         assert_eq!(
@@ -967,6 +1251,9 @@ mod tests {
                 delta: CostDelta(-1),
                 when: Condition::Always,
                 on: None,
+                keep_usage: false,
+                scope: ReviseScope::Covered,
+                spend: None,
             }
         );
         let Modifier::DamageRevise { when, .. } = &script.modifiers[0] else {
@@ -1059,6 +1346,44 @@ mod tests {
             script.modifiers[0],
             Modifier::ChangeCharacterSetQuick {
                 when: Condition::Always
+            }
+        );
+    }
+
+    #[test]
+    fn the_wave_three_shapes_parse() {
+        let json = r#"{
+            "name": "Wave_Three",
+            "prepare": 14054,
+            "modifiers": [
+                {"type": "SkillUseCostRevise", "delta": -1, "keep_usage": true,
+                    "when": {"type": "ChargedAttack"}},
+                {"type": "NoEnergyGain", "when": {"type": "SkillUsesThisRound", "cmp": "Ge",
+                    "value": 1, "skill": 14054}}]
+        }"#;
+
+        let script: SkillScript = serde_json::from_str(json).unwrap();
+
+        assert_eq!(script.prepare, Some(SkillId(14054)));
+        assert_eq!(
+            script.modifiers[0],
+            Modifier::SkillUseCostRevise {
+                delta: CostDelta(-1),
+                when: Condition::ChargedAttack,
+                on: None,
+                keep_usage: true,
+                scope: ReviseScope::Covered,
+                spend: None,
+            }
+        );
+        assert_eq!(
+            script.modifiers[1],
+            Modifier::NoEnergyGain {
+                when: Condition::SkillUsesThisRound {
+                    cmp: Cmp::Ge,
+                    value: Value::Const(1),
+                    skill: Some(SkillId(14054)),
+                }
             }
         );
     }

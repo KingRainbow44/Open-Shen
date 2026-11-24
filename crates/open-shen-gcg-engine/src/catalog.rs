@@ -15,7 +15,10 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::DeckList;
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 5;
+pub const RULES_REVISION: u32 = 10;
+
+/// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
+const CHOOSE_DEFEATED: u32 = 105;
 
 /// Official `GCGRule` `first_hand_card_num` and `second_hand_card_num`.
 const DEFAULT_OPENING_HAND: u32 = 4;
@@ -54,6 +57,8 @@ pub struct CardDef {
     pub cost: Option<Cost>,
     pub skills: Vec<SkillId>,
     pub tags: Vec<CardTag>,
+    /// Its chosen target is one of its owner's defeated characters, not a card in play.
+    pub targets_defeated: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
@@ -89,6 +94,8 @@ pub struct SkillDef {
     pub energy_recharge: u32,
     pub script: String,
     pub run: SkillRun,
+    /// Never used directly (`notActive`), as a prepared skill.
+    pub not_active: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -337,6 +344,22 @@ impl CardCatalog {
         self.skills.get(&id)
     }
 
+    /// The skills card `id` runs as it is played or created; a Technique waits to be used.
+    pub(crate) fn entry_skills(&self, id: CardId) -> Vec<SkillId> {
+        let technique = |skill: &SkillId| {
+            self.skill(*skill)
+                .is_some_and(|def| def.tag == Some(SkillTag::Vehicle))
+        };
+
+        self.card(id).map_or_else(Vec::new, |def| {
+            def.skills
+                .iter()
+                .copied()
+                .filter(|skill| !technique(skill))
+                .collect()
+        })
+    }
+
     pub fn rule(&self, id: RuleId) -> Option<&RuleConfig> {
         self.rules.get(&id)
     }
@@ -380,6 +403,7 @@ impl CardCatalog {
             for tag in &def.tags {
                 put_bytes(&mut out, tag.0.as_bytes());
             }
+            put(&mut out, u32::from(def.targets_defeated));
         }
         put_len(&mut out, self.skills.len());
         for def in self.skills.values() {
@@ -387,6 +411,7 @@ impl CardCatalog {
             put_cost(&mut out, def.cost.as_ref());
             put(&mut out, def.tag.map_or(0, |tag| tag as u32 + 1));
             put(&mut out, def.energy_recharge);
+            put(&mut out, u32::from(def.not_active));
             put_bytes(&mut out, def.script.as_bytes());
         }
         put_len(&mut out, self.reactions.pairs.len());
@@ -533,6 +558,7 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
         cost: convert_cost(&row.cost_list),
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
+        targets_defeated: row.choose_target_list.contains(&CHOOSE_DEFEATED),
     };
 
     (def.id, def)
@@ -593,6 +619,7 @@ fn skill_def(row: &GcgSkillRow, scripts: &BTreeMap<String, SkillScript>) -> Skil
         energy_recharge: row.energy_recharge,
         script: row.skill_json.clone(),
         run,
+        not_active: row.not_active,
     }
 }
 
@@ -1003,7 +1030,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x1a2e_67bc_fde9_47d6;
+    const GOLDEN_FINGERPRINT: u64 = 0x1649_9612_dbaa_b186;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

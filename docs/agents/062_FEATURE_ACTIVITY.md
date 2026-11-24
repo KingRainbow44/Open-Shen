@@ -826,6 +826,65 @@ part of the "Not built" line above.
 - Test: `effigy_v2.rs` `the_detail_lists_every_level_open_from_its_day`.
 - In-game, unticked on the crate index: the 5107 Events Overview page lists its levels.
 
+### Play watcher leaves (agent, M8 sweep)
+
+Read against official 3.4 `watcher_for_activity.cpp` (`FindHilichurlFinishLevelWatcher`,
+`FungusFighterCaptureFungusWatcher`, `VintageFinishCampWatcher`,
+`GalleryBalloonReachScoreWatcher`, `GalleryFallReachScoreWatcher`) and the places that raise
+their events: `FindHilichurlActivity::finishLevel`, `FungusFighterActivity::fungusCapture` and
+`captureFungusByGm`, `VintageActivity::onGroupBundleFinishEvent`, `BalloonGallery::onStop` and
+`FallGallery::onStop`. Replaces the watcher event parts of the "Not built" lines under "Fungus
+fighter" and the vintage camp challenges. Each kind reports only where its play's settle already
+exists here. 061's `HANDLERS` gains the five triggers as leaves. Slots are read off the 7.2 rows,
+which agree with the official param fields.
+
+```rust
+// find_hilichurl.rs
+/// Official `FindHilichurlFinishLevelWatcher`: `param[0]` the day index, 0 or empty for any.
+fn finish_level_step(config: &WatcherConfig, day_index: &u32) -> Option<Step>;
+
+// fungus_fighter.rs
+/// Official `FungusFighterCaptureFungusWatcher`: `param[0]` the fungus.
+fn capture_step(config: &WatcherConfig, fungus_id: &u32) -> Option<Step>;
+
+// vintage_camp.rs
+/// Official `VintageFinishCampWatcher`: `param[0]` the camp row id.
+fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
+```
+
+- `FINISH_FIND_HILICHURL_LEVEL`: `finish_level`, once the finished day index moved, reports the
+  new index before the conds are rechecked, as official raises `FindHilichurlFinishLevelEvent`
+  before `updateAllConds`. One step when `param[0]` is 0, empty (battle pass 75507) or the
+  index (7.2's 1502401 to 1502407 name days 1 to 7).
+- `FUNGUS_FIGHTER_CAPTURE_FUNGUS`: the fungus a capture or a GM capture newly holds, one step
+  when `param[0]` is its id (7.2's 1201701 to 1201710); a fungus already held raises nothing,
+  as official returns before the event.
+- `VINTAGE_FINISH_CAMP`: each camp `on_bundle_finished` accepts, the camp row id, one step when
+  `param[0]` is it (7.2's 12016018 to 12016032 name camps 1 to 15). A camp finished again passes
+  official's order check and reports again, as here.
+- `GALLERY_BALLOON_REACH_SCORE` and `GALLERY_FALL_REACH_SCORE` are 051's settle scores, reported
+  by the game seam: designed in 051 under "Stage A settle scores".
+- Not built, each because its play or settle is not here: `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`
+  (official `SummerTimeActivity::onMarkedChallengeEvent` sums a race's time and gather marks;
+  `summer_time.rs` builds no race and 047's challenge event mark feeds nothing),
+  `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
+  `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` (official
+  `MistTrialDungeonStatProxy`, the fight statistics under "Stub rule for world-side activity
+  play"), `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play),
+  `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps only skill choices, no coin
+  result), `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` (official `tryRecordGalleryScore` on the final
+  gallery's settle, the best score this crate does not keep), the vintage hunting and market
+  kinds, and `VINTAGE_COLLECT_DECORATION_NUM` and `VINTAGE_DECORATION_COMPLETE` (official's booth
+  decoration, `onObtainItemEvent` over `ActivityVintageDecoExcelConfigData` and
+  `onVintageDecorateBoothReq`, not built). `VINTAGE_POPULARITY` has no 7.2 row.
+- Tests (each against a `todo!()` step first): `find_hilichurl.rs`
+  `a_finished_level_moves_the_watchers_of_its_day_and_of_any_day`; `fungus_fighter.rs`
+  `a_new_capture_moves_its_fungus_watcher_once`; `vintage_camp.rs`
+  `a_finished_camp_moves_its_finish_camp_watcher`.
+- In-game, unticked on the crate index: finishing find hilichurl day 1 ticks watcher 1502401;
+  a GM capture of fungus 1 ticks watcher 1201701; clearing vintage camp 1 ticks watcher
+  12016018.
+
 ### Exhibitions (`exhibition.rs`)
 
 Official 3.4 `PlayerExhibitionComp`, for 053's exhibition bindings (human, 2026-11-21: every
@@ -2001,7 +2060,14 @@ Callers in 3.4: the fungus fighter's finished camps (below), fungus cultivation,
 gacha kinds and vintage hunting. The first two are built, cultivation through its GM path only
 (official `cultivateByGm` counts the same task as `fungusCultivate`); the other three kinds are
 not built. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
-the rest wait on their kinds.
+the rest wait on their kinds. Each of the other three counts only from a client request that has
+no 7.2 command id, so none can be reached from the 7.2 client until it is recovered (009): gear
+from `GearActivityFinishPlayPictureReq` (official `onGearActivityFinishPlayPictureReq`, its
+`quest_state_trigger_id`; 7.2 names only the response), gacha from `GachaActivityCreateRobotReq`
+(official `calcWeightAndProduct`'s `task_content_id`; no 7.2 message) and vintage hunting from
+the scene entry `VintageHuntingStartGalleryReq` sets up (official `onPostEnterSceneEvent` with
+enter reason 87 counts the hunting row's `quest_trigger_id` once its gallery starts; no 7.2
+message).
 
 Fungus fighter (official `updateFinishedCampQuestProgress`, from `onLogin` only): at each login
 of an opening record, each camp whose fungus are all held (official `checkCampFinished`) and
@@ -2010,8 +2076,55 @@ whose `FungusCampExcelConfigData.taskId` is set and still counts 0 gets
 official.
 
 `QUEST_CONTENT_ACTIVITY_TRIGGER_FAILED` (21 uses, all activity 5006) comes from the delivery
-kind's failed watcher (official `DeliveryActivity::onWatcherProgressUpdate`); the delivery kind
-is not built, so nothing raises it yet.
+kind's failed watcher (official `DeliveryActivity::onWatcherProgressUpdate`), built as below.
+
+#### Delivery failed watchers (`delivery.rs`, M8 small leftovers)
+
+`NEW_ACTIVITY_DELIVERY` (9, activity 5006, schedule 5006001), cut to what raises the failed
+trigger. 017 reads the three delivery tables into `ActivityTables::delivery`:
+`ActivityDeliveryExcelConfigData` (`scheduleId`, `dailyConfigIdList`),
+`ActivityDeliveryDailyExcelConfigData` (`dailyConfigId`, `deliveryQuestConfig` with each quest's
+`deliveryQuestId` and `watcherId` list) and `ActivityDeliveryWatcherDataConfigData` (a watcher
+row: `id`, `triggerConfig`, `progress`; ten rows, `TRIGGER_CLIMB`, `_FLY`, `_DASH`,
+`_CUR_AVATAR_HURT` and six `_CUR_AVATAR_ABILITY_STATE`).
+
+```rust
+// open-shen-resources
+pub struct DeliveryTables { pub schedules: Table<DeliveryRow>, pub days: Table<DeliveryDayRow>,
+    pub watchers: Table<DeliveryWatcherRow> }
+impl DeliveryTables {
+    /// Official `findDeliveryQuestIdVecByDayIndex` filtered by the watcher, as
+    /// `daily_delivery_watcher_quest_map` is: the day's delivery quests that list it.
+    pub fn quests_failed_by(&self, schedule: u32, day_index: u32, watcher: u32) -> Vec<QuestId>;
+}
+// delivery.rs
+pub(crate) const KIND: ActivityKind; // on_start, on_login: add_watchers; on_settle: remove_watchers
+pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed);
+// event.rs
+/// Official `ActivityTriggerQuestEvent`, once per unfinished delivery quest a watcher fails.
+pub struct ActivityTriggerFailed { pub uid: Uid, pub activity_id: ActivityId }
+```
+
+- Watchers: official `addDeliveryWatchers` on start and on login (not a relogin) adds every row of
+  the watcher table not held, and `delDeliveryWatchers` at settle removes them. Ours re-adds on
+  every login, as watchers load dormant. They are 061
+  watchers of `WatcherKind::Activity` under their own ids (5006001 to 5006010; no
+  `NewActivityWatcherConfigData` row shares them, so the base's `on_progressed` ignores them).
+- Failing: on `WatcherProgressed` of such an id, for each open delivery record (official checks
+  neither finished nor settled), the day index is `calendar::schedule_day_index` (official
+  `refreshDayIndexByCurrentTime`: days since the schedule's begin, from 1, 0 once past the
+  `dailyConfigIdList`); each delivery quest of that day's daily row that lists the watcher and is
+  `Unfinished` raises `ActivityTriggerFailed`. 032 routes it to 059's
+  `QuestTrigger::ActivityTriggerFailed`. Official keeps adding progress past a watcher's total
+  and fires each time, as 061's `Step::Add` does, so a finished watcher keeps failing quests.
+- Not built: the record's day index, finished quest indexes and daily reward
+  (`DeliveryScheduleBin`), `DeliveryActivityDetailInfo`, the parent quest finish
+  (`onFinishParentQuestEvent`) and `TakeDeliveryDailyRewardReq` (no 7.2 command id), and
+  `needPlayerLevel`.
+- Tests: the table lookup (a day's quests listing the watcher, another day, a day past the list);
+  the kind adds every delivery watcher on start and login and removes them at settle; a delivery
+  watcher's progress raises one event per unfinished quest of the day listing it, none for a
+  finished quest, another day's quest or a closed record.
 
 Tests: `update_quest_content` counts per key on the record, emits `ActivityTriggerUpdated` and
 counts nothing without a record; `quest_content` answers the count only while opening; the
@@ -2428,11 +2541,11 @@ entry, set through admin):
   cond `param` key, the `Server/ActivitySchedule` overlay table for 018 and 036, the `Activity`
   entry's condition kinds for 036 and 035, 022's `GameBuilder::activity_kind`. Each is in its
   owner's plan; building the 032 rows is 032's open `activity.rs` task.
-- [ ] Recover the 128 missing activity type codes from the 7.2 client; write them in
+- [x] Recover the 128 missing activity type codes from the 7.2 client; write them in
   Open-Shen-Protocol's `v72/client_codes.toml`, family `"activity_type"`, with how each was read
   (009).
-- [ ] Recover the 7.2 codes of the post-3.4 cond types `eval_item` answers
-  (`REGISTER_DAYS_LESS_EQUAL`) the same way; write them in `v72/client_codes.toml`, family
+- [x] Recover the 7.2 codes of the post-3.4 cond types `eval_item` answers
+  (`REGISTER_DAYS_LESS_EQUAL`, 137) the same way; write them in `v72/client_codes.toml`, family
   `"activity_cond_type"` (009).
 - [x] 017 rows: `NewActivityRow`, `ActivityCondRow`, `ActivityCondItem`, `ActivityWatcherRow`,
   `ScoreRewardRow`, `NewActivityType` (codes from the 3.4 file) in `Area::Activity`.
@@ -2518,12 +2631,19 @@ entry, set through admin):
   tests first.
   - [x] The fungus fighter's finished camp counts at login.
   - [x] The GM cultivation's cultivate row `taskId` (integration L review fix).
-  - [ ] The other 3.4 callers (cultivation, gear, gacha, vintage hunting) and the delivery kind's
-    `ACTIVITY_TRIGGER_FAILED`, each with its kind.
+  - [x] The delivery kind's `ACTIVITY_TRIGGER_FAILED`, as designed under "Delivery failed
+    watchers"; tests first.
+  - [ ] The runtime cultivation's cultivate row `taskId` (needs a runtime value).
+  - [ ] The gear, gacha and vintage hunting callers, each with its kind, once their requests'
+    7.2 command ids are recovered (009).
 - [x] The `MISTTRIAL` kind, its entry request, lending and gallery settle, as designed under
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [ ] The best hit avatar, `try_times`, `FinishMistTrialDungeonEvent` and the settle's
     exhibition keys, once 050 collects the mist trial fight statistics.
+- [x] The play watcher leaves `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS` and
+  `VINTAGE_FINISH_CAMP`, and 051's balloon and fall reach score reports, as designed under "Play
+  watcher leaves"; tests first.
+  - [ ] The kinds listed there as not built, each with its play or settle.
 
 ## Open questions
 
@@ -2973,3 +3093,25 @@ None.
   designed under "Mist trial kind and entry"; level opening by `openDay` is
   `079#mist-trial-level-execs`; player-core fields mirrors on the scene team. Tests seen failing
   on `todo!()` stubs, then passing; in-game checks unticked (`feat/feature-activity-mist-trial-entry`).
+- [11-24-2026] (05:54:59) The delivery kind's failed watchers built as designed under
+  "Delivery failed watchers": 017's three delivery tables, the kind's watchers and
+  `ActivityTriggerFailed`, routed by 032 to `ACTIVITY_TRIGGER_FAILED`. The gear, gacha and
+  vintage hunting callers stay open on requests with no 7.2 command id; cultivation's runtime
+  path stays open. Tests seen failing on `todo!()` stubs, then passing; in-game check unticked
+  (`feat/m8-small-leftovers-2`).
+- [11-24-2026] (06:30:00) The 128 activity type codes and `REGISTER_DAYS_LESS_EQUAL` (137) are
+  in `v72/client_codes.toml`, each read from the member's constant in the 7.2 client's enum (the
+  names are in the client metadata); every 3.4 code agrees with its 7.2 member. `calendar.rs`
+  and `info.rs` read them as designed (`feat/m8-recovery-r3`). The per-type in-game check stays
+  unticked, not run.
+- [11-24-2026] (06:32:20) Mist trial 8301 never started its challenge or gallery 31001 in-game:
+  the trigger is the scene's level team ability `ActivityAbility_MistTrialV3_Team_47201`, which
+  the team entity never held. Fixed in world-ability (044's progress, `team.rs`); nothing in this
+  crate or the seam's `mist_trial.rs` changed. The floor level still waits on that gallery start.
+- [11-24-2026] (09:41:00) Built the play watcher leaves as designed under "Play watcher leaves"
+  (`feat/feature-activity-play-watchers`): `FINISH_FIND_HILICHURL_LEVEL`,
+  `FUNGUS_FIGHTER_CAPTURE_FUNGUS` and `VINTAGE_FINISH_CAMP` from this crate, the balloon and fall
+  reach scores from 051's settle through the game seam. Tests seen failing on `todo!()` steps,
+  then passing. Not built, each waiting on its play or settle: sprint boat, fungus training
+  score, both mist trial stat kinds, instable spray, coin collect, luminance score, vintage
+  hunting, market and decoration kinds. In-game checks unticked, not run.

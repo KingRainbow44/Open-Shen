@@ -47,6 +47,26 @@ fn the_home_tables_match_the_7_2_data() {
 }
 
 #[test]
+fn the_7_2_ponds_take_their_fish_and_hold_five() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let home = data.home();
+
+    let takes = |pond: &str| {
+        let row = home.raise_fish.iter().find(|row| row.pond_type == pond);
+        row.map(|row| row.fish_types.clone())
+    };
+    assert_eq!(takes("Fishpond"), Some(vec!["Fish".to_owned()]));
+    assert_eq!(takes("LavaFishpond"), Some(vec!["LavaFish".to_owned()]));
+    if home.fishponds.is_empty() {
+        return eprintln!("skipped: the pack predates format 2.11's fishponds");
+    }
+    assert_eq!(home.fishponds[&ItemId(373601)].max_fish_count, 5);
+    assert_eq!(home.fishponds[&ItemId(373603)].max_fish_count, 5);
+}
+
+#[test]
 fn every_default_arrangement_passes_validation() {
     let Some(data) = real_pack() else {
         return;

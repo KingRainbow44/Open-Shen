@@ -65,7 +65,9 @@ The game server: world tasks, login and save, offline operations.
   `Activity` entries applied through `apply_calendar`, the `GachaBanner` entries
   applied through `apply_banner_windows` and the `BattlePassSeason` entries through
   `apply_battle_pass_windows` in each new world and on each spawn, retried with backoff until it
-  lands, and, on `activity.changed`, fetched once and applied in each world of a player here),
+  lands, and, on `activity.changed` and once at start, fetched once and applied in each world of
+  a player here; `LatestCalendar`, the newest calendar any fetch here read, which a world applies
+  at once when its own is older, so a new world's login burst already sees the running season),
   the co-op directory publish (`mp.rs`:
   each owner's `MpListingBin` at login, on change and every 60 s while official
   `checkMpSceneEnterable` passes as built (1248 for a single player scene first), held
@@ -100,6 +102,9 @@ The game server: world tasks, login and save, offline operations.
   task that runs each push in its world before the next, the `GcgSettle` offline op, the
   `LeaveDungeon` quit, the random match seat and formed duel, and 071's `CardGameCheck` so a
   refused card game start is answered with its punishment end).
+  - [x] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run
+    `time shift` past the next daily reset and log back in (the world unloaded); the login's
+    `BattlePassAllDataNotify` already lists 72001 at 1/1 for the new day, no update right after.
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id (834) and
     `GCGGameBriefData` has its 7.2 fields, start a world NPC duel; the table loads with both
     players and the opening hand, and confirming the hand moves on to the dice roll.

@@ -15,8 +15,9 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
     CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, DropTables, DungeonRow,
-    DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow,
-    HideAndSeekTables, ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
+    DungeonTables, EntityAbility, GadgetRow, GadgetTables, GalleryRow, HideAndSeekBasicRow,
+    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    ItemTables, MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables,
     Table as ResourceTable, TrialAvatarRow, WeaponTables,
 };
 use open_shen_types::{
@@ -80,6 +81,9 @@ pub(crate) const DUNGEON: DungeonId = DungeonId(5311);
 pub(crate) const HIDE_MAP: u32 = 1_001_039;
 /// Scene 3, a `GALLERY_TYPE_HIDE_AND_SEEK` row with no duration.
 pub(crate) const HIDE_GALLERY: GalleryId = GalleryId(7055);
+/// Hide and seek activity 5111's default hunter and prey skills, by slot; 0 where it has none.
+pub(crate) const HUNTER_SKILLS: [u32; 3] = [1, 2, 0];
+pub(crate) const PREY_SKILLS: [u32; 3] = [11, 0, 12];
 /// Group 9's points 902 to 905, `HIDE_MAP`'s transport points.
 pub(crate) const BORN_POINTS: [Vec3; 4] = [
     Vec3::new(100.0, 0.0, 100.0),
@@ -359,6 +363,9 @@ pub(crate) fn char_amusement() -> CharAmusementTables {
 }
 
 fn hide_and_seek() -> HideAndSeekTables {
+    use HideAndSeekCamp::{Hunter, Prey};
+    use HideAndSeekSlot::{Common, Skill1, Skill2};
+
     let map = HideAndSeekMapRow {
         id: HIDE_MAP,
         gallery_id: HIDE_GALLERY.0,
@@ -367,9 +374,30 @@ fn hide_and_seek() -> HideAndSeekTables {
         duration_list: vec![10, 70, 40, 240, 20],
         transport_point_list: vec![902, 903, 904, 905],
     };
+
+    let skill = |id, skill_category, skill_sub_category| HideAndSeekSkillRow {
+        id,
+        skill_category,
+        skill_sub_category,
+        is_default: true,
+        gallery_ability_group_index: None,
+    };
+    let skills = vec![
+        skill(HUNTER_SKILLS[0], Hunter, Common),
+        skill(HUNTER_SKILLS[1], Hunter, Skill1),
+        skill(PREY_SKILLS[0], Prey, Common),
+        skill(PREY_SKILLS[2], Prey, Skill2),
+    ];
+    let basic = HideAndSeekBasicRow {
+        id: 1,
+        activity_id: 5111,
+        skill_list: skills.iter().map(|skill| skill.id).collect(),
+    };
+
     HideAndSeekTables {
         maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
-        ..HideAndSeekTables::default()
+        skills: ResourceTable::from_rows("skills", skills).unwrap(),
+        basics: ResourceTable::from_rows("basics", vec![basic]).unwrap(),
     }
 }
 

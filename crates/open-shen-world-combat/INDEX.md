@@ -57,7 +57,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `zero_energy` (on an avatar's death, and before the quest element change swaps its depot),
   `add_special_energy` and `clear_special_energy` (Mavuika's and Skirk's gauge, which no
   particle, item or `ReviveElemEnergy` reaches).
-  - [ ] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
+  - [x] **In-game:** use Kaeya's skill on a hilichurl and pick up its Cryo particles; each fills
     his on-field burst ring by 3 energy, so three fill about a third of it.
   - [ ] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
     Electro avatar; its burst bar rose about a fifth as much per particle as Kaeya's.
@@ -254,7 +254,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     still refused, and eating works again once the rest of the penalty and decay has run.
 - `src/share_cd.rs`: Official `PlayerShareCDComp` with 7.2's `maxChargeNum`: `ShareCooldowns`
   (charges per id on the player), `check_share_cd` (each cooldown plus `ShareCdBuffer`,
-  `CONST_VALUE_SHARECD_SERVER_BUFFER_TIME`), `update_share_cd`, player or wall time by the row.
+  `CONST_VALUE_SHARECD_SERVER_BUFFER_TIME`), `update_share_cd`, `clear_share_cd` (7.2's
+  `ClearShareCD`), player or wall time by the row.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `StaminaHooks` (the
   monster alert that picks the dash cost slot), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the

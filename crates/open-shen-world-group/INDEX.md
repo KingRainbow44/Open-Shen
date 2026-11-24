@@ -89,7 +89,8 @@ and the save parts.
   `weathers` gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
   `scene_weather_areas`; `weather_cell` is 039's `WeatherCells` hook, which `PLUGIN`'s init
   installs, so a player's position weather needs it. Replacement takes only
-  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it. The suite pick
+  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it.
+  `last_refresh` is official `getGroupLastRefreshTime` (loaded, else saved, else 0). The suite pick
   at load picks again once the entry's `refresh_id` policy expired (official
   `findInitSuiteIndex`, 017's `RefreshPolicyRow` in the zone `RefreshZone` names; a stored suite
   with a target waits for the expiry too), and `GROUP_LOAD` carries that expiry in `param1`.
@@ -206,7 +207,7 @@ and the save parts.
   scene's vision type mutex table, `death_zone_listeners`: the groups with an
   `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger),
   `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
-- `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
+- `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters and a script monster's level route included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
   record, as official `createMonster` and `createGadget`, and a monster, gadget or NPC is placed

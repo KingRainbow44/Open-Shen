@@ -306,7 +306,13 @@ fn widget_tables() -> WidgetTables {
         (22, group(5.0, 0.0)),
         (16, group(1.0, 0.0)),
         (18, group(1.0, 0.0)),
-        (CAPTURE_SHARED_GROUP, group(3.0, 0.0)),
+        (
+            CAPTURE_SHARED_GROUP,
+            CdGroupRow {
+                is_under_time_scale: true,
+                ..group(3.0, 0.0)
+            },
+        ),
         (TOGGLE_SHARED_GROUP, group(3.0, 0.0)),
         (FEATHER_GROUP, group(2.0, 0.0)),
         (TRIGGER_GROUP, group(2.0, 0.0)),

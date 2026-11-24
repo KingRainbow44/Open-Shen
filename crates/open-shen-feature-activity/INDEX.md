@@ -82,6 +82,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     `ActivityCondStateChangeNotify` with 50490402 among the met conds.
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
+- `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
+  table added on start and login and removed at settle; a progress of one raises
+  `ActivityTriggerFailed` for each unfinished quest of the current day listing it. No detail,
+  daily reward or day storage.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, take the first day's delivery 4112102 from its
+    talk, then glide; the delivery fails and rolls back to its talk quest 4112101.
 - `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,
   runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
@@ -103,7 +110,7 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 0` and win
     the room; the event page's challenge list ticks that room's finish challenge.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
-  `ActivityPlaySettled` and `ActivityTriggerUpdated`.
+  `ActivityPlaySettled`, `ActivityTriggerUpdated` and `ActivityTriggerFailed`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
   recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
@@ -131,11 +138,16 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     shows its challenges closed.
 - `src/find_hilichurl.rs`: The `FIND_HILICHURL` kind (official `FindHilichurlActivity`,
   reduced): `finish_level` for the next day's level group (no open day check, as official), its
-  `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, settle closes the content;
+  `FINISH_FIND_HILICHURL_LEVEL_EQUAL` and `_LESS` conds, its `FINISH_FIND_HILICHURL_LEVEL`
+  watcher report (the new day index; 0 or empty for any), settle closes the content;
   `opening_find_hilichurl` for 053. Assignments and the detail info are not built.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 5024.
+  - [ ] **In-game:** waits on the `V1_5/HilichurlLevel` common module body
+    (`079#common-lua-module-bodies`), which calls `FinishFindHilichurlLevel`: with the same
+    entry, `tp 1894 200 -1312 3` and clear day 1's level of group 133001603; the event page
+    shows watcher 1502401 finished without a relog.
 - `src/fleur_fair.rs`: `latest_dungeon_section`, official `getLastestDungeonSectionId` of the
   player's opening `FLEUR_FAIR`: the highest section with a dungeon row that a
   `FLEUR_FAIR_OPEN_DUNGEON_SECTION` day exec opened by the schedule's day, 0 without one. No kind
@@ -150,7 +162,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   `group_scene`), all unregistered at once at settle; the daily refresh also sends the info.
   Each login counts every finished camp's `taskId` once (official
   `updateFinishedCampQuestProgress`), and the GM's first cultivation of a fungus its cultivate
-  row's `taskId`. Cultivation by request, the training runtime and round settle are not built.
+  row's `taskId`. A newly held fungus moves its `FUNGUS_FIGHTER_CAPTURE_FUNGUS` watchers.
+  Cultivation by request, the training runtime and round settle are not built.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin>
     <end>` with `<begin>` today's 04:00 reset and `<end>` a month later (both like
     `2026-11-22T04:00:00Z`), log in, then `tp -858 235 3897 3`; group 133301512 (camp 5, open
@@ -167,6 +180,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** with the same calendar entry and sub quest 4008116 (waiting on
     `ACTIVITY_TRIGGER_UPDATE [2017, 4008120]`) in progress, in chat `fungus capture 1` and
     `fungus cultivate 1`; the step finishes.
+  - [ ] **In-game:** with the same calendar entry, open the event page of activity 2017 and in
+    chat `fungus capture 1`; watcher 1201701 shows finished without a relog, and a second
+    `fungus capture 1` changes nothing.
 - `src/group_bundle.rs`: `RegisterGroupBundle` (069's `register`, run by the seam),
   `GroupBundleReads` (069's held and finished answers) and the kinds' `register`, which skips a
   bundle held or finished under the activity.
@@ -342,12 +358,15 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     present 2's chest (group 133002167) instead.
 - `src/vintage_camp.rs`: The `VINTAGE` kind's camp challenges, cut to their group link bundles:
   a stage opens on its camps' `openDay` (079) with its first camp registered, a camp's
-  `GroupBundleFinished` in turn finishes it and opens and registers the next of its stage, and
-  the detail's `camp_stage_map`. Camp rewards and the camp notifies are not built.
+  `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
+  a repeat, as official) and opens and registers the next of its stage, and the detail's
+  `camp_stage_map`. Camp rewards and the camp notifies are not built.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin>
     <end>` with `<begin>` four 04:00 resets before now and `<end>` a month later, and log in;
     the map marks the camps of bundles 20160107 and 20160112. Clear camp 20160107; the next
     camp of its stage is marked instead.
+  - [ ] **In-game:** with the same entry, clear camp 20160107 (camp 1); the event page shows
+    watcher 12016018 finished without a relog.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write.

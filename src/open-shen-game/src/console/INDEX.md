@@ -108,7 +108,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     @<uid>`; the reply says `registered bundle 20160112`, and after `tp 2031 230 -686 3 @<uid>`
     the map marks the camp (scene 3, group 133001184). `grouplink unregister 20160112 force
     @<uid>`; the mark goes away.
-  - [ ] **In-game:** quick-use a widget so its cooldown ring runs, then type `widget clearcd
+  - [x] **In-game:** quick-use a widget so its cooldown ring runs, then type `widget clearcd
     @<uid>`; the reply says `cleared 1 widget cooldown groups` and the widget can be used again
     at once.
   - [ ] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502

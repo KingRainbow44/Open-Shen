@@ -310,14 +310,17 @@ Requests:
 - `ViewCodexReq { type_data_list }` (official `viewCodex`): each listed id that is unlocked and not
   yet viewed becomes viewed and is echoed with `have_viewed` true; the rest are left out. The
   newly viewed tutorials' push tips are then read and rewarded together, all or nothing (official
-  `tryReadPushTipsAndTakeReward`, see Progress 11-21 17:00). The recent viewed push tips list is
-  not built: its push tip groups are `PushTipsConfigData.groupId`, and its limit is client data
-  the 7.2 client caps the list with, not yet located in the pack (Tasks).
+  `tryReadPushTipsAndTakeReward`, see Progress 11-21 17:00). Each newly viewed tutorial also
+  updates the recent list (official `updateRecentViewedPushtips`): the first entry of its push tip
+  group (`PushTipsConfigData.groupId`, the entry alone when 0) is dropped unless it is the
+  tutorial itself, which then stays put; otherwise the tutorial goes to the back and the oldest
+  entries fall off past `CONST_VALUE_CODEX_GUIDE_PAPAM` slot 1 (5 on 7.2). The reply's
+  `recent_viewed_pushtips_list` is the list newest first, on every view.
 - `SetCodexPushtipsReadReq { type_id, codex_id }` (official `setCodexPushtipsLastRead`): a push tip
   entry the index knows and the player unlocked becomes the last read pair; else `FAIL`. The
   response echoes both ids.
 - Login burst, rank 3500: `CodexDataFullNotify`, per type the unviewed ids (`have_viewed` false)
-  then the viewed ones, the weapon promote map, the last read pair; ids the index no longer knows
+  then the viewed ones, the weapon promote map, the recent list newest first, the last read pair; ids the index no longer knows
   are left out.
 
 ### Seam rows (for 032)
@@ -536,9 +539,10 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [x] Game wiring (032): the `feature-achievement` Cargo feature in `all-logic`, the plugin in
   `stock_plugins`, `seam/achievement.rs` routing `BossKilledByHate` to `record`.
 - [x] `open_shen::feature::achievement` re-export and the changelog line for the feature.
-- [ ] Recovery (client): the 7.2 client drops a `recent_viewed_pushtips_list` longer than the
+- [x] Recovery (client): the 7.2 client drops a `recent_viewed_pushtips_list` longer than the
   second parameter of row 464 of a config table its codex module reads. Find that table in the
   pack, then build the recent list (one codex id per push tip group, newest first, as official).
+  Row 464 is `CONST_VALUE_CODEX_GUIDE_PAPAM` (Progress 11-24-2026).
 
 ## Open questions
 
@@ -664,3 +668,17 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   for 7.2 at 3 and 10 (009), so the Living Beings page shows the defeated count the answer
   carries. The 7.2 page reads the capture list only for fish entries; `on_query_kills` still
   answers 0 there, as nothing records a capture yet.
+- [11-24-2026] (12:00:00) On `feat/m8-recovery-r4`, the recent tutorials list:
+  - Row 464 is `ConstValueExcelConfigData`'s `CONST_VALUE_CODEX_GUIDE_PAPAM`: the constant's enum
+    value is 464 in the 7.2 client's const value enum and in official 3.4's name table, and the
+    7.2 row reads 29 and 5. Official 3.4's const config checks `player_level_to_show_codex_` and
+    `recent_viewed_pushtips_codex_limit_` together, so the client and the server cap the list at
+    the same 5.
+  - Built as official `updateRecentViewedPushtips` (Requests): `Codex.recent_push_tips`, oldest
+    first, saved as `CodexCompBin.recent_push_tips` (6, lock updated); `CodexIndex`'s push tip
+    groups from `PushTipsConfigData.groupId` (017's `PushTipsRow.group_id`; 7.2's seven grouped
+    tips, 3004 to 3010, share group 1); `ViewCodexRsp` and `CodexDataFullNotify` list it newest
+    first. Tests in `state.rs` and the handler test seen failing on a `todo!()` stub first; the
+    group index test, the save golden and the real-pack test (the seven grouped entries and the
+    limit 5) were written with their code.
+  - In-game check on this crate's `INDEX.md` (`src/codex/handlers.rs`), not run.

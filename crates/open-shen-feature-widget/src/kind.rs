@@ -42,14 +42,40 @@ impl WidgetKind {
     }
 }
 
-/// 7.2's teapot 220026: its Place sends `widget_creator_info`, which only official creators read.
-const TEAPOT_TYPE: &str = "DIKGGOAFEFN";
+/// 7.2 `$type`s named by a legacy name on one of their rows, or by fields only that class has.
+const RECOVERED_TYPES: &[(&str, &str)] = &[
+    ("AAOGPILGKKL", "ConfigWidgetScanCamera"),
+    ("AGAMNLEIMPF", "ConfigWidgetToyClintCollector"),
+    ("BJDIOFNCDCA", "ConfigWidgetCaptureAnimal"),
+    ("BNPBPADCCIP", "ConfigWidgetAddBuff"),
+    ("BPNGHEGFPJL", "ConfigWidgetToyOpenPage"),
+    ("CBPCAHKFPNL", "ConfigWidgetToyWaterSprite"),
+    ("DBDDDDGMNND", "ConfigWidgetToyAbilityGroupGenerator"),
+    ("DDECJCBIBNB", "ConfigWidgetToyCamera"),
+    // The teapot's Place sends `widget_creator_info`, which only official creators read.
+    ("DIKGGOAFEFN", "ConfigWidgetToyAdeptiAbode"),
+    ("DLLBAMHDDOL", "ConfigWidgetCoinCollect"),
+    ("FBLCMELPKCG", "ConfigWidgetToyCrystal"),
+    ("GDHOBMCFAHB", "ConfigWidgetWeatherWizard"),
+    ("GIKIBABBIPO", "ConfigWidgetToyClintDetector"),
+    ("GJKILFFOEKN", "ConfigWidgetToyHitTree"),
+    ("HIPJMEDMBNO", "ConfigWidgetToyMiracleRing"),
+    ("HNCFFPEJDPL", "ConfigWidgetToyGadgetBuilder"),
+    ("LAGGOAJNAML", "ConfigWidgetUseAttachAbilityGroup"),
+    ("LHBECPIOJCM", "ConfigWidgetToyTreasureMapDetector"),
+    ("LMLHEICPNOG", "ConfigWidgetToyFeather"),
+    ("MDFBMCJMCFI", "ConfigWidgetToyOneoffGatherPointDetector"),
+    ("MFHKLODLEDM", "ConfigWidgetToyBonfire"),
+    ("MIHPFGFBMEC", "ConfigWidgetToyTakePhoto"),
+    ("MJDPJJBINAD", "ConfigWidgetToyAnchorPoint"),
+    ("OPDOKGCHLGG", "ConfigWidgetToyLunchBox"),
+    ("PJONBJIKAPC", "ConfigWidgetLightStone"),
+];
 
-/// The kind a config class names, in 3.4's `ConfigWidgetToy*` or the legacy `ConfigWidget*` form.
+/// A recovered 7.2 `$type`'s kind, or a 3.4 `ConfigWidgetToy*` or legacy `ConfigWidget*` one.
 pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
-    if name == TEAPOT_TYPE {
-        return Some(WidgetKind::GadgetCreator);
-    }
+    let recovered = RECOVERED_TYPES.binary_search_by_key(&name, |&(obfuscated, _)| obfuscated);
+    let name = recovered.map_or(name, |found| RECOVERED_TYPES[found].1);
     let core = name
         .strip_prefix("ConfigWidgetToy")
         .or_else(|| name.strip_prefix("ConfigWidget"))?;
@@ -101,6 +127,12 @@ pub fn kind_of(row: &WidgetRow) -> Option<WidgetKind> {
         (Some(recovered), _) => Some(recovered),
         (None, legacy) => legacy,
     }
+}
+
+/// Official `findWidgetConfig<ConfigWidgetToyBonfire>`: the bonfire row, read for its combat reach.
+pub fn bonfire(tables: &WidgetTables) -> Option<&WidgetRow> {
+    let mut rows = tables.widgets.values();
+    rows.find(|row| kind_of(row) == Some(WidgetKind::Bonfire))
 }
 
 /// Every material with no kind, for the pack validation report.
@@ -196,8 +228,47 @@ mod tests {
     }
 
     #[test]
+    fn recovered_types_are_sorted_and_each_names_a_kind() {
+        let names: Vec<&str> = RECOVERED_TYPES.iter().map(|(name, _)| *name).collect();
+
+        assert!(names.is_sorted());
+        for (name, class) in RECOVERED_TYPES {
+            assert_eq!(kind_of_type(name), kind_of_type(class), "{name}");
+            assert!(kind_of_type(name).is_some(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_7_2_type_with_no_legacy_row_reads_its_recovered_class() {
+        let anchor = row(220005, "MJDPJJBINAD", None);
+        let bonfire = row(220006, "MFHKLODLEDM", None);
+        let lunch_box = row(220008, "OPDOKGCHLGG", None);
+        let net = row(220043, "BJDIOFNCDCA", None);
+        let page = row(220025, "BPNGHEGFPJL", None);
+
+        assert_eq!(kind_of(&anchor), Some(WidgetKind::AnchorPoint));
+        assert_eq!(kind_of(&bonfire), Some(WidgetKind::Bonfire));
+        assert_eq!(kind_of(&lunch_box), Some(WidgetKind::LunchBox));
+        assert_eq!(kind_of(&net), Some(WidgetKind::CaptureAnimal));
+        assert_eq!(kind_of(&page), Some(WidgetKind::OpenPage));
+    }
+
+    #[test]
+    fn the_bonfire_row_is_the_one_of_bonfire_kind() {
+        let builder = row(220017, "HNCFFPEJDPL", None);
+        let bonfire = row(220006, "MFHKLODLEDM", None);
+        let with: WidgetTables = [builder.clone(), bonfire].into_iter().collect();
+        let without: WidgetTables = [builder].into_iter().collect();
+
+        let found = super::bonfire(&with).map(|row| row.material);
+
+        assert_eq!(found, Some(ItemId(220006)));
+        assert!(super::bonfire(&without).is_none());
+    }
+
+    #[test]
     fn a_material_with_no_known_kind_has_no_kind() {
-        let obfuscated = row(220005, "MJDPJJBINAD", None);
+        let obfuscated = row(220093, "PIFIPONNLFD", None);
         let unknown_class = row(220019, "JPOOPJPKPOC", Some("ConfigWidgetBlessingCamera"));
         let tables: WidgetTables = [obfuscated.clone(), unknown_class.clone()]
             .into_iter()
@@ -210,6 +281,6 @@ mod tests {
 
         assert_eq!(kind_of(&obfuscated), None);
         assert_eq!(kind_of(&unknown_class), None);
-        assert_eq!(unresolved(&tables), [ItemId(220005), ItemId(220019)]);
+        assert_eq!(unresolved(&tables), [ItemId(220019), ItemId(220093)]);
     }
 }

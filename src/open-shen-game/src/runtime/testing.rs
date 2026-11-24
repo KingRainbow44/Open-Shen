@@ -109,6 +109,12 @@ pub(crate) fn env_on(
         shutdown: CancellationToken::new(),
         home_pending: Arc::default(),
         homes: Arc::default(),
+        #[cfg(any(
+            feature = "feature-activity",
+            feature = "feature-gacha",
+            feature = "feature-shop"
+        ))]
+        calendar: Default::default(),
     };
     (env, events)
 }

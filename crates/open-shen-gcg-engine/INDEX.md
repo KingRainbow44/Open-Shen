@@ -70,19 +70,37 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     appears in your hand, and playing it switches to Keqing and she uses the skill.
   - [ ] **In-game:** play Lithic Spear on a Polearm character with two Liyue party members; the weapon
     shows 2 Shield points and absorbs the next hit without leaving.
+  - [ ] **In-game:** challenge weekly guest Tartaglia (game 2311) and defeat the active character
+    he put Riptide on; once you pick your next character, Riptide shows on it.
+  - [ ] **In-game:** play Kid Kujirai; at the next round's start you gain an Omni die and the card
+    moves to the opponent's support zone on both clients.
+  - [ ] **In-game:** with a character defeated, play Teyvat Fried Egg on it; it comes back with
+    1 HP and Satiated, and a second Fried Egg is refused that round.
+  - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is
+    back in your hand and the next weapon you play costs 2 dice less.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
 - `src/lib.rs`: Re-exports only.
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions, being-hit
   modifiers, element shells, skill, card and switch cost revisions with `apply_delta`, quick
-  switches, fixed dice and extra rerolls.
+  switches, fixed dice, extra rerolls and `NoEnergyGain`.
+  - [ ] **In-game:** with Klee holding Explosive Spark and an even number of dice, use her Normal
+    Attack; it costs one Pyro die less, deals 1 more and Explosive Spark leaves.
+  - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental
+    Skill; her energy stays put, the sword's Zeal rises by 2 each time, and at the End phase it
+    deals 4 plus its Zeal and leaves.
   - [ ] **In-game:** with Wagner holding a material, equip a weapon; it costs no dice and Wagner shows one
     material less.
+  - [ ] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters
+    and use a Normal Attack; it costs one unaligned die less and deals 1 more.
 - `src/ops.rs`: `Operation` and `Duel::apply`: redraw, opening choice, reroll, attack (refused
-  by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached), play card, tune (any
-  die, Omni and own element included, as official), switch, pass, die select, surrender. A
-  refused operation changes nothing.
+  by `can_attack` while a `GCG_TAG_FORBIDDEN_ATTACK` card is attached; a Technique of an attached
+  card too), play card, tune (any die, Omni and own element included, as official), switch, pass,
+  die select, surrender. A refused operation changes nothing.
+  - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use
+    Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows
+    one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
   - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
     selected dice disappear and the rest keep their order.
   - [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
@@ -96,7 +114,12 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   that reacted), `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
-  phase an effect grants.
+  phase an effect grants, a prepared skill spending its side's next turn (a script's `prepare` or
+  one its creator named), and `BeforeAction` triggers as a turn opens.
+  - [ ] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield,
+    and on your next turn she uses Heron Strike by herself.
+  - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on
+    your next turn she uses Wavestrider by herself and the turn passes to the opponent.
   - [ ] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens
     for the same side, and the duel returns to Main with that side still to act.
   - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the
@@ -131,6 +154,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   (tests and the `test-catalog` feature).
 - `src/trigger.rs`: `Event`, `ScriptCtx`, board order, trigger collection and runs, `Condition`
   checks and `Value` reads.
+  - [ ] **In-game:** with Crown of Watatsumi equipped, heal your characters for 3 HP, then deal
+    damage with its holder; the hit deals 1 more and the card's counter drops back.
   - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client
     shows the reactions in the order the engine resolved them, with no desync.
   - [ ] **In-game:** with Parametric Transformer in play, let either side use skills that deal
@@ -140,9 +165,46 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.
-- `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the wave 1 NPC decks
-  (220101, 40003) set up with no unplayable card, and the starter deck plays four rounds against
-  each, and against itself, over three seeds.
+- `tests/pack_decks.rs`: Under `OPEN_SHEN_TEST_PACK`: the starter deck and the scripted NPC decks
+  (220101, tavern games 40001 to 40005, one game per deck of weekly guests 201 to 245, 247,
+  249 to 255, 257 to 259 and 262, every game of NPC guests 101 to 115) set up with no unplayable
+  card, and the starter deck plays four rounds against each, and against itself, over three seeds.
+  - [ ] **In-game:** challenge weekly guest Kuki Shinobu (game 2541) with Fortress of Meropide in
+    her support zone; after her active character takes damage or heals six times, one card in your
+    hand is invalidated, and playing it takes its dice but does nothing.
+  - [ ] **In-game:** against Kuki Shinobu with To Ward Weakness equipped, bring her to 0 HP; she
+    stays in play at 1 HP once that round.
+  - [ ] **In-game:** challenge NPC guest Patton (game 1013); the Cryo Abyss Mage starts with Cryo
+    Ward and Cryo applied, and the Anemoboxer's Stormwind Barrier shields 2 while it prepares
+    Avenging Squall.
+  - [ ] **In-game:** with Faruzan, use her Elemental Skill, then a Charged Attack; it costs one die
+    less, deals Anemo, and the target shows Pressurized Collapse, which switches it back to active
+    at the End Phase.
+  - [ ] **In-game:** play Taroumaru; four Taroumaru's Savings go into your deck, and after you
+    play two of them Taroumaru leaves and Taroumaru Enraged appears as your summon.
+  - [ ] **In-game:** with Xinyan, use Sweeping Fervor; the highest cost card in your hand is
+    discarded and Shield of Passion appears; with Central Laboratory Ruins in play its progress
+    counts each discard and tune.
+  - [ ] **In-game:** with Yun Jin, use Opening Flourish; she gains Shield of Swirling Clouds,
+    uses Spear Flourish on her next turn by herself, and the shield leaves with it.
+  - [ ] **In-game:** with Kaveh and a Dendro Core on your side, use Artistic Ingenuity; before the
+    next action Burst Scan discards your deck's top card and deals Dendro equal to its cost.
+  - [ ] **In-game:** challenge weekly guest Yae Miko (game 2341) and let her use her Burst with
+    Sesshou Sakura out; the summon leaves, Tenko Thunderbolts appears, and as her side's next turn
+    opens it deals 3 Electro to your active character and leaves.
+  - [ ] **In-game:** against Yae Miko, let Sesshou Sakura reach 4 or more usages; when her side
+    declares the end of its round it deals 1 Electro and its usages drop by one.
+  - [ ] **In-game:** with Kazuha, use Chihayaburu on a Cryo-affected character; the team switches
+    to the next character, Kazuha shows Midare Ranzan: Cryo, switching back to him is a fast
+    action, and he then uses a Cryo Normal Attack by himself.
+  - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill,
+    then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro
+    Core.
+  - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its
+    Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and
+    discards it.
+  - [ ] **In-game:** challenge weekly guest Klee (game 2221); her Sparks 'n' Splash appears on
+    your side and deals 2 Pyro to your active character after each of your skills, twice.
   - [ ] **In-game:** challenge The Oceanid (220101) with the starter deck; the duel loads, its
     Elemental Skills summon Oceanid Mimics of different kinds with the usages the client shows,
     and play reaches round 3 without a desync.

@@ -13,6 +13,8 @@ use open_shen_player_quest::event::{
 };
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::vars::quest_global_var;
+#[cfg(feature = "world-play")]
+use open_shen_player_watcher::report_with;
 use open_shen_player_watcher::stats::{self, Activity, MotionStep};
 use open_shen_player_watcher::table::{Cx, RefreshFn};
 use open_shen_player_watcher::{
@@ -37,7 +39,7 @@ use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::PlayerActionMarked;
 use open_shen_world_group::group::Group;
 #[cfg(feature = "world-play")]
-use open_shen_world_play::{GalleryId, GallerySettled, StopReason};
+use open_shen_world_play::{GalleryId, GallerySettled, SettleDetail, StopReason};
 #[cfg(feature = "world-play")]
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::enter::is_entering;
@@ -99,6 +101,7 @@ pub(super) fn register_world(r: &mut Registrar) {
 #[cfg(feature = "world-play")]
 pub(super) fn register_play(r: &mut Registrar) {
     r.on_event(gallery_settled);
+    r.on_event(gallery_scored);
 }
 
 fn quest_state_changed(world: &mut World, event: &QuestStateChanged) {
@@ -269,6 +272,55 @@ fn gallery_settled(world: &mut World, event: &GallerySettled) {
     if in_scene {
         feed(world, player, &input);
     }
+}
+
+/// What a balloon or fall reach score watcher reads: the gallery and the owner's own score.
+#[cfg(feature = "world-play")]
+#[derive(Debug, PartialEq, Eq)]
+struct GalleryScore {
+    gallery_id: u32,
+    score: u32,
+}
+
+/// Official raises the balloon and fall settle events on the gallery's owner alone.
+#[cfg(feature = "world-play")]
+fn gallery_scored(world: &mut World, event: &GallerySettled) {
+    let Some((kind, reached)) = reached_score(event) else {
+        return;
+    };
+    let Some(owner) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    report_with(world, owner, kind, &reached, reach_score_step);
+}
+
+/// The owner's report of a single player balloon or fall gallery; `None` for any other.
+#[cfg(feature = "world-play")]
+fn reached_score(event: &GallerySettled) -> Option<(WatcherTriggerType, GalleryScore)> {
+    let (kind, settle) = match &event.result.detail {
+        SettleDetail::Balloon(settle) => (WatcherTriggerType::GalleryBalloonReachScore, settle),
+        SettleDetail::Fall(settle) => (WatcherTriggerType::GalleryFallReachScore, settle),
+        _ => return None,
+    };
+    if event.uid != settle.owner || !settle.single {
+        return None;
+    }
+
+    let reached = GalleryScore {
+        gallery_id: event.gallery_id.0,
+        score: *settle.scores.get(&settle.owner)?,
+    };
+
+    Some((kind, reached))
+}
+
+/// Official `GalleryBalloonReachScoreWatcher` and `GalleryFallReachScoreWatcher`: p0, p1 least.
+#[cfg(feature = "world-play")]
+fn reach_score_step(config: &WatcherConfig, reached: &GalleryScore) -> Option<Step> {
+    let gallery = config.param(0) == Some(reached.gallery_id);
+    let enough = reached.score >= config.param(1).unwrap_or(0);
+    (gallery && enough).then_some(Step::Add(1))
 }
 
 /// Official `GalleryTimeUpEvent` comes from the timer alone, not from any other stop.
@@ -663,6 +715,97 @@ mod tests {
         );
         assert_eq!(gallery_time_up(StopReason::LuaSuccess, gallery), None);
         assert_eq!(gallery_time_up(StopReason::ClientInterrupt, gallery), None);
+    }
+
+    #[cfg(feature = "world-play")]
+    fn settled(uid: Uid, detail: SettleDetail) -> GallerySettled {
+        use std::time::Duration;
+
+        use open_shen_world_play::GalleryResult;
+
+        let result = GalleryResult {
+            reason: StopReason::TimeUp,
+            success: false,
+            score: 0,
+            duration: Duration::ZERO,
+            detail,
+        };
+        GallerySettled {
+            scene: Entity::PLACEHOLDER,
+            gallery: Entity::PLACEHOLDER,
+            gallery_id: GalleryId(1001),
+            uid,
+            result,
+        }
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn only_the_single_owner_s_balloon_or_fall_score_reaches_its_watchers() {
+        use std::collections::BTreeMap;
+
+        use open_shen_world_play::PlayerScores;
+
+        let (owner, guest) = (Uid(1), Uid(2));
+        let scores = |single| PlayerScores {
+            owner,
+            single,
+            scores: BTreeMap::from([(owner, 1800), (guest, 2600)]),
+        };
+        let reached = GalleryScore {
+            gallery_id: 1001,
+            score: 1800,
+        };
+
+        let balloon = reached_score(&settled(owner, SettleDetail::Balloon(scores(true))));
+        let fall = reached_score(&settled(owner, SettleDetail::Fall(scores(true))));
+        assert_eq!(
+            balloon,
+            Some((WatcherTriggerType::GalleryBalloonReachScore, reached))
+        );
+        assert_eq!(
+            fall.map(|(kind, _)| kind),
+            Some(WatcherTriggerType::GalleryFallReachScore)
+        );
+        let to_guest = settled(guest, SettleDetail::Balloon(scores(true)));
+        let co_op = settled(owner, SettleDetail::Balloon(scores(false)));
+        let absent = PlayerScores {
+            scores: BTreeMap::new(),
+            ..scores(true)
+        };
+        let unscored = settled(owner, SettleDetail::Fall(absent));
+        let other_kind = settled(owner, SettleDetail::None);
+        for event in [to_guest, co_op, unscored, other_kind] {
+            assert_eq!(reached_score(&event), None);
+        }
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn a_reach_score_watcher_needs_its_gallery_and_at_least_its_score() {
+        use open_shen_resources::TypeName;
+
+        let config = |gallery: &str, score: &str| WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::GalleryBalloonReachScore),
+            params: [gallery, score, "", "", ""].map(Box::from),
+            progress: 1,
+        };
+        let reached = GalleryScore {
+            gallery_id: 1001,
+            score: 1800,
+        };
+
+        let steps = [
+            config("1001", "1800"),
+            config("1001", "1000"),
+            config("1001", ""),
+            config("1001", "2600"),
+            config("1003", "1000"),
+        ]
+        .map(|config| reach_score_step(&config, &reached));
+
+        let one = Some(Step::Add(1));
+        assert_eq!(steps, [one, one, one, None, None]);
     }
 
     #[test]

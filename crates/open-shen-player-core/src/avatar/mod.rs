@@ -28,7 +28,10 @@ pub use depot::{DepotPlan, change_element, check_change_element_to};
 pub use fashion::{CostumeId, CostumePlan, change_costume, check_change_costume, unlock_costume};
 pub(crate) use fashion::{owned_costumes, worn_costume};
 pub use fetter::AvatarFetter;
-pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all};
+pub use info::{
+    WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all,
+    notify_skill_info,
+};
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
     AvatarExpOutcome, ExtraLevelPlan, PromotePlan, TakenPromoteRewards, UpgradePlan, add_exp,

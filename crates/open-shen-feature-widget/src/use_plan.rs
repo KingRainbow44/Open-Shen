@@ -278,7 +278,7 @@ fn check_use(
         }
     );
     if !ignore_cd && !retract_only {
-        let now = world.resource::<WallClock>().now();
+        let now = cooldown::now_of(world, player, data.widget(), config.group);
         let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
         cooldown::check(&cd, data.widget(), config.group, now)?;
     }
@@ -467,7 +467,8 @@ fn check_consume(
     config: &WidgetConfig,
     kind: WidgetKind,
 ) -> Result<Option<CostToken>, Retcode> {
-    if config.consume == ConsumeMode::Keep {
+    // Official `WidgetAttachAbilityGroup::onQuickUse` pays nothing; a capture pays on the catch.
+    if config.consume == ConsumeMode::Keep || kind.toggles_ability_group() {
         return Ok(None);
     }
     let cost = Cost(vec![ItemCount {

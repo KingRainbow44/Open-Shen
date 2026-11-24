@@ -107,8 +107,8 @@ list).
   guest entry, a scene left and the main scene entered), the ability group and final group
   intents, `HuntingSettled`,
   `HuntingOngoingNotify` (rank 3700), and the `ScriptLib` clue spawning: `clue_spawns` (the clue
-  monsters, clue gather, or bounty and its associated monsters a loaded group puts on its
-  points) and `extra_suites`.
+  monsters, clue gather, or bounty, with its `routeId` as the level route, and its associated
+  monsters a loaded group puts on its points) and `extra_suites`.
   - [ ] **In-game:** once the seam installs `HuntingReads` and calls `on_clue_finished` and
     `on_monster_died`, take a bounty at a city's reputation board and walk into its region; the
     clue marker appears, each clue reveals the next until the bounty target, defeating it
@@ -182,7 +182,8 @@ list).
     it arrives once. With it `false`, the same claim is refused as not open.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
   `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
-  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE`,
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`
+  (the climate props at the finish), `TRIGGER_FINISH_ROUTINE`,
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_CITY_REPUTATION_LEVEL` (each level
   `reputation::add_exp` reaches), `TRIGGER_HUNTING_FINISH_NUM` and
   `TRIGGER_HUNTING_FAIL_NUM`, and the
@@ -194,3 +195,6 @@ list).
     open the achievements; that achievement shows as complete.
   - [x] **In-game:** claim a ley line blossom of Wealth or Revelation; achievement 80023's
     progress moves by one.
+  - [ ] **In-game:** once an activity lists watcher 1300136 (no 7.2 activity does), finish a
+    refresh type 7 blossom in Dragonspine with the cold meter under 20; the watcher moves by one,
+    and finishing one with the meter at 20 or more leaves it.

@@ -10,6 +10,7 @@ mod persist;
 pub mod proto;
 pub mod push_tips;
 pub mod report;
+mod stage;
 pub mod state;
 pub mod stats;
 pub mod table;
@@ -46,6 +47,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<PlayerEvent>(client::on_player_event);
     registrar.on_notify(client::on_event_notify);
     registrar.on_notify(client::on_event_type_notify);
+    registrar.on_notify(stage::on_event_stage_notify);
     registrar.on_request(push_tips::on_get_reward);
     registrar.on_request(push_tips::on_read_finish);
 }

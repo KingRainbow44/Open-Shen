@@ -19,8 +19,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [x] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up,
     note its count in the achievements menu, then relog; it shows the same count.
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
-  `WatcherEventTypeNotify` (client watchers of the 3.4 type code whose filled params, as numbers,
-  equal the list), `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every
+  `WatcherEventTypeNotify` (client watchers of the 3.4 type code, or of a post-3.4 type by its
+  7.2 code from the protocol's client codes, whose filled params, as numbers, equal the list),
+  `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every
   live watcher, and the `COMBAT_CONFIG_COMMON` ability grant (official
   `processAbilityGroupOnAddWatcher`): each live watcher's `params[1]` ability group, limited to
   avatars holding the `params[2]` feature tag when set, written to every formal and trial
@@ -29,6 +30,29 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001,
     a `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips
     list.
+  - [ ] **In-game:** open the role combat shop (global row 10223, `ROLE_COMBAT_OPEN_SHOP`, 7.2
+    code 4711); the gate trace shows `WatcherEventTypeNotify` with type 4711 answered by
+    `WatcherChangeNotify` removing 10223.
+  - [ ] **In-game:** open the role combat build event detail (global row 10258,
+    `ROLE_COMBAT_OPEN_BUILD_EVENT_DETAIL`, code 4714); 10258 is removed the same way.
+  - [ ] **In-game:** open a character mastery detail page (global row 10225,
+    `CHAR_MASTER_OPEN_DETAIL_PAGE`, code 4807); 10225 is removed the same way.
+  - [ ] **In-game:** open the music game book, a beatmap, an album, play one for the first time,
+    open an official detail and the mod page (global rows 10292, 10293, 10294, 10295, 10403 and
+    10422, codes 19, 20, 21, 22, 27 and 28); each row is removed the same way.
+  - [ ] **In-game:** open the relic dust page (global row 5003, `RELIC_DUST_PAGE`, code 23);
+    5003 is removed the same way.
+  - [ ] **In-game:** get the dungeon rewind hint (global row 10508, `DUNGEON_REWIND_HINT`, code
+    29); 10508 is removed the same way.
+  - [ ] **In-game:** unlock an adventure glossary entry (global row 10561,
+    `ADVENTURE_GLOSSARY_UNLOCK`, code 30); 10561 is removed the same way.
+  - [ ] **In-game:** finish a Natlan relation (achievement 84328, `NATLAN_RELATION_COMPLETE`, code
+    18); 84328 completes.
+  - [ ] **In-game:** once a Beyond handbook owner adds its watchers, open the handbook's
+    subscribe and personal edit pages (`CLIENT_SUBSCRIBE_BEYOND_LEVEL` and
+    `CLIENT_OPEN_EDIT_BEYOND_PERSONAL`, codes 6111 and 6113); each watcher finishes.
+  - [ ] **In-game:** `OPEN_INSTRUMENT_WIDGET_PAGE` (code 24) and `OPEN_TEAM_SIDE_SELECT_DIALOG`
+    (code 5031) have no 7.2 pack row; once one is listed, open that page and the row finishes.
   - [ ] **In-game:** once 067 adds achievements, log in with a team holding an avatar whose
     feature tags include 1055 and one without; achievement 82003's watcher (group
     `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's
@@ -104,6 +128,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     then open the tip and close it; its new mark clears, and after a relog it stays read.
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
+- `stage.rs`: `COMBAT_MULTICOND_CONFIG_COMMON` (official `CombatMulticondConfigCommonWatcher`):
+  `WatcherEventStageNotify` adds to the stage's var when the stage is in `params[1]`, then sets
+  progress to the lowest (`params[2]` 1, AND) or highest (2, OR) stage count; another logic code
+  keeps the count only.
+  - [ ] **In-game:** with achievement 82276 (`LevelAbility_Combat_Achievement_Watcher_4`, stages
+    1, 2 and 3, AND) open, meet all three stages its level ability reports; the gate trace shows
+    three `WatcherEventStageNotify` and 82276 completes only after the third.
 - `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
   progress and vars), `WatcherIndex`; a live watcher keeps, runtime only, when an add made it new.
@@ -128,11 +159,13 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     get the current avatar hit by Cryo, Pyro, Hydro and Electro in turn; watchers 5006005,
     5006006, 5006007 and 5006008 each finish within a second of their element.
 - `table.rs`: `TriggerHandler`, `TriggerMode` (`Server` with an optional refresh, `Client`,
-  `Leaf`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`, `id_set` (a `;` or `,`
-  separated param, public for leaf owners); `table/` holds the handlers.
+  `Leaf`, `Stage`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`, `id_set` (a `;` or
+  `,` separated param, public for leaf owners); `table/` holds the handlers. The 17 post-3.4
+  client types the 7.2 client reports by code are `Recovered` client entries.
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
-  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE`,
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`, `TRIGGER_FINISH_ROUTINE`,
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_CITY_REPUTATION_LEVEL`,
   `TRIGGER_HUNTING_FINISH_NUM`, `TRIGGER_HUNTING_FAIL_NUM` and `TRIGGER_OFFERING_LEVEL`, reported
   by feature-exploration, which installs the city, reputation and offering refreshes;
@@ -141,9 +174,11 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX`, reported by feature-achievement's codex;
   `TRIGGER_EXHIBITION_ACCUMULABLE_VALUE` and `TRIGGER_EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM`,
   reported by feature-activity, which installs the first's refresh;
-  `TRIGGER_EFFIGY_CHALLENGE_V2_FINISH_ROOM` and `TRIGGER_CHAR_AMUSEMENT_FINISH_STAGE_ID`, reported
-  by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL` and `TRIGGER_DAILY_TASK_VAR_EQUAL` are
-  the game seam's, which installs their refreshes; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` is
+  `TRIGGER_EFFIGY_CHALLENGE_V2_FINISH_ROOM`, `TRIGGER_CHAR_AMUSEMENT_FINISH_STAGE_ID`,
+  `TRIGGER_FINISH_FIND_HILICHURL_LEVEL`, `TRIGGER_FUNGUS_FIGHTER_CAPTURE_FUNGUS` and
+  `TRIGGER_VINTAGE_FINISH_CAMP`, reported by feature-activity. `TRIGGER_QUEST_GLOBAL_VAR_EQUAL`,
+  `TRIGGER_DAILY_TASK_VAR_EQUAL`, `TRIGGER_GALLERY_BALLOON_REACH_SCORE` and
+  `TRIGGER_GALLERY_FALL_REACH_SCORE` are the game seam's, which installs the first two's refreshes; `TRIGGER_USE_ENERGY_SKILL_NUM_TIMELIMIT` is
   moved by `stats.rs`. `TRIGGER_DO_COOK`,
   `TRIGGER_SKILLED_AT_RECIPE`, `TRIGGER_DO_COMPOUND`, `TRIGGER_DO_FORGE`, `TRIGGER_FORGE_WEAPON`,
   `TRIGGER_DO_COMBINE`, `TRIGGER_COMBINE_ITEM`, `TRIGGER_UNLOCK_RECIPE` and
@@ -165,14 +200,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `AVATAR_PROMOTE_EXCLUDING_PLAYER` (p0 the promote level, p1 the element; the traveler never
   counts) and their refreshes, `ELEMENT_TYPE_CHANGE` (the new element), `AVATAR_EXPEDITION` (an
   empty p0 or one listing the expedition's city) and `UPGRADE_TALENT` (no refresh).
-  - [ ] **In-game:** `avatar add 10000021 @<uid>`, `give 202 1000000`, `give 104003 20`,
+  - [x] **In-game:** `avatar add 10000021 @<uid>`, `give 202 1000000`, `give 104003 20`,
     `give 104111 1`, `give 100055 3`, `give 112011 3`; level Amber to 20 and ascend her once;
     handbook row 62000 (`AVATAR_PROMOTE_EXCLUDING_PLAYER` 1, Pyro) shows done.
   - [ ] **In-game:** resonate the traveler with Geo at a statue; achievement 80002
     (`ELEMENT_TYPE_CHANGE` 8) completes.
-  - [ ] **In-game:** send any avatar on an expedition and wait it out; handbook row 60024
+  - [x] **In-game:** send any avatar on an expedition and wait it out; handbook row 60024
     (`AVATAR_EXPEDITION`) shows done.
-  - [ ] **In-game:** give Mora and an avatar's talent books, then level its talents three times;
+  - [x] **In-game:** give Mora and an avatar's talent books, then level its talents three times;
     handbook row 60053 (`UPGRADE_TALENT` 3) counts each one.
 - `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
   `FINISH_CHALLENGE_IN_DURATION`, `FINISH_CHALLENGE_LEFT_TIME`, fed by the game seam.
@@ -196,16 +231,16 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     it; reunion mission 52018 (`ANY_RELIQUARY_UPGRADE_NUM`) completes.
   - [ ] **In-game:** waits on the 7.2 web event listing watcher 5002005
     (`ANY_RELIQUARY_UPGRADE`): with it open, enhance any artifact once; 5002005 finishes.
-  - [ ] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
+  - [x] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
     `give 104013 100`, `give 114001 1`, `give 114002 1`, `give 112014 5`, `give 112011 3`; level
     the new Dull Blade to 20, ascend it, level it to 40 and ascend it again; achievement 80017
     (`WEAPON_PROMOTE` 2) completes.
-  - [ ] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
+  - [x] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
     4-star ring to +16; achievement 80027 (`RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` 17, rank 4)
     completes.
-  - [ ] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
+  - [x] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
     (`WEAPON_UPGRADE` 10) shows done, and still does after a relog.
-  - [ ] **In-game:** `give 11406`, `give 104013 100`, `give 202 1000000`; level the new
+  - [x] **In-game:** `give 11406`, `give 104013 100`, `give 202 1000000`; level the new
     sword 11406 to 20; handbook row 62029 (`SPECIFIED_WEAPON_UPGRADE` 11406, 20) shows
     done.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
@@ -235,7 +270,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     81074 completes on boarding and 81075 on getting off.
   - [x] **In-game:** on an account that never ran `unlockmap`, check achievement 80030
     (`UNLOCK_AREA` 1;2;3;4) is open, run `unlockmap`; 80030 completes with no relog.
-  - [ ] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
+  - [x] **In-game:** note achievement 80061's count (Dragonspine chests, of 40), run
     `tp 1394 242 -316 3` and open the common chest of group 133002424 (config 424001); 80061
     shows one more. Open a chest outside Dragonspine; it does not move.
   - [x] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
@@ -266,7 +301,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [x] **In-game:** note achievement 80058's count (`GROUP_NOTIFY` `2013,3,1`), run
     `tp 1338 290 -455 3` and ride the moving platform of group 133002434 (config 434002) to its
     last point, whose action marks `2013, 3, 1`; 80058 shows one more.
-  - [ ] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
+  - [x] **In-game:** note achievement 80037's count (`OPEN_CHEST_WITH_GADGET_ID` common chests),
     open a common chest; it shows one more.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two rewarded ones, a city scene's waypoints, statue and domain plus a scene outside every city

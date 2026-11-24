@@ -20,15 +20,16 @@ and fireworks.
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
   timer (official `refreshAllWidgets`): `next_expiry`, `arm_expiry` on spawn, placing and each op,
   its firing notifying and emitting `AnchorPointsExpired`.
-  - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
+  - [x] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
     walk away and teleport to it from the map; the waypoint gadget stands where the character
     stood and the teleport lands there.
-  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one and stay online
-    past its lasting time; the waypoint leaves the map and its gadget vanishes.
+  - [x] **In-game:** `give 220005 1` (the portable waypoint, `$type` `MJDPJJBINAD`), place one and
+    stay online past its lasting time; the waypoint leaves the map and its gadget vanishes.
 - `src/attach_group.rs`: Attach ability group widgets (official
   `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
   second group (`WidgetUseAttachAbilityGroupChangeNotify`), leaving quick use takes it off
-  silently, `take_off` (official `takeoffUseAttachAbilityGroupWidget`, on a vehicle or scene
+  silently, the quick use pays nothing (a capture net is paid on the catch), `take_off`
+  (official `takeoffUseAttachAbilityGroupWidget`, on a vehicle or scene
   entry) and `on_avatar_changed` take it off with a notify, a loss of its own material runs
   official `onLoseItemEvent` (`ItemsLost`), and `WidgetUpdateExtraCDReq` starts the shared group
   and arms a capture widget's skill.
@@ -36,8 +37,10 @@ and fireworks.
     serve ability is off after the teleport.
   - [x] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on,
     a second use takes it off, and switching character while it is on takes it off.
-  - [ ] **In-game:** once a capture net's kind is recovered, slot it and use its skill; the shared
-    cooldown ring starts and a second use inside it is refused.
+  - [ ] **In-game:** `give 220043 1` (a capture net, `$type` `BJDIOFNCDCA`), slot it and use its
+    skill; the shared cooldown ring starts and a second use inside it is refused.
+  - [ ] **In-game:** `give 220043 2`, slot it and press Z twice; the bag still holds 2 nets. Press
+    Z, shoot with E: the E button counts its 10 s down instead of a huge number and unlocks.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
   (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
@@ -46,13 +49,16 @@ and fireworks.
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
   `AbilityScope` (`isTeam`).
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
-  5 s defaults), `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with
-  `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
+  5 s defaults; `now_of`: an `isUnderTimeScale` group counts the player's game time),
+  `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with `IGNORE_CD_NODE` (`testing.widget.ignore_cd`), `set_detector_result` (official
   `setClientDetectorCoolDownResult`: a client detector's group, else `NOT_FOUND_CONFIG`),
-  `settle`/`settle_player` (on spawn, a use stamped past the clock after a rewind restarts at
-  now), `clear` (every group, anchor and bonfire cooldown, each group sent as ready).
+  `Clocks` (wall and game time), `settle`/`settle_player` (at each login, a use stamped past its
+  group's clock restarts at now: a rewind, or a wall stamp left on a game time group), `clear`
+  (every group, anchor and bonfire cooldown, each group sent as ready).
   - [ ] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then
     `time reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
+  - [ ] **In-game:** on an account whose capture net E button showed a huge number, relog, slot
+    220043 and press Z; E shows no ring or at most 10 s, then shoots and sends its extra CD.
 - `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
   past the cooldown) settles a one-off gather point detector's quick use from the seam's
   `GatherFound`: own world, held hint (`PREV_DETECTED_GATHER_NOT_FOUND`), avatar, all collected,
@@ -75,10 +81,14 @@ and fireworks.
     answered and the burst stops short of the rate limit.
   - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect
     appears on the active character and survives a character switch.
-- `src/kind.rs`: `WidgetKind`, `kind_of_type` (3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*`
-  class names; legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot
-  `$type` `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the
-  legacy name; a disagreement has no kind), `unresolved`.
+- `src/kind.rs`: `WidgetKind`, `kind_of_type` (the 25 recovered 7.2 `$type`s in
+  `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names; legacy
+  `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot `$type`
+  `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name;
+  a disagreement has no kind), `bonfire` (the bonfire row, official
+  `findWidgetConfig<ConfigWidgetToyBonfire>`), `unresolved`.
+  - [x] **In-game:** `give 220008 1` (the lunch box, `$type` `OPDOKGCHLGG`, no legacy row), slot
+    it and set a heal food; quick use is accepted instead of refused as an invalid material.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
   the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
 - `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.

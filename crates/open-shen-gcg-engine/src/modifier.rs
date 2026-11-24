@@ -51,6 +51,23 @@ impl Used {
     }
 }
 
+/// One cost modifier's change, and what acting takes from its card.
+struct CostChange {
+    delta: CostDelta,
+    on: Option<CostSlot>,
+    spend: Spend,
+}
+
+impl CostChange {
+    fn of(delta: CostDelta, on: Option<CostSlot>) -> Self {
+        Self {
+            delta,
+            on,
+            spend: Spend::Usage,
+        }
+    }
+}
+
 /// A revised cost and the modifiers that changed it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Revised {
@@ -159,6 +176,7 @@ impl Duel {
         catalog: &CardCatalog,
         damage: &mut Damage,
         reaction: Option<SkillId>,
+        aura: &[Element],
     ) -> Vec<Used> {
         let mut used = Vec::new();
         let source_side = self.owner(damage.source);
@@ -169,6 +187,7 @@ impl Duel {
             target: Some(damage.target),
             amount: Some(damage.amount),
             reaction,
+            aura: aura.to_vec(),
             ..Event::at(TriggerPoint::DealDamage, source_side)
         };
         let mut multiplies = Vec::new();
@@ -229,6 +248,7 @@ impl Duel {
                     when,
                     scope,
                     spend,
+                    keep_usage,
                 } => {
                     let covered = match scope {
                         HitScope::Covered => self.covers(held.card, damage.target),
@@ -240,8 +260,13 @@ impl Duel {
                     }
                     let delta = self.value(catalog, &ctx, *delta);
                     damage.amount = damage.amount.saturating_add_signed(delta);
+                    let spend = match (keep_usage, spend) {
+                        (true, _) => Spend::Nothing,
+                        (false, None) => Spend::Usage,
+                        (false, Some(token)) => Spend::Token(*token, 1),
+                    };
                     used.push(Used {
-                        spend: spend.map_or(Spend::Usage, |token| Spend::Token(token, 1)),
+                        spend,
                         ..Used::of(&held)
                     });
                 }
@@ -280,11 +305,31 @@ impl Duel {
             ..Event::at(TriggerPoint::BeforeSkill, who)
         };
 
-        self.revise_cost(catalog, who, cost, |duel, held| match &held.modifier {
-            Modifier::SkillUseCostRevise { delta, when, on } => {
+        self.revise_cost(catalog, who, cost, |duel, held, _| match &held.modifier {
+            Modifier::SkillUseCostRevise {
+                delta,
+                when,
+                on,
+                keep_usage,
+                scope,
+                spend,
+            } => {
                 let ctx = duel.ctx(held, event.clone());
-                let applies = duel.covers(held.card, character) && duel.holds(catalog, &ctx, when);
-                applies.then_some((*delta, *on))
+                let covered = match scope {
+                    ReviseScope::Covered => duel.covers(held.card, character),
+                    ReviseScope::OwnSide => true,
+                };
+                let applies = covered && duel.holds(catalog, &ctx, when);
+                let spend = match (keep_usage, spend) {
+                    (true, _) => Spend::Nothing,
+                    (false, None) => Spend::Usage,
+                    (false, Some(token)) => Spend::Token(*token, 1),
+                };
+                applies.then_some(CostChange {
+                    delta: *delta,
+                    on: *on,
+                    spend,
+                })
             }
             _ => None,
         })
@@ -303,12 +348,29 @@ impl Duel {
             ..Event::at(TriggerPoint::AfterPlayCard, who)
         };
 
-        let mut revised = self.revise_cost(catalog, who, cost, |duel, held| match &held.modifier {
-            Modifier::PlayCardCostRevise { delta, when, on } => {
-                let ctx = duel.ctx(held, event.clone());
-                duel.holds(catalog, &ctx, when).then_some((*delta, *on))
+        let mut revised = self.revise_cost(catalog, who, cost, |duel, held, so_far| {
+            match &held.modifier {
+                Modifier::PlayCardCostRevise {
+                    delta,
+                    when,
+                    on,
+                    spend,
+                } => {
+                    let dice = u32::try_from(so_far.dice_count()).unwrap_or(u32::MAX);
+                    let event = Event {
+                        amount: Some(dice),
+                        ..event.clone()
+                    };
+                    let ctx = duel.ctx(held, event);
+                    let spend = spend.map_or(Spend::Usage, |token| Spend::Token(token, 1));
+                    duel.holds(catalog, &ctx, when).then_some(CostChange {
+                        delta: *delta,
+                        on: *on,
+                        spend,
+                    })
+                }
+                _ => None,
             }
-            _ => None,
         });
         let dice = i32::try_from(revised.cost.dice_count()).unwrap_or(i32::MAX);
         if dice == 0 {
@@ -353,10 +415,11 @@ impl Duel {
             ..Event::at(TriggerPoint::AfterSwitch, who)
         };
         let mut revised =
-            self.revise_cost(catalog, who, &base, |duel, held| match &held.modifier {
+            self.revise_cost(catalog, who, &base, |duel, held, _| match &held.modifier {
                 Modifier::ChangeCharacterReviseCost { delta, when } => {
                     let ctx = duel.ctx(held, event.clone());
-                    duel.holds(catalog, &ctx, when).then_some((*delta, None))
+                    duel.holds(catalog, &ctx, when)
+                        .then_some(CostChange::of(*delta, None))
                 }
                 _ => None,
             });
@@ -382,27 +445,53 @@ impl Duel {
         catalog: &CardCatalog,
         who: Controller,
         cost: &Cost,
-        delta_of: impl Fn(&Self, &Held) -> Option<(CostDelta, Option<CostSlot>)>,
+        change_of: impl Fn(&Self, &Held, &Cost) -> Option<CostChange>,
     ) -> Revised {
         let mut revised = Revised {
             cost: cost.clone(),
             used: Vec::new(),
         };
         for held in self.held(catalog, who) {
-            let Some((delta, on)) = delta_of(self, &held) else {
+            let Some(change) = change_of(self, &held, &revised.cost) else {
                 continue;
             };
-            let next = match on {
-                None => apply_delta(&revised.cost, delta),
-                Some(slot) => apply_delta_on(&revised.cost, delta, slot),
+            let next = match change.on {
+                None => apply_delta(&revised.cost, change.delta),
+                Some(slot) => apply_delta_on(&revised.cost, change.delta, slot),
             };
             if next != revised.cost {
                 revised.cost = next;
-                revised.used.push(Used::of(&held));
+                revised.used.push(Used {
+                    spend: change.spend,
+                    ..Used::of(&held)
+                });
             }
         }
 
         revised
+    }
+
+    /// Whether a `NoEnergyGain` of `character`'s side stops the energy `skill` would give it.
+    pub(crate) fn energy_blocked(
+        &self,
+        catalog: &CardCatalog,
+        character: CardGuid,
+        skill: SkillId,
+    ) -> bool {
+        let event = Event {
+            character: Some(character),
+            skill: Some(skill),
+            ..Event::at(TriggerPoint::AfterSkill, self.owner(character))
+        };
+
+        self.held(catalog, self.owner(character))
+            .iter()
+            .any(|held| match &held.modifier {
+                Modifier::NoEnergyGain { when } => {
+                    self.holds(catalog, &self.ctx(held, event.clone()), when)
+                }
+                _ => false,
+            })
     }
 
     /// The Dice phase's rerolls for `side`: the rule's plus every `ExtraReroll` in play.
@@ -420,10 +509,13 @@ impl Duel {
     pub(crate) fn fixed_faces(&self, catalog: &CardCatalog, side: Controller) -> Vec<DieFace> {
         let mut faces = Vec::new();
         for held in self.held(catalog, side) {
-            let Modifier::FixRerollDice { face } = held.modifier else {
+            let Modifier::FixRerollDice { face, when } = &held.modifier else {
                 continue;
             };
-            let character = match face {
+            if !self.holds(catalog, &ScriptCtx::new(held.card, held.skill), when) {
+                continue;
+            }
+            let character = match *face {
                 DiceGen::Omni => {
                     faces.push(DieFace::Omni);
                     continue;
@@ -434,6 +526,7 @@ impl Duel {
                 }
                 DiceGen::ActiveElement => self.active(side),
                 DiceGen::CharacterElement => self.cur_character(held.card),
+                DiceGen::NextElement => self.next_character(side),
                 DiceGen::DifferentBasic => None,
             };
             let element = character.and_then(|guid| self.character_element(guid));
@@ -893,6 +986,30 @@ mod tests {
     }
 
     #[test]
+    fn fix_reroll_dice_fixes_its_die_only_while_its_condition_holds() {
+        let fixed = r#"{"type": "FixRerollDice", "face": {"Of": "Geo"},
+            "when": {"type": "CountOf", "of": "Round", "cmp": "Ge", "value": 3}}"#;
+        let body = format!(r#""modifiers": [{}]"#, [fixed; 8].join(", "));
+        let catalog = holding(GcgCardType::OnStage, &body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let all_geo = |duel: &Duel| {
+            duel.field(Controller::A)
+                .dice
+                .faces()
+                .iter()
+                .all(|face| *face == DieFace::Of(Element::Geo))
+        };
+
+        pass_round(&catalog, &mut duel);
+        let round_two = all_geo(&duel);
+        pass_round(&catalog, &mut duel);
+
+        assert!(!round_two);
+        assert!(all_geo(&duel));
+    }
+
+    #[test]
     fn cost_deltas_take_element_then_matching_then_unaligned_and_add_unaligned() {
         let item = |kind, count| CostItem { kind, count };
         let cost = Cost(vec![
@@ -1002,6 +1119,48 @@ mod tests {
         assert_eq!(hp(&duel, a), 7);
         assert_eq!(duel.cards[&frog].tokens[&TokenKey::SHIELD], 0);
         assert_eq!(duel.cards[&frog].zone, Zone::Summon);
+    }
+
+    #[test]
+    fn a_hit_lessened_with_keep_usage_leaves_the_cards_usage_alone() {
+        let catalog = holding(
+            GcgCardType::Summon,
+            r#""usage": {"count": 2}, "modifiers": [{"type": "BeingHitDamageRevise",
+                "delta": -1, "scope": "OwnActive", "keep_usage": true}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let summon = Place::Summon { side: Side::Own };
+        let box_summon = create(&mut duel, &catalog, Controller::A, CARD, summon);
+
+        hit_from_b(&mut duel, &catalog, Target::OpponentActive, 2);
+
+        assert_eq!(hp(&duel, a), 9);
+        assert_eq!(duel.cards[&box_summon].tokens[&TokenKey::LIFE], 2);
+    }
+
+    #[test]
+    fn target_aura_reads_the_elements_on_the_target_before_the_hit() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "DamageRevise", "delta": 2,
+                "when": {"type": "TargetAura", "element": "Pyro"}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let pyro = || Effect::Damage {
+            element: DamageElement::Of(Element::Pyro),
+            amount: Value::Const(3),
+            target: Target::OpponentActive,
+        };
+
+        run(&mut duel, &catalog, a, pyro());
+        let after_first = hp(&duel, b);
+        run(&mut duel, &catalog, a, pyro());
+
+        assert_eq!(after_first, 7);
+        assert_eq!(hp(&duel, b), 2);
     }
 
     #[test]
@@ -1182,6 +1341,55 @@ mod tests {
     }
 
     #[test]
+    fn a_cost_revise_with_spend_takes_one_of_its_token_per_use() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""usage": {"count": 2, "token": 16}, "modifiers": [
+                {"type": "SkillUseCostRevise", "delta": -1, "spend": 16,
+                    "when": {"type": "CardVar", "token": 16, "cmp": "Ge", "value": 1}},
+                {"type": "SkillUseCostRevise", "delta": -1, "spend": 16,
+                    "when": {"type": "CardVar", "token": 16, "cmp": "Ge", "value": 2}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+
+        let elemental = Operation::Attack {
+            skill: SkillId(11012),
+            dice: vec![0],
+        };
+        duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
+
+        assert_eq!(duel.cards[&status].tokens[&TokenKey::COUNTER], 0);
+        assert_eq!(duel.cards[&status].zone, Zone::Modify);
+    }
+
+    #[test]
+    fn cost_dice_reads_the_cost_being_revised_as_revised_so_far() {
+        let catalog = holding(
+            GcgCardType::Assist,
+            r#""modifiers": [{"type": "PlayCardCostRevise", "delta": -1,
+                "when": {"type": "CostDice", "cmp": "Ge", "value": 2}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let support = Place::Support { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, CARD, support);
+        let card = duel.field(Controller::A).hand[0];
+        let unaligned = |count| {
+            Cost(vec![CostItem {
+                kind: CostKind::Unaligned,
+                count,
+            }])
+        };
+
+        let two = duel.card_cost(&catalog, Controller::A, card, &unaligned(2));
+        let one = duel.card_cost(&catalog, Controller::A, card, &unaligned(1));
+
+        assert_eq!(two.cost, unaligned(1));
+        assert_eq!(one.cost, unaligned(1));
+    }
+
+    #[test]
     fn play_card_cost_from_token_frees_a_card_the_token_can_pay_and_spends_it() {
         let weapon = TestCatalog::EVENT.0 + 1;
         let catalog = with_card(
@@ -1294,5 +1502,81 @@ mod tests {
             duel.fixed_faces(&catalog, Controller::A),
             [DieFace::Of(Element::Cryo)]
         );
+    }
+
+    #[test]
+    fn a_cost_cut_keeping_its_usage_leaves_it_for_the_damage_bonus_of_the_same_card() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [
+                {"type": "SkillUseCostRevise", "delta": -1, "keep_usage": true,
+                    "on": {"Element": "Cryo"}, "when": {"type": "ChargedAttack"}},
+                {"type": "DamageRevise", "delta": 1, "when": {"type": "ChargedAttack"}}],
+                "usage": {"count": 1}"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1],
+        };
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        assert_eq!(duel.field(Controller::A).dice.len(), 6);
+        assert_eq!(hp(&duel, b), 10 - 3);
+        assert_eq!(duel.cards[&status].zone, Zone::Removed);
+        assert_eq!(duel.character(a).unwrap().energy, 1);
+    }
+
+    #[test]
+    fn no_energy_gain_keeps_a_skill_from_charging_while_its_condition_holds() {
+        let catalog = holding(
+            GcgCardType::Summon,
+            r#""modifiers": [{"type": "NoEnergyGain",
+                "when": {"type": "CurSkillHasTag", "tag": "Elemental"}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let summon = Place::Summon { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, CARD, summon);
+        let a = duel.active(Controller::A).unwrap();
+        let attack = |skill| Operation::Attack {
+            skill: SkillId(skill),
+            dice: vec![0, 1, 2],
+        };
+
+        duel.apply(&catalog, Controller::A, attack(11012), T0)
+            .unwrap();
+        let after_elemental = duel.character(a).unwrap().energy;
+        duel.apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        duel.apply(&catalog, Controller::A, attack(11011), T0)
+            .unwrap();
+
+        assert_eq!(after_elemental, 0);
+        assert_eq!(duel.character(a).unwrap().energy, 1);
+    }
+
+    #[test]
+    fn a_skill_cost_cut_scoped_to_its_side_covers_every_own_character() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "SkillUseCostRevise", "delta": -1, "scope": "OwnSide"}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let standby = Place::Status {
+            on: Target::Standby,
+        };
+        create(&mut duel, &catalog, Controller::A, CARD, standby);
+        let normal = catalog.skill(SkillId(11011)).unwrap().cost.clone().unwrap();
+
+        let revised = duel.skill_cost(&catalog, Controller::A, a, SkillId(11011), &normal);
+
+        assert_eq!(revised.cost.dice_count(), normal.dice_count() - 1);
     }
 }

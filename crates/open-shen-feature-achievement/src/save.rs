@@ -109,6 +109,7 @@ fn codex_to_bin(codex: &Codex) -> CodexCompBin {
         last_read_codex,
         last_read_type,
         data_version: codex.data_version,
+        recent_push_tips: codex.recent_push_tips.iter().copied().collect(),
         ..CodexCompBin::default()
     }
 }
@@ -128,6 +129,7 @@ fn codex_from_bin(bin: CodexCompBin, index: &CodexIndex) -> Result<Codex, PartEr
     }
     codex.killed = bin.killed;
     codex.data_version = bin.data_version;
+    codex.recent_push_tips = bin.recent_push_tips.into_iter().collect();
     if bin.last_read_codex != 0 {
         codex.last_read_push_tip = Some((bin.last_read_codex, bin.last_read_type));
     }
@@ -136,7 +138,7 @@ fn codex_from_bin(bin: CodexCompBin, index: &CodexIndex) -> Result<Codex, PartEr
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
     use super::*;
     use crate::codex::index::tests::{BIRD_CODEX, SLIME_CODEX, SWORD_CODEX, test_index};
@@ -170,6 +172,7 @@ mod tests {
             types: BTreeMap::from([(CodexType::Animal, animal), (CodexType::Weapon, weapon)]),
             killed: BTreeMap::from([(SLIME_CODEX, 4)]),
             last_read_push_tip: Some((60_100_001, 6)),
+            recent_push_tips: VecDeque::from([60_100_002, 60_100_001]),
             data_version: 208_001,
         }
     }
@@ -206,6 +209,7 @@ mod tests {
             types: BTreeMap::from([(CodexType::Weapon, weapon)]),
             killed: BTreeMap::from([(7, 3)]),
             last_read_push_tip: Some((9, 6)),
+            recent_push_tips: VecDeque::from([9, 8]),
             data_version: 208_001,
         };
 
@@ -225,7 +229,7 @@ mod tests {
             [
                 0x0a, 0x0e, 0x08, 0x02, 0x12, 0x01, 0x05, 0x1a, 0x01, 0x05, 0x22, 0x04, 0x08, 0x05,
                 0x10, 0x02, 0x12, 0x04, 0x08, 0x07, 0x10, 0x03, 0x18, 0x09, 0x20, 0x06, 0x28, 0x81,
-                0xd9, 0x0c
+                0xd9, 0x0c, 0x32, 0x02, 0x09, 0x08
             ]
         );
     }

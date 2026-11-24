@@ -162,6 +162,7 @@ fn watcher_tables() -> WatcherTables {
         push_tips_id,
         watcher_id,
         reward_id,
+        ..PushTipsRow::default()
     };
     let tips = vec![
         tip(TIP, LOOSE_GLOBAL, 0),

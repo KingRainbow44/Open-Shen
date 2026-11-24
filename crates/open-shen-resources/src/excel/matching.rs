@@ -37,6 +37,23 @@ pub struct MatchPunishRow {
     pub punish_secs: u32,
 }
 
+/// `MatchNewRuleExcelConfigData`: a dungeon sub type's rule for placing newer players.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MatchNewRuleRow {
+    /// `DUNGEON_SUB_BOSS` and the other `DungeonRow::sub_type` names.
+    #[serde(alias = "BCMOHBGGMOD")]
+    pub dungeon_sub_type: String,
+    #[serde(alias = "IOIILDAEIBE")]
+    pub is_enable: bool,
+    pub min_level: u32,
+    /// Adventure rank; 55 and 50 in 7.2, above `minLevel`, so a boundary of 5 would split nobody.
+    #[serde(alias = "AGHPDAGFGBD")]
+    pub player_level_boundary: u32,
+    #[serde(rename = "timeBoundary", alias = "LLMLEMBBHAE")]
+    pub time_boundary_secs: u32,
+}
+
 /// `DraftExcelConfigData`: a draft's invite rounds, its `exec` and the players' positions.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -131,6 +148,19 @@ mod tests {
         let row: MatchRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.min_player_num, row.max_player_num), (2, 4));
+    }
+
+    #[test]
+    fn a_new_rule_row_reads_its_scrambled_columns_in_the_3_4_order() {
+        let json = r#"{"AGHPDAGFGBD": 55, "BCMOHBGGMOD": "DUNGEON_SUB_BOSS",
+            "IOIILDAEIBE": true, "LLMLEMBBHAE": 5, "minLevel": 50}"#;
+
+        let row: MatchNewRuleRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.dungeon_sub_type, "DUNGEON_SUB_BOSS");
+        assert!(row.is_enable);
+        assert_eq!(row.min_level, 50);
+        assert_eq!((row.player_level_boundary, row.time_boundary_secs), (55, 5));
     }
 
     #[test]

@@ -1,12 +1,13 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilitySyncStateInfo, AvatarDataNotify, AvatarExpeditionState, AvatarFetterInfo, AvatarInfo,
-    AvatarPropNotify, AvatarSkillInfo, AvatarType, EntityRendererChangedInfo, PropPair, PropValue,
-    SceneAvatarInfo, SceneReliquaryInfo, SceneWeaponInfo, prop_value,
+    AvatarPropNotify, AvatarSkillInfo, AvatarSkillInfoNotify, AvatarType,
+    EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo, SceneReliquaryInfo,
+    SceneWeaponInfo, prop_value,
 };
-use open_shen_types::{EntityId, LifeState, SkillDepotId};
+use open_shen_types::{EntityId, LifeState, SkillDepotId, SkillId};
 
 use super::{AvatarCore, AvatarDepots, DepotState, Roster, TrialAvatar, props};
 use crate::team;
@@ -96,7 +97,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         core_proud_skill_level: depot.map_or(0, |depot| depot.talents.len() as u32),
         skill_map: depots
             .zip(depot)
-            .map(|(depots, depot)| skill_map(world, depots.current, depot))
+            .map(|(depots, depot)| skill_map(world, avatar, depots.current, depot))
             .unwrap_or_default(),
         proud_skill_extra_level_map: depots
             .map(|depots| extra_level_map(world, depots))
@@ -152,25 +153,89 @@ fn avatar_type(world: &World, avatar: Entity) -> AvatarType {
     }
 }
 
-/// Official `SkillComp::toClient` lists a skill only with a charge delta (or a cooldown, world's).
+/// Official `SkillComp::toClient` lists a skill only with a cooldown left or a charge delta.
 fn skill_map(
     world: &World,
+    avatar: Entity,
     depot_id: SkillDepotId,
     depot: &DepotState,
 ) -> BTreeMap<u32, AvatarSkillInfo> {
     let tables = world.resource::<GameData>().0.avatar();
+    let deltas = props::charge_deltas(tables, depot_id, depot);
+    let mut cooling = cooling(world, avatar);
+    let listed: BTreeSet<SkillId> = deltas
+        .iter()
+        .filter(|(_, delta)| **delta != 0)
+        .map(|(skill, _)| *skill)
+        .chain(cooling.keys().copied())
+        .collect();
+
     let mut map = BTreeMap::new();
-    for (skill, delta) in props::charge_deltas(tables, depot_id, depot) {
-        let Some(row) = tables.skills.get(skill).filter(|_| delta != 0) else {
+    for skill in listed {
+        let Some(row) = tables.skills.get(skill) else {
             continue;
         };
+        let delta = deltas.get(&skill).copied().unwrap_or(0);
+        let (pass_cd_time, full_cd_time_list) = cooling.remove(&skill).unwrap_or_default();
         let info = AvatarSkillInfo {
+            pass_cd_time,
+            full_cd_time_list,
             max_charge_count: super::skill::max_charge_count(row.max_charge_num, delta),
             ..Default::default()
         };
         map.insert(skill.0, info);
     }
+
     map
+}
+
+/// Each skill still cooling at the player clock: its passed time and queued charges.
+fn cooling(world: &World, avatar: Entity) -> BTreeMap<SkillId, (u32, Vec<u32>)> {
+    let Some(cooldowns) = world.get::<SkillCooldowns>(avatar) else {
+        return BTreeMap::new();
+    };
+    let now = owner_of(world, avatar)
+        .and_then(|(player, _)| world.get::<PausableClock>(player))
+        .map_or(0, PausableClock::now_ms);
+
+    let mut cooling = BTreeMap::new();
+    for (skill, cooldown) in &cooldowns.0 {
+        let mut settled = cooldown.clone();
+        settled.settle(now);
+        if settled.left_ms(now) == 0 {
+            continue;
+        }
+        let passed = settled.passed_ms(now);
+        cooling.insert(*skill, (passed, settled.full_cd_ms.into_iter().collect()));
+    }
+
+    cooling
+}
+
+/// Official `notifySkillInfo`: to the avatar's own player, only when a skill is listed.
+pub fn notify_skill_info(world: &mut World, avatar: Entity) {
+    let Some((_, uid)) = owner_of(world, avatar) else {
+        return;
+    };
+    if let Some(notify) = skill_info_notify(world, avatar) {
+        send(world, Recipient::Player(uid), notify);
+    }
+}
+
+/// Official `notifySkillInfo`'s message; `None` with nothing to list.
+pub(crate) fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInfoNotify> {
+    let guid = world.get::<ObjectGuid>(avatar)?.0;
+    let depots = world.get::<AvatarDepots>(avatar)?;
+    let skill_map = skill_map(world, avatar, depots.current, depots.current_state()?);
+    if skill_map.is_empty() {
+        return None;
+    }
+
+    Some(AvatarSkillInfoNotify {
+        guid: guid.0,
+        skill_map,
+        ..Default::default()
+    })
 }
 
 fn extra_level_map(world: &World, depots: &AvatarDepots) -> BTreeMap<u32, u32> {
@@ -439,6 +504,36 @@ mod tests {
             .map(|(skill, info)| (*skill, info.max_charge_count))
             .collect();
         assert_eq!(charges, [(90032, 2)]);
+    }
+
+    #[test]
+    fn a_cooling_skill_is_listed_with_its_passed_time_and_charges() {
+        let mut harness = Harness::spawned();
+        let avatar = obtain_other(&mut harness);
+        let player = harness.player;
+        let now = harness.world.get::<PausableClock>(player).unwrap().now_ms();
+        let cooling = |full_cd_ms: &[u32]| SkillCooldown {
+            start_ms: now,
+            full_cd_ms: full_cd_ms.iter().copied().collect(),
+        };
+        let cooldowns = SkillCooldowns(
+            [
+                (SkillId(90032), cooling(&[6_000, 6_000])),
+                (SkillId(90031), cooling(&[150])),
+            ]
+            .into(),
+        );
+        harness.world.entity_mut(avatar).insert(cooldowns);
+
+        let info = avatar_info(&harness.world, avatar).unwrap();
+
+        let expected = AvatarSkillInfo {
+            pass_cd_time: 200,
+            full_cd_time_list: vec![6_000, 6_000],
+            max_charge_count: 1,
+            ..Default::default()
+        };
+        assert_eq!(info.skill_map, [(90032, expected)].into());
     }
 
     #[test]

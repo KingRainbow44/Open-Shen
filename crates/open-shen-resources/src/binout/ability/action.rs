@@ -35,6 +35,7 @@ pub enum ActionKind {
     ChangeEnviroWeather,
     ChangeGadgetState,
     ChangeTag,
+    ClearShareCd,
     CreateGadget,
     CreateMovingPlatform,
     DamageByAttackValue,
@@ -50,6 +51,7 @@ pub enum ActionKind {
     KillSelf,
     KillServerGadget,
     LoseHp,
+    ModifyAvatarSkillCd,
     ReduceHpDebts,
     RemoveServerBuff,
     RequestEscoffierFood,
@@ -81,7 +83,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 49] = [
+    pub const SERVER: [Self; 51] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddServerBuff,
@@ -91,6 +93,7 @@ impl ActionKind {
         Self::ChangeEnviroWeather,
         Self::ChangeGadgetState,
         Self::ChangeTag,
+        Self::ClearShareCd,
         Self::CreateGadget,
         Self::CreateMovingPlatform,
         Self::DamageByAttackValue,
@@ -106,6 +109,7 @@ impl ActionKind {
         Self::KillSelf,
         Self::KillServerGadget,
         Self::LoseHp,
+        Self::ModifyAvatarSkillCd,
         Self::ReduceHpDebts,
         Self::RemoveServerBuff,
         Self::RequestEscoffierFood,
@@ -151,6 +155,7 @@ impl ActionKind {
             Self::ChangeEnviroWeather => "ChangeEnviroWeather",
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::ChangeTag => "ChangeTag",
+            Self::ClearShareCd => "ClearShareCD",
             Self::CreateGadget => "CreateGadget",
             Self::CreateMovingPlatform => "CreateMovingPlatform",
             Self::DamageByAttackValue => "DamageByAttackValue",
@@ -166,6 +171,7 @@ impl ActionKind {
             Self::KillSelf => "KillSelf",
             Self::KillServerGadget => "KillServerGadget",
             Self::LoseHp => "LoseHP",
+            Self::ModifyAvatarSkillCd => "ModifyAvatarSkillCD",
             Self::ReduceHpDebts => "ReduceHPDebts",
             Self::RemoveServerBuff => "RemoveServerBuff",
             Self::RequestEscoffierFood => "RequestEscoffierFood",
@@ -242,6 +248,8 @@ pub enum ActionParams {
     /// `AddServerBuff` and `RemoveServerBuff`.
     ServerBuff(ServerBuffParams),
     ShareCdSkillStart(ShareCdSkillStartParams),
+    ClearShareCd(ClearShareCdParams),
+    ModifySkillCd(Box<ModifySkillCdParams>),
     Tag(ChangeTagParams),
     /// `ServerLuaCall` and `ServerLuaTriggerEvent`.
     Lua(Box<LuaCallParams>),
@@ -620,6 +628,25 @@ pub struct ShareCdSkillStartParams {
     pub share_cd_type: u32,
 }
 
+/// `ClearShareCD`, post-3.4; 7.2 scrambles the key, the skill row's `shareCDID`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ClearShareCdParams {
+    #[serde(rename = "shareCDID", alias = "MGHCOOIHKFA")]
+    pub share_cd_id: u32,
+}
+
+/// `ModifyAvatarSkillCD`; 7.2's `LJGDCEHKPDC` and `NHNGMHMKHFE` have no recovered meaning.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ModifySkillCdParams {
+    #[serde(rename = "skillID")]
+    pub skill_id: u32,
+    pub skill_slot: Vec<u32>,
+    pub cd_delta: DynamicFloat,
+    pub cd_ratio: DynamicFloat,
+}
+
 /// 7.2's extra flag `LKDEJCOIJIA` is not read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -844,6 +871,10 @@ impl ActionParams {
                 typed(object).map(Self::ServerBuff)
             }
             ActionKind::AvatarShareCdSkillStart => typed(object).map(Self::ShareCdSkillStart),
+            ActionKind::ClearShareCd => typed(object).map(Self::ClearShareCd),
+            ActionKind::ModifyAvatarSkillCd => {
+                typed(object).map(|params| Self::ModifySkillCd(Box::new(params)))
+            }
             ActionKind::ChangeTag => typed(object).map(Self::Tag),
             ActionKind::ServerLuaCall | ActionKind::ServerLuaTriggerEvent => {
                 typed(object).map(|params| Self::Lua(Box::new(params)))
@@ -1687,6 +1718,42 @@ mod tests {
         };
         assert_eq!(tag, expected(true));
         assert_eq!(untag, expected(false));
+    }
+
+    #[test]
+    fn the_skill_cd_actions_read_their_fields_and_the_scrambled_share_cd_id() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+            (kind, ActionParams::parse(kind, &object))
+        };
+
+        let clear = parse(r#"{ "$type": "ClearShareCD", "MGHCOOIHKFA": 20081 }"#);
+        let modify = parse(
+            r#"{ "$type": "ModifyAvatarSkillCD", "skillID": 10263, "skillSlot": [5],
+                 "cdDelta": -1.5, "cdRatio": "CDRatio", "doOffStage": true,
+                 "LJGDCEHKPDC": 6.0, "NHNGMHMKHFE": true }"#,
+        );
+        let bare = parse(r#"{ "$type": "ModifyAvatarSkillCD" }"#);
+
+        let expected = ClearShareCdParams { share_cd_id: 20081 };
+        assert_eq!(
+            clear,
+            (
+                ActionKind::ClearShareCd,
+                ActionParams::ClearShareCd(expected)
+            )
+        );
+        let expected = ModifySkillCdParams {
+            skill_id: 10263,
+            skill_slot: vec![5],
+            cd_delta: DynamicFloat::Const(-1.5),
+            cd_ratio: DynamicFloat::Key(key_hash("CDRatio")),
+        };
+        let expected = ActionParams::ModifySkillCd(Box::new(expected));
+        assert_eq!(modify, (ActionKind::ModifyAvatarSkillCd, expected));
+        let expected = ActionParams::ModifySkillCd(Box::default());
+        assert_eq!(bare, (ActionKind::ModifyAvatarSkillCd, expected));
     }
 
     #[test]

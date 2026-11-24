@@ -29,7 +29,8 @@ mechanicus kinds.
 - `src/gallery/balloon.rs`: Official `BalloonGallery`: `BalloonParam` (balloon scores, combo
   window, combo ratios), `Balloon` and `BalloonPlayer` (score, combo, max combo, shots, window
   end), `trigger_gadget_id` shots, `GalleryBalloonShootNotify` to the shooter,
-  `GalleryBalloonScoreNotify` to the players, `balloon_info`.
+  `GalleryBalloonScoreNotify` to the players, `balloon_info`, and the settle's
+  `SettleDetail::Balloon` (every player's score, the owner, single player at the launch).
   - [ ] **In-game:** waits on the `FleurFair_BalloonShoot` common module body, activity-loaded
     dynamic groups and the notifies' 7.2 command ids: with balloon gallery 1001 of group
     133003788 running (scene 3, `tp 2887 260 -1841 3`), shoot the balloons; each raises the
@@ -55,7 +56,8 @@ mechanicus kinds.
 - `src/gallery/fall.rs`: Official `FallGallery`: `FallParam` (ball scores, score per second
   left), `Fall` and `FallPlayer` (score, catches by ball, landed, time cost), catches and the
   landing, `GalleryFallCatchNotify` to the player, `GalleryFallScoreNotify` to the players, the
-  stop once everyone in the scene landed, `fall_info`.
+  stop once everyone in the scene landed, `fall_info`, and the settle's `SettleDetail::Fall`
+  (every player's score, the owner, single player at the launch).
   - [ ] **In-game:** waits on the `FleurFair_Parachute` common module body, activity-loaded
     dynamic groups and the notifies' 7.2 command ids: with fall gallery 2001 of group 133001591
     running (scene 3, `tp 1813 200 -1549 3`), glide through the balls and land; each ball raises
@@ -80,7 +82,8 @@ mechanicus kinds.
   row's `param`, kill and mud scores through `update_player_score`, its info oneof, the stop when
   the team falls, the settle detail on a time up or client quit.
 - `src/gallery/mod.rs`: Official `BaseGallery` and `SceneGalleryComp`: `Gallery`, `GalleryId`,
-  `GalleryStage`, `StopReason`, `SceneGalleries` on the scene, `start` (every scene player, the
+  `GalleryStage`, `StopReason`, `SettleDetail` and `PlayerScores` (the balloon and fall settles),
+  `is_single`, `SceneGalleries` on the scene, `start` (every scene player, the
   scene owner's, official refusal order), `start_for` (a given uid set), `start_home` (052's home galleries), `any_running`,
   the single prepare, the duration timer on the scene clock, `stop` (the caller's interrupt flag,
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
@@ -126,7 +129,7 @@ mechanicus kinds.
   (official checks, then `CharAmusementTeamSwitch` for the play's team), the end's
   `CharAmusementEnded` per scene player (summed cost times on a success, 0 on a failure), the
   all-player-enter event on `TransferFinished` and the `LeftScene` drop.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5099001 5099
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon amusement 1`; dungeon
     5311 (scene 51008) loads, the wait screen names the first minigame (level 9, football
     gallery 28009) and lists the lent trial avatars, and after the 40 second preview the
@@ -136,15 +139,17 @@ mechanicus kinds.
   `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
   `find`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
-  the info oneof, `entered` from `TransferFinished` before hide, and `HideAndSeekEnded` (also
-  when its group's removal drops it, which leaves the group registered).
+  the info oneof with official `fillInBattleInfo`'s map (each player's current avatar, costume
+  and camp default skills, empty off the scene, never ready), `entered` from `TransferFinished`
+  before hide, and `HideAndSeekEnded` (also when its group's removal drops it, which leaves the
+  group registered).
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
     `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; both players
     are moved onto group 133002118's born points (hunter at x 1970, z -885), the client shows
     the multistage countdowns 10, 70, 40, 240 and 20 seconds in turn, gallery 7055 starts at the
     hide stage, and the play ends after the settle countdown.
-  - [ ] **In-game:** same setup; during the settle countdown the owner runs `hideandseek end`;
+  - [x] **In-game:** same setup; during the settle countdown the owner runs `hideandseek end`;
     it replies `hide and seek play is settling` and the play still ends when the countdown runs
     out.
 - `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
@@ -185,7 +190,8 @@ mechanicus kinds.
   home one, a prepared luminance one, a handball one, a char amusement football one and the five
   Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, hide and
-  seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, a variant with
+  seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
+  default skills, a variant with
   group 9 `dynamic_load`, players entering through the handshake, `wipe_team`.
 - `tests/pack.rs`: Every gallery type of the pack named by `OPEN_SHEN_TEST_PACK` maps to a kind;
   row 19001's luminance stone params parse.

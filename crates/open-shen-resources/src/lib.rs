@@ -28,17 +28,17 @@ pub use area::{
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
-    AvatarStageType, CampTargetType, ChangeTagParams, ClimateMeterParams, ClimateSourceType,
-    ClimateTrendType, ConfigAction, ConfigMixin, ConfigTypeName, CostStaminaParams,
-    CrashDamageParams, CreateGadgetOnKillParams, CreateGadgetParams, DropElemBallType,
-    DropEquipPartsParams, ElemBallParams, EnviroWeatherParams, EquipPartParams, FightPropSource,
-    FightPropertyParams, FinishWatcherParams, GadgetLuaParams, GadgetStateParams,
+    AvatarStageType, CampTargetType, ChangeTagParams, ClearShareCdParams, ClimateMeterParams,
+    ClimateSourceType, ClimateTrendType, ConfigAction, ConfigMixin, ConfigTypeName,
+    CostStaminaParams, CrashDamageParams, CreateGadgetOnKillParams, CreateGadgetParams,
+    DropElemBallType, DropEquipPartsParams, ElemBallParams, EnviroWeatherParams, EquipPartParams,
+    FightPropSource, FightPropertyParams, FinishWatcherParams, GadgetLuaParams, GadgetStateParams,
     GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams, HpDebtsParams,
     KillSelfParams, KillSelfType, KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams,
-    LuaCallParams, LuaCallType, MixinKind, MixinParams, RandomOverrideMapValueParams,
-    ResetAbilitySpecialParams, ResistClimateParams, ReviveDeadParams, ReviveElemEnergyParams,
-    ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams, ShieldParams,
-    SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
+    LuaCallParams, LuaCallType, MixinKind, MixinParams, ModifySkillCdParams,
+    RandomOverrideMapValueParams, ResetAbilitySpecialParams, ResistClimateParams, ReviveDeadParams,
+    ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
+    ShieldParams, SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
     TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
     UseItemParams,
 };
@@ -124,6 +124,9 @@ pub use excel::daily_task::{
     CityTaskOpenRow, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
     DailyTaskRow, DailyTaskTables, DailyTaskType,
 };
+pub use excel::delivery::{
+    DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
+};
 pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryCond, DungeonEntryRow, DungeonPassCond,
     DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
@@ -190,10 +193,11 @@ pub use excel::hide_and_seek::{
 };
 pub use excel::home::{
     CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
-    DefaultFurniture, FurnitureMakeRow, HomeAnimalRow, HomeAreaComfortRow, HomeBlueprintSlotRow,
-    HomeComfortLevelRow, HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow,
-    HomeFurnitureTypeRow, HomeGather, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow,
-    HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables, HomeWoodRow, LimitShopCond, WoodMaterial,
+    DefaultFurniture, FishpondConfig, FurnitureMakeRow, HomeAnimalRow, HomeAreaComfortRow,
+    HomeBlueprintSlotRow, HomeComfortLevelRow, HomeEventRow, HomeEventType, HomeFarmFieldRow,
+    HomeFurnitureRow, HomeFurnitureTypeRow, HomeGather, HomeLeastShopRow, HomeLevelRow,
+    HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables, HomeWoodRow,
+    LimitShopCond, RaiseFishRow, WoodMaterial,
 };
 pub use excel::hunting::{
     HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
@@ -210,7 +214,9 @@ pub use excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ServerBuffType, ShareCdRow, SpecialFurnitureType, SpeedLimits,
 };
-pub use excel::matching::{DraftPosition, DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
+pub use excel::matching::{
+    DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow,
+};
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, EnvAnimalGatherRow, EnvAnimalWeight,
     EnvAnimalWeightRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,

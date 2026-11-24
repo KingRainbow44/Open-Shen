@@ -62,10 +62,13 @@ the avatar save part and the avatar login notifies.
   login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
   `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler
   (official `avatarChangeCostume` retcodes, 0 the default outfit, the head image following), the
-  owned and worn costume readers.
+  owned and worn costume readers; a successful change sends `AvatarSkillInfoNotify` with the
+  avatar's cooling skills (official `notifySkillInfo`).
   - [ ] **In-game:** obtain a costume item (340000, Barbara's) by command, open Barbara's outfit
     page and wear it; the model changes in the menu and on the field, a co-op partner sees it,
     and it is still worn after a relog. Wear the default outfit again; the model changes back.
+  - [ ] **In-game:** use Barbara's elemental skill, then change her outfit while it cools; the
+    skill button still shows the cooldown running after the change.
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
   `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
   mirror),
@@ -83,7 +86,7 @@ the avatar save part and the avatar login notifies.
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
-  `ModifySkillPoint`, the worn trace effect and weapon skin, equip guids, the
+  `ModifySkillPoint` merged with the cooldowns of the seam's `SkillCooldowns`, the worn trace effect and weapon skin, equip guids, the
   `team_resonance_list` of team's `TeamResonances`, then the game's
   `WorldAvatarView` fill of the world-owned fields), `avatar_data_notify` (team fields from
   `team::fill_avatar_data`, the renames), `notify_all` (the `AvatarDataNotify` burst part, trial avatars and mirrors after
@@ -92,7 +95,8 @@ the avatar save part and the avatar login notifies.
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
   seam's reader of the avatar's scene entity id, 0 when unset or off field, its scene entity, and
-  its fill of the world-owned fields).
+  its fill of the world-owned fields), `notify_skill_info` (official `notifySkillInfo`:
+  `AvatarSkillInfoNotify` with the avatar's cooling skills to its own player, none when empty).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [x] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
@@ -166,7 +170,8 @@ the avatar save part and the avatar login notifies.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
   levels and unlocked talents, the owned and worn trace effects and weapon skins and the worn
   weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included; trial avatars as
-  `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; costumes, friendship,
+  `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; skill cooldowns with
+  at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` left (`SkillCdBin`); costumes, friendship,
   taken promote rewards, expeditions and renames; mirrors with their kind, source and gear by value
   (`MirrorBin`).
 - `props.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size

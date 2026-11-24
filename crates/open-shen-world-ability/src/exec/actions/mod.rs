@@ -4,6 +4,7 @@ mod affix;
 mod buff;
 mod climate;
 mod cook;
+mod cooldown;
 mod debt;
 mod hp;
 mod item;
@@ -28,17 +29,22 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 32] = [
+    let own: [(ActionKind, ActionFn); 35] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (ActionKind::AddServerBuff, buff::add_server_buff),
         (ActionKind::AttackByEnergy, hp::attack_by_energy),
+        (
+            ActionKind::AvatarShareCdSkillStart,
+            cooldown::avatar_share_cd_skill_start,
+        ),
         (ActionKind::AvatarSkillStart, skill::avatar_skill_start),
         (
             ActionKind::ChangeEnviroWeather,
             climate::change_enviro_weather,
         ),
         (ActionKind::ChangeTag, tag::change_tag),
+        (ActionKind::ClearShareCd, cooldown::clear_share_cd),
         (ActionKind::DebugLog, log::log),
         (ActionKind::DeductStamina, stamina::deduct_stamina),
         (ActionKind::EquipAffixStart, affix::equip_affix_start),
@@ -49,6 +55,10 @@ pub(super) fn register(executors: &mut Executors) {
         ),
         (ActionKind::HealHp, hp::heal_hp),
         (ActionKind::LoseHp, hp::lose_hp),
+        (
+            ActionKind::ModifyAvatarSkillCd,
+            cooldown::modify_avatar_skill_cd,
+        ),
         (ActionKind::ReduceHpDebts, debt::reduce_hp_debts),
         (ActionKind::RemoveServerBuff, buff::remove_server_buff),
         (

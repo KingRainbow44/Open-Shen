@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer};
 
 use super::item_counts;
 use crate::error::PackError;
-use crate::json::{Presence, read_dir, read_rows};
+use crate::json::{Presence, read_dir, read_json, read_rows};
 use crate::pack::PackDir;
 use crate::server::home_group::{HomeGroupConfig, read_home_groups};
 use crate::table::{MultiTable, Row, Table};
@@ -33,6 +33,9 @@ const CUSTOM_CONFIG_EXCEL: &str = "ExcelBinOutput/CusmtomGadgetConfigIdExcelConf
 /// Absent from the 7.2 dump; packs carry it recovered, else 030's config fallback applies.
 const LEAST_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLeastShopExcelConfigData.json";
 const DEFAULT_SAVE_DIR: &str = "BinOutput/HomeworldDefaultSave";
+const RAISE_FISH_EXCEL: &str = "ExcelBinOutput/HomeWorldRaiseFishExcelConfigData.json";
+/// Official `home_furniture/Fishpond/Fishpond.json`; packs before format 2.11 lack it.
+const FISHPOND_FILE: &str = "BinOutput/HomeFurniture/Fishpond/Fishpond.json";
 
 /// `HomeworldModuleExcelConfigData`: one realm layout, its exterior and the rooms it offers.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -519,6 +522,29 @@ impl Row for HomeLeastShopRow {
     }
 }
 
+/// `HomeWorldRaiseFishExcelConfigData` (post-3.4): the fish special types a pond special type takes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RaiseFishRow {
+    #[serde(rename = "HKBEDFHPPID")]
+    pub pond_type: String,
+    #[serde(rename = "BHGPIELAGNI")]
+    pub fish_types: Vec<String>,
+}
+
+/// Official `ConfigHomeFishpond`; only the capacity is read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FishpondConfig {
+    pub max_fish_count: u32,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct FishpondFile {
+    fishpond_map: HashMap<u32, FishpondConfig>,
+}
+
 /// One `scene<id>_home_config.json` of `BinOutput/HomeworldDefaultSave`, client field names.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -587,6 +613,9 @@ pub struct HomeTables {
     pub custom_configs: Table<CustomConfigRow>,
     /// By group furniture id; empty when the pack has no `Server/HomeworldGroup/`.
     pub furniture_groups: HashMap<ItemId, HomeGroupConfig>,
+    pub raise_fish: Vec<RaiseFishRow>,
+    /// By pond furniture id; the 7.2 dump has no readable `Fishtank.json`, so no tank is here.
+    pub fishponds: HashMap<ItemId, FishpondConfig>,
 }
 
 impl HomeTables {
@@ -620,6 +649,8 @@ impl HomeTables {
             custom_slots: table(pack, CUSTOM_SLOT_EXCEL, &mut errors),
             custom_configs: table(pack, CUSTOM_CONFIG_EXCEL, &mut errors),
             furniture_groups,
+            raise_fish: rows(pack, RAISE_FISH_EXCEL, &mut errors),
+            fishponds: fishponds(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -650,6 +681,8 @@ impl HomeTables {
             self.custom_slots.len(),
             self.custom_configs.len(),
             self.furniture_groups.len(),
+            self.raise_fish.len(),
+            self.fishponds.len(),
         ]
     }
 
@@ -708,6 +741,24 @@ fn default_saves(
         }
     }
     saves
+}
+
+fn fishponds(pack: &PackDir, errors: &mut Vec<PackError>) -> HashMap<ItemId, FishpondConfig> {
+    if !pack.exists(FISHPOND_FILE) {
+        return HashMap::new();
+    }
+    match read_json(pack, FISHPOND_FILE) {
+        Ok(file) => fishponds_by_id(file),
+        Err(error) => {
+            errors.push(error);
+            HashMap::new()
+        }
+    }
+}
+
+fn fishponds_by_id(file: FishpondFile) -> HashMap<ItemId, FishpondConfig> {
+    let ponds = file.fishpond_map.into_iter();
+    ponds.map(|(id, config)| (ItemId(id), config)).collect()
 }
 
 fn scene_of_default_save(name: &str) -> Option<SceneId> {
@@ -958,6 +1009,33 @@ mod tests {
         assert_eq!(save.main_house.furniture_id, ItemId(0));
         assert_eq!(save.door_list[0].furniture_id, ItemId(364302));
         assert!(save.is_set_born_pos);
+    }
+
+    #[test]
+    fn the_fishpond_file_reads_each_ponds_capacity_by_furniture_id() {
+        let file: FishpondFile = serde_json::from_str(
+            r#"{"fishpondMap": {"373601": {"maxFishCount": 5, "fishBornPosList": [
+                 {"eulerAngles": {"x": -0.5, "z": -1.0}, "rotation": {"y": 300.0}}]},
+                "373603": {"maxFishCount": 3}}}"#,
+        )
+        .unwrap();
+
+        let ponds = fishponds_by_id(file);
+
+        assert_eq!(ponds[&ItemId(373601)].max_fish_count, 5);
+        assert_eq!(ponds[&ItemId(373603)].max_fish_count, 3);
+        assert_eq!(ponds.len(), 2);
+    }
+
+    #[test]
+    fn a_raise_fish_row_reads_its_pond_type_and_fish_types() {
+        let rows: Vec<RaiseFishRow> = serde_json::from_str(
+            r#"[{"BHGPIELAGNI": ["LavaFish"], "HKBEDFHPPID": "LavaFishpond"}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].pond_type, "LavaFishpond");
+        assert_eq!(rows[0].fish_types, ["LavaFish"]);
     }
 
     #[test]

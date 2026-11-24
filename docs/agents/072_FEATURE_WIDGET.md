@@ -232,7 +232,15 @@ pub fn duration(tables: &WidgetTables, group: CdGroupId, outcome: UseOutcome) ->
 pub fn check(cd: &Cooldowns, tables: &WidgetTables, group: CdGroupId, now: UnixMillis)
     -> Result<(), Retcode>;
 pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, outcome: UseOutcome);
-pub fn settle(cd: &mut Cooldowns, state: &mut WidgetState, now: UnixMillis);   // pure
+/// Now on the wall clock and on the player's game time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clocks { pub wall: UnixMillis, pub game: UnixMillis }
+impl Clocks {
+    pub fn of(world: &World, player: Entity) -> Self;
+    pub fn for_group(self, tables: &WidgetTables, group: CdGroupId) -> UnixMillis;
+}
+pub fn settle(cd: &mut Cooldowns, state: &mut WidgetState, tables: &WidgetTables,
+    clocks: Clocks);   // pure
 pub fn settle_player(world: &mut World, player: Entity);
 pub fn clear(world: &mut World, player: Entity) -> usize;
 ```
@@ -240,8 +248,9 @@ pub fn clear(world: &mut World, player: Entity) -> usize;
 Official 3.4 keeps cooldowns per group only (`checkWidgetGroupCoolDown`,
 `updateWidgetGroupCoolDown`): a group with no config row is `NOT_FOUND_CONFIG`, a use before
 `last_use + coolDownSuccess|coolDownFail` is `ITEM_IN_COOLDOWN`, and a started group without a
-config row lasts 60 s on success and 5 s on failure. `isUnderTimeScale` is read but runs on the
-wall clock. `is_force_ignore_cd` skips the check only for a holder of `testing.widget.ignore_cd`
+config row lasts 60 s on success and 5 s on failure. An `isUnderTimeScale` group stamps and checks
+the player's game time instead of the wall clock (official `getPlayerTimeMs`; the 7.2 client
+reads the capture net's shared group 23 so). `is_force_ignore_cd` skips the check only for a holder of `testing.widget.ignore_cd`
 (`IGNORE_CD_NODE`, 003's grammar, so `-testing.widget.ignore_cd` withholds it from a holder of
 `testing.*`); for anyone else it is ignored and logged at `debug!`. Permissions are passed in by the
 seam (`UseContext`), since no `AccountPermissions` component exists (034 keeps them on the
@@ -251,10 +260,13 @@ that changed, its end time in ms, as official.
 Official stores each group's `last_use_time` (ms) and the end is `last_use + length`, read
 against the clock; the anchor point keeps its own last use the same way. Official's clock never
 runs back, ours can (034's `time` command): a use stamped on a clock later rewound would leave
-a cooldown longer than its group. `settle` brings every group's `last_use` and the anchor and
-bonfire last uses down to `now`, so no cooldown outlasts its own length; a world's
-`WallClock` never runs back, so `settle_player` runs once per world on `PlayerPhase::Spawned`
-and the clamped values are what the save keeps. `clear` (034's `widget clearcd`) drops every
+a cooldown longer than its group. `settle` brings every group's `last_use` down to its own clock's now
+(`Clocks::for_group`) and the anchor and bonfire last uses down to the wall clock, so no
+cooldown outlasts its own length; a game time group saved with a wall-clock stamp (before the
+group counted game time) is far past the game time and so restarts at it, instead of locking the
+7.2 client's button for decades; a lowered offset takes
+a running world's `WallClock` back too, so `settle_player` runs on every `PlayerPhase::Login`
+(a relog into the same world included) and the clamped values are what the save keeps. `clear` (034's `widget clearcd`) drops every
 group and the anchor and bonfire uses and sends each dropped group with time 0, as official's
 ignore-cd notify does, then the anchor point notify.
 
@@ -326,7 +338,9 @@ Player-side checks, in order (official `quickUseWidgetNew`): a quick-use materia
 (`WIDGET_NOT_SET_QUICK_USE`); `check_usable` (above); kind known (`INVALID_WIDGET_MATERIAL_ID`)
 and not `Activity` (`WIDGET_NOT_ACTIVE`); the group cooldown; the request's `param` oneof matches
 the kind (`WIDGET_QUICK_USE_REQ_PARAM_ERROR`: location for gadget builder and bonfire, camera
-info for cameras); `ConsumeOne` needs `check_cost` of one. A bag use (official `onWidgetDoBagReq`
+info for cameras); `ConsumeOne` needs `check_cost` of one, except for an attach ability group or
+capture widget, whose quick use pays nothing (official `WidgetAttachAbilityGroup::onQuickUse`;
+a capture net is paid on the catch). A bag use (official `onWidgetDoBagReq`
 and `doBag`) answers `FAIL` for a material with no widget row, then runs `check_usable`; only an
 anchor point, a bonfire, a buff toy or a gadget creator is used from the bag, slot tags or not,
 with the same checks minus the slot. Every other kind answers `FAIL` (official
@@ -602,8 +616,8 @@ Widget gadget lifetime, each rule a timer or hook on the gadget entity, so a des
 drops its own timer:
 
 - Lasting time (official `refreshGadgetBuilders` on the `refreshAllWidgets` timer): a placed
-  gadget with a lasting time dies (vision `DIE`) at its end. Official's bonfire leaves with `MISS`
-  instead; 7.2 has no bonfire row, so the bonfire shares the builder's `DIE` until one exists.
+  gadget with a lasting time dies (vision `DIE`) at its end. Official's bonfire
+  (`refreshBonfires`) leaves with `MISS` instead.
   Anchor gadgets follow their anchor point (above), not this timer.
 - Distance (official `tryStartTimer`, every 5 s, and `destroyGadgetFarAway`): a creator's gadget
   whose `gadgetConfigMap` row has `isDistanceDestroy` goes (`DIE`, with the creator notifies) when
@@ -613,8 +627,8 @@ drops its own timer:
   avatar starts fighting (world-combat's `InCombat` added), each of their creator gadgets with
   `isCombatDestroy` in the same scene within `combatDestroyDistance` of the avatar goes. Official
   also removes the world owner's bonfires near the fighters (`removeNearbyBonfiresOnEnterCombat`)
-  from the bonfire row's `combatDestroyDistance`, which `WidgetRow` does not read and no 7.2 row
-  has: not built.
+  closer than the bonfire row's `combatDestroyDistance`, with `MISS`; here only the fighting
+  avatar's position counts, as `InCombat` does not name the monster.
 - Login: the seam sends `WidgetGadgetAllDataNotify` at `RANK_WIDGET`, after
   `AllWidgetDataNotify` (official `WidgetGadgetMgr::notifyAllData`): the player's creator gadgets
   grouped by gadget id.
@@ -722,7 +736,8 @@ saved; only anchor points persist, as officially. Official counterparts: `Player
   world-scene's `AvatarSwitched` (`attach_group::on_avatar_changed`)
   and `TransferFinished` (`weather_wizard::refresh` and `attach_group::take_off`, official
   `PostEnterSceneEvent`).
-- Consumed directly: `PlayerPhase::Login` (expire anchors); `PlayerPhase::Spawned` (expire
+- Consumed directly: `PlayerPhase::Login` (settle the cooldowns, expire anchors);
+  `PlayerPhase::Spawned` (expire
   anchors, arm the anchor expiry timer, re-add each slot's ability group); the burst at
   `RANK_WIDGET`; player-core's `GadgetChainLevelChanged` for the weather wizard and `ItemsLost`
   for the quick-use attach ability group (`attach_group::on_player_event`).
@@ -791,6 +806,8 @@ Unit tests:
   `a_negated_testing_node_withholds_force_ignore_cd`,
   `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`,
   `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`,
+  `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`,
+  `a_relog_settles_a_game_time_group_on_the_player_time`,
   `clearing_drops_every_cooldown_and_sends_each_group_ready`.
 - `cooldown.rs` (script reads): `a_detector_result_starts_the_detector_group_with_its_outcome`,
   `a_detector_result_for_a_widget_that_is_no_detector_is_not_found`.
@@ -937,6 +954,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `open-shen-resources` (`binout/widget.rs`) with the fallback kind map and tests.
 - [ ] Recover every `ConfigWidgetNew` `$type` name from the 7.2 client, record how each was
   obtained, and hand them to 018's name map (report to 018's owner); list what stays unresolved.
+  - [x] 25 of 45 recovered (Progress 11-24-2026 06:30:00), read through `kind.rs`'s
+    `RECOVERED_TYPES` until 018's map names them; the 20 left need the client's type registry
+    read at runtime.
 - [x] `config.rs`, `kind.rs`: tests, then implementation.
 - [x] `cooldown.rs`, `slot.rs`: tests, then implementation and their handlers (slots, the 7.2
   quick slot list, group cooldowns).
@@ -959,7 +979,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] Widget gadgets: lasting time, distance and combat destruction (official
   `destroyGadgetFarAway`, `destroyGadgetCombatNearBy`), the login `WidgetGadgetAllDataNotify` and
   the anchor gadget respawn on scene entry.
-  - [ ] The bonfire's `MISS` on expiry and its combat removal, once a bonfire row exists.
+  - [x] The bonfire's `MISS` on expiry and its combat removal, now that 220006 is named.
 - [x] The detector and scan effects in the seam: `FindGatherPoint` with the Rsp's detector data
   (045's one-off gather point index), `DetectNearby`, `ScanEntity` with 017's camera scans, the
   treasure map detector's `ACTIVITY_CLOSE`, the owner's hint cleared on gather or death; tests
@@ -1026,7 +1046,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   is the legacy file's named `$type` by material (25 of 104 resolve), never a hash shared with
   another material; permissions reach `check_quick_use` through `UseContext` from the seam;
   effects name no avatar, the seam picks the current one; anchor ids count from 1; kinds without
-  a reason of their own pay with `PLAYER_USE_ITEM`; `isUnderTimeScale` runs on the wall clock;
+  a reason of their own pay with `PLAYER_USE_ITEM`;
   the lunch box sets take every row's lists rather than finding the lunch box class. Not wired
   into the game here: the stock plugin list, the seam handlers (`QuickUseWidgetReq`,
   `WidgetDoBagReq`, `AnchorPointOpReq`, `UseWidgetCreateGadgetReq`, `UseWidgetRetractGadgetReq`,
@@ -1159,3 +1179,52 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [11-23-2026] (23:30:00) `cooldown::clear` for 034's new `widget clearcd`: every group, the
   anchor and the bonfire use dropped, each group sent with time 0. Test
   `clearing_drops_every_cooldown_and_sends_each_group_ready`, seen failing on a `todo!()` first.
+- [11-24-2026] (06:30:00) `$type` recovery and the bonfire (`feat/m8-recovery-r3`):
+  - Named by a legacy `ConfigWidget.json` name on one of the type's rows (one `$type` is one class,
+    so the name holds for its other rows): `AGAMNLEIMPF` `ToyClintCollector`, `BNPBPADCCIP`
+    `AddBuff`, `BPNGHEGFPJL` `ToyOpenPage`, `CBPCAHKFPNL` `ToyWaterSprite`, `DBDDDDGMNND`
+    `ToyAbilityGroupGenerator`, `GIKIBABBIPO` `ToyClintDetector`, `HIPJMEDMBNO`
+    `ToyMiracleRing`, `HNCFFPEJDPL` `ToyGadgetBuilder`, `LAGGOAJNAML` `UseAttachAbilityGroup`,
+    `LHBECPIOJCM` `ToyTreasureMapDetector`, `MDFBMCJMCFI` `ToyOneoffGatherPointDetector`,
+    `MIHPFGFBMEC` `ToyTakePhoto`.
+  - Named by fields only one 3.4 class (hk4e-sources' `ConfigWidgetNew` readers) has:
+    `AAOGPILGKKL` `ScanCamera` (`scanType`), `BJDIOFNCDCA` `CaptureAnimal` (`captureTagArray`),
+    `DDECJCBIBNB` `ToyCamera` (`cameraID`), `DIKGGOAFEFN` `ToyAdeptiAbode` (already read),
+    `DLLBAMHDDOL` `CoinCollect` (`energyLimit`, `skillEnergyCost`), `FBLCMELPKCG` `ToyCrystal`
+    (`energyCost`, `meterType`), `GDHOBMCFAHB` `WeatherWizard` (`shieldMax`, `levelSGVKey`),
+    `GJKILFFOEKN` `ToyHitTree` (`hitNumLimit`), `LMLHEICPNOG` `ToyFeather` (`showHint`),
+    `MFHKLODLEDM` `ToyBonfire` (`combatDestroyDistance` with `coolDown`), `MJDPJJBINAD`
+    `ToyAnchorPoint` (`invalidSceneIds`), `OPDOKGCHLGG` `ToyLunchBox` (`healMaterials`),
+    `PJONBJIKAPC` `LightStone` (`skyCrystalDetectorOpenLevel`).
+  - Unresolved: `JPOOPJPKPOC` (legacy `ConfigWidgetBlessingCamera`, which has no `WidgetKind`);
+    `ACCDEIOPFLP`, `CGFHBPBIJEB`, `DIIICBCIHNK`, `FAJAABMDEJF`, `NECAEHECONI` (each fits
+    `UseAttachAbilityTrigger` and the six classes under it); `CAFNKBOKIPM`, `CEGMHLEJAOJ`,
+    `CPCPHFGKGMP`, `GBOKAEILIOK`, `HFCFOMFPEFM`, `LAPLOKJKPAB`, `OGGDFHPOGDO` (each fits
+    `ToyCreateGadgetBase` and the four classes under it); `PMAMJFPOLLE` (`ToyOpenPage` or
+    `ToyInstrument`; `BPNGHEGFPJL` is the first, which does not prove this one the second);
+    `IJBCBPNOOIB` (only base fields); `DGKFGMOOFAJ`, `FLKLMICONBL`, `GHHMNCEOPPN`,
+    `MGNMPOBMBOD`, `PIFIPONNLFD` (fields no 3.4 class has).
+  - The 7.2 pack resolves 72 of its 104 widgets (26 before). Bonfire: `WidgetRow` reads
+    `combatDestroyDistance`; the seam's placed bonfire (`Source::Bonfire`) leaves with `MISS` at
+    its lasting time, and a fight starting closer than the bonfire row's `combatDestroyDistance`
+    (strictly, as official) to the fighting avatar takes every bonfire of the world in that scene
+    with `MISS`. Official also measures from the monster that started the fight; world-combat's
+    `InCombat` does not name it, so only the avatar counts. Tests seen failing first. In-game
+    checks on the crate's and the seam's `INDEX.md`, not run.
+- [11-24-2026] (08:31:42) In-game fixes on `fix/game-ingame-lead4-fails-2`: the capture net's
+  shared group 23 is `isUnderTimeScale`, and official stamps such a group on `getPlayerTimeMs`;
+  the 7.2 client read our wall-clock end against the player's game time and locked E with a
+  1794859000 s ring, so `now_of` picks the clock per group. An attach ability group's quick use
+  paid one net per Z press (official `onQuickUse` pays nothing, `onDoCapture` pays on the catch),
+  so the last net could never be shot. `settle_player` moved from `Spawned` to `Login`, since a
+  relog into a running world after `time reset` spawns nothing. The login and quick use tests
+  were seen failing first; the player time assertion was written with the fix. In-game checks on
+  the crate's `INDEX.md`, not run.
+- [11-24-2026] (09:47:09) In-game fix on `fix/feature-widget-capture-net-extra-cd`: after the
+  game time fix the capture net's E stayed locked (1794055000 s) and sent no
+  `WidgetUpdateExtraCDReq`. The login `AllWidgetDataNotify` carried group 23 with a wall-clock
+  end saved before the group counted game time, and `settle` only clamped against the wall clock,
+  so the stamp stayed and the client read it against the player's game time (display = end / 1000
+  minus the game time in seconds, both runs). `settle` now clamps each group on its own clock
+  (`Clocks::for_group`), so such a stamp restarts at the game time. Tests seen failing on
+  `todo!()` first. In-game check on the crate's `INDEX.md`, not run.

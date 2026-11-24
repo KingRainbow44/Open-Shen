@@ -1,9 +1,9 @@
-//! Accept conds on the player: level, open states, born avatar and the scene's level tags.
+//! Accept conds on the player: level, open states, born avatar, climate area and level tags.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::open_state::OpenStateId;
-use open_shen_player_core::basic::props;
+use open_shen_player_core::basic::props::{self, PlayerProp};
 use open_shen_resources::QuestCond;
 use open_shen_types::AvatarId;
 
@@ -54,6 +54,20 @@ pub(super) fn scene_level_tag_eq(cx: &CondCx, cond: &QuestCond) -> bool {
         return false;
     };
     (WorldReads::of(cx.world).level_tags)(cx.world, cx.player).contains(&tag)
+}
+
+/// Official `checkCond`: the stood-in area's climate type, then its id unless `params[1]` is 0.
+pub(super) fn cur_climate(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(&climate_type) = cond.params.first() else {
+        return false;
+    };
+    let area_type = props::prop(cx.world, cx.player, PlayerProp::CurClimateAreaClimateType);
+    if climate_type != area_type {
+        return false;
+    }
+
+    let area_id = cond.params.get(1).copied().unwrap_or(0);
+    area_id == 0 || area_id == props::prop(cx.world, cx.player, PlayerProp::CurClimateAreaId)
 }
 
 /// Recovered from content `PRESENT_AT_SPECIFIC_SCENE`: the player's scene is `params[0]`.
@@ -148,6 +162,28 @@ mod tests {
             ..WorldReads::default()
         });
         assert!(!holds(&harness));
+    }
+
+    #[test]
+    fn cur_climate_matches_the_area_type_then_its_id_when_one_is_asked() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        props::set_prop(world, player, PlayerProp::CurClimateAreaClimateType, 1);
+        props::set_prop(world, player, PlayerProp::CurClimateAreaId, 7);
+        let cx = CondCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+        };
+        let climate = |params: &[i64]| cond(QuestCondType::CurClimate, params);
+
+        assert!(cur_climate(&cx, &climate(&[1])));
+        assert!(cur_climate(&cx, &climate(&[1, 0])));
+        assert!(cur_climate(&cx, &climate(&[1, 7])));
+        assert!(!cur_climate(&cx, &climate(&[1, 8])));
+        assert!(!cur_climate(&cx, &climate(&[2, 7])));
+        assert!(!cur_climate(&cx, &climate(&[])));
     }
 
     #[test]

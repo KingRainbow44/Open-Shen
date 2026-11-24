@@ -36,8 +36,12 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
     still shows 100 towards its 600.
 - `src/codex/handlers.rs`: `QueryCodexMonsterBeKilledNumReq`, `ViewCodexReq` (newly viewed
   tutorials are read and their push tips rewarded together, official
-  `tryReadPushTipsAndTakeReward`), `SetCodexPushtipsReadReq`, `CodexDataFullNotify` (login rank
-  3500).
+  `tryReadPushTipsAndTakeReward`; the recent tutorials list, official
+  `updateRecentViewedPushtips`, capped at `CONST_VALUE_CODEX_GUIDE_PAPAM` slot 1),
+  `SetCodexPushtipsReadReq`, `CodexDataFullNotify` (login rank 3500, the recent list newest first).
+  - [x] **In-game:** with at least one tutorial still unviewed, open tutorials A and then B in
+    Archive > Tutorials, relog and open the page; its first group lists the unviewed tutorials,
+    then B, then A.
   - [x] **In-game:** open the Archive's Tutorials, click a tutorial never opened before (it has
     the new-entry dot) and press Next to its last page (the 7.2 client reports a tutorial viewed
     only once every page was shown), then leave the Archive; Primogems rise by one for each such
@@ -48,8 +52,8 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   - [x] **In-game:** read a tutorial in the Archive, relog and open the tutorials page; the last
     read tutorial is selected.
 - `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them, and each
-  tutorial entry's push tip and back; a kill goes through the monster row's `describeId`, an
-  artifact through its set and rank, and `suit_complete` is official `isReliquarySuitActive`.
+  tutorial entry's push tip and back, and its push tip group (`with_push_tip_groups`); a kill
+  goes through the monster row's `describeId`, an artifact through its set and rank, and `suit_complete` is official `isReliquarySuitActive`.
 - `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill
   counts, weapon max promote, the spawn backfill (finished quests, held materials), official
   data fix 208001 run once per codex on spawn (`fix_data`: a viewed tutorial whose tip is unpaid goes
@@ -78,7 +82,8 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   - [x] **In-game:** obtain a new weapon; the Archive's weapon page lists it; ascend it and the
     page shows the higher ascension.
 - `src/codex/state.rs`: `Codex` and `TypeData`: unlocked and viewed ids per type, kill counts,
-  weapon max promote, the last read push tip, the last official data fix run.
+  weapon max promote, the last read push tip, the recent tutorials (`view_push_tip`, one per push
+  tip group), the last official data fix run.
 - `src/codex/types.rs`: `CodexType` (the client's 1 to 8) and `CodexInput` (`BookRead` names the
   books entry, not the item).
 - `src/lib.rs`: `PLUGIN` (`feature-achievement`, adds player-watcher), the login ranks and
@@ -91,4 +96,5 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   quest book; `save` snapshots it.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 codex index sizes
   per type, the Living Beings entries of a slime, an Invoker Archdeacon and a crane, and the
-  slots a five-slot and a circlet-only artifact set need.
+  slots a five-slot and a circlet-only artifact set need, and the seven grouped tutorials sharing
+  one recent slot under a limit of 5.

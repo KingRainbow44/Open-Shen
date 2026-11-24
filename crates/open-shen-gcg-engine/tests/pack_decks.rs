@@ -27,6 +27,38 @@ const GUEST_GAMES: [u32; 76] = [
     2151, 2152, 2153, 2155, 2161, 2162, 2163, 2165, 2171, 2172, 2173, 2175, 2181, 2182, 2183, 2185,
     2191, 2192, 2193, 2195, 2201, 2202, 2203, 2205, 2211, 2212, 2213, 2215,
 ];
+/// One game per enemy deck of weekly guests 222 to 230.
+const WAVE3_GUEST_GAMES: [u32; 36] = [
+    2221, 2222, 2223, 2225, 2231, 2232, 2233, 2235, 2241, 2242, 2243, 2245, 2251, 2252, 2253, 2255,
+    2261, 2262, 2263, 2265, 2271, 2272, 2273, 2275, 2281, 2282, 2283, 2285, 2291, 2292, 2293, 2295,
+    2301, 2302, 2303, 2305,
+];
+/// One game per enemy deck of weekly guests 231 to 242, but Yae Miko (234) and Kazuha (236).
+const WAVE4_GUEST_GAMES: [u32; 40] = [
+    2311, 2312, 2313, 2315, 2321, 2322, 2323, 2325, 2331, 2332, 2333, 2335, 2351, 2352, 2353, 2355,
+    2371, 2372, 2373, 2375, 2381, 2382, 2383, 2385, 2391, 2392, 2393, 2395, 2401, 2402, 2403, 2405,
+    2411, 2412, 2413, 2415, 2421, 2422, 2423, 2425,
+];
+/// One game per enemy deck of weekly guests 234, 236, 243 to 245, 247 and 249 to 253.
+const WAVE5_GUEST_GAMES: [u32; 44] = [
+    2341, 2342, 2343, 2345, 2361, 2362, 2363, 2365, 2431, 2432, 2433, 2435, 2441, 2442, 2443, 2445,
+    2451, 2452, 2453, 2455, 2471, 2472, 2473, 2475, 2491, 2492, 2493, 2495, 2501, 2502, 2503, 2505,
+    2511, 2512, 2513, 2515, 2521, 2522, 2523, 2525, 2531, 2532, 2533, 2535,
+];
+/// One game per enemy deck of weekly guests 255, 257 to 259 and 262.
+const WAVE6_GUEST_GAMES: [u32; 20] = [
+    2551, 2552, 2553, 2555, 2571, 2572, 2573, 2575, 2581, 2582, 2583, 2585, 2591, 2592, 2593, 2595,
+    2621, 2622, 2623, 2625,
+];
+/// One game per enemy deck of weekly guest 254.
+const WAVE7_GUEST_GAMES: [u32; 4] = [2541, 2542, 2543, 2545];
+/// Every game of NPC guests 101 to 115.
+const NPC_GUEST_GAMES: [u32; 55] = [
+    1011, 1012, 1013, 1014, 1015, 1021, 1022, 1023, 1024, 1025, 1031, 1032, 1033, 1034, 1035, 1041,
+    1042, 1043, 1044, 1045, 1051, 1052, 1053, 1054, 1055, 1061, 1062, 1063, 1064, 1065, 1071, 1072,
+    1073, 1074, 1075, 1081, 1082, 1083, 1084, 1085, 1091, 1092, 1093, 1094, 1095, 1101, 1102, 1103,
+    1104, 1105, 1115, 1125, 1135, 1145, 1155,
+];
 const T0: DuelTime = DuelTime(0);
 const ROUNDS: u32 = 4;
 const SEEDS: [u64; 3] = [1, 2, 3];
@@ -42,6 +74,18 @@ fn catalog() -> Option<(CardCatalog, GcgTables)> {
     let tables = GcgTables::load(&pack).unwrap();
 
     Some((CardCatalog::load(&tables).unwrap(), tables))
+}
+
+fn scripted_games() -> impl Iterator<Item = u32> {
+    PLAYABLE_GAMES
+        .into_iter()
+        .chain(GUEST_GAMES)
+        .chain(WAVE3_GUEST_GAMES)
+        .chain(WAVE4_GUEST_GAMES)
+        .chain(WAVE5_GUEST_GAMES)
+        .chain(WAVE6_GUEST_GAMES)
+        .chain(WAVE7_GUEST_GAMES)
+        .chain(NPC_GUEST_GAMES)
 }
 
 fn starter() -> DeckList {
@@ -184,7 +228,7 @@ fn the_starter_deck_and_every_scripted_deck_have_every_card_playable() {
     };
 
     assert_eq!(catalog.unplayable(&starter()), []);
-    for game in PLAYABLE_GAMES.into_iter().chain(GUEST_GAMES) {
+    for game in scripted_games() {
         let setup = against(&catalog, &tables, game);
         assert_eq!(catalog.unplayable(&setup.seats[1].deck), [], "game {game}");
         assert!(Duel::new(&catalog, setup, 1).is_ok(), "game {game}");
@@ -198,7 +242,7 @@ fn starter_deck_duels_against_each_scripted_deck_run_a_few_rounds() {
         return;
     };
 
-    for game in PLAYABLE_GAMES.into_iter().chain(GUEST_GAMES) {
+    for game in scripted_games() {
         for seed in SEEDS {
             let duel = play_out(&catalog, against(&catalog, &tables, game), seed);
             assert!(

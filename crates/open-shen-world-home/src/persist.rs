@@ -11,16 +11,18 @@ use crate::arrangement::{
     PlacedAnimal, PlacedField, PlacedNpc, Pose, SceneArrangement,
 };
 use crate::custom_tree::TreeNode;
+use crate::fish::{HomeFish, Pond};
 use crate::frames::{CustomFurniture, HomeCustomFurniture, HomePictureFrames};
 use crate::module::{HomeModules, ModuleState};
 use crate::plant::{Field, HomeFields, SubField, sown_gathers};
 use crate::proto::{
     HomeAnimalBin, HomeBasicCompBin, HomeBlockBin, HomeCustomFurnitureBin,
     HomeCustomFurnitureCompBin, HomeCustomNodeBin, HomeCustomSuiteBin, HomeDjinnSpotBin,
-    HomeDotPatternBin, HomeFieldBin, HomeFurnitureBin, HomeFurnitureGroupBin,
+    HomeDotPatternBin, HomeFieldBin, HomeFishCompBin, HomeFurnitureBin, HomeFurnitureGroupBin,
     HomeLimitedShopCompBin, HomeModuleBin, HomeNpcBin, HomePictureFrameBin,
     HomePictureFrameCompBin, HomePlantCompBin, HomePlantFieldBin, HomePlantSubFieldBin,
-    HomePoseBin, HomeSceneArrangementBin, HomeSceneCompBin, HomeShopPoolRecordBin, HomeSuiteBin,
+    HomePondBin, HomePoseBin, HomeSceneArrangementBin, HomeSceneCompBin, HomeShopPoolRecordBin,
+    HomeSuiteBin,
 };
 use crate::root::{HomeClock, HomeLevel, HomeOwnerCard};
 use crate::shop::{DjinnSpot, HomeLimitedShop};
@@ -79,6 +81,16 @@ pub const PICTURE_FRAME: PersistEntry = PersistEntry {
     load: load_frames,
 };
 
+pub const FISH: PersistEntry = PersistEntry {
+    tag: "world-home/fish",
+    scope: PersistScope::Home,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<HomeFish>(cx),
+    save: save_fish,
+    load: load_fish,
+};
+
 pub const CUSTOM_FURNITURE: PersistEntry = PersistEntry {
     tag: "world-home/custom-furniture",
     scope: PersistScope::Home,
@@ -89,10 +101,11 @@ pub const CUSTOM_FURNITURE: PersistEntry = PersistEntry {
     load: load_custom,
 };
 
-pub const ENTRIES: [PersistEntry; 6] = [
+pub const ENTRIES: [PersistEntry; 7] = [
     BASIC,
     SCENE,
     PLANT,
+    FISH,
     LIMITED_SHOP,
     PICTURE_FRAME,
     CUSTOM_FURNITURE,
@@ -341,6 +354,50 @@ fn load_frames(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     cx.world()
         .entity_mut(root)
         .insert(HomePictureFrames(frames));
+    Ok(())
+}
+
+fn save_fish(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let fish = cx.root().get::<HomeFish>().cloned().unwrap_or_default();
+    let mut ponds = Vec::new();
+    for (&module_id, module) in &fish.0 {
+        for (&guid, pond) in module {
+            ponds.push(HomePondBin {
+                module_id,
+                scene_id: pond.scene_id.0,
+                guid,
+                furniture_id: pond.furniture_id.0,
+                fish_ids: pond.fish.iter().map(|id| id.0).collect(),
+                ..HomePondBin::default()
+            });
+        }
+    }
+
+    HomeFishCompBin {
+        ponds,
+        ..HomeFishCompBin::default()
+    }
+    .encode(out);
+
+    Ok(())
+}
+
+fn load_fish(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let bin = HomeFishCompBin::decode(bytes)?;
+    let mut fish = HomeFish::default();
+    for pond in bin.ponds {
+        let loaded = Pond {
+            scene_id: SceneId(pond.scene_id),
+            furniture_id: ItemId(pond.furniture_id),
+            fish: pond.fish_ids.into_iter().map(ItemId).collect(),
+        };
+        let module = fish.0.entry(pond.module_id).or_default();
+        module.insert(pond.guid, loaded);
+    }
+
+    cx.world().entity_mut(root).insert(fish);
+
     Ok(())
 }
 
@@ -877,6 +934,15 @@ mod tests {
             ..CustomFurniture::default()
         };
         entity.insert(HomeCustomFurniture(BTreeMap::from([((1, 20), pot)])));
+        let pond = Pond {
+            scene_id: EXTERIOR,
+            furniture_id: ItemId(373601),
+            fish: vec![ItemId(379001), ItemId(379001)],
+        };
+        entity.insert(HomeFish(BTreeMap::from([(
+            1,
+            BTreeMap::from([(30, pond)]),
+        )])));
         mark_dirty(&mut world, root);
         let saved = snapshot(&mut world, registry.persist(), root)
             .unwrap()
@@ -912,5 +978,6 @@ mod tests {
             after.get::<HomeCustomFurniture>(),
             before.get::<HomeCustomFurniture>()
         );
+        assert_eq!(after.get::<HomeFish>(), before.get::<HomeFish>());
     }
 }

@@ -84,6 +84,8 @@ pub struct PushTipsRow {
     pub watcher_id: u32,
     /// 0 for a tip with no reward.
     pub reward_id: u32,
+    /// 0 for a tip of no group; 7 7.2 tips share group 1.
+    pub group_id: u32,
 }
 
 impl Row for PushTipsRow {
@@ -206,5 +208,14 @@ mod tests {
             (row.push_tips_id, row.watcher_id, row.reward_id),
             (1101, 0, 0)
         );
+    }
+
+    #[test]
+    fn a_push_tip_reads_its_group() {
+        let json = r#"{"groupId": 1, "pushTipsId": 1302, "pushTipsType": "PUSH_TIPS_TUTORIAL"}"#;
+
+        let row: PushTipsRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.push_tips_id, row.group_id), (1302, 1));
     }
 }

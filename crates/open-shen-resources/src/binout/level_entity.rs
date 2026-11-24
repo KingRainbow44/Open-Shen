@@ -14,6 +14,9 @@ pub struct LevelEntity {
     /// The scene entity holds these after the `ConfigGlobalCombat` level lists.
     #[serde(alias = "IBCDACLGKLN")]
     pub abilities: Vec<EntityAbility>,
+    /// Every team entity in the scene holds these after `defaultTeamAbilities`.
+    #[serde(alias = "GAKBFMMJCNM")]
+    pub team_abilities: Vec<EntityAbility>,
 }
 
 #[cfg(test)]
@@ -31,12 +34,14 @@ mod tests {
     fn ability_lists_read_by_name() {
         let level: LevelEntity = serde_json::from_str(
             r#"{ "avatarAbilities": [{ "abilityID": "AirGun", "abilityName": "Dvalin_S01_AirGun" }],
-                 "abilities": [{ "abilityName": "Dvalin_S00_ResetSkyBox" }] }"#,
+                 "abilities": [{ "abilityName": "Dvalin_S00_ResetSkyBox" }],
+                 "teamAbilities": [{ "abilityName": "Team_Cold_WhiteBox" }] }"#,
         )
         .unwrap();
 
         assert_eq!(names(&level.avatar_abilities), ["Dvalin_S01_AirGun"]);
         assert_eq!(names(&level.abilities), ["Dvalin_S00_ResetSkyBox"]);
+        assert_eq!(names(&level.team_abilities), ["Team_Cold_WhiteBox"]);
     }
 
     #[test]
@@ -46,12 +51,19 @@ mod tests {
                  "IBCDACLGKLN": [{ "EJPDMBBCLBC": "Dvalin_S00_ResetSkyBox",
                                    "FNKFMMKPGBP": "Dvalin_S00_ResetSkyBox" }],
                  "KNNDIKNGIJP": [{ "EGFODFCGKLG": false, "EJPDMBBCLBC": "",
-                                   "FNKFMMKPGBP": "Dvalin_S01_AirGun", "GADMKFHCDGB": "" }] }"#,
+                                   "FNKFMMKPGBP": "Dvalin_S01_AirGun", "GADMKFHCDGB": "" }],
+                 "GAKBFMMJCNM": [{ "EGFODFCGKLG": false, "EJPDMBBCLBC": "",
+                                   "FNKFMMKPGBP": "ActivityAbility_MistTrialV3_Team_47201",
+                                   "GADMKFHCDGB": "" }] }"#,
         )
         .unwrap();
 
         assert_eq!(names(&level.avatar_abilities), ["Dvalin_S01_AirGun"]);
         assert_eq!(level.avatar_abilities[0].ability_override, "");
         assert_eq!(names(&level.abilities), ["Dvalin_S00_ResetSkyBox"]);
+        assert_eq!(
+            names(&level.team_abilities),
+            ["ActivityAbility_MistTrialV3_Team_47201"]
+        );
     }
 }

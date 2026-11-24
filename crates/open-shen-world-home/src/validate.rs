@@ -42,7 +42,7 @@ pub fn validate(
 ) -> Result<(), ArrangementError> {
     check_scene(module, current, proposed)?;
     check_blocks(current, proposed)?;
-    check_persistent(tables, current, proposed)?;
+    check_persistent(tables, proposed)?;
     check_doors(tables, proposed)?;
     check_main_house(tables, scenes, module, proposed)?;
     check_each_block(tables, proposed)?;
@@ -135,10 +135,9 @@ fn check_blocks(
     Ok(())
 }
 
-/// Official persistent check: same count, and each index keeps its surface type.
+/// Official `HomeBlockData::checkValid` against `ConfigHomeBlock`, the default save's block.
 fn check_persistent(
     tables: &HomeTables,
-    current: &SceneArrangement,
     proposed: &SceneArrangement,
 ) -> Result<(), ArrangementError> {
     let surface = |id: ItemId| {
@@ -147,24 +146,36 @@ fn check_persistent(
             .get(id)
             .map(|row| row.surface_type.as_str())
     };
-    for (id, block) in &proposed.blocks {
-        let before = &current.blocks[id].persistent;
-        if before.len() != block.persistent.len() {
+    let Some(save) = tables.default_saves.get(&proposed.scene_id) else {
+        return Err(ArrangementError::scene(Retcode::HOME_PERSISTENT_CHECK_FAIL));
+    };
+
+    for config in &save.block_arrangement_info_list {
+        let Some(block) = proposed.blocks.get(&config.block_id) else {
+            continue;
+        };
+        let refused = |index| {
+            ArrangementError::at(Retcode::HOME_PERSISTENT_CHECK_FAIL, config.block_id, index)
+        };
+        if block.persistent.len() != config.persistent_furniture_list.len() {
             return Err(ArrangementError::block(
                 Retcode::HOME_PERSISTENT_CHECK_FAIL,
-                *id,
+                config.block_id,
             ));
         }
-        for (index, (old, new)) in before.iter().zip(&block.persistent).enumerate() {
-            if surface(old.furniture_id) != surface(new.furniture_id) {
-                return Err(ArrangementError::at(
-                    Retcode::HOME_PERSISTENT_CHECK_FAIL,
-                    *id,
-                    index,
-                ));
+        let pairs = block
+            .persistent
+            .iter()
+            .zip(&config.persistent_furniture_list);
+        for (index, (piece, default)) in pairs.enumerate() {
+            let same = surface(piece.furniture_id).is_some()
+                && surface(piece.furniture_id) == surface(default.furniture_id);
+            if !same {
+                return Err(refused(index));
             }
         }
     }
+
     Ok(())
 }
 
@@ -776,6 +787,28 @@ mod tests {
         let mut proposed = case.scene(ROOM);
         let block = proposed.blocks.get_mut(&1).unwrap();
         block.persistent[0].furniture_id = WALL;
+
+        let error = case.check(&proposed).unwrap_err();
+
+        assert_eq!(error.code, Retcode::HOME_PERSISTENT_CHECK_FAIL);
+        assert_eq!((error.block, error.index), (Some(1), Some(0)));
+    }
+
+    #[test]
+    fn the_persistent_check_compares_with_the_default_save_not_the_current_layout() {
+        let mut case = Case::new();
+        let proposed = case.scene(ROOM);
+        let current = case.module.scenes.get_mut(&ROOM).unwrap();
+        current.blocks.get_mut(&1).unwrap().persistent.pop();
+
+        assert_eq!(case.check(&proposed), Ok(()));
+    }
+
+    #[test]
+    fn a_persistent_piece_unknown_to_the_furniture_table_is_refused() {
+        let case = Case::new();
+        let mut proposed = case.scene(ROOM);
+        proposed.blocks.get_mut(&1).unwrap().persistent[0].furniture_id = ItemId(1);
 
         let error = case.check(&proposed).unwrap_err();
 

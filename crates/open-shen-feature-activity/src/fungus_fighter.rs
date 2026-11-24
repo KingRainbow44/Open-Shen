@@ -4,13 +4,16 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::intent::{GroupUnload, InitSuite, RegisterDynamicGroup};
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     ActivityInfoNotify, FungusDetail, FungusFighterDetailInfo, FungusPlotStageDetail,
     FungusTrainingDungeonDetail,
 };
 use open_shen_protobuf::Message;
-use open_shen_resources::{FungusCampRow, GroupLinksBundleRow, NewActivityType, ResourcePack};
+use open_shen_resources::{
+    FungusCampRow, GroupLinksBundleRow, NewActivityType, ResourcePack, WatcherTriggerType,
+};
 use open_shen_types::{DungeonId, GroupId, MonsterId, Retcode};
 use tracing::warn;
 
@@ -358,7 +361,15 @@ fn hold(world: &mut World, player: Entity, activity: ActivityId, fungus_id: u32)
     };
     detail.fungus.insert(at, held);
     write(world, player, activity, &detail);
+
+    let kind = WatcherTriggerType::FungusFighterCaptureFungus;
+    watcher::report_with(world, player, kind, &fungus_id, capture_step);
     send_info(world, player, activity);
+}
+
+/// Official `FungusFighterCaptureFungusWatcher`: `param[0]` the fungus.
+fn capture_step(config: &WatcherConfig, fungus_id: &u32) -> Option<Step> {
+    (config.param(0) == Some(*fungus_id)).then_some(Step::Add(1))
 }
 
 fn read(world: &World, player: Entity, activity: ActivityId) -> Option<FungusFighterDetailBin> {
@@ -395,6 +406,7 @@ fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_types::{SceneId, UnixMillis};
 
     use super::*;
@@ -460,6 +472,26 @@ mod tests {
         assert_eq!(held(&harness), [(1, false, 1), (5, false, 2)]);
         let infos = harness.sent_of::<ActivityInfoNotify>();
         assert_eq!(infos.len(), 2, "one info per new fungus");
+    }
+
+    #[test]
+    fn a_new_capture_moves_its_fungus_watcher_once() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        let watcher_id = WatcherId::new(WatcherKind::Activity, FUNGUS_CAPTURE_WATCHER);
+        let cur = |harness: &Harness| {
+            let progress = watcher::progress(&harness.world, harness.player, watcher_id);
+            progress.map_or(0, |progress| progress.cur)
+        };
+
+        gm(&mut harness, &[2], false);
+        assert_eq!(cur(&harness), 0);
+        capture_monster(&mut harness, FUNGUS_ONE_MONSTER).unwrap();
+        assert_eq!(cur(&harness), 1);
+        capture_monster(&mut harness, FUNGUS_ONE_MONSTER).unwrap();
+        gm(&mut harness, &[1], false);
+
+        assert_eq!(cur(&harness), 1);
     }
 
     #[test]

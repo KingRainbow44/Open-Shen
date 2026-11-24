@@ -739,6 +739,154 @@ the tavern games and one game per weekly guest deck. Cards that show in the clie
 hand card, Parametric Transformer's progress, a free equip by Wagner, Lithic Spear's shield,
 Cyno's Indwelling level) are in-game checks.
 
+### Wave 3 vocabulary (stage 3)
+
+The weekly guests from 222 on, Klee, Beidou and Eula first, need (agent, unless an official
+source is named; the 3.4 server has neither charged attacks nor prepared skills):
+
+- `Condition::ChargedAttack`: the cur skill is a Normal Attack begun while its side held an even
+  number of dice, counted before paying (keyword 51). `Duel.attack_dice` keeps that count while
+  an attack resolves; a cost priced before it reads the dice held then.
+- `SkillUseCostRevise.keep_usage`: the cut takes no usage, so a card can share one usage between
+  a cost cut and a damage bonus (Explosive Spark).
+- `Modifier::NoEnergyGain { when }`: a skill of the owner's characters gains no energy while
+  `when` holds, read on the skill's event, from any card of that side in play (Lightfall Sword).
+- `SkillScript.prepare`: a card holding it, on its side's active character, spends that side's
+  next turn: the character uses `prepare`'s skill, the card leaves play and the turn passes as
+  after a combat action (keyword 53). A character that cannot attack then loses the card and acts
+  normally. A shield on such a card leaves it in play when emptied, so the preparation goes on. A prepared skill frames as a used skill and counts as a use, but raises neither
+  `BeforeSkill` nor `AfterSkill`, as its row's `isNotTriggerActionPost` says.
+- `GcgSkillRow.not_active` (`notActive`): an attack naming the skill is refused and the AI never
+  plans it (Wavestrider).
+- `Condition::SkillUsesThisRound.skill`: counts that skill instead of the cur one (Lightning
+  Storm, after a prepared skill raised no `AfterSkill`).
+- `ChangeCardVar.card`: only the targets of that id (Tamakushi Casket's extra Bake-Kurage
+  usage); `Target::OwnCharacter(id)`: the owner's character of that id (Ushi's Superlative
+  Superstrength for Itto); `DiceGen::NextElement`: the element of the owner's next living
+  character after the active one (Rana); `Condition::CurSkillCost`: dice and energy of the cur
+  skill's cost as its row writes it (Amos' Bow).
+
+`RULES_REVISION` is 6. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub; `tests/pack_decks.rs` adds one game per wave 3 guest deck. A charged attack's cost
+and bonus, a prepared skill's skipped turn and Lightfall Sword's Zeal are in-game checks.
+
+### Wave 4 vocabulary (stage 3)
+
+Tartaglia (weekly guest 231), then the weekly guests from 232 on, need (agent, unless an official
+source is named):
+
+- `Target::DamageTarget`: the character the event's damage goes to, so `TargetHolds` can ask
+  whether the hit's target holds a card (Melee Stance's bonus against Riptide).
+- `Target::OpponentNext`: the opponent's next living character after its active one.
+- `Target::ActiveOrChosen`: the owner's active character; a status created on it while it is
+  defeated waits for the character its side chooses next and goes there (Riptide moving on).
+- `Condition::InPlayVar { card, token }`: a token of the owner's first card in play of that id,
+  0 when there is none (Flowing Cicin Ward reading Cryo Cicins' usages).
+- `Condition::HitReacted`: the event's damage set off a reaction; `DealDamage` and `TakeDamage`
+  now carry the reaction (Cryo Cicins losing a usage).
+- `Effect::ForEach { target, then }`: `then` once per living character of `target`, that
+  character as `Selected` (foods for all your characters, each skipping a Satiated one).
+- `Effect::TransferToOpponent`: the support moves to the opponent's support zone, keeping its
+  guid and round uses, unless that zone is full (Kid Kujirai).
+- `CardDef.targets_defeated`, from `chooseTargetList` 105: the card's target is one of its owner's
+  defeated characters, and only such a one (Teyvat Fried Egg).
+- `Target::MostHurt`: the owner's living character missing the most HP (Herald of Frost);
+  `Condition::Hurt { target }`; `Value::Count { count }`, a `Count` of the owner as a number
+  (Sumeru City: no more dice than hand cards).
+- `Condition::PlungingAttack` (keyword 52): a Normal Attack by a character switched in this round
+  that has finished no skill since; `RoundVars.switched_in` gains a character on every switch,
+  forced or chosen, and drops it at its skill's end. `SkillUseCostRevise.scope`, `OwnSide` for
+  any own character's skill (Descent of Divinity).
+- `Condition::CurCardCost` (the played card's row dice), `Condition::CharactersHolding { tag }`
+  (living characters holding a card so tagged), `Condition::CharacterHp { target }` and
+  `Condition::Active { target }` (Golden House, Master Zhang, Yayoi Nanatsuki, Fiery Sanctum
+  Field); `Count::Plays` (Lyresong).
+- `SwitchTo::Selected` and `Effect::UseNormalAttack { by }` (Plunging Strike);
+  `Effect::ReturnToHand { target }`, an attached card back to its owner's hand with no tokens
+  (Where Is the Unseen Razor?, Lyresong).
+- `AbsorbUnusedDice` keeps the faces it takes on the card (`CardState.absorbed`), and
+  `Effect::ReclaimDice { token }` gives them back (Vanarana).
+- `TriggerPoint::Healed`: a heal that gave HP, about the healed character, with the HP gained as
+  the event's `amount`; `Value::Event { event: Amount }` reads it (Crown of Watatsumi).
+
+`RULES_REVISION` is 7. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub; `tests/pack_decks.rs` adds one game per wave 4 guest deck. Riptide moving to the
+chosen character, Kid Kujirai changing sides, a revive by Teyvat Fried Egg, a plunging attack's
+bonus and a returned weapon are in-game checks.
+
+### Wave 5 vocabulary (stage 3)
+
+Yae Miko (weekly guest 234), Kazuha (236), then the weekly guests from 243 on need (agent, unless
+an official source is named):
+
+- `TriggerPoint::DeclareEnd`, raised for the side that passed, in the Pass pack, before the round
+  ends or the turn moves (official `GCG_TRIGGER_ACTION_PASS_POST`, `GCGPhaseMain::handleOperation`);
+  `TriggerPoint::BeforeAction`, raised for `current` as each Main turn opens, after a prepared
+  skill would have spent it (official `GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`,
+  `GCGPhaseMain::onBeforeOperation`); a defeat it deals is replaced first and the turn opens anew.
+- `TriggerPoint::CardLeavePlay`: every card leaving play, attachments a defeat strips included,
+  heard by its owner's cards (official `GCG_TRIGGER_ON_CARD_DIE` from `GCGCardZone::onDelCard`), read
+  with `Condition::CurCardKind` and `Condition::CurCardIs` (Hanachirusato, Seamless Shield).
+- `Condition::SkillReactionIn`: the reaction skills the last skill set off; a Swirl's skill names
+  its element (Kazuha's and Sayu's conversions). `Condition::TargetAura`: the elements on a hit's
+  target before it (`Event.aura`); `Condition::HasAura { target, element }`.
+- `CreateCard.prepare`: the created card prepares that skill (`CardState.prepares`), for a prepare
+  status whose own scripts are shared ones (Heron Shield).
+- `Target::CombatStatuses`; `Count::ElementKinds`, `EquippedCost`, `DiceKinds`,
+  `SupportsDiscarded` (`Field.supports_discarded`); `Value::Count.of` reads the opponent's count;
+  `Condition::CurCardPlayedBefore` (`Field.played`); `Condition::CostDice`, the cost being revised
+  as revised so far; `Condition::SwitchedFrom` (`Event.from`).
+- Modifiers: `FixRerollDice.when`; `BeingHitDamageRevise.keep_usage`; `spend` on
+  `SkillUseCostRevise` and `PlayCardCostRevise`, one of that token per use.
+
+The pack replaces built-in `Reaction_116` so Golden Chalice's Bounty turns a Bloom's Dendro Core
+into Bountiful Core. Mamere (322021) creates a random Food, Location, Companion or Item card, so it
+stays unplayable until all 104 of them are, which holds back Yelan (246) and Lynette (248); Fortress
+of Meropide's Invalidation (keyword 3008, no rule text in 7.2) holds back Kuki Shinobu (254).
+
+`RULES_REVISION` is 8. Tests first, one per item in its module, each watched failing against a
+`todo!()` stub; `tests/pack_decks.rs` adds one game per wave 5 guest deck.
+
+### Wave 6 vocabulary (stage 3)
+
+The weekly guests from 255 on need (agent):
+
+- `Place::Deck { side, at }` with `DeckSpot::Random`, `Top` or `Spread { part, parts }` (Taroumaru,
+  Underwater Treasure Hunt); `Effect::CopyDeckTop { side }` (Sir Arthur).
+- `Effect::DiscardHand { highest }`: the whole hand, or that many of its highest current cost cards,
+  ties at random; `Effect::DiscardDeckTop { then }` runs `then` on the discarded card, its current
+  cost as the event's amount (Burst Scan); `Effect::CopyEventCard` (The Art of Budgeting).
+- `TriggerPoint::Discard`, one per card a discard effect or a tune takes, the discarded card itself
+  hearing it too; `Count::Discards` (`RoundVars.discards`) counts both.
+- `Count::Supports`; `CountOf.side` reads the opponent's count; `DestroyCard.card` also matches
+  targets that are not characters (a combat status of that id).
+- Techniques: a skill tagged `Vehicle` of a card attached to the active character is used through
+  `Operation::Attack`, its card the skill's source (`SkillUse::Technique`, framed as a prepared
+  skill, raising no skill triggers); entering play never runs it (`CardCatalog::entry_skills`);
+  `GCG_TAG_VEHICLE` is an equip slot.
+- `PlungingAttack` also holds for a holder of a `GCG_TAG_FALL_ATTACK` card (Soaring on the Wind).
+- `TriggerPoint::GainDice`, once per die an effect gives; `Condition::Passed { side }`;
+  `Condition::CurSkillDice`, energy left out (Stormterror's Lair); `DeckTagCards.distinct`;
+  `EventOnSide` reads the event's side when it names no character.
+
+`RULES_REVISION` is 9.
+
+### Wave 7 vocabulary (stage 3)
+
+The NPC guests 101 to 115 and Fortress of Meropide need (agent):
+
+- `Effect::Invalidate { side }`: Invalidation is card 208 (keyword 3008 names it), "This card will
+  be rendered ineffective when played". A random hand card of `side` gains it
+  (`CardState.invalidated`); played, it is paid and counted but places nothing and runs no skill.
+- `TriggerPoint::WouldBeDefeated`: a hit that leaves 0 HP first looks for an attachment's trigger
+  of this point that holds and has a round use left; the holder stays alive at 0 HP for its
+  effects (Kuki Shinobu's talent, and later Fiery Rebirth and Electro Crystal Core).
+- `Effect::ConvertDice { face, count }`: the owner's dice, or that many, the non-Omni ones first.
+- `Charge.tag`: only the targets whose character rows carry the tag (the other Fatui characters).
+
+`RULES_REVISION` is 10. Mamere's 104 card pool still holds unscripted cards, so 246, 248, 261 and
+296 stay refused until all of them are scripted.
+
 ### Catalog
 
 ```rust
@@ -1309,6 +1457,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   the starter deck's scripts; report which decks become playable.
 - [ ] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
+- [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
+  262 done but 246, 248, 261 (Mamere's pool), 256 and 260; NPC guests 101 to 115 done, 116 next.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -1452,3 +1602,55 @@ None.
   before the skill's damage; Lithic Spear counts defeated Liyue members. Guests from 222 on
   (Klee's charged attack, Beidou's prepared skill, Eula's Zeal) and the NPC guests stay refused
   (`SetupError::Unplayable`).
+- [11-24-2026] (05:57:08) Stage 3 wave 3 (`feat/gcg-engine-wave3-vocabulary`): 329 scripts in
+  the pack's `Server/Gcg/Skill/` make the decks of weekly guests 222 to 230 playable as well; the
+  vocabulary is under "Wave 3 vocabulary (stage 3)", `RULES_REVISION` 6. Agent picks: a frozen
+  preparing character drops the preparation and acts; Tidecaller deals no damage (its text names
+  none); Lightfall Sword's Zeal lives in `COUNTER`; once-per-round parts of cards with other
+  effects (Favonius Sword, Amos' Bow, Icy Quill's talent) count in `COUNTER`, reset at round
+  start. Tartaglia (231) needs Riptide's vocabulary next; the guests after it and the NPC guests
+  stay refused (`SetupError::Unplayable`).
+- [11-24-2026] (07:59:50) Stage 3 wave 4 (`feat/gcg-engine-wave4-vocabulary`): 452 scripts in
+  the pack's `Server/Gcg/Skill/` make the decks of weekly guests 231 to 233, 235 and 237 to 242
+  playable as well; the vocabulary is under
+  "Wave 4 vocabulary (stage 3)", `RULES_REVISION` 7. Agent picks: Riptide has no duration (its
+  7.2 row shows no round count) and moves on whenever it leaves play; Ranged Stance's charged
+  attack Riptide lives in Tartaglia's passive 12045, as the stance card has no skill; Melee
+  Stance's piercing hit counts in `COUNTER`, twice a round; Dehya's passive 13096 is empty and
+  Fiery Sanctum Field's once-a-round guard and piercing hit run as two scripts; Crown of
+  Watatsumi keeps the healing itself in `COUNTER` (3 per Sea-Dyed Foam, at most 6), so the
+  client shows healing points rather than foam; Yuegui and Jinni remember a talent at creation
+  in `COUNTER`. Yae Miko (234) and Kazuha (236), Nilou (243) and the guests after her, and the
+  NPC guests stay refused (`SetupError::Unplayable`); 234 needs triggers on declaring the round's
+  end, before choosing an action and on any summon leaving play, 236 a swirl-converted element.
+- [11-24-2026] (09:00:29) Stage 3 wave 5 (`feat/gcg-engine-wave5-vocabulary`): 591 scripts in the
+  pack's `Server/Gcg/Skill/` make the decks of weekly guests 234, 236, 243 to 245, 247 and 249 to
+  253 playable as well; the vocabulary is under "Wave 5 vocabulary (stage 3)", `RULES_REVISION` 8.
+  Agent picks: Hanachirusato counts summons of both sides; Midare Ranzan's Normal Attack is its
+  prepared skill, so it raises no skill triggers; Sesshou Sakura's +1 lives in `COUNTER`; Seamless
+  Shield's heal on leaving rides on Baizhu's Burst script, so it needs Baizhu alive; Shooting Star
+  keeps Night Stars in `COUNTER` and starts at 1 for the skill that made it; Lynette's Overawing
+  Assault comes only with the heal; Urgent Neko Parcel fires on switching away from Kirara; Jeht's
+  row lists one script twice, so its counting trigger lives in its second script. Yelan (246) and
+  Lynette (248) wait on Mamere's pool, Kuki Shinobu (254) on Invalidation, and 255 on, then the NPC
+  guests, stay refused (`SetupError::Unplayable`).
+- [11-24-2026] (09:55:53) Stage 3 wave 6 (`feat/gcg-engine-wave5-vocabulary`): 663 scripts make
+  the decks of weekly guests 255, 257 to 259 and 262 playable; the vocabulary is under "Wave 6
+  vocabulary (stage 3)", `RULES_REVISION` 9. Agent picks: Dazzling Polyhedron's +1 Anemo is a
+  revise of its owner's Anemo damage, so its opposing combat status is never created; Impetuous
+  Winds' Swirl bonus revises the Swirl skills' spread hits and leaves after the skill that swirled;
+  Taroumaru spreads its Savings over fifths of the deck; Undersea Treasure and Taroumaru's Savings
+  are played from the hand; a tune is heard as a discard; Kusava counts the cards in hand before it
+  discards; Yun Jin's shield leaves with Spear Flourish; Flower of Paradise Lost hears its holder's
+  reactions only. Fortress of Meropide's Invalidation blocks 246, 248 (Mamere's pool), 254, 256,
+  260, 261, 268 and 296; 263 Freminet is next, needing draw, deck-bottom, starting deck name and
+  control immunity vocabulary, then the NPC guests.
+- [11-24-2026] (10:25:18) Stage 3 wave 7 (`feat/gcg-engine-wave5-vocabulary`): 755 scripts make
+  every game of NPC guests 101 to 115 and the decks of weekly guest 254 playable; the vocabulary is
+  under "Wave 7 vocabulary (stage 3)", `RULES_REVISION` 10. Agent picks: Invalidation shows on no
+  card (the engine keeps it as a flag); the Wards keep their element and block its damage as Hydro
+  Ward already did, so they never break and Broken Ward's Stun never comes; an Iai: Sheathed status
+  prepares the Iai strike itself, Iai: Breathing doing nothing; Kamuna Talismans and Flowfire
+  Edges spend a usage per skill that dealt their element; Craggy Greatshield takes 2 off a hit and
+  one more usage for Geo; Xiao's talent discount acts twice per round; Final Frenzy hears the other
+  Kairagi characters by id. NPC guests 116 to 120 and weekly guests 256, 260 and 263 on are next.

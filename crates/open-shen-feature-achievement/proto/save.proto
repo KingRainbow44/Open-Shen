@@ -25,6 +25,8 @@ message CodexCompBin {
   uint32 last_read_type = 4;
   // The last official one-off data fix run on this codex, as official `data_version`.
   uint32 data_version = 5;
+  // Tutorial codex ids, oldest first; official `recent_viewed_pushtips_list`.
+  repeated uint32 recent_push_tips = 6;
 }
 
 message CodexTypeBin {

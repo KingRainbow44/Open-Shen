@@ -91,6 +91,7 @@ pub fn spawn_root(world: &mut World, owner: Uid) -> Entity {
             HomeModules::default(),
             HomeLimitedShop::default(),
             HomeFields::default(),
+            crate::fish::HomeFish::default(),
             HomePictureFrames::default(),
             HomeCustomFurniture::default(),
             EditState::default(),

@@ -267,9 +267,8 @@ official.
 
 A rename inside `CONST_VALUE_GCG_DECK_CHANGE_NAME_CD` of the session's last one answers
 `GCG_DS_DECK_CHANGE_NAME_CD`, as official; `is_only_check` checks the name only and starts no
-cooldown (agent). The reply's `is_only_check` reaches the 7.2 client (24095, field 5), but
-`GCGDSChangeDeckNameReq` itself has no 7.2 command id: 2004 is held only by the single-file
-export (009), so the registered handler cannot be reached from a 7.2 client yet.
+cooldown (agent). The reply's `is_only_check` reaches the 7.2 client (24095, field 5), and
+`GCGDSChangeDeckNameReq` is 2004 on 7.2 (name 9, deck 11, `is_only_check` 3; 009).
 
 ### Cards from items (`items.rs`)
 
@@ -326,8 +325,8 @@ pub fn check_start(world: &World, player: Entity, target: &StartTarget, tables: 
 pub struct DuelPlan { pub business: BusinessType, pub game_id: GameId, pub deck: GcgDeck,
                       pub custom_params: Vec<u32>, pub dungeon_id: u32, pub point_id: u32 }
 
-/// Which of the `CONST_VALUE_GCG_DUNGEON_ID` dungeons a duel kind loads.
-pub fn duel_dungeon(map: &GcgDungeonMap, business: BusinessType) -> u32;
+/// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry; 2163 and 2164 are replay and watch.
+pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
 
 /// Pure core of the settle; the caller applies the returned grants.
 pub fn settle(ch: &mut GcgChallenges, tavern: &mut GcgTavern, settle: &GcgSettle,
@@ -341,11 +340,11 @@ pub struct SettleResult {
 }
 ```
 
-`dungeon_id` comes from `duel_dungeon`. The 7.2 `CONST_VALUE_GCG_DUNGEON_ID` lists 2162, 2163 and
-2164, where the official 3.4 `createAndEnterGCGDungeon` read a single id (2162) for every duel.
-Which duel kind loads which table is recovered from the 7.2 client (the dungeon its duel start
-expects per business type) into the `GcgDungeonMap` resource, recording how it was obtained; a kind
-with no recovered entry uses 2162, and the in-game check per kind confirms it.
+`dungeon_id` is `DUEL_DUNGEON` for every duel kind. The 7.2 `CONST_VALUE_GCG_DUNGEON_ID` lists
+2162, 2163 and 2164, where the official 3.4 `createAndEnterGCGDungeon` read a single id (2162);
+the 7.2 dungeon rows type them `DUNGEON_GCG`, `DUNGEON_GCG_REPLAY` and `DUNGEON_GCG_WATCH`
+(recovered 11-24-2026, pinned by a real-pack test), so every played duel loads 2162 and the other
+two belong to replays and spectating, which this plan does not build.
 
 Unlock rules read the tables' conditions: `GCGGameRewardExcelConfigData.condList` (`GCG_LEVEL` and
 friends), `GCGBossLevelExcelConfigData.unlockCond`, `GCGCharacterLevelExcelConfigData`
@@ -490,21 +489,34 @@ NPC duel (world, boss, character, quest, guide levels):
     with 050's `quit(world, player, QuitReason::Client)`; `Restart` and `Continue` run step 1
     again for the same or the next level.
 
-Give up: leaving the duel table dungeon, or starting another duel while one is active, pushes
-`GiveUpDuel` (the official `tryGiveUpGame` call sites); multi ends the duel with
-the give-up end reason and the settle follows as in step 9. Not built: the intent exists, but no
-call site pushes it yet (the leave-dungeon hook is 032's).
+Give up: `GiveUpDuel` (official `tryGiveUpGame`) is pushed where official 3.4 calls it, and multi
+ends the duel with the give-up end reason and the settle follows as in step 9:
+
+- a declined back (below);
+- a start whose checks pass while a duel is active (official `startSingleGame`): the active duel
+  is given up and forgotten, then the new one is created. Official `checkCanEnterGame` has no
+  in-duel check; a start while a duel is still being created (a link, no active duel) is refused
+  with `GCG_ALREADY_IN_DUEL` as before (agent: stands in for official's 10 s enter guard,
+  `last_enter_game_time_`);
+- not built: the tavern owner leaving the tavern scene with a character invited, for anywhere but
+  the card game dungeon (official `GCGTavernChallenge::onLeaveScene` then `onOwnerLeaveTavern`:
+  the invite is cleared and a tavern duel given up). 040's `LeftScene` carries no destination,
+  and official exempts exactly the transfer into 2162;
+- not built: `GCGTavernChallenge::onGiveUp`, whose caller is not in the 3.4 sources;
+- not built: official `startMultiGame` giving up both players' duels; `check_can_match` still
+  refuses a player in a duel.
 
 Relog mid-duel: `GcgActiveDuel` is saved, so on `PlayerPhase::Login` the burst includes
-`GCGGameBriefDataNotify { is_new_game: false }`; on 7.2 the brief carries no game fields until
-they are recovered (009), so the notify goes out empty. The client's `GCGBackToDuelReq` is
-answered as official `onGCGBackToDuelReq`: with no active duel, `GCG_BACK_DUEL_NO_GAME` (12130)
-at once (no 7.2 retcode number yet); otherwise it pushes `BackToDuel` and multi re-binds the seat
-(037). Official answers `is_back` false with an empty reply and gives the duel up; not built,
-since 7.2's `is_back` number is not recovered, so every back is forwarded. Once it is, a decline
-also removes `GcgActiveDuel` and `GcgDuelLink`, or every later start fails with `InDuel`. Multi's `GCG_BACK_DUEL_NO_GAME` clears `GcgActiveDuel`; otherwise the link is rebuilt
-`Running` and `EnterDungeon` is pushed again (agent). Not built: official's 12129 inside the duel
-dungeon, and any `GCGBackToDuelRsp` after a forward, since multi's reply only updates the state.
+`GCGGameBriefDataNotify { is_new_game: false }`; on 7.2 the brief carries its players and game id,
+but not `game_uid` or `verify_code`, which are not recovered (009). The client's
+`GCGBackToDuelReq` is answered as official `onGCGBackToDuelReq`: with no active duel,
+`GCG_BACK_DUEL_NO_GAME` (12130) at once (no 7.2 retcode number yet); otherwise it pushes
+`BackToDuel` and multi re-binds the seat (037). As official, `is_back` false pushes `GiveUpDuel`,
+removes `GcgActiveDuel` and `GcgDuelLink` at once (official resets its game info before any
+answer) and sends an empty reply. Multi's
+`GCG_BACK_DUEL_NO_GAME` clears `GcgActiveDuel`; otherwise the link is rebuilt `Running` and
+`EnterDungeon` is pushed again (agent). Not built: official's 12129 inside the duel dungeon, and
+any `GCGBackToDuelRsp` after a forward, since multi's reply only updates the state.
 
 Quest levels, as official `GCGLevelChallenge::startQuestLevel`: the request's `config_id` is the
 quest. Without a `GCGQuestLevelExcelConfigData` row for it the start answers `GCG_QUEST_ID_ERROR`
@@ -604,9 +616,9 @@ pub fn on_match_refused(progress: &mut GcgProgress, punish: &[Duration], match_i
 4. A refusal, or a confirm timeout naming the player (071 sends `PlayerGCGMatchDismissNotify` with
    `MATCH_CONFIRM_TIMEOUT`), reaches `on_match_refused` through the game glue: `refuse_count += 1`,
    and `punish_end = now + punish[min(old refuse_count, len - 1)]`. The punish list is the match
-   row's `punishTimeList`; the 7.2 rows carry only `id`, so it is recovered from the 7.2 client,
-   with `game.gcg.match_punish_secs` as the fallback (default empty: no punishment, which is what
-   the official code does for an empty list).
+   row's `punishTimeList`; the 7.2 client's rows carry only `id`, so the list is server data
+   (`079#gcg-match-punish-times`) and `game.gcg.match_punish_secs` stands in (default empty: no
+   punishment, which is what the official code does for an empty list).
 
 Built in `matching.rs` and the game's `multi/matching.rs`:
 
@@ -765,7 +777,10 @@ pub fn info_notify(week: &WeekState, tables: &GcgTables, gcg_level: u32, clock: 
   of the other kind, then the busy ones in the same order; a day stops at its first empty pick,
   and a roll with no weighted plan keeps last week's guests, as official. On 7.2, 27 guests carry
   an `openQuestId` of 101, 102, 103 or 201, none of them a quest; read as official 3.4 reads it,
-  they never come until the 7.2 client shows what the field holds (client recovery, task below).
+  they never come. The 7.2 client never reads the field (its row class has getters only for
+  `id` and `npcId`), so what the values name is server data
+  (`079#gcg-week-guest-open-conditions`): by the guests, 101 is Inazuma, 103 Natlan, 102 one
+  Inazuma regular and 201 Tartaglia.
 - A due guest unlocks with the level id of the highest `levelCondList` entry the player's level
   reaches (official `getWeekNpcLevelId`); without one it stays locked.
 - Login with 3308 open refreshes when the last refresh is not in this week, unlocks, and sends
@@ -830,21 +845,26 @@ pub fn finished_levels(week: &WeekState) -> Vec<GameId>;
 Unit tests cover every pure function above; the hooks and the notify reaching the client are
 in-game checks. Not built yet: the tavern scene builder (official `GCGTavernSceneBuilder`: the
 seating, `GCGTavernNpcInfoNotify`'s week guests and regulars with their scene points, the
-regulars' const levels and the cat suite through 059's `RefreshGroupSuite`), since which seating
-list is the basic one is not recovered (task below) and the distribution rows carry no weight on
-7.2; and the GM start day. Until then the week guests have no seat in the tavern.
+regulars' const levels and the cat suite through 059's `RefreshGroupSuite`), which no task has
+designed yet (the seating lists are named since 11-24-2026, below) and the distribution rows
+carry no weight on 7.2; and the GM start day. Until then the week guests have no seat in the tavern.
 
 7.2's `GCGWeekRefreshExcelConfigData` and `GCGSceneDistributionExcelConfigData` keys are
-scrambled; 017 reads them through aliases, located by value against the 3.4 fields:
+scrambled; 017 reads them through aliases, located by value against the 3.4 fields. No 7.2 client
+class names any of these keys, so neither table is read by the client; the pairs the values
+cannot tell apart are ordered by AstaPS-Resource's export of the same rows, which keeps both
+tables' columns in the 3.4 declaration order (its value-located columns sit at their 3.4 places:
+`refreshDays` second and `npcRefreshList` fourth; `catSuiteIndex` fourth and `inviteScenePoint`
+fifth), as it does for `MatchNewRuleExcelConfigData` (037):
 
 | 7.2 key | 3.4 name | Evidence |
 |---|---|---|
 | `FMNCGBOGHPH`, `CHJLNJAMCJA` | `npcRefreshList`, `characterNpcRefreshList` | the one list of plans and the per-day list inside it |
 | `OMAPHBJEPNL` | `refreshDays` | 4 and 1, the length of each row's first plan list |
-| `CIEAGKLCHJK`, `PPECGHPKAPM` | `gcgLevel`, `dailyRefreshCount` | order unknown: equal on both rows (1 and 4), so either reading gives the same weeks |
+| `CIEAGKLCHJK`, `PPECGHPKAPM` | `gcgLevel`, `dailyRefreshCount` | equal on both rows (1 and 4); ordered by the 3.4 declaration order (`gcg_level` first, `daily_refresh_count` third) |
 | `DIIMJDJDOEJ` | `inviteScenePoint` | 1 or 4, a sit point in the side room neither point list of the row uses |
 | `JAIEDJNADAA` | `catSuiteIndex` | 1 or 2, the remaining number |
-| `ANAMDHGNCEJ`, `PHMANODCJEL` | `basicScenePointList`, `extraScenePointList` | candidates: the first holds only main-floor sit points, the second the side rooms and stand points |
+| `ANAMDHGNCEJ`, `PHMANODCJEL` | `basicScenePointList`, `extraScenePointList` | the 3.4 declaration order (`basic_scene_point_list` second, `extra_scene_point_list` third); the first holds only main-floor sit points, the second the side rooms and stand points |
 
 ### Stages
 
@@ -893,11 +913,11 @@ before its `GCGOperationRsp` (037 keeps them in order, this crate forwards in ar
 | `GCGGameExcelConfigData`, `GCGGameRewardExcelConfigData`, `GCGChallengeExcelConfigData` | levels, rewards, challenges | exist; every level id is a game id (checked on 7.2 data) |
 | `GCGWorldLevelExcelConfigData`, `GCGBossLevelExcelConfigData`, `GCGCharacterLevelExcelConfigData`, `GCGQuestLevelExcelConfigData`, `GcgOtherLevelExcelConfigData` | level families | exist |
 | `GCGLevelExcelConfigData`, `GCGProficiencyRewardExcelConfigData` | growth and proficiency rewards | exist |
-| `GCGWeekLevelExcelConfigData`, `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`, `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData` | stage 3 | exist; the refresh and seating keys scrambled, read through aliases located by value (Weekly guests); `openQuestId` holds no quest id on 7.2 |
+| `GCGWeekLevelExcelConfigData`, `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`, `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData` | stage 3 | exist; the refresh and seating keys scrambled, read through aliases located by value (Weekly guests); `openQuestId` holds no quest id on 7.2 and the client never reads it (`079#gcg-week-guest-open-conditions`) |
 | `MaterialExcelConfigData` (`ITEM_USE_GAIN_GCG_*`), `OpenStateConfigData`, `ConstValueExcelConfigData` (`CONST_VALUE_GCG_*`) | items, gates, limits | exist |
 | `RewardExcelConfigData` rows with item 146 | Invokation exp | exist (254 rows) |
-| `GCGMatchExcelConfigData` | match ids, `punishTimeList` | exist, `id` only; punish list recovered from the 7.2 client, config fallback |
-| `GcgDungeonMap` (recovered) | duel kind to table dungeon | recovered from the 7.2 client; 2162 fallback |
+| `GCGMatchExcelConfigData` | match ids, `punishTimeList` | exist, `id` only; the punish list is server data (`079#gcg-match-punish-times`), config fallback |
+| `DungeonExcelConfigData` 2162 to 2164 | the duel dungeon | `DUNGEON_GCG`, `DUNGEON_GCG_REPLAY`, `DUNGEON_GCG_WATCH`; every duel loads 2162 |
 | Skill scripts | every duel | **blocked** in 076 |
 
 ## Tests
@@ -952,7 +972,8 @@ Unit tests:
 - `face_types_follow_the_7_2_client_gold_1_and_platinum_2`
 - `asking_for_a_duel_outside_one_answers_fail`
 - `going_back_to_no_duel_answers_no_game`
-- `going_back_forwards_without_reading_is_back`
+- `going_back_forwards_to_the_duel`
+- `declining_to_go_back_gives_the_duel_up_forgets_it_and_answers_at_once`
 - `unfinished_rewards_leave_out_the_challenges_the_level_already_finished`
 - `a_link_goes_creating_loading_running_and_ends_with_the_matching_settle`
 - `going_back_relinks_a_running_duel_and_no_game_drops_it`
@@ -1018,15 +1039,14 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck
   current and delete a third, then relog; every change is kept and the deleted deck's slot is
   empty.
-- [ ] **In-game:** once `GCGDSChangeDeckNameReq` has a 7.2 command id, rename a deck, relog; the
-  new name is kept.
+- [ ] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name shows
+  at once and is kept.
 - [ ] **In-game:** switch an owned golden card face on and off in the collection; the card shows
   the chosen face, also after a relog.
 - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the platinum
   face as unlocked for its card.
-- [ ] **In-game:** once `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by
-  relogging, then decline the prompt to go back; the client closes the prompt and stays in the
-  world, and a new duel can be started.
+- [ ] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the
+  client closes the prompt and stays in the world, and a new duel can be started.
 - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
   stay done after a relog.
 - [ ] **In-game:** in co-op in the tavern, invite the guest to a duel; the guest gets the prompt
@@ -1100,8 +1120,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [x] Game executors in `src/open-shen-game/src/multi/gcg.rs` with 036's glue, and the plugin
   added to the game binary.
 - [x] `login.rs` burst at rank 6800 (report it to 031).
-- [ ] Recover from the 7.2 client which `CONST_VALUE_GCG_DUNGEON_ID` dungeon each duel kind loads
-  and the GCG match `punishTimeList`; record how each was obtained.
+- [x] Recover from the 7.2 client which `CONST_VALUE_GCG_DUNGEON_ID` dungeon each duel kind loads
+  and the GCG match `punishTimeList`; record how each was obtained. Every duel loads 2162; the
+  punish list is server data (Progress 11-24-2026).
 - [x] `duel.rs`: `GCGStartChallengeByCheckRewardReq` on base command 1775: the reward check of
   official `onGCGStartChallengeByCheckRewardReq`, the start, and its own reply.
 - [x] Verify `GCGStartChallengeByCheckRewardReq`'s 7.2 id 834, its fields (`level_type` 8,
@@ -1127,9 +1148,10 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   finished guest's level challenges at refresh); tests first.
 - [ ] Stage 3: the tavern scene builder (`GCGTavernNpcInfoNotify`, scene points, the cat suite
   through 059's `RefreshGroupSuite`), once the basic seating list is recovered (task below).
-- [ ] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
+- [x] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
   201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
-  is the basic one; record how each was obtained.
+  is the basic one; record how each was obtained. The client reads none of them; the order is
+  settled from the data, `openQuestId` is server data (Progress 11-24-2026).
 - [x] Watcher and quest reports: 061's 13 GCG trigger kinds as `Leaf` entries reported from
   `progress.rs`, `items.rs`, `deck.rs` and `challenge.rs`; `GcgExpOverflowed` raised on a
   `GCGLevelLock` row as official `GCGBasic::addExp` (`progress.rs` raises it at the max level
@@ -1469,3 +1491,45 @@ None.
   as official `unlockCardBack` and `unlockField`; harness test seen failing first. Protocol
   golden tests seen failing first. In-game checks on the protocol's `v72/INDEX.md` and this
   crate's `INDEX.md`, not run.
+- [11-24-2026] (11:04:32) `fix/proto-v72-gcg-duel-snapshot`: a world NPC duel hung on the VS
+  screen at "Preparing..." with '?' for both badges. 7.2 mapped no field of `GCGAskDuelRsp`,
+  `GCGGameBriefDataNotify`, `GCGInitFinishRsp`, `GCGBackToDuelReq`/`Rsp` or
+  `GCGSettleOptionReq`/`Rsp` and had no `GCGDuel`, so the client dropped the brief (its handler
+  needs the brief, the player list and the game id) and got an empty duel. Recovered statically
+  from the 7.2 client (009): the whole duel snapshot (`GCGDuel`, `GCGPlayerField`, phase, show
+  info, op timer, waiting character), the brief and player brief, the four duel replies, the
+  back and settle requests, `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848 and
+  `GCGDSChangeDeckNameReq` 2004. The badges read the player brief's `profile_picture`, so they
+  were a mapping gap only. The init finish and ask flow already matches official. `on_back` now
+  gives the duel up on a decline, as official; the login deck system notify lists the default
+  back and field (0) after the owned ones, as official `GCGDeckSystem` does. Tests seen failing
+  first. Not recovered: `GCGGameBriefData`'s `game_uid` and `verify_code` (3 or 15),
+  `GCGPlayerField.cur_waiting_index` (62 or 1164); the brief handler needs neither. Not
+  built: official 12129 for a back inside the duel dungeon. In-game checks on this crate's
+  `INDEX.md` and the protocol's `v72/INDEX.md`, not run.
+- [11-24-2026] (12:00:00) On `feat/m8-recovery-r4`, client recovery batch R4:
+  - `CONST_VALUE_GCG_DUNGEON_ID` (2162, 2163, 2164): the 7.2 dungeon rows are `DUNGEON_GCG`,
+    `DUNGEON_GCG_REPLAY` and `DUNGEON_GCG_WATCH`, so every played duel loads 2162 and no
+    per-kind map is needed; `GcgDungeonMap` is dropped from the design. Real-pack test
+    `every_duel_kind_plays_in_the_one_card_game_dungeon_the_7_2_const_lists` (a data pin, written
+    against the existing constant).
+  - `GCGMatchExcelConfigData.punishTimeList`: the client's rows carry only `id`, so the list is
+    server data, `079#gcg-match-punish-times`; `game.gcg.match_punish_secs` stays.
+  - `openQuestId`: the 7.2 client's week guest row class has nine fields (the condition quest
+    list, `iconName`, `levelCondList`, four integers, `isUseStandScenePoint`, `npcType`) and
+    getters only for `id` (offset `0x28`) and `npcId` (`0x34`, which places the tavern NPC), so
+    the two integers left, `openQuestId` and `openGcgLevel`, are never read. What 101 to 201 open
+    is server data, `079#gcg-week-guest-open-conditions`; the guests keep official's reading.
+  - `CIEAGKLCHJK` is `gcgLevel` and `ANAMDHGNCEJ` `basicScenePointList`, by the 3.4 declaration
+    order (Weekly guests). The aliases already read them so; no code change. The tavern scene
+    builder (stage 3 task) is still to design.
+  - Give up: official's call sites are a declined back, a passing start while a duel is active
+    (`startSingleGame`), the tavern owner leaving the tavern and `GCGTavernChallenge::onGiveUp`;
+    leaving the duel dungeon is not one. Built: `start_duel` gives the active duel up once the
+    start's checks pass; `StartView.creating_duel` replaces `in_duel`, so only a duel still being
+    created refuses a start. Tests
+    `starting_a_duel_while_one_is_active_gives_the_old_one_up_first` (seen failing on a `todo!()`
+    stub) and `a_refused_start_keeps_the_active_duel` (passes before and after: a refused start
+    never reaches the give up). Not built: the tavern leave (needs the transfer destination on
+    040's `LeftScene`), `onGiveUp` and the match start's give up.
+  - In-game check on this crate's `INDEX.md` (`src/duel.rs`), not run.

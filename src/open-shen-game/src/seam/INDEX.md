@@ -22,6 +22,7 @@ and info hooks, and the moderation callout.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
   calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
+  `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`).
@@ -57,9 +58,16 @@ and info hooks, and the moderation callout.
   `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
   its live fight props and life state, in `AvatarInfo`. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
-  avatar's level from `AvatarCore`, for world-combat's damage recompute.
+  avatar's level from `AvatarCore`, for world-combat's damage recompute. The
+  `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for each avatar joining a
+  field (official `notifySkillInfo` on scene entry and team change), to its own player only.
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
+  - [x] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with
+    more than 5 s left; after the load her skill button still shows the cooldown running.
+  - [ ] **In-game:** in co-op, the guest uses an elemental skill, then sets up its party without
+    that avatar and back while it cools; the button shows the cooldown still running, and the
+    host's skill buttons do not change.
   - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
@@ -88,7 +96,11 @@ and info hooks, and the moderation callout.
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
   props on spawn, all behind `[game.world] climate_meter`. `ClimateMeterFull` moves the player
   to `trans_target` among the area's trans points (unlocks of the world owner, as official
-  `Scene::isPointUnlocked`) through `begin_transfer`.
+  `Scene::isPointUnlocked`) through `begin_transfer`. With player-quest, `ClimateAreaChanged`
+  re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
+  - [ ] **In-game:** no 7.2 quest uses `CUR_CLIMATE`, so give one in the pack's
+    `Server/QuestAccept.json` the accept cond `QUEST_COND_CUR_CLIMATE` `[1, 0]`, then walk from
+    Dragonspine's foot into its cold; the quest is accepted on entering the cold area.
   - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
@@ -220,8 +232,8 @@ and info hooks, and the moderation callout.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
-  items obtained in an owned domain, `GetInvestigationMonsterReq` (with a loaded group's next
-  refresh), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
+  items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
+  loaded or saved), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads`
@@ -279,6 +291,8 @@ and info hooks, and the moderation callout.
     `tp 2031 230 -686 3` goes away.
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks
     it on the map.
+  - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away
+    until the group unloads, then open its Enemies tab entry; the respawn time still shows.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
   - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
@@ -416,6 +430,13 @@ and info hooks, and the moderation callout.
   calls 075's `snapshot::on_layout`; the owner's first home scene reports 075's
   `self_home_entered`, and each entry into any home's room, a friend's included, its
   `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
+  `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
+  owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
+  the requester; the 7.2 reply has no command id yet and is dropped.
+  - [ ] **In-game:** in your realm, place the Fishpond (373601), save, open it and put in two
+    owned fish; the fish stay listed in the pond after leaving and re-entering the realm.
+  - [ ] **In-game:** with the same pond, try to put in more of one fish than owned; the client
+    or the server refuses it and the pond keeps its earlier fish.
   - [ ] **In-game:** in a fresh Floating Abode realm, walk through the main house door; the
     interior's walls, floor and default furniture draw (no starfield) and the gate trace shows
     `HomeGetArrangementInfoReq` for 2202 after the jump; leave through the entrance (doors and
@@ -538,14 +559,14 @@ and info hooks, and the moderation callout.
   4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team, all taken back when one
   fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
   creator goes to 062's `gallery_settled` with the lent team, a success being `LuaSuccess`.
-  - [ ] **In-game:** with the calendar below, start level 14 from its domain entrance with two
+  - [x] **In-game:** with the calendar below, start level 14 from its domain entrance with two
     trial characters and one of your own; dungeon 8301 loads with exactly those three, the own one
     at its own level and gear.
-  - [ ] **In-game:** leave that dungeon; your own team is back and the lent trial characters and
+  - [x] **In-game:** leave that dungeon; your own team is back and the lent trial characters and
     the copy are gone from the character list.
   - [ ] **In-game:** clear level 14's challenge; the result screen shows the clear time and team,
     and the event page then shows the level's first clear with that team.
-  - [ ] **In-game:** run
+  - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5114001 5114 2026-11-01T00:00:00Z
     2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201); when gallery 31001
     starts, the gate trace shows a `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level`
@@ -837,7 +858,9 @@ and info hooks, and the moderation callout.
   world steps before its save) `VehicleExited` to the rider when their vehicle type has a code,
   and with
   world-play a `GallerySettled` on `TimeUp` as `GalleryTimeUp` for a gallery player still in the
-  gallery's scene. Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
+  gallery's scene, and a balloon or fall gallery's settle, to its owner alone and only when it
+  launched single player, as the `GALLERY_BALLOON_REACH_SCORE` or `GALLERY_FALL_REACH_SCORE`
+  report of the owner's score (p0 the gallery, p1 the least score). Each hater also gets `WeeklyBossKilled` with the boss's group and config. The
   watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
   monster without feature tag 9001 (the attacker's critical record), `AbilityStateChanged` adding a
@@ -870,6 +893,14 @@ and info hooks, and the moderation callout.
     (`BOUNCE_CONJURING_FINISH_COUNT` on gallery 7006; no 7.2 activity lists them): with it
     scheduled, start gallery 7006 (scene 4, group 144003005) and let its 180 s run out; the
     watcher counts one. Interrupt a second run instead; it counts nothing.
+  - [ ] **In-game:** waits on the `FleurFair_BalloonShoot` common module body and
+    activity-loaded dynamic groups (051's Stage A kinds): with activity 2003 scheduled and alone
+    in the world, start balloon gallery 1001 of group 133003788 (scene 3, `tp 2887 260 -1841 3`)
+    and score at least 1000 before it ends; watcher 1200311 shows finished on the event page, and
+    a co-op run scores nothing toward it.
+  - [ ] **In-game:** waits on the `FleurFair_Parachute` common module body, as above: with
+    activity 2003 scheduled, glide through fall gallery 2001 of group 133001591 (scene 3,
+    `tp 1813 200 -1549 3`) and land with at least 1000; watcher 1200323 shows finished.
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003,
     vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
@@ -894,7 +925,9 @@ and info hooks, and the moderation callout.
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
   `detector_data`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget dies at
-  its lasting time, a creator gadget goes when its owner's scene differs or the avatar is past
+  its lasting time (a bonfire leaves with `MISS`), a fight starting closer than the bonfire row's
+  `combatDestroyDistance` to the fighter's avatar takes this world's bonfires (`MISS`), a
+  creator gadget goes when its owner's scene differs or the avatar is past
   `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
@@ -914,8 +947,10 @@ and info hooks, and the moderation callout.
     cooldown and use it again; the first gadget is gone and the second stands where aimed.
   - [ ] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
     then remove it from the map; the waypoint gadget vanishes with it.
-  - [ ] **In-game:** once a bonfire widget's kind is recovered, place a bonfire; it stands where
-    aimed and burns.
+  - [ ] **In-game:** `give 220006 1`, slot the bonfire in quick use and use it; it stands where
+    aimed and burns, and after its 300 s lasting time it fades out (`MISS`) instead of dying.
+  - [ ] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack;
+    when the character enters combat the bonfire vanishes.
   - [ ] **In-game:** `give 220014 1`, then equip the seelie into the attach-avatar slot from the
     gadget bag; the seelie follows the active character, and unequipping it removes it.
   - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the
@@ -926,7 +961,7 @@ and info hooks, and the moderation callout.
     6 s; the gadget vanishes without another use.
   - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
     `AllWidgetDataNotify`.
-  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
+  - [x] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
     and leave it; the waypoint gadget stands again where it was placed.
   - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
     Waverider at waypoint 1003 (`tp 4887 440 4703 3`); the serve ability comes off on boarding.

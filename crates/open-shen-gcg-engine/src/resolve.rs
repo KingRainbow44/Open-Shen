@@ -21,6 +21,10 @@ pub(crate) enum SkillUse {
     Active,
     /// A card's skill or a reaction's: only its effects.
     Effect,
+    /// A prepared skill: framed and counted as `Active`, but raising no skill triggers.
+    Prepared,
+    /// A Technique of a card attached to the character, framed as `Prepared`.
+    Technique,
 }
 
 /// One step of a resolve, the shape of official `GCGActionMgr::tryLoop`'s queue entries.
@@ -192,7 +196,7 @@ impl Duel {
             reacted,
             targets,
         } = run;
-        if use_kind == SkillUse::Active {
+        if use_kind != SkillUse::Effect {
             self.emit(Msg::UseSkill {
                 card: source,
                 skill,
@@ -202,7 +206,7 @@ impl Duel {
             *uses.entry((source, skill)).or_default() += 1;
             *self.match_skill_uses.entry((source, skill)).or_default() += 1;
             self.skill_hits.clear();
-            self.skill_reacted = false;
+            self.skill_reactions.clear();
         }
 
         let owner = self.owner(source);
@@ -257,6 +261,8 @@ impl Duel {
                 created_before: Some(created_before),
                 ..skill_event(TriggerPoint::AfterSkill)
             }));
+        }
+        if use_kind != SkillUse::Effect {
             actions.push(Action::SkillEnd { source, skill });
         }
 
@@ -264,7 +270,13 @@ impl Duel {
     }
 
     fn end_skill(&mut self, catalog: &CardCatalog, source: CardGuid, skill: SkillId) {
-        let recharge = catalog.skill(skill).map_or(0, |def| def.energy_recharge);
+        let owner = self.owner(source).index();
+        self.fields[owner].round_vars.switched_in.remove(&source);
+
+        let recharge = match self.energy_blocked(catalog, source, skill) {
+            true => 0,
+            false => catalog.skill(skill).map_or(0, |def| def.energy_recharge),
+        };
         if let Some(character) = self.character_mut(source)
             && character.life == Life::Alive
             && recharge > 0
@@ -346,6 +358,10 @@ impl Duel {
                 ..Event::at(TriggerPoint::LeavePlay, owner)
             };
             left.extend(self.collect(catalog, &event));
+            left.push(Action::Fire(Event {
+                point: TriggerPoint::CardLeavePlay,
+                ..event
+            }));
             let state = self.cards.get_mut(card).expect("attachments exist");
             state.zone = Zone::Removed;
             state.attached_to = None;
@@ -457,7 +473,7 @@ mod tests {
         };
 
         duel.resolve(&catalog, vec![hit(a, b), hit(b, a)]);
-        duel.hand_turn();
+        duel.hand_turn(&catalog);
 
         let both: BTreeSet<Controller> = Controller::ALL.into_iter().collect();
         assert_eq!(duel.phase(), Phase::Die);

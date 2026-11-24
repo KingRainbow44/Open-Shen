@@ -367,7 +367,7 @@ Actions:
 
 | Kind | Abilities | Stage | Owner | Server behaviour |
 |---|---|---|---|---|
-| `AvatarSkillStart` | 647 | S1 | ability | energy skill: `clear_energy`; stamina cost `costStamina * costStaminaRatio` through 043's `change_avatar_stamina` with `force_zero_die` false; CD tracking S4 |
+| `AvatarSkillStart` | 647 | S1 | ability | energy skill: `clear_energy`; stamina cost `costStamina * costStaminaRatio` through 043's `change_avatar_stamina` with `force_zero_die` false; the skill cooldown ("Skill cooldowns") |
 | `HealHP` | 432 | S1 | ability | sum of `amount`, ratios of target max HP, caster max HP and attack; times `1 + HEAL_ADD + HEALED_ADD` unless `ignoreAbilityProperty`, times `healRatio`; nothing for a dead target or under the target's `lock_heal` (official `healHPHandler`); on an avatar, a matching `SwitchHealToHPDebtsMixin` first, else 043's `heal_paying_debts` with `muteHealEffect` through `HpDebtHooks.heal_paying` (043's packet order; 043's call takes no heal tag); other creatures `heal` and `EvtBeingHealedNotify` to viewers |
 | `AddHPDebts`, `ReduceHPDebts` | 22, 1 | S1 | ability | 043 `change_hp_debts` on an avatar target with `+value` or `-value` and `hpDebtTag`, through `HpDebtHooks.change`; unimplemented while the hook is empty; 7.2 still obfuscates `hpDebtTag` (`MCGBHGCGDMN`), so it reads empty until 018 names it |
 | `LoseHP` | 305 | S1 | ability | same amount fields, `amount` alone floored at 0 first; a `lethal: false` loss that would kill loses nothing (official sets it to 0); `change_hp` with `SubAbility` |
@@ -377,7 +377,8 @@ Actions:
 | `ReviveStamina`, `DeductStamina` | 62, 5 | S1 | ability | `ReviveStamina`: `change_stamina`; `DeductStamina`: `change_avatar_stamina` (`is_swim` as `force_zero_die`), nothing when the payload does not decode |
 | `AddServerBuff`, `RemoveServerBuff` | 0, 7 | S1 | ability | 043 buffs |
 | `GenerateElemBall` | 300 | S1 | ability, then 048 | count `ceil(baseEnergy * ratio / per_ball)`, `per_ball` from the material's item use param index 1 for `ITEM_USE_ADD_ELEM_ENERGY`, index 0 for `ITEM_USE_ADD_ALL_ENERGY` and `ITEM_USE_ADD_PHLOGISTON`; 21 or more balls spawn nothing, with `warn!`; valid position and rotation from the payload; `dropType BigWorldOnly` only in world scenes, `LevelControl` (or empty) skipped when the scene's level entity config disables element ball drops; intent `SpawnTrifles` for every player in the scene (Starlight (kitkat-multiverse), 7.0, for the indexes, the limit and `LevelControl`) |
-| `AvatarShareCDSkillStart` | 20 | S1 | ability | `try_start_share_cd` |
+| `AvatarShareCDSkillStart` | 20 | S1 | ability | the skill row's share cooldown through 043's `check_share_cd` and `update_share_cd` ("Skill cooldowns") |
+| `ClearShareCD` | 2 | S1 | ability | post-3.4: 043's `clear_share_cd` for the top owner's player ("Skill cooldowns") |
 | `EquipAffixStart` | 50 | S1 | ability | affix cooldown on the avatar (`AffixCooldowns`, runtime) |
 | `AttackByEnergy` | 15 | S1 | ability | `change_hp` with `AttackByEnergy`; a target whose `HpGuards::blocks_damage()` is skipped (official `attackByEnergyHandler`) |
 | `SetCrashDamage` | 1 | S1 | ability | the payload's `damage` into the server override map under `key`, its `hit_pos` into the target's global values `key_0` to `key_2`; no damage (official `setCrashDamageHandler`) |
@@ -397,7 +398,7 @@ Actions:
 | `ChangeEnviroWeather` | 14 | S3 | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's open height area `areaId`, else for an avatar with a player that player's current area (none: nothing), else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration` through 039's `set_ability_climate`, which sends `SceneAreaWeatherNotify` to the players in it (`actions/climate.rs`) |
 | `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | ability | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the target's player through 039's `change_climate_meter` and `reset_climate_meter`, with `climate_meter` on; a `climateType` with no known code moves nothing (`ColdHideAndSeek` is 14, from the 7.0 client) (`actions/climate.rs`) |
 | `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue`, `SetLogicStateValue`, `AddLogicStateValue` | 1, 11, 0, 0 | blocked | none | regional play and logic state belong to activities, stub-only; relayed |
-| `ModifyAvatarSkillCD` | 102 | S4 | ability | skill cooldown tracking |
+| `ModifyAvatarSkillCD` | 102 | S1 | ability | the queued skill cooldowns ("Skill cooldowns"); not behind `recompute_damage` |
 | `AttachAbilityStateResistance`, `AttachElementTypeResistance` | 654, 15 | S4 | ability | state and element resistance lists |
 
 `AddServerBuff`, `ResetAbilitySpecial`, `ResetClimateMeter`, `SetLogicStateValue` and
@@ -569,10 +570,108 @@ with an on-invoke executor in `exec/mixins/frigid.rs`, `MixinKind::ResistSnezhna
 (`ratio`) with add and remove hooks into a team-level resist list, both values written through
 044's `set_server_global_value`, and the zone attach on 039's or 046's region side.
 
+### Skill cooldowns
+
+Official 3.4 `Skill` and `SkillComp` (hk4e-sources `gameserver/src/skill/`), with the 7.2 pack's
+columns. Plan 045 owns the tracking (orchestrator ruling, M8 sweep B6). It refuses nothing, as
+official only logs a start inside a cooldown, so it runs with `recompute_damage` off too (agent
+pick: the S4 switch guards a client value the server would replace; here nothing is replaced).
+
+State, a seam component on the avatar (open-shen-ecs `seam.rs`), world-ability its writer during
+play, player-core its saver:
+
+```rust
+/// One skill's queued charges, official `Skill`: each use's full cooldown, the oldest first.
+pub struct SkillCooldown { pub start_ms: u64, pub full_cd_ms: VecDeque<u32> }
+#[derive(Component)]
+pub struct SkillCooldowns(pub BTreeMap<SkillId, SkillCooldown>);
+impl SkillCooldown {
+    pub fn settle(&mut self, now_ms: u64);       // official `updateCdTime`
+    pub fn passed_ms(&self, now_ms: u64) -> u32; // official `pass_cd_time_ms_` after a settle
+    pub fn left_ms(&self, now_ms: u64) -> u32;   // official `getLeftCdTime`
+}
+```
+
+`start_ms` is the player's `PausableClock` time the oldest queued charge started. `settle`
+reads the clock plus 200 ms, as official, and pops every charge whose full cooldown has passed,
+moving `start_ms` past it.
+
+The avatar's skills are its current depot (`AvatarSceneInfo.skill_depot_id`) through 017's
+`AvatarSkillDepotRow::skill_slots`, official `initSkillDepot`: the energy skill at slot 5,
+`skills[i]` at slot `i + 1`, every sub skill at slot 0, zero ids skipped. A skill outside it
+starts no cooldown (official `findSkill` fails); the energy and stamina costs `AvatarSkillStart`
+already charges stay as built. Depot changes do not clear the map (official `clearSkill` does);
+an old depot's entries run out on their own.
+
+`cooldown.rs` (world-ability):
+
+- `start_skill_cd(world, avatar, skill, cd_ratio)`, official `Skill::onSkillStart`'s cooldown
+  half, from `AvatarSkillStart` (its `cdRatio`, default 1): settle; with the row's `cdTime` above
+  0, more than 100 queued charges logs and stops; `minus` is the avatar's
+  `SKILL_CD_MINUS_RATIO` (with ability) clamped into `Actor_SkillCDMinusRatio`'s
+  `overallMin..overallMax` (0 to 1 without the row), 0 under `ignoreCDMinusRatio`; the charge is
+  `(int) max(0, 1000 * (cdTime * ((1 - minus) * cdRatio)))` ms, in f32; an empty queue starts at
+  the player clock (no 200 ms); the charge is queued. Then more queued charges than
+  `maxChargeNum` plus the talents' `ModifySkillPoint` deltas (044's `GrantedTalents` through
+  017's open configs) logs a throttled `warn!` (official `ANTI_CHEAT_SKILL_CD_WRONG`), cdTime 0
+  included. Official `cd_time_delta_` and `cd_time_ratio_` come only from the `ModifySkillCD`
+  talent, which no 7.2 config uses, so they are 0 and not stored.
+- `change_skill_cd(world, avatar, skill, delta_s, ratio)`, official `changeCurrentSkillCdTime`:
+  settle, take the oldest charge, put back `(int) max(0, (ratio + 1) * (1000 * delta_s +
+  charge))` unless it is 0.
+- `ModifyAvatarSkillCD` (`actions/cooldown.rs`), official `modifyAvatarSkillCDHandler` on an
+  avatar target: the skills are, with `skillID` set, official `getSkillsOnSameSlot` (every depot
+  skill whose row shares the skill's non-zero `cdSlot`, else the skill itself while in the depot),
+  then for each `skillSlot` entry the first depot skill in id order at that slot; each gets
+  `change_skill_cd` with the evaluated `cdDelta` and `cdRatio` (both 0 by default), once per
+  listing. 7.2's `LJGDCEHKPDC` (a dynamic float: 6.0, 15.0 or a timer key) and `NHNGMHMKHFE` (a
+  bool) have no 3.4 field and no recovered meaning; they are not read, so their 12 sites change
+  nothing on the server.
+- `AvatarShareCDSkillStart` (`actions/cooldown.rs`), official `avatarShareCDSkillStartHandler`: an
+  avatar target with a player; the skill row's `shareCDID` (7.2 `MGHCOOIHKFA`, read through an
+  alias until 018's name map carries it); 043's `check_share_cd`, refused: `debug!`, nothing
+  else; else `update_share_cd(.., shareCDType)` and `AvatarSkillStarted`. It starts no skill
+  cooldown.
+- `ClearShareCD` (`actions/cooldown.rs`), post-3.4 (two 7.2 abilities: the Pitch Pot activity,
+  the 4.8 toy brick gadget), no official handler: 043's new `clear_share_cd` drops `shareCDID`'s
+  charges from the player owning the invoke entity's top owner (agent pick: the player whose
+  share cooldown the site's entity plays for).
+
+Saved by player-core in `AvatarBin.skill_cds` (22), official `AvatarBin.skill_map`:
+`map<uint32, SkillCdBin>`, `SkillCdBin { fixed64 cd_start_ms = 1; repeated uint32
+full_cd_time_list = 2; }`. Official keeps `pass_cd_time` and rebuilds the start at login; the
+player clock is saved and stops offline here (054), so a start in player time restores the same
+left time without reading the clock at load. Only a skill with at least
+`CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` seconds left (5 in 7.2) is saved, settled at the save
+(official `SkillComp::toBin`), so the avatars part is re-encoded while a cooldown runs.
+
+Sync, both player-core: `AvatarInfo.skill_map` (official `SkillComp::toClient`) lists every skill
+with a cooldown left or a charge delta, with `pass_cd_time` and `full_cd_time_list` of the settled
+cooldown and `max_charge_count`; read from the seam component, not through `WorldAvatarView`.
+`AvatarSkillInfoNotify` (7.2 cmd 23069) goes out where official `notifySkillInfo` sends it: the
+avatar's guid and the same map, only when non-empty, to the avatar's player (`Avatar::sendMessage`,
+so a co-op player never gets another's). Official sends it after a successful
+`AvatarChangeCostumeReq`, and for each avatar joining its player's scene team: every one on a
+scene entry, relogin or new scene (`Scene::notifySceneAndHostData`), only the new ones on a
+same-scene entry (`Scene::playerEnter`'s old team check) or a team change
+(`setSceneTeamAndAddToScene`). The 7.2 client showed no cooldown after a relog although the login
+`AvatarDataNotify` carried it, and no notify was sent then. player-core's `notify_skill_info` is the send; the game seam runs it
+from world-scene's `InfoHooks::avatar_entered`, which fires for exactly the avatars that join a
+field (an avatar kept across a same-scene entry keeps its `InScene`). Agent pick: it goes out at
+the avatar's add, ahead of the scene init burst, where official sends it after
+`PlayerGameTimeNotify`; both sit in the `SceneInitFinishReq` answer, before any avatar appears.
+Test: the seam, an avatar with a cooling skill entering a scene sends its own player the notify,
+one without sends nothing. In-game: the relog and domain checks on world-ability's cooldown entry.
+
+Not built: the share cooldown's client sync (`AllShareCDDataNotify`, which official
+`updateShareCD` sends; 7.2 keeps no field of it recovered, 043's); `ModifySkillCD` (no 7.2 use);
+`ModifySkillCDByModifierCountMixin` (2 abilities, an S4 mixin); `ReviveDeadAvatar`'s `skillID`
+gate and cooldown start (the decompile hides whose top owner holds the skill).
+
 ## Persistence
 
-None. `AffixCooldowns`, `InCombat`, `FeatureTags`, `EntityTags` and shield mirrors are runtime
-state.
+None of its own. `AffixCooldowns`, `InCombat`, `FeatureTags`, `EntityTags` and shield mirrors
+are runtime state; skill cooldowns are saved by player-core ("Skill cooldowns").
 
 ## Events and intents
 
@@ -592,8 +691,9 @@ Sent by executors: `EvtBeingHealedNotify` (`HealHP` on a non-avatar, to the targ
 an avatar heal follows 043's debt order), `ServerGlobalValueChangeNotify` (`GetFightProperty`),
 `ServerUpdateGlobalValueNotify` (`SetGlobalValueV2`),
 `EntityTagChangeNotify` (`ChangeTag`, to every player in the target's scene), plus whatever 042
-and 043 send for the changes (fight prop, life state, buff notifies). Handled: none directly;
-044's handlers call in.
+and 043 send for the changes (fight prop, life state, buff notifies). Skill cooldowns reach the
+client through player-core's `AvatarInfo.skill_map` and `AvatarSkillInfoNotify` ("Skill
+cooldowns"). Handled: none directly; 044's handlers call in.
 
 ## Data
 
@@ -1254,6 +1354,24 @@ Unit tests:
   `the_strike_drop_ball_modifier_drops_anemo_particles_on_the_pack`.
 - `actions/skill.rs`: `an_energy_skill_start_clears_energy`,
   `skill_start_deducts_stamina_by_cost_and_ratio`.
+- Skill cooldowns: `actions/cooldown.rs`
+  `a_skill_start_queues_the_rows_cooldown_from_the_player_clock`,
+  `a_start_inside_the_cooldown_queues_one_more_charge`,
+  `the_cd_minus_ratio_shortens_within_its_row_unless_the_skill_ignores_it`,
+  `a_skill_outside_the_depot_queues_no_cooldown`,
+  `modify_avatar_skill_cd_changes_every_skill_sharing_the_cd_slot`,
+  `modify_avatar_skill_cd_by_slot_scales_the_oldest_charge_and_drops_one_cut_to_zero`,
+  `a_share_cd_skill_start_takes_the_skill_rows_share_cd_once_per_charge`,
+  `clear_share_cd_frees_the_share_cd_of_the_entitys_player`; open-shen-ecs `seam.rs`
+  `a_settle_drops_each_charge_already_over_and_moves_the_start_past_it`,
+  `the_left_time_counts_every_queued_charge_from_the_clock_and_its_lead`; resources
+  `a_skill_row_reads_its_cooldown_columns_and_the_scrambled_share_cd_id`,
+  `depot_skill_slots_follow_the_official_init_order`,
+  `the_skill_cd_actions_read_their_fields_and_the_scrambled_share_cd_id`; 043's
+  `a_cleared_share_cd_passes_at_once_and_keeps_the_others`; player-core
+  `skill_cooldowns_with_the_preserve_time_left_round_trip_and_shorter_ones_drop`,
+  `a_cooling_skill_is_listed_with_its_passed_time_and_charges`,
+  `a_costume_change_sends_the_avatars_cooling_skills`.
 - `actions/values.rs`: `set_override_map_value_is_visible_in_the_sync_state`,
   `copy_global_value_copies_between_entities`,
   `a_random_override_value_outside_the_range_is_refused`,
@@ -1369,8 +1487,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] S1 actions: `AddServerBuff` on an avatar target. `KillSelf`, `GenerateElemBall`,
   `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`, `GetFightProperty`, `SetGlobalValueV2`
   and the other value actions are built.
-- [ ] S1 actions left (`RemoveServerBuff` built, 11-23-2026 22:26:48 entry):
-  `AvatarShareCDSkillStart`, `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap`,
+- [x] Skill cooldowns (design above): `SkillCooldowns` in the seam, the `AvatarSkillStart`
+  cooldown start, `ModifyAvatarSkillCD`, `AvatarShareCDSkillStart`, `ClearShareCD`, the save in
+  player-core's `AvatarBin` and the `skill_map` and `AvatarSkillInfoNotify` sync.
+- [ ] S1 actions left (`RemoveServerBuff` built, 11-23-2026 22:26:48 entry;
+  `AvatarShareCDSkillStart` built, 11-24-2026 entry): `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap`,
   `SetOvergrowDamgeToGlobalValue` and `CopyGlobalValue`, each blocked as the 17:25:00 entry says
   (see also the 10:23:16 Progress entry).
 - [x] Special energy (design above): the fight props, the skill row keys, the gauge in `Base`,
@@ -1383,7 +1504,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `InCombat`, `AvatarSteerByCameraMixin` (stamina hold only) and `DebugMixin`.
 - [ ] Talent mixins: tests, then implementations. `ModifyAbility` and `UnlockTalentParam` landed
   with the talent params (044's `grant.rs`); `UnlockControllerConditions` stays `Other` (no
-  official server effect, 044); `ModifySkillCD` waits on S4 cooldown tracking (17:25:00).
+  official server effect, 044); `ModifySkillCD` is not built: no 7.2 config uses it (11-24-2026).
 - [x] HP debts: `actions/debt.rs` tests and executors through `HpDebtHooks`, and the `HealHP`
   hook for avatars.
 - [x] HP debts: `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP`
@@ -1417,7 +1538,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `ClampDamageReceivedMixin` and the hit predicates, tests first, with 043's `recompute.rs`.
 - [ ] S3 Snezhnaya frigid ("Snezhnaya cold"): `ChangeSnezhnayaFrigidVarMixin`'s argument 161
   tick, `ResistSnezhnayaFrigidMixin` and the zone attach, blocked on `079#snezhnaya-frigid`.
-- [ ] S4 left: `ModifyAvatarSkillCD` and skill cooldown tracking, the resistance actions, the
+- [ ] S4 left (`ModifyAvatarSkillCD` and skill cooldown tracking built, 11-24-2026): the
+  resistance actions, the
   shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says),
   the damage mixins 7.2 hides a field of (15:20:00).
 
@@ -2378,3 +2500,45 @@ the design above, official is built:
   resolved, only the site was missing. Test
   `a_revive_energy_fire_effect_dict_is_one_list_after_the_revive_action` (seen failing first).
   In-game check on `crates/open-shen-resources/src/INDEX.md` (`binout/ability/site.rs`), not run.
+- [11-24-2026] (06:30:00) Skill cooldown recovery (`feat/m8-recovery-r3`):
+  - `shareCDID` is `MGHCOOIHKFA`: the same identifier is the skill row's and `ClearShareCD`'s
+    field (one source name is one identifier in the 7.2 client), and every value is a
+    `ShareCDExcelConfigData` id. `cdTime` and `ignoreCDMinusRatio` are named in the 7.2 pack (641
+    and 324 rows); only 017's `AvatarSkillRow` lacks them.
+  - `ModifySkillCD` has no use in the 7.2 pack. `ModifyAvatarSkillCD` (145 uses) names `cdDelta`,
+    `cdRatio`, `skillID`, `skillSlot`, `doOffStage`, `target` and `predicates`, plus 7.2's
+    `LJGDCEHKPDC` (a dynamic float, 12 uses) and `NHNGMHMKHFE` (a bool, 6); neither is a 3.4
+    field.
+  - The shields' `max_shield` and shield are recovered into the v72 protocol (the global shield,
+    element shield and shield bar invokes); `attackee_hit_force_angle` is not, so the shield
+    damage side and `ShieldAbsorbed` stay refused.
+  - The damage mixin's hidden `elementTypeModifier` is `BHKOMONNCEE` on shape only (the one
+    field of its own class type, at the 3.4 field's place among the floats); unconfirmed, so the
+    mixins carrying it stay inert.
+  - Nothing built: skill cooldown tracking still has no plan holding its saved state, so
+    `AvatarShareCDSkillStart`, `ModifySkillCD` and `ModifyAvatarSkillCD` stay unbuilt.
+
+[11-24-2026] (07:39:58) Skill cooldowns on `feat/world-ability-skill-cooldowns`, built as the
+"Skill cooldowns" design says, official 3.4 `Skill` and `SkillComp`. `SkillCooldowns` sits in the
+seam; world-ability's `actions/cooldown.rs` starts a cooldown from `AvatarSkillStart` and runs
+`ModifyAvatarSkillCD`, `AvatarShareCDSkillStart` and `ClearShareCD`; player-core saves it in
+`AvatarBin.skill_cds` (22) and sends it in `AvatarInfo.skill_map` and, after a costume change,
+`AvatarSkillInfoNotify`. 017's `AvatarSkillRow` reads `cdTime`, `ignoreCDMinusRatio`, `cdSlot`
+and `shareCDID` (7.2 `MGHCOOIHKFA`, through an alias). Tests seen failing on `todo!()` stubs,
+then passing. Agent picks: the tracking is not behind `recompute_damage` (it refuses nothing);
+the save keeps the start in player time, not official `pass_cd_time`; `ClearShareCD` clears the
+share cooldown of the player owning the invoke entity's top owner; a depot change keeps the map;
+`Actor_SkillCDMinusRatio` is the clamp row. Not built: the share cooldown client sync
+(`AllShareCDDataNotify` fields not recovered in 7.2), `ModifySkillCD` (unused in 7.2),
+`ModifySkillCDByModifierCountMixin`, `ReviveDeadAvatar`'s `skillID` gate, and 7.2's
+`LJGDCEHKPDC` and `NHNGMHMKHFE` on `ModifyAvatarSkillCD` (no recovered meaning, ignored). The
+damage mixins carrying `BHKOMONNCEE` stay inert. In-game checks recorded unticked in world-ability's
+and player-core's indexes; none run.
+
+[11-24-2026] (09:18:29) On `fix/player-core-skill-info-on-enter`: a skill cooldown was lost on a
+relog and on a scene change although `AvatarInfo.skill_map` carried it. Official 3.4 sends
+`AvatarSkillInfoNotify` for each avatar joining its player's scene team (`Scene::playerEnter` via
+`notifySceneAndHostData` or its same-scene old team check, `setSceneTeamAndAddToScene`); Open
+Shen sent it only after a costume change. Now sent from world-scene's `avatar_entered` hook, to
+the avatar's own player ("Skill cooldowns", Sync). The v72 mapping (guid 1, skill_map 15) is
+complete. Test seen failing on a `todo!()` first. In-game checks on the seam's `avatar.rs`, unticked.

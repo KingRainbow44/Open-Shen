@@ -8,16 +8,17 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
-    AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityProps, AbilityState, AbilityTables,
-    AvatarRow, AvatarSkillRow, AvatarTables, BuffRow, ConfigAbility, ConfigEntity, ConfigModifier,
-    DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow,
-    GadgetTables, ItemTables, LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, PathHash,
-    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType, Sites,
-    SpecialEnergyType, Table, key_hash,
+    AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityPropRow, AbilityProps, AbilityState,
+    AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
+    ConfigAbility, ConfigEntity, ConfigModifier, CoolDown, DefaultAbilities, DynamicFloat,
+    EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables, ItemTables,
+    LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, PathHash, PathHashIndex, PathHashRow,
+    ResourcePack, SceneRow, SceneTables, ServerBuffType, ShareCdRow, Sites, SpecialEnergyType,
+    Table, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
-    PeerId, SceneId, SceneType, SkillId, Uid, UnixMillis, Vec2, Vec3,
+    PeerId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::BuffId;
 use open_shen_world_scene::aoi::{Visibility, activate_view};
@@ -44,8 +45,8 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 /// Level entity config `Level_World` gives its scene entity `LEVEL_SCENE_ABILITY`.
 const BIG_WORLD: SceneId = SceneId(3);
-/// Its level entity config `Level_Test` gives avatars `LEVEL_AVATAR_ABILITY`, and the scene
-/// `LEVEL_SCENE_ABILITY`.
+/// Its level entity config `Level_Test` gives avatars `LEVEL_AVATAR_ABILITY`, the scene
+/// `LEVEL_SCENE_ABILITY` and team entities `LEVEL_TEAM_ABILITY`.
 const LEVEL_DUNGEON: SceneId = SceneId(20020);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR: AvatarId = AvatarId(10000007);
@@ -55,6 +56,16 @@ pub(crate) const BURST_SKILL: SkillId = SkillId(10075);
 pub(crate) const STAMINA_SKILL: SkillId = SkillId(10071);
 /// Skirk's burst: a 100 gauge, 50 to start.
 pub(crate) const SPECIAL_BURST_SKILL: SkillId = SkillId(11145);
+/// Its depot holds `CD_SKILL` at slot 2, `SUB_CD_SKILL` at 0 and `ENERGY_CD_SKILL` at 5.
+pub(crate) const CD_DEPOT: SkillDepotId = SkillDepotId(1001);
+/// 6 s, one charge, cd slot 2, share cooldown `SHARE_CD`.
+pub(crate) const CD_SKILL: SkillId = SkillId(10012);
+/// 4 s, cd slot 2, ignores the cooldown minus ratio.
+pub(crate) const SUB_CD_SKILL: SkillId = SkillId(10013);
+/// 15 s, two charges.
+pub(crate) const ENERGY_CD_SKILL: SkillId = SkillId(10015);
+/// One 4 s charge.
+pub(crate) const SHARE_CD: u32 = 20050;
 pub(crate) const SWORD: AbilityHash = AbilityHash::of("Test_Sword");
 pub(crate) const SHIELD: AbilityHash = AbilityHash::of("Test_Shield");
 pub(crate) const GRANTED: AbilityHash = AbilityHash::of("Test_Granted");
@@ -64,6 +75,7 @@ pub(crate) const AVATAR_CONFIG_ABILITY: AbilityHash = AbilityHash::of("Avatar_Te
 pub(crate) const DEFAULT_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Avatar_Test_Default");
 pub(crate) const LEVEL_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Avatar");
 pub(crate) const LEVEL_SCENE_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Scene");
+pub(crate) const LEVEL_TEAM_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Team");
 pub(crate) const TEAM_ABILITY: AbilityHash = AbilityHash::of("TeamAbility_Test");
 pub(crate) const MP_LEVEL_ABILITY: AbilityHash = AbilityHash::of("SceneAbility_Test");
 /// The only target ability of the `AVATAR_GROUP` ability group.
@@ -99,7 +111,7 @@ pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 /// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
 
-const NAMES: [&str; 25] = [
+const NAMES: [&str; 26] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -123,6 +135,7 @@ const NAMES: [&str; 25] = [
     "Gadget_Test_Hidden",
     "Level_Test_Avatar",
     "Level_Test_Scene",
+    "Level_Test_Team",
     "Group_Test_Avatar",
     "Group_Test_Team",
 ];
@@ -230,6 +243,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
     let level = LevelEntity {
         avatar_abilities: entity(&[("Level_Test_Avatar", false)]).abilities,
         abilities: scene_abilities.clone(),
+        team_abilities: entity(&[("Level_Test_Team", false)]).abilities,
     };
     let world_level = LevelEntity {
         abilities: scene_abilities,
@@ -257,7 +271,15 @@ pub(crate) fn ability_tables() -> AbilityTables {
             monster_elite_ability_name: "Elite_Test".to_owned(),
             ..DefaultAbilities::default()
         },
-        props: AbilityProps::default(),
+        props: AbilityProps::from_rows(
+            "AbilityPropExcelConfigData.json",
+            vec![AbilityPropRow {
+                prop_name: "Actor_SkillCDMinusRatio".to_owned(),
+                overall_min: -5.0,
+                overall_max: 0.5,
+            }],
+        )
+        .unwrap(),
         feature_tags: FeatureTagGroups::from_rows(
             "test",
             vec![FeatureTagGroupRow {
@@ -293,7 +315,33 @@ fn skills() -> Vec<AvatarSkillRow> {
         special_energy_cost_start: 50.0,
         ..AvatarSkillRow::default()
     };
-    vec![stamina, burst, special]
+    let cooling = |id, cd_time_s, max_charge_num, cd_slot| AvatarSkillRow {
+        id,
+        cd_time_s,
+        max_charge_num,
+        cd_slot,
+        ..AvatarSkillRow::default()
+    };
+    let skill = AvatarSkillRow {
+        share_cd_id: SHARE_CD,
+        ..cooling(CD_SKILL, 6.0, 1, 2)
+    };
+    let sub = AvatarSkillRow {
+        ignore_cd_minus_ratio: true,
+        ..cooling(SUB_CD_SKILL, 4.0, 1, 2)
+    };
+    let energy = cooling(ENERGY_CD_SKILL, 15.0, 2, 0);
+    vec![stamina, burst, special, skill, sub, energy]
+}
+
+fn cd_depot() -> AvatarSkillDepotRow {
+    AvatarSkillDepotRow {
+        id: CD_DEPOT,
+        skills: vec![SkillId(10011), CD_SKILL],
+        sub_skills: vec![SUB_CD_SKILL],
+        energy_skill: ENERGY_CD_SKILL,
+        ..AvatarSkillDepotRow::default()
+    }
 }
 
 fn monster_tables() -> MonsterTables {
@@ -367,8 +415,17 @@ pub(crate) fn pack() -> ResourcePack {
         server_buff_type: ServerBuffType::Team,
         ..BuffRow::default()
     };
+    let share_cd = ShareCdRow {
+        id: SHARE_CD,
+        cool_down_list: vec![CoolDown {
+            cool_down_time_s: 4.0,
+        }],
+        max_charge_num: 1,
+        is_use_real_time: false,
+    };
     pack.set_item(ItemTables {
         buffs: Table::from_rows("BuffExcelConfigData.json", vec![heal, team]).unwrap(),
+        share_cds: Table::from_rows("ShareCDExcelConfigData.json", vec![share_cd]).unwrap(),
         ..ItemTables::default()
     });
     let avatar = AvatarRow {
@@ -380,6 +437,8 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_avatar(AvatarTables {
         avatars: Table::from_rows("AvatarExcelConfigData.json", vec![avatar]).unwrap(),
         skills: Table::from_rows("AvatarSkillExcelConfigData.json", skills()).unwrap(),
+        skill_depots: Table::from_rows("AvatarSkillDepotExcelConfigData.json", vec![cd_depot()])
+            .unwrap(),
         ability_groups: ability_groups(),
         ..AvatarTables::default()
     });
@@ -469,6 +528,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<AbilityStateChanged>);
         r.on_event(record::<open_shen_world_combat::ElementReactionTriggered>);
         r.on_event(record::<crate::AbilityCookRequested>);
+        r.on_event(record::<crate::AvatarSkillStarted>);
         r.on_intent(record_intent::<crate::UseItemFromAbility>);
     },
 };

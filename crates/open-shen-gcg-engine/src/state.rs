@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::catalog::{CardCatalog, RuleConfig};
 use crate::damage::DamageElement;
-use crate::dice::{Dice, Element};
+use crate::dice::{Dice, DieFace, Element};
+use crate::effect::Created;
 use crate::error::SetupError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
@@ -10,6 +11,7 @@ use crate::phase::{Awaiting, Phase};
 use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+use crate::trigger::ScriptCtx;
 
 /// Official `character_zone_max_size`.
 const FIXED_CHARACTERS_MAX: usize = 4;
@@ -73,6 +75,12 @@ pub struct CardState {
     pub attached_to: Option<CardGuid>,
     /// Times each script with a `per_round` limit acted this round.
     pub round_uses: BTreeMap<SkillId, u8>,
+    /// Dice an `AbsorbUnusedDice` took into this card, for a `ReclaimDice`.
+    pub absorbed: Vec<DieFace>,
+    /// The skill its creator had it prepare, besides any `prepare` of its own scripts.
+    pub prepares: Option<SkillId>,
+    /// A hand card with Invalidation (card 208): played, it does nothing.
+    pub invalidated: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -80,12 +88,16 @@ pub struct RoundVars {
     pub plays: u32,
     pub switches: u32,
     pub tunes: u32,
+    /// Cards discarded from the hand by effects or tunes.
+    pub discards: u32,
     /// Own characters defeated.
     pub defeats: u32,
     /// Skills used by operation, as official `getAIDirectUseSkillTotalNum`.
     pub skills: u32,
     /// Uses of each skill by each character, effects and talents included.
     pub skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
+    /// Characters switched in this round that have finished no skill since.
+    pub switched_in: BTreeSet<CardGuid>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -104,6 +116,10 @@ pub struct Field {
     pub passed: bool,
     pub round_vars: RoundVars,
     pub used_legend: bool,
+    /// Ids of the cards played this match.
+    pub played: BTreeSet<CardId>,
+    /// Supports that left play this match.
+    pub supports_discarded: u32,
 }
 
 /// `GCGEndReason` without `DEFAULT` and `GM`.
@@ -219,10 +235,14 @@ pub struct Duel {
     pub(crate) starting_decks: [Vec<CardId>; 2],
     /// Elements of the hits the last skill a character used dealt, reactions' included.
     pub(crate) skill_hits: Vec<DamageElement>,
-    /// The last skill a character used set off a reaction.
-    pub(crate) skill_reacted: bool,
+    /// The reaction skills the last skill a character used set off.
+    pub(crate) skill_reactions: Vec<SkillId>,
     /// Uses of each skill by each character this duel, effects and talents included.
     pub(crate) match_skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
+    /// The attacking side's dice before paying, while its attack resolves.
+    pub(crate) attack_dice: Option<usize>,
+    /// Statuses for a defeated active character, held until its side picks the next one.
+    pub(crate) chosen_statuses: Vec<(ScriptCtx, Created)>,
 }
 
 impl Duel {
@@ -271,8 +291,10 @@ impl Duel {
             log: Vec::new(),
             starting_decks: setup.seats.clone().map(|seat| seat.deck.cards),
             skill_hits: Vec::new(),
-            skill_reacted: false,
+            skill_reactions: Vec::new(),
             match_skill_uses: BTreeMap::new(),
+            attack_dice: None,
+            chosen_statuses: Vec::new(),
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
@@ -359,6 +381,9 @@ impl Duel {
             character: None,
             attached_to: None,
             round_uses: BTreeMap::new(),
+            absorbed: Vec::new(),
+            prepares: None,
+            invalidated: false,
         };
         self.cards.insert(guid, card);
 

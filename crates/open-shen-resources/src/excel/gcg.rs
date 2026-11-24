@@ -280,6 +280,8 @@ pub struct GcgSkillRow {
     pub skill_json: String,
     #[serde(deserialize_with = "nonzero")]
     pub choose_target_list: Vec<u32>,
+    /// Never used directly, as a prepared skill.
+    pub not_active: bool,
 }
 
 impl Row for GcgSkillRow {

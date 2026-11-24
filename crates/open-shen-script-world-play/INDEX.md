@@ -34,7 +34,7 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
 - `src/hide_and_seek.rs`: `GetHideAndSeekHunter`, `GetHideAndSeekMap`,
   `GetHideAndSeekPlayGalleryId` and `GetHideAndSeekPreyUidList` on the frame group's hide and
   seek play (0 or `{}` without one).
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; with a second player in the owner's world, both
     `tp 1970 211 -885 3`, then the owner runs `hideandseek start 1001039` in chat; group 133002118
     (`V3_3/HideAndSeek_Gallery_V3`) loads and both players land on its born points; 80 s later,

@@ -36,6 +36,8 @@ pub(crate) async fn start(
 
     let (match_results, queued) = mpsc::unbounded_channel();
     env.login.spawn(forward_results(env.clone(), queued));
+    // The game's copy, so the first world here has a calendar before its first login burst.
+    on_calendar_changed(&env, ActivityChangedNotify::default());
 
     Ok(tokio::spawn(async move {
         loop {
@@ -121,6 +123,7 @@ fn on_calendar_changed(env: &RuntimeEnv, notify: ActivityChangedNotify) {
         let Some(fetched) = fetched else {
             return debug!("calendar revision {revision} not fetched before shutdown");
         };
+        env_here.calendar.offer(&fetched);
 
         for world in worlds_here(&env_here) {
             let fetched = fetched.clone();

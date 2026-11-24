@@ -33,13 +33,15 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     with the initial deck of three characters and 30 cards, marked valid, and slots 1 to 4 open.
   - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without
     a relog.
-  - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
+  - [x] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
   - [ ] **In-game:** in the deck builder give a deck another card back and field, make another
     deck current and delete a third, then relog; every change is kept and the deleted deck's
     slot is empty.
-  - [ ] **In-game:** once `GCGDSChangeDeckNameReq` has a 7.2 command id, rename a deck, relog;
-    the new name is kept.
-  - [ ] **In-game:** switch an owned golden card face on and off in the collection; the card
+  - [x] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name
+    shows at once and is kept.
+  - [x] **In-game:** in a deck's design settings pick another card back, then another field; the
+    tick moves to each at once (7.2: `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848).
+  - [x] **In-game:** switch an owned golden card face on and off in the collection; the card
     shows the chosen face, also after a relog.
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start` (official
   `startWorldLevel` and `startBossLevel` first: 3307 or 3306 open, the world challenge or the
@@ -55,9 +57,17 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   (exit only) handlers, and the reward-checked start (refused at once when the bag cannot take an
   unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;
   guide, break and quest levels unchecked), unmapped on 7.2.
-  An ask or back with no duel is refused at once; every other back is forwarded, since 7.2's
-  `is_back` is unmapped. A forwarded ask is answered by multi's reply, a forwarded back by none
-  yet (`on_back_reply` sets state).
+  An ask or back with no duel is refused at once; a back is forwarded, and a decline gives the
+  duel up, forgets it and is answered at once, as official. A start whose checks pass gives an
+  active duel up first (official `startSingleGame`); one still being created refuses it. A
+  forwarded ask is answered by multi's reply, a forwarded back by none yet (`on_back_reply` sets
+  state).
+  - [ ] **In-game:** relog in the middle of a world NPC duel, leave the duel table without going
+    back, then challenge another world NPC; the new duel table loads, and after another relog
+    the first duel is not offered again.
+  - [ ] **In-game:** challenge a world card game NPC; the VS screen shows both players' avatars
+    and names, not '?', leaves "Preparing..." and the table loads with both sides' characters
+    and the first turn (7.2: `GCGGameBriefDataNotify` 8691, `GCGAskDuelRsp` 27205).
   - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
     loads, and a win shows the settle screen with the challenge rewards in the bag afterwards
     (7.2: `GCGStartChallengeByCheckRewardReq` 834, `GCGSettleNotify` 2722).
@@ -76,9 +86,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** fill a material stack that a world NPC duel's unfinished challenge rewards,
     start the duel past the exceeded-items dialog and win it; the settle screen shows that
     challenge as not finishable, and it stays unfinished in the challenge list.
-  - [ ] **In-game:** once `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by
-    relogging, then decline the prompt to go back; the client closes the prompt and stays in the
-    world, and a new duel can be started.
+  - [ ] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the
+    client closes the prompt and stays in the world, and a new duel can be started.
+  - [ ] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the
+    duel table loads again with the duel as it was.
   - [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, start one duel
     of each kind (world, character, boss); each loads dungeon 2162 at point 0 with the right table
     art.
@@ -88,8 +99,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     bag, then challenge a level whose unfinished challenge reward holds a new material; the
     exceeded-items prompt opens naming the material bag instead of the duel, and confirming it
     starts the duel.
-  - [ ] **In-game:** once `GCGSettleOptionReq.option` has a 7.2 number, after a win pick exit on
-    the settle screen (`GCGSettleNotify` 2722); the player leaves the duel table.
+  - [ ] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722,
+    `GCGSettleOptionReq` 27669); the player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi) and `LeaveDungeon`.
@@ -108,12 +119,12 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   cards and faces report to the watchers.
   - [ ] **In-game:** run `give 330019 1` from the console; the reply is not a refusal, and the
     Oceanid character card shows in the card collection without a relog.
-  - [ ] **In-game:** `give` a card face item of an owned card; the collection lists the face as
+  - [x] **In-game:** `give` a card face item of an owned card; the collection lists the face as
     unlocked at once, without a relog (7.2: `GCGDSCardFaceUnlockNotify` 25533).
   - [x] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-  - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the
+  - [x] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.
-  - [ ] **In-game:** `give` a card back item and a field item, then open a deck's appearance
+  - [x] **In-game:** `give` a card back item and a field item, then open a deck's appearance
     page without a relog; both show unlocked (7.2: `GCGDSCardBackUnlockNotify` 8953,
     `GCGDSFieldUnlockNotify` 8809).
 - `src/lib.rs`: `PLUGIN`, the deck system's open state (3304) with the initial deck it grants
@@ -122,10 +133,13 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   and daily refresh, the world challenge and boss unlock triggers, and `GCGTCInviteReq`.
 - `src/login.rs`: The login burst at rank 6800, after the open checks, slot unlocks and tavern
   character unlocks: basic,
-  level challenge, deck system, tavern, weekly guests, and the brief of an active duel.
+  level challenge, deck system (the default back and field, id 0, listed after the owned ones,
+  as official), tavern, weekly guests, and the brief of an active duel.
   - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
     screens show correct data without any client error.
   - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
+  - [x] **In-game:** log in and open a deck's design settings; the default card back and field
+    show as unlocked, with no lock.
 - `src/matching.rs`: Random PvP matching: `check_can_match` (official `checkCanMatch`: 3302,
   the match ban, the match row, its punishment, then no duel and the valid current deck as the
   seat multi keeps), `refusal_end` (the ban or punishment end the start answer carries),
@@ -178,7 +192,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** invite a tavern character, then start its level from the invite; the card
     table loads (7.2: `GCGTCInviteReq` 8457, `GCGStartChallengeByCheckRewardReq` 834).
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
-  `CreateDuel`, `LeaveDungeon` and `BackToDuel` captured, and the tavern unlock item 107020.
+  `CreateDuel`, `LeaveDungeon`, `BackToDuel` and `GiveUpDuel` captured, and the tavern unlock
+  item 107020.
 - `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
   `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
@@ -222,4 +237,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     its challenges is done; the weekly guest list marks it finished at once and after a relog,
     and the `GCG_FINISH_WEEK_CHALLENGE` achievement moves.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
-  face type of its card (gold 1, platinum 2), and the 20 deck slots' unlock rules.
+  face type of its card (gold 1, platinum 2), the 20 deck slots' unlock rules, and the duel
+  dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons.

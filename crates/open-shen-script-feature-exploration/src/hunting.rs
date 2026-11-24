@@ -72,6 +72,7 @@ fn spawn_clue(
             level,
             affixes,
             pose,
+            level_route_id,
         } => {
             let script = MonsterScript {
                 config_id: spawn.config_id,
@@ -99,6 +100,7 @@ fn spawn_clue(
             let source = SpawnSource::ScriptMonster {
                 script: &script,
                 born: MonsterBornType::NONE,
+                level_route_id: *level_route_id,
             };
             if let Err(error) = spawn_member_with_values(world, group, *level, source, &values) {
                 warn!("clue monster {} not spawned: {error}", spawn.config_id);

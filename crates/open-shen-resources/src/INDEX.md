@@ -37,7 +37,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `predicates`, and their typed params (`HealHpParams` with 7.2's heal tag, `ReviveDeadParams`,
   `ElemBallParams` with `DropElemBallType` for
   `GenerateElemBall`, `SubfieldParams` for `DropSubfield`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
-  damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`,
+  damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`, `ClearShareCdParams`,
+  `ModifySkillCdParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
@@ -85,8 +86,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   - [ ] **In-game:** on a pack built with 018's 7.2 binout name maps, log in fresh and enter the
     big world; the team entity's ability list holds the six `TeamAbility_*` abilities and the
     server log has no `AbilityInvocationFailNotify` for the team entity.
-- `binout/level_entity.rs`: `LevelEntity`, a level entity config's `avatarAbilities` and
-  `abilities` (7.2's obfuscated keys by alias).
+- `binout/level_entity.rs`: `LevelEntity`, a level entity config's `avatarAbilities`,
+  `abilities` and `teamAbilities` (7.2's obfuscated keys by alias).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and its gain items
@@ -115,7 +116,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
-  `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`),
+  `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`,
+  the bonfire's `combatDestroyDistance`),
   `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
   and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`, the fireworks rows by
   material and the launch rows; any file absent loads empty.
@@ -158,7 +160,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `cond_groups` and the `fleur_fair_dungeons`), every file optional.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
-- `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
+- `excel/avatar.rs`: Avatar, skill depot (`skill_slots`, official `initSkillDepot`'s slots), skill
+  (with its cooldown columns and 7.2's scrambled `shareCDID`), curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
   effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) and 7.2 extra level (`AvatarExtraLevelRow` by `fromLevel`) rows; the trial avatar (client columns), trial template and trial reliquary rows;
   the friendship level, card and entry rows (`FetterLevelRow`, `FetterCardRow`, `FetterRow` with
@@ -181,6 +184,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   backup list) and `DailyTaskTables` with official `findTaskReward` (and `reward_drop`, its band
   walk over one reward row), `findScoreConfig` and `findGroupReviseLevel`, plus the encounter
   point `attendance` config and the common pool's `pool` rows.
+- `excel/delivery.rs`: 062's `DeliveryTables` (`ActivityDeliveryExcelConfigData`, the daily rows
+  with each delivery quest's failing watchers, the delivery watcher rows) and
+  `quests_failed_by` (official `daily_delivery_watcher_quest_map` over the day's quests).
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
@@ -271,8 +277,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level row's reward, store caps and craft slot count, comfort levels, furniture types, furniture
   make, event (`HomeEventType`), wood (`WoodMaterial` triples) and blueprint slot rows for 075; furniture gadget
   ids, `CustomSlotRow` (the 7.2 part list names swapped back) and `CustomConfigRow` for custom
-  furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`).
-- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its
+  furniture; the furniture `jsonName` and `furniture_groups` (`server/home_group.rs`);
+  `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
+  `FishpondConfig`, each pond's `maxFishCount` from the optional
+  `BinOutput/HomeFurniture/Fishpond/Fishpond.json` (pack format 2.11).
+- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its `routeId`,
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and
   their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType` and `HuntingPosType`.
@@ -294,7 +303,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isUseRealTime` under its 7.2 key).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
-  `MpPlayMatchRow` (`maxPlayers`), `MatchPunishRow` keyed by force quit count, and `DraftRow`
+  `MpPlayMatchRow` (`maxPlayers`), `MatchPunishRow` keyed by force quit count,
+  `MatchNewRuleRow` (a dungeon sub type's new player rule, the 3.4 names with the 7.2 keys as
+  aliases), and `DraftRow`
   with `execSubType`, the twice confirm flag under its guessed 7.2 key and its `DraftPosition`s
   (padding dropped).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
@@ -364,7 +375,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow` and `TribeQuestRow` (keyed by parent quest).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
-  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`, `CatalogRow`
+  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
+  `groupId`), `CatalogRow`
   with `CatalogType` (its 3.4 code).
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.

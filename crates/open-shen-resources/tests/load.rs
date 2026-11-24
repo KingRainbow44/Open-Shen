@@ -1604,6 +1604,26 @@ fn the_real_pack_names_the_stormterror_scenes_avatar_ability() {
 }
 
 #[test]
+fn the_real_pack_names_the_first_mist_trial_scenes_team_ability() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Ability]).unwrap();
+
+    let scene = resources.scene().scenes.get(SceneId(47201)).unwrap();
+    let ability = resources.ability();
+    let level = &ability.level_entities[&scene.level_entity_config];
+    let names: Vec<&str> = level
+        .team_abilities
+        .iter()
+        .map(|entry| entry.ability_name.as_str())
+        .collect();
+    assert_eq!(names, ["ActivityAbility_MistTrialV3_Team_47201"]);
+    assert!(ability.configs.get(names[0]).is_some());
+}
+
+#[test]
 fn the_real_pack_gives_the_stormterror_scene_the_two_travelers_alone() {
     let Some(config) = real_pack() else {
         return;
@@ -1769,6 +1789,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ChangeEnviroWeather", (33, 0)),
         ("ChangeGadgetState", (2_114, 0)),
         ("ChangeTag", (1_062, 0)),
+        ("ClearShareCD", (3, 0)),
         ("ClampDamageReceivedMixin", (2, 0)),
         ("CostStaminaMixin", (46, 0)),
         ("CreateGadget", (4_409, 0)),
@@ -1793,6 +1814,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("KillServerGadget", (157, 0)),
         ("LimitHpDebtsByTagMixin", (1, 0)),
         ("LoseHP", (534, 0)),
+        ("ModifyAvatarSkillCD", (144, 0)),
         ("ModifyBeHitDamageMixin", (28, 0)),
         ("ModifyDamageCountMixin", (48, 0)),
         ("ModifyDamageMixin", (1_694, 0)),
@@ -2784,6 +2806,24 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(burst.proud_skill_group_id, 239);
     assert_eq!(burst.cost_elem_val, 80.0);
     assert_eq!(burst.max_charge_num, 1);
+    assert_eq!(burst.cd_time_s, 20.0);
+    let cooling = avatar.skills.iter().filter(|row| row.cd_time_s > 0.0);
+    assert_eq!(cooling.count(), 641);
+    let ignoring = avatar.skills.iter().filter(|row| row.ignore_cd_minus_ratio);
+    assert_eq!(ignoring.count(), 324);
+    let slotted = avatar.skills.iter().filter(|row| row.cd_slot != 0);
+    assert_eq!(slotted.count(), 29);
+    let shared: Vec<u32> = avatar
+        .skills
+        .iter()
+        .map(|row| row.share_cd_id)
+        .filter(|id| *id != 0)
+        .collect();
+    assert_eq!(shared.len(), 20);
+    assert_eq!(
+        avatar.skills.get(SkillId(20050)).unwrap().share_cd_id,
+        20050
+    );
     let with_element = avatar
         .skills
         .iter()
@@ -3463,6 +3503,8 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(camp.refresh_type_vec, [1, 3]);
     let chest = |id| tables.blossom_chests.get(id).unwrap();
     assert_eq!(chest(1).resin, 20);
+    assert_eq!(chest(1).chest_gadget_id, GadgetId(70210109));
+    assert_eq!(chest(3).chest_gadget_id, GadgetId(70210113));
     assert_eq!(tables.revise_level_grows.get(1).unwrap().grade.len(), 10);
 
     assert_eq!(tables.reputation_requests.len(), 141);

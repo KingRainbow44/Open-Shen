@@ -1295,6 +1295,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
 - **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-23-2026]` 076 stage 4 (deck and card AI
   fields).
+- `[11-24-2026]` 037, `feat/m8-recovery-r4`: the think times are not in the 7.2 client. Its
+  rule class holds two lists and seventeen scalars, each matched by value to a 3.4 or client
+  column, and none is a think time, so `Recoverable` for them is partial (measured delays only).
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
@@ -1571,6 +1574,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   file keeps today's behaviour. 052's arrangement check reads them (the scene's group, the exact
   units, the cylinder); the home scene group loading and the stake record still have no reader
   (`feat/resources-home-group-and-fleur-fair-overlays`).
+- [11-24-2026] The 7.2 client carries part of it: `BinOutput/HomeFurniture/HomeworldGroup/`
+  holds `HomeworldGroup_0001` to `_0010` with `radius`, `height` and `groupUnits` of
+  `furnitureID` (some with a pose), but no `sceneGroupMap` and no unit `groupConfigID`. Those two
+  stay server-side; the rest is client recovery for 052 once the pack carries the folder
+  (M8 recovery batch R5, `feat/m8-recovery-r5`).
 
 ### Home reward event conditions
 
@@ -2538,3 +2546,63 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `open_time` the exec's time. One login per day of a schedule.
 - **Recoverable:** full.
 - **Recorded:** `[11-24-2026]` plan 062, `feat/feature-activity-mist-trial-entry`.
+
+### GCG match punish times
+
+- **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `matching.rs`).
+- **Missing:** `GCGMatchExcelConfigData.punishTimeList`, the ban after each refused or timed out
+  card game match confirm (official `onMatchRefused`, by refuse count, the last entry repeating).
+  Without it `game.gcg.match_punish_secs` holds the list, empty by default: no punishment.
+- **Why server-side:** the 7.2 client's three match rows carry only `id`.
+- **Packets:**
+  - `PlayerGCGMatchDismissNotify` (down, 23926): a card game match the recording player refused
+    or let time out; `uid_list` (5), `match_id` (12), `reason` (6).
+  - `PlayerStartMatchRsp` (down, 21663) to the next `PlayerStartMatchReq` (up, 20106) of the same
+    card game match right after: `retcode` (3) and `punish_end_time` (14).
+- **Derivation:** `punish_end_time` minus the dismiss time is the entry at the refuse count so
+  far; refusing again and again walks the list until the ban stops growing. One recording per
+  list entry, per match row (1, 101, 102).
+- **Recoverable:** full for the entries reached while recording; the length is a guess once two
+  bans in a row are equal.
+- **Recorded:** `[11-24-2026]` plan 074, `feat/m8-recovery-r4`.
+
+### GCG week guest open conditions
+
+- **Plans:** `074_FEATURE_GCG.md` (`open-shen-feature-gcg`, `week.rs`).
+- **Missing:** what `GCGWeekLevelExcelConfigData.openQuestId` names on 7.2. 27 guests carry 101
+  (Inazuma characters), 102 (one Inazuma regular), 103 (Natlan characters) or 201 (Tartaglia),
+  none a quest id; read as official 3.4 reads it (a quest finished), they never come.
+- **Why server-side:** the 7.2 client loads the column but never reads it (its row class has
+  getters only for `id` and `npcId`); no client table is keyed 101 to 201 for these guests.
+- **Packets:**
+  - `GCGWeekChallengeInfoNotify` (down, 9792): login and each week refresh; each
+    `GCGWeekChallengeInfo` `npc_id` (8) is a guest that came.
+  - `FinishedParentQuestUpdateNotify` (down, 26691) and `QuestListUpdateNotify` (down, 24303) at
+    login, for the account's finished quests at the time of each notify above.
+- **Derivation:** the earliest progress (finished parent quests, opened regions) after which a
+  guest of each value first appears; one recording per account stage around the Inazuma,
+  Natlan and Snezhnaya archon chapters, over several weeks for the random draw.
+- **Recoverable:** partial: the condition is inferred from progress, not read.
+- **Recorded:** `[11-24-2026]` plan 074, `feat/m8-recovery-r4`.
+
+### Home block auto-gen configs
+
+- **Plans:** `052_WORLD_HOME.md` (`open-shen-world-home`, the unbuilt `HomeMarkPointNotify`).
+- **Missing:** official `ConfigHomeBlockAutoGen` per home scene and block (`centerPos`,
+  `centerRot`), read from the server's `home_scene_auto_gen` json folder. Official
+  `HomeSceneArrangementData::onDataChanged` moves each persistent and deployed piece by its
+  block's center before the mark points list them; without it a mark point would sit at the
+  arrangement's own position, which may be block-relative.
+- **Why server-side:** official loads it in `loadHomeSceneAutoGenConfig` from the server's json
+  config folder (hk4e-sources); no 7.2 dump file carries `centerPos` or `centerRot`.
+- **Packets:**
+  - `HomeMarkPointNotify` (down, 5234): entering a realm after `HomeSceneInitFinishReq`; each
+    scene's `furniture_list` positions (the moved ones) with guid and furniture id.
+  - `HomeGetArrangementInfoRsp` (down, 8885): the same realm's
+    arrangement, each piece's own position by guid.
+- **Derivation:** per block, the offset and rotation that take a piece's arrangement position to
+  its mark point position; two pieces of a block settle both. One recording per realm layout
+  (module) and room.
+- **Recoverable:** full, or nothing to recover if every block's center is the origin (the two
+  positions then agree).
+- **Recorded:** `[11-24-2026]` plan 052, `feat/m8-recovery-r5`.

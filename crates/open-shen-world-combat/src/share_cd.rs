@@ -128,6 +128,16 @@ pub fn update_share_cd(
     Ok(())
 }
 
+/// 7.2's `ClearShareCD`, which 3.4 lacks: every charge of `id` is free again at once.
+pub fn clear_share_cd(world: &mut World, player: Entity, id: ShareCdId) {
+    let Some(mut cooldowns) = world.get_mut::<ShareCooldowns>(player) else {
+        return;
+    };
+    if cooldowns.0.contains_key(&id) {
+        cooldowns.0.remove(&id);
+    }
+}
+
 /// Official `(int)(1000 * coolDownTime)`, computed in f32.
 fn cool_down_ms(row: &ShareCdRow, index: u32) -> Result<u64, ShareCdError> {
     let bad_index = ShareCdError::BadIndex { id: row.id, index };
@@ -300,6 +310,22 @@ mod tests {
             })
         );
         assert!(charges(&scene, ONE).is_empty());
+    }
+
+    #[test]
+    fn a_cleared_share_cd_passes_at_once_and_keeps_the_others() {
+        let mut scene = setup();
+        update(&mut scene, ONE, 0).unwrap();
+        update(&mut scene, TWO, 0).unwrap();
+        update(&mut scene, TWO, 1).unwrap();
+        let player = scene.player;
+
+        clear_share_cd(&mut scene.world, player, TWO);
+        clear_share_cd(&mut scene.world, player, REAL);
+
+        assert_eq!(check(&scene, TWO), Ok(()));
+        assert!(charges(&scene, TWO).is_empty());
+        assert_eq!(check(&scene, ONE), Err(ShareCdError::Cooling(ONE.0)));
     }
 
     #[test]

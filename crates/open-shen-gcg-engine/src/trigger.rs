@@ -1,11 +1,17 @@
+use std::collections::BTreeSet;
+
 use tracing::debug;
 
-use crate::catalog::{CardCatalog, CardKind};
+use crate::catalog::{CardCatalog, CardKind, SkillTag};
 use crate::damage::DamageElement;
+use crate::dice::{Cost, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId};
 use crate::resolve::Action;
-use crate::script::{CardTag, Condition, Count, Parity, Side, TriggerPoint, Value};
+use crate::script::{CardTag, Condition, Count, EventValue, Parity, Side, TriggerPoint, Value};
 use crate::state::{Duel, Life, Zone};
+
+/// A card that makes its holder's Normal Attacks Plunging Attacks.
+const FALL_ATTACK: &str = "GCG_TAG_FALL_ATTACK";
 
 /// Something that happened, as the cards of `side` hear it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +34,10 @@ pub(crate) struct Event {
     pub(crate) amount: Option<u32>,
     /// The reaction skill the damage being revised sets off.
     pub(crate) reaction: Option<SkillId>,
+    /// The elements on the damage's target before the hit.
+    pub(crate) aura: Vec<Element>,
+    /// The character a switch left.
+    pub(crate) from: Option<CardGuid>,
 }
 
 impl Event {
@@ -43,6 +53,8 @@ impl Event {
             created_before: None,
             amount: None,
             reaction: None,
+            aura: Vec::new(),
+            from: None,
         }
     }
 }
@@ -208,6 +220,42 @@ impl Duel {
             .or_else(|| self.active(self.owner(card)))
     }
 
+    /// The first `WouldBeDefeated` trigger of `character`'s attachments that holds now.
+    pub(crate) fn defeat_guard(
+        &self,
+        catalog: &CardCatalog,
+        character: CardGuid,
+    ) -> Option<Action> {
+        let event = Event {
+            character: Some(character),
+            ..Event::at(TriggerPoint::WouldBeDefeated, self.owner(character))
+        };
+        let attachments = self.character(character)?.attachments.clone();
+
+        attachments.into_iter().find_map(|card| {
+            self.scripted_skills(catalog, card)
+                .into_iter()
+                .find_map(|skill| {
+                    let script = catalog.script(skill)?;
+                    let ctx = ScriptCtx {
+                        event: Some(event.clone()),
+                        ..ScriptCtx::new(card, skill)
+                    };
+                    let index = script.triggers.iter().position(|trigger| {
+                        trigger.point == TriggerPoint::WouldBeDefeated
+                            && self.holds(catalog, &ctx, &trigger.when)
+                    })?;
+                    self.round_use_left(catalog, card, skill)
+                        .then(|| Action::Trigger {
+                            card,
+                            skill,
+                            index,
+                            event: event.clone(),
+                        })
+                })
+        })
+    }
+
     /// Whether the script of `skill` on `card` may still act this round.
     pub(crate) fn round_use_left(
         &self,
@@ -315,7 +363,7 @@ impl Duel {
                 .and_then(|card| catalog.card(self.cards[&card].id))
                 .is_some_and(|def| def.tags.contains(tag)),
             Condition::CheckParity { of, parity } => {
-                let even = self.count_of(owner, *of).is_multiple_of(2);
+                let even = self.count_of(catalog, owner, *of).is_multiple_of(2);
                 even == (*parity == Parity::Even)
             }
             Condition::CurRoundHasCharacterDie => self.fields[owner.index()].round_vars.defeats > 0,
@@ -328,16 +376,27 @@ impl Duel {
                     side != owner && self.active(side) == Some(target)
                 })
             }
-            Condition::SkillUsesThisRound { cmp, value } => {
-                let skill = event.and_then(|event| event.skill).unwrap_or(ctx.skill);
+            Condition::SkillUsesThisRound { cmp, value, skill } => {
+                let skill = skill
+                    .or_else(|| event.and_then(|event| event.skill))
+                    .unwrap_or(ctx.skill);
                 let character = event
                     .and_then(|event| event.character)
                     .or_else(|| self.cur_character(ctx.this));
                 let uses = character.map_or(0, |character| self.skill_uses(character, skill));
                 cmp.holds(number(uses), self.value(catalog, ctx, *value))
             }
-            Condition::CountOf { of, cmp, value } => {
-                let count = u32::try_from(self.count_of(owner, *of)).unwrap_or(u32::MAX);
+            Condition::CountOf {
+                of,
+                cmp,
+                value,
+                side,
+            } => {
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                let count = u32::try_from(self.count_of(catalog, whose, *of)).unwrap_or(u32::MAX);
                 cmp.holds(number(count), self.value(catalog, ctx, *value))
             }
             Condition::CardVar { token, cmp, value } => {
@@ -382,16 +441,54 @@ impl Duel {
                     .count();
                 cmp.holds(count(kinds), self.value(catalog, ctx, *value))
             }
-            Condition::DeckTagCards { tag, cmp, value } => {
+            Condition::DeckTagCards {
+                tag,
+                cmp,
+                value,
+                distinct,
+            } => {
                 let deck = &self.starting_decks[owner.index()];
-                let cards = deck
-                    .iter()
-                    .filter(|id| card_has(catalog, **id, tag))
-                    .count();
+                let tagged = deck.iter().filter(|id| card_has(catalog, **id, tag));
+                let cards = match distinct {
+                    true => tagged.collect::<BTreeSet<_>>().len(),
+                    false => tagged.count(),
+                };
                 cmp.holds(count(cards), self.value(catalog, ctx, *value))
             }
             Condition::SkillDealt { of } => self.skill_hits.iter().any(|hit| of.contains(hit)),
-            Condition::SkillReacted => self.skill_reacted,
+            Condition::SkillReacted => !self.skill_reactions.is_empty(),
+            Condition::CurCardKind { kind } => event
+                .and_then(|event| event.card)
+                .and_then(|card| catalog.card(self.cards[&card].id))
+                .is_some_and(|def| def.kind == *kind),
+            Condition::CostDice { cmp, value } => event
+                .and_then(|event| event.amount)
+                .is_some_and(|dice| cmp.holds(number(dice), self.value(catalog, ctx, *value))),
+            Condition::HasAura { target, element } => self
+                .targets(ctx, *target)
+                .first()
+                .and_then(|guid| self.character(*guid))
+                .is_some_and(|state| state.aura.elements().contains(element)),
+            Condition::SwitchedFrom { card } => event
+                .and_then(|event| event.from)
+                .is_some_and(|from| self.cards[&from].id == *card),
+            Condition::TargetAura { element } => {
+                event.is_some_and(|event| event.aura.contains(element))
+            }
+            Condition::CurCardPlayedBefore => {
+                event.and_then(|event| event.card).is_some_and(|card| {
+                    self.fields[owner.index()]
+                        .played
+                        .contains(&self.cards[&card].id)
+                })
+            }
+            Condition::CurCardIs { card } => event
+                .and_then(|event| event.card)
+                .is_some_and(|guid| self.cards[&guid].id == *card),
+            Condition::SkillReactionIn { skills } => self
+                .skill_reactions
+                .iter()
+                .any(|reaction| skills.contains(reaction)),
             Condition::SkillUsesThisMatch { cmp, value } => {
                 let skill = event.and_then(|event| event.skill).unwrap_or(ctx.skill);
                 let character = event
@@ -410,9 +507,12 @@ impl Duel {
                     Side::Own => owner,
                     Side::Opponent => owner.other(),
                 };
-                event
-                    .and_then(|event| event.character)
-                    .is_some_and(|character| self.owner(character) == wanted)
+                event.is_some_and(|event| {
+                    let side = event
+                        .character
+                        .map_or(event.side, |character| self.owner(character));
+                    side == wanted
+                })
             }
             Condition::DamageAmount { cmp, value } => event
                 .and_then(|event| event.amount)
@@ -461,6 +561,125 @@ impl Duel {
                 .hand
                 .iter()
                 .any(|guid| self.cards[guid].id == *card),
+            Condition::ChargedAttack => {
+                let normal = event
+                    .and_then(|event| event.skill)
+                    .and_then(|skill| catalog.skill(skill))
+                    .is_some_and(|def| def.tag == Some(SkillTag::Normal));
+                let side = event
+                    .and_then(|event| event.character)
+                    .map_or(owner, |character| self.owner(character));
+                let dice = self
+                    .attack_dice
+                    .unwrap_or_else(|| self.fields[side.index()].dice.len());
+                normal && dice.is_multiple_of(2)
+            }
+            Condition::CurSkillDice { cmp, value } => {
+                let dice = event
+                    .and_then(|event| event.skill)
+                    .and_then(|skill| catalog.skill(skill)?.cost.as_ref())
+                    .map_or(0, Cost::dice_count);
+                cmp.holds(count(dice), self.value(catalog, ctx, *value))
+            }
+            Condition::Passed { side } => {
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                self.fields[whose.index()].passed
+            }
+            Condition::CurSkillCost { cmp, value } => {
+                let total: u32 = event
+                    .and_then(|event| event.skill)
+                    .and_then(|skill| catalog.skill(skill)?.cost.as_ref())
+                    .map_or(0, |cost| {
+                        cost.0
+                            .iter()
+                            .filter(|item| item.kind != CostKind::Legend)
+                            .map(|item| u32::from(item.count))
+                            .sum()
+                    });
+                cmp.holds(number(total), self.value(catalog, ctx, *value))
+            }
+            Condition::InPlayVar {
+                card,
+                token,
+                cmp,
+                value,
+            } => {
+                let held = self
+                    .cards
+                    .values()
+                    .find(|state| {
+                        state.id == *card && state.owner == owner && self.in_play(state.guid)
+                    })
+                    .and_then(|state| state.tokens.get(token).copied())
+                    .unwrap_or(0);
+                cmp.holds(held, self.value(catalog, ctx, *value))
+            }
+            Condition::HitReacted => event.is_some_and(|event| event.reaction.is_some()),
+            Condition::PlungingAttack => {
+                let normal = event
+                    .and_then(|event| event.skill)
+                    .and_then(|skill| catalog.skill(skill))
+                    .is_some_and(|def| def.tag == Some(SkillTag::Normal));
+                let character = event
+                    .and_then(|event| event.character)
+                    .or_else(|| self.cur_character(ctx.this));
+                let falling = |character: CardGuid| {
+                    self.character(character).is_some_and(|state| {
+                        state.attachments.iter().any(|card| {
+                            catalog
+                                .card(self.cards[card].id)
+                                .is_some_and(|def| def.tags.iter().any(|tag| tag.0 == FALL_ATTACK))
+                        })
+                    })
+                };
+                normal
+                    && character.is_some_and(|character| {
+                        let field = &self.fields[self.owner(character).index()];
+                        field.round_vars.switched_in.contains(&character) || falling(character)
+                    })
+            }
+            Condition::CurCardCost { cmp, value } => {
+                let dice = event
+                    .and_then(|event| event.card)
+                    .and_then(|card| catalog.card(self.cards[&card].id)?.cost.as_ref())
+                    .map_or(0, Cost::dice_count);
+                cmp.holds(count(dice), self.value(catalog, ctx, *value))
+            }
+            Condition::CharactersHolding { tag, cmp, value } => {
+                let holding = self.fields[owner.index()]
+                    .characters
+                    .iter()
+                    .filter_map(|guid| self.character(*guid))
+                    .filter(|state| state.life == Life::Alive)
+                    .filter(|state| {
+                        state
+                            .attachments
+                            .iter()
+                            .any(|card| card_has(catalog, self.cards[card].id, tag))
+                    })
+                    .count();
+                cmp.holds(count(holding), self.value(catalog, ctx, *value))
+            }
+            Condition::CharacterHp { target, cmp, value } => {
+                let hp = self
+                    .living(ctx, *target)
+                    .first()
+                    .and_then(|guid| self.character(*guid))
+                    .map(|state| state.hp);
+                hp.is_some_and(|hp| cmp.holds(number(hp), self.value(catalog, ctx, *value)))
+            }
+            Condition::Active { target } => self
+                .living(ctx, *target)
+                .first()
+                .is_some_and(|character| self.active(self.owner(*character)) == Some(*character)),
+            Condition::Hurt { target } => self
+                .targets(ctx, *target)
+                .first()
+                .and_then(|guid| self.character(*guid))
+                .is_some_and(|state| state.hp < state.max_hp),
             Condition::TargetHolds { target, card } => {
                 let holder = self.targets(ctx, *target).into_iter().next();
                 holder
@@ -475,13 +694,37 @@ impl Duel {
         }
     }
 
-    fn count_of(&self, owner: Controller, of: Count) -> usize {
+    fn count_of(&self, catalog: &CardCatalog, owner: Controller, of: Count) -> usize {
         let field = &self.fields[owner.index()];
         match of {
             Count::Round => self.round as usize,
             Count::Dice => field.dice.len(),
             Count::Hand => field.hand.len(),
             Count::Summons => field.summons.len(),
+            Count::Plays => field.round_vars.plays as usize,
+            Count::DiceKinds => {
+                let faces: BTreeSet<DieFace> = field.dice.faces().iter().copied().collect();
+                faces.len()
+            }
+            Count::SupportsDiscarded => field.supports_discarded as usize,
+            Count::Supports => field.supports.len(),
+            Count::Discards => field.round_vars.discards as usize,
+            Count::ElementKinds => {
+                let elements: BTreeSet<Element> = field
+                    .characters
+                    .iter()
+                    .filter_map(|guid| self.character_element(*guid))
+                    .collect();
+                elements.len()
+            }
+            Count::EquippedCost => field
+                .characters
+                .iter()
+                .filter_map(|guid| self.character(*guid))
+                .flat_map(|state| &state.attachments)
+                .filter_map(|card| catalog.card(self.cards[card].id)?.cost.as_ref())
+                .map(Cost::dice_count)
+                .sum(),
         }
     }
 
@@ -516,6 +759,24 @@ impl Duel {
                     0
                 })
             }
+            Value::Count {
+                count: of,
+                of: side,
+            } => {
+                let owner = self.owner(ctx.this);
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                count(self.count_of(catalog, whose, of))
+            }
+            Value::Event {
+                event: EventValue::Amount,
+            } => ctx
+                .event
+                .as_ref()
+                .and_then(|event| event.amount)
+                .map_or(0, number),
             Value::Var { token } => self
                 .cards
                 .get(&ctx.this)
@@ -544,11 +805,11 @@ mod tests {
 
     use super::*;
     use crate::catalog::SkillTag;
-    use crate::dice::Element;
+    use crate::dice::{DieFace, Element};
     use crate::ids::{CardId, TokenKey};
     use crate::ops::Operation;
     use crate::output::{ActionKind, Msg};
-    use crate::script::{CardTag, Cmp, Effect, Place, Side, Target};
+    use crate::script::{CardTag, Cmp, DiceGen, Effect, Place, Side, Target, Value};
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
     };
@@ -1582,6 +1843,598 @@ mod tests {
             dice: vec![0, 1, 2],
         };
         duel.apply(&catalog, Controller::B, normal, T0).unwrap();
+
+        assert_eq!(count(&duel, status), 1);
+    }
+
+    #[test]
+    fn skill_uses_this_round_counts_a_named_skill_instead_of_the_cur_one() {
+        let (catalog, mut duel, mut ctx) = ctx_on_status(any_event());
+        let a = duel.active(Controller::A).unwrap();
+        duel.fields[0]
+            .round_vars
+            .skill_uses
+            .insert((a, SkillId(11012)), 1);
+        ctx.event = Some(Event {
+            character: Some(a),
+            skill: Some(SkillId(11011)),
+            ..any_event()
+        });
+        let named = r#"{"type": "SkillUsesThisRound", "cmp": "Eq", "value": 1, "skill": 11012}"#;
+        let cur = r#"{"type": "SkillUsesThisRound", "cmp": "Eq", "value": 1}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, named));
+        assert!(!holds_on(&duel, &catalog, &ctx, cur));
+    }
+
+    /// A's normal attack against B with `dice` Omni held, under a +1 on charged attacks.
+    fn normal_attack_with(dice: usize) -> u32 {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "DamageRevise", "delta": 1,
+                "when": {"type": "ChargedAttack"}}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, dice);
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let b = duel.active(Controller::B).unwrap();
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        duel.character(b).unwrap().hp
+    }
+
+    #[test]
+    fn a_charged_attack_is_a_normal_attack_begun_on_an_even_dice_count() {
+        let (catalog, mut duel, mut ctx) = ctx_on_status(any_event());
+        give_omni(&mut duel, Controller::A, 4);
+        let charged = r#"{"type": "ChargedAttack"}"#;
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11012)),
+            ..any_event()
+        });
+        let elemental = holds_on(&duel, &catalog, &ctx, charged);
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11011)),
+            ..any_event()
+        });
+
+        assert!(!elemental);
+        assert!(holds_on(&duel, &catalog, &ctx, charged));
+        assert_eq!(normal_attack_with(8), 10 - 3);
+        assert_eq!(normal_attack_with(7), 10 - 2);
+    }
+
+    #[test]
+    fn cur_skill_cost_counts_the_dice_and_energy_of_the_skill_row() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        let five = r#"{"type": "CurSkillCost", "cmp": "Ge", "value": 5}"#;
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11011)),
+            ..any_event()
+        });
+        let normal = holds_on(&duel, &catalog, &ctx, five);
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11013)),
+            ..any_event()
+        });
+
+        assert!(!normal);
+        assert!(holds_on(&duel, &catalog, &ctx, five));
+    }
+
+    #[test]
+    fn in_play_var_reads_a_token_of_the_owners_first_card_of_that_id() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        duel.cards
+            .get_mut(&ctx.this)
+            .unwrap()
+            .tokens
+            .insert(STAT, 2);
+        duel.cards.get_mut(&theirs).unwrap().tokens.insert(STAT, 5);
+        let reads = |card: u32, value: i32| {
+            format!(
+                r#"{{"type": "InPlayVar", "card": {card}, "token": 100, "cmp": "Eq",
+                    "value": {value}}}"#
+            )
+        };
+
+        assert!(holds_on(&duel, &catalog, &ctx, &reads(CARD, 2)));
+        assert!(holds_on(&duel, &catalog, &ctx, &reads(OTHER, 0)));
+    }
+
+    #[test]
+    fn hit_reacted_reads_whether_the_events_damage_set_off_a_reaction() {
+        let melt = Event {
+            reaction: Some(SkillId(101)),
+            ..any_event()
+        };
+        let (catalog, duel, ctx) = ctx_on_status(melt);
+        let (_, _, plain) = ctx_on_status(any_event());
+
+        assert!(duel.holds(&catalog, &ctx, &Condition::HitReacted));
+        assert!(!duel.holds(&catalog, &plain, &Condition::HitReacted));
+    }
+
+    #[test]
+    fn hurt_holds_while_the_first_character_target_names_is_below_its_maximum_hp() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let hurt = r#"{"type": "Hurt", "target": "Active"}"#;
+        let full = holds_on(&duel, &catalog, &ctx, hurt);
+
+        let a = duel.active(Controller::A).unwrap();
+        set_hp(&mut duel, a, 9);
+
+        assert!(!full);
+        assert!(holds_on(&duel, &catalog, &ctx, hurt));
+    }
+
+    #[test]
+    fn a_count_value_reads_that_count_of_the_owner() {
+        let (catalog, duel, ctx) = ctx_on_status(any_event());
+        let hand: Value = serde_json::from_str(r#"{"count": "Hand"}"#).unwrap();
+        let dice: Value = serde_json::from_str(r#"{"count": "Dice"}"#).unwrap();
+
+        let field = duel.field(Controller::A);
+        assert_eq!(duel.value(&catalog, &ctx, hand), 5);
+        assert_eq!(
+            duel.value(&catalog, &ctx, dice),
+            i32::try_from(field.dice.len()).unwrap()
+        );
+    }
+
+    #[test]
+    fn cur_card_cost_counts_the_dice_of_the_cur_cards_row() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        let card = duel.field(Controller::A).hand[0];
+        ctx.event = Some(Event {
+            card: Some(card),
+            ..any_event()
+        });
+
+        let one = r#"{"type": "CurCardCost", "cmp": "Eq", "value": 1}"#;
+        let three = r#"{"type": "CurCardCost", "cmp": "Ge", "value": 3}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, one));
+        assert!(!holds_on(&duel, &catalog, &ctx, three));
+    }
+
+    #[test]
+    fn characters_holding_counts_the_owners_characters_with_a_tagged_card() {
+        let catalog = with_card(CardCatalog::for_tests(), CARD, GcgCardType::Modify, "")
+            .tags(CARD, &["GCG_TAG_WEAPON"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let first = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let standby = Place::Status {
+            on: Target::OwnCharacter(CardId(1201)),
+        };
+        create(&mut duel, &catalog, Controller::A, CARD, standby);
+        let ctx = ScriptCtx::new(first, SkillId(0));
+
+        let two = r#"{"type": "CharactersHolding", "tag": "GCG_TAG_WEAPON", "cmp": "Eq",
+            "value": 2}"#;
+        let holding_two = holds_on(&duel, &catalog, &ctx, two);
+        set_hp(&mut duel, own[1], 0);
+
+        assert!(holding_two);
+        assert!(!holds_on(&duel, &catalog, &ctx, two));
+    }
+
+    #[test]
+    fn character_hp_reads_the_first_living_character_target_names() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let full = r#"{"type": "CharacterHp", "target": "Active", "cmp": "Eq", "value": 10}"#;
+        let any = r#"{"type": "CharacterHp", "target": "Active", "cmp": "Le", "value": 10}"#;
+        let living = holds_on(&duel, &catalog, &ctx, full);
+
+        let a = duel.active(Controller::A).unwrap();
+        set_hp(&mut duel, a, 0);
+
+        assert!(living);
+        assert!(!holds_on(&duel, &catalog, &ctx, any));
+    }
+
+    #[test]
+    fn active_holds_for_its_sides_living_active_character_only() {
+        let (catalog, duel, ctx) = ctx_on_status(any_event());
+
+        let cryo = r#"{"type": "Active", "target": {"OwnCharacter": 1101}}"#;
+        let hydro = r#"{"type": "Active", "target": {"OwnCharacter": 1201}}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, cryo));
+        assert!(!holds_on(&duel, &catalog, &ctx, hydro));
+    }
+
+    #[test]
+    fn an_event_amount_value_reads_the_events_amount_or_zero() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        let amount: Value = serde_json::from_str(r#"{"event": "Amount"}"#).unwrap();
+        let none = duel.value(&catalog, &ctx, amount);
+
+        ctx.event = Some(Event {
+            amount: Some(3),
+            ..any_event()
+        });
+
+        assert_eq!(none, 0);
+        assert_eq!(duel.value(&catalog, &ctx, amount), 3);
+    }
+
+    #[test]
+    fn count_of_plays_reads_the_cards_the_owner_played_this_round() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let one = r#"{"type": "CountOf", "of": "Plays", "cmp": "Eq", "value": 1}"#;
+        let none = holds_on(&duel, &catalog, &ctx, one);
+
+        duel.fields[0].round_vars.plays = 1;
+
+        assert!(!none);
+        assert!(holds_on(&duel, &catalog, &ctx, one));
+    }
+
+    #[test]
+    fn declare_end_is_heard_by_the_side_that_passed() {
+        let catalog = holding(GcgCardType::OnStage, &counting("DeclareEnd"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(count(&duel, own), 1);
+        assert_eq!(count(&duel, theirs), 0);
+    }
+
+    #[test]
+    fn before_action_is_heard_as_each_turn_of_its_side_opens() {
+        let catalog = holding(GcgCardType::OnStage, &counting("BeforeAction"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        give_omni(&mut duel, Controller::B, 8);
+        let own = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let normal = || Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+
+        duel.apply(&catalog, Controller::A, normal(), T0).unwrap();
+        let after_one = (count(&duel, own), count(&duel, theirs));
+        duel.apply(&catalog, Controller::B, normal(), T0).unwrap();
+
+        assert_eq!(after_one, (0, 1));
+        assert_eq!((count(&duel, own), count(&duel, theirs)), (1, 1));
+    }
+
+    #[test]
+    fn card_leave_play_is_heard_by_the_owners_cards_and_either_side_ones_hear_both() {
+        let summon_id = 900_003;
+        let either = r#""triggers": [{"point": "CardLeavePlay", "either_side": true,
+            "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            CARD,
+            GcgCardType::Assist,
+            &counting("CardLeavePlay"),
+        );
+        let catalog = with_card(catalog, OTHER, GcgCardType::Assist, either);
+        let catalog = with_card(catalog, summon_id, GcgCardType::Summon, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let support = Place::Support { side: Side::Own };
+        let plain = create(&mut duel, &catalog, Controller::A, CARD, support);
+        let both = create(&mut duel, &catalog, Controller::A, OTHER, support);
+        let summon = Place::Summon { side: Side::Own };
+        let destroy = || Effect::DestroyCard {
+            target: Target::This,
+            card: None,
+        };
+
+        let own = create(&mut duel, &catalog, Controller::A, summon_id, summon);
+        run(&mut duel, &catalog, own, destroy());
+        let theirs = create(&mut duel, &catalog, Controller::B, summon_id, summon);
+        run(&mut duel, &catalog, theirs, destroy());
+        let a = duel.active(Controller::A).unwrap();
+        create(&mut duel, &catalog, Controller::A, summon_id, ON_CHARACTER);
+        let lethal = Effect::Damage {
+            element: DamageElement::Piercing,
+            amount: Value::Const(10),
+            target: Target::Active,
+        };
+        run(&mut duel, &catalog, a, lethal);
+
+        assert_eq!(count(&duel, plain), 2);
+        assert_eq!(count(&duel, both), 3);
+    }
+
+    #[test]
+    fn cur_card_kind_and_cur_card_is_read_the_events_card() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        ctx.event = Some(Event {
+            card: Some(ctx.this),
+            ..any_event()
+        });
+
+        let kind = |kind| format!(r#"{{"type": "CurCardKind", "kind": "{kind}"}}"#);
+        let is = |card| format!(r#"{{"type": "CurCardIs", "card": {card}}}"#);
+
+        assert!(holds_on(&duel, &catalog, &ctx, &kind("OnStage")));
+        assert!(!holds_on(&duel, &catalog, &ctx, &kind("Summon")));
+        assert!(holds_on(&duel, &catalog, &ctx, &is(CARD)));
+        assert!(!holds_on(&duel, &catalog, &ctx, &is(OTHER)));
+    }
+
+    #[test]
+    fn skill_reaction_in_reads_the_reaction_skills_the_last_skill_set_off() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let b = duel.active(Controller::B).unwrap();
+        let aura = &mut duel.character_mut(b).unwrap().aura;
+        aura.apply(Element::Pyro, catalog.reactions(), &[101]);
+        give_omni(&mut duel, Controller::A, 8);
+        let melt = r#"{"type": "SkillReactionIn", "skills": [101]}"#;
+        let vaporize = r#"{"type": "SkillReactionIn", "skills": [102]}"#;
+        let before = holds_on(&duel, &catalog, &ctx, melt);
+
+        let elemental = Operation::Attack {
+            skill: SkillId(11012),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
+
+        assert!(!before);
+        assert!(holds_on(&duel, &catalog, &ctx, melt));
+        assert!(!holds_on(&duel, &catalog, &ctx, vaporize));
+    }
+
+    #[test]
+    fn count_of_element_kinds_counts_the_distinct_elements_of_the_owners_characters() {
+        let (catalog, duel, ctx) = ctx_on_status(any_event());
+        let three = r#"{"type": "CountOf", "of": "ElementKinds", "cmp": "Eq", "value": 3}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, three));
+    }
+
+    #[test]
+    fn equipped_cost_sums_attached_card_dice_and_a_count_value_can_read_the_opponent() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        create(&mut duel, &catalog, Controller::B, CARD, ON_CHARACTER);
+        let own: Value = serde_json::from_str(r#"{"count": "EquippedCost"}"#).unwrap();
+        let theirs: Value =
+            serde_json::from_str(r#"{"count": "EquippedCost", "of": "Opponent"}"#).unwrap();
+
+        assert_eq!(duel.value(&catalog, &ctx, own), 0);
+        assert_eq!(duel.value(&catalog, &ctx, theirs), 1);
+    }
+
+    #[test]
+    fn cur_card_played_before_holds_once_its_owner_played_that_id_this_match() {
+        let (catalog, mut duel, mut ctx) = ctx_on_status(any_event());
+        give_omni(&mut duel, Controller::A, 4);
+        let card = duel.field(Controller::A).hand[0];
+        ctx.event = Some(Event {
+            card: Some(card),
+            ..any_event()
+        });
+        let before = r#"{"type": "CurCardPlayedBefore"}"#;
+        let fresh = holds_on(&duel, &catalog, &ctx, before);
+
+        let op = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, op, T0).unwrap();
+
+        assert!(!fresh);
+        assert!(holds_on(&duel, &catalog, &ctx, before));
+    }
+
+    #[test]
+    fn count_of_dice_kinds_counts_the_distinct_faces_of_the_owners_dice() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        duel.fields[0].dice = crate::dice::Dice::new(vec![
+            DieFace::Omni,
+            DieFace::Omni,
+            DieFace::Of(Element::Geo),
+        ]);
+        let two = r#"{"type": "CountOf", "of": "DiceKinds", "cmp": "Eq", "value": 2}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, two));
+    }
+
+    #[test]
+    fn count_of_supports_discarded_counts_the_owners_supports_that_left_play_this_match() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let support = Place::Support { side: Side::Own };
+        let kept = create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            TestCatalog::SUPPORT.0,
+            support,
+        );
+        let gone = create(&mut duel, &catalog, Controller::A, CARD, support);
+        let destroy = Effect::DestroyCard {
+            target: Target::This,
+            card: None,
+        };
+
+        run(&mut duel, &catalog, gone, destroy);
+
+        let one = r#"{"type": "CountOf", "of": "SupportsDiscarded", "cmp": "Eq", "value": 1}"#;
+        assert!(duel.in_play(kept));
+        assert!(holds_on(&duel, &catalog, &ctx, one));
+    }
+
+    #[test]
+    fn count_of_supports_counts_the_supports_in_play_of_the_side_it_names() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let support = Place::Support { side: Side::Own };
+        create(&mut duel, &catalog, Controller::B, CARD, support);
+        let own = r#"{"type": "CountOf", "of": "Supports", "cmp": "Eq", "value": 0}"#;
+        let theirs = r#"{"type": "CountOf", "of": "Supports", "cmp": "Eq", "value": 1,
+            "side": "Opponent"}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, own));
+        assert!(holds_on(&duel, &catalog, &ctx, theirs));
+    }
+
+    #[test]
+    fn a_tune_is_heard_as_a_discard_and_counted_among_the_rounds_discards() {
+        let catalog = holding(GcgCardType::OnStage, &counting("Discard"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let own = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let card = duel.field(Controller::A).hand[0];
+
+        duel.apply(
+            &catalog,
+            Controller::A,
+            Operation::Tune { card, die: 0 },
+            T0,
+        )
+        .unwrap();
+
+        let ctx = ScriptCtx::new(own, SkillId(0));
+        let one = r#"{"type": "CountOf", "of": "Discards", "cmp": "Eq", "value": 1}"#;
+        assert_eq!(count(&duel, own), 1);
+        assert_eq!(count(&duel, theirs), 0);
+        assert!(holds_on(&duel, &catalog, &ctx, one));
+    }
+
+    #[test]
+    fn deck_tag_cards_distinct_counts_each_id_once() {
+        let (catalog, duel, ctx) = ctx_on_status(any_event());
+        let distinct = r#"{"type": "DeckTagCards", "tag": "GCG_TAG_FOOD", "cmp": "Eq", "value": 1,
+            "distinct": true}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, distinct));
+    }
+
+    #[test]
+    fn cur_skill_dice_counts_the_dice_of_the_skill_row_without_energy() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        let three = r#"{"type": "CurSkillDice", "cmp": "Eq", "value": 3}"#;
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11013)),
+            ..any_event()
+        });
+
+        assert!(holds_on(&duel, &catalog, &ctx, three));
+    }
+
+    #[test]
+    fn passed_reads_whether_the_side_declared_the_end_of_its_round() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let own = r#"{"type": "Passed", "side": "Own"}"#;
+        let theirs = r#"{"type": "Passed", "side": "Opponent"}"#;
+
+        duel.fields[1].passed = true;
+
+        assert!(!holds_on(&duel, &catalog, &ctx, own));
+        assert!(holds_on(&duel, &catalog, &ctx, theirs));
+    }
+
+    #[test]
+    fn event_on_side_reads_the_events_side_when_it_names_no_character() {
+        let (catalog, duel, ctx) = ctx_on_status(Event::at(TriggerPoint::GainDice, Controller::B));
+        let theirs = r#"{"type": "EventOnSide", "side": "Opponent"}"#;
+
+        assert!(holds_on(&duel, &catalog, &ctx, theirs));
+    }
+
+    #[test]
+    fn gain_dice_is_heard_once_per_die_an_effect_gives() {
+        let catalog = holding(GcgCardType::OnStage, &counting("GainDice"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let two = Effect::GenDice {
+            face: DiceGen::Omni,
+            count: Value::Const(2),
+        };
+
+        run(&mut duel, &catalog, own, two);
+
+        assert_eq!(count(&duel, own), 2);
+        assert_eq!(count(&duel, theirs), 0);
+    }
+
+    #[test]
+    fn a_normal_attack_by_a_holder_of_a_fall_attack_card_is_plunging() {
+        let fall = TestCatalog::EVENT.0 + 5;
+        let catalog = with_card(
+            CardCatalog::for_tests().tags(fall, &["GCG_TAG_FALL_ATTACK"]),
+            CARD,
+            GcgCardType::OnStage,
+            "",
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let on_a = Place::Status { on: Target::Active };
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let normal = Event {
+            character: Some(a),
+            skill: Some(SkillId(11011)),
+            ..any_event()
+        };
+        let ctx = ScriptCtx {
+            event: Some(normal),
+            ..ScriptCtx::new(status, SkillId(0))
+        };
+        let plunging = r#"{"type": "PlungingAttack"}"#;
+        let before = holds_on(&duel, &catalog, &ctx, plunging);
+
+        create(&mut duel, &catalog, Controller::A, fall, on_a);
+
+        assert!(!before);
+        assert!(holds_on(&duel, &catalog, &ctx, plunging));
+    }
+
+    #[test]
+    fn has_aura_reads_the_elements_on_the_first_character_target_names() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let b = duel.active(Controller::B).unwrap();
+        let aura = &mut duel.character_mut(b).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[]);
+        let has = |element| {
+            format!(r#"{{"type": "HasAura", "target": "OpponentActive", "element": "{element}"}}"#)
+        };
+
+        assert!(holds_on(&duel, &catalog, &ctx, &has("Cryo")));
+        assert!(!holds_on(&duel, &catalog, &ctx, &has("Pyro")));
+    }
+
+    #[test]
+    fn switched_from_reads_the_character_a_switch_left() {
+        let body = r#""triggers": [{"point": "AfterSwitch",
+            "when": {"type": "SwitchedFrom", "card": 1101},
+            "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = holding(GcgCardType::OnStage, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        give_omni(&mut duel, Controller::B, 8);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let to = |duel: &Duel, slot: usize| Operation::SelectOnStage {
+            character: duel.field(Controller::A).characters[slot],
+            dice: vec![0],
+        };
+        let pass_b = Operation::Pass;
+
+        duel.apply(&catalog, Controller::A, to(&duel, 1), T0)
+            .unwrap();
+        duel.apply(&catalog, Controller::B, pass_b, T0).unwrap();
+        duel.apply(&catalog, Controller::A, to(&duel, 0), T0)
+            .unwrap();
 
         assert_eq!(count(&duel, status), 1);
     }

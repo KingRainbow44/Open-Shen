@@ -54,6 +54,8 @@ pub struct WidgetRow {
     pub lasting_time_s: u32,
     pub max_count_in_scene: u32,
     pub max_count_by_player: u32,
+    /// The bonfire's: a fight starting this close takes the world's bonfires away.
+    pub combat_destroy_distance: f32,
     pub invalid_scene_ids: Vec<SceneId>,
     pub ability_group_name: String,
     /// What an attach ability group widget's quick use toggles.
@@ -294,6 +296,20 @@ mod tests {
             serde_json::from_str(legacy).unwrap(),
             Vec::new(),
         )
+    }
+
+    #[test]
+    fn a_bonfire_row_reads_its_combat_destroy_distance() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": { "220006": { "$type": "MFHKLODLEDM", "cdGroup": 11,
+                "combatDestroyDistance": 40.0, "gadgetId": 70500003, "lastingTime": 300 } } }"#,
+            r#"{ "widgets": {} }"#,
+        );
+
+        let bonfire = tables.widget(ItemId(220006)).unwrap();
+
+        assert_eq!(bonfire.combat_destroy_distance, 40.0);
+        assert_eq!(bonfire.lasting_time_s, 300);
     }
 
     #[test]

@@ -173,6 +173,7 @@ impl TestCatalog {
             skill_tag_list: vec![skill_tag(tag)],
             skill_json: script.to_owned(),
             choose_target_list: Vec::new(),
+            not_active: false,
         });
 
         self
@@ -246,11 +247,33 @@ impl TestCatalog {
         self
     }
 
+    /// Marks skill `id` `notActive`.
+    pub fn not_active(mut self, id: u32) -> Self {
+        for row in &mut self.skills {
+            if row.id == id {
+                row.not_active = true;
+            }
+        }
+
+        self
+    }
+
     /// Replaces the `tagList` of card `id`.
     pub fn tags(mut self, id: u32, tags: &[&str]) -> Self {
         for row in &mut self.cards {
             if row.id == id {
                 row.tag_list = tags.iter().map(|tag| (*tag).to_owned()).collect();
+            }
+        }
+
+        self
+    }
+
+    /// Replaces the `chooseTargetList` of card `id`.
+    pub fn choose(mut self, id: u32, choose: &[u32]) -> Self {
+        for row in &mut self.cards {
+            if row.id == id {
+                row.choose_target_list = choose.to_vec();
             }
         }
 
@@ -431,6 +454,7 @@ mod duels {
                 one_per_side: false,
                 usage: None,
                 shield: None,
+                prepare: None,
             },
         );
 

@@ -118,6 +118,15 @@ message AvatarBin {
   uint32 weapon_skin_id = 20;
   // Set only for a mirror avatar.
   MirrorBin mirror = 21;
+  // Skill id to its queued cooldowns, only with the preserve time left, official `skill_map`.
+  map<uint32, SkillCdBin> skill_cds = 22;
+}
+
+// Official `AvatarSkillBin` keeps the passed time; the player clock stops offline, so a start holds.
+message SkillCdBin {
+  // Player clock ms the oldest charge started.
+  fixed64 cd_start_ms = 1;
+  repeated uint32 full_cd_time_list = 2;
 }
 
 message FetterBin {

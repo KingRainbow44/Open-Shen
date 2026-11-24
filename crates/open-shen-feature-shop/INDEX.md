@@ -117,7 +117,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
     screen, five times; the pass is in the Paimon menu every time, and when
     `BattlePassAllDataNotify` lacks `cur_schedule` a `BattlePassCurScheduleUpdateNotify` with it
     follows within seconds.
-  - [ ] **In-game:** with a `battle-pass` entry set, have a second player join the host's world;
+  - [x] **In-game:** with a `battle-pass` entry set, have a second player join the host's world;
     the host's gate trace shows no `BattlePassCurScheduleUpdateNotify` for the join.
 - `src/lib.rs`: `PLUGIN` (`feature-shop`), its registrations and the burst rank pins.
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -165,7 +165,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   record, the purchase to the shop watchers and the save request).
   - [x] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
     the item arrives; relog and the count is still lower.
-  - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows
+  - [x] **In-game:** try to buy more than the remaining count from a city shop; the client shows
     the limit and nothing is charged.
 - `src/shop/goods.rs`: `goods_view`: visibility, level range and quest preconditions, the bought
   count of the current cycle and what is left.
@@ -183,7 +183,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `free_recharge`, on by default, which the game's preset sets from `[game.shop]`).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
   `next_refresh` and the day, week and wall clock helpers.
-  - [ ] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run
+  - [x] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run
     `tp 2683 200 -1642 3` (Mondstadt), open Blanche's general goods (shop 1004) and select Wheat;
     its refresh countdown ends at 04:00 New York time (09:00 UTC in winter), not 04:00 UTC.
 - `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
