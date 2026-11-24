@@ -465,14 +465,11 @@ pub fn restart(
     player: Entity,
     reason: RestartReason,
 ) -> Result<Entity, DungeonError> {
-    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let scene = check_restart(world, player, reason)?;
     let instance = world
         .get::<DungeonScene>(scene)
         .ok_or(DungeonError::NotInDungeon)?;
     let (id, scene_id) = (instance.def.id, instance.def.scene_id);
-    if let Err(retcode) = may_restart(world, player, instance, reason) {
-        return Err(DungeonError::Refused(id, retcode));
-    }
     let players = instance.players.clone();
 
     reset(world, scene);
@@ -489,6 +486,22 @@ pub fn restart(
             warn!("{uid} is not moved by the restart of dungeon {id}: {retcode:?}");
         }
     }
+    Ok(scene)
+}
+
+/// Official `checkRestartDungeon`'s world checks alone; the dungeon scene on success.
+pub(crate) fn check_restart(
+    world: &World,
+    player: Entity,
+    reason: RestartReason,
+) -> Result<Entity, DungeonError> {
+    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let instance = world
+        .get::<DungeonScene>(scene)
+        .ok_or(DungeonError::NotInDungeon)?;
+    may_restart(world, player, instance, reason)
+        .map_err(|retcode| DungeonError::Refused(instance.def.id, retcode))?;
+
     Ok(scene)
 }
 

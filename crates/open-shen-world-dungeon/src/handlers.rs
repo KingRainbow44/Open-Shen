@@ -3,16 +3,17 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     DungeonDieOptionReq, DungeonDieOptionRsp, DungeonPlayerDieReq, DungeonPlayerDieRsp,
-    DungeonRestartReq, DungeonRestartRsp, PlayerDieType, PlayerQuitDungeonReq,
-    PlayerQuitDungeonRsp,
+    DungeonRestartInviteReplyReq, DungeonRestartInviteReplyRsp, DungeonRestartReq,
+    DungeonRestartRsp, PlayerDieType, PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
 };
 use open_shen_types::Retcode;
 use open_shen_world_combat::{HpReason, all_avatar_die};
 use open_shen_world_scene::enter::is_entering;
 use tracing::debug;
 
-use crate::enter::{Departure, QuitReason, RestartReason, quit_request, restart};
+use crate::enter::{Departure, QuitReason, quit_request};
 use crate::instance::{DungeonScene, dungeon_of};
+use crate::restart;
 use crate::revive::{DieOption, die_option, revives_used};
 
 fn retcode<T>(result: Result<T, crate::DungeonError>) -> Retcode {
@@ -47,11 +48,23 @@ pub(crate) fn on_restart(
     let dungeon_id = dungeon_of(world, ctx.player)
         .and_then(|scene| world.get::<DungeonScene>(scene))
         .map_or(0, |instance| instance.def.id.0);
-    let retcode = retcode(restart(world, ctx.player, RestartReason::DailyRestart));
+    let retcode = retcode(restart::request(world, ctx.player));
     DungeonRestartRsp {
         retcode: retcode.0,
         dungeon_id,
         ..DungeonRestartRsp::default()
+    }
+}
+
+pub(crate) fn on_restart_invite_reply(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DungeonRestartInviteReplyReq,
+) -> DungeonRestartInviteReplyRsp {
+    let retcode = retcode(restart::reply(world, ctx.player, req.is_accept));
+    DungeonRestartInviteReplyRsp {
+        retcode: retcode.0,
+        ..DungeonRestartInviteReplyRsp::default()
     }
 }
 
