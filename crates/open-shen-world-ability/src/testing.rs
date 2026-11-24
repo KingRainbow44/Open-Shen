@@ -44,8 +44,8 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 /// Level entity config `Level_World` gives its scene entity `LEVEL_SCENE_ABILITY`.
 const BIG_WORLD: SceneId = SceneId(3);
-/// Its level entity config `Level_Test` gives avatars `LEVEL_AVATAR_ABILITY`, and the scene
-/// `LEVEL_SCENE_ABILITY`.
+/// Its level entity config `Level_Test` gives avatars `LEVEL_AVATAR_ABILITY`, the scene
+/// `LEVEL_SCENE_ABILITY` and team entities `LEVEL_TEAM_ABILITY`.
 const LEVEL_DUNGEON: SceneId = SceneId(20020);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR: AvatarId = AvatarId(10000007);
@@ -64,6 +64,7 @@ pub(crate) const AVATAR_CONFIG_ABILITY: AbilityHash = AbilityHash::of("Avatar_Te
 pub(crate) const DEFAULT_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Avatar_Test_Default");
 pub(crate) const LEVEL_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Avatar");
 pub(crate) const LEVEL_SCENE_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Scene");
+pub(crate) const LEVEL_TEAM_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Team");
 pub(crate) const TEAM_ABILITY: AbilityHash = AbilityHash::of("TeamAbility_Test");
 pub(crate) const MP_LEVEL_ABILITY: AbilityHash = AbilityHash::of("SceneAbility_Test");
 /// The only target ability of the `AVATAR_GROUP` ability group.
@@ -99,7 +100,7 @@ pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 /// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
 
-const NAMES: [&str; 25] = [
+const NAMES: [&str; 26] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -123,6 +124,7 @@ const NAMES: [&str; 25] = [
     "Gadget_Test_Hidden",
     "Level_Test_Avatar",
     "Level_Test_Scene",
+    "Level_Test_Team",
     "Group_Test_Avatar",
     "Group_Test_Team",
 ];
@@ -230,6 +232,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
     let level = LevelEntity {
         avatar_abilities: entity(&[("Level_Test_Avatar", false)]).abilities,
         abilities: scene_abilities.clone(),
+        team_abilities: entity(&[("Level_Test_Team", false)]).abilities,
     };
     let world_level = LevelEntity {
         abilities: scene_abilities,
