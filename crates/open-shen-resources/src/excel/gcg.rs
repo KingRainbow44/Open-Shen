@@ -726,6 +726,7 @@ pub struct GcgWeekLevelRow {
     pub cond_quest_list: Vec<QuestId>,
     pub open_quest_id: QuestId,
     pub open_gcg_level: u32,
+    pub is_use_stand_scene_point: bool,
 }
 
 impl GcgWeekLevelRow {
@@ -1334,12 +1335,13 @@ mod tests {
             r#"{"iconName": "UI_AvatarIcon_Ganyu", "id": 201, "levelCondList": [{"gcgLevel": 1,
                 "levelId": 2011}, {"gcgLevel": 3, "levelId": 2012}, {"gcgLevel": 5,
                 "levelId": 2013}, {}], "npcId": 9510, "npcType": "WEEK_NPC_CHARACTER",
-                "openGcgLevel": 3}"#,
+                "openGcgLevel": 3, "isUseStandScenePoint": true}"#,
         )
         .unwrap();
 
         assert_eq!(guest.npc_type, GcgWeekNpcType::Character);
         assert_eq!(guest.open_gcg_level, 3);
+        assert!(guest.is_use_stand_scene_point);
         assert_eq!(guest.level_at(0), 0);
         assert_eq!(guest.level_at(1), 2011);
         assert_eq!(guest.level_at(4), 2012);
