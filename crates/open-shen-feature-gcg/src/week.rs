@@ -16,6 +16,7 @@ use crate::challenge::{self, Settle, SettleResult};
 use crate::deck;
 use crate::duel::StartError;
 use crate::model::{GameId, GcgChallenges, GcgProgress, GcgTavern, WeekGuest, WeekState};
+use crate::scene;
 use crate::tavern::SCENE_BUILDER_OPEN_STATE;
 
 /// Official `OPEN_STATE_GCG_WEEK_CHALLENGE`.
@@ -438,7 +439,7 @@ impl Pools {
                 continue;
             }
             let pool = pools.of_kind(GuestKind::of(row));
-            if is_busy(row, inputs.quests) {
+            if is_busy(&row.cond_quest_list, inputs.quests) {
                 pool.busy.insert(row.id);
             } else {
                 pool.free.insert(row.id);
@@ -480,7 +481,7 @@ impl Pools {
 }
 
 /// Uniform, as official weighs every guest 1.
-fn take_any(ids: &mut BTreeSet<u32>, rng: &mut WorldRng) -> u32 {
+pub(crate) fn take_any<T: Ord + Copy>(ids: &mut BTreeSet<T>, rng: &mut WorldRng) -> T {
     let count = u32::try_from(ids.len()).unwrap_or(u32::MAX);
     let index = usize::try_from(rng.below(count)).unwrap_or_default();
     let id = *ids
@@ -496,9 +497,9 @@ fn is_opened(row: &GcgWeekLevelRow, quests: &dyn Fn(QuestId) -> QuestState) -> b
     row.open_quest_id == QuestId(0) || quests(row.open_quest_id) == QuestState::Finished
 }
 
-/// Official `isNpcCondQuestAllValid`, inverted: a guest is busy while one of its quests runs.
-fn is_busy(row: &GcgWeekLevelRow, quests: &dyn Fn(QuestId) -> QuestState) -> bool {
-    row.cond_quest_list
+/// Official `is*CondQuestAllValid`, inverted: a guest is busy while one of its quests runs.
+pub(crate) fn is_busy(cond_quests: &[QuestId], quests: &dyn Fn(QuestId) -> QuestState) -> bool {
+    cond_quests
         .iter()
         .any(|&quest| quests(quest) == QuestState::Unfinished)
 }
@@ -521,6 +522,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity, uid: Uid) {
 pub(crate) fn on_opened(world: &mut World, player: Entity, uid: Uid) {
     if update(world, player, refresh) {
         send_info(world, player, uid, true);
+        scene::broadcast(world, player, uid);
     }
 }
 
@@ -537,6 +539,7 @@ pub(crate) fn on_daily_refresh(world: &mut World, player: Entity, uid: Uid) {
     });
     if changed {
         send_info(world, player, uid, true);
+        scene::broadcast(world, player, uid);
     }
 }
 
@@ -544,10 +547,11 @@ pub(crate) fn on_daily_refresh(world: &mut World, player: Entity, uid: Uid) {
 pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     if is_open(world, player, WEEK_OPEN_STATE) && update(world, player, level_up) {
         send_info(world, player, uid, true);
+        scene::broadcast(world, player, uid);
     }
 }
 
-/// Runs `step` on the player's week, writing it back only when it changed.
+/// Runs `step` on the player's week and seats its new guests, writing it back when it changed.
 fn update<R>(
     world: &mut World,
     player: Entity,
@@ -557,6 +561,10 @@ fn update<R>(
     let gcg_level = gcg_level(world, player);
     let clock = clock(world);
     let before = current_week(world, player);
+    let scene = world
+        .get::<GcgTavern>(player)
+        .map(|tavern| tavern.scene.clone())
+        .unwrap_or_default();
 
     let mut week = before.clone();
     let result = world.resource_scope(|world, mut rng: Mut<WorldRng>| {
@@ -568,7 +576,10 @@ fn update<R>(
             clock,
             quests: &quests,
         };
-        step(&mut week, &inputs, &mut rng)
+        let result = step(&mut week, &inputs, &mut rng);
+        scene::seat_new_guests(&mut week, &scene, data.gcg(), &mut rng);
+
+        result
     });
 
     if week.refreshed_at != before.refreshed_at {
