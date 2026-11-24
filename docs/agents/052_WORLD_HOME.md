@@ -1694,3 +1694,12 @@ None.
   points are client data already in the pack (client recovery, nothing for 079). Tests seen
   failing first. The changed fish code unticks the earlier fish in-game checks; three new ones in
   the crate's and the seam's `INDEX.md`, none run. Tanks still have no capacity, so no tank fish.
+- [11-24-2026] (15:47:21) In-game lead's L3-15 once more on `fix/game-teapot-home-room`. The
+  room shell's empty spawn poses are what official sends too: official `HomeBlockData` copies
+  `persistent_furniture_list` from `scene<N>_home_config.json`, whose pieces carry no pose in the
+  3.4 copy or the 7.2 client's, so nothing goes to 079. Compared with official, the room jump,
+  `HomeTransferReq` and the safe point all entered with `TransPoint` (42), the placeholder noted
+  on 11-21; official `onHomeSceneJumpReq` and `onHomeTransferReq` use
+  `ENTER_REASON_HOME_SCENE_JUMP` (68), so 041 now has `TransferReason::HomeSceneJump` and the
+  three moves use it. Whether the 7.2 client builds the room only on that reason is not settled
+  statically; the in-game check on the crate's `INDEX.md` asks for the trace, not run.

@@ -219,12 +219,12 @@ pub enum TransferReason {
     Login, DungeonReviveOnWaypoint, DungeonEnter, DungeonQuit, Gm, QuestRollback, Revival,
     PersonalScene, TransPoint, ClientTransmit, ForceDragBack, TeamJoin, TeamBack, Lua,
     HostFromSingleToMp, AnchorPoint, ReloadTerrain, EnterHome, ExitHome, ChangeHomeModule,
-    TalkExec,
+    HomeSceneJump, TalkExec,
 }
 
 impl TransferReason {
     /// EnterReason wire codes: 1, 12, 13, 14, 21, 31, 32, 41, 42, 43, 44, 52, 53, 56, 58, 60,
-    /// 62, 64, 65, 66, 78.
+    /// 62, 64, 65, 66, 68, 78.
     pub const fn code(self) -> u32;
     /// Vision for the arriving avatar (agent): Login, TeamJoin, TeamBack MEET; Revival,
     /// DungeonReviveOnWaypoint REBORN; everything else TRANSPORT.
