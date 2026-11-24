@@ -119,8 +119,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
   read into `SceneTables` when present.
 - `climate_area.rs`: `ClimateAreaTypes` from `Scripts/Scene/<N>/scene<N>_climate_areas.json`:
-  each area's official `JsonClimateType` code by `area_id` and its `ClimateAreaShape` (polygon
-  and heights), `json_climate_type_code`; an unknown name or an id twice fails.
+  each area's official `JsonClimateType` code by `area_id` and its `ClimateAreaShape` (polygon,
+  heights and `transPoints` in file order), `json_climate_type_code`; an unknown name or an id
+  twice fails.
 - `common_polygon.rs`: `CommonPolygons` from `Scripts/Scene/<N>/scene<N>_common_polygons.json`
   (official `ConfigCommonPolygon`: `CommonPolygon` with `PolygonKind` and its height border, and
   `contains`), read into `SceneTables::common_polygons`.

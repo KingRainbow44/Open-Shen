@@ -44,6 +44,8 @@ pub struct ClimateAreaShape {
     pub polygon: AreaPolygon,
     pub bottom: f32,
     pub top: f32,
+    /// Official `trans_points`: where a full trans climate meter sends the player.
+    pub trans_points: Vec<u32>,
 }
 
 impl ClimateAreaShape {
@@ -63,6 +65,8 @@ struct ClimateAreaEntry {
     bottom: f32,
     #[serde(default)]
     top: f32,
+    #[serde(rename = "transPoints", default)]
+    trans_points: Vec<u32>,
 }
 
 impl TryFrom<Vec<ClimateAreaEntry>> for ClimateAreaTypes {
@@ -82,6 +86,7 @@ impl TryFrom<Vec<ClimateAreaEntry>> for ClimateAreaTypes {
                 polygon: PlanePoint::polygon(&entry.points),
                 bottom: entry.bottom,
                 top: entry.top,
+                trans_points: entry.trans_points,
             };
             shapes.insert(entry.area_id, shape);
         }
@@ -118,6 +123,17 @@ mod tests {
         assert!(shape.contains(Vec3::new(5.0, 300.0, 5.0)));
         assert!(!shape.contains(Vec3::new(5.0, 50.0, 5.0)));
         assert!(!shape.contains(Vec3::new(5.0, 300.0, 15.0)));
+    }
+
+    #[test]
+    fn a_climate_area_keeps_its_trans_points_in_file_order() {
+        let json = r#"[{"area_id": 4, "climateType": "TransClimate", "transPoints": [91, 127, 128]},
+            {"area_id": 1, "climateType": "Cold", "transPoints": []}]"#;
+
+        let types: ClimateAreaTypes = serde_json::from_str(json).unwrap();
+
+        assert_eq!(types.shapes[&4].trans_points, [91, 127, 128]);
+        assert!(types.shapes[&1].trans_points.is_empty());
     }
 
     #[test]

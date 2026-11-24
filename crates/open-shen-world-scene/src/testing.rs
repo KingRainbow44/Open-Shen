@@ -889,6 +889,7 @@ fn climate(areas: &[(u32, u32, f32)]) -> ClimateAreaTypes {
             },
             bottom: 0.0,
             top: 100.0,
+            trans_points: Vec::new(),
         }
     };
 
