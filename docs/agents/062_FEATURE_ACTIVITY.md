@@ -869,14 +869,15 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
   gallery score".
 - Not built, each because its play or settle is not here: `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`
   (official `SummerTimeActivity::onMarkedChallengeEvent` sums a race's time and gather marks;
-  `summer_time.rs` builds no race and 047's challenge event mark feeds nothing),
+  `summer_time.rs` builds no race, 047's challenge event mark feeds nothing and the race groups
+  are `079#summer-time-sprint-boat-race-groups`),
   `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
 `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play),
   `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps only skill choices, no coin
   result), the vintage hunting and market
-  kinds, and `VINTAGE_COLLECT_DECORATION_NUM` and `VINTAGE_DECORATION_COMPLETE` (official's booth
-  decoration, `onObtainItemEvent` over `ActivityVintageDecoExcelConfigData` and
-  `onVintageDecorateBoothReq`, not built). `VINTAGE_POPULARITY` has no 7.2 row.
+  kinds, and `VINTAGE_DECORATION_COMPLETE` (official's booth decoration,
+  `onVintageDecorateBoothReq`, not built; `VINTAGE_COLLECT_DECORATION_NUM` is under "Vintage booth
+  decorations"). `VINTAGE_POPULARITY` has no 7.2 row.
 - Tests (each against a `todo!()` step first): `find_hilichurl.rs`
   `a_finished_level_moves_the_watchers_of_its_day_and_of_any_day`; `fungus_fighter.rs`
   `a_new_capture_moves_its_fungus_watcher_once`; `vintage_camp.rs`
@@ -884,6 +885,36 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
 - In-game, unticked on the crate index: finishing find hilichurl day 1 ticks watcher 1502401;
   a GM capture of fungus 1 ticks watcher 1201701; clearing vintage camp 1 ticks watcher
   12016018.
+
+### Vintage booth decorations (agent, M8 sweep F)
+
+`VINTAGE_COLLECT_DECORATION_NUM` (2 rows, 12016016 and 12016017, `param[0]` 9 and 14), from
+official 3.4 `VintageActivity::onObtainItemEvent` and `VintageCollectDecorationNumWatcher`.
+
+```rust
+// open-shen-resources, ActivityTables::vintage_decos, keyed by `id`, the schedule id
+pub struct VintageDecoRow { pub id: u32, pub furniture_ids: Vec<ItemId> }
+// vintage_booth.rs
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent);
+fn collect_step(config: &WatcherConfig, collected: &u32) -> Option<Step>;
+```
+
+- 017 reads `ActivityVintageDecoExcelConfigData` (`id`, `furnitureIds`; 7.2 has one row, 2016001,
+  14 booth furniture ids). The other columns (`editGroupIdList`, `banConfig`, tutorials,
+  `openQuestID`, `watcherIds`) serve the booth edit, which waits on `VintageDecorateBoothReq`.
+- On `ItemsObtained` (any reason, as official's `ObtainItemEvent`), with a `VINTAGE` record opening
+  (official `isOpening && !isSettled`): the row keyed by the record's schedule id; each obtained
+  item it lists with a non-zero count adds that count to `VintageDetailBin.collected_item_num`
+  (field 7, official `collected_item_num_`), then reports the new total to
+  `VINTAGE_COLLECT_DECORATION_NUM`. No row for the schedule: nothing, logged at `debug!`.
+- The step adds 1 when the total is at least `param[0]`, as official; the 7.2 rows have progress
+  1. 061's `HANDLERS` gains the trigger as a leaf.
+- Tests (each against a `todo!()` first): resources
+  `the_real_pack_vintage_deco_row_matches_the_7_2_data`; `vintage_booth.rs`
+  `booth_furniture_obtained_while_open_adds_up_and_moves_the_watcher`,
+  `other_items_and_a_closed_vintage_add_nothing`.
+- In-game, unticked on the crate index: with vintage 2016 scheduled, obtain booth furniture
+  374702 nine times (`give 374702 9`); watcher 12016016 completes.
 
 ### Exhibitions (`exhibition.rs`)
 
@@ -2776,6 +2807,8 @@ entry, set through admin):
   - [x] `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` and the final gallery's best score, as designed
     under "Luminance stone final gallery score"; tests first.
   - [ ] The kinds listed there as not built, each with its play or settle.
+  - [x] `VINTAGE_COLLECT_DECORATION_NUM`, as designed under "Vintage booth decorations"; tests
+    first.
 
 ## Open questions
 
@@ -3264,3 +3297,12 @@ None.
   absent on main: `COIN_COLLECT_RESULT_REACH` (051's coin collect gallery keeps no coin count or
   time) and `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` (no race, and 047's challenge event
   mark feeds nothing).
+- [11-24-2026] (16:55:17) Design and build, M8 sweep F (`feat/m8-sweep-f`): "Vintage booth
+  decorations", official 3.4 `VintageActivity::onObtainItemEvent` and
+  `VintageCollectDecorationNumWatcher`: 017's `vintage_decos`, `VintageDetailBin`'s
+  `collected_item_num` (lock blessed), `vintage_booth.rs` and 061's leaf. Tests seen failing on
+  `todo!()` stubs and an unread table, then passing; in-game check unticked, not run.
+  `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` is server data, not missing code: official
+  `findRaceConfigByGroupId` needs a race's group, and 7.2's `ActivitySummerTimeRaceExcelConfigData`
+  has no group column (6 races; only group 133113008 sets the boat marks):
+  `079#summer-time-sprint-boat-race-groups`.
