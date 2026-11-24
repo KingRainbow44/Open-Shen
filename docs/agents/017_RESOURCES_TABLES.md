@@ -1701,3 +1701,5 @@ In-game checks:
   string and `param1`; the `{}` padding reads as an empty type), official's explore conditions, with
   a row test. 7.2 uses `LOGIC_OR` on 37 rows and only the `DUNGEON_ENTRY_CONDITION_LEVEL` and
   `_QUEST` types.
+- [11-24-2026] (01:04:13) `json_climate_type_code` reads `ColdHideAndSeek` as 14, the 7.0 client's
+  `JsonClimateType` addition (045 "Snezhnaya cold", `feat/world-ability-snezhnaya-cold`).
