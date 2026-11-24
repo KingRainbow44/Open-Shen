@@ -35,7 +35,7 @@ is 052's.
     appears and claiming grants it once.
   - [ ] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the
     moved suite.
-  - [ ] **In-game:** talk to a placed companion, relog; the talk stays finished.
+  - [x] **In-game:** talk to a placed companion, relog; the talk stays finished.
 - `src/enter.rs`: `EnterHome`, `EnterTarget`, `TryEnterHomeReq`'s player-side checks; a refusal
   is answered here, anything else is the game's.
   - [x] **In-game:** before choosing a realm, place the pot and press F; the realm choice page
@@ -80,7 +80,7 @@ is 052's.
   `unlockModule`) makes a module the first realm, creating the home, when none is chosen.
   - [x] **In-game:** finish the Serenitea Pot unlock, place the pot and press F; the realm
     choice page opens; pick a realm; the page closes and you load into that realm.
-  - [ ] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows
+  - [x] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows
     as craftable at the craft screen.
 - `src/watchers.rs`: The home watcher reports (formula and music counts, crafts, trust rank,
   realm currency, companion talks, rewards and companionship exp, the arrangement watchers and

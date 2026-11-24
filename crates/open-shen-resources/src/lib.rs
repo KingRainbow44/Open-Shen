@@ -101,7 +101,7 @@ pub use excel::activity::{
     FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, LuminanceOverallRow,
     LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
     ScoreRewardRow, SummerTimeFloatSignalRow, TreasureSeelieRegionRow, VintageCampRow,
-    VintagePresentRow,
+    VintageDecoRow, VintagePresentRow,
 };
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::avatar::{

@@ -34,8 +34,8 @@ use open_shen_resources::{
     SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
     Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig, TypeName, VintageCampRow,
-    VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
-    WinterCampExploreRow, WinterCampTables,
+    VintageDecoRow, VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId,
@@ -158,6 +158,10 @@ pub(crate) const NO_CAMP_BUNDLE: u32 = 20_160_101;
 pub(crate) const COND_CAMP_BUNDLE: u32 = 2_016_002;
 /// The vintage's finish camp watcher on camp 2, two steps long.
 pub(crate) const VINTAGE_CAMP_WATCHER: u32 = 12_016_019;
+/// The vintage's collect decoration watcher: three booth pieces.
+pub(crate) const VINTAGE_DECO_WATCHER: u32 = 12_016_016;
+/// Schedule 1's booth furniture.
+pub(crate) const BOOTH_FURNITURE: [ItemId; 2] = [ItemId(374_702), ItemId(374_703)];
 /// A `DIG` whose `condGroupId` names `DIG_COND_GROUP`, as 7.2's 5049 does.
 pub(crate) const GROUPED_DIG: u32 = 5049;
 pub(crate) const DIG_COND_GROUP: u32 = 504_901;
@@ -503,6 +507,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let finish_level = WatcherTriggerType::FinishFindHilichurlLevel;
     let capture = WatcherTriggerType::FungusFighterCaptureFungus;
     let finish_camp = WatcherTriggerType::VintageFinishCamp;
+    let collect_deco = WatcherTriggerType::VintageCollectDecorationNum;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -519,6 +524,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(HILICHURL_ANY_WATCHER, finish_level, [0, 0], 3),
         exhibition_watcher(FUNGUS_CAPTURE_WATCHER, capture, [1, 0], 2),
         exhibition_watcher(VINTAGE_CAMP_WATCHER, finish_camp, [2, 0], 2),
+        exhibition_watcher(VINTAGE_DECO_WATCHER, collect_deco, [3, 0], 1),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -621,7 +627,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
         with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
         NewActivityRow {
-            watchers: vec![VINTAGE_CAMP_WATCHER],
+            watchers: vec![VINTAGE_CAMP_WATCHER, VINTAGE_DECO_WATCHER],
             ..with_conds(
                 VINTAGE,
                 NewActivityType::Vintage,
@@ -739,6 +745,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         expedition_challenges: Table::from_rows("challenges", challenges).unwrap(),
         vintage_presents: Table::from_rows("presents", presents).unwrap(),
         vintage_camps: Table::from_rows("vintage camps", camps).unwrap(),
+        vintage_decos: Table::from_rows("vintage decos", vec![vintage_deco()]).unwrap(),
         luminance_stages: Table::from_rows("stages", stages).unwrap(),
         luminance_overalls: Table::from_rows("overalls", vec![luminance_overall()]).unwrap(),
         treasure_seelie_regions: Table::from_rows("regions", regions).unwrap(),
@@ -757,6 +764,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         salvage: salvage_tables(),
         delivery: delivery_tables(),
         ..ActivityTables::default()
+    }
+}
+
+/// Keyed by `Harness::open`'s schedule 1.
+fn vintage_deco() -> VintageDecoRow {
+    VintageDecoRow {
+        id: 1,
+        furniture_ids: BOOTH_FURNITURE.to_vec(),
     }
 }
 

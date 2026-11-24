@@ -7,7 +7,6 @@ use open_shen_proto::game::{
     HomeAnimalData, HomeBlockArrangementInfo, HomeBlockDotPattern, HomeBlockFieldData,
     HomeBlockPlaceInfo, HomeBlockSubFieldData, HomeFurnitureCustomSuiteData, HomeFurnitureData,
     HomeFurnitureGroupData, HomeFurnitureSuiteData, HomeNpcData, HomeSceneArrangementInfo, Vector,
-    WeekendDjinnInfo,
 };
 use open_shen_resources::{DefaultArrangement, DefaultFurniture};
 use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Uid, Vec3};
@@ -58,6 +57,7 @@ pub struct BlockArrangement {
     pub npcs: Vec<PlacedNpc>,
     pub animals: Vec<PlacedAnimal>,
     pub fields: Vec<PlacedField>,
+    /// Config spots for the weekend merchant; never sent, or the client spawns a Tubby on each.
     pub weekend_djinn: Vec<Pose>,
     pub dot_patterns: Vec<DotPattern>,
 }
@@ -400,11 +400,7 @@ impl BlockArrangement {
                 })
                 .collect(),
             fields: block.field_list.iter().map(field_from_client).collect(),
-            weekend_djinn: block
-                .weekend_djinn_info_list
-                .iter()
-                .map(|djinn| pose(djinn.pos.as_ref(), djinn.rot.as_ref()))
-                .collect(),
+            weekend_djinn: Vec::new(),
             dot_patterns: block
                 .dot_pattern_list
                 .iter()
@@ -419,15 +415,6 @@ impl BlockArrangement {
 
     fn to_client(&self, comfort: u32) -> HomeBlockArrangementInfo {
         HomeBlockArrangementInfo {
-            weekend_djinn_info_list: self
-                .weekend_djinn
-                .iter()
-                .map(|djinn| WeekendDjinnInfo {
-                    rot: Some(to_vector(djinn.rot)),
-                    pos: Some(to_vector(djinn.pos)),
-                    ..WeekendDjinnInfo::default()
-                })
-                .collect(),
             furniture_group_list: self
                 .groups
                 .iter()
@@ -568,7 +555,9 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         .get(&scene_id)
         .ok_or(HomeError::Refused(Retcode::HOME_CLIENT_PARAM_INVALID))?;
     for (id, block) in &mut proposed.blocks {
-        block.unlocked = current.blocks.get(id).is_some_and(|before| before.unlocked);
+        let before = current.blocks.get(id);
+        block.unlocked = before.is_some_and(|before| before.unlocked);
+        block.weekend_djinn = before.map_or_else(Vec::new, |before| before.weekend_djinn.clone());
     }
     let new_house = proposed
         .main_house
@@ -732,14 +721,15 @@ fn pose(pos: Option<&Vector>, rot: Option<&Vector>) -> Pose {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::WeekendDjinnInfo;
     use open_shen_resources::{DefaultBlock, DefaultDjinn};
 
     use super::*;
     use crate::testing::{CAT, DOOR, FIELD, MAIN_HOUSE, STAIR, TABLE, sample};
 
     #[test]
-    fn a_client_arrangement_round_trips_except_comfort() {
-        let arrangement = sample();
+    fn a_client_arrangement_round_trips_except_comfort_and_weekend_djinn() {
+        let mut arrangement = sample();
         let comfort = SceneComfort {
             blocks: BTreeMap::from([(1, 500)]),
             total: 900,
@@ -751,7 +741,23 @@ mod tests {
         info.comfort_value = 12345;
         info.block_arrangement_info_list[0].comfort_value = 777;
 
+        let block = arrangement.blocks.get_mut(&1).unwrap();
+        block.weekend_djinn.clear();
         assert_eq!(SceneArrangement::from_client(&info), arrangement);
+    }
+
+    #[test]
+    fn weekend_djinn_spots_never_cross_the_wire() {
+        let arrangement = sample();
+        assert!(!arrangement.blocks[&1].weekend_djinn.is_empty());
+
+        let mut info = arrangement.to_client(&SceneComfort::default());
+        let block = &mut info.block_arrangement_info_list[0];
+        assert!(block.weekend_djinn_info_list.is_empty());
+
+        block.weekend_djinn_info_list = vec![WeekendDjinnInfo::default()];
+        let read = SceneArrangement::from_client(&info);
+        assert!(read.blocks[&1].weekend_djinn.is_empty());
     }
 
     #[test]
@@ -821,6 +827,34 @@ mod tests {
         assert_eq!(stored.unlocked_blocks(), current.unlocked_blocks());
         assert_eq!(stored.tmp_version, 9);
         assert!(!world.resource::<SignalQueue>().is_empty());
+    }
+
+    #[test]
+    fn applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots() {
+        let mut world = crate::testing::world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+        let current = crate::module::current_module(&world).unwrap().scenes
+            [&crate::testing::EXTERIOR]
+            .clone();
+        let mut proposed = current.clone();
+        proposed
+            .blocks
+            .values_mut()
+            .for_each(|block| block.weekend_djinn.clear());
+
+        apply(&mut world, proposed).unwrap();
+
+        let stored =
+            &crate::module::current_module(&world).unwrap().scenes[&crate::testing::EXTERIOR];
+        let spots = |scene: &SceneArrangement| -> Vec<Pose> {
+            let blocks = scene.blocks.values();
+            blocks
+                .flat_map(|block| &block.weekend_djinn)
+                .copied()
+                .collect()
+        };
+        assert!(!spots(&current).is_empty());
+        assert_eq!(spots(stored), spots(&current));
     }
 
     #[test]

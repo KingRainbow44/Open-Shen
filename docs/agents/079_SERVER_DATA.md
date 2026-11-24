@@ -2665,6 +2665,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (only ids some 7.2 watcher reads; `battleStatisticsData` guess only).
 - **Recorded:** `[11-24-2026]` plan 062, `feat/m8-sweep-e-batch-2`.
 
+### Summer time sprint boat race groups
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` (`GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS`, 36 watcher
+  rows, and the `SUMMER_TIME` kind's sprint boat records), `061_WATCHER.md` (the leaf).
+- **Missing:** each race's group, `ActivitySummerTimeRaceExcelConfig.group_id`. Official
+  `SummerTimeActivity::onMarkedChallengeEvent` finds the race of a marked challenge by
+  `findRaceConfigByGroupId`, sums its time and gather marks by `timeFactor` and `goldFactor`, and
+  only then raises the watcher event. Without it no race settles and the watchers never move.
+- **Why server-side:** 7.2's `ActivitySummerTimeRaceExcelConfigData` (6 rows) carries `Id`,
+  `activityCondId`, `boatPointConfigId`, `playerPointConfigId`, `goldFactor`, `timeFactor`,
+  `medalPoint`, `medalWatcher` and `worldCoord`, no group; only group 133113008 among the 7.2
+  scripts sets the boat marks, so the other races' groups are not in the pack either.
+- **Packets:**
+  - `GetActivityInfoRsp` and `ActivityInfoNotify` (down) of a scheduled summer time activity
+    (2.8's 2005): `SummerTimeDetailInfo.sprint_boat_info.record_list`, each record's `group_id`
+    (5) with its `watcher_id_list` (4), which equals one race row's `medalWatcher`.
+- **Derivation:** match each record's watcher list to a race row's `medalWatcher`; that row's
+  group is the record's `group_id`. One login with the activity open covers all six races.
+- **Recoverable:** full while a summer time schedule is live; otherwise unknown. The race groups'
+  own scripts (all but 133113008) are server Lua as well.
+- **Recorded:** `[11-24-2026]` plan 062, `feat/m8-sweep-f`.
+
 ### Coop point ends and quest coop points
 
 - **Plans:** `060_QUEST_TALK_TASKS.md` (`open-shen-player-quest` `coop.rs`, `CoopPointRow` and

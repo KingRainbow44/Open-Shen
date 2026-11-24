@@ -13,15 +13,17 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `HomePlantCompBin`, `HomeFishCompBin`, `HomeLimitedShopCompBin`, `HomePictureFrameCompBin`,
   `HomeCustomFurnitureCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
-  animal, field, suite and group shapes; client and default-save conversions, `arrange_counts`,
+  animal, field, suite and group shapes; client and default-save conversions (weekend djinn spots stay server side), `arrange_counts`,
   `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
   - [ ] **In-game:** swap the main house for another house piece and save; walking through its
     door loads the new house's interior with its default furniture.
-  - [x] **In-game:** in a realm whose exterior has more than one block, place a furnishing in
+  - [ ] **In-game:** in a realm whose exterior has more than one block, place a furnishing in
     edit mode and save; the save is accepted (no 9733), the furnishing stays after leaving edit
     mode and a relog, and the other blocks' furnishings are unchanged.
+  - [ ] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot;
+    `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
   - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal

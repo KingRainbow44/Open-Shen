@@ -40,6 +40,7 @@ mod testing;
 pub mod treasure_map;
 mod treasure_seelie;
 pub mod vintage;
+mod vintage_booth;
 mod vintage_camp;
 mod watcher;
 pub mod winter_camp;
@@ -84,6 +85,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Spawned, lifecycle::on_spawned);
     r.on_player(PlayerPhase::Login, lifecycle::on_login);
     r.on_event::<PlayerEvent>(lifecycle::on_player_event);
+    r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
     r.on_event(watcher::on_progressed);

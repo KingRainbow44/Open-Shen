@@ -587,6 +587,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FishingFailNum),
     leaf(T::ShockFishNum),
     leaf(T::LuminanceStoneChallengeScoreReach),
+    leaf(T::VintageCollectDecorationNum),
     leaf(T::VintageFinishCamp),
     leaf(T::FungusFighterCaptureFungus),
     leaf(T::EffigyChallengeV2FinishRoom),
