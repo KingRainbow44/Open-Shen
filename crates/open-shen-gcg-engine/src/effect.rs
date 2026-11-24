@@ -752,6 +752,7 @@ impl Duel {
                 .into_iter()
                 .collect(),
             Target::OpponentNearest => self.nearest_foe(ctx.this).into_iter().collect(),
+            Target::Next => self.next_character(owner).into_iter().collect(),
             Target::MissingEnergy | Target::StandbyMissingEnergy => {
                 let mut characters = self.switch_order_from_active(owner);
                 if target == Target::StandbyMissingEnergy {
@@ -4120,5 +4121,20 @@ mod tests {
 
         assert_eq!(facing, [foes[1]]);
         assert_eq!(tie, [foes[0]]);
+    }
+
+    #[test]
+    fn next_names_the_owners_next_living_character_after_the_active_one() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[2], SkillId(0));
+
+        let wrapped = duel.targets(&ctx, Target::Next);
+        duel.character_mut(own[0]).unwrap().life = Life::Defeated;
+        let skipped = duel.targets(&ctx, Target::Next);
+
+        assert_eq!(wrapped, [own[0]]);
+        assert_eq!(skipped, [own[1]]);
     }
 }

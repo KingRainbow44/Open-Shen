@@ -1127,6 +1127,8 @@ pub enum Target {
     EventCard,
     /// The opponent's living character nearest the cur character's position, the lower on a tie.
     OpponentNearest,
+    /// The owner's next living character after its active one.
+    Next,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
