@@ -46,7 +46,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [ ] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it
     plays its drown animation and disappears, and the gate log stops showing 1724 for it.
 - `src/element.rs`: `ElementAura` (one element per applied modifier, by raw modifier id),
-  `ReactionType`, `record_reaction` (official `metaHandleUpdateElementReaction`: a monster's
+  `ReactionType` (with the 3.4 codes the attack tag map names), `record_reaction` (official `metaHandleUpdateElementReaction`: a monster's
   reaction with its trigger found in the monster's scene, code 0 ignored) and
   `ElementReactionTriggered`.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
@@ -110,7 +110,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   the `EVT_BEING_HIT` route (under `recompute_damage` an accepted hit takes `server_damage` where
   it resolves, written with `is_crit` into the forwarded hit), `PendingHits` (zero-damage hits
   on lock-HP or prop-less defenders too), `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`,
-  `CreatureHurt` (official `doHurt`, every hit on a defender not dead).
+  `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
+  `HitSourceFn` (official `AttackResult::fromClient`'s ability and modifier applier, none for an
+  anim event hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`).
   - [x] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
     the client shows and it dies when the bar is empty.
   - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
@@ -146,7 +148,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
   `getDieInfoFromAttacker`: a monster, else a gadget's owner), `attacker_reason` (official
   `getAttackerChangeHpReason`, `SubEnvir` for a `Lightning` gadget). An avatar's death zeroes
-  its energy, resets its satiation and sets its kept motion state back to `STANDBY`.
+  its energy, resets its satiation and sets its kept motion state back to `STANDBY`. `AvatarDied`
+  carries the killing change's ability (official `ChangeHpContext::ability_wtr`).
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
@@ -202,23 +205,41 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `MAX_SPECIAL_ENERGY` gauge) and `burst_pool` (element energy, else the gauge: recalc clamp,
   save and restore).
 - `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,
-  `send_full_avatar_props`, the login burst part for avatars already summed.
+  `send_full_avatar_props` (the appear map, as official), the login burst part for avatars
+  already summed.
   - [ ] **In-game:** take fall damage, kill the client and log in again within the reconnect
     hold; the party and attributes pages show the same damaged HP as the field HP bar.
-- `src/props/recalc.rs`: `CombatSet`, `InCombat`, `Refresh`, `refresh`, the
+- `src/props/recalc.rs`: `CombatSet`, `InCombat`, `Refresh`, `refresh` (diffs the appear map, so
+  an ability-only change sends only max HP and max energy, as official `flushModifiedProps`), the
   `recalc_fight_props` react system; an avatar's first sum sends `AvatarFightPropNotify`.
-  - [x] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
+  - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
     crit rate and energy recharge equal the values computed by hand from the 7.2 tables for that
     level and gear.
-  - [x] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
+  - [ ] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
     the attributes page and the HP bar keeps the same fraction.
-  - [x] **In-game:** open the attributes page of every avatar in the team, detail view included;
+  - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
+  - [ ] **In-game:** eat an ATK-boosting dish and open the attributes page at once, before any
+    teleport; it shows the dish's ATK bonus once, and the gate trace shows no
+    `AvatarFightPropUpdateNotify` carrying ATK for it.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
+- `src/reaction.rs`: Official `tryTriggerElementReactionByHurt` and `ByAttackTag`:
+  `reaction_by_attack_tag` (the static 26-tag map), `ShockSource` (official
+  `last_shock_modifier_ori_src_entity_id_`), `WatchedReaction` and `ReactionSite`; a hit's attack
+  tag on a monster with an attacker resolves its source (the attacker for the mushroom tags, the
+  shock source for Shock, else the modifier's applier) up to its player, and reports the HP drop
+  and death after the damage. The animal checks are the watchers'.
+  - [ ] **In-game:** with achievement 82028 open, superconduct-kill four hilichurls within 2 s
+    (Cryo on them, then an Electro hit that kills); the achievement completes.
+  - [ ] **In-game:** with achievement 82022 open, swirl Pyro, Hydro, Electro and Cryo within 2 s;
+    the achievement completes.
+  - [ ] **In-game:** with achievement 82025 open, freeze four hilichurls within 2 s; the
+    achievement completes.
 - `src/recompute.rs`: `server_damage`, official 3.4 `Creature::onBeingHit` (defense,
   `LevelSuppressExcelConfigData`, `AttackAttenuationExcelConfigData`, the hashed critical roll,
   rock ratios, the 0.01 floor, the 9,999,999 cap, `ClampDamageReceivedMixin`'s clamp);
-  `DamageHooks` (the attack site, the damage mixins and avatar levels, filled above this crate),
+  `DamageHooks` (the attack site, the damage mixins, avatar levels and the hit's source, filled
+  above this crate),
   `AttackConfig`, `HitCalc`, `DamageClamp`, `DamageProps` (`DAMAGE_PROPS`). None, so the client's
   number, for a weapon or massive defender, an unresolved site, a side without a level, an unknown
   element, a mixin it does not model (`HitCalc.unresolved`) and every hit 7.2 hides an input of

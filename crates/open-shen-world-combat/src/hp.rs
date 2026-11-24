@@ -1,10 +1,11 @@
 //! HP changes, as official `Creature::changeCurHp` then `FightPropComp::changeCurHp`.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{self, EntityFightPropChangeReasonNotify, PropChangeReason};
-use open_shen_resources::KillSelfType;
+use open_shen_resources::{ConfigAbility, KillSelfType};
 use open_shen_types::{EntityCategory, FightProp, LifeState, PlayerDieType};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::entity::{EntityKind, Motion};
@@ -71,6 +72,8 @@ pub struct HpChange {
     /// The attacker or healer.
     pub source: Option<Entity>,
     pub attack_tag: Option<String>,
+    /// Official `ChangeHpContext::ability_wtr`: the hit's or the HP action's ability.
+    pub ability: Option<Arc<ConfigAbility>>,
     /// Read only when the change kills.
     pub die_type: PlayerDieType,
     /// A `KillSelf` death's type, which reaches `ANY_MONSTER_DIE` as `param2`.
@@ -84,6 +87,7 @@ impl HpChange {
             reason,
             source: None,
             attack_tag: None,
+            ability: None,
             die_type: PlayerDieType::None,
             kill_self_type: KillSelfType::None,
         }

@@ -1,7 +1,11 @@
+use std::sync::Arc;
+
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
 use open_shen_proto::game::PropChangeReason;
-use open_shen_resources::{ActionParams, ConfigAction, ConfigTypeName, DynamicFloat, HealHpParams};
+use open_shen_resources::{
+    ActionParams, ConfigAbility, ConfigAction, ConfigTypeName, DynamicFloat, HealHpParams,
+};
 use open_shen_types::{FightProp, LifeState};
 use open_shen_world_combat::{
     EnergyGain, FightProps, HpChange, HpGuards, HpReason, Layer, Life, add_energy, change_hp,
@@ -150,6 +154,7 @@ pub(super) fn lose_hp(
 
     let change = HpChange {
         source: Some(caster),
+        ability: held.then(|| ability_config(world, ctx)).flatten(),
         ..HpChange::new(-amount, HpReason::SubAbility)
     };
     change_hp(world, target, change);
@@ -201,10 +206,17 @@ pub(super) fn attack_by_energy(
 
     let change = HpChange {
         source: Some(ctx.caster),
+        ability: ability_config(world, ctx),
         ..HpChange::new(-loss, HpReason::AttackByEnergy)
     };
     change_hp(world, target, change);
     Ok(())
+}
+
+/// Official `param->ability_ptr`, the instance the action runs on.
+fn ability_config(world: &World, ctx: &ExecCtx) -> Option<Arc<ConfigAbility>> {
+    let abilities = world.get::<Abilities>(ctx.caster)?;
+    Some(abilities.get(ctx.ability)?.config.clone())
 }
 
 /// Official `changeCurEnergy(-amount, notify)`, which names no reason.
@@ -445,6 +457,29 @@ mod tests {
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
         assert_eq!(stage.hp(avatar), 300.0);
+    }
+
+    #[test]
+    fn a_killing_loss_or_attack_by_energy_names_its_ability_on_the_death() {
+        let lethal = LoseHpParams {
+            amount: DynamicFloat::Const(5000.0),
+            lethal: true,
+            ..LoseHpParams::default()
+        };
+        for site in [lose(lethal), attack_by_energy(5000.0)] {
+            let mut stage = Stage::new(&BASE);
+            let avatar = stage.avatar;
+            let id = stage.ability(avatar, vec![(on_added(1), site)], &[]);
+
+            stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+            let died = stage.harness.events::<open_shen_world_combat::AvatarDied>();
+            let named = died[0]
+                .ability
+                .as_ref()
+                .map(|ability| ability.name.as_str());
+            assert_eq!(named, Some("Test_Exec"));
+        }
     }
 
     fn attack_by_energy(cost: f32) -> open_shen_resources::Site {

@@ -715,6 +715,7 @@ impl Harness {
             die_type: PlayerDieType::None,
             scene: self.scene(),
             killer: None,
+            ability: None,
         };
         emit(&mut self.world, died);
         self.settle();

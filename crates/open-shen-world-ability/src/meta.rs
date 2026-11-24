@@ -27,6 +27,7 @@ use crate::modifier::{
     remove_modifier,
 };
 use crate::props;
+use crate::reaction_source;
 use crate::sync::PoseParameters;
 use crate::values::{clear_global_value, float_of, key_of, set_global_value};
 
@@ -385,6 +386,15 @@ fn modifier_change(
         applied_at: world.resource::<WallClock>().now(),
     };
     apply_modifier(world, entity, modifier)?;
+    let name = &modifier_config.name;
+    reaction_source::record(
+        world,
+        entity,
+        parent,
+        config.hash,
+        name,
+        change.apply_entity_id,
+    );
     if head.server_buff_uid != 0 {
         record_modifier_added(world, entity, ServerBuffUid(head.server_buff_uid));
     }

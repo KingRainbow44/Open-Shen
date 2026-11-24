@@ -228,8 +228,12 @@ pub fn send_full_avatar_props(world: &mut World, avatar: Entity);   // AvatarFig
 to `Recipient::Players(viewers_of(entity))` when the entity has `InScene`; for an avatar also
 `AvatarFightPropUpdateNotify { avatar_guid, fight_prop_map }` to its owner, after the entity
 notify. Viewers are resolved at push time because the recipient set changes with the AOI (020).
-An avatar off the field (no `InScene`) gets only the avatar notify. Values are sent with the
-ability layer included, which is what the official `notifyDiffProp` sends.
+An avatar off the field (no `InScene`) gets only the avatar notify. Values leave the ability
+layer out except `MAX_HP` and max energy: official `flushModifiedProps` diffs each prop
+`is_include_ability = false` (only `MAX_HP` with it), and `notifyAllProp` sends
+`getFightPropValueMap(false)`. The client applies the modifiers it holds itself, so a server buff's
+ATK sent on top showed twice. `refresh` therefore reports `appear_map`, and
+`send_full_avatar_props` sends it.
 
 ### HP (`hp.rs`)
 
@@ -1035,3 +1039,10 @@ None.
   `refresh_clamps_a_special_gauge_to_its_new_size`,
   `a_saved_energy_refills_a_special_gauge_up_to_its_size`,
   `a_special_gauge_is_saved_as_the_avatar_energy`), not yet compiled.
+- [11-24-2026] (10:54:34) On `fix/feature-gcg-duel-prepare`: an eaten ATK dish showed its bonus
+  twice on the 7.2 attributes page until the next scene load, since `AvatarFightPropUpdateNotify` carried
+  the ability layer the client also applies. Diffs and `AvatarFightPropNotify` now send
+  `appear_map` (official `getFightPropValueMap(false)` and `flushModifiedProps`); tests
+  `an_ability_bonus_moves_only_max_hp_in_the_reported_maps` and
+  `the_full_avatar_notify_leaves_the_ability_layer_out_but_max_hp`, seen failing first. The
+  attributes checks on `recalc.rs` were unticked for a re-run.

@@ -38,6 +38,8 @@ pub(crate) struct Event {
     pub(crate) aura: Vec<Element>,
     /// The character a switch left.
     pub(crate) from: Option<CardGuid>,
+    /// The character that dealt the damage taken.
+    pub(crate) by: Option<CardGuid>,
 }
 
 impl Event {
@@ -55,6 +57,7 @@ impl Event {
             reaction: None,
             aura: Vec::new(),
             from: None,
+            by: None,
         }
     }
 }
@@ -218,6 +221,17 @@ impl Duel {
     pub(crate) fn cur_character(&self, card: CardGuid) -> Option<CardGuid> {
         self.own_character(card)
             .or_else(|| self.active(self.owner(card)))
+    }
+
+    /// One `Draw` event per card `who` kept past the first `before` cards of its hand.
+    pub(crate) fn draw_events(&self, who: Controller, before: usize) -> Vec<Event> {
+        self.fields[who.index()].hand[before..]
+            .iter()
+            .map(|card| Event {
+                card: Some(*card),
+                ..Event::at(TriggerPoint::Draw, who)
+            })
+            .collect()
     }
 
     /// The first `WouldBeDefeated` trigger of `character`'s attachments that holds now.
@@ -522,6 +536,19 @@ impl Duel {
                 .is_some_and(|reaction| skills.contains(&reaction)),
             Condition::CurCharacterHasTag { tag } => self
                 .cur_character(ctx.this)
+                .and_then(|character| catalog.character(self.cards[&character].id))
+                .is_some_and(|def| def.tags.contains(tag)),
+            Condition::CurCardNotInStartingDeck { side } => {
+                let whose = match side {
+                    Side::Own => owner,
+                    Side::Opponent => owner.other(),
+                };
+                event.and_then(|event| event.card).is_some_and(|card| {
+                    !self.starting_decks[whose.index()].contains(&self.cards[&card].id)
+                })
+            }
+            Condition::DamagedByTag { tag } => event
+                .and_then(|event| event.by)
                 .and_then(|character| catalog.character(self.cards[&character].id))
                 .is_some_and(|def| def.tags.contains(tag)),
             Condition::CharactersWithTag { tag, cmp, value } => {
@@ -1206,6 +1233,40 @@ mod tests {
         let after_food = play(&mut duel, food);
 
         assert_eq!((after_plain, after_food), (3, 4));
+    }
+
+    #[test]
+    fn after_play_card_counts_a_card_as_played_before_only_from_its_second_play() {
+        let food = TestCatalog::EVENT.0 + 4;
+        let body = r#""triggers": [{"point": "AfterPlayCard",
+            "when": {"type": "Not", "of": {"type": "CurCardPlayedBefore"}},
+            "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests().tags(food, &["GCG_TAG_FOOD"]),
+            CARD,
+            GcgCardType::OnStage,
+            body,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 4);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let mut play = |id| {
+            let card = duel.add_card(CardId(id), Controller::A, Zone::Hand);
+            duel.fields[0].hand.push(card);
+            let op = Operation::PlayCard {
+                card,
+                dice: vec![0],
+                targets: Vec::new(),
+                replace: None,
+            };
+            duel.apply(&catalog, Controller::A, op, T0).unwrap();
+        };
+
+        play(food);
+        play(food);
+
+        assert_eq!(count(&duel, status), 1);
     }
 
     #[test]
@@ -2437,5 +2498,69 @@ mod tests {
             .unwrap();
 
         assert_eq!(count(&duel, status), 1);
+    }
+
+    #[test]
+    fn draw_is_heard_once_per_card_an_effect_draws() {
+        let catalog = holding(GcgCardType::OnStage, &counting("Draw"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let two = Effect::Draw {
+            count: Value::Const(2),
+            filter: None,
+        };
+
+        run(&mut duel, &catalog, own, two);
+
+        assert_eq!(count(&duel, own), 2);
+        assert_eq!(count(&duel, theirs), 0);
+    }
+
+    #[test]
+    fn the_end_phase_draws_are_heard() {
+        let catalog = holding(GcgCardType::OnStage, &counting("Draw"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+
+        duel.enter_end(&catalog);
+
+        assert_eq!(count(&duel, own), 2);
+    }
+
+    #[test]
+    fn cur_card_not_in_starting_deck_reads_the_named_sides_starting_deck() {
+        let (catalog, mut duel, mut ctx) = ctx_on_status(any_event());
+        let from_deck = duel.fields[0].deck[0];
+        let created = ctx.this;
+        let own = r#"{"type": "CurCardNotInStartingDeck", "side": "Own"}"#;
+        let theirs = r#"{"type": "CurCardNotInStartingDeck", "side": "Opponent"}"#;
+        duel.starting_decks[1].clear();
+
+        ctx.event.as_mut().unwrap().card = Some(from_deck);
+        assert!(!holds_on(&duel, &catalog, &ctx, own));
+        assert!(holds_on(&duel, &catalog, &ctx, theirs));
+        ctx.event.as_mut().unwrap().card = Some(created);
+        assert!(holds_on(&duel, &catalog, &ctx, own));
+    }
+
+    #[test]
+    fn damaged_by_tag_reads_the_tags_of_the_character_that_dealt_the_hit() {
+        let attacker = {
+            let (_, duel, _) = ctx_on_status(any_event());
+            duel.active(Controller::B).unwrap()
+        };
+        let hit = Event {
+            by: Some(attacker),
+            ..Event::at(TriggerPoint::TakeDamage, Controller::A)
+        };
+        let (catalog, duel, ctx) = ctx_on_status(hit);
+        let cryo = r#"{"type": "DamagedByTag", "tag": "GCG_TAG_ELEMENT_CRYO"}"#;
+        let hydro = r#"{"type": "DamagedByTag", "tag": "GCG_TAG_ELEMENT_HYDRO"}"#;
+        let (_, _, unnamed) = ctx_on_status(any_event());
+
+        assert!(holds_on(&duel, &catalog, &ctx, cryo));
+        assert!(!holds_on(&duel, &catalog, &ctx, hydro));
+        assert!(!holds_on(&duel, &catalog, &unnamed, cryo));
     }
 }

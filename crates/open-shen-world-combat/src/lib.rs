@@ -21,6 +21,7 @@ pub mod life;
 pub mod persist;
 pub mod props;
 pub mod proto;
+pub mod reaction;
 pub mod recompute;
 pub mod revive;
 pub mod satiation;
@@ -66,8 +67,8 @@ pub use fall::FallingDamageRatio;
 pub use forward::AiSyncAlerts;
 pub use guard::{GmInvincible, HpGuards, Pile, PileSlot};
 pub use hit::{
-    AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, CreatureHurt, DropHit, HitVerdict,
-    NoDamage, validate_hit,
+    AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, CreatureHurt, DropHit, HitSource,
+    HitSourceFn, HitVerdict, NoDamage, validate_hit,
 };
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
 pub use invoke::{AttackTarget, SkillAnchor};
@@ -84,6 +85,7 @@ pub use props::init::{
 pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_avatar_props};
 pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};
 pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
+pub use reaction::{ReactionSite, ShockSource, WatchedReaction, reaction_by_attack_tag};
 pub use recompute::{
     AttackConfig, DAMAGE_PROPS, DamageClamp, DamageHooks, DamageProps, HitCalc, MixinHook,
     Recomputed, server_damage,
