@@ -77,7 +77,7 @@ fn lines(pairs: &[(ItemId, u32)]) -> Vec<ItemCount> {
 #[derive(Component)]
 struct EntryNotified;
 
-/// Official `Home::notifyAllDataToPlayer` from `playerEnter`, so a scene jump sends nothing.
+/// Official `Home::notifyAllDataToPlayer` from `playerEnter`; a scene jump resends the basic info.
 fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     if home_root(world).is_none() {
         return;
@@ -86,6 +86,8 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
         return;
     };
     if world.get::<EntryNotified>(player).is_some() {
+        // The 7.2 client asks for the new scene's arrangement only on this notify.
+        notify_basic_info(world, Recipient::Player(event.uid));
         return;
     }
 
@@ -532,7 +534,7 @@ mod tests {
     use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_watcher::{WatcherId, WatcherKind, add, progress};
-    use open_shen_proto::game::HomeBasicInfoNotify;
+    use open_shen_proto::game::{HomeBasicInfoNotify, HomeComfortInfoNotify};
     use open_shen_resources::{
         Area, ConstValueRow, ConstValues, HomeLimitShopRow, HomeTables, ItemTables, MaterialRow,
         PackDir, ResourcePack, ResourcesConfig, Table, TypeName,
@@ -656,24 +658,30 @@ mod tests {
         }
     }
 
-    fn basic_infos_sent(world: &mut World) -> usize {
+    /// The basic info and comfort notifies in the outbox, emptying it.
+    fn entry_notifies_sent(world: &mut World) -> (usize, usize) {
         let sent = world.resource_mut::<Outbox>().take();
-        let infos = sent
-            .into_iter()
-            .filter(|outbound| HomeBasicInfoNotify::try_from(outbound.packet.clone()).is_ok());
-        infos.count()
+        let count = |is: fn(&Outbound) -> bool| sent.iter().filter(|out| is(out)).count();
+        let basic = count(|out| HomeBasicInfoNotify::try_from(out.packet.clone()).is_ok());
+        let comfort = count(|out| HomeComfortInfoNotify::try_from(out.packet.clone()).is_ok());
+        (basic, comfort)
     }
 
     #[test]
-    fn a_move_between_home_scenes_sends_no_second_basic_info() {
+    fn a_move_between_home_scenes_resends_only_the_basic_info() {
         let (mut world, _) = home(shop_pack(), SATURDAY, &[OWNER]);
+        let room = EnteredScene {
+            scene_id: SceneId(2202),
+            kind: SceneKind::HomeRoom,
+            ..entered(OWNER)
+        };
 
         entered_home_scene(&mut world, &entered(OWNER));
-        let first = basic_infos_sent(&mut world);
-        entered_home_scene(&mut world, &entered(OWNER));
-        let second = basic_infos_sent(&mut world);
+        let first = entry_notifies_sent(&mut world);
+        entered_home_scene(&mut world, &room);
+        let second = entry_notifies_sent(&mut world);
 
-        assert_eq!((first, second), (1, 0));
+        assert_eq!((first, second), ((1, 1), (1, 0)));
     }
 
     #[test]
