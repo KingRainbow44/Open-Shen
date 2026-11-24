@@ -1470,3 +1470,7 @@ None.
   `a_stored_room_other_than_the_main_houses_follows_the_house` and the seam's
   `the_owners_first_entry_grants_the_realms_default_furniture_once` seen failing on `todo!()`
   stubs first. In-game checks recorded in `INDEX.md`, not run.
+- [11-23-2026] (23:25:14) `HomeSceneInitFinishReq` is recovered as 7.2 9118 (009), so the seam's
+  `on_scene_init_finish` runs on a 7.2 client and `notify_after_init` sends `HomePlantInfoNotify`,
+  the custom furniture and the picture frames after home scene init, as official does. In-game
+  check recorded in the v72 `INDEX.md`, not run.

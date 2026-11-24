@@ -421,9 +421,8 @@ and info hooks, and the moderation callout.
     new realm loads.
   - [ ] **In-game:** visit a friend's home on a Saturday and buy from
     the merchant; the goods arrive and the count drops for the owner too.
-  - [ ] **In-game:** blocked on recovering the 7.2 ids of `HomeSceneInitFinishReq`,
-    `HomePlantSeedReq` and `HomeLimitedShopGoodsListReq`: enter the realm, sow a field and open
-    the merchant's goods; the loading finishes, the seeds are taken and the goods list.
+  - [ ] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading
+    finishes, the Plant page lists the fields, the seeds are taken and the goods list.
 - `hunting.rs`: With feature-exploration and world-gadget, the bounty glue: the
   `HuntingAbilityGroup` executor (world-ability's none filter), `NotifyHuntingFinal` as
   `EVENT_HUNTING_FINISH_FINAL` to the loaded final group, `PlayerJoinedWorld` to

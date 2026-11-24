@@ -221,7 +221,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `HomeLimitedShopGoodsListRsp` | S->C | 2917 | shop, retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_goods_list` |
 | `HomePlantSeedReq` | C->S | 20900 | field_guid, index, seed_id_list | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (field_guid, index); field shape (seed_id_list) | src/seam/home_world.rs `on_plant_seed` |
 | `HomePlantSeedRsp` | S->C | 25392 | retcode | mapped | id: cmd id getter, sender match against an older client (6.7 planting dialog handler); fields: writer tags (retcode) | src/seam/home_world.rs `on_plant_seed` |
-| `HomeSceneInitFinishReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 075 lists it as a seam request waiting on the id; its Rsp is mapped (2648) | src/seam/home_world.rs `on_scene_init_finish` |
+| `HomeSceneInitFinishReq` | C->S | 9118 | none | mapped | cmd id getter (the fieldless class the home module sends from its scene init; logged sessions send an empty 9118 after every home `SceneInitFinishReq`) | src/seam/home_world.rs `on_scene_init_finish` |
 | `HomeSceneInitFinishRsp` | S->C | 2648 | retcode | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` |
 | `HomePlantInfoNotify` | S->C | 5720 | field_list | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via world-home `notify_after_init` |
 | `HomeCustomFurnitureInfoNotify` | S->C | 22966 | custom_furniture_info_list | mapped | id and fields: dump name | src/seam/home_world.rs `on_scene_init_finish` via world-home `notify_after_init` |
@@ -1888,7 +1888,7 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### Home editing and the realm
 
-13. `HomeSceneInitFinishReq` (game, world-home): no 7.2 id. The seam answers home init and resends plants, custom furniture and frames after it, but the 7.2 client cannot send the init. `HomeLimitedShopGoodsListReq` (8208) and `HomePlantSeedRsp` (25392) were recovered in the seventh client batch.
+13. `HomeSceneInitFinishReq` (game, world-home): recovered as 9118, so the seam's after-init plant, custom furniture and frame notifies reach a 7.2 client. `HomeLimitedShopGoodsListReq` (8208) and `HomePlantSeedRsp` (25392) were recovered in the seventh client batch.
 14. `HomeTransferReq` (world-home): its two flags were recovered in the seventh client batch (main house 9, safe point 2); the safe point transfer is still answered `HOME_NOT_SUPPORT` (052). `HomeSceneJumpRsp` (6728) and `HomeGetArrangementInfoReq` (28756) were recovered in the sixth client batch.
 15. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` (14) and `is_transfer_to_safe_point` (2) were recovered in the seventh client batch; nothing is left blocked here.
 16. `FurnitureMakeReq`, `TakeFurnitureMakeRsp` (feature-home): the making page cannot load its slots (no 7.2 id); start and take arrive, but the take reply lacks `output_item_list` and `return_item_list`.

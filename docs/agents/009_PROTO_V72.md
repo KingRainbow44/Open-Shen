@@ -2117,3 +2117,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   field 1 (`HLLBEDHPFDM`, repeated uint32) is the Open Shen name `dungeon_id_list` (base 6): the
   handbook's Domains row looks up each id as a `DungeonExcelConfigData` row and merges their reward
   previews into its icons. Fields 7 and 12 stay unmapped. Golden test: a packed list round-trips.
+- [11-23-2026] (23:25:14) `fix/game-ingame-t2-r14-fails`, client recovery: `HomeSceneInitFinishReq`
+  is 7.2 9118, the fieldless class whose cmd id getter returns 9118; the home module sends it from
+  its scene init when the entered scene is a home scene, and logged sessions send an empty 9118
+  right after every home `SceneInitFinishReq`. Golden test: the empty body round-trips on 9118.
