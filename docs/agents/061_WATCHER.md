@@ -1029,6 +1029,10 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   tests first. `GCG_OBTAIN_COIN` stays without an entry, as 3.4 never raises it.
 - [x] M8 card game week entries: `GCG_FINISH_WEEK_CHALLENGE` and `GCG_CHALLENGE_PROGRESS` as
   `Leaf` entries 074 reports from its week and duel settles; tests first.
+- [ ] M8 world leftovers (Progress, 11-24): the avatar and equipment kinds
+  (`AVATAR_PROMOTE_EXCLUDING_PLAYER`, `ELEMENT_TYPE_CHANGE`, `AVATAR_EXPEDITION`, `UPGRADE_TALENT`,
+  `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE`, `ANY_RELIQUARY_UPGRADE_NUM`), then the world
+  kinds (`ELEMENT_BALL`, `UNLOCK_GATE_TEMPLE`, `KILL_MONSTER_IN_AREA`); tests first.
 
 ## Open questions
 
@@ -1550,3 +1554,66 @@ None.
   the restored watcher reads 2. The battle pass intro replaying after a relog is the client's:
   the server saves `is_viewed` (official `BattlePassScheduleBin.is_viewed`) and the relog's
   notify carries it. The 72001 in-game check is reworded, not run.
+- [11-24-2026] (09:40:00) Design on `feat/player-watcher-world-leftovers` for the world leftovers
+  of 11-23's routes, each official 3.4 (`player/watcher/watcher.cpp` and the fire sites named).
+  Slots come from the class's fields and every 7.2 row's shape, as before.
+  - Avatar and equipment kinds, on player-core events (`table/avatar.rs`, `table/equip.rs`):
+    - `AVATAR_PROMOTE_EXCLUDING_PLAYER` (25 investigation rows): p0 the promote level, p1 the
+      element code (p1 runs over the seven element codes 1 to 8 but 6, p0 only 1 to 4, and an
+      avatar's promote level stops at 6, so the slots cannot swap). `WatcherEvent::AvatarPromoted`
+      gains `element: Option<u32>`, `None` for an `AVATAR_IDENTITY_MASTER` avatar (official skips
+      it); the element is official `Avatar::getElemType`, the current depot's energy skill's
+      `costElemType` (the virtual the energy item op also compares against the ball's element).
+      The step adds 1 when the element is p1 and the promotion crosses p0; the refresh sets
+      progress to the formal non-master avatars of element p1 at promote level p0 or more
+      (official `tryCorrectProgress`).
+    - `ELEMENT_TYPE_CHANGE` (6 achievements): p0 the element; player-core's `change_element`
+      emits the new `PlayerEventKind::ElementChanged { guid, old, new }` (official
+      `triggerElementTypeChange` after `changeSkillDepotId`), fed as
+      `WatcherEvent::ElementTypeChanged { element }`; adds 1 when the new element is p0.
+    - `AVATAR_EXPEDITION` (13 rows): p0 a `,` or `;` list of cities, empty any. player-core emits
+      the new `PlayerEventKind::ExpeditionFinished { guid, expedition_id }` when an expedition
+      reaches `FinishWaitReward` (official `finishExpedition`, on the timer and when a spawn finds
+      it due); fed as `WatcherEvent::ExpeditionFinished { city_id }`, the row's `cityId` (0
+      without a row, as official); adds 1 when p0 is empty or lists the city.
+    - `UPGRADE_TALENT` (1 investigation row): adds 1 on `SkillUpgraded`, fed as
+      `WatcherEvent::SkillUpgraded` (official `AvatarSkillOrProudSkillLevelupEvent`; main has no
+      proud skill upgrade). Its refresh is not built: official sums each depot's skill levels
+      less one with its core proud skill's level less one, and what 3.4 keeps as that level is
+      not settled (player-core sends the talent count in `core_proud_skill_level`).
+    - `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE`, `ANY_RELIQUARY_UPGRADE_NUM` (18 rows):
+      official `WeaponAddExpEvent` and `ReliquaryAddExpEvent` fire once per `addExp` with exp
+      below the max level, level-up or not, which is once per upgrade request here, where
+      `WeaponUpgraded` and `RelicUpgraded` are already emitted for every upgrade; each adds 1.
+  - World kinds:
+    - `ELEMENT_BALL` (41 rows, global watcher 1019 among them): official `internalUseItem` raises
+      `UseElementEnergyItemEvent` once per `ITEM_USE_ADD_ELEM_ENERGY` or `ADD_ALL_ENERGY` op with
+      a current avatar, for a picked orb or particle and a used dish alike. world-combat's
+      team energy path emits the new `ElementEnergyItemUsed { player }` once per such gain; the
+      seam feeds `WatcherEvent::ElementEnergyItemUsed`; adds 1.
+    - `UNLOCK_GATE_TEMPLE` (22 achievements, 4 investigation rows): p0 the gadgets, p1 a city (0
+      any), p2 the areas (empty any), the chest kinds' layout. Official
+      `GadgetInteractComp::interact` (a gadget with an interact row) counts the interact in
+      `PlayerSceneComp::gadget_interact_num_map_`, then raises `InteractConsumeGadgetEvent` for
+      the interacting player with the gadget's script area and that area's city. world-gadget's
+      `GadgetInteracted` gains `interact_id: Option<u32>`; the seam feeds
+      `WatcherEvent::GadgetInteractConsumed { gadget_id, area_id }` for a finished interact with
+      one, the area read off the group's gadget entry as for chests. The count is kept in
+      `UpgradeCounters::gadget_interacts`, saved as `WatcherCompBin.gadget_interacts` (field 8;
+      old saves load none), raised before the event is fed (only watcher refreshes read it, as
+      the level-up counts). The step adds 1 for a listed gadget in the city and areas; with p1 at
+      0 the refresh raises progress to the listed gadgets' summed counts.
+    - `KILL_MONSTER_IN_AREA` (official `KillMonsterByTagWatcher`, 6 rows): p0 the areas, p1 the
+      describe ids. `WatcherEvent::MonsterDied` gains `area_id: Option<u32>` (the monster's group
+      script entry area, `None` outside a group or without a config id, which official skips) and
+      `describe_id`; adds 1 when both are listed.
+  - Not built: `MONSTER_CATEGORY_DIE` (resources reads no `monsterCategory` from
+    `InvestigationMonsterConfigData`; 3.4's `MonsterCategory` is `Common` 1, `Elite` 2, `Boss` 3),
+    `STEAL_FOOD_TIMES` (resources reads no gather `areaId`), `WORLD_BOSS_REWARD` (world boss
+    chests do not open yet), `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` (official
+    reads `DungeonScene::challenge_left_time_map_`, which world-dungeon does not keep),
+    `ABILITY_STATE_PASS_TIME` (world-ability keeps no state start time or first source).
+  - Tests: each handler and refresh against the harness, the translations, the counter's save
+    round trip, player-core's two new events, world-combat's energy event, the seam's monster
+    area and interact routes. In-game items go on `table/avatar.rs`, `table/equip.rs`,
+    `table/world.rs` and the seam's `watcher.rs`.
