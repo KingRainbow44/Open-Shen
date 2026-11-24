@@ -15,6 +15,7 @@ use crate::excel::watcher::TriggerConfig;
 use crate::excel::winter_camp::WinterCampTables;
 use crate::json::{Presence, read_rows};
 use crate::pack::PackDir;
+use crate::server::activity_cond_group::ActivityCondGroupRow;
 use crate::server::activity_exec::{ActivityDayExec, check_day_execs};
 use crate::table::{MultiTable, Row, Table};
 
@@ -41,6 +42,7 @@ const FIND_HILICHURL_LEVEL_EXCEL: &str = "ExcelBinOutput/FindHilichurlHiliWeiExc
 const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
 const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConfigData.json";
 const DAY_EXEC_OVERLAY: &str = "Server/NewActivityExec.json";
+const COND_GROUP_OVERLAY: &str = "Server/NewActivityCondGroupExcelConfigData.json";
 
 macro_rules! new_activity_enum {
     (
@@ -605,6 +607,8 @@ impl Row for AsterMidDifficultyRow {
 pub struct ActivityTables {
     pub activities: Table<NewActivityRow>,
     pub conds: Table<ActivityCondRow>,
+    /// Empty when the pack has no `Server/NewActivityCondGroupExcelConfigData.json`.
+    pub cond_groups: Table<ActivityCondGroupRow>,
     pub watchers: Table<ActivityWatcherRow>,
     pub score_rewards: Table<ScoreRewardRow>,
     pub push_tips: Table<ActivityPushTipsRow>,
@@ -654,6 +658,7 @@ impl ActivityTables {
         let tables = Self {
             activities,
             conds: table(pack, COND_EXCEL, &mut errors),
+            cond_groups: table(pack, COND_GROUP_OVERLAY, &mut errors),
             watchers: table(pack, WATCHER_EXCEL, &mut errors),
             score_rewards: table(pack, SCORE_REWARD_EXCEL, &mut errors),
             push_tips: table(pack, PUSH_TIPS_EXCEL, &mut errors),
@@ -691,6 +696,7 @@ impl ActivityTables {
         let mut counts = vec![
             self.activities.len(),
             self.conds.len(),
+            self.cond_groups.len(),
             self.watchers.len(),
             self.score_rewards.len(),
             self.push_tips.len(),

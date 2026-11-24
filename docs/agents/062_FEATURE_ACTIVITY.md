@@ -313,8 +313,17 @@ database schedule rows held only the id and the window.
 
 ### Cond groups
 
-`NewActivityExcelConfigData.condGroupId` lists cond ids; each `NewActivityCondExcelConfigData` row
-is a list of `{ type, param }` items combined by `condComb`.
+`NewActivityExcelConfigData.condGroupId` lists cond group ids (7.2's 5049 names `[504901]`); each
+`NewActivityCondExcelConfigData` row is a list of `{ type, param }` items combined by `condComb`.
+`ActivityIndex::activity_conds` holds each activity's evaluated cond set, as official
+`rewriteNewActivityExcelConfig` builds `activity_cond_set_map`: every group's `condIds` from 017's
+optional, server-only `Server/NewActivityCondGroupExcelConfigData.json` (`{"condGroupId": u32,
+"condIds": [u32]}`, `079#activity-schedules-and-conditions`), keeping only ids with a cond row,
+each once. A group the table lacks reads as a cond id itself, the behaviour before the table (4
+of 247 7.2 rows name a cond directly). An activity none of whose groups the table holds also
+takes the conds a blossom refresh row pairs with it (the L3-3 stand-in, 2005041 for 2005); once
+the table holds one of its groups, the table alone decides. `evaluate` and the cond reverse
+lookup behind `set_cond_state` (official `isActivityContainsCondId`) both read that set.
 
 ```rust
 pub struct CondCtx<'a> {
@@ -1285,7 +1294,8 @@ Tests:
 
 - `cond.rs`: `group_bundle_finished_reads_the_activitys_finished_bundles`.
 - `group_bundle.rs`: `a_held_or_finished_bundle_is_not_registered_again`,
-  `a_finished_bundle_meets_its_cond_through_the_refresh`.
+  `a_finished_bundle_meets_its_cond_through_the_refresh`,
+  `a_cond_resolved_through_its_group_meets_on_the_bundle_finish`.
 - `luminance.rs`: `the_current_stage_registers_its_bundle_from_its_day`.
 - `vintage_camp.rs`: `a_camp_stage_opens_on_its_open_day_with_its_first_camp_registered`,
   `finishing_a_camp_opens_and_registers_the_next_one`,
@@ -1353,8 +1363,8 @@ message LanternRiteDetailBin {
 - Opening (agent pick, standing in for the server-only exec
   `NEW_ACTIVITY_ACTION_LANV2_OPEN_SALVAGE_STAGE`, `079#activity-schedules-and-conditions`): a stage
   not yet open opens once its row's `unlockCondId` cond row holds, evaluated directly with
-  `eval_group` (7.2's `condGroupId` 201001 names a cond group, so the base never evaluates 2010402
-  to 2010404 itself). In 7.2: stage 1 on quest 4003912 finished, stage 2 from day 3 with stage 1
+  `eval_group` (7.2's `condGroupId` 201001 names a cond group, so the base evaluates 2010402 to
+  2010404 only when the cond group table lists them). In 7.2: stage 1 on quest 4003912 finished, stage 2 from day 3 with stage 1
   finished, stage 3 from day 7 with stage 2 finished, each before day 19. A stage whose cond row is
   missing never opens. Checked at `on_start`, `on_login`, `on_daily_refresh` and
   `on_conds_rechecked`; the last two send the record's `ActivityInfoNotify` when a stage opened
@@ -2059,6 +2069,7 @@ settled.
 |---|---|---|
 | `NewActivityExcelConfigData` | present, named (`activityId`, `activityType`, `condGroupId`, `watcherId`, `dungeonIdList`, `activityCoinIdList`) | activity rows, 409 |
 | `NewActivityCondExcelConfigData` | present, 3,063 rows; only `condId`, `cond` and `condComb` are present (`defaultState`, `isOnlyMeetOnce`, `meetExec`, `expireExec` are server-only and absent); the `param` key is obfuscated (`BGLJBDDGCPF` in the 7.2 dump), AstaPS reads it as `param` | cond groups; `param` read through a serde alias of the scrambled key |
+| `NewActivityCondGroupExcelConfig` | absent, server-only (`079#activity-schedules-and-conditions`); read from the optional `Server/NewActivityCondGroupExcelConfigData.json` | `ActivityIndex::activity_conds`, the activity's evaluated conds |
 | `NewActivityWatcherConfigData` | present, named | watchers, 4,740 |
 | `NewActivityScoreRewardExcelConfigData` | present, named | score rewards |
 | `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
@@ -2227,6 +2238,10 @@ Unit tests:
   `an_inactive_override_makes_the_group_false`, `a_settled_record_holds_no_cond`,
   `a_cond_group_without_comb_is_an_and`,
   `an_or_group_with_no_item_holding_is_not_met_until_activated`.
+- `index.rs`: `a_cond_group_resolves_to_its_conds_with_a_row_each_once`,
+  `an_id_the_group_table_lacks_reads_as_a_cond_id`,
+  `a_group_member_finds_its_activity_and_the_group_id_does_not`,
+  `a_blossom_pair_stands_in_only_while_the_table_lacks_the_activitys_group`.
 - `calendar.rs` and `lifecycle.rs` for open conditions:
   `an_entry_without_open_conds_opens_for_everyone`,
   `an_entry_opens_for_a_player_once_its_open_conds_hold`,
@@ -2852,3 +2867,14 @@ None.
   reads field 6 as "at least 3" (a difficulty). The mapping that was guessed is right, so the
   blank page has another cause; the page's setup first checks a client module the server does not
   feed (runtime trace requested). The `effigy_v2.rs` check stays unticked.
+- [11-24-2026] (02:48:33) On `feat/feature-activity-cond-groups` (in-game R14-3): 017 reads the
+  optional `Server/NewActivityCondGroupExcelConfigData.json` into `ActivityTables::cond_groups`,
+  and `ActivityIndex` resolves each `condGroupId` through it as designed under "Cond groups";
+  a group the table lacks reads as a cond id, as before. Tests seen failing first (the index
+  ones on a `todo!()` stub, the bundle one on the old `evaluate`). The cond.rs in-game check now
+  names the table group 504901 must be in; not run.
+- [11-24-2026] (03:15:25) Merged main's blossom stand-in into the same branch: the table is the
+  official source, and the blossom pairs join an activity's conds only while the table holds none
+  of its groups (`index.rs` test
+  `a_blossom_pair_stands_in_only_while_the_table_lacks_the_activitys_group`); the L3-3 test stays
+  green, as the harness's `SUMMER` has no table group.

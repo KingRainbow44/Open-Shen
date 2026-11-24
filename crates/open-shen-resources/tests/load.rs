@@ -256,6 +256,8 @@ fn assert_fixture_tables(resources: &ResourcePack) {
         .get(200719)
         .unwrap();
     assert_eq!(reward.drop_id, DropId(21600002));
+    let cond_group = resources.activity().cond_groups.get(504901).unwrap();
+    assert_eq!(cond_group.cond_ids, [50490401, 50490402]);
 }
 
 fn assert_fixture_gcg_rows(resources: &ResourcePack) {
@@ -1226,6 +1228,38 @@ fn day_execs_and_fleur_fair_sections_load_with_the_activity_area() {
     assert_eq!(exec.param, ["2"]);
     let section = activity.fleur_fair_dungeons.get(20032).unwrap();
     assert_eq!((section.section_id, section.ability_groups.len()), (2, 1));
+}
+
+#[test]
+fn a_pack_without_the_cond_group_table_loads_it_empty() {
+    let pack = TempPack::new(
+        "no-cond-groups",
+        &[("Server/NewActivityCondGroupExcelConfigData.json", None)],
+    );
+
+    let resources = pack.load_areas(&[Area::Activity]).unwrap();
+
+    assert!(resources.activity().cond_groups.is_empty());
+}
+
+#[test]
+fn a_cond_group_row_with_an_unknown_field_fails_the_load() {
+    let groups = r#"[{"condGroupId": 504901, "condIds": [50490402], "defaultState": 1}]"#;
+    let pack = TempPack::new(
+        "bad-cond-groups",
+        &[(
+            "Server/NewActivityCondGroupExcelConfigData.json",
+            Some(groups),
+        )],
+    );
+
+    let errors = pack.load_areas(&[Area::Activity]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert_eq!(
+        error_path(&errors[0]),
+        "Server/NewActivityCondGroupExcelConfigData.json"
+    );
 }
 
 fn assert_fixture_achievement_rows(resources: &ResourcePack) {
