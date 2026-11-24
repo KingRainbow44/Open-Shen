@@ -141,7 +141,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   (`live_world_with`) with `crop_gadgets` for the crop tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
   the main house's room), `furniture_needed`, `block_load_cost`; block by block as official
-  `checkArrangementData`: each persistent then deployed piece's pose (`POS_ROT_INVALID`) and
+  `checkArrangementData` after the persistent check against the default save's blocks (official
+  `ConfigHomeBlock`): each persistent then deployed piece's pose (`POS_ROT_INVALID`) and
   scene-wide guid, the load, animals and companions, suite indexes, fields, groups, custom suite
   indexes; then ids, counts (only the blocks `entered_scenes` says the owner was granted, the
   other live scene only once entered), companions and unlocked suites. A group's root index in
