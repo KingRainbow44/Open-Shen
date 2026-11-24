@@ -507,6 +507,11 @@ impl Duel {
                 cmp.holds(held, self.value(catalog, ctx, *value))
             }
             Condition::HitReacted => event.is_some_and(|event| event.reaction.is_some()),
+            Condition::Hurt { target } => self
+                .targets(ctx, *target)
+                .first()
+                .and_then(|guid| self.character(*guid))
+                .is_some_and(|state| state.hp < state.max_hp),
             Condition::TargetHolds { target, card } => {
                 let holder = self.targets(ctx, *target).into_iter().next();
                 holder
@@ -562,6 +567,7 @@ impl Duel {
                     0
                 })
             }
+            Value::Count { count: of } => count(self.count_of(self.owner(ctx.this), of)),
             Value::Var { token } => self
                 .cards
                 .get(&ctx.this)
@@ -1743,5 +1749,32 @@ mod tests {
 
         assert!(duel.holds(&catalog, &ctx, &Condition::HitReacted));
         assert!(!duel.holds(&catalog, &plain, &Condition::HitReacted));
+    }
+
+    #[test]
+    fn hurt_holds_while_the_first_character_target_names_is_below_its_maximum_hp() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let hurt = r#"{"type": "Hurt", "target": "Active"}"#;
+        let full = holds_on(&duel, &catalog, &ctx, hurt);
+
+        let a = duel.active(Controller::A).unwrap();
+        set_hp(&mut duel, a, 9);
+
+        assert!(!full);
+        assert!(holds_on(&duel, &catalog, &ctx, hurt));
+    }
+
+    #[test]
+    fn a_count_value_reads_that_count_of_the_owner() {
+        let (catalog, duel, ctx) = ctx_on_status(any_event());
+        let hand: Value = serde_json::from_str(r#"{"count": "Hand"}"#).unwrap();
+        let dice: Value = serde_json::from_str(r#"{"count": "Dice"}"#).unwrap();
+
+        let field = duel.field(Controller::A);
+        assert_eq!(duel.value(&catalog, &ctx, hand), 5);
+        assert_eq!(
+            duel.value(&catalog, &ctx, dice),
+            i32::try_from(field.dice.len()).unwrap()
+        );
     }
 }

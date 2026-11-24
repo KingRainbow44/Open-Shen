@@ -17,6 +17,9 @@ use crate::setup::DeckList;
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
 pub const RULES_REVISION: u32 = 7;
 
+/// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
+const CHOOSE_DEFEATED: u32 = 105;
+
 /// Official `GCGRule` `first_hand_card_num` and `second_hand_card_num`.
 const DEFAULT_OPENING_HAND: u32 = 4;
 /// Official `GCGRule` `hand_zone_max_size`.
@@ -54,6 +57,8 @@ pub struct CardDef {
     pub cost: Option<Cost>,
     pub skills: Vec<SkillId>,
     pub tags: Vec<CardTag>,
+    /// Its chosen target is one of its owner's defeated characters, not a card in play.
+    pub targets_defeated: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
@@ -382,6 +387,7 @@ impl CardCatalog {
             for tag in &def.tags {
                 put_bytes(&mut out, tag.0.as_bytes());
             }
+            put(&mut out, u32::from(def.targets_defeated));
         }
         put_len(&mut out, self.skills.len());
         for def in self.skills.values() {
@@ -536,6 +542,7 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
         cost: convert_cost(&row.cost_list),
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
+        targets_defeated: row.choose_target_list.contains(&CHOOSE_DEFEATED),
     };
 
     (def.id, def)
@@ -1007,7 +1014,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x4ce7_548f_8bed_d0df;
+    const GOLDEN_FINGERPRINT: u64 = 0x030f_c2a1_c19c_3be4;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

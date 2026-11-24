@@ -76,7 +76,7 @@ impl SkillScript {
             .into_iter()
             .filter_map(|value| match value {
                 Value::Declared { declared } => Some(declared),
-                Value::Const(_) | Value::Var { .. } => None,
+                Value::Const(_) | Value::Var { .. } | Value::Count { .. } => None,
             })
             .collect()
     }
@@ -84,15 +84,7 @@ impl SkillScript {
     /// True for a `DamageRevise` in a trigger, a branch, or `on_use` of a skill no reaction names.
     pub(crate) fn misplaces_damage_revise(&self, reaction_skill: bool) -> bool {
         let revise = |effect: &Effect| matches!(effect, Effect::DamageRevise { .. });
-        let branched = |effect: &Effect| match effect {
-            Effect::Conditional {
-                then, otherwise, ..
-            } => then
-                .iter()
-                .chain(otherwise)
-                .any(|inner| inner.holds_damage_revise()),
-            _ => false,
-        };
+        let branched = |effect: &Effect| effect.inner().any(Effect::holds_damage_revise);
         let mut triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
         triggered.any(|effect| effect.holds_damage_revise())
             || self.on_use.iter().any(branched)
@@ -299,6 +291,13 @@ pub enum Effect {
         #[serde(default)]
         otherwise: Vec<Effect>,
     },
+    /// Runs `then` once for each living character `target` names, as its `Selected` one.
+    ForEach {
+        target: Target,
+        then: Vec<Effect>,
+    },
+    /// This support moves to the opponent's support zone, unless that zone is full.
+    TransferToOpponent,
 }
 
 const fn one() -> u8 {
@@ -310,28 +309,35 @@ const fn this() -> Target {
 }
 
 impl Effect {
+    /// The effects a `Conditional` or `ForEach` runs.
+    fn inner(&self) -> impl Iterator<Item = &Effect> {
+        let (first, second): (&[Effect], &[Effect]) = match self {
+            Self::Conditional {
+                then, otherwise, ..
+            } => (then, otherwise),
+            Self::ForEach { then, .. } => (then, &[]),
+            _ => (&[], &[]),
+        };
+
+        first.iter().chain(second)
+    }
+
     fn created_cards(&self, out: &mut Vec<CardId>) {
         match self {
             Self::CreateCard { card, .. } => out.push(*card),
             Self::CreateRandomCard { cards, .. } => out.extend(cards),
-            Self::Conditional {
-                then, otherwise, ..
-            } => {
-                for effect in then.iter().chain(otherwise) {
+            _ => {
+                for effect in self.inner() {
                     effect.created_cards(out);
                 }
             }
-            _ => {}
         }
     }
 
     fn holds_damage_revise(&self) -> bool {
         match self {
             Self::DamageRevise { .. } => true,
-            Self::Conditional {
-                then, otherwise, ..
-            } => then.iter().chain(otherwise).any(Self::holds_damage_revise),
-            _ => false,
+            _ => self.inner().any(Self::holds_damage_revise),
         }
     }
 
@@ -360,13 +366,14 @@ impl Effect {
                 out.extend(starts.into_iter().flatten());
             }
             Self::CreateRandomCard { count, .. } => out.push(*count),
-            Self::Conditional {
-                when,
-                then,
-                otherwise,
-            } => {
+            Self::Conditional { when, .. } => {
                 when.values(out);
-                for effect in then.iter().chain(otherwise) {
+                for effect in self.inner() {
+                    effect.values(out);
+                }
+            }
+            Self::ForEach { .. } => {
+                for effect in self.inner() {
                     effect.values(out);
                 }
             }
@@ -377,7 +384,8 @@ impl Effect {
             | Self::TransferModifyCard { .. }
             | Self::TransferEnergy { .. }
             | Self::ChangeOnstage { .. }
-            | Self::FinishDuel { .. } => {}
+            | Self::FinishDuel { .. }
+            | Self::TransferToOpponent => {}
         }
     }
 }
@@ -700,6 +708,10 @@ pub enum Condition {
     },
     /// The event's damage set off a reaction.
     HitReacted,
+    /// The first character `target` names is below its maximum HP.
+    Hurt {
+        target: Target,
+    },
 }
 
 impl Condition {
@@ -749,12 +761,13 @@ impl Condition {
             | Self::EventByCharacter
             | Self::CardInHand { .. }
             | Self::ChargedAttack
-            | Self::HitReacted => {}
+            | Self::HitReacted
+            | Self::Hurt { .. } => {}
         }
     }
 }
 
-/// A number: literal, from the skill's `Gcg_DeclaredValueSet` entry, or a token of this card.
+/// A number: literal, the skill's `Gcg_DeclaredValueSet` entry, a token of this card, or a count.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum Value {
@@ -765,6 +778,10 @@ pub enum Value {
     },
     Var {
         token: TokenKey,
+    },
+    /// That count of the owner's.
+    Count {
+        count: Count,
     },
 }
 
@@ -800,6 +817,8 @@ pub enum Target {
     OwnCharacter(CardId),
     /// The character the event's damage goes to.
     DamageTarget,
+    /// The owner's living character missing the most HP, the first of a tie; none unhurt.
+    MostHurt,
     /// The opponent's next living character after its active one.
     OpponentNext,
     /// `Active`; a status created on it while it is defeated goes on the one its side picks next.

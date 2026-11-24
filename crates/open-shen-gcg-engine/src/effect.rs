@@ -336,6 +336,27 @@ impl Duel {
                 Vec::new()
             }
 
+            Effect::ForEach { target, then } => {
+                let mut actions = Vec::new();
+                for character in self.living(ctx, *target) {
+                    let each = ScriptCtx {
+                        targets: vec![character],
+                        ..ctx.clone()
+                    };
+                    actions.extend(then.iter().map(|effect| Action::Effect {
+                        ctx: each.clone(),
+                        effect: effect.clone(),
+                    }));
+                }
+
+                actions
+            }
+
+            Effect::TransferToOpponent => {
+                self.transfer_to_opponent(ctx.this);
+                Vec::new()
+            }
+
             Effect::Conditional {
                 when,
                 then,
@@ -396,19 +417,10 @@ impl Duel {
             Target::Selected => ctx.targets.first().copied().into_iter().collect(),
             Target::SelectedSecond => ctx.targets.get(1).copied().into_iter().collect(),
             Target::Summons => self.fields[owner.index()].summons.clone(),
-            Target::StandbyMostHurt => {
-                let hurt = |guid: &CardGuid| {
-                    self.character(*guid)
-                        .filter(|state| state.life == Life::Alive)
-                        .map_or(0, |state| state.max_hp - state.hp)
-                };
-                let standby = standby(owner);
-                let most = standby.iter().map(hurt).max().unwrap_or(0);
-                standby
-                    .into_iter()
-                    .find(|guid| most > 0 && hurt(guid) == most)
-                    .into_iter()
-                    .collect()
+            Target::StandbyMostHurt => self.most_hurt(standby(owner)).into_iter().collect(),
+            Target::MostHurt => {
+                let own = self.fields[owner.index()].characters.clone();
+                self.most_hurt(own).into_iter().collect()
             }
             Target::OpponentSummons => self.fields[owner.other().index()].summons.clone(),
             Target::OwnCharacter(id) => self.fields[owner.index()]
@@ -438,6 +450,20 @@ impl Duel {
                 characters
             }
         }
+    }
+
+    /// The living one of `candidates` missing the most HP, the first of a tie; none unhurt.
+    fn most_hurt(&self, candidates: Vec<CardGuid>) -> Option<CardGuid> {
+        let hurt = |guid: &CardGuid| {
+            self.character(*guid)
+                .filter(|state| state.life == Life::Alive)
+                .map_or(0, |state| state.max_hp - state.hp)
+        };
+        let most = candidates.iter().map(hurt).max().unwrap_or(0);
+
+        candidates
+            .into_iter()
+            .find(|guid| most > 0 && hurt(guid) == most)
     }
 
     /// `owner`'s next living character after the active one.
@@ -1051,6 +1077,36 @@ impl Duel {
             actions.extend(self.create_card(catalog, &ctx, created));
         }
         self.resolve(catalog, actions);
+    }
+
+    /// Moves a support to the other side's support zone when that zone has room.
+    fn transfer_to_opponent(&mut self, card: CardGuid) {
+        let owner = self.owner(card);
+        let to = owner.other();
+        let supported = self.fields[owner.index()].supports.contains(&card);
+        if !supported || self.fields[to.index()].supports.len() >= SUPPORTS_MAX {
+            return;
+        }
+
+        self.fields[owner.index()]
+            .supports
+            .retain(|guid| *guid != card);
+        self.emit(Msg::RemoveCards {
+            controller: owner,
+            zone: Zone::Assist,
+            cards: vec![card],
+            reason: Reason::Effect,
+        });
+        self.cards.get_mut(&card).expect("in play").owner = to;
+        self.fields[to.index()].supports.push(card);
+        let snapshot = self.snapshot(card);
+        self.emit(Msg::NewCard { card: snapshot });
+        self.emit(Msg::AddCards {
+            controller: to,
+            zone: Zone::Assist,
+            cards: vec![card],
+            reason: Reason::Effect,
+        });
     }
 
     /// Adds `id` to `owner`'s hand, shown to its owner as a drawn card; nothing on a full hand.
@@ -2595,5 +2651,73 @@ mod tests {
         assert_eq!(held(&duel), [0, 0, 1]);
         let status = duel.character(foes[2]).unwrap().attachments[0];
         assert_eq!(duel.cards[&status].id, CardId(STATUS));
+    }
+
+    #[test]
+    fn transfer_to_opponent_moves_this_support_to_the_opponents_zone() {
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::Assist, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = Place::Support { side: Side::Own };
+        let support = create(&mut duel, &catalog, Controller::A, STATUS, own);
+
+        run(&mut duel, &catalog, support, Effect::TransferToOpponent);
+
+        assert_eq!(duel.field(Controller::A).supports, []);
+        assert_eq!(duel.field(Controller::B).supports, [support]);
+        assert_eq!(duel.owner(support), Controller::B);
+    }
+
+    #[test]
+    fn transfer_to_opponent_keeps_a_support_when_their_zone_is_full() {
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::Assist, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = Place::Support { side: Side::Own };
+        let support = create(&mut duel, &catalog, Controller::A, STATUS, own);
+        for _ in 0..SUPPORTS_MAX {
+            let theirs = duel.add_card(TestCatalog::SUPPORT, Controller::B, Zone::Assist);
+            duel.fields[1].supports.push(theirs);
+        }
+
+        run(&mut duel, &catalog, support, Effect::TransferToOpponent);
+
+        assert_eq!(duel.field(Controller::A).supports, [support]);
+        assert_eq!(duel.owner(support), Controller::A);
+    }
+
+    #[test]
+    fn for_each_runs_its_effects_once_per_living_target_as_the_selected_one() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        set_hp(&mut duel, own[2], 0);
+        let each: Effect = serde_json::from_str(&format!(
+            r#"{{"type": "ForEach", "target": "AllCharacters", "then": [{{"type": "CreateCard",
+                "card": {STATUS}, "place": {{"type": "Status", "on": "Selected"}}}}]}}"#
+        ))
+        .unwrap();
+
+        run(&mut duel, &catalog, own[0], each);
+
+        let held: Vec<usize> = own
+            .iter()
+            .map(|guid| duel.character(*guid).unwrap().attachments.len())
+            .collect();
+        assert_eq!(held, [1, 1, 0]);
+    }
+
+    #[test]
+    fn most_hurt_names_the_owners_living_character_missing_the_most_hp() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(0));
+        let unhurt = duel.targets(&ctx, Target::MostHurt);
+
+        set_hp(&mut duel, own[0], 7);
+        set_hp(&mut duel, own[1], 6);
+        set_hp(&mut duel, own[2], 0);
+
+        assert_eq!(unhurt, []);
+        assert_eq!(duel.targets(&ctx, Target::MostHurt), [own[1]]);
     }
 }

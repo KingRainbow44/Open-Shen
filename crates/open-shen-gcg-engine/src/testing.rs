@@ -269,6 +269,17 @@ impl TestCatalog {
         self
     }
 
+    /// Replaces the `chooseTargetList` of card `id`.
+    pub fn choose(mut self, id: u32, choose: &[u32]) -> Self {
+        for row in &mut self.cards {
+            if row.id == id {
+                row.choose_target_list = choose.to_vec();
+            }
+        }
+
+        self
+    }
+
     /// The standard rule's opening hands and hand limit.
     pub fn hands(mut self, first: u32, second: u32, limit: u32) -> Self {
         for row in &mut self.rules {
