@@ -1014,7 +1014,7 @@ fn roll_attendance(world: &mut World, player: Entity) -> bool {
 }
 
 /// Official `getDailyTaskVar`: a task or index never set reads 0.
-pub(crate) fn var(world: &World, player: Entity, task: u32, index: u32) -> i32 {
+pub fn var(world: &World, player: Entity, task: u32, index: u32) -> i32 {
     let tasks = world.get::<DailyTasks>(player);
     let vars = tasks.and_then(|tasks| tasks.vars.get(&task));
     let value = vars.and_then(|vars| vars.get(index as usize));

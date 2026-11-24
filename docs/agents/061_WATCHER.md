@@ -77,6 +77,8 @@ crates/open-shen-player-watcher/
   src/event.rs      WatcherProgressed, PushTipsChanged
   src/table.rs      TriggerHandler, TriggerMode, HANDLERS, handler()
   src/table/        quest.rs item.rs avatar.rs scene.rs equip.rs challenge.rs dungeon.rs world.rs
+                    stats.rs
+  src/stats.rs      the skill collector, the 1 s interval flags, records, motion times
   src/global.rs     global watchers and predicates
   src/push_tips.rs  PushTips, start, the all-data notify, GetPushTipsRewardReq
   src/client.rs     WatcherEventNotify, the change and all-data notifies, the ability grant
@@ -86,8 +88,7 @@ crates/open-shen-player-watcher/
   src/testing.rs    the test harness
 ```
 
-Not built yet: `table/combat.rs` (no handler of its has its event on main) and `stats.rs`
-(below).
+Not built yet: `table/combat.rs` (no handler of its has its event on main).
 
 ### Configs and state
 
@@ -371,34 +372,49 @@ impl PushTips {
 
 ### Stat collectors and records (`stats.rs`)
 
-Some triggers count events inside a time window (official `ElementReactionStatCollector`,
-`SkillStatCollector`, the `TimeInterval*` events):
+Official keeps one collector per player, not per watcher, and fires watchers from flags and
+records (`player_watcher_comp.cpp`, `skill_stat_collector.cpp`). Every time is the player's game
+time (`PausableClock`, official `getPlayerTimeMs`), so a paused game expires nothing.
 
 ```rust
-/// Entries older than `window_ms` before the newest are dropped on every add.
-pub struct Window { window_ms: u64, entries: VecDeque<(u64, f32)> }
-impl Window {
-    pub fn add(&mut self, at_ms: u64, value: f32);
-    pub fn count(&self) -> usize;
-    pub fn sum(&self) -> f32;
-}
-pub(crate) struct ReactionStats(BTreeMap<(WatcherId, u32), Window>);
-pub(crate) struct SkillStats(BTreeMap<WatcherId, Window>);
-#[derive(Default)]
-pub struct Records { pub max_critical_damage: f32, pub max_dash_ms: u64, pub max_fly_ms: u64,
-                     pub max_fly_distance: f32 }
+/// Official `SkillStatCollector`: the casts of the last 15 s, newest last.
+pub(crate) struct SkillStats { casts: VecDeque<(u64, bool)>, last_stepped: BTreeMap<WatcherId, u64> }
+pub fn skill_used(world: &mut World, player: Entity, is_energy: bool);
+/// Official `RecordValue`, saved; each only ever rises.
+pub struct Records { pub max_dash_ms: f32, pub max_fly_ms: f32, pub max_fly_distance: f32 }
+/// Official `is_*_in_last_time_interval_` and the state set, emptied by the 1 s timer.
+pub(crate) struct Interval { last_tick_ms: u64, marks: BTreeSet<Activity>, states: BTreeSet<u32>, .. }
+pub enum Activity { Fly, Dash, Climb, Hurt }
+pub fn mark(world: &mut World, player: Entity, activity: Activity);
+pub fn mark_ability_state(world: &mut World, player: Entity, state: AbilityState);
+/// Official `Avatar`'s dash and fly start times, on the avatar entity.
+pub struct MotionTimes { .. }
+pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: MotionStep);
 ```
 
-The window length and threshold come from the watcher's params (for example
-`ELEMENT_REACTION_TIMELIMIT_KILL_NUM`: reaction type, seconds, count). Windows are runtime only
-and use the event's world time (`at_ms`), never the wall clock, so a paused game does not expire
-them. Records are saved and fed `Step::Max`.
+- `skill_used` (official `triggerSkill`): adds the cast, drops those more than 15 s older than
+  the newest, and once more than 2 energy skills remain, steps each live
+  `USE_ENERGY_SKILL_NUM_TIMELIMIT` watcher whose last step is 15 s or more back and whose p0 is at
+  most that count, by 1. The per-watcher last step is runtime only, as official `last_time_ms_`.
+  The entry is a `Leaf` this module moves itself, since a step function cannot write it.
+- `Interval` (official `triggerAndResetStatusInLastTimeInterval`): a repeating 1 s game-time
+  timer per player, started on `Login`, feeds `Interval(activity)` for each activity marked since
+  the last tick, then `IntervalAbilityStates` with the set, and clears them. `FLY`, `DASH`, `CLIMB` and `CUR_AVATAR_HURT` add 1 on theirs;
+  `CUR_AVATAR_ABILITY_STATE` adds 1 when p0, a 3.4 `AbilityState` bit, is in the set.
+- Records (official `tryUpdateDashRecord`, `tryUpdateFlyRecord`): a strictly larger value is kept
+  and feeds `RecordRaised`; the fly ones are skipped while the player is in a transfer.
+  `MAX_DASH_TIME` and `MAX_FLY_TIME` set progress to the record, `MAX_FLY_MAP_DISTANCE` likewise
+  once it is above 0, on the event and as their refresh (official `tryCorrectProgress`).
+- `motion_changed` (official `Avatar::setMotionState`, `setIsInDash`, `setIsInFly`,
+  `tryTriggerFlyAndDashWatcher`): an accepted `DASH_BEFORE_SHAKE` marks a dash; a kept state that
+  changed to `CLIMB` or `CLIMB_JUMP` marks a climb; the dash flag turning on marks a dash and
+  starts the dash clock, turning off raises the dash record by the time since; `FLY` starting
+  marks a fly and keeps the start time and position, ending raises the fly records by the time
+  and straight distance since. On every accepted change, a running dash or fly older than 2 s
+  since its last record raises the record by its time so far.
 
-Not built: no feeding event exists on main. Official `TimeInterval*` events come from flags the
-avatar and ability code set and a 1 s timer started in `onLogin`
-(`triggerAndResetStatusInLastTimeInterval`), not from per-watcher windows; records update only on
-a strictly larger value, and the fly record skips transfers. Check this design against that when
-the events land.
+Element reaction collectors, `MAX_CRITICAL_DAMAGE`, `ABILITY_STATE_PASS_TIME` and
+`CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` stay unbuilt (Progress, 11-24).
 
 ### Orderings
 
@@ -762,7 +778,7 @@ message WatcherCompBin {
   repeated WatcherProgressBin progress = 1;  // active and dormant, finished included
   repeated uint32 finished_global = 2;
   map<uint32, uint32> push_tips = 3;         // id -> PushTipsState
-  // 4 to 7: the record values, added with their first feeding event.
+  // 4 to 6: the upgrade counters; 7: the record values (`RecordValueBin`).
 }
 message WatcherProgressBin { uint32 kind = 1; uint32 id = 2; uint32 cur = 3; }  // WatcherKind code
 ```
@@ -959,7 +975,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [ ] `WatcherEventStageNotify` (reads the undecompiled parser).
 - [x] `global.rs`, `push_tips.rs`: tests, then code, the burst hook and `GetPushTipsRewardReq`.
 - [ ] `PushTipsReadFinishReq` (no command id in the base schema or the 7.2 client).
-- [ ] `stats.rs`: window tests, then collectors and records.
+- [x] `stats.rs`: window tests, then collectors and records.
 - [x] `persist.rs`: round-trip tests, then the entry.
 - [x] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
 - [ ] Recover the post-3.4 types in the work list order: evidence note, test, `Recovered` entry and
@@ -1410,3 +1426,77 @@ None.
   client-mode rows of different watcher tables (`watcher_id_clashes`, 018's validate section and
   its tests `validate_reports_a_bare_watcher_id_shared_by_two_client_mode_rows_of_different_kinds`
   and `validate_ignores_a_watcher_id_shared_with_a_server_mode_row`); ticked on that evidence.
+- [11-24-2026] (00:05:00) Design on `feat/player-watcher-stat-windows` for the stat kinds and the
+  leftovers of 11-23's world routes, each official 3.4 (`player/watcher/watcher.cpp`,
+  `player_watcher_comp.cpp`, the fire sites in `avatar.cpp`, `skill_comp.cpp`,
+  `ability_comp.cpp`, `player_basic_comp.cpp`, `monster.cpp`). Slots are read off each class's
+  field order and every 7.2 row's shape, as before.
+  - Stats (`stats.rs`, design section above): `USE_ENERGY_SKILL_NUM_TIMELIMIT` (p0 the count),
+    `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT`, `CUR_AVATAR_ABILITY_STATE` (p0 the state bit),
+    `MAX_DASH_TIME`, `MAX_FLY_TIME`, `MAX_FLY_MAP_DISTANCE`. The records are saved in
+    `WatcherCompBin.records` (field 7, `RecordValueBin`; old saves load with none).
+  - Feeds, in the game's `seam/watcher.rs`: world-ability's `AvatarSkillStarted` (official
+    `avatarSkillStartHandler` then `onSkillStart`) calls `skill_used`, energy when the skill is the
+    avatar's depot `energySkill`; world-combat's `CreatureDamaged` on an avatar, and its new
+    `AvatarFellHurt` (official `setMotionState` on `LAND_SPEED`, hurt above `FLT_EPSILON`), mark
+    `Hurt` for the avatar's owner (official `Avatar::doHurt` with damage above 0);
+    world-ability's `AbilityStateChanged` adding a state to an avatar calls `mark_ability_state`
+    (official `addAbilityState`, first holder only); world-combat's new `AvatarMotionChanged`
+    (emitted by `stamina::on_entity_move` for an accepted change of an owned avatar) calls
+    `motion_changed` with the player's game time, the avatar's position and whether the player
+    is `Entering` a scene.
+  - 3.4 `AbilityState` bits: only five are fixed by official code, `Invincible` 1, `LockHP` 512,
+    `ElementFrozen` 0x10000, `ElementWind` 0x400000, `NoHeal` 0x2000000 (`addAbilityState` and the
+    name lookup in `ConfigElementType.cpp`); a row naming any other bit never moves, so 2 of the
+    6 `CUR_AVATAR_ABILITY_STATE` rows can (32, 32768, 8388608 and 16777216 are unrecovered).
+  - Not built: `MAX_CRITICAL_DAMAGE` and `ABILITY_STATE_PASS_TIME` (both skip a monster official
+    `isMonsterAnimal` calls an animal, a check on a feature tag constant 3.4 keeps in a static
+    this source does not show), `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY` (the hit path does not
+    resolve the attack's ability name), the element reaction kinds (official counts reactions
+    the server computes in `tryTriggerElementReactionByHurt` and `ByAttackTag`, which main does
+    not; the client's reaction meta only reaches the challenge), and the dash modifier branch of
+    the dash flag and record (world-ability keeps no dash modifier count).
+  - `WEEKLY_BOSS_KILL`'s open-world half (official `Monster::onDie`): world-gadget's
+    `BossKilledByHate` gains the monster's `config_id`; the kind moves on the new
+    `WatcherEvent::WeeklyBossKilled`, `Dungeon` for a weekly boss domain run (fed beside
+    `DungeonFinished`, as before) or `World { group_id, config_id }` for each hater, after the
+    co-op kill. p0 is `group:config` entries, `;` separated (the 9 rows hold one); a world kill
+    counts when the pair is listed.
+  - `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (`LoginWatcher`, `AccumulateDailyLoginWatcher`, official
+    `PlayerLoginEvent`): player-core keeps `LoginTimes { last, cur }` (saved in `BasicCompBin`,
+    fields 18 and 19); its `Login` hook moves `cur` to `last` and stamps now (official keeps the
+    old `last` on a first login, 0), then emits `PlayerEventKind::LoggedIn { last, now }`, which
+    reaches the watchers after every owner re-added its own. Each adds 1 when the two times are
+    not in the same reset day (official `isSameDay` with `next_day_clock` hours, player-core's
+    `DailyRules`), and its refresh takes a watcher at 0 to 1.
+  - `WORLD_LEVEL_UP` (`WorldLevelUpWatcher`, official `PlayerWorldLevelLimitUpEvent`): player-core's
+    `PropChanged` of `WorldLevelLimit` translates to `WorldLevelLimitChanged { old, new }`; p0 the
+    level, crossed adds 1; the refresh at 0 adds 1 when the limit is at least p0 (agent pick: the
+    stored limit, which `level::refresh` raises at login, stands in for `calcWorldLevelLimit`).
+  - `QUEST_GLOBAL_VAR_EQUAL` (p0 the var, p1 the value) and `DAILY_TASK_VAR_EQUAL` (p0 the task, p1
+    the var index, p2 the value): `Leaf` entries, since player-quest is a peer; the game's seam
+    installs each refresh (the var equals the value: progress set to 1, official
+    `tryCorrectProgress(1)`) and runs it for every such watcher on `QuestGlobalVarChanged` and
+    `DailyTaskVarChanged`, as official's step is its refresh. player-quest's `daily::var` turns
+    public.
+  - Not built: `MAIN_COOP_*` (player-quest answers `SaveMainCoopReq` `FAIL`, the pack has no save
+    point graph, so no save point is ever reached), `UPGRADE_TALENT` (out of this run).
+  - Tests: each handler and refresh against the harness, the window, the interval tick, the
+    record rises and the motion bookkeeping as plain functions, the records' save round trip, the
+    login times rotation, the seam's weekly boss event order and energy skill read. In-game
+    checks go on `stats.rs`, `table/stats.rs` and the seam.
+- [11-24-2026] (00:25:19) Built as designed above on `feat/player-watcher-stat-windows`. Every
+  test was written before its code, but only player-core's login tests were seen failing on their
+  `todo!()` stub; the rest first ran against the code. Tests: `stats.rs`
+  (`the_skill_window_keeps_15_s_behind_the_newest_cast`,
+  `the_energy_watcher_steps_once_per_15_s_while_the_window_holds_its_count`,
+  `the_interval_reports_each_mark_a_second_after_the_last_report_then_clears`,
+  `only_the_ability_states_official_code_names_have_a_bit`,
+  `a_record_keeps_only_a_strictly_larger_value`, the three motion tests and
+  `a_glide_ending_in_a_transfer_keeps_the_fly_records`), `table/stats.rs`, `table/player.rs`, the
+  two weekly boss tests, `the_records_round_trip_and_an_old_save_loads_none`, player-core's
+  `each_login_keeps_the_one_before_as_the_last_and_tells_the_watchers`, world-combat's
+  `an_accepted_motion_change_tells_the_watchers_and_a_repeat_does_not` and
+  `only_a_landing_that_hurts_marks_the_owner_hurt`, and the seam's weekly boss order and
+  `the_energy_skill_is_the_current_depot_s`. In-game items on `stats.rs`, `table/stats.rs`,
+  `table/player.rs` and the seam's `watcher.rs`, all unrun.

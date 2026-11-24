@@ -11,6 +11,7 @@ pub mod proto;
 pub mod push_tips;
 pub mod report;
 pub mod state;
+pub mod stats;
 pub mod table;
 #[cfg(test)]
 mod testing;
@@ -23,7 +24,7 @@ pub use api::{
     set_leaf_refresh,
 };
 pub use event::{PushTipsChanged, WatcherProgressed};
-pub use input::{ChallengeSuccess, SceneClass, WatcherEvent, feed};
+pub use input::{ChallengeSuccess, SceneClass, WatcherEvent, WeeklyBoss, feed};
 pub use persist::WATCHERS;
 pub use state::{WatcherConfig, WatcherId, WatcherKind, WatcherProgress, WatcherStatus, Watchers};
 
@@ -39,6 +40,7 @@ const BURST_RANK: LoginRank = LoginRank(2400);
 fn build(registrar: &mut Registrar) {
     registrar.add(open_shen_player_core::PLUGIN);
     registrar.persist(WATCHERS);
+    registrar.on_player(PlayerPhase::Login, stats::start_interval);
     registrar.login_notify(BURST_RANK, login_burst);
     registrar.on_event::<PlayerEvent>(input::on_player_event);
     registrar.on_event::<PlayerEvent>(client::on_player_event);

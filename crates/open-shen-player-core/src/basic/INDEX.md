@@ -119,9 +119,10 @@ daily reset, registration time, guids, born data, the login burst and the save e
   skill and proud skill rows, three 7.2 weapons, the store limit constants, the 7.2 level, level
   lock, exp overflow and some open state rows, and quest evaluators fed by `finish_quest`; it logs
   the `SubmitAudit` and `SendOverflowMail` intents.
-- `time.rs`: `Registration`, `TickPivot` (the game's total tick time pivot and highest total,
-  saved here), `register_time`, the `FirstLogin` hook (also both game time and weather lock props
-  at 1), `set_paused`,
+- `time.rs`: `Registration`, `LoginTimes` (official `last_login_time_` and `cur_login_time_`,
+  saved; each `Login` moves `cur` to `last`, stamps now and emits `LoggedIn`), `TickPivot` (the
+  game's total tick time pivot and highest total, saved here), `register_time`, the `FirstLogin`
+  hook (also both game time and weather lock props at 1), `set_paused`,
   `PlayerSetPauseReq` and the `Changed<WorldFacts>` system that resumes a clock in co-op.
   - [x] **In-game:** open the paimon menu alone in your own world; the day clock and the world
     stop, and both run again once the menu closes.

@@ -1,10 +1,9 @@
-use open_shen_ecs::prelude::*;
-use open_shen_player_core::dungeon_records::{DungeonRecords, FirstPass, RunMode, WeeklyBossRules};
+use open_shen_player_core::dungeon_records::{DungeonRecords, FirstPass, RunMode};
 use open_shen_types::DungeonId;
 
 use super::{Cx, id_set};
 use crate::api::Step;
-use crate::input::WatcherEvent;
+use crate::input::{WatcherEvent, WeeklyBoss};
 use crate::state::WatcherConfig;
 
 /// Official `FinishDungeonWatcher`: p0 the dungeons, empty for any.
@@ -70,24 +69,40 @@ pub(super) fn mp_dungeon_times(
     (dungeon == 0 || dungeon == dungeon_id.0).then_some(Step::Add(1))
 }
 
-/// Official `WeeklyBossKillWatcher` on a dungeon run: any weekly boss dungeon, params unread.
-pub(super) fn weekly_boss_kill(cx: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    let WatcherEvent::DungeonFinished { dungeon_id, .. } = *event else {
+/// Official `WeeklyBossKillWatcher`: any weekly boss domain run, or a listed `group:config` kill.
+pub(super) fn weekly_boss_kill(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::WeeklyBossKilled(boss) = *event else {
         return None;
     };
-    let data = &cx.world.resource::<GameData>().0;
-    let rules = WeeklyBossRules::from_pack(data);
+    let WeeklyBoss::World {
+        group_id,
+        config_id,
+    } = boss
+    else {
+        return Some(Step::Add(1));
+    };
 
-    rules.dungeons.contains(&dungeon_id).then_some(Step::Add(1))
+    let listed = config.params[0].split(';').any(|entry| {
+        let pair = entry.trim().split_once(':');
+        pair.is_some_and(|(group, config)| {
+            group.trim().parse() == Ok(group_id.0) && config.trim().parse() == Ok(config_id.0)
+        })
+    });
+    listed.then_some(Step::Add(1))
 }
 
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::dungeon_records::{DungeonRecords, FirstPass, RunMode};
+    use open_shen_player_core::event::{PlayerEventKind, emit_player};
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::DungeonId;
+    use open_shen_types::{ConfigId, DungeonId, GroupId};
 
-    use crate::input::WatcherEvent;
+    use crate::input::{WatcherEvent, WeeklyBoss};
     use crate::state::{WatcherId, WatcherKind};
     use crate::testing::{Harness, WEEKLY_BOSS_DUNGEON, config};
 
@@ -204,23 +219,52 @@ mod tests {
         assert_eq!(harness.progress(any).unwrap().cur, 2);
     }
 
-    #[test]
-    fn weekly_boss_kill_counts_a_run_of_any_weekly_boss_dungeon() {
-        let mut harness = Harness::new();
+    fn domain_run(harness: &mut Harness, dungeon_id: DungeonId) {
+        let kind = PlayerEventKind::DungeonFinished {
+            dungeon_id,
+            first_pass: FirstPass::No,
+            mode: RunMode::Single,
+        };
+        harness.run(|world, player| emit_player(world, player, kind));
+    }
+
+    fn weekly_boss_watcher(harness: &mut Harness) {
         let watcher = config(
             WatcherTriggerType::WeeklyBossKill,
             ["133002259:954", "", "", "", ""],
             3,
         );
         harness.add(ID, &watcher);
+    }
 
-        finished(
-            &mut harness,
-            WEEKLY_BOSS_DUNGEON,
-            FirstPass::No,
-            RunMode::Multi,
-        );
-        finished(&mut harness, DOMAIN, FirstPass::No, RunMode::Single);
+    #[test]
+    fn weekly_boss_kill_counts_a_run_of_any_weekly_boss_dungeon() {
+        let mut harness = Harness::new();
+        weekly_boss_watcher(&mut harness);
+
+        domain_run(&mut harness, WEEKLY_BOSS_DUNGEON);
+        domain_run(&mut harness, DOMAIN);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn weekly_boss_kill_counts_only_a_listed_open_world_boss() {
+        let mut harness = Harness::new();
+        weekly_boss_watcher(&mut harness);
+        let kill = |config_id| {
+            WatcherEvent::WeeklyBossKilled(WeeklyBoss::World {
+                group_id: GroupId(133_002_259),
+                config_id: ConfigId(config_id),
+            })
+        };
+
+        harness.feed(kill(954));
+        harness.feed(kill(955));
+        harness.feed(WatcherEvent::WeeklyBossKilled(WeeklyBoss::World {
+            group_id: GroupId(133_002_260),
+            config_id: ConfigId(954),
+        }));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
