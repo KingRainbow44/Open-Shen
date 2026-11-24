@@ -232,7 +232,15 @@ pub fn duration(tables: &WidgetTables, group: CdGroupId, outcome: UseOutcome) ->
 pub fn check(cd: &Cooldowns, tables: &WidgetTables, group: CdGroupId, now: UnixMillis)
     -> Result<(), Retcode>;
 pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, outcome: UseOutcome);
-pub fn settle(cd: &mut Cooldowns, state: &mut WidgetState, now: UnixMillis);   // pure
+/// Now on the wall clock and on the player's game time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clocks { pub wall: UnixMillis, pub game: UnixMillis }
+impl Clocks {
+    pub fn of(world: &World, player: Entity) -> Self;
+    pub fn for_group(self, tables: &WidgetTables, group: CdGroupId) -> UnixMillis;
+}
+pub fn settle(cd: &mut Cooldowns, state: &mut WidgetState, tables: &WidgetTables,
+    clocks: Clocks);   // pure
 pub fn settle_player(world: &mut World, player: Entity);
 pub fn clear(world: &mut World, player: Entity) -> usize;
 ```
@@ -252,8 +260,11 @@ that changed, its end time in ms, as official.
 Official stores each group's `last_use_time` (ms) and the end is `last_use + length`, read
 against the clock; the anchor point keeps its own last use the same way. Official's clock never
 runs back, ours can (034's `time` command): a use stamped on a clock later rewound would leave
-a cooldown longer than its group. `settle` brings every group's `last_use` and the anchor and
-bonfire last uses down to `now`, so no cooldown outlasts its own length; a lowered offset takes
+a cooldown longer than its group. `settle` brings every group's `last_use` down to its own clock's now
+(`Clocks::for_group`) and the anchor and bonfire last uses down to the wall clock, so no
+cooldown outlasts its own length; a game time group saved with a wall-clock stamp (before the
+group counted game time) is far past the game time and so restarts at it, instead of locking the
+7.2 client's button for decades; a lowered offset takes
 a running world's `WallClock` back too, so `settle_player` runs on every `PlayerPhase::Login`
 (a relog into the same world included) and the clamped values are what the save keeps. `clear` (034's `widget clearcd`) drops every
 group and the anchor and bonfire uses and sends each dropped group with time 0, as official's
@@ -795,6 +806,8 @@ Unit tests:
   `a_negated_testing_node_withholds_force_ignore_cd`,
   `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`,
   `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`,
+  `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`,
+  `a_relog_settles_a_game_time_group_on_the_player_time`,
   `clearing_drops_every_cooldown_and_sends_each_group_ready`.
 - `cooldown.rs` (script reads): `a_detector_result_starts_the_detector_group_with_its_outcome`,
   `a_detector_result_for_a_widget_that_is_no_detector_is_not_found`.
@@ -1207,3 +1220,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   relog into a running world after `time reset` spawns nothing. The login and quick use tests
   were seen failing first; the player time assertion was written with the fix. In-game checks on
   the crate's `INDEX.md`, not run.
+- [11-24-2026] (09:47:09) In-game fix on `fix/feature-widget-capture-net-extra-cd`: after the
+  game time fix the capture net's E stayed locked (1794055000 s) and sent no
+  `WidgetUpdateExtraCDReq`. The login `AllWidgetDataNotify` carried group 23 with a wall-clock
+  end saved before the group counted game time, and `settle` only clamped against the wall clock,
+  so the stamp stayed and the client read it against the player's game time (display = end / 1000
+  minus the game time in seconds, both runs). `settle` now clamps each group on its own clock
+  (`Clocks::for_group`), so such a stamp restarts at the game time. Tests seen failing on
+  `todo!()` first. In-game check on the crate's `INDEX.md`, not run.
