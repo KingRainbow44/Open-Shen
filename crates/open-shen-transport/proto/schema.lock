@@ -371,6 +371,7 @@ message GcgPlayerData
   field 9 field_id uint32 implicit
   field 10 fixed_deck bool implicit
   field 11 game uint32 implicit
+  field 12 forbid_finish_challenges uint32 repeated
 message GcgPushNotify
   field 1 uid uint32 implicit
   field 2 duel_id uint32 implicit
@@ -388,6 +389,7 @@ message GcgSettle
   field 9 stats GcgDuelStats implicit
   field 10 character_cards uint32 repeated
   field 11 winner_controller uint32 implicit
+  field 12 forbid_finish_challenges uint32 repeated
 message GetAccountReq
   field 1 account_id uint32 implicit oneof key
   field 2 username string implicit oneof key

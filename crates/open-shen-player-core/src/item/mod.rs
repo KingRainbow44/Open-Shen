@@ -234,10 +234,11 @@ fn init_world(world: &mut World, _: &WorldInit) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{ItemTables, ItemUse, MaterialRow, Table, WeaponTables};
+    use open_shen_resources::{
+        ExplorationTables, ItemTables, ItemUse, MaterialRow, ReputationCityRow, Table, WeaponTables,
+    };
 
     use super::*;
-    use open_shen_resources::{ExplorationTables, ReputationCityRow, Table};
 
     use crate::basic::testing::{
         CHAIR, DULL_BLADE, GCG_CARD, Harness, NOW, ON_GAIN, ORE, RELIC, UID, UNWEIGHTED_RELIC,

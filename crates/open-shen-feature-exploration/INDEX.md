@@ -185,7 +185,7 @@ list).
   `TRIGGER_HUNTING_FAIL_NUM`, and the
   city, offering and reputation level refreshes installed at world init,
   which also finish the handbook's statue targets.
-  - [ ] **In-game:** on an account with Mondstadt reputation below level 8 and achievement 81024
+  - [x] **In-game:** on an account with Mondstadt reputation below level 8 and achievement 81024
     open, run `give 315` with enough exp to reach level 8; 81024 completes.
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and
     open the achievements; that achievement shows as complete.

@@ -27,7 +27,7 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore` (whole numbers and booleans by key, the
   frame's uid and source entity),
   `GetGalleryUidList` and `GetGalleryTransaction`, each finding its gallery in the frame's scene.
-  - [ ] **In-game:** start sub-quest 7221003 (quest 72210) by group 133217160 (scene 3, near
+  - [x] **In-game:** start sub-quest 7221003 (quest 72210) by group 133217160 (scene 3, near
     x -4739, z -3708); the server sends `GalleryStartNotify` for gallery 9001 and logs no
     "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
     `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line.

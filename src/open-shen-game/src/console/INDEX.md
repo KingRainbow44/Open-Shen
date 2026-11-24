@@ -191,7 +191,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), type
     `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and worktop
     441004 appears with its option.
-  - [ ] **In-game:** with quest 7221003 accepted (`quest accept 7221003 --force @<uid>`) and
+  - [x] **In-game:** with quest 7221003 accepted (`quest accept 7221003 --force @<uid>`) and
     `suite 133217160 2 @<uid>` run, stand near group 133217160 (scene 3, near x -4730, z -3660)
     and type `group event 133217160 EVENT_QUEST_START 7221003 0 0 7221003 @<uid>`; the reply says
     `raised EVENT_QUEST_START on group 133217160` and gallery 9001 starts.

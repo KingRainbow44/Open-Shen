@@ -100,7 +100,7 @@ and shells on the host.
     game, and `--json --main 353` prints only main quest 353 as JSON, after 034's executor.
   - [x] **In-game:** `open-shen-cli player unlockmap <uid>` on a fresh account in the world; the
     map shows every waypoint unlocked and every area open, after 034's executor.
-  - [ ] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world;
+  - [x] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world;
     the CLI prints `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
   - [x] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid>
     battle-pass` with the player in the world; the CLI prints `granted the paid battle pass to

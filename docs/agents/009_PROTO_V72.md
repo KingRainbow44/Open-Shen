@@ -2189,3 +2189,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - The other undecodable realm entry requests (3486, 28013, 2280, 24181, 29625, 9469, 1419, 7253,
     5863) and the periodic empty 2343 were tied to a sender module but not to a base message;
     left to a runtime capture.
+- [11-24-2026] (09:45:00) `feat/m8-recovered-request-handlers`: base `SelectAvatarIndex` gains
+  the oneof `detail` (`mist_trial_avatar_id` 1, `formal_avatar_guid` 2, Starlight's declaration
+  order), so the 7.2 choices at 6 and 1 reach base; lock blessed, golden test
+  `v72_mist_trial_enter_reads_each_slot_s_trial_avatar_at_6_or_formal_guid_at_1` (fails to
+  compile without the base fields). Protocol main `e534683`.

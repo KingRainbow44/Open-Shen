@@ -465,21 +465,27 @@ NPC duel (world, boss, character, quest, guide levels):
    settle, recounts the settle watcher kinds on a win (`GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM`,
    `GCG_FINISH_*_CHALLENGE`) and calls `player_quest::trigger(QuestTrigger::GcgLevelSettle {
    level_id, won })` (official `GCGLevelSettleEvent`, which `QUEST_CONTENT_GCG_LEVEL_WIN` reads
-   as `[level_id, 1 win or 2 loss]`). `GCG_CHALLENGE_PROGRESS` needs multi's per-controller
-   challenge progress, which transport's `GcgSettle` does not carry. As official `onOfflineOpExec`, a settle matches the active duel only on
+   as `[level_id, 1 win or 2 loss]`), then reports `GCG_CHALLENGE_PROGRESS` (official
+   `GCGChallengeProgressEvent`, every settle): a watcher whose param 0 is 1 moves only on a win,
+   and adds the progress of each challenge its param 1 lists. A challenge's progress is
+   `challenge::progress`, the settled controller's own counter for the challenge's type from
+   `GcgSettle.stats` (multi's per-controller counters, field 9), the value official multi puts in
+   that controller's `challenge_progress_map`; a type without a counter has no progress (agent:
+   official multi tracks every challenge the start lists, these counters are what 076 keeps). As official `onOfflineOpExec`, a settle matches the active duel only on
    its `duel_id`, `verify_code` and business type together (multi reuses duel ids after a
    restart). A settle that does not match is still applied (rewards, unlocks, proficiency),
    since multi is the authority and the offline op queue makes it exactly once, and logged at
    `debug!`, but sends no `GCGSettleNotify` and keeps `GcgActiveDuel` and the link.
-   Before `settle`, `apply_settle` fills the settle's forbidden challenges, official
-   `getUnfinishedCanTakeRewardChallengeSet`'s exceeded set: each unfinished challenge of the level
-   whose reward `loose_exceeded` refuses (a reward id the pack lacks is skipped, as in step 1).
-   `settle` finishes none of them, as official drops them from the progress map. Official builds
-   the set at the duel start (`fillGCGDuelExtra`) and carries it through multi; here it is
-   built at the settle (agent pick, so multi need not carry it; a bag change between the start
-   and the settle can move a challenge in or out), and the duel's own
-   `GCGDuel.forbid_finish_challenge_list` stays empty. `GCGSettleNotify` carries the set as `forbid_finish_challenge_list` and multi's
-   `winner_controller` as `win_controller_id`, as official `PlayerGCGComp::settle`.
+   The forbidden challenges are official `getUnfinishedCanTakeRewardChallengeSet`'s exceeded
+   set, built at the start as official `fillGCGDuelExtra`: `start_duel` puts each unfinished
+   challenge of the level whose reward `loose_exceeded` refuses (a reward id the pack lacks is
+   skipped, as in step 1) into `DuelPlan.forbid_finish_challenges`; the executor sends it as
+   `GcgPlayerData.forbid_finish_challenges`, multi's seat keeps it (`SeatShow`, saved in
+   `SeatBin`), shows it to that seat as `GCGDuel.forbid_finish_challenge_list` and returns it in
+   the seat's `GcgSettle.forbid_finish_challenges`. `settle` finishes none of them, as official
+   drops them from the progress map. `GCGSettleNotify` carries the set as
+   `forbid_finish_challenge_list` and multi's `winner_controller` as `win_controller_id`, as
+   official `PlayerGCGComp::settle`. A match seat has no level, so no forbidden challenges.
 10. `GCGSettleOptionReq`: `Exit` pushes this crate's `LeaveDungeon { uid }`, which 032 executes
     with 050's `quit(world, player, QuitReason::Client)`; `Restart` and `Continue` run step 1
     again for the same or the next level.
@@ -551,10 +557,23 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
 
 PvP guest invite (`invite.rs`), inside one co-op world, so no multi relay:
 
-1. Host sends `GCGInviteGuestBattleReq { uid }` while both are in the tavern scene
-   (`CONST_VALUE_GCG_TAVERN_SCENE_ID` 1076). Both must have a valid deck and no duel.
-2. The guest gets `GCGInviteBattleNotify { confirm_end_time: now + 30 s }`
-   (`CONST_VALUE_GCG_INVITE_TIME_EXPIRE`); a wall timer (020) expires the invite.
+1. Host sends `GCGInviteGuestBattleReq { uid }` (official `GCGBasic::invite`, which reads no
+   scene: no tavern check). In official order: the host's `OPEN_STATE_GCG_PVP` (3303,
+   `OPEN_STATE_NOT_OPEN`); the guest is the host (`GCG_INVITE_TARGET_IS_SELF`); the host's enter
+   checks; the guest is a player of the host's own big world (`GCG_INVITE_TARGET_NOT_IN_WORLD`,
+   also when the host is a guest elsewhere, as official's `getMyPlayerWorld` holds no one else
+   then); the guest's 3303 (`GCG_INVITE_TARGET_STATE_NOT_OPEN`); the guest's enter checks, a
+   refusal reworded by official `transTargetRetcode` (`GCG_CUR_DECK_INVALID` becomes
+   `GCG_INVITE_TARGET_CUR_DECK_INVALID`; the other rewordings name checks `enter_deck` does not
+   run). The enter checks are `duel::enter_deck` with no level (duel and deck), as for every
+   other start in this crate.
+2. The host keeps `GcgGuestInvite { guest, invited_at }` (official `invite_uid_`, `invite_time_`;
+   runtime only, replaced by the next invite) and the guest gets
+   `GCGInviteBattleNotify { confirm_end_time }`, `invited_at` plus
+   `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` (30 in 7.2) in seconds; the reply echoes `uid` and carries
+   the same `confirm_end_time`. No timer: official's apply checks the time itself.
+   Not built: the feature switch (142, off by default) and the invite bans (12148, 12149), which
+   only `inviteApply`'s refusal sets, so nothing can hold one until step 3 is built.
 3. `GCGApplyInviteBattleReq { is_agree }` from the guest; the host gets
    `GCGApplyInviteBattleNotify`. Agreed: `CreateDuel` with both players, `BusinessType::Pvp`,
    game `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` (10); both follow steps 4 to 10.
@@ -636,6 +655,7 @@ message GcgSettle {
   GcgDuelStats stats = 9;          // the settled player's stats, plain counters
   repeated uint32 character_cards = 10;   // the player's characters, for proficiency
   uint32 winner_controller = 11;   // GCGControllerValue; 0: nobody won
+  repeated uint32 forbid_finish_challenges = 12;  // the seat's GcgPlayerData set, returned
 }
 ```
 
@@ -667,8 +687,10 @@ Watchers and quests learn about duels, cards and levels through the `player_watc
 and `player_quest::trigger` calls above; no other event is published, since 061 and 067 cannot
 subscribe to a leaf. The card game watchers are leaf kinds (`watchers.rs`): each report recounts
 through its refresh, as official `refreshWatcher` over the GCG components, so a watcher accepted
-later starts at the current count. `GCG_OBTAIN_COIN` (official `GCGCoinEvent` is never raised in
-3.4), `GCG_FINISH_WEEK_CHALLENGE` (stage 3) and `GCG_CHALLENGE_PROGRESS` are not raised.
+later starts at the current count. `GCG_OBTAIN_COIN` is not raised (official `GCGCoinEvent` is
+never raised in 3.4); `GCG_FINISH_WEEK_CHALLENGE` adds one per finished weekly guest (Weekly
+guests) and `GCG_CHALLENGE_PROGRESS` is reported on every settle (step 9), neither with a
+refresh, as official.
 
 Consumed: `PlayerEventKind::UseOpOnGain` (055), `QuestStateChanged` (058, re-checks quest-gated
 unlocks).
@@ -756,13 +778,61 @@ pub fn info_notify(week: &WeekState, tables: &GcgTables, gcg_level: u32, clock: 
   kept guests stay and count against the plan's characters), else due guests unlock. Either
   change is notified with the flag true.
 - The notify lists each guest with `unlock_time` the reset of its day (0 once due),
-  `is_finished` false, and `next_refresh_time` next Monday's reset.
+  `is_finished` (see Week duels), and `next_refresh_time` next Monday's reset.
+
+Week duels, official `startWeekLevel` and `GCGWeekChallenge::onSettle`:
+
+```rust
+pub struct WeekGuest { /* as above */ pub finished_at: UnixMillis }   // official finish_time
+/// The guest's gate; the duel's custom params `[npc_id, refresh secs, finish secs]` on success.
+pub fn start_params(
+    week: &WeekState,
+    npc_id: u32,
+    level_id: GameId,
+    is_open: &dyn Fn(OpenStateId) -> bool,
+) -> Result<Vec<u32>, StartError>;
+pub enum WeekSettle { Current(usize), Stale { finished: bool }, Refused }
+/// Which week a won settle's custom params name: this one's guest, a past week's, or neither.
+pub fn settle_kind(week: &WeekState, level_id: GameId, custom_params: &[u32]) -> WeekSettle;
+pub enum WeekFinish { ThisWeek, PastWeek }
+pub struct WeekSettled { pub result: SettleResult, pub finished: Option<WeekFinish> }
+/// Official `onSettle`, run by `apply_settle` for a week duel instead of `challenge::settle`.
+pub fn settle(
+    week: &mut WeekState,
+    ch: &mut GcgChallenges,
+    settle: &Settle,
+    tables: &GcgTables,
+    now: UnixMillis,
+) -> WeekSettled;
+/// The finished guests' levels, whose level challenges a refresh drops.
+pub fn finished_levels(week: &WeekState) -> Vec<GameId>;
+```
+
+- A `WEEK` level start (`level_type` 2, `config_id` the guest's `npc_id`) needs 3309 then 3308
+  open (`OPEN_STATE_NOT_OPEN`), the guest in this week's list (`GCG_WEEK_NPC_NOT_EXIST`), the
+  request's level the guest's and the guest unlocked (`FAIL` for either), then the enter checks;
+  no reward condition is read. A finished guest can be played again. The duel carries the custom
+  params `[npc_id, refresh time, finish time]` in seconds, as official.
+- A won week settle (business type 8) whose custom params hold all three: when the refresh time
+  is this week's, the guest must match level, be unlocked and unfinished, else nothing is granted
+  (`Refused`); its challenges settle as any level's, and once every challenge of the level is
+  finished (official `isLevelChallengeAllFinished`: a non-empty finished set covering the
+  level's reward rows) the guest's `finished_at` is set, `GCG_FINISH_WEEK_CHALLENGE` adds one
+  and `GCGWeekChallengeInfoNotify` goes out with `is_notify_npc_change` false. A settle of an
+  earlier week (`Stale`) grants only when its finish time was 0, adds one to the watcher when
+  that finishes the level, and then drops the level's challenges. A loss, or fewer than three
+  params, finishes nothing. Proficiency is applied as for any settle.
+- A refresh first drops the level challenges of every finished guest (official
+  `refreshNpcInfo`'s `removeLevelData`); `GCGLevelChallengeDeleteNotify`, which official sends
+  for them, has no command in base or 7.2, so the client hears of it at the next login's burst.
+- The notify's `is_finished` is `finished_at` set.
 
 Unit tests cover every pure function above; the hooks and the notify reaching the client are
-in-game checks. Not built yet: the week duel start (official `startWeekLevel` from the level
-start), the week settle (`onSettle`: rewards, finish time, `GCGFinishWeekChallengeEvent`),
-dropping a finished guest's level challenges at refresh, the tavern scene builder with
-`GCGTavernNpcInfoNotify`'s guests and scene points, and the GM start day.
+in-game checks. Not built yet: the tavern scene builder (official `GCGTavernSceneBuilder`: the
+seating, `GCGTavernNpcInfoNotify`'s week guests and regulars with their scene points, the
+regulars' const levels and the cat suite through 059's `RefreshGroupSuite`), since which seating
+list is the basic one is not recovered (task below) and the distribution rows carry no weight on
+7.2; and the GM start day. Until then the week guests have no seat in the tavern.
 
 7.2's `GCGWeekRefreshExcelConfigData` and `GCGSceneDistributionExcelConfigData` keys are
 scrambled; 017 reads them through aliases, located by value against the 3.4 fields:
@@ -865,6 +935,11 @@ Unit tests:
 - `an_unmatched_operation_rsp_is_dropped`
 - `only_the_settle_matching_the_active_duel_notifies_and_ends_it`
 - `an_expired_invite_cannot_be_accepted`
+- `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`
+- `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`
+- `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`
+- `a_host_without_a_valid_deck_is_refused_before_the_guest_is_looked_up`
+- `a_host_visiting_another_world_reaches_no_guest`
 - `every_gcg_save_message_encoding_matches_the_golden_bytes`
 - `a_player_without_saved_card_game_parts_loads_none_of_them`
 - `renaming_inside_the_cooldown_fails_with_change_name_cd`
@@ -898,6 +973,22 @@ Unit tests:
 - `the_week_refreshes_once_per_monday_reset`
 - `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`
 - `the_week_notify_lists_unlock_times_and_next_mondays_reset`
+- `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
+- `a_week_start_carries_the_guest_and_the_weeks_refresh_and_finish_times`
+- `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`
+- `a_settle_naming_another_guest_or_level_or_too_few_params_grants_nothing`
+- `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`
+- `a_refresh_drops_the_challenges_of_the_finished_guests_only`
+- `a_finished_guest_shows_finished_in_the_week_notify`
+- `a_week_start_carries_its_guests_params_and_skips_the_level_conds`
+- `a_challenge_counts_the_settled_controllers_own_counter`
+- `proficiency_alone_leaves_the_challenges_as_they_are`
+- `a_level_is_all_finished_only_once_each_of_its_challenges_is`
+- `a_finished_week_guest_adds_one_to_its_watcher`
+- `a_challenge_progress_watcher_adds_its_challenges_and_may_ask_for_a_win`
+- `a_start_forbids_the_challenges_the_bag_refuses`
+- `a_settle_keeps_multis_forbidden_challenges_and_names_the_winner`
+- `a_seat_keeps_its_forbidden_challenges_into_its_settle_and_snapshot` (multi)
 - `a_match_needs_a_valid_current_deck_and_no_duel`
 - `refusing_a_match_without_a_row_records_nothing`
 - `a_formed_match_duel_is_active_and_briefs_the_client`
@@ -989,8 +1080,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [x] Watcher and quest reports: the card game leaf watchers in `watchers.rs`,
   `GCGLevelLockExcelConfigData` rows and official `addExp` with `GcgExpOverflowed`,
   `QUEST_COND_GCG_EXP_OVERFLOW` and `QUEST_CONTENT_GCG_LEVEL_WIN` in player-quest; tests first.
-- [ ] `GCG_OBTAIN_COIN`, `GCG_FINISH_WEEK_CHALLENGE` (with stage 3) and `GCG_CHALLENGE_PROGRESS`
-  (needs multi's per-controller challenge progress in transport's `GcgSettle`, 037 and 076).
+- [x] `GCG_FINISH_WEEK_CHALLENGE` (with stage 3) and `GCG_CHALLENGE_PROGRESS` as `Leaf` entries,
+  the progress read from the settle's per-controller stats (see step 9). `GCG_OBTAIN_COIN` stays
+  unraised, as official.
 - [x] `open-shen-resources` rows for the deck system, level, reward, challenge, growth,
   proficiency and match tables in Data (with 076's `GcgTables`), parse tests on inline JSON, and
   the level-id-is-game-id test on the test pack.
@@ -1031,9 +1123,10 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   classes carrying `is_agree`, not told apart statically (runtime request).
 - [x] Stage 3: locate the week refresh and scene distribution fields through their 3.4 names
   (reported to 018's owner), then `week.rs`.
-- [ ] Stage 3: the week duel start and settle (official `startWeekLevel`, `onSettle`, dropping a
-  finished guest's level challenges at refresh), the tavern scene builder
-  (`GCGTavernNpcInfoNotify`, scene points, the cat suite through 059's `RefreshGroupSuite`).
+- [x] Stage 3: the week duel start and settle (official `startWeekLevel`, `onSettle`, dropping a
+  finished guest's level challenges at refresh); tests first.
+- [ ] Stage 3: the tavern scene builder (`GCGTavernNpcInfoNotify`, scene points, the cat suite
+  through 059's `RefreshGroupSuite`), once the basic seating list is recovered (task below).
 - [ ] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
   201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
   is the basic one; record how each was obtained.
@@ -1046,14 +1139,17 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] Full gate from `rust.md`.
 - [x] Integration N review fixes: `GCGSettleNotify` carries the forbidden challenges (built at the
   settle, never finished) and multi's winner controller; tests first.
-- [ ] The duel's `GCGDuel.forbid_finish_challenge_list` from multi: the start would carry the
-  forbidden set in `GcgPlayerData` (official `fillGCGDuelExtra`), multi's seat would keep it.
+- [x] The duel's `GCGDuel.forbid_finish_challenge_list` from multi: the start carries the
+  forbidden set in `GcgPlayerData` (official `fillGCGDuelExtra`), multi's seat keeps it and
+  returns it in `GcgSettle`.
 - [x] Level rewards: `GCGGrowthLevelTakeRewardReq` as official `takeLevelReward` (see "Progress
   and challenges"), and `GCGGrowthLevelTakeRewardRsp`'s 7.2 id and fields from the client; tests
   first.
-- [ ] Recover from the 7.2 client which of `GCGTavernNpcInfoNotify`'s two unmapped lists (7.2
+- [x] Recover from the 7.2 client which of `GCGTavernNpcInfoNotify`'s two unmapped lists (7.2
   fields 5 and 9) is `week_npc_list` and which `const_npc_list`; record how it was obtained. The
-  tavern scene builder's NPCs reach a 7.2 client only through them.
+  tavern scene builder's NPCs reach a 7.2 client only through them. Static: the client's reader
+  fills field 5 and field 9 with `GCGTavernNpcInfo` entries, and its handler places field 5's as
+  tavern NPC kind 2 (`Week`) and field 9's as kind 3 (`Const`); mapped in the v72 overrides.
 
 ## Open questions
 
@@ -1333,6 +1429,19 @@ None.
   grant's own `stackLimit` cut still applies per grant. Harness tests grant card, face, back and field items through the bag; the card,
   back and field ones were seen failing against the old `classify`, the face notify one against
   the old `items.rs`.
+- [11-24-2026] (01:40:00) On `feat/feature-gcg-week-duels`: week duels (official
+  `startWeekLevel` and `GCGWeekChallenge::onSettle`; a refresh drops the finished guests' level
+  challenges; the week notify shows each guest's finish), `GCG_FINISH_WEEK_CHALLENGE` and
+  `GCG_CHALLENGE_PROGRESS` as leaves (agent: the progress is the settled controller's own counter
+  from `GcgSettle.stats`), and the forbidden challenges built at the start and carried by multi
+  as official `fillGCGDuelExtra`. `GCGTavernNpcInfoNotify`'s two lists are mapped on 7.2 (week
+  guests at 5, regulars at 9). Not built: the tavern scene builder, since the basic seating list
+  is not recovered, so no week guest stands in the tavern yet; `GCGLevelChallengeDeleteNotify`,
+  which has no command. Every new test was seen failing against `todo!()` stubs first, except
+  `a_start_forbids_the_challenges_the_bag_refuses` and
+  `a_week_start_carries_its_guests_params_and_skips_the_level_conds`, written after their code.
+  Gate: fmt, workspace clippy with `-D warnings` and the workspace tests pass. The new in-game
+  checks are unticked, not run.
 - [11-24-2026] (02:52:57) On `feat/proto-v72-m8-recovery-r2` (009), client recovery:
   `GCGDSCardNumChangeNotify` (7436) is `card_id` 2 and `num` 13, `GCGDSCardProficiencyNotify`
   (7416) `card_id` 6 and `proficiency` 7, and `GCGDSCardData` `num` 4, `face_type` 6,
@@ -1344,3 +1453,9 @@ None.
   the 7.2 client (its one candidate column is 1 only on cards 330001 to 330015 and 331004 to
   331013), so it is server-side data (`079#card-game-card-count-limits`) and the 12206 cap stays
   unbuilt.
+- [11-24-2026] (09:40:00) `invite.rs`, the host's half of the PvP guest invite, on
+  `feat/m8-recovered-request-handlers`: `GCGInviteGuestBattleReq` (7.2 8032) as official
+  `GCGBasic::invite`, written under "PvP guest invite" step 1 and 2 (no tavern check, official
+  reads no scene; the bans and feature switch not built). Tests seen failing on a `todo!()` stub
+  first. The guest's `GCGApplyInviteBattleReq` still has no 7.2 id, so the invite cannot be
+  accepted. In-game check on the crate's `INDEX.md`, not run.

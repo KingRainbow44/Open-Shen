@@ -4,6 +4,7 @@ pub mod challenge;
 pub mod deck;
 pub mod duel;
 pub mod intent;
+pub mod invite;
 pub mod items;
 pub mod login;
 pub mod matching;
@@ -63,6 +64,7 @@ fn build(r: &mut Registrar) {
     r.on_request(deck::on_change_card_face);
     r.on_request(progress::on_take_level_reward);
     r.on_request(tavern::on_invite);
+    r.on_request(invite::on_invite_guest);
     r.on_notify(duel::on_start);
     r.on_notify(duel::on_start_by_check_reward);
     r.on_request(duel::on_init_finish);
