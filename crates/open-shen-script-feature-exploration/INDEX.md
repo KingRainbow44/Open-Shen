@@ -22,6 +22,11 @@ records, `StopFishing`, and the death zone and regional play functions.
     and kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
     375006)` and the chest appears at config 375006 with its resin prompt, as the script's
     gadget 70210106.
+  - [ ] **In-game:** with a Mondstadt ley line blossom on the map (`BlossomBriefInfoNotify`),
+    teleport straight to its camp (for camp 101002003, `tp 1798 245 -718 3`, group 133002369); the
+    outcrop (gadget 70360056 for Wealth, 70360057 for Revelation) stands at the camp and the
+    server log shows no `settle guard tripped`. Touch it, clear the monsters, and the blossom chest
+    appears and is claimable for resin.
 - `src/fishing.rs`: `StopFishing`, 0 for a player in the frame's scene after world-gadget's
   fish pool exit with its notify (official `exitCurFishPool`), -1 otherwise.
 - `src/group_link.rs`: `ActivateGroupLinkBundle`, `DeactivateGroupLinkBundle`,
@@ -99,9 +104,11 @@ records, `StopFishing`, and the death zone and regional play functions.
     shows.
 - `src/testing.rs`: Test harness: the owner entered into scene 3 through the handshake, groups 7
   (one camp's and a monster clue group, a gadget at the born point so the owner views it, a
-  blossom chest config and two points, recording the finish and collected events), 8 (with 7,
+  blossom chest config and two points, recording the finish and collected events; its load
+  refreshes a live camp to suite 2, whose refresh creates the outcrop config), 8 (with 7,
   one group link bundle's), 9 (a gather clue group), 10 (a final group, and a second bundle's)
-  and 11 (a clue group whose clue monster fails to spawn), a blossom refresh, camp and chest,
+  and 11 (a clue group whose clue monster fails to spawn), with `camped` the camp live before the
+  loads and 12 (900 gadgets) loading in the same settle, a blossom refresh, camp and chest,
   hunting group, clue and bounty rows, four Aranara rows, one region search play and its search,
   two death zones (one over groups 7 and 8, group 7 recording the status change event),
   the owner's records set by each test,

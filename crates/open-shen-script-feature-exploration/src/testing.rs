@@ -54,6 +54,8 @@ const SCENE: SceneId = SceneId(3);
 const GADGET: GadgetId = GadgetId(70_210_002);
 /// Group 7's blossom chest gadget, config 702, outside every suite.
 pub(crate) const CHEST_CONFIG: u32 = 702;
+/// Group 7's outcrop, created by suite 2's `EVENT_GROUP_REFRESH`.
+pub(crate) const OUTCROP_CONFIG: u32 = 703;
 const CHEST_GADGET: GadgetId = GadgetId(70_210_106);
 pub(crate) const BLOSSOM_CHEST: u32 = 1;
 pub(crate) const BLOSSOM_DROP: DropId = DropId(5001);
@@ -101,13 +103,16 @@ const BLOCK: &str = "groups = {
     { id = 9, pos = { x = 170, y = 0, z = 150 } },
     { id = 10, pos = { x = 180, y = 0, z = 150 } },
     { id = 11, pos = { x = 190, y = 0, z = 150 } },
+    { id = 12, pos = { x = 200, y = 0, z = 150 } },
 }";
 
 /// Gadget 701 at the born point makes the owner a viewer; finish and collected get recorded.
+/// Its load refreshes a live camp to suite 2, whose refresh creates the outcrop 703, as a camp.
 const GROUP_7: &str = r#"
 gadgets = {
     { config_id = 701, gadget_id = 70210002, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
     { config_id = 702, gadget_id = 70210106, pos = { x = 12, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
+    { config_id = 703, gadget_id = 70210002, pos = { x = 14, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1, persistent = true },
 }
 points = {
     { config_id = 711, pos = { x = 20, y = 0, z = 20 }, rot = { x = 0, y = 0, z = 0 } },
@@ -118,12 +123,23 @@ triggers = {
     { config_id = 101, name = "finish", event = EventType.EVENT_BLOSSOM_PROGRESS_FINISH, source = "", action = "action_finish", trigger_count = 0 },
     { config_id = 102, name = "collected", event = EventType.EVENT_ARANARA_COLLECTION_COLLECTED, source = "", action = "action_collected", trigger_count = 0 },
     { config_id = 103, name = "zone", event = EventType.EVENT_DEATH_ZONE_STATUS_CHANGE, source = "", action = "action_zone", trigger_count = 0 },
+    { config_id = 104, name = "refreshed", event = EventType.EVENT_GROUP_REFRESH, source = "", action = "action_refreshed" },
+    { config_id = 105, name = "loaded", event = EventType.EVENT_GROUP_LOAD, source = "", action = "action_loaded" },
 }
 init_config = { suite = 1 }
 suites = {
-    { gadgets = { 701 }, triggers = { "call", "finish", "collected", "zone" }, rand_weight = 100 },
-    { gadgets = { 701 }, triggers = { "call", "finish", "collected", "zone" }, rand_weight = 100 },
+    { gadgets = { 701 }, triggers = { "call", "finish", "collected", "zone", "loaded" }, rand_weight = 100 },
+    { gadgets = { 701 }, triggers = { "call", "finish", "collected", "zone", "refreshed" }, rand_weight = 100 },
 }
+function action_loaded(context, evt)
+    ScriptLib.RefreshBlossomGroup(context, { group_id = 0, suite = 2, exclude_prev = true })
+end
+function action_refreshed(context, evt)
+    local operator = { [1] = 703 }
+    local refresh_type = ScriptLib.GetBlossomRefreshTypeByGroupId(context, 7)
+    Record(context, "refreshed " .. refresh_type)
+    Record(context, ScriptLib.CreateGadget(context, { config_id = operator[refresh_type] }))
+end
 function action_finish(context, evt)
     Record(context, "finish " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.uid)
 end
@@ -174,6 +190,27 @@ end
     )
 }
 
+/// Loaded with the camp in one pass, its gadgets as many as a dense teleport's group burst.
+const CROWD_GROUP: GroupId = GroupId(12);
+const CROWD_GADGETS: u32 = 900;
+
+fn crowd_group() -> String {
+    let gadgets: String = (1..=CROWD_GADGETS)
+        .map(|config_id| {
+            format!(
+                "    {{ config_id = {config_id}, gadget_id = 70210002, \
+                 pos = {{ x = 16, y = 0, z = 10 }}, rot = {{ x = 0, y = 0, z = 0 }}, level = 1 }},\n"
+            )
+        })
+        .collect();
+    let configs: Vec<String> = (1..=CROWD_GADGETS).map(|id| id.to_string()).collect();
+    format!(
+        "gadgets = {{\n{gadgets}}}\ninit_config = {{ suite = 1 }}\n\
+         suites = {{ {{ gadgets = {{ {} }}, rand_weight = 100 }} }}\n",
+        configs.join(", ")
+    )
+}
+
 /// What `Record(context, value)` wrote, each value through `tostring`.
 #[derive(Resource, Debug, Default)]
 struct Log(Vec<String>);
@@ -183,6 +220,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
+        r.add(open_shen_script_world_gadget::PLUGIN);
         r.add(open_shen_world_gadget::PLUGIN);
         r.init_world(|world, _| {
             world.resource_mut::<VmInstallers>().0.push(install_probe);
@@ -433,10 +471,17 @@ fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
             hunting_group(&[Vec3::new(30.0, 0.0, 30.0)]),
         ),
         ("Scene/3/scene3_group11.lua", hunting_group(&CLUE_POINTS)),
+        ("Scene/3/scene3_group12.lua", crowd_group()),
     ]
     .into_iter()
     .map(|(path, source)| (path.to_owned(), source.into_bytes()))
     .collect()
+}
+
+#[derive(PartialEq, Eq)]
+enum Camped {
+    No,
+    Yes,
 }
 
 pub(crate) struct Harness {
@@ -450,6 +495,15 @@ pub(crate) struct Harness {
 impl Harness {
     /// The owner at scene 3's born point, groups 7 and 8 loaded, 7's `action_call` running `call`.
     pub fn new(call: &str) -> Self {
+        Self::build(call, Camped::No)
+    }
+
+    /// As `new`, with group 7's camp live before any group loads and a crowd group loading with it.
+    pub fn camped() -> Self {
+        Self::build("", Camped::Yes)
+    }
+
+    fn build(call: &str, camped: Camped) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec {
             constants: SANDBOX_TABLES.to_vec(),
@@ -505,12 +559,18 @@ impl Harness {
             group: Entity::PLACEHOLDER,
             unread: Vec::new(),
         };
+        if camped == Camped::Yes {
+            harness.put_camp();
+        }
         harness.enter_scene();
         let scene = scene_entity(&harness.world, SCENE).unwrap();
         harness.group =
             load_group(&mut harness.world, scene, CAMP_GROUP, GroupOrigin::Block).unwrap();
         for group in [OTHER_GROUP, GATHER_GROUP, FINAL_GROUP, BROKEN_GROUP] {
             load_group(&mut harness.world, scene, group, GroupOrigin::Block).unwrap();
+        }
+        if camped == Camped::Yes {
+            load_group(&mut harness.world, scene, CROWD_GROUP, GroupOrigin::Block).unwrap();
         }
         harness.settle();
         harness.world.resource_mut::<Outbox>().take();

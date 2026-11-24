@@ -194,7 +194,8 @@ pub struct SettleLimits {
 impl Default for SettleLimits {
     fn default() -> Self {
         Self {
-            max_signals: 800,
+            // Official caps one player's `EventCenter` at 800; group events share this queue too.
+            max_signals: 8000,
             max_rounds: 16,
         }
     }
@@ -462,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn settle_trips_after_800_signals_and_clears_the_queue() {
+    fn settle_trips_after_8000_signals_and_clears_the_queue() {
         let mut world = world();
         let mut routes = Routes::default();
         routes
@@ -477,7 +478,7 @@ mod tests {
             &mut empty_react(),
             SettleLimits::default(),
         );
-        assert_eq!(report.signals, 800);
+        assert_eq!(report.signals, 8000);
         let Some(GuardTrip::Signals { dropped, sample }) = report.tripped else {
             panic!("expected a signal trip, got {:?}", report.tripped);
         };
