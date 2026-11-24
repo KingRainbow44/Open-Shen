@@ -944,7 +944,7 @@ and info hooks, and the moderation callout.
     6 s; the gadget vanishes without another use.
   - [ ] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
     `AllWidgetDataNotify`.
-  - [ ] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
+  - [x] **In-game:** once the portable waypoint's kind is recovered, place one, enter a domain
     and leave it; the waypoint gadget stands again where it was placed.
   - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
     Waverider at waypoint 1003 (`tp 4887 440 4703 3`); the serve ability comes off on boarding.

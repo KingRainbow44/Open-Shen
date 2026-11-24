@@ -48,7 +48,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   home, then a home world saves its home (`home_save::on_stop`); a dead one reports them to node.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
-  - [ ] **In-game:** with two players online in one world, run `time shift +169h`; neither
+  - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither
     session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
   - [ ] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then
     `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
