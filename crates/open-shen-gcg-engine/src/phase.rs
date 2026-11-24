@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use crate::catalog::CardCatalog;
 use crate::dice::Dice;
-use crate::ids::{CardGuid, Controller, DuelTime};
+use crate::ids::{CardGuid, Controller, DuelTime, TokenKey};
 use crate::ops::Operation;
-use crate::output::{ActionKind, Msg, Pack, PerformKind};
+use crate::output::{ActionKind, Msg, Pack, PerformKind, Reason};
 use crate::resolve::Action;
 use crate::script::TriggerPoint;
 use crate::setup::{FirstHand, PhaseTimers};
@@ -309,16 +309,24 @@ impl Duel {
         }
 
         self.set_clocks(|timers| timers.roll_bonus_ms);
-        self.wait(Awaiting::Reroll {
-            who: both(),
-            left: [REROLLS; 2],
-        });
+        let left = Controller::ALL.map(|side| self.rerolls(catalog, side, REROLLS));
+        self.wait(Awaiting::Reroll { who: both(), left });
     }
 
     /// Round-start triggers, first side then the other; then `current` acts.
     pub(crate) fn enter_main(&mut self, catalog: &CardCatalog) {
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::PreMain, Vec::new());
+        // Official `GCGPhasePreMain::onPhaseEnter` resets the skills' trigger vars here.
+        for card in self.cards.values_mut() {
+            card.round_uses.clear();
+        }
+        if self.round == 1 && self.run_triggers(catalog, self.added_characters()) {
+            if self.outcome.is_some() {
+                return;
+            }
+            self.open_pack(ActionKind::NextPhase, None);
+        }
         if self.run_phase_triggers(catalog, TriggerPoint::RoundStart) {
             if self.outcome.is_some() {
                 return;
@@ -378,6 +386,10 @@ impl Duel {
 
         self.round += 1;
         self.emit(Msg::DuelDataChange { round: self.round });
+        self.tick_durations(catalog);
+        if self.outcome.is_some() {
+            return;
+        }
         // Official `GCGPhaseEnd::onPhaseExit`: the limit ends the duel as the round reaches it.
         if self.round >= self.rule.round_limit {
             self.finish(None, EndReason::RoundLimit);
@@ -389,20 +401,67 @@ impl Duel {
     /// Runs `point` for `first`, then the other side, in a `Trigger` pack; false when none fired.
     fn run_phase_triggers(&mut self, catalog: &CardCatalog, point: TriggerPoint) -> bool {
         let sides = [self.first, self.first.other()];
-        let any = sides
+        self.run_triggers(catalog, sides.map(|side| Event::at(point, side)).to_vec())
+    }
+
+    /// Fires `events` in order in a `Trigger` pack; false, and no pack, when none is heard.
+    fn run_triggers(&mut self, catalog: &CardCatalog, events: Vec<Event>) -> bool {
+        let any = events
             .iter()
-            .any(|side| !self.collect(catalog, &Event::at(point, *side)).is_empty());
+            .any(|event| !self.collect(catalog, event).is_empty());
         if !any {
             return false;
         }
 
         self.open_pack(ActionKind::Trigger, None);
-        let fires = sides
-            .map(|side| Action::Fire(Event::at(point, side)))
-            .to_vec();
+        let fires = events.into_iter().map(Action::Fire).collect();
         self.resolve(catalog, fires);
 
         true
+    }
+
+    /// Every character's `AddCharacter`, controller 1's then 2's, as official `onPhaseEnter`.
+    fn added_characters(&self) -> Vec<Event> {
+        let mut events = Vec::new();
+        for side in Controller::ALL {
+            for character in &self.fields[side.index()].characters {
+                events.push(Event {
+                    character: Some(*character),
+                    ..Event::at(TriggerPoint::AddCharacter, side)
+                });
+            }
+        }
+
+        events
+    }
+
+    /// Official `onRoundChange`: one round off every card on the table, which leaves at 0.
+    fn tick_durations(&mut self, catalog: &CardCatalog) {
+        let lasting: Vec<(CardGuid, i32)> = self
+            .cards
+            .values()
+            .filter(|card| card.character.is_none() && self.in_play(card.guid))
+            .filter_map(|card| {
+                let rounds = card.tokens.get(&TokenKey::ROUND_COUNT).copied()?;
+                (rounds > 0).then_some((card.guid, rounds))
+            })
+            .collect();
+
+        let mut actions = Vec::new();
+        for (card, rounds) in lasting {
+            let after = rounds - 1;
+            actions.extend(self.set_token(
+                catalog,
+                card,
+                TokenKey::ROUND_COUNT,
+                after,
+                Reason::Effect,
+            ));
+            if after == 0 && self.in_play(card) {
+                actions.extend(self.leave_play(catalog, card, Reason::Effect));
+            }
+        }
+        self.resolve(catalog, actions);
     }
 
     pub(crate) fn change_phase_in_pack(&mut self, after: Phase, allowed: Vec<Controller>) {

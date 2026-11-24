@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::catalog::{CardCatalog, RuleConfig};
 use crate::dice::{Dice, Element};
 use crate::error::SetupError;
-use crate::ids::{CardGuid, CardId, Controller, DuelTime, TokenKey};
+use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::{Awaiting, Phase};
 use crate::reaction::{Aura, attach_token};
@@ -70,9 +70,11 @@ pub struct CardState {
     pub tokens: BTreeMap<TokenKey, i32>,
     pub character: Option<CharacterState>,
     pub attached_to: Option<CardGuid>,
+    /// Times each script with a `per_round` limit acted this round.
+    pub round_uses: BTreeMap<SkillId, u8>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoundVars {
     pub plays: u32,
     pub switches: u32,
@@ -81,6 +83,8 @@ pub struct RoundVars {
     pub defeats: u32,
     /// Skills used by operation, as official `getAIDirectUseSkillTotalNum`.
     pub skills: u32,
+    /// Uses of each skill by each character, effects and talents included.
+    pub skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -341,6 +345,7 @@ impl Duel {
             tokens: BTreeMap::new(),
             character: None,
             attached_to: None,
+            round_uses: BTreeMap::new(),
         };
         self.cards.insert(guid, card);
 

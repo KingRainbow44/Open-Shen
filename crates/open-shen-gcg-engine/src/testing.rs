@@ -426,6 +426,9 @@ mod duels {
                 card: CardId(id),
                 place,
                 max_stack: None,
+                duration: None,
+                counter: None,
+                one_per_side: false,
             },
         );
 

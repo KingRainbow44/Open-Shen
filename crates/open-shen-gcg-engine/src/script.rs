@@ -5,7 +5,7 @@ use serde::Deserialize;
 use crate::catalog::{CardKind, SkillTag};
 use crate::damage::DamageElement;
 use crate::dice::{DieFace, Element};
-use crate::ids::{CardId, TokenKey};
+use crate::ids::{CardId, SkillId, TokenKey};
 
 /// One `Server/Gcg/Skill/<skillJson>.json` file; the names follow the official config classes.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -23,26 +23,39 @@ pub struct SkillScript {
     pub modifiers: Vec<Modifier>,
     #[serde(default)]
     pub usage: Option<Usage>,
+    /// The card's `GCG_TOKEN_ROUND_COUNT` as it enters play; it leaves when that reaches 0.
+    #[serde(default)]
+    pub duration: Option<Duration>,
+    /// Times its triggers and modifiers may act in one round, all of them together.
+    #[serde(default)]
+    pub per_round: Option<u8>,
+    /// A card is refused from the hand unless this holds for its skill's script.
+    #[serde(default)]
+    pub play_when: Condition,
 }
 
 impl SkillScript {
-    /// Every card id a `CreateCard` of this script names, triggers included.
+    /// Every card id a `CreateCard` or `CreateRandomCard` of this script names, at any depth.
     pub fn created_cards(&self) -> Vec<CardId> {
+        let mut cards = Vec::new();
+        for effect in self.effects() {
+            effect.created_cards(&mut cards);
+        }
+
+        cards
+    }
+
+    fn effects(&self) -> impl Iterator<Item = &Effect> {
         let triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
 
-        self.on_use
-            .iter()
-            .chain(triggered)
-            .filter_map(|effect| match effect {
-                Effect::CreateCard { card, .. } => Some(*card),
-                _ => None,
-            })
-            .collect()
+        self.on_use.iter().chain(triggered)
     }
 
     /// Every `Value::Declared` key the script reads, conditions included.
     pub(crate) fn declared_keys(&self) -> Vec<i32> {
         let mut values: Vec<Value> = self.usage.iter().map(|usage| usage.count).collect();
+        values.extend(self.duration.iter().map(|duration| duration.rounds));
+        self.play_when.values(&mut values);
         for effect in &self.on_use {
             effect.values(&mut values);
         }
@@ -65,11 +78,22 @@ impl SkillScript {
             .collect()
     }
 
-    /// True for a `DamageRevise` in a trigger, or in `on_use` of a skill no reaction names.
+    /// True for a `DamageRevise` in a trigger, a branch, or `on_use` of a skill no reaction names.
     pub(crate) fn misplaces_damage_revise(&self, reaction_skill: bool) -> bool {
         let revise = |effect: &Effect| matches!(effect, Effect::DamageRevise { .. });
+        let branched = |effect: &Effect| match effect {
+            Effect::Conditional {
+                then, otherwise, ..
+            } => then
+                .iter()
+                .chain(otherwise)
+                .any(|inner| inner.holds_damage_revise()),
+            _ => false,
+        };
         let mut triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
-        triggered.any(revise) || (!reaction_skill && self.on_use.iter().any(revise))
+        triggered.any(|effect| effect.holds_damage_revise())
+            || self.on_use.iter().any(branched)
+            || (!reaction_skill && self.on_use.iter().any(revise))
     }
 
     pub(crate) fn adds_shield(&self) -> bool {
@@ -84,6 +108,15 @@ impl SkillScript {
 #[serde(deny_unknown_fields)]
 pub struct Usage {
     pub count: Value,
+    /// Holds the count in this token instead; the card then stays in play at 0.
+    #[serde(default)]
+    pub token: Option<TokenKey>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Duration {
+    pub rounds: Value,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -112,6 +145,8 @@ pub enum TriggerPoint {
     CharacterDefeated,
     EnterPlay,
     LeavePlay,
+    /// Each character as round 1's action phase begins (official `GCG_TRIGGER_ON_ADD_CHARACTER`).
+    AddCharacter,
 }
 
 /// Official `GCGExecEffect*`.
@@ -141,12 +176,37 @@ pub enum Effect {
         /// A copy already there adds its starting tokens up to this, instead of resetting them.
         #[serde(default)]
         max_stack: Option<Value>,
+        /// Rounds it lasts, over its own script's; for cards that have no script.
+        #[serde(default)]
+        duration: Option<Value>,
+        /// Starts its `GCG_TOKEN_COUNTER` at this, for a variant its scripts read.
+        #[serde(default)]
+        counter: Option<Value>,
+        /// A status of this id on another character of the side leaves first.
+        #[serde(default)]
+        one_per_side: bool,
+    },
+    /// `count` picks of `cards`; `prefer_absent` first picks ids not in `place` nor picked yet.
+    CreateRandomCard {
+        cards: Vec<CardId>,
+        count: Value,
+        place: Place,
+        #[serde(default)]
+        prefer_absent: bool,
     },
     DestroyCard {
         target: Target,
     },
+    /// Moves this card, or with `from` the `tag` attachment of that character, to `target`.
     TransferModifyCard {
         target: Target,
+        #[serde(default)]
+        from: Option<Target>,
+        #[serde(default)]
+        tag: Option<CardTag>,
+        /// Clears the moved card's per-round uses.
+        #[serde(default)]
+        reset_round_uses: bool,
     },
     Draw {
         count: Value,
@@ -169,9 +229,12 @@ pub enum Effect {
         amount: Value,
         target: Target,
     },
+    /// One point from each of up to `givers` characters of `from` with energy, to `to`.
     TransferEnergy {
         from: Target,
         to: Target,
+        #[serde(default = "one")]
+        givers: u8,
     },
     ChangeOnstage {
         to: SwitchTo,
@@ -180,6 +243,9 @@ pub enum Effect {
         token: TokenKey,
         op: VarOp,
         value: Value,
+        /// The cards changed; this card unless named.
+        #[serde(default = "this")]
+        target: Target,
     },
     /// A reaction skill's bonus to the hit that set it off; the load refuses it anywhere else.
     DamageRevise {
@@ -188,9 +254,53 @@ pub enum Effect {
     FinishDuel {
         winner: Side,
     },
+    /// The character this card is attached to, or is, uses `skill` as if from its own action.
+    UseSkill {
+        skill: SkillId,
+    },
+    /// Runs `then` when `when` holds as it is reached, else `otherwise`.
+    Conditional {
+        when: Condition,
+        then: Vec<Effect>,
+        #[serde(default)]
+        otherwise: Vec<Effect>,
+    },
+}
+
+const fn one() -> u8 {
+    1
+}
+
+const fn this() -> Target {
+    Target::This
 }
 
 impl Effect {
+    fn created_cards(&self, out: &mut Vec<CardId>) {
+        match self {
+            Self::CreateCard { card, .. } => out.push(*card),
+            Self::CreateRandomCard { cards, .. } => out.extend(cards),
+            Self::Conditional {
+                then, otherwise, ..
+            } => {
+                for effect in then.iter().chain(otherwise) {
+                    effect.created_cards(out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn holds_damage_revise(&self) -> bool {
+        match self {
+            Self::DamageRevise { .. } => true,
+            Self::Conditional {
+                then, otherwise, ..
+            } => then.iter().chain(otherwise).any(Self::holds_damage_revise),
+            _ => false,
+        }
+    }
+
     fn values(&self, out: &mut Vec<Value>) {
         match self {
             Self::Damage { amount, .. }
@@ -204,8 +314,25 @@ impl Effect {
             Self::AbsorbUnusedDice { max, .. } => out.push(*max),
             Self::ChangeCardVar { value, .. } => out.push(*value),
             Self::DamageRevise { delta } => out.push(*delta),
-            Self::CreateCard { max_stack, .. } => out.extend(max_stack),
+            Self::CreateCard {
+                max_stack,
+                duration,
+                counter,
+                ..
+            } => out.extend(max_stack.iter().chain(duration).chain(counter)),
+            Self::CreateRandomCard { count, .. } => out.push(*count),
+            Self::Conditional {
+                when,
+                then,
+                otherwise,
+            } => {
+                when.values(out);
+                for effect in then.iter().chain(otherwise) {
+                    effect.values(out);
+                }
+            }
             Self::AttachElement { .. }
+            | Self::UseSkill { .. }
             | Self::DestroyCard { .. }
             | Self::TransferModifyCard { .. }
             | Self::TransferEnergy { .. }
@@ -226,6 +353,11 @@ pub enum Modifier {
         delta: Value,
         #[serde(default)]
         when: Condition,
+        #[serde(default)]
+        scope: HitScope,
+        /// Takes one of this token per use, instead of a usage, and never leaves play for it.
+        #[serde(default)]
+        spend: Option<TokenKey>,
     },
     BeingHitDamageReduceToHalf,
     DamageRevise {
@@ -238,18 +370,38 @@ pub enum Modifier {
     AttachPhysicDamageToElement {
         element: Element,
     },
+    /// Any non-piercing damage of what the card covers becomes `element`.
+    SetDamageElement {
+        element: Element,
+        #[serde(default)]
+        when: Condition,
+    },
+    /// The character holding it keeps `element` applied and takes no damage of it.
+    ElementShell {
+        element: Element,
+    },
     SkillUseCostRevise {
         delta: CostDelta,
         #[serde(default)]
         when: Condition,
+        #[serde(default)]
+        on: Option<CostSlot>,
     },
     PlayCardCostRevise {
         delta: CostDelta,
         #[serde(default)]
         when: Condition,
+        #[serde(default)]
+        on: Option<CostSlot>,
     },
     ChangeCharacterReviseCost {
         delta: CostDelta,
+        #[serde(default)]
+        when: Condition,
+    },
+    /// Rerolls each Dice phase grants on top of the rule's one.
+    ExtraReroll {
+        count: u8,
     },
     ChangeCharacterSetQuick,
     FixRerollDice {
@@ -261,16 +413,21 @@ impl Modifier {
     fn values(&self, out: &mut Vec<Value>) {
         match self {
             Self::AddShield { points } => out.push(*points),
-            Self::BeingHitDamageRevise { delta, when } | Self::DamageRevise { delta, when, .. } => {
+            Self::BeingHitDamageRevise { delta, when, .. }
+            | Self::DamageRevise { delta, when, .. } => {
                 out.push(*delta);
                 when.values(out);
             }
-            Self::SkillUseCostRevise { when, .. } | Self::PlayCardCostRevise { when, .. } => {
+            Self::SkillUseCostRevise { when, .. }
+            | Self::PlayCardCostRevise { when, .. }
+            | Self::ChangeCharacterReviseCost { when, .. }
+            | Self::SetDamageElement { when, .. } => {
                 when.values(out);
             }
             Self::BeingHitDamageReduceToHalf
+            | Self::ElementShell { .. }
             | Self::AttachPhysicDamageToElement { .. }
-            | Self::ChangeCharacterReviseCost { .. }
+            | Self::ExtraReroll { .. }
             | Self::ChangeCharacterSetQuick
             | Self::FixRerollDice { .. } => {}
         }
@@ -285,6 +442,24 @@ pub enum ReviseScope {
     Covered,
     /// Any damage the owner's characters and summons deal.
     OwnSide,
+}
+
+/// Whose hits a `BeingHitDamageRevise` lessens.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum HitScope {
+    /// The character the card covers.
+    #[default]
+    Covered,
+    /// The owner's active character, whatever zone the card is in.
+    OwnActive,
+}
+
+/// The part of a cost a revision may change.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub enum CostSlot {
+    Element(Element),
+    Matching,
+    Unaligned,
 }
 
 /// Official `ConfigGCGCondition*`, added as scripts need them.
@@ -327,6 +502,41 @@ pub enum Condition {
     },
     /// The damage being revised goes to the active character of this card's opponent.
     DamageToOpponentActive,
+    /// Uses this round of the cur skill by the cur character, the running one included.
+    SkillUsesThisRound {
+        cmp: Cmp,
+        value: Value,
+    },
+    CountOf {
+        of: Count,
+        cmp: Cmp,
+        value: Value,
+    },
+    /// A token of this card, 0 when absent.
+    CardVar {
+        token: TokenKey,
+        cmp: Cmp,
+        value: Value,
+    },
+    CurSkillIn {
+        skills: Vec<SkillId>,
+    },
+    /// A card of id `card` is in play on `side`, attached or not.
+    CardInPlay {
+        card: CardId,
+        side: Side,
+    },
+    /// The first character `target` names holds a card of id `card`.
+    TargetHolds {
+        target: Target,
+        card: CardId,
+    },
+    /// The cur character is its side's active one.
+    CurCharacterActive,
+    /// `target` names at least one card.
+    TargetExists {
+        target: Target,
+    },
 }
 
 impl Condition {
@@ -338,7 +548,11 @@ impl Condition {
                 }
             }
             Self::Not { of } => of.values(out),
-            Self::CurCharacterHp { value, .. } | Self::CurCharacterEnergy { value, .. } => {
+            Self::CurCharacterHp { value, .. }
+            | Self::CurCharacterEnergy { value, .. }
+            | Self::SkillUsesThisRound { value, .. }
+            | Self::CountOf { value, .. }
+            | Self::CardVar { value, .. } => {
                 out.push(*value);
             }
             Self::Always
@@ -347,7 +561,12 @@ impl Condition {
             | Self::CheckParity { .. }
             | Self::CurRoundHasCharacterDie
             | Self::CurDamageElement { .. }
-            | Self::DamageToOpponentActive => {}
+            | Self::DamageToOpponentActive
+            | Self::CurSkillIn { .. }
+            | Self::CardInPlay { .. }
+            | Self::TargetHolds { .. }
+            | Self::CurCharacterActive
+            | Self::TargetExists { .. } => {}
         }
     }
 }
@@ -383,6 +602,13 @@ pub enum Target {
     EventCharacter,
     /// The characters on the event character's side but it.
     EventCharacterOthers,
+    /// The first card the player chose as the played card's target.
+    Selected,
+    SelectedSecond,
+    Summons,
+    OpponentSummons,
+    /// The owner's standby character missing the most HP, the first of a tie; none unhurt.
+    StandbyMostHurt,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -472,6 +698,8 @@ pub enum Count {
     Dice,
     /// The owner's hand.
     Hand,
+    /// The owner's summons.
+    Summons,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -512,7 +740,8 @@ mod tests {
         assert_eq!(
             script.usage,
             Some(Usage {
-                count: Value::Const(2)
+                count: Value::Const(2),
+                token: None,
             })
         );
         let trigger = &script.triggers[0];
@@ -562,14 +791,16 @@ mod tests {
                 op: VarOp::Add,
                 value: Value::Var {
                     token: TokenKey::SHIELD
-                }
+                },
+                target: Target::This,
             }
         );
         assert_eq!(
             script.modifiers[2],
             Modifier::SkillUseCostRevise {
                 delta: CostDelta(-1),
-                when: Condition::Always
+                when: Condition::Always,
+                on: None,
             }
         );
         let Modifier::DamageRevise { when, .. } = &script.modifiers[0] else {
@@ -593,5 +824,41 @@ mod tests {
         assert!(Cmp::Le.holds(3, 3) && !Cmp::Lt.holds(3, 3));
         assert!(Cmp::Ne.holds(1, 2) && Cmp::Ge.holds(2, 1) && Cmp::Gt.holds(2, 1));
         assert!(Cmp::Eq.holds(0, 0));
+    }
+
+    #[test]
+    fn branches_and_random_picks_report_their_cards_and_declared_keys() {
+        let json = r#"{
+            "name": "Char_Skill_22014",
+            "duration": {"rounds": {"declared": 4}},
+            "per_round": 1,
+            "play_when": {"type": "CountOf", "of": "Summons", "cmp": "Ge",
+                "value": {"declared": 5}},
+            "on_use": [{"type": "Conditional",
+                "when": {"type": "SkillUsesThisRound", "cmp": "Eq", "value": {"declared": 1}},
+                "then": [{"type": "CreateCard", "card": 7,
+                    "place": {"type": "Summon", "side": "Own"}, "duration": {"declared": 2}}],
+                "otherwise": [{"type": "CreateRandomCard", "cards": [8, 9],
+                    "count": {"declared": 3}, "place": {"type": "Summon", "side": "Own"}}]}]
+        }"#;
+
+        let script: SkillScript = serde_json::from_str(json).unwrap();
+
+        assert_eq!(script.created_cards(), [CardId(7), CardId(8), CardId(9)]);
+        let mut keys = script.declared_keys();
+        keys.sort_unstable();
+        assert_eq!(keys, [1, 2, 3, 4, 5]);
+        assert_eq!(script.per_round, Some(1));
+        assert!(!script.misplaces_damage_revise(false));
+    }
+
+    #[test]
+    fn a_damage_revise_inside_a_branch_is_misplaced_even_for_a_reaction_skill() {
+        let json = r#"{"name": "x", "on_use": [{"type": "Conditional",
+            "when": {"type": "Always"}, "then": [{"type": "DamageRevise", "delta": 1}]}]}"#;
+
+        let script: SkillScript = serde_json::from_str(json).unwrap();
+
+        assert!(script.misplaces_damage_revise(true));
     }
 }
