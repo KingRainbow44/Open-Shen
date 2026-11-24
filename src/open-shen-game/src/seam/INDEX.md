@@ -294,7 +294,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the
     Paimon menu; the in-world clock keeps running, and changing the world level is refused for
     co-op.
-  - [ ] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock
+  - [x] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock
     keeps running.
   - [ ] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI
     shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing

@@ -340,7 +340,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     shows morning and the clock menu reads about 07:18; it stays there until Act I's 357.
   - [ ] **In-game:** past Act I's 357, open the clock menu in Mondstadt (scene 3), wait until
     18:00; the sky turns to evening and the clock reads 18:00 afterwards.
-  - [ ] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and
+  - [x] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and
     the menu shows the new time after reopening it.
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening
     too and stays there past the next 10 s sync (owner's uid in `PlayerGameTimeNotify`).
