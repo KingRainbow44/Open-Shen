@@ -256,8 +256,8 @@ pub use excel::treasure_map::{
 };
 pub use excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
 pub use excel::watcher::{
-    GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig, WatcherPredicate,
-    WatcherPredicateType,
+    CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,
+    WatcherPredicate, WatcherPredicateType,
 };
 pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};

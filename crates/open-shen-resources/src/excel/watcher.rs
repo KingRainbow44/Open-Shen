@@ -94,9 +94,68 @@ impl Row for PushTipsRow {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum CatalogType {
+    #[default]
+    #[serde(rename = "CATALOG_TYPE_NONE")]
+    None,
+    #[serde(rename = "CATALOG_TYPE_ARANARA")]
+    Aranara,
+    #[serde(rename = "CATALOG_TYPE_DESHRET_GUIDE")]
+    DeshretGuide,
+    #[serde(other)]
+    Unknown,
+}
+
+impl CatalogType {
+    /// The 3.4 enum's value; `None` for a name 3.4 lacks.
+    pub const fn code(self) -> Option<u32> {
+        match self {
+            Self::None => Some(0),
+            Self::Aranara => Some(1),
+            Self::DeshretGuide => Some(2),
+            Self::Unknown => None,
+        }
+    }
+}
+
+/// `CatalogExcelConfigData`: a catalog's global watchers the client mirrors.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CatalogRow {
+    pub id: u32,
+    #[serde(rename = "type")]
+    pub kind: CatalogType,
+    pub sync_watcher_list: Vec<u32>,
+}
+
+impl Row for CatalogRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_catalog_row_reads_its_type_and_sync_watchers() {
+        let json = r#"{"id": 2, "syncWatcherList": [9056, 10046], "tabList": [[109, 108]],
+            "tutorialIDList": [{"pushTips": 12041, "watcher": 10046}],
+            "type": "CATALOG_TYPE_DESHRET_GUIDE"}"#;
+        let bare = r#"{"id": 1, "type": "CATALOG_TYPE_ARANARA"}"#;
+
+        let row: CatalogRow = serde_json::from_str(json).unwrap();
+        let aranara: CatalogRow = serde_json::from_str(bare).unwrap();
+
+        assert_eq!(row.kind.code(), Some(2));
+        assert_eq!(row.sync_watcher_list, [9056, 10046]);
+        assert_eq!(aranara.kind, CatalogType::Aranara);
+        assert!(aranara.sync_watcher_list.is_empty());
+    }
 
     #[test]
     fn a_global_watcher_row_reads_its_trigger_and_predicates() {

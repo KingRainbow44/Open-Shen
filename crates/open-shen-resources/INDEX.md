@@ -25,7 +25,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   `Server/DropSubfield.json` and one ore row in `Server/EntityDropSubfield.json`, three in
   `Server/ReliquaryPowerupWeight.json`, two in `Server/ChestDrop.json`, two main quests with three
   sub quests, made-up daily task, city, rand task, coop and personal line rows, a chapter with its tribal chapter row, two quest global vars and two rows in `Server/QuestAccept.json` and one row per craft
-  table (two forge update rows), two global watcher and two push tip rows, two achievement and goal rows and one or two rows per codex table, a tower schedule with
+  table (two forge update rows), two global watcher, two push tip and two catalog rows, two achievement and goal rows and one or two rows per codex table, a tower schedule with
   three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row,
   one city's reputation, request, explore and entrance rows, one tribe with its level, explore and
   quest rows, one bounty with its monster, region and two groups, one

@@ -150,6 +150,10 @@ pub(crate) const BLOSSOM_WEALTH: u32 = 1;
 /// `CITY`'s exp blossom from `BLOSSOM_LOCKED_LEVEL`.
 pub(crate) const BLOSSOM_LOCKED: u32 = 2;
 pub(crate) const BLOSSOM_LOCKED_LEVEL: u32 = 40;
+/// `CITY`'s exp blossom while activity `EVENT_ACTIVITY`'s cond `EVENT_COND` is met.
+pub(crate) const BLOSSOM_EVENT: u32 = 3;
+pub(crate) const EVENT_ACTIVITY: u32 = 2005;
+pub(crate) const EVENT_COND: u32 = 2005011;
 /// The wealth blossom's only initial camp, in section 1; it moves to `CAMP_NEXT` in section 2.
 pub(crate) const CAMP_FIRST: u32 = 101;
 pub(crate) const CAMP_NEXT: u32 = 102;
@@ -553,6 +557,13 @@ fn blossom_tables(tables: &mut ExplorationTables) {
             BlossomRefreshType::Exp,
             BLOSSOM_LOCKED_LEVEL,
         ),
+        BlossomRefreshRow {
+            refresh_cond_vec: vec![BlossomRefreshCond {
+                kind: BlossomRefreshCondType::ActivityCond,
+                param: vec![EVENT_ACTIVITY, EVENT_COND],
+            }],
+            ..blossom_refresh(BLOSSOM_EVENT, BlossomRefreshType::Exp, 1)
+        },
     ];
     let open = BlossomOpenRow {
         city_id: CITY,
@@ -589,6 +600,7 @@ fn test_reads() -> BlossomReads {
         can_register: |_, _, _| true,
         show_level: |_, base, world_level| base + 10 * world_level,
         scene_tag: |_, _, _| false,
+        activity_cond: |_, _, _, _| false,
     }
 }
 

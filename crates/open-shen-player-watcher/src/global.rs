@@ -1,8 +1,14 @@
 //! Global watchers: this crate's own rows, live while their predicates hold.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::{self, CondKey, CondKind};
-use open_shen_resources::{GlobalWatcherRow, WatcherPredicate, WatcherPredicateType};
+use open_shen_proto::game::{
+    CataLogFinishedGlobalWatcherAllDataNotify, CataLogGlobalWatcherFinishedData,
+    CataLogNewFinishedGlobalWatcherNotify,
+};
+use open_shen_resources::{GlobalWatcherRow, ResourcePack, WatcherPredicate, WatcherPredicateType};
 use open_shen_types::QuestId;
 
 use crate::api::{insert, take};
@@ -58,6 +64,7 @@ pub(crate) fn finish(world: &mut World, player: Entity, id: u32) {
         watchers.finished_global.insert(id);
     }
     announce(world, player, &[id]);
+    notify_catalog_finished(world, player, id);
 
     let data = world.resource::<GameData>().0.clone();
     let tips: Vec<u32> = data
@@ -69,6 +76,68 @@ pub(crate) fn finish(world: &mut World, player: Entity, id: u32) {
         .collect();
     if !tips.is_empty() {
         push_tips::start(world, player, &tips);
+    }
+}
+
+/// Official `notifyAllData`'s catalog half: each catalog type syncing watchers, its finished ones.
+pub(crate) fn catalog_all_data(
+    world: &World,
+    player: Entity,
+) -> CataLogFinishedGlobalWatcherAllDataNotify {
+    let data = world.resource::<GameData>().0.clone();
+    let mut list = Vec::new();
+    for (catalog_type, watchers) in catalog_watchers(&data) {
+        let finished = watchers
+            .into_iter()
+            .filter(|id| is_finished(world, player, *id))
+            .collect();
+        list.push(finished_data(catalog_type, finished));
+    }
+
+    CataLogFinishedGlobalWatcherAllDataNotify {
+        finished_global_watcher_data_list: list,
+        ..CataLogFinishedGlobalWatcherAllDataNotify::default()
+    }
+}
+
+/// Official `onWatcherProgressUpdate`: a finished global watcher some catalog syncs.
+fn notify_catalog_finished(world: &mut World, player: Entity, id: u32) {
+    let data = world.resource::<GameData>().0.clone();
+    let mut catalogs = catalog_watchers(&data).into_iter();
+    let Some((catalog_type, _)) = catalogs.find(|(_, watchers)| watchers.contains(&id)) else {
+        return;
+    };
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let notify = CataLogNewFinishedGlobalWatcherNotify {
+        new_finished_global_watcher_data_list: vec![finished_data(catalog_type, vec![id])],
+        ..CataLogNewFinishedGlobalWatcherNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `getCatalogType2GlobalWatcherSetMap`; a type syncing nothing, or type 0, is left out.
+fn catalog_watchers(data: &ResourcePack) -> BTreeMap<u32, BTreeSet<u32>> {
+    let mut by_type: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+    for row in data.watcher().catalogs.iter() {
+        let Some(catalog_type) = row.kind.code().filter(|code| *code != 0) else {
+            continue;
+        };
+        let watchers = by_type.entry(catalog_type).or_default();
+        watchers.extend(&row.sync_watcher_list);
+    }
+    by_type.retain(|_, watchers| !watchers.is_empty());
+
+    by_type
+}
+
+fn finished_data(catalog_type: u32, watchers: Vec<u32>) -> CataLogGlobalWatcherFinishedData {
+    CataLogGlobalWatcherFinishedData {
+        catalog_type,
+        finished_global_watcher_list: watchers,
+        ..CataLogGlobalWatcherFinishedData::default()
     }
 }
 
@@ -136,6 +205,8 @@ fn is_finished(world: &World, player: Entity, id: u32) -> bool {
 mod tests {
     use open_shen_proto::game::{PushTipsChangeNotify, WatcherChangeNotify};
 
+    use super::*;
+
     use crate::input::WatcherEvent;
     use crate::push_tips::{PushTips, PushTipsState};
     use crate::state::{WatcherId, WatcherKind};
@@ -201,6 +272,42 @@ mod tests {
         assert!(harness.progress(global(LOOSE_GLOBAL)).is_none());
         let tips = harness.world.get::<PushTips>(harness.player).unwrap();
         assert_eq!(tips.state(TIP), PushTipsState::Start);
+    }
+
+    #[test]
+    fn the_burst_lists_each_catalogs_finished_global_watchers() {
+        let mut harness = Harness::new();
+        harness.login();
+        harness.obtain(ITEM, 2);
+        harness.sent();
+
+        harness.login();
+
+        let sent = harness.sent();
+        let all: Vec<CataLogFinishedGlobalWatcherAllDataNotify> = crate::testing::of(&sent);
+        let deshret = CataLogGlobalWatcherFinishedData {
+            catalog_type: 2,
+            finished_global_watcher_list: vec![LOOSE_GLOBAL],
+            ..CataLogGlobalWatcherFinishedData::default()
+        };
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].finished_global_watcher_data_list, [deshret]);
+    }
+
+    #[test]
+    fn finishing_a_catalogs_global_watcher_tells_the_client() {
+        let mut harness = Harness::new();
+        harness.login();
+        harness.sent();
+
+        harness.obtain(ITEM, 2);
+
+        let sent = harness.sent();
+        let new: Vec<CataLogNewFinishedGlobalWatcherNotify> = crate::testing::of(&sent);
+        let data = &new[0].new_finished_global_watcher_data_list;
+        assert_eq!(new.len(), 1);
+        assert_eq!((data[0].catalog_type, data.len()), (2, 1));
+        assert_eq!(data[0].finished_global_watcher_list, [LOOSE_GLOBAL]);
     }
 
     #[test]

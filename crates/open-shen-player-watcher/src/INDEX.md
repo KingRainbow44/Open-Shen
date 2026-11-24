@@ -46,8 +46,16 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   only the level kinds' refreshes read them.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
 - `global.rs`: Global watchers: the login pass (official `onLogin`), `on_quest_finished` (official
-  `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips); only
-  `PREDICATE_QUEST_FINISH` is evaluated, so current avatar and card game level rows stay off.
+  `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips and sends
+  `CataLogNewFinishedGlobalWatcherNotify` for a watcher a catalog syncs) and `catalog_all_data`
+  (the burst's `CataLogFinishedGlobalWatcherAllDataNotify`); only `PREDICATE_QUEST_FINISH` is
+  evaluated, so current avatar and card game level rows stay off.
+  - [ ] **In-game:** log in on an account past the Deshret guide's first watchers (catalog 2,
+    sync watchers 9013 to 9058 and 10046); the burst's `CataLogFinishedGlobalWatcherAllDataNotify`
+    lists catalog type 2 with the finished ones, and the guide book shows those entries done.
+  - [ ] **In-game:** unlock waypoint 547 in scene 3 (global row 9013,
+    `TRIGGER_UNLOCK_SPECIFIC_TRANS_POINT`) on an account that has not; the gate trace shows
+    `CataLogNewFinishedGlobalWatcherNotify` with catalog type 2 and 9013.
   - [ ] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an
     `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the
     tip is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
@@ -120,7 +128,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
 - `table/challenge.rs`: `FINISH_CHALLENGE` (dungeon or scene, group, challenge id or index),
   `FINISH_CHALLENGE_IN_DURATION`, `FINISH_CHALLENGE_LEFT_TIME`, fed by the game seam.
-  - [ ] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
+  - [x] **In-game:** `tp -3815 336 -3096 3`, `godmode on`, then defeat monster 25100101 of group
     133213151 within 30 seconds of the fight starting; achievement 81120
     (`FINISH_CHALLENGE_IN_DURATION`) completes.
 - `table/dungeon.rs`: `FINISH_DUNGEON`, `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads
@@ -132,14 +140,14 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` (refreshes read the upgrade counters, the artifact ones
   only with trace back `1`), `SPECIFIED_WEAPON_UPGRADE` and `SPECIFIED_WEAPON_AWAKEN`
   (refreshes read the bag).
-  - [ ] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
+  - [x] **In-game:** `prop player_level 25`, `give 11101`, `give 202 1000000`,
     `give 104013 100`, `give 114001 1`, `give 114002 1`, `give 112014 5`, `give 112011 3`; level
     the new Dull Blade to 20, ascend it, level it to 40 and ascend it again; achievement 80017
     (`WEAPON_PROMOTE` 2) completes.
-  - [ ] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
+  - [x] **In-game:** `give 75410`, `give 105003 100`, `give 202 1000000`; enhance the new
     4-star ring to +16; achievement 80027 (`RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL` 17, rank 4)
     completes.
-  - [ ] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
+  - [x] **In-game:** level any weapon past 10, then open the Adventurer Handbook; row 60010
     (`WEAPON_UPGRADE` 10) shows done, and still does after a relog.
   - [ ] **In-game:** `give 11406`, `give 104013 100`, `give 202 1000000`; level the new
     sword 11406 to 20; handbook row 62029 (`SPECIFIED_WEAPON_UPGRADE` 11406, 20) shows

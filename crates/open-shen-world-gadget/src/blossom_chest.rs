@@ -10,10 +10,10 @@ use open_shen_proto::game::{
     scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::BlossomChestRow;
-use open_shen_types::{ConfigId, DropId, GadgetId, ItemCount, ItemId, Uid};
+use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, ItemCount, ItemId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::group::{FromGroup, MemberKind};
+use open_shen_world_group::group::{FromGroup, Group, MemberKind};
 use open_shen_world_group::{member, spawn_by_config};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
@@ -25,6 +25,7 @@ use crate::error::BlossomChestError;
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, now_s, report_death};
 use crate::interact::is_guest;
 use crate::reward::CONDENSED_ROLLS;
+use crate::reward_point::RewardPoints;
 use crate::state::{set_state, write_interactable};
 
 /// `220007, 20`: the condensed resin item, and the original resin cost it stands in for.
@@ -84,14 +85,29 @@ pub fn create(
     }
 
     let key = (group, config_id);
+    let qualify = chest.qualify.clone();
     world
         .resource_mut::<PendingBlossomChests>()
         .0
         .insert(key, chest);
     let spawned = spawn_by_config(world, group, MemberKind::Gadget, config_id);
     world.resource_mut::<PendingBlossomChests>().0.remove(&key);
+    let gadget = spawned?;
 
-    Ok(spawned?)
+    if let Some(group_id) = world.get::<Group>(group).map(|held| held.key.group) {
+        let now = now_s(world);
+        let mut points = world.resource_mut::<RewardPoints>();
+        points.create((group_id, config_id), &qualify, now);
+    }
+
+    Ok(gadget)
+}
+
+/// The reward point a group chest answers to, official `genRewardPointKey`.
+fn point_key(world: &World, gadget: Entity) -> Option<(GroupId, ConfigId)> {
+    let from = world.get::<FromGroup>(gadget)?;
+    let group_id = world.get::<Group>(from.group)?.key.group;
+    Some((group_id, from.config_id))
 }
 
 /// The gadget builder's half of `create`.
@@ -223,6 +239,9 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
     };
     chest.remain.remove(&plan.uid);
     let (everyone_claimed, dead_time) = (chest.remain.is_empty(), chest.dead_time);
+    if let Some(key) = point_key(world, plan.gadget) {
+        world.resource_mut::<RewardPoints>().interact(key, plan.uid);
+    }
     if let Err(error) = set_state(world, plan.gadget, GadgetState::CHEST_OPENED) {
         warn!("blossom chest {} not set opened: {error}", plan.gadget);
     }
@@ -308,6 +327,9 @@ fn destroy(world: &mut World, gadget: Entity) {
         return;
     };
     let from = world.get::<FromGroup>(gadget).copied();
+    if let Some(key) = point_key(world, gadget) {
+        world.resource_mut::<RewardPoints>().destroy(key);
+    }
     write_interactable(world, gadget, Interactable::Disabled);
     if let Some(from) = from {
         report_death(world, gadget, from, Some(source_eid), None);
@@ -689,5 +711,27 @@ mod tests {
 
         assert_eq!(harness.log(), ["7 died 1", "7 chest die 1"]);
         assert!(harness.world.get::<InScene>(gadget).is_none());
+    }
+
+    #[test]
+    fn a_blossom_chest_records_its_reward_point_until_it_goes() {
+        let (mut harness, gadget) = created(&[OWNER, GUEST], BLOSSOM_CHEST);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let key = (GroupId(7), ConfigId(1));
+        let point = |harness: &Harness| {
+            let points = harness.world.resource::<RewardPoints>();
+            points.get(key.0, key.1).cloned()
+        };
+        let created = point(&harness).unwrap();
+        assert_eq!(created.create_time, now_s(&harness));
+        assert_eq!(created.remain, BTreeSet::from([OWNER, GUEST]));
+
+        let planned = try_plan(&harness, OWNER, gadget, ResinCostType::NORMAL).unwrap();
+        apply(&mut harness.world, &planned);
+        harness.settle();
+        assert_eq!(point(&harness).unwrap().remain, BTreeSet::from([GUEST]));
+
+        harness.advance(Duration::from_secs(10));
+        assert!(point(&harness).is_none());
     }
 }

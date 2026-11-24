@@ -3627,6 +3627,7 @@ dependencies = [
  "open-shen-proto",
  "open-shen-resources",
  "open-shen-script",
+ "open-shen-script-world-gadget",
  "open-shen-types",
  "open-shen-world-combat",
  "open-shen-world-gadget",

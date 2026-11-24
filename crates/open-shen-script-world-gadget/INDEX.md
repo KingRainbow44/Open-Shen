@@ -74,7 +74,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** step on a pressure-plate or worktop puzzle that offers an option on
     interaction; the option shows, choosing it starts the mechanism, and the option disappears
     afterwards.
-  - [ ] **In-game:** walk to worktop 246001 of group 133001246 (scene 3, near x 1809, y 195,
+  - [x] **In-game:** walk to worktop 246001 of group 133001246 (scene 3, near x 1809, y 195,
     z -1409); its `GADGET_CREATE` trigger calls `SetWorktopOptions(context, {169})` and option 169
     shows; choosing it removes the option and the group refreshes to its chest suite.
 - `src/hp.rs`: `SetGadgetHp`, `SetMonsterHp` (world-combat's `change_hp` by `ByLua`, -1 below
