@@ -16,6 +16,7 @@ mod tag;
 mod values;
 
 pub use cook::AbilityCookRequested;
+pub(crate) use cooldown::modify_skill_cd_by_modifier_count;
 pub use debt::HpDebtHooks;
 pub use item::UseItemFromAbility;
 pub use skill::AvatarSkillStarted;

@@ -34,8 +34,17 @@ authorities read.
   `UseItem` into the `UseItemFromAbility` intent for an avatar using it on itself (`item.rs`),
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
   top owner avatar (`cook.rs`), skill cooldowns (`cooldown.rs`): the cooldown
-  `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, `ModifyAvatarSkillCD`, and
-  `AvatarShareCDSkillStart` and `ClearShareCD` over world-combat's share cooldowns.
+  `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, changed by the granted talents'
+  `ModifySkillCD`, `ModifyAvatarSkillCD`, and `AvatarShareCDSkillStart` and `ClearShareCD` over
+  world-combat's share cooldowns; `ModifySkillCDByModifierCountMixin`'s invoke executor, registered
+  in `mixins/mod.rs`.
+  - [ ] **In-game:** with Noelle (her passive that cuts Breastplate's cooldown per four hits
+    unlocked), use her elemental skill, land a dozen normal attack hits, note when the client's
+    countdown would end, then relog at once; after the relog the cooldown ends at that same
+    moment, and the server log shows no failed invoke for the mixin.
+  - [ ] **In-game:** with Yun Jin at constellation 1 (an 18% shorter skill cooldown, her
+    `ModifySkillCD`), use her elemental skill, note when the client's countdown would end, then
+    relog at once; after the relog the cooldown ends at that same moment, not later.
   - [ ] **In-game:** use an avatar's elemental skill, log out while its cooldown runs with more
     than 5 s left, and log back in; the skill button shows the cooldown still running from where
     it was, and the skill cannot be used again until it ends.
@@ -92,7 +101,7 @@ authorities read.
     command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties
     when it starts.
   - [ ] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
-  - [ ] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
+  - [x] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
     there after swapping avatars.
   - [ ] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
     client's bar after release.
@@ -154,6 +163,7 @@ authorities read.
   dying creature, a `KillFn` hook handed the `CreatureDied`; no subscriber yet), `MixinStates`
   and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
+  `ModifySkillCDByModifierCountMixin` (executor in `actions/cooldown.rs`),
   `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
   `ClimateResists` and `climate_resist_ratio`, world-scene's `ClimateResistHook` (`climate.rs`),
   `ReviveElemEnergyMixin` (`energy.rs`), the
@@ -333,7 +343,7 @@ authorities read.
   `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team
   entity its scene's level config `teamAbilities` (dungeons too), then its owner's team ability
   groups (`server_entity_wanted`).
-  - [ ] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
+  - [x] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
   - [ ] **In-game:** with mist trial schedule 5114001 open, enter the Howling Trial (dungeon 8301,
     scene 47201) through the activity page; the `PlayerEnterSceneNotify` team ability info lists
