@@ -7,7 +7,7 @@ use open_shen_gcg_engine::{
     Operation, Pack, Phase, SkillId, Zone,
 };
 use open_shen_proto::game::{
-    GCGActionType, GCGCard, GCGClientPerformType, GCGControllerShowInfo, GCGDamageDetail,
+    Discover, GCGActionType, GCGCard, GCGClientPerformType, GCGControllerShowInfo, GCGDamageDetail,
     GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage,
     GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate,
     GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgDiceReroll, GCGMsgDiceRoll,
@@ -15,9 +15,9 @@ use open_shen_proto::game::{
     GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPass, GCGMsgPhaseChange,
     GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
     GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill,
-    GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseType, GCGPlayerBriefData,
-    GCGPlayerField, GCGReason, GCGToken, GCGZone, GCGZoneType, ProfilePicture, gcg_message,
-    gcg_operation,
+    GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseDetail, GCGPhaseType,
+    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGToken, GCGZone, GCGZoneType, ProfilePicture,
+    Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
 };
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
@@ -90,10 +90,13 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
             before,
             after,
             allowed,
+            offered,
         } => Out::PhaseChange(GCGMsgPhaseChange {
             before_phase: phase(*before),
             after_phase: phase(*after),
+            allow_controller_list: allowed_list(allowed),
             allow_controller_map: allowed_map(allowed),
+            detail: (!offered.is_empty()).then(|| discover(offered)),
             ..GCGMsgPhaseChange::default()
         }),
         Msg::AddCards {
@@ -619,6 +622,28 @@ fn side_map(faces: &[DieFace]) -> BTreeMap<u32, GCGDiceSideType> {
 }
 
 /// Allowed controllers map to 1; official `isAllowController` reads a missing key as 0.
+/// The 7.2 client reads the allowed sides from the list, the base field the map.
+fn allowed_list(allowed: &[Controller]) -> Vec<Uint32Pair> {
+    allowed
+        .iter()
+        .map(|controller| Uint32Pair {
+            key: controller.wire(),
+            value: 1,
+            ..Uint32Pair::default()
+        })
+        .collect()
+}
+
+fn discover(offered: &[CardGuid]) -> GCGPhaseDetail {
+    GCGPhaseDetail {
+        detail: Some(gcg_phase_detail::Detail::Discover(Discover {
+            guid_list: guids(offered),
+            ..Discover::default()
+        })),
+        ..GCGPhaseDetail::default()
+    }
+}
+
 fn allowed_map(allowed: &[Controller]) -> BTreeMap<u32, u32> {
     allowed
         .iter()
@@ -727,6 +752,33 @@ mod tests {
         assert_eq!((result.result_seq, result.from_result_seq), (4, 2));
         assert_eq!(result.skill_id, 13011);
         assert_eq!(result.effect_element, Element::Pyro.die_side());
+    }
+
+    #[test]
+    fn a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards() {
+        let change = Msg::PhaseChange {
+            before: Phase::Main,
+            after: Phase::Discover,
+            allowed: vec![Controller::A],
+            offered: vec![guid(21), guid(22)],
+        };
+
+        let gcg_message::Message::PhaseChange(out) = message(&change, 0) else {
+            panic!("a phase change");
+        };
+
+        let allowed = Uint32Pair {
+            key: Controller::A.wire(),
+            value: 1,
+            ..Uint32Pair::default()
+        };
+        assert_eq!(out.allow_controller_list, [allowed]);
+        let Some(gcg_phase_detail::Detail::Discover(discover)) =
+            out.detail.and_then(|detail| detail.detail)
+        else {
+            panic!("a discover offer");
+        };
+        assert_eq!(discover.guid_list, [21, 22]);
     }
 
     #[test]

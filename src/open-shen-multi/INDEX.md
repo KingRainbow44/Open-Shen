@@ -86,8 +86,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   a `NoDamageSkillResult` names its reaction skill on no card.
   - [ ] **In-game:** once a duel runs, deal elemental damage; the client shows the element
     the engine dealt (`GCGElement` read as the dice side order, physical and piercing as 0).
-  - [ ] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client enters the
-    Discover phase, and picking a doll (or the turn timer) summons it.
+  - [ ] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client shows the three
+    offered dolls, and picking one (or the turn timer) summons it.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
   and dungeon areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match

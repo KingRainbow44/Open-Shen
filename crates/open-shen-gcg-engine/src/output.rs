@@ -149,6 +149,8 @@ pub enum Msg {
         before: Phase,
         after: Phase,
         allowed: Vec<Controller>,
+        /// The cards a `Discover` phase offers, empty otherwise.
+        offered: Vec<CardGuid>,
     },
     AddCards {
         controller: Controller,
