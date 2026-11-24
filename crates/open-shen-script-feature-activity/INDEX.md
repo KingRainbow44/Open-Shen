@@ -160,8 +160,10 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
     for group 247101001, whose load picks the round 1 pools.
   - [ ] **In-game:** with that entry, in chat `fungus capture 5`, `fungus cultivate 5` and the
     same for 9 and 10, then `actdungeon fungusplot 8111 1 5 9 10`; dungeon 8111 (scene 47103)
-    loads. In chat `quest accept 4008206 --force`; group 247103001 spawns the four picked fungus
-    as partners.
+    loads and, with `RUST_LOG=open_shen_script=debug`, group 247103001 logs both its
+    `TD: group load` lines. The four picked partners spawn only from quest 4008206's
+    `EVENT_QUEST_START`, which needs its server-only begin exec (079#quest-accept-data), so
+    `quest accept 4008206 --force` alone spawns none.
 - `src/graven.rs`: `InvaildGravenPhotoBundleMark` on official's no-activity path (nil, nothing
   changed): the Graven Innocence kind and its photo records are not built (053).
 - `src/hide_and_seek.rs`: `GetHideAndSeekPlayIndex` (the scene owner's opening `HIDEANDSEEK`

@@ -2113,3 +2113,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Golden tests: the captured Training Guide request decodes; the response and the Domains entry
     round-trip. The regeneration's unrelated reorders in `cmd_dungeon`, `cmd_fight` and `cmd_item`
     were left out.
+- [11-23-2026] (22:46:43) `fix/game-ingame-r12-fails`, client recovery: `DailyDungeonEntryInfo`
+  field 1 (`HLLBEDHPFDM`, repeated uint32) is the Open Shen name `dungeon_id_list` (base 6): the
+  handbook's Domains row looks up each id as a `DungeonExcelConfigData` row and merges their reward
+  previews into its icons. Fields 7 and 12 stay unmapped. Golden test: a packed list round-trips.
