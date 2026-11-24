@@ -1563,6 +1563,7 @@ suites = {
                 group_id: CAMP,
                 config_id,
                 kind: InteractKind::None,
+                interact_id: Some(1),
             };
             gadget_interacted(&mut self.world, &event);
         }
