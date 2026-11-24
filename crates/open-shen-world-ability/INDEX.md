@@ -58,7 +58,7 @@ authorities read.
     server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** with Qiqi at constellation 6 in the team, let another avatar fall, then use
     Qiqi's burst; the fallen avatar returns to the party with half its max HP.
-  - [ ] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
+  - [x] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
     Pyro aura and the server log has no `AbilityInvocationFailNotify`.
   - [x] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and
     refills from particles afterwards.
