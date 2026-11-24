@@ -52,3 +52,8 @@ message ShareChargeBin {
   uint32 index = 2;
   uint64 start_ms = 3;
 }
+
+// Tag `world-combat/gm-invincible`, scope Player, on the player root: the console's godmode.
+message GmInvincibleCompBin {
+  bool invincible = 1;
+}

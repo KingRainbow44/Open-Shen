@@ -5,13 +5,14 @@ use open_shen_types::{FightProp, Guid, LifeState, PlayerDieType};
 use crate::buff::{
     AvatarBuff, BuffId, BuffSource, BuffTime, ServerBuffUid, ServerBuffs, TeamBuff, TeamBuffs,
 };
+use crate::guard::GmInvincible;
 use crate::kill::LastDeath;
 use crate::life::Life;
 use crate::props::init::{SavedCombat, SavedHpDebts};
 use crate::props::{FightProps, Layer};
 use crate::proto::{
-    AvatarCombatBin, AvatarCombatStateCompBin, ServerBuffBin, ShareCdCompBin, ShareChargeBin,
-    StaminaCompBin,
+    AvatarCombatBin, AvatarCombatStateCompBin, GmInvincibleCompBin, ServerBuffBin, ShareCdCompBin,
+    ShareChargeBin, StaminaCompBin,
 };
 use crate::satiation::{self, Satiation, SatiationParams};
 use crate::share_cd::{ShareCdId, ShareCharge, ShareCooldowns};
@@ -44,6 +45,17 @@ pub const SHARE_CD: PersistEntry = PersistEntry {
     changed: changed_on_root::<ShareCooldowns>,
     save: save_share_cds,
     load: load_share_cds,
+};
+
+/// Godmode is ours, not official's, and follows the player across a relog and a world join.
+pub const GM_INVINCIBLE: PersistEntry = PersistEntry {
+    tag: "world-combat/gm-invincible",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<GmInvincible>,
+    save: save_gm_invincible,
+    load: load_gm_invincible,
 };
 
 fn avatars_changed(cx: &DirtyCx) -> bool {
@@ -352,6 +364,26 @@ fn load_stamina(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
+fn save_gm_invincible(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    if cx.root().get::<GmInvincible>().is_some() {
+        GmInvincibleCompBin {
+            invincible: true,
+            ..GmInvincibleCompBin::default()
+        }
+        .encode(out);
+    }
+    Ok(())
+}
+
+fn load_gm_invincible(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    if !GmInvincibleCompBin::decode(bytes)?.invincible {
+        return Ok(());
+    }
+    let root = cx.root();
+    cx.world().entity_mut(root).insert(GmInvincible);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -402,6 +434,7 @@ mod tests {
         registrar.persist(AVATAR_COMBAT_STATE);
         registrar.persist(STAMINA);
         registrar.persist(SHARE_CD);
+        registrar.persist(GM_INVINCIBLE);
         Arc::new(registrar.finish().unwrap())
     }
 
@@ -586,6 +619,33 @@ mod tests {
             murderer: None,
         };
         assert_eq!(world.get::<LastDeath>(player), Some(&restored));
+    }
+
+    #[test]
+    fn godmode_round_trips_on_the_player_and_stays_off_when_off() {
+        let registry = registry();
+        let mut world = fresh();
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+        let off = registry
+            .snapshot_player(&mut world, player)
+            .unwrap()
+            .envelope;
+        world.entity_mut(player).insert(GmInvincible);
+        let on = registry
+            .snapshot_player(&mut world, player)
+            .unwrap()
+            .envelope;
+
+        for (envelope, expected) in [(on, true), (off, false)] {
+            let mut world = fresh();
+            registry
+                .restore_player(&mut world, UID, &envelope, WorldRole::Guest)
+                .unwrap();
+            let player = world.resource::<PlayerIndex>().get(UID).unwrap();
+            assert_eq!(world.get::<GmInvincible>(player).is_some(), expected);
+        }
     }
 
     #[test]
