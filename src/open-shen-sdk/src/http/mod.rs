@@ -179,6 +179,7 @@ pub fn router(state: SdkState) -> Router {
         .route("/starlight/patchConfig", get(patch::patch_config))
         .route("/announcement/assets/{*path}", get(announce::asset))
         .route("/admin/mi18n/{*path}", get(mi18n))
+        .route(luckycat::CHECKOUT_PATH, get(luckycat::pay_page))
         .fallback(luckycat::pay_page_or_unknown)
         .method_not_allowed_fallback(unknown)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))

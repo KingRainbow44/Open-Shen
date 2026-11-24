@@ -107,8 +107,9 @@ and the registration page.
   for a combo token.
 - `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require.
 - `src/http/luckycat.rs`: `POST {P}/mdk/luckycat/luckycat/createOrder` (a `freetopup<unix ms>`
-  order with the same `session_token` and cluster `default`) and `pay_page_or_unknown`, the
-  router's fallback serving `static/free_pay.html` to a `GET` carrying our order number.
+  order with the same `session_token` and cluster `default`), `pay_page` (`static/free_pay.html`
+  at `CHECKOUT_PATH`, the 7.2 client's checkout page) and `pay_page_or_unknown`, the router's
+  fallback serving the same page to any other `GET` carrying our order number.
   - [ ] **In-game:** with `[game.shop] free_recharge` on, buy a Genesis Crystal pack; no network
     error or 'Payment failed' appears, the pay window closes on its own, the purchase page
     closes and the crystals arrive. Record the payment page path from the debug log.
