@@ -17,8 +17,8 @@ const STARTER_CARDS: [u32; 30] = [
     322001, 321004, 321006, 332001, 332002, 333008, 332004, 332006, 332012, 332013, 332014, 332008,
     332009, 333005, 332007, 332010, 332011, 332005,
 ];
-/// Game ids whose enemy deck wave 1 scripts in full: The Oceanid, and a tavern regular.
-const PLAYABLE_GAMES: [u32; 2] = [220101, 40003];
+/// Game ids whose enemy deck the pack scripts in full: The Oceanid and the five tavern regulars.
+const PLAYABLE_GAMES: [u32; 6] = [220101, 40001, 40002, 40003, 40004, 40005];
 const T0: DuelTime = DuelTime(0);
 const ROUNDS: u32 = 4;
 const SEEDS: [u64; 3] = [1, 2, 3];
@@ -169,7 +169,7 @@ fn play_out(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Duel {
 }
 
 #[test]
-fn the_starter_deck_and_the_wave_one_decks_have_every_card_playable() {
+fn the_starter_deck_and_every_scripted_deck_have_every_card_playable() {
     let Some((catalog, tables)) = catalog() else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
@@ -184,7 +184,7 @@ fn the_starter_deck_and_the_wave_one_decks_have_every_card_playable() {
 }
 
 #[test]
-fn starter_deck_duels_against_each_wave_one_deck_run_a_few_rounds() {
+fn starter_deck_duels_against_each_scripted_deck_run_a_few_rounds() {
     let Some((catalog, tables)) = catalog() else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
