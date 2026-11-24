@@ -57,6 +57,16 @@ impl Duel {
                 let amount = amount(self, *value).unsigned_abs();
                 let mut actions = Vec::new();
                 for target in self.living(ctx, *target) {
+                    let (amount, negated) = self.revise_heal(catalog, ctx, target, amount);
+                    for (card, left) in negated {
+                        actions.extend(self.set_token(
+                            catalog,
+                            card,
+                            TokenKey::LIFE,
+                            left,
+                            Reason::Effect,
+                        ));
+                    }
                     let gained = self.heal(target, amount);
                     if gained > 0 {
                         actions.push(Action::Fire(Event {
@@ -431,10 +441,13 @@ impl Duel {
                 card: only,
             } => {
                 let value = self.value(catalog, ctx, *value);
+                let mut changed = self.targets(ctx, *target);
+                if let Some(id) = only {
+                    changed = self.attachments_of(&changed, *id);
+                }
                 let mut actions = Vec::new();
-                for card in self.targets(ctx, *target) {
-                    let named = only.is_none_or(|id| self.cards[&card].id == id);
-                    if !named || (card != ctx.this && !self.in_play(card)) {
+                for card in changed {
+                    if card != ctx.this && !self.in_play(card) {
                         continue;
                     }
                     let before = self.cards[&card].tokens.get(token).copied().unwrap_or(0);
@@ -657,6 +670,12 @@ impl Duel {
             Target::OpponentSummons => self.fields[owner.other().index()].summons.clone(),
             Target::CombatStatuses => self.fields[owner.index()].combat_statuses.clone(),
             Target::OwnCharacter(id) => self.fields[owner.index()]
+                .characters
+                .iter()
+                .copied()
+                .filter(|guid| self.cards[guid].id == id)
+                .collect(),
+            Target::OpponentCharacter(id) => self.fields[owner.other().index()]
                 .characters
                 .iter()
                 .copied()
@@ -3599,5 +3618,70 @@ mod tests {
         run(&mut duel, &catalog, a, heal);
 
         assert_eq!(token(&duel, card, STAT), Some(3));
+    }
+
+    #[test]
+    fn an_attached_value_reads_a_token_of_the_targets_attachment_of_that_id() {
+        let catalog = status(r#""usage": {"count": 3}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        create(&mut duel, &catalog, Controller::B, STATUS, ON_CHARACTER);
+        let read = |target| Effect::ChangeCardVar {
+            token: STAT,
+            op: VarOp::Set,
+            value: Value::Attached {
+                attached: CardId(STATUS),
+                token: TokenKey::LIFE,
+                target,
+            },
+            target: Target::This,
+            card: None,
+        };
+
+        run(&mut duel, &catalog, a, read(Target::OpponentActive));
+        let found = token(&duel, a, STAT);
+        run(&mut duel, &catalog, a, read(Target::Character));
+
+        assert_eq!(found, Some(3));
+        assert_eq!(token(&duel, a, STAT), Some(0));
+    }
+
+    #[test]
+    fn change_card_var_with_a_card_reaches_that_attachment_of_the_target_characters() {
+        let catalog = status(r#""usage": {"count": 3}"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let bond = create(&mut duel, &catalog, Controller::B, STATUS, ON_CHARACTER);
+        let take = Effect::ChangeCardVar {
+            token: TokenKey::LIFE,
+            op: VarOp::Sub,
+            value: Value::Const(2),
+            target: Target::OpponentActive,
+            card: Some(CardId(STATUS)),
+        };
+
+        run(&mut duel, &catalog, a, take.clone());
+        let left = token(&duel, bond, TokenKey::LIFE);
+        run(&mut duel, &catalog, a, take);
+
+        assert_eq!(left, Some(1));
+        assert_eq!(duel.cards[&bond].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn opponent_character_names_the_opponents_character_of_that_id() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let foes = duel.field(Controller::B).characters.clone();
+
+        let effect = Effect::Damage {
+            element: DamageElement::Piercing,
+            amount: Value::Const(2),
+            target: Target::OpponentCharacter(CardId(1201)),
+        };
+        run(&mut duel, &catalog, a, effect);
+
+        assert_eq!(hp(&duel, &foes), [10, 8, 10]);
     }
 }

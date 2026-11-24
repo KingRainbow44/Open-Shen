@@ -76,9 +76,11 @@ impl SkillScript {
             .into_iter()
             .filter_map(|value| match value {
                 Value::Declared { declared } => Some(declared),
-                Value::Const(_) | Value::Var { .. } | Value::Count { .. } | Value::Event { .. } => {
-                    None
-                }
+                Value::Const(_)
+                | Value::Var { .. }
+                | Value::Attached { .. }
+                | Value::Count { .. }
+                | Value::Event { .. } => None,
             })
             .collect()
     }
@@ -290,7 +292,7 @@ pub enum Effect {
         /// The cards changed; this card unless named.
         #[serde(default = "this")]
         target: Target,
-        /// Only the targets of this id.
+        /// Only cards of this id: attachments of the characters `target` names, else the targets.
         #[serde(default)]
         card: Option<CardId>,
     },
@@ -394,6 +396,10 @@ const fn once() -> Value {
 
 const fn this() -> Target {
     Target::This
+}
+
+const fn character() -> Target {
+    Target::Character
 }
 
 impl Effect {
@@ -611,6 +617,13 @@ pub enum Modifier {
         #[serde(default)]
         when: Condition,
     },
+    /// A heal to the covered character loses one HP per usage, the card taking that many.
+    NegateHealing,
+    /// A heal to the covered character gives nothing while `when` holds, its skill the cur one.
+    NoHealing {
+        #[serde(default)]
+        when: Condition,
+    },
 }
 
 impl Modifier {
@@ -635,10 +648,11 @@ impl Modifier {
             | Self::AttachPhysicDamageToElement { when, .. }
             | Self::SetDamageElement { when, .. }
             | Self::FixRerollDice { when, .. }
-            | Self::NoEnergyGain { when } => {
+            | Self::NoEnergyGain { when }
+            | Self::NoHealing { when } => {
                 when.values(out);
             }
-            Self::ElementShell { .. } | Self::ExtraReroll { .. } => {}
+            Self::ElementShell { .. } | Self::ExtraReroll { .. } | Self::NegateHealing => {}
         }
     }
 }
@@ -997,6 +1011,13 @@ pub enum Value {
     Declared {
         declared: i32,
     },
+    /// A token of the first character `target` names, of its first attachment of id `attached`.
+    Attached {
+        attached: CardId,
+        token: TokenKey,
+        #[serde(default = "character")]
+        target: Target,
+    },
     Var {
         token: TokenKey,
     },
@@ -1050,6 +1071,8 @@ pub enum Target {
     StandbyMissingEnergy,
     /// The owner's character of this id.
     OwnCharacter(CardId),
+    /// The opponent's character of this id.
+    OpponentCharacter(CardId),
     /// The character the event's damage goes to.
     DamageTarget,
     /// The owner's living character missing the most HP, the first of a tie; none unhurt.

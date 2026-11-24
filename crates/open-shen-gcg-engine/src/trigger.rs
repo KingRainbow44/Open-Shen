@@ -804,6 +804,26 @@ impl Duel {
                 .as_ref()
                 .and_then(|event| event.amount)
                 .map_or(0, number),
+            Value::Attached {
+                attached,
+                token,
+                target,
+            } => {
+                let holder = self.targets(ctx, target).into_iter().next();
+                let attachment =
+                    holder
+                        .and_then(|holder| self.character(holder))
+                        .and_then(|state| {
+                            state
+                                .attachments
+                                .iter()
+                                .find(|guid| self.cards[*guid].id == attached)
+                        });
+
+                attachment
+                    .and_then(|guid| self.cards[guid].tokens.get(&token).copied())
+                    .unwrap_or(0)
+            }
             Value::Var { token } => self
                 .cards
                 .get(&ctx.this)
