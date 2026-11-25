@@ -8321,7 +8321,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [ ] **In-game:** with bundle 20160112 registered on the host (see `console/INDEX.md`'s
     `grouplink`), have a second account join the host's world in co-op; the guest's map shows the
     camp mark near `tp 2031 230 -686 3` (scene 3) before the bundle changes.
-  - [ ] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
+  - [x] **In-game:** with bundle 20160112 registered (see `console/INDEX.md`'s `grouplink`), run
     `open-shen-cli activity calendar remove activity 2016001`; the camp's map mark near `tp 2031 230
     -686 3` goes away.
 - [x] **FEA-172** Bundle scripts: `ActivateGroupLinkBundle`, `DeactivateGroupLinkBundle`, `FinishGroupLinkBundle` (by group or bundle id) and `updateBundleMarkShowStateByGroupId`; finishing pays the `FINISH` drop, clears the mark and raises `GroupBundleFinished` for activity conds; a reward the bag refuses drops at the owner.
