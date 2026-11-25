@@ -83,6 +83,8 @@ pub struct WidgetRow {
     pub level_sgv_key: String,
     pub revive_materials: Vec<ItemId>,
     pub capture_tag_array: Vec<u32>,
+    /// A capture widget's catch unlocks its Archive entry.
+    pub is_enter_codex: bool,
     pub heal_materials: HealMaterials,
 }
 
@@ -316,13 +318,15 @@ mod tests {
     fn a_capture_widget_reads_its_capture_tags() {
         let tables = tables(
             r#"{ "widgetConfigMap": { "220043": { "$type": "BJDIOFNCDCA", "cdGroup": 22,
-                "captureTagArray": [1001, 1002, 1003], "tags": ["ActionPanel"] } } }"#,
+                "captureTagArray": [1001, 1002, 1003], "isEnterCodex": true,
+                "tags": ["ActionPanel"] } } }"#,
             r#"{ "widgets": {} }"#,
         );
 
         let net = tables.widget(ItemId(220043)).unwrap();
 
         assert_eq!(net.capture_tag_array, [1001, 1002, 1003]);
+        assert!(net.is_enter_codex);
     }
 
     #[test]

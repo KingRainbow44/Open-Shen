@@ -637,10 +637,16 @@ pub fn current_mark_points(world: &World) -> Option<HomeMarkPointNotify>;
   `sendAllPlayerHomeMarkPointNotify`). In another player's home, 075's
   `snapshot::on_companion_costume` dresses the companion in the kept realm map (official
   `modifySnapShotAvatarCostume`) and sends that map to the player. Outside any home world nothing
-  happens, as official. Not built: official `updateAllHomeAvatarCostumeInfo`, which on the
-  owner's entry and arrangement refresh dresses the companions in their avatars' worn costumes,
-  so a costume changed outside any home stays off the realm's companion until a save rewrites
-  it. Player-core
+  happens, as official. A costume changed outside any home reaches the realm through official
+  `updateAllHomeAvatarCostumeInfo`: the seam's `dress_companions` takes every avatar placed in
+  the current module, the owner's worn costume of each (0 for none; an avatar the owner lacks is
+  left out, as official logs and skips it) and hands the map to `module::dress_companions`
+  (official `HomeModuleData::modifyHomeAvatarCostume` over a map: every placed copy of a listed
+  avatar wears its costume, nothing is sent). It runs on the owner's `HomeSceneInitFinishReq`
+  before the companion event data and the mark points (official
+  `notifyHomeDataAftereSceneInitFinish`), and through official `updateAvatarsInHome` after an
+  applied `HomeUpdateArrangementInfoReq` (before the mark points to the saver) and an accepted
+  `HomeChangeModuleReq`. Player-core
   raises `CostumeChanged` for a request naming the worn costume too, where official raises its
   event only on a real change, so that request resends the same costume (agent: harmless, and
   the event is shared with the skill info, which official sends on every success).
@@ -1603,6 +1609,9 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] A placed companion's costume change: in the own home the module's copies dressed,
   `HomeAvatarCostumeChangeNotify` and `HomeMarkPointNotify` to everyone in the home; in another
   home the kept map dressed and sent to the player (075's `on_companion_costume`); tests first.
+- [x] Official `updateAllHomeAvatarCostumeInfo`: on the owner's `HomeSceneInitFinishReq`, an
+  applied save and an accepted realm change, the current module's companions wear their
+  avatars' worn costumes (`module::dress_companions`, the seam's `dress_companions`); tests first.
 - [x] `HomeGetBasicInfoReq` (28172) answered with `HomeBasicInfoNotify` to the asker; test first.
 - [x] `HomeChangeBgmReq` handler (`bgm.rs`): official's checks, the scene's `bgm_id` stored,
   `HomeChangeBgmNotify` to the scene's players; tests first.
@@ -2101,3 +2110,12 @@ None.
   `a_placed_companions_costume_reaches_the_owners_home_and_a_visitors_kept_map`,
   `a_costume_change_of_an_avatar_not_placed_in_the_realm_sends_nothing`, each seen failing
   first. In-game checks under HOM-106 and HOM-22, not run.
+- [11-25-2026] (16:00:00) On `feat/feature-codex-and-home-costume-entry`: official
+  `HomeAvatar::updateAllHomeAvatarCostumeInfo`, described under Mark points.
+  `module::dress_companions` here (official `modifyHomeAvatarCostume` over a map); the seam's
+  `dress_companions` and `worn_costumes` read the owner's worn costumes and run on the owner's
+  `HomeSceneInitFinishReq`, after an applied `HomeUpdateArrangementInfoReq` and after an accepted
+  `HomeChangeModuleReq` (official `updateAvatarsInHome`). Tests
+  `dressing_the_companions_sets_each_listed_avatars_costume_and_sends_nothing` and the game's
+  `the_worn_costumes_leave_out_an_avatar_the_owner_lacks`, seen failing first. In-game check
+  under HOM-106, not run.

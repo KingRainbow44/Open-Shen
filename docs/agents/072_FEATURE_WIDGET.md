@@ -434,8 +434,11 @@ goes to the monster's group, the Rsp names the entity, the monster leaves with v
 group events carry the entity as source, `param1` the material, `param2` the monster id and `param4`
 its monster type (official skips `param3`). The `CaptureTagsExcelConfigData` row of each tag is not
 read: it only gives the reason's item limit type, which no limit here reads, and every 7.2 tag has
-one (agent). `CaptureSuccEvent`'s codex and per-monster count observers are not built, nor 061's
-`CAPTURE_ANIMAL` watcher (Open questions). 7.2's capture nets have no kind until the `$type`
+one (agent). `CaptureSuccEvent`'s codex observer (official `onCaptureSuccEvent`) is the seam's
+`record_catch` after the quest trigger, for a widget whose row sets `isEnterCodex` (017's
+`is_enter_codex`, `WidgetConfig::enters_codex`): 067 unlocks the animal's entry. Its per-monster
+count observer is not built (067's open question 4), nor 061's `CAPTURE_ANIMAL` watcher (Open
+questions). 7.2's capture nets have no kind until the `$type`
 recovery task names them, so until then every capture answers `FAIL`.
 
 ### Per-kind state (`state.rs`, `anchor.rs`, `report.rs`)
@@ -1259,3 +1262,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   needs the hint to record the scene it was found in. `WidgetReportReq`'s three 7.2 bools (8,
   11 and 2, base `is_client_collect`, `is_clear_sky_crystal_hint` and `is_clear_hint`) share no
   obfuscated name with a mapped field and were not read in the client; still unmapped.
+- [11-25-2026] (16:00:00) On `feat/feature-codex-and-home-costume-entry`: the capture widget's
+  codex observer (official `onCaptureSuccEvent`): 017's `WidgetRow::is_enter_codex` (7.2
+  `isEnterCodex`, set on net 220043), `WidgetConfig::enters_codex`, and the seam's capture
+  records the catch with 067 when it is set. The 017 parse test extended first. In-game check
+  under QST-244, not run.

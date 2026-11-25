@@ -253,12 +253,15 @@ Books and artifacts, as official does them:
   stores a book. Artifacts obtained before this feature count towards a set, but its entry
   unlocks only on the next piece of that set and rank obtained (official has no login step for
   it; see open question 2).
-- Fishing and the capture widget (official `onFishingSucc`, `onCaptureSuccEvent`): no input or
-  producer exists. Official 3.4 unlocks the fish's entry on a catch and the captured animal's
-  when its widget config's `is_enter_codex` is set, bumps the killed count for a fish and the
-  captured count for a capture, and answers both per entry (Requests). The 7.2 page reads the
-  two lists by count type in a way 3.4's lists do not fit, so the counts wait on open question 4
-  (`079#codex-capture-and-fish-counts`).
+- Fishing and the capture widget (official `onFishingSucc`, `onCaptureSuccEvent`): both call
+  `recordAnimalCodex`, so the seam's `record_catch` records `AnimalCaptured` with the monster
+  (a no-op in a world without this plugin's index). A success of `FishBattleEndReq` passes the
+  fish row's `monsterId` (069's `on_fishing_succ`; a fish with no row unlocks nothing, as
+  official logs and skips it); a capture passes the caught monster when the widget's row sets
+  `isEnterCodex` (072, read from the 7.2 `ConfigWidgetNew.json` as `is_enter_codex`). Official
+  3.4 also bumps the killed count for a fish and the captured count for a capture, and answers
+  both per entry (Requests). The 7.2 page reads the two lists by count type in a way 3.4's lists
+  do not fit, so the counts wait on open question 4 (`079#codex-capture-and-fish-counts`).
 
 ### Codex state
 
@@ -700,3 +703,11 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   page's reading of the two lists, and the 7.2 server's fill is server data
   (`079#codex-capture-and-fish-counts`); open question 4 asks how to go on. QST-241 is now blocked
   on that entry.
+- [11-25-2026] (16:00:00) On `feat/feature-codex-and-home-costume-entry`: a caught fish and a
+  capture widget catch with `isEnterCodex` unlock their animal entries (official
+  `onFishingSucc`, `onCaptureSuccEvent`) through the game seam's `record_catch`, which records
+  `AnimalCaptured`; the widget row's flag is read from the 7.2 pack (017, 072). The counts stay
+  open question 4. Test: resources `a_capture_widget_reads_its_capture_tags` reads the flag; the
+  unlock itself is `AnimalCaptured`'s existing index test. In-game checks under QST-244 and
+  QST-191 (now unblocked), not run.
+

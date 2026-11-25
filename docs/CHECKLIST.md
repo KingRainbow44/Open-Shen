@@ -84,7 +84,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-235, QST-236, QST-237
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181, QST-240
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
-- [ ] **FEA 10.2** Shops (M8): FEA-38, FEA-40, FEA-41
+- [ ] **FEA 10.2** Shops (M8): FEA-40, FEA-41
 - [ ] **FEA 10.8** Statues of the Seven (M8): FEA-124
 - [ ] **FEA 10.9** Ley line blossoms (M8): FEA-138
 - [ ] **FEA 10.10** Offerings and world routines (M8): FEA-143
@@ -139,14 +139,14 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 3** Needs a pack edit (15 tests): ACC-123, WLD-357, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162
 - [ ] **Batch 4** Needs time shift / reset (32 tests): ACC-48, ACC-240, WLD-173, WLD-177, WLD-178, DUN-59, QST-24, QST-113, QST-126, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-166, FEA-170, FEA-237, FEA-258, FEA-260, FEA-269, HOM-60, HOM-62, PLT-138, PRO-270, GCG-42, PRO-294
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (18 tests): ACC-241, WLD-242, FEA-10, FEA-11, FEA-293, FEA-29, FEA-225, FEA-227, FEA-236, FEA-251, FEA-262, FEA-264, FEA-265, FEA-269, FEA-349, PLT-213, PLT-305
-- [ ] **Batch 6** Serenitea Pot (own realm) (85 tests): ACC-243, WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-6, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-40, HOM-41, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-134, PRO-135, PRO-289, PRO-290, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-277, PRO-281, PRO-282, PRO-283, PRO-284, PRO-291, HOM-38, HOM-39, PRO-155, PRO-156, HOM-22, PRO-293, HOM-105, PRO-295, PRO-296, HOM-106
-- [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141
-- [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (10 tests): WLD-259, WLD-289, FEA-179, FEA-180, PLT-187, PRO-151, PRO-119, PRO-267
+- [ ] **Batch 6** Serenitea Pot (own realm) (86 tests): ACC-243, WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-6, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-40, HOM-41, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-134, PRO-135, PRO-289, PRO-290, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-277, PRO-281, PRO-282, PRO-283, PRO-284, PRO-291, HOM-38, HOM-39, PRO-155, PRO-156, HOM-22, PRO-293, HOM-105, PRO-295, PRO-296, HOM-106
+- [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
+- [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (12 tests): WLD-259, WLD-289, FEA-179, FEA-180, PLT-187, PRO-151, PRO-119, PRO-267, QST-191, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (19 tests): WLD-185, QST-156, QST-158, QST-167, QST-172, QST-175, QST-190, FEA-123, FEA-125, FEA-131, FEA-142, FEA-144, FEA-148, FEA-152, FEA-154, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (25 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, FEA-252, FEA-282, PRO-82, PRO-129
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (10 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-339, WLD-382, QST-148, FEA-222, PRO-115
-- [ ] **Batch 13** Gadgets and widgets (20 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-187, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103
+- [ ] **Batch 13** Gadgets and widgets (21 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-187, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244
 - [ ] **Batch 14** Shop, gacha, battle pass (3 tests): FEA-10, PRO-120, PRO-140
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (19 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188, WLD-350
 - [ ] **Batch 16** Other (27 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140
@@ -598,7 +598,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a world pickup that calls `check_loose`): ACC-95 (test)
 - [ ] prerequisite (an activity listing watcher 1300136; no 7.2 activity does): FEA-137 (test)
 - [ ] prerequisite (an activity that lends mirror avatars): ACC-173 (test)
-- [ ] prerequisite (caught fish unlocking their Archive entries): QST-191 (test)
 - [ ] prerequisite (drowning that kills the whole team): CMB-134 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256
 - [ ] server data (079 "Activity schedules and conditions"): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127

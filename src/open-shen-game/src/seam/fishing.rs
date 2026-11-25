@@ -293,6 +293,10 @@ fn on_fishing_succ(
             open_shen_feature_craft::compound::unlock_compound(world, player, compound);
         }
     }
+    #[cfg(feature = "feature-achievement")]
+    if let Some(row) = fish {
+        super::achievement::record_catch(world, player, row.monster_id);
+    }
     let furniture = fish.is_some_and(|row| row.is_furniture());
     let trigger = QuestTrigger::FishingSucc {
         fish_id: catch.fish_id,

@@ -166,6 +166,10 @@ fn catch(
         material_id: material,
     };
     super::super::quest::raise(world, ctx.player, trigger);
+    #[cfg(feature = "feature-achievement")]
+    if config.enters_codex {
+        super::super::achievement::record_catch(world, ctx.player, prey.monster);
+    }
 
     let from = world.get::<FromGroup>(prey.entity).copied();
     let monster_type = world

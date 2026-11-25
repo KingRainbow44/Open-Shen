@@ -685,7 +685,8 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `{ groupId, configId }` with `deny_unknown_fields`, `contains(group, config)` for 046's one-off
   check (048 "Viewpoints"); optional, a viewpoint listed twice fails the load naming file and row.
 - `WidgetRow` (072): `capture_tag_array` (`captureTagArray`, named in 7.2 on 220043, 220050
-  and 220073, `[1001, 1002, 1003]`). `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows,
+  and 220073, `[1001, 1002, 1003]`) and `is_enter_codex` (`isEnterCodex`, named in 7.2, set on
+  220043 only; 067's capture unlock). `CaptureRow` (`CaptureExcelConfigData`, 151 7.2 rows,
   required) in `MonsterTables::captures` keyed by `monster_id` (`monsterID`), each with
   `tags: Vec<CaptureTag>` and the tag's `capture_type`: 7.2 spells those two fields `OHMCGGDDLFI`
   and `EHFBCOGJBMG`, read through serde aliases of AstaPS-Resource's `captureTagConfig` and
