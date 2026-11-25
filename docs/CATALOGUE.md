@@ -7520,13 +7520,12 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the `00
     Grade` placeholder, the mission tab opens, and close and Escape still work.
-  - [ ] **In-game:** open the Battle Pass of a fresh season and watch the cutscene, close it,
+  - [x] **In-game:** open the Battle Pass of a fresh season and watch the cutscene, close it,
     relog and open it again; it opens on the level page with no cutscene or intro page, and the
     gate log shows no undecodable cmd 21064.
-  - [ ] **In-game:** with a battle pass season whose intro was seen before the last login, open
+  - [x] **In-game:** with a battle pass season whose intro was seen before the last login, open
     the Battle Pass; the gate trace shows `BattlePassAllDataNotify` with `is_viewed` at 13 and
     the level page opens without the season cutscene, which plays while that flag is false.
-    - FAIL 2026-11-24 T2-1: the season intro replays on every open although `BattlePassAllDataNotify` and the schedule notify carry `is_viewed`
 - [x] **FEA-50** `TakeBattlePassRewardReq` claims a reached level's free reward, and its paid reward once the paid track is unlocked; a reward above the level or off its row is refused, a bad option does not stop the good ones, and a claimed reward shows claimed after a relog.
   - unit-tested: feature-shop `a_free_reward_is_taken_once`, `a_paid_reward_needs_the_paid_track`, `a_reward_above_the_current_level_or_off_its_row_is_refused`, `a_bad_option_does_not_stop_the_good_ones`, `a_claimed_levels_other_plans_stay_taken_after_a_relog`
   - [ ] **In-game:** with a season set and level 1 reached, claim level 1's free reward; the items arrive, and the reward shows claimed after a relog.
@@ -7591,7 +7590,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     complete", the Chorus card offers the upgrade, and without a relog the Hymn badge on the level
     page loses its lock (the schedule's `paid_platform_flags` 2 at 7) while "Unlock Gnostic Hymn"
     stays, and a reached level's paid reward can be claimed.
-  - [ ] **In-game:** buy the Gnostic Hymn as above; a purchase result dialog opens, and closing it
+  - [x] **In-game:** buy the Gnostic Hymn as above; a purchase result dialog opens, and closing it
     closes the purchase page. Record what shows if no dialog opens and the page stays.
   - [x] **In-game:** on a fresh `battle-pass` season with `free_recharge` on, buy the Gnostic
     Chorus; the paid track unlocks, the pass rises 10 levels and the season's Chorus reward
