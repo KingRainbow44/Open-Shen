@@ -97,7 +97,7 @@ monster weapons and the monster death pipeline.
   `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`. The
   chests the 7.2.0 pack leaves without a drop, and how to add a row, are in
   `docs/wiki/missing-resources/` at the repository root.
-  - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
+  - [x] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
     `解谜低级蒙德`); it plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
     gadget 70210101); its loot falls beside it and can be picked into the bag.
@@ -108,7 +108,7 @@ monster weapons and the monster death pipeline.
     (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
-  - [ ] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
+  - [x] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
     is gone and nothing can be opened in its place.
   - [ ] **In-game:** open a chest whose group a script then refreshes keeping chest records
     (`ChestRecords::Keep`); the chest comes back opened and cannot be opened again.
@@ -137,13 +137,13 @@ monster weapons and the monster death pipeline.
   lacks so it reads 1, sender's world level or config). An id must carry the client mark of the
   sender's `ProtocolVersion` (`sender_mark`), the common mark when the version is unknown. It
   spawns in the notify's `room_id`, which the 7.2 mapping lacks, so a 7.2 gadget lands in the lobby.
-  - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
+  - [x] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
-  - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
+  - [x] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
     sees the gadget and it vanishes when it expires.
-  - [ ] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
+  - [x] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
-  - [ ] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
+  - [x] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
     fly, and the server log has no `has no client mark, dropped` warning.
   - [ ] **In-game:** solo on a 7.2 client, cast the Anemo Traveler's skill, then fire a charged
     shot with a bow at a hilichurl; the vortex and the arrow appear and hit, and the server log
@@ -180,7 +180,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** solo, tap the Anemo Traveler's skill on hilichurls about 10 times; each tap
     that hits drops 2 Anemo particles, each pickup adds 3 energy to the Traveler, and the burst
     becomes usable once the bar is full.
-  - [ ] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
+  - [x] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
     own particles, and each player's pickups fill only their own team.
   - [ ] **In-game:** as Kachina in Natlan, drill a glowing phlogiston rock pile
     (`SceneObj_Area_Nt_Property_Ani_Stone_FireStonePile_01`) with her skill until it breaks; two

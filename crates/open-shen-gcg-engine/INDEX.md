@@ -35,7 +35,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
     starts instead of the challenge panel staying up with 12114.
   - [ ] **In-game:** in a duel, hit a Cryo-affected character with Pyro (or Hydro with Pyro); the
     client shows Melt (Vaporize) and the hit deals 2 more.
-  - [ ] **In-game:** freeze the opposing active character (Cryo onto Hydro or back); the client
+  - [x] **In-game:** freeze the opposing active character (Cryo onto Hydro or back); the client
     shows the Frozen status, the frozen character cannot use a skill that round, and the status
     is gone in the next round.
   - [ ] **In-game:** trigger Bloom, Quicken and Burning; Dendro Core and Catalyzing Field appear
@@ -133,7 +133,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use
     Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows
     one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
-  - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
+  - [x] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
     selected dice disappear and the rest keep their order.
   - [x] **In-game:** both sides choose their opening characters; the client shows round 1 before
     the dice roll.

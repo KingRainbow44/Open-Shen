@@ -90,7 +90,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   given peer, for script calls, kept while that player is in the scene until it first sees it),
   `claim_authority` (official `beforeEnterPlayerView`: an unheld entity's holder, set before its
   first appear so the appear carries it).
-  - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
+  - [x] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
   - [x] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
     host, then on the guest; both clients see every hilichurl, and each batch chases and hits
@@ -186,7 +186,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     or the Chasm underground); both loading screens clear on the chosen waypoint.
   - [ ] **In-game:** after each of the above, the party bar and the own avatar show before other
     entities pop in, and no step of the loading screen hangs (the handshake and burst order).
-  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
+  - [x] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate
     of the old avatar stays behind (ids kept, short burst).
   - [x] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
@@ -222,7 +222,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   refusal keeps it), `begin_login_enter`,
   `begin_arrival` (its `ArrivalFrom`: the own home or elsewhere), `jump_in_place`, the transfer
   guards, `set_return_location`.
-  - [ ] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
+  - [x] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
     short loading screen and the host stays on the same spot facing the same way afterwards
     (`jump_in_place`).
   - [x] **In-game:** close the client during a waypoint's loading screen and log in again; the

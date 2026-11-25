@@ -185,17 +185,17 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   per stage, action reason 116), claimed stages counted in the commission reward cap and the
   score reward, `DailyAttendanceDataNotify` (page open) in the burst, at the reset and after each
   change, and the `DailyAttendanceTakeRewardReq` and `TakeDailyTaskScoreRewardReq` handlers.
-  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, open the handbook's
+  - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack, open the handbook's
     commission page past adventure rank 24; the encounter point bar shows, empty, with four
     stages.
-  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, open chests and finish a
+  - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack, open chests and finish a
     world quest, then reopen the page; the bar fills by the points earned.
-  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack and a full stage, claim it on
+  - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack and a full stage, claim it on
     the page; one commission reward lands in the bag and the stage shows as claimed.
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack and points in the long-term
     store, spend 30 resin on a ley line; the page's bar gains one stage and the store shrinks by
     as much.
-  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, after the daily reset, reopen
+  - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack, after the daily reset, reopen
     the page; the bar is empty again.
   - [ ] **In-game:** on an account that finished Mondstadt's commission quest, log in after the
     daily reset; the first refresh's four commissions show in the handbook and on the map.
@@ -207,7 +207,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, on the day after the first
     commissions, open the handbook; its commission tab lists four commissions of one open city
     and the map shows them.
-  - [ ] **In-game:** with `Server/DailyTaskFinishExec.json` in the pack, finish a commission whose
+  - [x] **In-game:** with `Server/DailyTaskFinishExec.json` in the pack, finish a commission whose
     row adds a task to the sure or possible pool, then log in after the next daily reset; that
     task is among the new commissions.
   - [x] **In-game:** with two cities' commissions open, pick a city in the commission screen's

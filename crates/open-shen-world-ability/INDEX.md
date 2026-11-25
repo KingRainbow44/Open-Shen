@@ -80,10 +80,10 @@ authorities read.
     land; the avatar's energy drains first, then it loses HP, and an invincible avatar (mid-dash)
     keeps its HP.
   - [ ] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
-    effects play as before on both clients while the server sends `ServerUpdateGlobalValueNotify`
-    for each `SetGlobalValueV2` without `randomInRange` (a random one stays relayed), and the
-    server log has no `AbilityInvocationFailNotify` other than `invoke target ... is not in the
-    scene` for a monster that died a moment before (official 3.4 fails those the same way).
+    effects play on both clients, and the server log has no `AbilityInvocationFailNotify` other
+    than `invoke target ... is not in the scene` for a monster that died a moment before
+    (official 3.4 fails those the same way).
+    The 7.2 client sent no `SetGlobalValueV2` invoke for Charlotte's hold E or Chiori's E.
   - [ ] **In-game:** with Qiqi at constellation 6 in the team, let another avatar fall, then use
     Qiqi's burst; the fallen avatar returns to the party with half its max HP.
   - [x] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
@@ -279,7 +279,7 @@ authorities read.
   the clear, then feature tags and talent params, then the embryos of the avatar's new scene.
   - [ ] **In-game:** B alone in its world, A asks to join and B accepts; after B's reload, B's
     Kaeya normal attacks and casts his skill, and so does B's Traveler after a switch.
-  - [ ] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
+  - [x] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
     guest's monsters play their idle and attack abilities in sync with the host's.
   - [x] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a
     domain; after loading the avatar has no shield, takes damage and its skills still work.
@@ -366,7 +366,7 @@ authorities read.
   - [ ] **In-game:** in co-op, the host accepts a join and holds Zhongli's E before the guest's
     loading screen clears; once in, the guest sees the Jade Shield shell and its rotating stone
     fragments around the host's Zhongli, not only the stele and its ground wave.
-  - [ ] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then
+  - [x] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then
     the guest joins; the guest sees the host's avatar in the same pose.
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
   `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team

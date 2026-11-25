@@ -43,7 +43,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `kill`ed under `SubDrawn` (die type `DRAWN`), one without HP sent straight to the death
   pipeline (`CreatureDied` under `SubDrawn`), bosses (`KillHooks::monster_is_boss`), avatars and
   gadgets left alone, an id outside the player's scene `ENTITY_NOT_EXIST`.
-  - [ ] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it
+  - [x] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it
     plays its drown animation and disappears, and the gate log stops showing 1724 for it.
 - `src/element.rs`: `ElementAura` (one element per applied modifier, by raw modifier id),
   `ReactionType` (with the 3.4 codes the attack tag map names), `record_reaction` (official `metaHandleUpdateElementReaction`: a monster's
@@ -129,7 +129,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
   `change_hp` with the official limbo rules, `Avatar::onDie` die types and the death's move seq
   (last move seq plus 50), `heal`, `set_hp_ratio`, the HP reason notify.
-  - [ ] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green
+  - [x] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green
     heal number shows (the update notify, then its reason notify).
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
     its HP bar stops at the threshold during that phase and drops again after it.
@@ -158,7 +158,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
   `fight_prop_list`, `life_state` (0 for any entity without `Life` but an avatar or monster) and
   `PROP_LEVEL` in `prop_list` from `CreatureLevel`.
-  - [ ] **In-game:** walk to a hilichurl camp of the world level's monster level; the name plate
+  - [x] **In-game:** walk to a hilichurl camp of the world level's monster level; the name plate
     above a hilichurl shows that level.
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
     traveler's real max HP from level and weapon, both numbers equal.
@@ -172,7 +172,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [x] **In-game:** stand next to a town NPC and attack near it; no HP bar shows above the NPC.
 - `src/life.rs`: `Life`, `DieInfo`, `ReviveHp` (`Kept` revives without an HP write),
   `set_life_state`, `revive`, the life state notifies.
-  - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
+  - [x] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
     party bar greys it out and a co-op partner sees the death animation.
   - [x] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
     the death.
@@ -191,7 +191,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   avatars, the `LastDeath` die type; encoded again while a buff or satiation time runs),
   `world-combat/stamina`, `world-combat/share-cd` and `world-combat/gm-invincible` (godmode,
   so it follows a relog and a co-op join).
-  - [ ] **In-game:** run `godmode on` for a player, then have it join another player's world;
+  - [x] **In-game:** run `godmode on` for a player, then have it join another player's world;
     in the host's world a monster's hits leave its HP bar full.
   - [ ] **In-game:** with an HP-debt avatar, take HP debt with its skill, log out and back in; the
     debt bar shows the same debt.
@@ -227,7 +227,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
     crit rate and energy recharge equal the values computed by hand from the 7.2 tables for that
     level and gear.
-  - [ ] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
+  - [x] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
     the attributes page and the HP bar keeps the same fraction.
   - [x] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.

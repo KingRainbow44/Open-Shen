@@ -99,7 +99,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   posing their member config ids, poses moved by the block's `block_centers`), `reload` (046's
   `reload_home_groups` for a live scene, from `spawn::respawn`), `GroupRecordType` and
   `record_type` (official `getRecordTypeByGroupId`).
-  - [ ] **In-game:** place the 'On the Pulse' gallery piece, save, leave edit mode; the piece
+  - [x] **In-game:** place the 'On the Pulse' gallery piece, save, leave edit mode; the piece
     stands in the realm and its record board opens.
   - [ ] **In-game:** with the 'On the Pulse' piece placed, enter edit mode, move it elsewhere and
     turn it, save and leave edit mode; the board and the balloon area stand at the new spot, and

@@ -28,7 +28,7 @@ and the world chat channel.
   `PlayerJoinedWorld`), `OwedLines` and `deliver_lines` (the others' enter line on `SceneEnterDone`
   or `TransferFinished`, once the guest's entry is done and the recipient's has posted),
   `left_unentered`.
-  - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the
+  - [x] **In-game:** with accounts A and B on one game server, A applies to join B from the
     co-op menu; B sees the request and accepts; B's screen reloads in place as A's loading
     ends; A's loading screen clears in B's world next to B, A's client accepts the second
     `PlayerLoginRsp`, and each sees the other's avatar move.
@@ -47,7 +47,7 @@ and the world chat channel.
     B's world, after B's reload on a first join; B's party list and co-op screen show A.
   - [x] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
     shows A's join line.
-  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
+  - [x] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
     1P marker (033 open question 3 lists what may drive it).
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
   `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` ack, `Applying`,
@@ -60,13 +60,15 @@ and the world chat channel.
   - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
     `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
     A's loading screen clears once in B's world, and no second transfer starts.
-  - [ ] **In-game:** A applies to join B and B lets the request run out; B's prompt closes after
+  - [x] **In-game:** A applies to join B and B lets the request run out; B's prompt closes after
     10 s with no error on B's screen (its own decline lands before the server's 15 s expiry),
     and A's client shows the refusal. (7.2: the prompt auto-rejects after 10 s.)
   - [x] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
     in its own world.
-  - [ ] **In-game:** A applies to join B, B lets the prompt run out, and A applies again 12 s
-    after the first; B sees a second join request popup, accepts, and A loads into B's world.
+  - [x] **In-game:** after B lets A's first request auto-decline, A applies again as soon as the
+    7.2 Request to Join button is back (about 15 s); B gets a fresh request and accepting it joins
+    A. The 7.2 client greys the button for about 5 s after the 10 s auto-decline, so a re-apply
+    inside the server's 15 s window can't be sent.
   - [x] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
   login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent
@@ -160,10 +162,10 @@ and the world chat channel.
   every `home_save_interval_ms` at the claim's version plus one, `owner_left` (052's
   `HomeOwnerLeft` saves a dirty home at once), `on_stop` (the world task's stop always saves, with
   `AfterAck::ReleaseHome`), `redirty`.
-  - [ ] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
+  - [x] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
     waypoint, wait past ten minutes with nobody in the realm (the server log shows the home world
     stopped), then use the pot again; the furnishing is still placed.
-  - [ ] **In-game:** in your realm, place a furnishing and save, stop the game server with
+  - [x] **In-game:** in your realm, place a furnishing and save, stop the game server with
     Ctrl-C, start it, log in and use the pot; the furnishing is still placed.
   - [x] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat
     waypoint, then within a minute kill the game server process outright (no Ctrl-C); after a
@@ -190,7 +192,7 @@ and the world chat channel.
     shows the search page.
   - [x] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with
     the host-left message, then B reconnects into single-player as above.
-  - [ ] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen
+  - [x] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen
     shows the search page, not the co-op player list.
   - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
     B's preset members.
@@ -226,16 +228,20 @@ and the world chat channel.
   and `GetOnlinePlayerListReq`, answered from multi's co-op directory (`mp.status.get`,
   `mp.status.list`): the target's retcode in official order and the `OnlinePlayerInfo` card built
   from a listing.
-  - [ ] **In-game:** A opens the Paimon menu's co-op screen alone, then again with B in A's
+  - [x] **In-game:** A opens the Paimon menu's co-op screen alone, then again with B in A's
     world; the screen sets up both times, and the server log shows a `GetWorldMpInfoRsp` each
     time.
-  - [ ] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and
+  - [x] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and
     searches B's UID; B's card shows with B's name, level, head image and the join button.
   - [x] **In-game:** A searches a UID that is offline, then one no account has; each shows the
     client's player-not-found message.
-  - [ ] **In-game:** with B alone in B's world and B's co-op setting on anything but "no
-    entry", A refreshes the co-op screen's list of nearby players; B is listed. B enters a
-    domain alone; within a few seconds A's search for B shows the not-found message.
+  - [x] **In-game:** B logs in fresh, so B's world is in single-player mode with no guest since,
+    and B's co-op setting is on anything but "no entry"; A refreshes the co-op screen's list of
+    nearby players and B is listed. B enters a domain alone; within a few seconds A's search
+    for B shows the not-found message and B is gone from A's refreshed list.
+  - [x] **In-game:** A joins B's world and goes back to A's own world, leaving B alone in
+    co-op mode; B enters a domain. A's search for B still shows B's card and B stays in A's
+    list, as official skips the domain check while the world is in co-op mode.
   - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or
     quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result`, `mp.match_join`,
@@ -249,5 +255,5 @@ and the world chat channel.
   `PlayerChatCDNotify`; the 7.2 `CONST_VALUE_MP_CHAT_PARAM` limits.
   - [x] **In-game:** with A in B's world, A types a message and an emoji in the co-op chat; both
     clients show it under A's name, and B's reply shows on both.
-  - [ ] **In-game:** with A in B's world, A sends a line holding a system-keyboard emoji; the send
+  - [x] **In-game:** with A in B's world, A sends a line holding a system-keyboard emoji; the send
     fails (130) and B sees nothing.
