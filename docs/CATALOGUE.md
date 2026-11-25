@@ -6432,7 +6432,6 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
 - [x] **QST-37** The card game cond `GCG_EXP_OVERFLOW` (with feature-gcg): an exp overflow at its level accepts the quests waiting on it.
   - unit-tested: player-quest `an_exp_overflow_cond_asks_about_its_level_and_needs_one`, `an_exp_overflow_accepts_quests_waiting_on_its_level_and_moves_no_content`, `gcg_entries_are_official_and_need_its_plugin`
   - [ ] **In-game:** at Invokation level 2 with its exp full and main 70666 past 7066602, win one more Tavern duel; 7066604 (`GCG_EXP_OVERFLOW` 2) is accepted and shows in the quest log.
-    - blocked: bug L6-18
 - [ ] **QST-38** The 3.4 conds with no driver on main: `PLAYER_ENTER_REGION`, `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`.
   - partial: recovered from official 3.4 on paper / not built while no 7.2 row uses them and no region enter event reaches the quest crate
 - [ ] **QST-39** The post-3.4 conds the 7.2 data uses (97 types, only `PRESENT_AT_SPECIFIC_SCENE` recovered): `QUEST_GLOBAL_VAR_NOT_EQUAL`, `IN_VEHICLE_BY_FEATURETAG`, `QUEST_STATE_NOT_EQUAL`, `STATE_INTERVAL`, `PACK_HAVE_ANY_ITEM`, `PLAYER_CURRENT_AVATAR`, `GROUP_GADGET_STATE_EQUALS` and the rest; each blocks its main quests until recovered.
@@ -6536,7 +6535,6 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-57** Card game objective `GCG_LEVEL_WIN` (with feature-gcg): exactly its level, 1 for a win or 2 for a loss.
   - unit-tested: player-quest `a_level_settle_moves_contents_of_its_level_and_its_result`
   - [ ] **In-game:** once main 70666 runs, reach step 7066602 (`GCG_LEVEL_WIN` level 20001) and win that Tavern duel; the step finishes and the next objective shows. Losing it leaves the step open.
-    - blocked: bug L6-18
     - blocked: server data (079 "Quest accept data")
 - [ ] **QST-216** The 3.4 objectives the 7.2 data uses that have no driver on main: `LEAVE_SCENE_RANGE_AND_ROOM`, `OBTAIN_MATERIAL_WITH_SUBTYPE`, `OPEN_CHEST_WITH_GADGET_ID` (the quest content), `PATTERN_GROUP_CLEAR_MONSTER` and `UNLOCK_TRANS_POINT_WITH_TYPE`; each blocks its mains through the gate (main 407 on `OBTAIN_MATERIAL_WITH_SUBTYPE`).
   - plan: 059 (the M5 content rows with no driver)
@@ -9799,9 +9797,7 @@ Crates: feature-gcg (`lib.rs`, `progress.rs`, `login.rs`). Plans: 074, 054, 059.
 - [x] **GCG-2** Invokation exp (item 146 and challenge rewards) levels up through the level table with `GCGGrowthLevelNotify`; none before 3300, capped at what the max level needs, and nothing added or notified at the max level.
   - unit-tested: feature-gcg `add_exp_levels_through_the_level_table_and_reports_each_level`, `exp_past_the_max_level_is_capped_and_none_is_added_or_notified_there`, `obtaining_item_146_adds_its_count_as_exp`, `item_146_before_the_level_opens_adds_no_exp_and_sends_nothing`
   - [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's exp bar rises by the reward's amount.
-    - blocked: bug L6-18
   - [ ] **In-game:** at the max Invokation level, win a duel whose reward carries Invokation exp; the level screen is unchanged and no level-up animation plays.
-    - blocked: bug L6-18
 - [x] **GCG-3** A `GCGLevelLock` row holds its level until its main quest is finished, raising `GcgExpOverflowed` for the quest cond; a lock whose quest's first step has no accept data is skipped and logged once at start.
   - unit-tested: feature-gcg `a_level_lock_holds_its_level_and_reports_an_overflow_on_reaching_and_filling_it`, `a_finished_lock_quest_lets_the_held_level_go_up`, `a_lock_holds_only_when_its_quests_first_step_has_accept_data`, `the_exp_overflow_cond_holds_below_the_level_and_at_a_full_bar`
   - partial: locks act when their quest can be offered / the 7.2 pack has no accept data for 70666's first step, so its lock is skipped
@@ -9865,12 +9861,10 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [x] **GCG-16** World NPC duels: with 3307 open, a world challenge unlocks on no condition or a finished quest (at login, on a level-up, when 3307 opens, when the quest finishes) and its NPC offers the duel.
   - unit-tested: feature-gcg `world_challenges_unlock_on_no_cond_or_a_finished_quest_once`, `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`
   - [ ] **In-game:** with the world challenge state (3307) open, log in; the world NPCs whose duels need no quest offer them, and a `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` watcher counts the finished challenges of their levels after the next world duel win.
-    - blocked: bug L6-18
 - [x] **GCG-17** Boss challenges: with 3306 open, a boss unlocks at its level with the levels that can start (`GCGBossChallengeUpdateNotify` mid-session); its hard level opens once its finish condition holds; a boss start (`config_id` the boss) plays an unlocked level.
   - unit-tested: feature-gcg `a_boss_unlocks_at_its_level_with_only_the_levels_that_can_start`, `a_win_opens_the_hard_level_once_its_finish_cond_holds`, `a_boss_level_starts_only_with_its_state_open_and_the_level_in_its_bosss_set`
   - [x] **In-game:** with the boss challenge state (3306) open, reach Invokation level 3; the boss challenge list shows the first boss with its normal level, without a relog.
   - [ ] **In-game:** at Invokation level 7, finish three challenges of a boss's normal level, then win it again; the boss's hard level opens and `GCG_FINISH_HARD_BOSS_CHALLENGE` stays; win the hard level and it moves.
-    - blocked: bug L6-18
   - [ ] **In-game:** with the boss challenge state (3306) open and a boss unlocked, start its normal level from the boss challenge list; the duel table loads, so the 7.2 request carries the boss's `config_id`.
 - [x] **GCG-18** A quest step that starts a quest duel plays its quest's level while the quest runs.
   - unit-tested: feature-gcg `a_quest_start_plays_its_quest_level_only_while_the_quest_runs`
@@ -9919,18 +9913,15 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: feature-gcg `only_the_settle_matching_the_active_duel_notifies_and_ends_it`, `a_settle_keeps_multis_forbidden_challenges_and_names_the_winner`
   - partial: exit only; the other settle options are not built
   - [ ] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722, `GCGSettleOptionReq` 27669); the player leaves the duel table.
-    - blocked: bug L6-18
 - [x] **GCG-29** Engine output maps onto the base client messages: elements in dice side order (physical and piercing 0), hidden cards with id 0, dice changes by index, a stopped timer, a discover offer.
   - unit-tested: multi `pack_notify_encoding_matches_the_golden_bytes`, `a_hidden_card_keeps_its_guid_and_shows_id_zero`, `add_dice_maps_faces_by_index_and_counts_the_change`, `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_stopped_timer_maps_to_a_zero_time_stamp_without_phase_or_begin`, `a_no_damage_result_names_the_reaction_skill_on_no_card`
   - [x] **In-game:** in a duel, deal elemental damage; the client shows the element the engine dealt
     (`GCGElement` read as the dice side order, physical and piercing as 0).
   - [ ] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client shows the three offered dolls, and picking one (or the turn timer) summons it.
-    - blocked: bug L6-18
 - [ ] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
   - partial: the engine runs Techniques / the wire refuses these three client operations as unsupported
   - unit-tested: multi `operations_map_onto_the_engines_and_vehicles_are_unsupported`
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
-    - blocked: bug L6-18
 
 ### 12.6 Duel hosting in multi
 Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
@@ -9950,7 +9941,6 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
 - [x] **GCG-33** A finished duel's settle reaches each player once, as an offline op appended through dbgate after it is stored in the snapshot, and is applied to the challenges, exp and watchers.
   - unit-tested: multi `a_finished_duel_appends_one_settle_per_player_and_pushes_it`, `a_settled_duel_is_not_replayed_or_settled_again_after_a_restart`, `a_settle_is_appended_only_once_its_pending_write_landed`, `a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart`; game `a_settle_op_keeps_every_field_and_counter`
   - [ ] **In-game:** finish an NPC duel with a win; after returning to the tavern the win is recorded (challenge list, experience), and a second login shows it once.
-    - blocked: bug L6-18
 
 ### 12.7 Challenges, proficiency and the settle
 Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
@@ -9958,21 +9948,16 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
 - [x] **GCG-34** A win finishes each of the level's challenges whose counter the settle meets, once, and grants its reward; a loss finishes nothing; the challenge list keeps them done.
   - unit-tested: feature-gcg `settle_finishes_each_challenge_once_and_returns_its_reward`, `a_counted_challenge_finishes_at_its_progress`, `an_achieve_fail_challenge_finishes_only_when_its_stat_stays_under_progress`, `a_challenge_counts_the_settled_controllers_own_counter`, `a_lost_duel_finishes_nothing_and_gains_no_proficiency`
   - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and stay done after a relog.
-    - blocked: bug L6-18
   - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table loads, and a win shows the settle screen with the newly finished challenges and their rewards, in the bag afterwards.
-    - blocked: bug L6-18
 - [x] **GCG-35** Challenges forbidden at the start (their reward refused by the bag) are carried through multi and stay unfinished and unpaid at the settle.
   - unit-tested: feature-gcg `a_forbidden_challenge_stays_unfinished_and_pays_nothing`; multi `a_seat_keeps_its_forbidden_challenges_into_its_settle_and_snapshot`
   - [ ] **In-game:** fill a material stack that a world NPC duel's unfinished challenge rewards, start the duel past the exceeded-items dialog and win it; the settle screen shows that challenge as not finishable, and it stays unfinished in the challenge list.
-    - blocked: bug L6-18
   - [ ] **In-game:** fill the material bag, then start and win a world NPC duel whose unfinished
     challenge rewards a material; the duel's challenge list marks that challenge as unreachable and
     the settle leaves it unfinished.
-    - blocked: bug L6-18
 - [x] **GCG-36** Character card proficiency: a level kind gains it only on its first win, a tavern win every time, a fixed deck never.
   - unit-tested: feature-gcg `a_level_kind_gains_proficiency_only_on_its_first_win`, `a_tavern_win_gains_proficiency_every_time_and_a_fixed_deck_never`
   - [ ] **In-game:** win the same world NPC duel twice; the deck's character cards gain one proficiency after the first win and none after the second.
-    - blocked: bug L6-18
 
 ### 12.8 The Cat's Tail tavern
 Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`, world-group. Plans: 074, 046. Milestone: M8.
@@ -9982,7 +9967,6 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [ ] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit at their seats and the unlocked weekly guests sit or stand at theirs (7.2: `GCGTavernNpcInfoNotify` 28275).
   - [ ] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
   - [ ] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
-    - blocked: bug L6-18
   - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the unlocked weekly guests appear at free seats without a relog.
   - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [ ] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
@@ -10007,7 +9991,6 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
   - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the `GCG_FINISH_WEEK_CHALLENGE` achievement moves.
-    - blocked: bug L6-18
 - [ ] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
   - partial: guests come by level / what the 7.2 values 101 to 201 name is unknown, so those guests are read as never gated
   - blocked: server data (079 "GCG week guest open conditions")
@@ -10072,21 +10055,16 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-50** Operations: attack, play card, switch (one die, passing the turn), pass, surrender; a refused operation changes nothing; a played event's face shows to the opponent; equipping a second weapon replaces the first and a talent takes its energy from its character.
   - unit-tested: gcg-engine `an_op_error_changes_nothing_and_emits_no_pack`, `an_attack_pays_its_dice_deals_damage_and_gains_energy`, `switching_costs_one_die_and_passes_the_turn`, `surrender_ends_the_duel_for_the_other_side`, `a_played_card_shows_its_id_to_the_opponent`, `equipping_a_second_weapon_replaces_the_first`, `a_talents_energy_cost_comes_from_the_character_it_equips`
   - [ ] **In-game:** play an event card while the opponent watches; its face shows on their client before it leaves the hand.
-    - blocked: bug L6-18
   - [ ] **In-game:** equip a second weapon on a character holding one; the old weapon leaves and the new one shows. Equip a talent card; its energy comes off that character and the character uses the talent's skill.
-    - blocked: bug L6-18
 - [x] **GCG-51** Draws stop at the rule's hand limit: each card past 10 is shown to its owner, then discarded, and the opponent sees only a card back.
   - unit-tested: gcg-engine `a_draw_past_the_hand_limit_removes_the_overflow`, `a_card_burned_past_the_hand_limit_shows_only_to_its_owner`
   - [ ] **In-game:** hold 10 cards and end a round; each card drawn past 10 is shown to its owner, then discarded, and the opponent sees only a card back; the hand stays at 10 and the deck count drops by every card drawn.
-    - blocked: bug L6-18
 - [x] **GCG-52** A duel reaching the round limit ends with no winner after round 14's End phase.
   - unit-tested: gcg-engine `the_duel_ends_without_a_winner_when_the_round_reaches_the_limit`, `rules_take_the_round_limit_and_deck_limits_from_the_constants`
   - [ ] **In-game:** pass every round of a duel until the round limit; the duel ends with no winner right after round 14's End phase, the client shows the round limit result, and no 15th round starts.
-    - blocked: bug L6-18
 - [x] **GCG-53** Operation timers (`[multi.gcg.operation_timers]`, official turn time and bonus pools): a timeout plays the phase's default operation, an overrun drains the next wait, and a side done with a shared wait gets its countdown stopped.
   - unit-tested: gcg-engine `timeouts_play_the_default_operation_of_each_phase`, `an_overrun_drains_the_round_pool_for_the_next_wait`, `a_side_done_with_a_shared_wait_gets_its_countdown_stopped`, `a_duel_without_timers_never_times_out`; multi `a_created_duel_takes_its_timers_from_config_and_none_by_default`
   - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the client's countdown ends where the duel times out, and the next turn's countdown is shorter by the overrun.
-    - blocked: bug L6-18
   - [ ] **In-game:** with operation timers configured, keep the opening hand while the opponent still chooses; your countdown disappears and theirs keeps running.
 - [ ] **GCG-54** The rule row's own timer keys (`turnTime`, `firstDrawNum`, `secondDrawNum`) read into the rule config.
   - partial: timers come from config / which obfuscated rule fields they are is unconfirmed
@@ -10094,17 +10072,12 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-55** Statuses, combat statuses and summons with usages and round durations show their counts, which drop as they are used or each End phase, and leave at 0.
   - unit-tested: gcg-engine `a_created_cards_duration_counts_down_each_round_and_removes_it_at_zero`, `a_created_card_with_no_usage_left_leaves_play_at_once`
   - [ ] **In-game:** use a skill or card that adds a status lasting rounds; the status shows its round count, which drops each End phase, and it leaves after its last round.
-    - blocked: bug L6-18
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its usages run out; the status appears on that character and disappears when its count reaches 0.
-    - blocked: bug L6-18
 - [x] **GCG-56** A prepared skill spends its side's next turn by itself; a reroll granted in Main opens the reroll screen for the same side and returns to Main.
   - unit-tested: gcg-engine `a_prepared_skill_spends_its_sides_next_turn_and_its_card_leaves`, `a_character_that_cannot_attack_loses_its_preparation_and_acts`, `reroll_opens_a_reroll_phase_once_the_operation_resolves_then_main_resumes`
   - [ ] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield, and on your next turn she uses Heron Strike by herself.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on your next turn she uses Wavestrider by herself and the turn passes to the opponent.
-    - blocked: bug L6-18
   - [ ] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens for the same side, and the duel returns to Main with that side still to act.
-    - blocked: bug L6-18
 - [x] **GCG-57** Each viewer sees a redacted board: the opponent's hand as card backs, dice as a count, no tuned faces or rerolled indices.
   - unit-tested: gcg-engine `opponent_hand_cards_render_with_id_zero`, `opponent_dice_render_as_a_count`, `the_opponent_sees_neither_tuned_faces_nor_rerolled_indices`, `the_view_places_every_visible_card_and_no_deck_card`
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and no card face is revealed until played.
@@ -10113,7 +10086,6 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - partial: a fallback trigger order / the official collection order is not recovered
   - blocked: client recovery (the trigger collection order)
   - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client shows the reactions in the order the engine resolved them, with no desync.
-    - blocked: bug L6-18
 
 ### 12.11 Elemental reactions
 Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plans: 076. Milestone: M8.
@@ -10124,30 +10096,24 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
 - [x] **GCG-60** Melt and Vaporize add 2 to the hit.
   - unit-tested: gcg-engine `melt_and_vaporize_add_two_to_the_hit_either_way_round`
   - [ ] **In-game:** in a duel, hit a Cryo-affected character with Pyro (or Hydro with Pyro); the client shows Melt (Vaporize) and the hit deals 2 more.
-    - blocked: bug L6-18
 - [x] **GCG-61** Frozen stops the target attacking until the round ends and breaks on Physical or Pyro for 2 more.
   - unit-tested: gcg-engine `frozen_adds_one_and_stops_the_target_attacking_until_the_round_ends`, `frozen_breaks_on_physical_or_pyro_damage_for_two_more_and_not_on_hydro`
   - [x] **In-game:** freeze the opposing active character (Cryo onto Hydro or back); the client shows the Frozen status, the frozen character cannot use a skill that round, and the status is gone in the next round.
 - [x] **GCG-62** Bloom, Quicken and Burning create Dendro Core, Catalyzing Field and Burning Flame with their usages.
   - unit-tested: gcg-engine `bloom_adds_one_and_its_dendro_core_adds_two_to_the_next_pyro_or_electro_hit`, `quicken_adds_one_and_its_catalyzing_field_adds_one_to_the_next_two_hits`, `burning_adds_one_and_summons_a_flame_that_stacks_to_two_and_burns_at_the_end_phase`
   - [ ] **In-game:** trigger Bloom, Quicken and Burning; Dendro Core and Catalyzing Field appear as your combat statuses and Burning Flame as your summon, each with the usage count the client expects, and the next matching hit or the End phase uses them up.
-    - blocked: bug L6-18
 - [x] **GCG-63** Overloaded switches the target's side to its next character; Crystallize shields the attacker's side up to 2.
   - unit-tested: gcg-engine `overloaded_adds_two_and_switches_the_targets_side_to_its_next_character`, `crystallize_adds_one_and_shields_the_attackers_side_up_to_two_points`
   - [ ] **In-game:** trigger Overloaded on the opposing active character; their next character is switched in. Trigger Crystallize twice; your shield shows 1, then 2.
-    - blocked: bug L6-18
 - [x] **GCG-87** Superconduct and Electro-Charged add 1 to the hit and deal 1 Piercing to the rest of the target's side.
   - unit-tested: gcg-engine `superconduct_and_electro_charged_add_one_and_pierce_the_targets_side_for_one`
   - [ ] **In-game:** trigger Superconduct on the opposing active character; it takes 1 more and each benched opposing character takes 1 Piercing.
-    - blocked: bug L6-18
 - [x] **GCG-88** Swirl spreads 1 of the swirled element to the rest of the target's side.
   - unit-tested: gcg-engine `swirl_spreads_one_of_the_swirled_element_to_the_rest_of_the_targets_side`
   - [ ] **In-game:** with a Pyro-affected opposing active character, hit it with Anemo; Swirl shows and each benched opposing character takes 1 Pyro.
-    - blocked: bug L6-18
 - [x] **GCG-64** An element attached without damage reacts: `NoDamageSkillResult` first, then the reaction's own hit.
   - unit-tested: gcg-engine `attach_element_applies_without_damage_and_reacts_with_an_aura`, `an_attach_that_reacts_reports_a_no_damage_result_the_reaction_hit_follows`
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches Pyro without damage; the client shows Melt on that character and the reaction's damage.
-    - blocked: bug L6-18
 - [ ] **GCG-65** Rule 3's reaction skills (121 to 137).
   - partial: rule 3 duels are refused at setup
   - blocked: client recovery (rule 3's reaction rule text)
@@ -10174,143 +10140,83 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
 - [x] **GCG-70** The starter deck and the tavern NPC decks are scripted: their duels load and play through several rounds without a desync.
   - unit-tested: gcg-engine `the_starter_deck_and_every_scripted_deck_have_every_card_playable`, `starter_deck_duels_against_each_scripted_deck_run_a_few_rounds`, `the_starter_deck_mirror_runs_a_few_rounds`
   - [ ] **In-game:** challenge The Oceanid (220101) with the starter deck; the duel loads, its Elemental Skills summon Oceanid Mimics of different kinds with the usages the client shows, and play reaches round 3 without a desync.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge tavern game 40003 with the starter deck; Mirror Maiden's Elemental Skill puts Refraction on the target, and Xiangling's Guoba acts at the End phase.
-    - blocked: bug L6-18
   - [ ] **In-game:** with the starter deck, use Diluc's Elemental Skill three times in one round; the third deals 5 (2 more than the first two).
-    - blocked: bug L6-18
   - [ ] **In-game:** with the starter deck, play a food card on a character, then another; the second is refused while Satiated shows on that character.
-    - blocked: bug L6-18
 - [x] **GCG-71** Card effects that move cards: stealing the opponent's costliest card, Select offers that run at once, adventure spots, drawing and discarding for both sides, a weapon back to hand, a support moving across.
   - unit-tested: gcg-engine `draw_takes_the_top_cards_or_with_a_filter_the_matching_ones`, `a_discover_waits_for_its_owner_then_creates_the_chosen_card_and_resumes`, `transfer_modify_card_moves_an_attached_card_to_another_character`
   - [ ] **In-game:** steal a card with Kinich's talent or Yumkasaurus; the opponent's costliest hand card leaves their hand, a copy joins yours and the opponent draws 1.
-    - blocked: bug L6-18
   - [ ] **In-game:** play Lepine-Pauline or Mystique Soup; the Select offer opens, and the picked card's effect runs at once and leaves no card behind.
-    - blocked: bug L6-18
   - [ ] **In-game:** play Bona and Cocouik with no adventure spot; the Select offer shows adventure spots, the picked one appears in your support zone at 1 Adventure Experience, and a Technique used later that round raises it to 2.
-    - blocked: bug L6-18
   - [ ] **In-game:** play Topyas's Support; you draw 2 cards, both combat status zones show Topyas's Goodwill, and each side's next card played draws or discards one card.
-    - blocked: bug L6-18
   - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is back in your hand and the next weapon you play costs 2 dice less.
-    - blocked: bug L6-18
   - [ ] **In-game:** play Kid Kujirai; at the next round's start you gain an Omni die and the card moves to the opponent's support zone on both clients.
-    - blocked: bug L6-18
 - [x] **GCG-72** Card effects on HP: maximum HP raises, heals, revives with Satiated, and random buffs.
   - unit-tested: gcg-engine `heal_restores_hp_up_to_the_maximum_and_counts_the_healing`, `revive_brings_back_only_defeated_characters_with_its_hp`
   - [ ] **In-game:** play Glittering Gemstones on a character; its maximum HP and its HP both rise by 1 on both clients.
-    - blocked: bug L6-18
   - [ ] **In-game:** with a character defeated, play Teyvat Fried Egg on it; it comes back with 1 HP and Satiated, and a second Fried Egg is refused that round.
-    - blocked: bug L6-18
   - [ ] **In-game:** play Roulette Special on a character; it gains four buffs (heals, maximum HP, Battle Plan or the next hit's +1 DMG), shown on that character and the HP bar.
-    - blocked: bug L6-18
 - [x] **GCG-73** Statuses that follow switches or defeats and stack: Workout, Bite Target, Riptide; cards created into the hand (Lightning Stiletto) or the opponent's hand (Bubblebalm).
   - unit-tested: gcg-engine `create_card_places_each_kind_and_refreshes_a_copy_already_there`, `create_card_with_a_max_stack_adds_its_starting_tokens_up_to_it`
   - [ ] **In-game:** with Collective of Plenty in play, switch characters twice; the new active character's Workout shows 2, then 4, with 1 HP healed as it reaches 3.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge weekly guest Mualani (game 2671) until she uses Surfshark Wavebreaker, then switch characters; your new active character gains Bite Target, her Nightsoul points drop by one, and her next hit on it deals 2 more per stack.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge weekly guest Tartaglia (game 2311) and defeat the active character he put Riptide on; once you pick your next character, Riptide shows on it.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Keqing, use Stellar Restoration with no Lightning Stiletto in hand; the card appears in your hand, and playing it switches to Keqing and she uses the skill.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge weekly guest Sigewinne (game 2661) until she uses Rebound Hydrotherapy and you draw the Medium Bolstering Bubblebalm; it deals 2 Hydro to your active character and leaves your hand at once, and her side's next draw of the Small one heals.
-    - blocked: bug L6-18
   - [ ] **In-game:** play Lithic Spear on a Polearm character with two Liyue party members; the weapon shows 2 Shield points and absorbs the next hit without leaving.
-    - blocked: bug L6-18
 - [x] **GCG-74** Modifiers: Bond of Life against healing, cost revisions (Klee's Explosive Spark, Wagner, Albedo's field), a summon's Zeal, element shells and damage revisions.
   - unit-tested: gcg-engine `skill_use_cost_revise_makes_its_characters_skill_cheaper_and_is_used_up`, `play_card_cost_revise_applies_to_cards_with_the_tag`, `damage_revise_adds_to_its_characters_damage_while_the_condition_holds`, `an_element_shell_keeps_its_element_applied_and_takes_no_damage_of_it`, `cost_deltas_take_element_then_matching_then_unaligned_and_add_unaligned`
   - [ ] **In-game:** challenge weekly guest Arlecchino (game 2701) and let All Is Ash hit you; your hit character and Arlecchino both show Bond of Life, and a heal on yours restores 1 HP less per stack while the stacks shown drop by as much.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Arlecchino on your side holding Bond of Life, heal her with a card; nothing is healed, and her Balemoon Rising removes the stacks and heals 1 HP per stack.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Klee holding Explosive Spark and an even number of dice, use her Normal Attack; it costs one Pyro die less, deals 1 more and Explosive Spark leaves.
-    - blocked: bug L6-18
   - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental Skill; her energy stays put, the sword's Zeal rises by 2 each time, and at the End phase it deals 4 plus its Zeal and leaves.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Wagner holding a material, equip a weapon; it costs no dice and Wagner shows one material less.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters and use a Normal Attack; it costs one unaligned die less and deals 1 more.
-    - blocked: bug L6-18
 - [x] **GCG-75** Cards that change what can be played: Tideseal Stone's taxed untunable card, Nasha Town's empowered cards, Nightsoul's Blessing greying out a skill.
   - unit-tested: gcg-engine `an_untunable_card_is_refused_and_an_empowered_one_tunes_to_omni`, `cost_marks_change_the_play_cost_and_empowerment_unaligns_it`, `a_not_active_skill_is_refused_as_an_attack`
   - [ ] **In-game:** with Tideseal Stone on the opponent's side, start an Action Phase; one of your hand cards costs one die more when played and the client cannot tune it.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Nasha Town in play, end a round; a hand card costing 2 or more can then be paid with dice of any element, and tuning it gives an Omni die.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Mualani in Nightsoul's Blessing, the client greys out Surfshark Wavebreaker and a Sharky Surfboard from Bitey Shark switches to your previous character.
-    - blocked: bug L6-18
 - [x] **GCG-76** Triggered cards: counters on equipment and supports, summons with extra usages, End phase effects run early.
   - unit-tested: gcg-engine `round_start_triggers_run_in_premain_first_side_first`, `end_phase_triggers_run_before_the_draws_and_use_up_their_card`, `deal_and_take_damage_fire_for_the_source_and_target_sides`
   - [ ] **In-game:** with Crown of Watatsumi equipped, heal your characters for 3 HP, then deal damage with its holder; the hit deals 1 more and the card's counter drops back.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Parametric Transformer in play, let either side use skills that deal elemental damage; its progress counts up on the card and at 3 it leaves and grants 3 dice.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Cyno, use Secret Rite and end the round; the Pactsworn Pathclearer level on him rises and his Normal Attacks turn Electro from level 2.
-    - blocked: bug L6-18
   - [ ] **In-game:** with "People of the Springs" in play, create a summon; it enters with one usage more and the support shows one usage fewer.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Koholasaurus equipped and a summon out, use Spiritway; the summon's End Phase effect runs at once and its usage drops.
-    - blocked: bug L6-18
 - [x] **GCG-77** Weekly guest decks play their signature cards (waves 3 to 15).
   - unit-tested: gcg-engine `the_wave15_cards_with_scripted_pools_are_playable`, `the_starter_deck_and_every_scripted_deck_have_every_card_playable`
   - [ ] **In-game:** challenge weekly guest Kuki Shinobu (game 2541) with Fortress of Meropide in her support zone; after her active character takes damage or heals six times, one card in your hand is invalidated, and playing it takes its dice but does nothing.
-    - blocked: bug L6-18
   - [ ] **In-game:** against Kuki Shinobu with To Ward Weakness equipped, bring her to 0 HP; she stays in play at 1 HP once that round.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge weekly guest Freminet (game 2631); his Pressurized Floe gives Pers Timer, which counts his side's draws, and Shadowhunter's Ambush cycles two hand cards after his next skills.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge weekly guest Rosaria (game 2651); Scope Out Soft Spots stacks, and a created Strike Where It Hurts doubles the next skill hit then leaves.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge weekly guest Yae Miko (game 2341) and let her use her Burst with Sesshou Sakura out; the summon leaves, Tenko Thunderbolts appears, and as her side's next turn opens it deals 3 Electro to your active character and leaves.
-    - blocked: bug L6-18
   - [ ] **In-game:** against Yae Miko, let Sesshou Sakura reach 4 or more usages; when her side declares the end of its round it deals 1 Electro and its usages drop by one.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge weekly guest Klee (game 2221); her Sparks 'n' Splash appears on your side and deals 2 Pyro to your active character after each of your skills, twice.
-    - blocked: bug L6-18
 - [x] **GCG-78** NPC guest decks play their monsters' mechanics (wards, shields, revives, absorbed elements, stuns).
   - unit-tested: gcg-engine `starter_deck_duels_against_each_scripted_deck_run_a_few_rounds`
   - [ ] **In-game:** challenge NPC guest Patton (game 1013); the Cryo Abyss Mage starts with Cryo Ward and Cryo applied, and the Anemoboxer's Stormwind Barrier shields 2 while it prepares Avenging Squall.
-    - blocked: bug L6-18
   - [ ] **In-game:** against Patton (game 1013), hit the Cryo Abyss Mage twice with reactions on its Cryo; Cryo Ward takes all damage until then, breaks on the second, and the Mage is Stunned.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge NPC guest Maruf (game 1165); bring the Abyss Lector to 0 HP, it heals to 4 and Aegis of Abyssal Flame appears, and Electro Crystal Core saves the Electro Hypostasis.
-    - blocked: bug L6-18
   - [ ] **In-game:** against Maruf (game 1165), break Aegis of Abyssal Flame; every one of your characters takes 1 Piercing DMG.
-    - blocked: bug L6-18
   - [ ] **In-game:** against Maruf with Chains of Warding Thunder summoned, switch twice in a round; the first switch costs 2 dice, the second 1.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge NPC guest Eugene (game 1175); the Eremite Sunfrost's Burst prepares for two actions, the second dealing 6; below 8 HP it gains Spirit of Omen's Awakening once.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge NPC guest Lectoure (game 1195); after Pyro Scorpion is equipped, Burning Assault deals 2 plus 1 per Scorpion Blessing stack, and the stacks leave.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge NPC guest Vienne (game 1205); Ruin Drake absorbs the first element that hits it, halves that element, and its Burst deals 6 of it once.
-    - blocked: bug L6-18
   - [ ] **In-game:** challenge NPC guest Paban (game 1185) with an Arkhe: Ousia character; after it hits a Mek - Pneuma, that Mek is Stunned and uses no skill until the round ends.
-    - blocked: bug L6-18
 - [x] **GCG-79** Character and action cards of the player's pool behave as their text: talents, prepared skills, discards, switches and created summons.
   - unit-tested: gcg-engine `the_wave_two_shapes_parse`, `the_wave_three_shapes_parse`
   - [ ] **In-game:** with Xiao and his talent, use the Burst, then the Elemental Skill twice; each costs one Anemo die less and Yaksha's Mask loses a point each time.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Countdown to the Show: 3 discarded by a tune, the top deck card becomes Countdown to the Show: 2.
-    - blocked: bug L6-18
   - [ ] **In-game:** play Edict of Absolution on your active character, then get it Frozen; it can still use skills.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Faruzan, use her Elemental Skill, then a Charged Attack; it costs one die less, deals Anemo, and the target shows Pressurized Collapse, which switches it back to active at the End Phase.
-    - blocked: bug L6-18
   - [ ] **In-game:** play Taroumaru; four Taroumaru's Savings go into your deck, and after you play two of them Taroumaru leaves and Taroumaru Enraged appears as your summon.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Xinyan, use Sweeping Fervor; the highest cost card in your hand is discarded and Shield of Passion appears; with Central Laboratory Ruins in play its progress counts each discard and tune.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Yun Jin, use Opening Flourish; she gains Shield of Swirling Clouds, uses Spear Flourish on her next turn by herself, and the shield leaves with it.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Kaveh and a Dendro Core on your side, use Artistic Ingenuity; before the next action Burst Scan discards your deck's top card and deals Dendro equal to its cost.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Kazuha, use Chihayaburu on a Cryo-affected character; the team switches to the next character, Kazuha shows Midare Ranzan: Cryo, switching back to him is a fast action, and he then uses a Cryo Normal Attack by himself.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill, then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro Core.
-    - blocked: bug L6-18
   - [ ] **In-game:** with Hanachirusato in play, let summons of either side leave play; its Cleansing Ritual Progress counts up to 3, and the next weapon or artifact costs 2 less and discards it.
-    - blocked: bug L6-18
 - [ ] **GCG-80** The remaining weekly guests: 246, 248, 256, 260, 261, 264, 268, 269, 296 and those after 270.
   - partial: the other weekly guests from 222 and the NPC guests are scripted / these wait on the 88 unscripted random-pool cards behind Mamere's pool (37 Events, 19 Artifacts, 19 Weapons, 13 Arcane Legends) and unscripted characters (Wriothesley, Chevreuse, Navia, Clorinde, Illuga)
   - [ ] **In-game:** in a week whose roll holds weekly guest 246, challenge it; the start is refused with the card game's error and no table loads.
@@ -10327,11 +10233,9 @@ Crates: feature-gcg (`watchers.rs`, `progress.rs`), player-watcher, player-quest
 - [x] **GCG-83** A settle reports to `GCG_CHALLENGE_PROGRESS` watchers from its per-controller stats (reactions, defeats, damage, cards) and to `GCG_FINISH_WEEK_CHALLENGE` for a finished week guest.
   - unit-tested: feature-gcg `a_challenge_progress_watcher_adds_its_challenges_and_may_ask_for_a_win`, `a_finished_week_guest_adds_one_to_its_watcher`; gcg-engine `outcome_stats_count_defeats_damage_reactions_and_cards_per_controller`
   - [ ] **In-game:** with a `GCG_CHALLENGE_PROGRESS` achievement on elemental reactions open, trigger reactions in a duel and win; the achievement moves by the reactions made.
-    - blocked: bug L6-18
 - [x] **GCG-84** A quest step waiting on `QUEST_CONTENT_GCG_LEVEL_WIN` finishes on a win of its level and fails on a loss where the quest fails on one; `QUEST_COND_GCG_EXP_OVERFLOW` and the `GCG_LEVEL` cond read the progress.
   - unit-tested: feature-gcg `the_gcg_level_cond_reads_the_progress_level`, `the_exp_overflow_cond_holds_below_the_level_and_at_a_full_bar`
   - [ ] **In-game:** win and lose a duel of a quest step that waits on `QUEST_CONTENT_GCG_LEVEL_WIN`; a win finishes the step and a loss fails it where the quest fails on one.
-    - blocked: bug L6-18
 
 ## 13. Co-op and multiplayer
 Crates: game (`coop/`, `multi/`, seam glue), multi (`mp`, `matching`, `mail`, `social`, `offline`, `activity`, `blueprint`), feature-match, world-scene, world-combat, player-core, gate, node. Plans: 002, 027, 028, 031, 033, 036, 037, 041, 050, 054, 056, 062, 065, 066, 071. Milestones: M6, M7.
@@ -12645,7 +12549,6 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-140** The deck system decodes: `GCGDSDataNotify` (card list with card 11, count 4, face 6, unlocked faces 14 and proficiency; unlocked decks 6, fields 15, card backs 14), `GCGDSDeckData` (card back 3, field 12), `GCGDSCardNumChangeNotify` (7436, card 2, count 13), `GCGDSCardProficiencyNotify` (7416, card 6, proficiency 7), `GCGDSCardBackUnlockNotify` (8953, back 2) and `GCGDSFieldUnlockNotify` (8809, field 9).
   - unit-tested: proto-v72 `v72_gcg_ds_data_notify_carries_each_card_s_count_faces_and_proficiency`, `v72_gcg_ds_data_notify_reads_unlocked_decks_at_6_fields_at_15_and_card_backs_at_14`, `v72_gcg_ds_deck_data_reads_the_card_back_at_3_and_the_field_at_12`, `v72_gcg_ds_card_num_change_notify_reads_the_card_at_2_and_the_count_at_13`, `v72_gcg_ds_card_proficiency_notify_reads_the_card_at_6_and_the_proficiency_at_7`, `v72_gcg_deck_notifies_take_their_7_2_cmd_ids_and_numbers`
   - [ ] **In-game:** play a few duels with one card in the deck until its proficiency rises; the collection shows the new proficiency without a relog, from `GCGDSCardProficiencyNotify` on 7416 (card at 6, proficiency at 7).
-    - blocked: bug L6-18
   - [ ] **In-game:** buy a card in the card shop; the purchase dialog and the collection show the owned count one higher at once, from `GCGDSCardNumChangeNotify` on 7436 (count at 13, card at 2).
   - [ ] **In-game:** log in with owned cards and a golden face worn; the collection lists each card's count and face, from `GCGDSDataNotify`'s card list (card 11, count 4, face 6, unlocked faces 14).
   - [ ] **In-game:** at Invokation level 3, open My Deck from a tavern challenge; the Deck List shows its slots open with deck 1 in the first, from `GCGDSDataNotify`'s unlocked decks at 6 (fields at 15, card backs at 14).
@@ -12670,11 +12573,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - see also: GCG-26
   - [ ] **In-game:** play a duel to its first Action Phase; the table follows each phase, from `GCGMsgPhaseChange` with the new phase at 8, the old at 11 and the allowed sides at 9.
   - [ ] **In-game:** use Chiori's Fluttering Hasode; the client shows the three offered dolls to pick from, from `GCGMsgPhaseChange`'s detail at 14 (discover at 6, guids at 4).
-    - blocked: bug L6-18
   - [x] **In-game:** in a duel, confirm the redraw, then the starting character; the gate trace shows each `GCGOperationReq` on 21496 with its op seq at 15 and a `GCGOperationRsp` on 27313 echoing it, and the table moves on without a 15 s wait.
   - [x] **In-game:** mid-duel, leave the table and decline the return prompt; the gate trace shows `GCGBackToDuelReq` on 1562 with `is_back` at 10 and its reply on 25883 (retcode at 1).
   - [ ] **In-game:** press Exit on a duel's settle page; the gate trace shows `GCGSettleOptionReq` on 27669 with the option at 2, answered on 25780 (option at 9).
-    - blocked: bug L6-18
 - [x] **PRO-150** Duel board updates carry the controller update, card moves and card faces: `GCGMsgUpdateController` (1662, allowed sides at 15), `GCGMsgMoveCard` (from zone 10, to zone 4) and `GCGCard.face_type` at 6. Behaviour: GCG-86.
   - unit-tested: proto-v72 `v72_gcg_update_controller_lists_the_allowed_sides_at_15`, `v72_gcg_move_card_reads_its_from_zone_at_10_and_its_to_zone_at_4`, `v72_gcg_new_card_reads_the_card_face_at_6`
   - [ ] **In-game:** in a world NPC duel, switch two cards and press Confirm on Switch Hand; the two leave the hand for the deck, from `GCGMsgMoveCard`'s zones at 10 (from) and 4 (to), and the active character choice stays open after the AI picks, from `GCGMsgUpdateController` at 1662 listing the allowed sides at 15.
@@ -12682,9 +12583,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-144** Settling and growth decode: `GCGSettleNotify` (2722, winner 6, business type 8, reason 9, win 10, rewards 14, finished challenges 3, forbidden 12, game id 15) and `GCGGrowthLevelTakeRewardReq` (5850, level 13) answered on 25925.
   - unit-tested: proto-v72 `v72_gcg_settle_notify_reads_the_game_id_at_15_and_the_challenge_lists_at_3_and_12`, `v72_gcg_growth_level_take_reward_reads_the_level_at_13_and_answers_on_25925`
   - [ ] **In-game:** win a world card game duel; the gate trace shows `GCGSettleNotify` sent on 2722 with the winner at 6, the business type at 8, the reason at 9 and the win at 10, and the client shows the victory screen with the rewards from 14.
-    - blocked: bug L6-18
   - [ ] **In-game:** win a world card game duel that finishes one of its challenges; the gate trace shows `GCGSettleNotify` with the finished challenge ids at 3, any forbidden ones at 12 and the game id at 15, and the settle screen ticks the finished challenge.
-    - blocked: bug L6-18
   - [x] **In-game:** claim an Invokation level reward; the gate trace shows
     `GCGGrowthLevelTakeRewardReq` on 5850 with the level at 13.
 - [x] **PRO-145** The tavern and guest duels decode: `GCGTavernNpcInfoNotify` (week guests 5, regulars 9) and `GCGInviteGuestBattleReq` (8032, guest uid 4).
@@ -12697,7 +12596,6 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [ ] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardRsp` (730), `GCGStartChallengeRsp` (20162), `GCGInitFinishRsp` (6879) and `GCGHeartBeatNotify` (5990) during the duel, none undecodable.
 - [x] **PRO-287** Card game progression decodes on their 7.2 ids: `GCGBasicDataNotify` (26708), `GCGBossChallengeUpdateNotify` (29369), `GCGGrowthLevelNotify` (6893), `GCGGrowthLevelRewardNotify` (4434), `GCGLevelChallengeNotify` (20732), `GCGTCTavernChallengeDataNotify` (22616), `GCGWeekChallengeInfoNotify` (9792). Behaviour: GCG-17, GCG-2, GCG-4, GCG-42.
   - [ ] **In-game:** log in with Invokation level 2 or more and win a tavern challenge; the gate trace shows `GCGBasicDataNotify` (26708), `GCGGrowthLevelNotify` (6893), `GCGLevelChallengeNotify` (20732) and `GCGWeekChallengeInfoNotify` (9792), none undecodable.
-    - blocked: bug L6-18
 - [x] **PRO-288** Card game invites decode on their 7.2 ids: `GCGInviteBattleNotify` (9200), `GCGInviteGuestBattleRsp` (27960). Behaviour: GCG-44.
   - [ ] **In-game:** invite a guest to a duel; the gate trace shows `GCGInviteGuestBattleRsp` (27960) and, on the guest, `GCGInviteBattleNotify` (9200), none undecodable.
 
