@@ -457,22 +457,22 @@ NPC duel (world, boss, character, quest, guide levels):
    "Preparing..." until `GCGDuelPrepareRsp` (838) answers retcode 0; a non-zero retcode is its
    error 3005, no answer its error 3004. `duel::on_prepare` answers it at once: retcode 0 while a
    duel is active, `GCG_GAME_NOT_RUNNING` otherwise, as `GCGInitFinishReq` (agent).
-   The 7.2 client sends `GCGInitFinishReq` only once the duel has left `START`: after 838 it
-   builds the table from the asked duel, then waits while `START`'s `allow_controller_map` still
-   allows a controller and sends 28305 when the phase reaches `DRAW`; with nobody allowed it gives
-   up and never sends it (static, the coroutine at 0x1478938C0). So in 7.2 the prepare is the
-   ready: `on_prepare` also does what `GCGInitFinishReq` does (`Running`, `ForwardDuelInit`), and
-   multi starts the duel once, whichever init arrives first (agent; official 3.4 `setReady` ran on
-   `GCGInitFinishReq`). Before the start, multi's asked duel shows `START` allowing each player
+   The 7.2 client sends `GCGInitFinishReq` only once the duel has left `START`. Its load
+   coroutine (0x153D19680) asks, sends the prepare, builds the table, then waits (0x1478938C0).
+   The waiter ends three ways: the phase reaches `DRAW`, so it asks again (21866) and sends
+   28305; `START` allows nobody, so it ends without 28305 and leaves the table empty; or its
+   timeout raises the failure dialog (0x14B647FF0). While loading, the duel manager's flag at
+   +0x4B stays set, so the `START` phase object never marks itself done and the action queue
+   (0x14C49CF00) holds every pushed phase change; only the `GCGAskDuelRsp` applier (0x14B643AA0)
+   sets the phase directly (static, then traced: the flag stays 1 and a pushed `START` to `DRAW`
+   waits at the queue head for good). So multi starts the duel at the first ask from a seated
+   player: the snapshot is already at `REDRAW`, the waiter passes at once and 28305 follows
+   (agent; the relog path loads the same way). The prepare and 28305 then only mark the seat
+   ready, and `on_prepare` also does what `GCGInitFinishReq` does (`Running`,
+   `ForwardDuelInit`). Before any start, multi's asked duel shows `START` allowing each player
    seat still loading, as official `GCGPhaseStart::onInit` allows both controllers and the AI's
-   `setReady` at game start marks its own done. The opening packs that follow carry no change to
-   `START` (076): their first message leaves `START` for `DRAW`. A `START` change allowing
-   nobody, which the engine used to send first, made the waiting client give up without 28305
-   and leave the table empty (the phase action at 0x14D174CC0 ran before the waiter's next step).
-   The `FIRST_HAND` perform comes after that change, not before it as in 3.4: the 7.2 client
-   runs the perform during the VS screen, then its action queue (0x14C49CF00, gate 0x148D47C50)
-   holds the next action, so a `START` to `DRAW` behind the perform never applied, the waiter
-   never saw `DRAW` and the VS screen stayed on "Preparing..." (traced; agent pick of the order).
+   `setReady` at game start marks its own done. The opening packs carry no change to `START`
+   (076), and the `FIRST_HAND` perform comes before the change to `DRAW`, as official.
 6. `GCGAskDuelReq`: ctx queued in `pending_ask`; intent `AskDuel`; the reply's `GCGAskDuelRsp` is
    sent with `Outbox::respond_packet`. With no active duel it is answered `FAIL` at once, as
    official `onGCGAskDuelReq` answers when it cannot forward.
@@ -1719,3 +1719,13 @@ None.
   Tests `the_brief_lists_only_each_seats_characters_and_their_faces` and
   `the_start_leaves_start_for_draw_before_the_first_hand_perform`, each seen failing first.
   In-game checks on the multi and engine `INDEX.md`, not run.
+- [11-24-2026] (20:37:21) On `fix/gcg-versus-preview-and-start`, the fresh duel start again:
+  putting `DRAW` before the perform did not leave "Preparing...". A client trace showed the duel
+  manager's load flag set from the launch on and the `START` phase never marked done, so no
+  pushed phase change can apply while the client loads. Multi now starts the duel at the first
+  ask, so the asked snapshot is past `START` (step 5). The engine order is back to official, and
+  its in-game check moved to multi's `room.rs`. Tests
+  `the_first_ask_starts_the_duel_so_its_snapshot_is_past_start`,
+  `the_init_after_an_asked_start_starts_nothing_again` and
+  `an_ask_from_a_uid_not_seated_starts_nothing`, each seen failing first. In-game checks on
+  multi's `INDEX.md`, not run.
