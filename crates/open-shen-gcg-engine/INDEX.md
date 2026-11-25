@@ -57,7 +57,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   character only), HP, then `SkillResult`, the reaction (`ReactionBegin`, its skill,
   `ReactionEnd`) and the damage events.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
-  `sort` and `remove`; `Cost`, `CostKind`, `pay` (exact cover only) and `Payment`.
+  `sort` and `remove`; `Cost`, `CostKind` (`GCGCostType` values), `pay` (exact cover only) and
+  `Payment`.
 - `src/effect.rs`: The `Effect` interpreter (`Duel::run_effect`), `Target` resolution, cards
   entering play (`CreateCard`, starting `LIFE` and `SHIELD`) and leaving it, `set_token` and
   `consume`; an `AttachElement` that reacts sends `NoDamageSkillResult` first, and its reaction's
@@ -149,13 +150,18 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with Mualani in Nightsoul's Blessing, the client greys out Surfshark
     Wavebreaker and a Sharky Surfboard from Bitey Shark switches to your previous character.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
-  that reacted), `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
+  that reacted), `CostRevise`, `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
   phase an effect grants, a prepared skill spending its side's next turn (a script's `prepare` or
   one its creator named), and `BeforeAction` triggers as a turn opens. Each side done with a
   shared wait (redraw, opening character, reroll, defeat replacement) sends who is still allowed,
-  as official `notifyControllerDone`; the change to `Dice` allows both sides.
+  as official `notifyControllerDone`; the change to `Dice` allows both sides. Each Main wait
+  sends both sides' `CostRevise` in a `NotifyCost` pack (official `notifyCost`), which the 7.2
+  client needs before it lets a skill or switch through.
+  - [ ] **In-game:** challenge a tavern NPC and, on your turn with the dice for it, use a Normal
+    Attack, then an Elemental Skill, then switch characters; each is sent and resolves instead of
+    "This character cannot use this Skill now" or a dim switch button.
   - [ ] **In-game:** start a world NPC duel fresh and press Confirm on Switch Hand without
     picking a card; the client leaves Switch Hand and asks for the active character.
   - [ ] **In-game:** in a duel, reroll dice and Confirm; the reroll goes through and the action
