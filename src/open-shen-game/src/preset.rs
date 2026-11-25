@@ -85,8 +85,6 @@ pub struct WorldPreset {
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
     chat: crate::console::chat::ChatFrontend,
-    #[cfg(feature = "feature-exploration")]
-    tribal: open_shen_feature_exploration::tribal::TribalRules,
     /// `None` keeps the pack's overlay.
     #[cfg(feature = "feature-exploration")]
     death_zones: Option<open_shen_feature_exploration::death_zone::DeathZoneConfigs>,
@@ -202,10 +200,6 @@ impl WorldPreset {
                 enabled: game.console.chat,
             },
             #[cfg(feature = "feature-exploration")]
-            tribal: open_shen_feature_exploration::tribal::TribalRules {
-                open_when_unresolved: game.exploration.tribal_open_when_unresolved,
-            },
-            #[cfg(feature = "feature-exploration")]
             death_zones: None,
         }
     }
@@ -299,8 +293,6 @@ impl WorldPreset {
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.chat);
-        #[cfg(feature = "feature-exploration")]
-        world.insert_resource(self.tribal);
         #[cfg(feature = "feature-exploration")]
         if let Some(death_zones) = &self.death_zones {
             world.insert_resource(death_zones.clone());
