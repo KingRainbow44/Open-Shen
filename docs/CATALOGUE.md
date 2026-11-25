@@ -9552,7 +9552,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [ ] **In-game:** start a furniture craft and finish it at once with the accelerate item; the item is spent and the furniture arrives.
 - [x] **HOM-94** Cancelling a running craft refunds every material and frees the slot.
   - unit-tested: feature-home `cancelling_refunds_every_material`
-  - [ ] **In-game:** cancel a running craft; every material returns to the bag and the slot is free.
+  - [x] **In-game:** cancel a running craft; every material returns to the bag and the slot is free.
 - [x] **HOM-95** Only the first make of a furniture item grants trust exp.
   - unit-tested: feature-home `only_the_first_make_of_an_item_grants_trust_exp`
   - [ ] **In-game:** with your realm entered within the last ten minutes, collect the first make of a furniture item; the trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
@@ -12497,7 +12497,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-137** Furniture crafting decodes: `FurnitureMakeStartReq` (23474, make 5, avatar 3) and `TakeFurnitureMakeReq` (22440, make 10, index 4), answered on 7946 and 27476.
   - unit-tested: proto-v72 `v72_furniture_make_start_and_take_reqs_are_23474_and_22440`
   - partial: `TakeFurnitureMakeRsp` lacks `output_item_list` and `return_item_list`
-  - [ ] **In-game:** start a furniture craft and collect it; the gate trace shows `FurnitureMakeStartReq` on 23474 (make at 5, avatar at 3) and `TakeFurnitureMakeReq` on 22440 (make at 10, index at 4), answered on 7946 and 27476.
+  - [x] **In-game:** start a furniture craft and collect it; the gate trace shows `FurnitureMakeStartReq` on 23474 (make at 5, avatar at 3) and `TakeFurnitureMakeReq` on 22440 (make at 10, index at 4), answered on 7946 and 27476.
 - [x] **PRO-138** Realm gallery records decode: `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) with the group at 6.
   - unit-tested: proto-v72 `v72_home_group_record_requests_read_the_group_at_6`
   - [ ] **In-game:** in a home, open a balloon or racing gallery's record board, then clear it; the gate trace shows `HomeGetGroupRecordReq` on 26657 and `HomeClearGroupRecordReq` on 25578, each with the gallery's group id at 6.
@@ -12523,7 +12523,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - blocked: client recovery (`HomeResourceTakeFetterExpReq`/`Rsp` cmd ids)
   - [ ] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows the take request decoded, never undecodable, and the stored exp drops to 0.
 - [x] **PRO-157** Changing the realm music has a 7.2 command: `HomeChangeBgmReq`. Behaviour: HOM-34.
-  - [ ] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
+  - [x] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
   - [ ] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
     shows `HomeChangeBgmReq` on 28560 with the track at 4, answered by `HomeChangeBgmRsp` on 25773,
     and the realm plays the new track.
