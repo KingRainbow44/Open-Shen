@@ -154,7 +154,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   as official `notifyControllerDone`; the change to `Dice` allows both sides.
   - [ ] **In-game:** start a world NPC duel fresh and press Confirm on Switch Hand without
     picking a card; the client leaves Switch Hand and asks for the active character.
-  - [ ] **In-game:** in a duel, reroll dice and Confirm; the reroll goes through and the action
+  - [x] **In-game:** in a duel, reroll dice and Confirm; the reroll goes through and the action
     phase starts.
   - [ ] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield,
     and on your next turn she uses Heron Strike by herself.
