@@ -28,6 +28,7 @@ open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
 open-shen-gcg-engine = { workspace = true, features = ["test-catalog"] }
+open-shen-proto = { workspace = true, features = ["v72"] }
 open-shen-protobuf-compiler = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 toml = { workspace = true }

@@ -305,6 +305,7 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
             ..GCGMsgPass::default()
         }),
         Msg::UpdateController { allowed } => Out::UpdateController(GCGMsgUpdateController {
+            allow_controller_list: allowed_list(allowed),
             allow_controller_map: allowed_map(allowed),
             ..GCGMsgUpdateController::default()
         }),
@@ -688,6 +689,7 @@ fn enum_value(wire: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::{ActionKind, CardId, Element, Reason, TokenKey};
+    use open_shen_proto::Version;
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationDiscover, GCGOperationPlayCard, GCGOperationReboot,
         GCGOperationVehicle,
@@ -724,6 +726,28 @@ mod tests {
             0x0A, 0x0A, 0x0A, 0x04, 0x42, 0x02, 0x08, 0x02, 0x18, 0x0A, 0x20, 0x02, 0x10, 0x03,
         ];
         assert_eq!(notify.encode_to_vec(), golden);
+    }
+
+    #[test]
+    fn an_update_controller_reaches_the_7_2_client_as_its_allowed_list() {
+        let pack = Pack {
+            action: ActionKind::Pass,
+            controller: None,
+            msgs: vec![Msg::UpdateController {
+                allowed: vec![Controller::A],
+            }],
+        };
+
+        let notify = pack_notify(&[pack], 0, 0);
+
+        let mut out = Vec::new();
+        Version::V72.encode(&notify.into(), &mut out).unwrap();
+        // packs 10 { messages 12 { update controller 1662 { allowed 15 { 1, 1 } } } action 2 }
+        let golden = [
+            0x52, 0x0D, 0x62, 0x09, 0xF2, 0x67, 0x06, 0x7A, 0x04, 0x08, 0x01, 0x10, 0x01, 0x10,
+            0x0A,
+        ];
+        assert_eq!(out, golden);
     }
 
     #[test]
