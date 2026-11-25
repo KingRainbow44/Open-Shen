@@ -29,7 +29,7 @@ use open_shen_transport::proto::{
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::{debug, warn};
 
-use super::{ServerCalls, calls};
+use super::{ServerCalls, calls, mp};
 use crate::coop::judge::mp_mode_available;
 
 /// Multi's cap on the uids of one `brief.get`.
@@ -38,12 +38,6 @@ const BRIEFS_PER_CALL: usize = 100;
 /// Runtime only: the brief changed and goes out at the end of this react pass.
 #[derive(Component)]
 struct BriefChanged;
-
-/// Runtime only: what this session last published.
-#[derive(Component)]
-struct LastPublished {
-    at_ms: u64,
-}
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(social_call);
@@ -477,16 +471,11 @@ fn brief_of(world: &World, player: Entity) -> PlayerBrief {
     }
 }
 
-/// Strictly after the last publish, so multi orders two publishes made in one tick.
+/// Multi keeps the brief latest in login epoch, then count, whatever the clock says.
 fn stamp(world: &mut World, player: Entity, brief: &mut PlayerBrief) {
-    let last = world
-        .get::<LastPublished>(player)
-        .map_or(0, |last| last.at_ms);
-    brief.last_active_ms = brief.last_active_ms.max(last + 1);
-    let published = LastPublished {
-        at_ms: brief.last_active_ms,
-    };
-    world.entity_mut(player).insert(published);
+    let version = mp::next_version(world, player);
+    brief.login_epoch = version.login_epoch;
+    brief.sequence = version.sequence;
 }
 
 #[cfg(test)]
@@ -498,6 +487,7 @@ mod tests {
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST};
+    use crate::login::LoginEpoch;
 
     const LOW: Uid = Uid(100_000_001);
     const HIGH: Uid = Uid(100_000_002);
@@ -552,26 +542,21 @@ mod tests {
     }
 
     #[test]
-    fn publishes_in_one_tick_are_stamped_strictly_later() {
+    fn a_brief_is_stamped_with_its_sessions_login_epoch_and_count() {
         let mut world = World::new();
         let player = world.spawn_empty().id();
-        let tick = PlayerBrief {
-            last_active_ms: 1_000,
-            ..PlayerBrief::default()
-        };
-        let (mut first, mut second) = (tick.clone(), tick);
-        let mut later = PlayerBrief {
-            last_active_ms: 5_000,
-            ..PlayerBrief::default()
-        };
+        let epoch = |value| LoginEpoch::new(value).unwrap();
+        let (mut first, mut second, mut relogged) = Default::default();
 
+        mp::begin_session(&mut world, player, epoch(7));
         stamp(&mut world, player, &mut first);
         stamp(&mut world, player, &mut second);
-        stamp(&mut world, player, &mut later);
+        mp::begin_session(&mut world, player, epoch(9));
+        stamp(&mut world, player, &mut relogged);
 
-        assert_eq!(first.last_active_ms, 1_000);
-        assert_eq!(second.last_active_ms, 1_001);
-        assert_eq!(later.last_active_ms, 5_000);
+        let order = |brief: &PlayerBrief| (brief.login_epoch, brief.sequence);
+        assert_eq!((order(&first), order(&second)), ((7, 1), (7, 2)));
+        assert_eq!(order(&relogged), (9, 1));
     }
 
     #[test]

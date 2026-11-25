@@ -82,7 +82,8 @@ The game server: world tasks, login and save, offline operations.
   the `push.mail`, `mail.global`, `push.social`, `activity.changed` and `match.result`
   subscriptions (`push.rs`), and with `feature-social` the
   `SocialCall` executor,
-  the brief publish (once per react pass, each stamped past the last, carrying
+  the brief publish (once per react pass, stamped with the login epoch and `StatusVersion`'s
+  count, carrying
   `mp_mode_available` as `mp_available` and the showcase's `ShowAvatarInfo` list, again when the
   stored `IsMpModeAvailable` prop flips), another player's show avatar details from
   `social.brief.avatars`
