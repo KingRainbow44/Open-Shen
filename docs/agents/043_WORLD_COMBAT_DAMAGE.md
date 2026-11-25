@@ -1688,3 +1688,9 @@ None.
   resonance, whose override map the server dropped (fixed in world-ability, see plan 044's
   19:35:00 entry). `the_observed_hits_differ_only_by_the_pyro_resonance` pins both
   observed pairs to the formula with the pack's stats.
+- [11-24-2026] (23:55:00) L6-10 on `fix/world-combat-fall-and-aura`: no fall damage in-game. The
+  7.2 landing entry has no position, so world-scene dropped it before `fall::on_entity_move` ran
+  (fixed there with `InvokeVerdict::Withhold`, see plan 039's entry of the same time). The 7.2
+  client sends no `EvtBeingHit` for a landing; the server computes it, as official. `fall.rs`
+  itself is unchanged. With no seq on the landing, a fall death carries the previous move's seq
+  plus 50 (`die_info`).

@@ -257,7 +257,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     wears it once switched in.
   - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then
     out; the Pyro resonance shows at once and goes at once, without another team change.
-- `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
+- `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `InvokeVerdict`
+  (`Withhold` lets the later handlers run but forwards nothing), `official_forward`
   (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,
   `group_receivers`; a golden test that a 7.2 hit's unknown fields echo back byte for byte.
   - [ ] **In-game:** use the Anemo Traveler's elemental skill on a hilichurl; Anemo particles
@@ -267,7 +268,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/lib.rs`: Module list, `PLUGIN` and `BIG_WORLD_MAIN_SCENE`.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
-- `src/movement.rs`: Entity move, sync transform and forced position handlers, the
+- `src/movement.rs`: Entity move (a 7.2 `LAND_SPEED` landing, which has no position, and the
+  `NOTIFY` and `FIGHT` moves are withheld, never dropped), sync transform and forced position
+  handlers, the
   `EntityForceSyncReq` handler (official `onEntityForceSyncReq`: the current avatar, or a
   non-avatar every `InfoHooks::movable` allows, controlled by the sender under
   `strict_force_sync`; its motion, then its room in a room scene; out of the layout fails, and

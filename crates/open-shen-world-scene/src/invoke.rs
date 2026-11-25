@@ -30,6 +30,8 @@ pub enum InvokeVerdict {
     Forward {
         about: Option<Entity>,
     },
+    /// Handled; the handlers after it still run, but the entry is never forwarded.
+    Withhold,
     Drop,
 }
 
@@ -126,14 +128,19 @@ fn route_entry(
         .unwrap_or_default();
     let routed = !handlers.is_empty();
     let mut about = None;
+    let mut withheld = false;
     for handler in handlers {
         match handler(world, ctx, entry) {
             InvokeVerdict::Drop => return None,
+            InvokeVerdict::Withhold => withheld = true,
             InvokeVerdict::Forward {
                 about: Some(entity),
             } => about = Some(entity),
             InvokeVerdict::Forward { about: None } => {}
         }
+    }
+    if withheld {
+        return None;
     }
     match official_forward(argument) {
         OfficialForward::Anyone => return Some(about),
@@ -493,6 +500,40 @@ mod tests {
             .map(|entry| entry.combat_data.argument())
             .collect();
         assert_eq!(arguments, [kept]);
+    }
+
+    #[derive(Resource, Default)]
+    struct Reached(u32);
+
+    fn withhold(_: &mut World, _: &InvokeCtx, _: &mut CombatInvokeEntry) -> InvokeVerdict {
+        InvokeVerdict::Withhold
+    }
+
+    fn count_reached(world: &mut World, _: &InvokeCtx, _: &mut CombatInvokeEntry) -> InvokeVerdict {
+        world.get_resource_or_init::<Reached>().0 += 1;
+        InvokeVerdict::Forward { about: None }
+    }
+
+    #[test]
+    fn a_withheld_entry_reaches_the_later_handlers_but_nobody_else() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let argument = CombatTypeArgument::EVT_BEING_HIT;
+        let mut routes = harness.world.resource_mut::<CombatInvokeRoutes>();
+        routes.add(argument, withhold);
+        routes.add(argument, count_reached);
+
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry(argument, ForwardType::TO_ALL)],
+            ..CombatInvocationsNotify::default()
+        };
+        harness.invoke(harness.owner, msg);
+
+        assert_eq!(harness.world.resource::<Reached>().0, 1);
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
     }
 
     #[test]

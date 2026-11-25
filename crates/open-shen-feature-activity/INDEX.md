@@ -93,6 +93,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, take the first day's delivery 4112102 from its
     talk, then glide; the delivery fails and rolls back to its talk quest 4112101.
+  - [ ] **In-game:** in activity 5006, on the day whose delivery 4114102 lists watcher 5006005,
+    take 4114102 from its talk, then get hit by a Cryo Slime until the Cryo aura shows; watcher
+    5006005 progresses and the delivery fails and rolls back to its talk quest 4114101.
 - `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,
   runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the

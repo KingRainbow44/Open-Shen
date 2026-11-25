@@ -210,6 +210,13 @@ pub(crate) fn on_entity_move(
     let Some(motion) = info.motion_info.clone() else {
         return InvokeVerdict::Drop;
     };
+    // Official `setMotionInfo` moves nothing on a landing, and the 7.2 one carries no position.
+    if motion.state == MotionState::LAND_SPEED {
+        return match find_controlled(world, ctx, info.entity_id) {
+            Ok(_) => InvokeVerdict::Withhold,
+            Err(_) => InvokeVerdict::Drop,
+        };
+    }
     let Some(pos) = motion.pos.as_ref().map(from_vector) else {
         return InvokeVerdict::Drop;
     };
@@ -246,7 +253,7 @@ pub(crate) fn on_entity_move(
     }
     match motion.state {
         // Applied, not forwarded (AstaPS's 7.2 handler).
-        MotionState::NOTIFY | MotionState::FIGHT => InvokeVerdict::Drop,
+        MotionState::NOTIFY | MotionState::FIGHT => InvokeVerdict::Withhold,
         _ => InvokeVerdict::Forward {
             about: Some(entity),
         },
@@ -987,6 +994,38 @@ mod tests {
         assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
     }
 
+    #[derive(Resource, Default)]
+    struct LaterMoves(Vec<MotionState>);
+
+    fn record_later(
+        world: &mut World,
+        _: &InvokeCtx,
+        entry: &mut CombatInvokeEntry,
+    ) -> InvokeVerdict {
+        if let CombatData::EntityMove(info) = &entry.combat_data {
+            let state = info
+                .motion_info
+                .as_ref()
+                .map_or(MotionState::NONE, |motion| motion.state);
+            world.get_resource_or_init::<LaterMoves>().0.push(state);
+        }
+        InvokeVerdict::Forward { about: None }
+    }
+
+    fn watch_later_moves(harness: &mut Harness) {
+        harness
+            .world
+            .resource_mut::<crate::invoke::CombatInvokeRoutes>()
+            .add(CombatTypeArgument::ENTITY_MOVE, record_later);
+    }
+
+    fn later_moves(harness: &Harness) -> Vec<MotionState> {
+        harness
+            .world
+            .get_resource::<LaterMoves>()
+            .map_or_else(Vec::new, |moves| moves.0.clone())
+    }
+
     #[test]
     fn motion_notify_moves_are_applied_but_not_forwarded() {
         let mut harness = testing::harness();
@@ -994,6 +1033,7 @@ mod tests {
         let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         harness.add_player(Uid(20));
         harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        watch_later_moves(&mut harness);
         let to = Vec3::new(3.0, 0.0, 0.0);
 
         for state in [MotionState::NOTIFY, MotionState::FIGHT] {
@@ -1006,6 +1046,59 @@ mod tests {
         let sent = harness.sent::<CombatInvocationsNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Players(vec![Uid(20)]));
+        assert_eq!(
+            later_moves(&harness),
+            [MotionState::NOTIFY, MotionState::FIGHT, MotionState::WALK]
+        );
+    }
+
+    /// The 7.2 client's landing: speed and params only, no position, scene time or seq.
+    fn land(harness: &mut Harness, avatar: Entity, speed_y: f32) {
+        let id = harness.world.get::<InScene>(avatar).unwrap().id.raw();
+        let motion_info = MotionInfo {
+            speed: Some(to_vector(Vec3::new(0.0, speed_y, 0.0))),
+            state: MotionState::LAND_SPEED,
+            ..MotionInfo::default()
+        };
+        let entry = CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: id,
+                motion_info: Some(motion_info),
+                ..EntityMoveInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+        harness.invoke(harness.owner, msg);
+    }
+
+    #[test]
+    fn a_landing_reaches_the_later_handlers_without_moving_or_forwarding() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        watch_later_moves(&mut harness);
+        let to = Vec3::new(3.0, 0.0, 0.0);
+        harness.walk(harness.owner, avatar, to, MotionState::RUN);
+        harness.clear_sent();
+
+        land(&mut harness, avatar, -30.0);
+
+        assert_eq!(
+            later_moves(&harness),
+            [MotionState::RUN, MotionState::LAND_SPEED]
+        );
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
+        let motion = harness.world.get::<Motion>(avatar).unwrap();
+        assert_eq!(motion.state, MotionState::RUN);
+        assert_eq!(motion.last_reliable_seq, 9);
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
     }
 
     #[test]
