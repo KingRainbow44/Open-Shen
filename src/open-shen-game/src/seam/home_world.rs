@@ -285,11 +285,13 @@ fn layout_facts(
         .into_keys()
         .map(|id| (id, item::count(world, player, id)));
     let level = home_root(world).and_then(|root| world.get::<HomeLevel>(root));
+    let unlock = unlocks(world, player);
 
     open_shen_world_home::ArrangementFacts {
         owned_furniture: owned.collect(),
         owned_avatars: avatar::ids(world, player).into_iter().collect(),
-        unlocked_suites: unlocks(world, player).suites,
+        unlocked_suites: unlock.suites,
+        unlocked_bgms: unlock.bgms,
         home_level: level.map_or(1, |level| level.level),
         home_avatar_open: basic::is_open(world, player, open_shen_feature_home::OPEN_STATE_AVATAR),
         entered_scenes: entered,
@@ -773,6 +775,20 @@ mod tests {
         let basic = count(|out| HomeBasicInfoNotify::try_from(out.packet.clone()).is_ok());
         let comfort = count(|out| HomeComfortInfoNotify::try_from(out.packet.clone()).is_ok());
         (basic, comfort)
+    }
+
+    #[test]
+    fn the_layout_facts_carry_the_owners_item_unlocked_bgms() {
+        let (mut world, players) = home(shop_pack(), MONDAY, &[OWNER]);
+        let unlock = HomeUnlock {
+            bgms: BTreeSet::from([101, 102]),
+            ..HomeUnlock::default()
+        };
+        world.entity_mut(players[0]).insert(unlock);
+
+        let facts = layout_facts(&world, players[0], &SceneArrangement::default());
+
+        assert_eq!(facts.unlocked_bgms, BTreeSet::from([101, 102]));
     }
 
     #[test]

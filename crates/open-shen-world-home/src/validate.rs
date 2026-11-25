@@ -6,6 +6,7 @@ use open_shen_resources::{HomeGroupConfig, HomeTables, SceneTables};
 use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, SceneType, Vec3};
 
 use crate::arrangement::{BlockArrangement, Furniture, Pose, SceneArrangement};
+use crate::bgm::check_bgm;
 use crate::error::ArrangementError;
 use crate::module::ModuleState;
 
@@ -25,6 +26,8 @@ pub struct ArrangementFacts {
     pub owned_avatars: BTreeSet<AvatarId>,
     /// 075.
     pub unlocked_suites: BTreeSet<u32>,
+    /// 075: bgms unlocked by item; a row's default unlock is read from the table.
+    pub unlocked_bgms: BTreeSet<u32>,
     pub home_level: u32,
     /// 054: `OPEN_STATE_HOME_AVATAR`.
     pub home_avatar_open: bool,
@@ -49,7 +52,8 @@ pub fn validate(
     check_ids(tables, proposed)?;
     check_counts(tables, module, proposed, facts)?;
     check_npcs(tables, module, proposed, facts)?;
-    check_suites_unlocked(proposed, facts)
+    check_suites_unlocked(proposed, facts)?;
+    check_bgm_usable(tables, proposed, facts)
 }
 
 /// Official `checkFurnitureItemCount` input: pieces of `proposed` and the other live scene.
@@ -479,6 +483,16 @@ fn check_suites_unlocked(
     Ok(())
 }
 
+/// Official `checkHomeBgmUsable` on the saved `bgm_id`, last in `checkArrangementData`.
+fn check_bgm_usable(
+    tables: &HomeTables,
+    proposed: &SceneArrangement,
+    facts: &ArrangementFacts,
+) -> Result<(), ArrangementError> {
+    let usable = check_bgm(tables, &facts.unlocked_bgms, proposed, proposed.bgm_id);
+    usable.map_err(ArrangementError::scene)
+}
+
 /// Every index a suite lists names one of the block's deployed pieces.
 fn check_suite_indexes<'a>(
     block_id: u32,
@@ -597,9 +611,10 @@ mod tests {
         Furniture, FurnitureGroup, PlacedAnimal, PlacedField, PlacedNpc, Pose,
     };
     use crate::testing::{
-        CAT, CHAIR, COMPANION, COMPANION_FURNITURE, CUSTOM_NODE, DOOR, EXTERIOR, FIELD, FISH,
-        FLOOR, GROUP_HEIGHT, GROUP_PIECE, GROUP_RADIUS, MAIN_HOUSE, OTHER_HOUSE, OTHER_ROOM, ROOM,
-        SECOND_COMPANION, STAIR, TABLE, UNIT, WALL, every_block, piece, scene_tables, tables,
+        CAT, CHAIR, COMPANION, COMPANION_FURNITURE, CUSTOM_NODE, DEFAULT_BGM, DOOR, EXTERIOR,
+        FIELD, FISH, FLOOR, GROUP_HEIGHT, GROUP_PIECE, GROUP_RADIUS, LOCKED_BGM, MAIN_HOUSE,
+        MUSIC_BOX, OTHER_HOUSE, OTHER_ROOM, ROOM, SECOND_COMPANION, STAIR, TABLE, UNIT, WALL,
+        every_block, piece, scene_tables, tables,
     };
 
     struct Case {
@@ -631,6 +646,7 @@ mod tests {
                 ]),
                 owned_avatars: BTreeSet::from([COMPANION, SECOND_COMPANION]),
                 unlocked_suites: BTreeSet::from([1001]),
+                unlocked_bgms: BTreeSet::new(),
                 home_level: 1,
                 home_avatar_open: true,
                 entered_scenes: every_block(&module),
@@ -1344,6 +1360,47 @@ mod tests {
         deploy_beside_the_house(&mut proposed, vec![piece(TABLE, 50)]);
         let block = proposed.blocks.get_mut(&1).unwrap();
         block.suites = crate::testing::sample().blocks[&1].suites.clone();
+
+        assert_eq!(
+            case.code(&proposed),
+            Retcode::HOME_FURNITURE_SUITE_NOT_UNLOCKED
+        );
+    }
+
+    #[test]
+    fn a_saved_tune_in_a_scene_without_a_music_furnishing_is_refused() {
+        let case = Case::new();
+        let mut proposed = case.scene(EXTERIOR);
+        proposed.bgm_id = DEFAULT_BGM;
+
+        assert_eq!(case.code(&proposed), Retcode::HOME_BGM_FURNITURE_NOT_FOUND);
+    }
+
+    #[test]
+    fn a_saved_tune_must_be_unlocked_and_passes_once_it_is() {
+        let mut case = Case::new();
+        case.facts.owned_furniture.insert(MUSIC_BOX, 1);
+        let mut proposed = case.scene(EXTERIOR);
+        deploy_beside_the_house(&mut proposed, vec![piece(MUSIC_BOX, 50)]);
+        proposed.bgm_id = LOCKED_BGM;
+
+        let locked = case.code(&proposed);
+        case.facts.unlocked_bgms.insert(LOCKED_BGM);
+        let unlocked = case.check(&proposed);
+
+        assert_eq!(locked, Retcode::HOME_BGM_NOT_UNLOCKED);
+        assert_eq!(unlocked, Ok(()));
+    }
+
+    #[test]
+    fn a_locked_suite_is_refused_before_a_saved_tune() {
+        let mut case = Case::new();
+        case.facts.unlocked_suites.clear();
+        let mut proposed = case.scene(EXTERIOR);
+        deploy_beside_the_house(&mut proposed, vec![piece(TABLE, 50)]);
+        let block = proposed.blocks.get_mut(&1).unwrap();
+        block.suites = crate::testing::sample().blocks[&1].suites.clone();
+        proposed.bgm_id = DEFAULT_BGM;
 
         assert_eq!(
             case.code(&proposed),
