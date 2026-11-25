@@ -9522,16 +9522,15 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
 - [x] **HOM-37** Realm currency and companionship exp accrue by wall clock at the most comfortable realm's rate up to the store cap, and `HomeResourceNotify` shows the stored amounts.
   - unit-tested: feature-home `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`, `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`, `opening_the_pot_seeds_the_jar_with_the_base_value`, `the_rates_follow_the_most_comfortable_realm`
   - [ ] **In-game:** with a realm above zero adeptal energy, wait two hours and open the realm currency jar from the Tubby menu; the stored realm currency and companionship exp have risen by the realm's rates.
-- [ ] **HOM-38** Claiming the realm currency jar (`HomeResourceTakeHomeCoinReq`).
-  - partial: the take is built and tested / no 7.2 id for the request or its reply
-  - blocked: client recovery (`HomeResourceTakeHomeCoinReq` command id)
-  - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`
+- [x] **HOM-38** Claiming the realm currency jar (`HomeResourceTakeHomeCoinReq`), only from inside a home world (a friend's included), as official.
+  - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`, `taking_either_store_outside_a_home_world_is_refused`
   - see also: PRO-155
-  - [ ] **In-game:** blocked on recovering `HomeResourceTakeHomeCoinReq`'s 7.2 id: wait two hours with comfort above zero, open the realm currency jar; the stored amount matches rate times hours and claiming adds it to the currency.
-- [ ] **HOM-39** Claiming companionship exp (`HomeResourceTakeFetterExpReq`) for each placed companion.
-  - partial: the take is built and tested / no 7.2 id for the request or its reply
-  - blocked: client recovery (`HomeResourceTakeFetterExpReq` command id)
-  - unit-tested: feature-home `taking_fetter_exp_gives_each_deployed_companion_the_whole_store`, `taking_fetter_exp_with_nobody_deployed_loses_the_store`
+  - [ ] **In-game:** wait two hours with comfort above zero, open the realm currency jar; the stored amount matches rate times hours and claiming adds it to the currency.
+  - [ ] **In-game:** in your realm with realm currency stored (for example 300/300), click the jar on Tubby's Trust Rank page; the bag's realm currency rises by the stored amount and the jar shows 0 with the same cap.
+- [x] **HOM-39** Claiming companionship exp (`HomeResourceTakeFetterExpReq`) for each placed companion, only from inside a home world, as official.
+  - unit-tested: feature-home `taking_fetter_exp_gives_each_deployed_companion_the_whole_store`, `taking_fetter_exp_with_nobody_deployed_loses_the_store`, `taking_either_store_outside_a_home_world_is_refused`
+  - see also: PRO-156
+  - [ ] **In-game:** in your realm with companionship exp stored (for example 50/50) and a companion placed, press the companionship exp button on Tubby's Trust Rank page; the store shows 0 and the placed companion's friendship exp rises by the stored amount.
 
 ### 11.6 Furniture crafting
 Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans: 075. Milestone: M8.
@@ -9548,7 +9547,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [ ] **In-game:** start a furniture craft and finish it at once with the accelerate item; the item is spent and the furniture arrives.
 - [x] **HOM-94** Cancelling a running craft refunds every material and frees the slot.
   - unit-tested: feature-home `cancelling_refunds_every_material`
-  - [ ] **In-game:** cancel a running craft; every material returns to the bag and the slot is free.
+  - [x] **In-game:** cancel a running craft; every material returns to the bag and the slot is free.
 - [x] **HOM-95** Only the first make of a furniture item grants trust exp.
   - unit-tested: feature-home `only_the_first_make_of_an_item_grants_trust_exp`
   - [ ] **In-game:** with your realm entered within the last ten minutes, collect the first make of a furniture item; the trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
@@ -12493,7 +12492,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-137** Furniture crafting decodes: `FurnitureMakeStartReq` (23474, make 5, avatar 3) and `TakeFurnitureMakeReq` (22440, make 10, index 4), answered on 7946 and 27476.
   - unit-tested: proto-v72 `v72_furniture_make_start_and_take_reqs_are_23474_and_22440`
   - partial: `TakeFurnitureMakeRsp` lacks `output_item_list` and `return_item_list`
-  - [ ] **In-game:** start a furniture craft and collect it; the gate trace shows `FurnitureMakeStartReq` on 23474 (make at 5, avatar at 3) and `TakeFurnitureMakeReq` on 22440 (make at 10, index at 4), answered on 7946 and 27476.
+  - [x] **In-game:** start a furniture craft and collect it; the gate trace shows `FurnitureMakeStartReq` on 23474 (make at 5, avatar at 3) and `TakeFurnitureMakeReq` on 22440 (make at 10, index at 4), answered on 7946 and 27476.
 - [x] **PRO-138** Realm gallery records decode: `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) with the group at 6.
   - unit-tested: proto-v72 `v72_home_group_record_requests_read_the_group_at_6`
   - [ ] **In-game:** in a home, open a balloon or racing gallery's record board, then clear it; the gate trace shows `HomeGetGroupRecordReq` on 26657 and `HomeClearGroupRecordReq` on 25578, each with the gallery's group id at 6.
@@ -12512,14 +12511,14 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - unit-tested: proto-v72 `v72_home_wood_info_and_exchange_rsp_carry_the_wood_and_its_counts`, `v72_single_field_requests_read_their_recovered_numbers`
   - [ ] **In-game:** close a read push tip and exchange wood at the realm depot; the gate trace shows `PushTipsReadFinishReq` on 23199 with the tip at 3 and `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13.
   - [x] **In-game:** in your realm, ask Tubby to Create Furnishing and open the Convert Wood tab; every wood type is listed with its icon (no single "?" card), and converting one sends `HomeExchangeWoodReq` and the bag gains the wood.
-- [ ] **PRO-155** Taking the realm currency has a 7.2 command: `HomeResourceTakeHomeCoinReq` and `Rsp`. Behaviour: HOM-38.
-  - blocked: client recovery (`HomeResourceTakeHomeCoinReq`/`Rsp` cmd ids)
-  - [ ] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows the take request decoded, never undecodable, the stored amount drops to 0 and the bag gains the currency.
-- [ ] **PRO-156** Taking the companion trust has a 7.2 command: `HomeResourceTakeFetterExpReq` and `Rsp`.
-  - blocked: client recovery (`HomeResourceTakeFetterExpReq`/`Rsp` cmd ids)
-  - [ ] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows the take request decoded, never undecodable, and the stored exp drops to 0.
+- [x] **PRO-155** Taking the realm currency has a 7.2 command: `HomeResourceTakeHomeCoinReq` (3464, empty) and `HomeResourceTakeHomeCoinRsp` (3653: `home_coin` 10, `retcode` 3). Behaviour: HOM-38.
+  - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_home_coin_rsp_reads_the_coin_at_10_and_retcode_at_3`
+  - [ ] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeHomeCoinReq` on 3464 decoded, never undecodable, answered by `HomeResourceTakeHomeCoinRsp` on 3653 with the emptied jar at 10, the stored amount drops to 0 and the bag gains the currency.
+- [x] **PRO-156** Taking the companion trust has a 7.2 command: `HomeResourceTakeFetterExpReq` (1980, empty) and `HomeResourceTakeFetterExpRsp` (1322: `fetter_exp` 9, `retcode` 11). Behaviour: HOM-39.
+  - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_fetter_exp_rsp_reads_the_exp_at_9_and_retcode_at_11`
+  - [ ] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 1322 with the emptied store at 9, and the stored exp drops to 0.
 - [x] **PRO-157** Changing the realm music has a 7.2 command: `HomeChangeBgmReq`. Behaviour: HOM-34.
-  - [ ] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
+  - [x] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
   - [ ] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
     shows `HomeChangeBgmReq` on 28560 with the track at 4, answered by `HomeChangeBgmRsp` on 25773,
     and the realm plays the new track.

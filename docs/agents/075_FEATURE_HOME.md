@@ -206,13 +206,15 @@ whose open state is already open when this plugin first sees the player starts i
 spawn.
 
 - `HomeResourceTakeHomeCoinReq` (official `onTakeHomeCoin`): the whole store or nothing, as
-  `checkAddItem` refuses a partial grant; an empty store is `FAIL`. Watcher `HOME_COIN` counts
+  `checkAddItem` refuses a partial grant; an empty store is `FAIL`, and so is a take from outside
+  every home world (official `isInHomeWorld`, a friend's home included). Watcher `HOME_COIN` counts
   every realm currency obtained, from any grant.
 - The realm currency wallet cap is official (human ruling, 11-21-2026): 3.4
   `PlayerItemComp::checkAddHomeCoin` refuses only a `u32` overflow (`HOME_COIN_EXCEED_LIMIT`), and
   the 7.2 row of item 204 has no `stackLimit`. player-core's grant (`currency_room`) already
   enforces it, so this crate adds no cap.
-- `HomeResourceTakeFetterExpReq` (official `onTakeFetterExp`): takes the whole store and gives
+- `HomeResourceTakeFetterExpReq` (official `onTakeFetterExp`, the same home world check): takes
+  the whole store and gives
   every avatar in `HomeSnapshot.deployed` the full amount (`fetter::add_exp_for`, official
   `addAvatarsFetter`); with nobody deployed the store is taken and lost, as official. Watcher
   `HOME_AVATAR_FETTER_GET`.
@@ -979,8 +981,7 @@ cannot reach their handlers until the ids are recovered from the client and veri
 (human ruling, 11-21-2026: an id is mapped only after client verification, never from the
 single-file export):
 
-- `GetPlayerHomeCompInfoReq` (`unlock.rs`), `HomeResourceTakeHomeCoinReq`,
-  `HomeResourceTakeFetterExpReq` (`resource.rs`), `FurnitureMakeReq`, `FurnitureMakeStartReq`,
+- `GetPlayerHomeCompInfoReq` (`unlock.rs`), `FurnitureMakeReq`, `FurnitureMakeStartReq`,
   `TakeFurnitureMakeReq` (`make.rs`), `HomeExchangeWoodReq` (`wood.rs`),
   `GetHomeLevelUpRewardReq` (`trust.rs`, unregistered: the base has no id either).
 - The game seam's `HomeSceneInitFinishReq`, `HomePlantSeedReq`, `HomeLimitedShopGoodsListReq`
@@ -1222,3 +1223,11 @@ marked blocked in the crate's `INDEX.md`.
   the item unlocks, from 017's `HomeWorldBgmExcelConfigData` rows, as official
   `sendAllUnlockedBgmIdListNotify`. Tests seen failing on `todo!()` first. In-game check in
   `docs/CATALOGUE.md` (HOM-34), unticked.
+- [11-25-2026] (09:33:06) On `fix/proto-v72-home-resource-take`: Tubby's Trust Rank page sent
+  the jar take as an empty 3464 and the companionship exp take as an empty 1980, both undecodable.
+  The version dump's empty classes at those ids are sent from the same page class; the replies are
+  3653 (`home_coin` 10, `retcode` 3) and 1322 (`fetter_exp` 9, `retcode` 11), whose fields carry
+  the obfuscated names of `HomeResourceNotify`'s pair (Open-Shen-Protocol overrides, golden tests
+  seen failing first). Both takes now refuse a player outside every home world with `FAIL`, as
+  official `isInHomeWorld`; `taking_either_store_outside_a_home_world_is_refused` was seen failing
+  on a `todo!()` first. In-game checks under HOM-38, HOM-39, PRO-155 and PRO-156, not run.
