@@ -10487,7 +10487,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
     - FAIL 2026-11-25 L10-7: on MAIN14 A loaded home but showed "World host has disconnected", not a kick line; `PlayerQuitFromMpNotify` `KICK_BY_HOST` went out before `SceneKickPlayerNotify`.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
-  - [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
+  - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
   - [x] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen shows the search page, not the co-op player list.
 - [x] **MP-30** "Return to Single-Player" with guests kicks every guest first (host-left message) and ends the quit with the last one out.
   - unit-tested: game `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`, `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`, `a_guest_that_cannot_be_kicked_keeps_the_world_multi`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
