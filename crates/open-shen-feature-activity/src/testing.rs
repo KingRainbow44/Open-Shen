@@ -1607,8 +1607,18 @@ impl Harness {
 
     /// Extracts the player's save and restores it, so every watcher comes back dormant.
     pub(crate) fn relog(&mut self) {
+        self.relog_with(|_, _| {});
+    }
+
+    /// `relog`, with `restore` putting back before the login what no plugin here saves.
+    pub(crate) fn relog_with(&mut self, restore: impl FnOnce(&mut World, Entity)) {
         let envelope = self.extract();
-        self.rejoin(&envelope);
+        self.player = self
+            .registry
+            .restore_player(&mut self.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        restore(&mut self.world, self.player);
+        self.login();
         self.sent();
     }
 

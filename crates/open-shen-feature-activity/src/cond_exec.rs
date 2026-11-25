@@ -543,6 +543,14 @@ mod tests {
         harness
     }
 
+    /// The harness saves no quest state, so the var comes back by hand.
+    fn relog_keeping_the_var(harness: &mut Harness) {
+        harness.relog_with(|world, player| {
+            world.entity_mut(player).insert(QuestBook::default());
+            set_global_var(world, player, VAR_KEY, 2);
+        });
+    }
+
     fn registered_groups(harness: &Harness) -> Vec<GroupId> {
         let registered = harness.caught().registered.iter();
         registered.map(|intent| intent.group_id).collect()
@@ -566,7 +574,7 @@ mod tests {
     fn a_relog_loads_the_met_conds_groups_again_and_nothing_else() {
         let mut harness = met_var_cond();
 
-        harness.relog();
+        relog_keeping_the_var(&mut harness);
 
         assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);
         assert_eq!(registered_groups(&harness), [VAR_GROUP, VAR_GROUP]);
@@ -637,7 +645,7 @@ mod tests {
         harness.settle();
         set_global_var(&mut harness.world, player, VAR_KEY, 2);
         harness.settle();
-        harness.relog();
+        relog_keeping_the_var(&mut harness);
 
         assert_eq!(mail_configs(&harness), [VAR_MAIL]);
         assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);

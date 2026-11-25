@@ -148,7 +148,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
-  refresh on login, level up, daily refresh, quest and quest global var changes; settled infos go
+  refresh on login, level up, daily refresh, quest and quest global var changes, each refresh
+  re-evaluating the conds of every open record (official `processIsOngoingActivity`); settled infos go
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
   after its finished info is held for the burst, and one cut short by a removal, or settled by
   a begin moved past now, reopens afresh;
@@ -214,7 +215,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FIND_HILICHURL` with their rows, and a `FLEUR_FAIR` with its day execs and two sections among
   its rows, and a `DIG` whose `condGroupId` names a cond group, and three weapon upgrade sales);
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
-  `finish`.
+  `finish`, and `relog_with` puts back what no plugin here saves.
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`, reduced): at
   start each region's spot groups drawn with their tier's tokens and one bonus solution per bonus
   spot; `bonus_solution`, `spot_reward` (tokens and the tier's misc drop roll) and
