@@ -110,9 +110,9 @@ is 052's.
 - `src/wood.rs`: `WoodExchanges` (each wood's count this week), `refreshed` and
   `next_refresh_secs` (weeks turn Monday at the daily reset), `GetHomeExchangeWoodInfoReq` (limit,
   count, next refresh) and `HomeExchangeWoodReq` (capped by the wood's weekly limit).
-  - [ ] **In-game:** at the wood exchange, trade exchange materials (ores) for a wood; the costs and
+  - [x] **In-game:** at the wood exchange, trade exchange materials (ores) for a wood; the costs and
     gains match the row.
-  - [ ] **In-game:** open Convert Wood in the realm; each wood shows its weekly limit (e.g. 0/50)
+  - [x] **In-game:** open Convert Wood in the realm; each wood shows its weekly limit (e.g. 0/50)
     and converting one raises the count.
 - `tests/pack.rs`: The open state ids, craft and blueprint slot counts, constants and wood
   exchange limits against the 7.2 pack.
