@@ -1765,3 +1765,14 @@ None.
   `no_duel_no_brief_on_a_scene_entry` and
   `the_login_burst_leaves_the_duel_brief_to_the_scene_entry`, each seen failing first. In-game
   check on this crate's `INDEX.md` (`src/duel.rs`), not run.
+- [11-25-2026] (10:54:59) On `fix/feature-gcg-world-npc-spawn`, world card NPCs with no
+  target in-game: no server change is needed. Official 3.4 never spawns them; every
+  `GCGWorldLevelExcelConfigData` npc (1437, 1605, 1567, ...) is a no-group NPC the client places
+  from its own born data, most unconditionally (a few on activity, quest var or daytime
+  conditions), so no group Lua lists them. The duel option is the row's `talkId`, whose
+  `beginCond` `QUEST_COND_GCG_LEVEL_UNLOCKED` the client checks against
+  `unlock_world_challenge_list` of `GCGLevelChallengeNotify`; the server checks no such cond. The
+  login burst already carries every row once 3307 is open, and NPC 1435 (row 9, the same kind)
+  was talked to in-game. The only gap is a mid-session unlock (3307 opening after quest 7066510):
+  official sends `GCGWorldChallengeUnlockNotify`, which has no 7.2 command id, so the duels show
+  after a relog (client recovery). In-game checks under GCG-16, not run.
