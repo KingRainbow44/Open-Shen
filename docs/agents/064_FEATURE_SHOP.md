@@ -886,8 +886,13 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   are the pair the default rotation shows next month.
 - [ ] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
   516005) once; hidden achievement 81230 shows as finished.
-- [ ] **In-game:** with Adventurer Handbook target 60050 listed, buy any goods from a
-  `SHOP_TYPE_CITY` (1002) shop; the target finishes.
+- [ ] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any
+  goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target
+  finishes.
+- [ ] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901
+  --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items.";
+  the souvenir shop opens (`GetShopReq` 201). Before 35901 finishes she answers that the shop is
+  under renovation (talk 6143501) and no `GetShopReq` is sent.
 
 ## References
 
@@ -1306,3 +1311,13 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   its newest fetched calendar (`LatestCalendar`, also fetched once at start) and a world applies
   it at once when its own is older, so the login refresh sees the season. Tests seen failing on
   `todo!()` stubs first. In-game check on the game crate's `INDEX.md`, not run.
+- [11-25-2026] (12:10:00) In-game B-8 on `fix/game-city-shop-and-fall-shield`: "Browse items."
+  at Marjorie (shop 201) answered "undergoing renovations" and sent no `GetShopReq`, with open
+  state 1002 on and quest 31101 finished. The gate is client talk data, not a shop notify: NPC
+  1435's 7.2 talk 41707 (the shop) begins on open state 1002 and quest 35901 finished, single
+  player only, while talk 6143501 (the renovation line) begins while 35901 is not received or
+  unfinished, so the test account had not finished it. 35901 is hidden (main 359), accepted
+  once hidden quest 35725 finishes. Official 3.4 sends nothing for shops at
+  login, and its `isShopOpen` on `GetShopReq` checks no quest (feature switch, activity
+  schedule, open state), so no code changed; the two in-game checks name 35901 as their
+  precondition.

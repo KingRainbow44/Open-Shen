@@ -179,6 +179,10 @@ free behind `[game.shop] free_recharge` or granted by admin.
   - [x] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
     most 4, the client capping at `buy_limit` (11) minus `bought_num` (15).
   - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
+  - [ ] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901
+    --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items.";
+    the souvenir shop opens (`GetShopReq` 201). Before 35901 finishes she answers that the shop
+    is under renovation (talk 6143501) and no `GetShopReq` is sent.
 - `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor and
   `free_recharge`, on by default, which the game's preset sets from `[game.shop]`).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
@@ -194,8 +198,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
   counts nothing, as resources keeps no material type codes.
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
     516005) once; hidden achievement 81230 shows as finished.
-  - [ ] **In-game:** with Adventurer Handbook target 60050 listed, buy any goods from a
-    `SHOP_TYPE_CITY` (1002) shop; the target finishes.
+  - [ ] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy
+    any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target
+    finishes.
 - `src/testing.rs`: Test-only shop, battle pass and product tables over made-up items, and a
   `Harness` with one level 30 player that catches its mails.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 rotating goods, the
