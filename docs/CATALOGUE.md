@@ -5451,6 +5451,7 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
 - [x] **CMB-40** An avatar out of the scene's bounds (official `Avatar::checkPosition`) drops the field team into the abyss with its HP kept; a team already dead is not killed twice. Where it revives is WLD-21.
   - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`
   - [ ] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in on the last solid ground it stood on, each avatar a tenth of its max HP down (CMB-134).
+    - FAIL 2026-11-25 L10-8: on MAIN15 each drop put the team back at the tp destination (1740 -1050 -1358), not the last solid ground; ten drops a tenth down each, then "Fell into the abyss".
 
 ### 7.6 Team death, revive and drowning
 Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive.rs`). Plans: 042, 043, 032. Milestones: M3, M6. The revive destination itself is WLD-20 and WLD-21; the co-op automatic revive is in the co-op category.
