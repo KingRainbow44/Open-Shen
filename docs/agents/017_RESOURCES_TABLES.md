@@ -1731,3 +1731,6 @@ In-game checks:
 - [11-25-2026] (14:13:04) On `feat/player-avatar-glider-and-buffs`: `AvatarFlycloakRow`
   (`AvatarTables::flycloaks`, keyed by `flycloak_id` read from 7.2's `FBBOPPGICOK`; the other
   scrambled key equals it on every row) and `ItemUseOp::GainFlycloak`, for 056's gliders.
+- [11-25-2026] (15:05:41) `MailRow` gains `expire_days` (`expireDays`) and `is_star` (`isStar`,
+  7.2 `OAOJAGPMNPM`: true on the same seven ids as 3.4's `isStar`), for 065's official
+  `addExcelMail` expiry and star (`fix/game-template-mail-content`).

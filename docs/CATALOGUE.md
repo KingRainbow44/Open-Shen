@@ -7729,10 +7729,11 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [ ] **In-game:** with a material at its bag cap, receive more of it from a quest or chest reward; the overflow arrives as a mail carrying the items that did not fit.
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again; within a minute the overflow mail arrives once, carrying the weapon.
-- [x] **FEA-350** A template mail sent without items carries its `MailExcelConfigData` row's reward, as official `addExcelMailAndTryAttachRewardWhenAvailable`; a reward id with no reward row drops the mail.
-  - unit-tested: game `an_item_less_template_mail_takes_its_rows_reward`, `a_template_without_a_reward_or_a_row_stays_empty`, `a_template_mail_sent_with_items_keeps_them_over_the_reward`, `a_template_reward_without_its_reward_row_refuses_the_mail`
+- [x] **FEA-350** A template mail sent without items carries its `MailExcelConfigData` row's reward, as official `addExcelMailAndTryAttachRewardWhenAvailable`; a reward id with no reward row drops the mail. Sent without `expire_days`, it lives the row's `expireDays`, and a row with `isStar` stars it (official `addExcelMail`). Its `MailData` always carries `mail_text_content`, empty for a template, as official `MailData::toClient`.
+  - unit-tested: game `an_item_less_template_mail_takes_its_rows_reward`, `a_template_without_a_reward_or_a_row_stays_empty`, `a_template_mail_sent_with_items_keeps_them_over_the_reward`, `a_template_reward_without_its_reward_row_refuses_the_mail`, `a_template_mail_takes_its_rows_expiry_and_star`, `a_named_expiry_or_an_unknown_template_keeps_what_was_sent`, `a_mail_bin_becomes_the_client_mail_data`; resources `the_scrambled_star_flag_reads_as_is_star`
   - partial: the reward is attached / official's item output limit check (`checkAndRecordBeforeReward`) is not built
   - [ ] **In-game:** configure one first-login mail with `template = 84` and no items, create a new account; mail 84 carries 1000 Mora, and claiming it adds them.
+  - [ ] **In-game:** with the first-login mail above, open the mailbox; the list loads (no endless "Receiving Mail"), mail 84 shows its title and sender, and it expires 3 days after it was sent.
 - [ ] **FEA-77** Mails sent by reason with the official templates and attachments (level-up rewards, birthday, compensation...).
   - blocked: server data (079 "Mail by reason")
 ### 10.6 Friends, profiles and private chat

@@ -740,8 +740,9 @@ Mail slice shapes and picks (agent, from slice B):
   put it back.
 - Every mail is `NotCollectible` for now: the 7.2 `MailExcelConfigData` collectible flag is under
   an unrecovered field name. The cap is slot 0 of the pack's `CONST_VALUE_MAIL_MAX_NUM` (7.2:
-  1000); template `expireDays` is not read (`MailExcelConfigData` is not one of 017's tables), so a
-  mail without `expire_days` lives `mail.default_expire_days`.
+  1000). Multi reads no template row: the game's `SendMail` executor fills a template mail's
+  `expire_days` and star from its `MailExcelConfigData` row (065), so a body still without
+  `expire_days` lives `mail.default_expire_days`.
 - A global mail whose window has not opened stays pending: `global_cursor` only passes settled
   ids and `globals_above_cursor` holds the settled ones above it, so a newer mail delivered first
   never makes the older one skip. Global ids are `max(highest stored + 1, unix seconds at send)`,
@@ -1442,8 +1443,9 @@ Mail caps are read from `ConstValueExcelConfigData` (`CONST_VALUE_MAIL_MAX_NUM`)
 as `ConstValues` in `Area::Item`, so multi reads the game's `[resources]` and `run` loads
 `Area::Item` and `Area::Dungeon` on a blocking thread, after the twin and partition count checks;
 the social caps come from the same table (above), and the dungeon area gives 037's match sizes
-(`MatchSizes`: 2 for `DUNGEON_CHESS`, the mp play and general match rows). `MailExcelConfigData`
-is not one of 017's tables, so template `expireDays` is still not read. Services take their caps
+(`MatchSizes`: 2 for `DUNGEON_CHESS`, the mp play and general match rows). Multi does not load
+`MailExcelConfigData` (017's `Drop` area); the game sends a template's `expireDays` in the body
+(065). Services take their caps
 as arguments (`MailService::new(broker, config, caps)`, `SocialService::new(broker, config,
 limits)`), so their tests pass caps directly. Not loaded yet, though the human answer names them:
 the rest of the match rules (037's dungeon sub types and `MatchNewRuleExcelConfigData`, whose

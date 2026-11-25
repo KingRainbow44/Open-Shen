@@ -187,7 +187,8 @@ pub struct Claimed { pub mails: Vec<MailData>, pub items: Vec<MailAttachment> }
 
 The game glue (036) turns multi's `Mail` into `MailData` (`mail_text_content`, `item_list`,
 times in seconds, `importance` 1 when starred, `is_read`, `is_attachment_got`,
-`collect_state`) and broker failures into `Retcode::SVR_ERROR`; after a lost update or claim
+`collect_state`; `mail_text_content` is always set, empty for a template mail, as official
+`MailData::toClient` does and the 7.2 client needs) and broker failures into `Retcode::SVR_ERROR`; after a lost update or claim
 reply it refetches the mailbox, and after a lost claim lists the offline ops too, since multi may
 have applied it. A reply for a player who left the world is dropped by the glue.
 
@@ -331,10 +332,11 @@ after the login response, when the first fetch returns.
 
 ## Data
 
-None read here. `MailExcelConfigData` (present for 7.2, `expireDays` and text hashes) and
-`ConstValueExcelConfigData` mail caps are read by multi (036). Template mails carry their config
-id, and the client renders the text; one sent without items takes its row's `rewardId` items
-from the game's `SendMail` executor.
+None read here. `ConstValueExcelConfigData` mail caps are read by multi (036). Template mails
+carry their config id, and the client renders the text. The game's `SendMail` executor reads the
+template's `MailExcelConfigData` row (official `addExcelMail`): a mail sent without
+`expire_days` takes the row's `expireDays`, a row with `isStar` (7.2 `OAOJAGPMNPM`, the same
+seven ids) stars the mail, and one sent without items takes the row's `rewardId` items.
 
 ## Tests
 
@@ -507,3 +509,11 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
   Overflow mails always carry items, so they never take a reward. So "Template mails carry only
   their config id" under Data no longer holds for item-less templates. Tests seen failing on a
   `todo!()` stub first; in-game check FEA-350.
+- [11-25-2026] (15:05:41) In-game fail B-28 (`fix/game-template-mail-content`): the 7.2 mailbox
+  hung on "Receiving Mail" once it listed a template mail, whose `MailData` had no
+  `mail_text_content`. The game glue now always sets it, empty for a template, as official
+  `MailData::toClient`. The `SendMail` executor also does official `addExcelMail`: a template
+  mail sent without `expire_days` takes the row's `expireDays` (3 days for 84, not multi's 30),
+  and a row with `isStar` stars it. A sender's own `expire_days` (first-login config, overflow)
+  still wins, an Open Shen addition. Tests seen failing first; in-game checks FEA-350 and FEA-75
+  stay unticked for a rerun.
