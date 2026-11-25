@@ -23,7 +23,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 ## 1. Blockers and bugs
 
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
-  talk 7368201 cannot start. Tests: FEA-348.
+  talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
+  official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
 - [ ] **L10-2** A lone re-entry into the tavern keeps the same seating instead of reseating.
   Tests: GCG-37. Fixed for rerun: the duel mark now lasts one tavern entry only.
 - [ ] **L10-1** After a card duel win the challenge list shows the finished challenges only after a
