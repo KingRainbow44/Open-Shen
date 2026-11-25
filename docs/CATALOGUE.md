@@ -8466,7 +8466,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `force_ignore_cd_is_ignored_without_the_testing_node`, `force_ignore_cd_skips_the_cooldown_for_a_holder_of_the_testing_node`, `a_negated_testing_node_withholds_force_ignore_cd`, `force_ignore_cd_needs_the_testing_node`
 - [x] **FEA-186** Quick use and bag use (`QuickUseWidgetReq`, `WidgetDoBagReq`) run official `commonCheckWidgetBeforeUse`, the kind's checks and the world checks, then the effect; only an anchor point, bonfire, buff toy or gadget creator is used from the bag; a successful use raises the quest's `UseWidget` with its material.
   - unit-tested: feature-widget `a_quick_use_without_a_slotted_widget_is_refused`, `a_param_that_does_not_match_the_kind_is_refused`, `an_ability_group_generator_has_no_quick_use`, `a_widget_with_no_known_kind_is_an_invalid_material`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`, `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`
-  - [ ] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
+  - [x] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
 - [x] **FEA-321** Activity widgets (coin collect, water sprite, miracle ring, dig scanner) answer `WIDGET_NOT_ACTIVE` to a quick use while no activity runs them.
   - unit-tested: feature-widget `an_activity_widget_answers_not_active`
 - [x] **FEA-322** Quick use of a client-only gadget (open page, instrument, crystal, quick hit tree, take photo kinds) is accepted with no server effect and starts its group cooldown.
