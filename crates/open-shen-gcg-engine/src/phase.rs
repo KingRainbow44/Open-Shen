@@ -793,6 +793,25 @@ mod tests {
     }
 
     #[test]
+    fn a_reroll_updates_the_allowed_controllers_before_its_dice_reroll_pack() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        to_dice(&catalog, &mut duel);
+
+        let reroll = Operation::Reroll { dice: vec![0] };
+        let packs = duel.apply(&catalog, Controller::B, reroll, T0).unwrap();
+
+        let update = Msg::UpdateController {
+            allowed: vec![Controller::A],
+        };
+        assert_eq!(packs.len(), 2, "{packs:?}");
+        assert_eq!(packs[0].action, ActionKind::SendMessage);
+        assert_eq!(packs[0].msgs, [update]);
+        assert_eq!(packs[1].action, ActionKind::Reroll);
+        assert!(matches!(packs[1].msgs[..], [Msg::DiceReroll { .. }]));
+    }
+
+    #[test]
     fn opening_hands_follow_the_rule_for_the_first_and_second_side() {
         let catalog = CardCatalog::for_tests().hands(3, 4, 10).build();
         let mut setup = setup();
