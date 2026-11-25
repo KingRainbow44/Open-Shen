@@ -3012,8 +3012,8 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `GetOpeningDungeonListByRosterId` | a player-side dungeon roster read (official `PlayerDungeonComp::getDungeonSetByRosterID`) | M7 |
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
-| `CreateVariable`, `GetVariableValue`, `SetVariableValue` | semantics: the references are unimplemented stubs | M8 |
-| `GetMonsterID` | a source for its meaning: reference-only, never called, both references return 0 | M8 |
+| `CreateVariable`, `GetVariableValue`, `SetVariableValue` | a decision (Open questions): no source has semantics; official 3.4 `registerLib` binds none of them, both references are unimplemented stubs | M8 |
+| `GetMonsterID` | a decision (Open questions): no source has a meaning; reference-only, never called, both references return 0 | M8 |
 
 ## Persistence
 
@@ -3360,6 +3360,15 @@ unless a binding crate is named; they exercise 046 and 048 too):
   optimisation off. Built: nothing; both stubs answer -1 since 2026-11-21 (agent).
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
+- The reference-only names `CreateVariable`, `GetVariableValue`, `SetVariableValue` and
+  `GetMonsterID` (WLD-161, WLD-366 to WLD-368) have no semantics to bind: official 3.4
+  `ScriptLib::registerLib` and `ScriptLibBase::registerLib` bind none of the four (an official
+  script calling one would hit a nil field), Grasscutter and AstaPS only log and answer 0 (their
+  `CreateVariable` takes a type name and a value, the other three one int), and no 7.1-era or
+  7.2 pack script calls any of them. Keep them as catalogued stubs answering their fallback
+  (`Zero` for `CreateVariable` and `SetVariableValue`, `MinusOne` for the two getters) and close
+  the four items as nothing to build, or bind them as the references' 0? Recommended: keep the
+  stubs and close the items. Built: nothing (agent).
 
 ## Progress
 
@@ -4323,3 +4332,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   potion context or the difficulty has no row. Nothing builds the potion activity or its dungeon
   context, so every call takes the empty path and the stub returns exactly that; the difficulty
   excel is client data, so no 079 entry. Test: the catalogue count test.
+- [11-25-2026] (13:51:04) `feat/world-script-variable-bindings`: `CreateVariable`,
+  `GetVariableValue`, `SetVariableValue` and `GetMonsterID` not bound. Official 3.4 registers none
+  of them, both references are stubs, and no pack script calls them, so there is nothing official
+  to bind; the four wait on a new open question, and their "Unbuilt names by milestone" rows say
+  so. WLD-161 and WLD-366 to WLD-368 are now blocked on it.
