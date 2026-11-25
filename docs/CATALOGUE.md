@@ -9546,7 +9546,7 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
 - [x] **HOM-39** Claiming companionship exp (`HomeResourceTakeFetterExpReq`) for each placed companion, only from inside a home world, as official; a `HomeResourceNotify` with the emptied store goes out before the reply, as for HOM-38.
   - unit-tested: feature-home `taking_fetter_exp_gives_each_deployed_companion_the_whole_store`, `taking_fetter_exp_with_nobody_deployed_loses_the_store`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-156
-  - [ ] **In-game:** in your realm with companionship exp stored (for example 50/50) and a companion placed, press the companionship exp button on Tubby's Trust Rank page; the store shows 0 and the placed companion's friendship exp rises by the stored amount.
+  - [x] **In-game:** in your realm with companionship exp stored (for example 50/50) and a companion placed, press the companionship exp button on Tubby's Trust Rank page; the store shows 0 and the placed companion's friendship exp rises by the stored amount.
 
 ### 11.6 Furniture crafting
 Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans: 075. Milestone: M8.
@@ -12553,7 +12553,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
       but the jar label reads 50/3 before and after: the companionship store, value and limit swapped.
 - [x] **PRO-156** Taking the companion trust has a 7.2 command: `HomeResourceTakeFetterExpReq` (1980, empty) and `HomeResourceTakeFetterExpRsp` (3653: `fetter_exp` 10, `retcode` 3). Behaviour: HOM-39.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_fetter_exp_rsp_reads_the_exp_at_9_and_retcode_at_11`
-  - [ ] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 3653 with the emptied store at 10, and the stored exp drops to 0.
+  - [x] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 3653 with the emptied store at 10, and the stored exp drops to 0.
 - [x] **PRO-157** Changing the realm music has a 7.2 command: `HomeChangeBgmReq`. Behaviour: HOM-34.
   - [x] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
   - [ ] **In-game:** in your realm, open the realm music page and pick another track; the gate trace
