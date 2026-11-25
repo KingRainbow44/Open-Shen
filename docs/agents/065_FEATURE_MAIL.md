@@ -496,3 +496,13 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
   attachment and the Obtained screen while the bag got level 1, since `GrantItems` drops levels.
   The glue now shows mailed weapons and artifacts at `EquipInit`'s new levels (design under
   Intents and replies), tests first.
+- [11-25-2026] (12:15:42) Template mail rewards (`fix/feature-mail-template-rewards`): the game's
+  `SendMail` executor now does official `addExcelMailAndTryAttachRewardWhenAvailable` for every
+  caller: a template mail sent without items takes its `MailExcelConfigData` row's `rewardId`
+  items (`reward::items`, equal ids merged), a template with no reward or no row stays as sent,
+  and a reward id without a `RewardExcelConfigData` row drops the mail with a warning, as
+  official returns -1. Official's `checkAndRecordBeforeReward` (item output limits) is not built;
+  official checks no item cap here and 7.2 rewards hold at most 15 lines, under multi's 50.
+  Overflow mails always carry items, so they never take a reward. So "Template mails carry only
+  their config id" under Data no longer holds for item-less templates. Tests seen failing on a
+  `todo!()` stub first; in-game check FEA-350.
