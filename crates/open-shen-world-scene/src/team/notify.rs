@@ -7,6 +7,7 @@ use open_shen_proto::game::{
 
 use open_shen_types::Uid;
 
+use crate::aoi::Visibility;
 use crate::enter::ScenePresence;
 use crate::enter::transfer::Entering;
 use crate::ids::InScene;
@@ -33,6 +34,13 @@ fn weapon_guid(world: &World, avatar: Entity) -> u64 {
         .get::<Equipment>(avatar)
         .and_then(|equipment| equipment.weapon)
         .map_or(0, |weapon| guid_of(world, weapon))
+}
+
+/// Official `Entity::isOnScene`: placed in sight, so false from a goto's ready until its done.
+fn on_scene(world: &World, avatar: Entity) -> bool {
+    world
+        .get::<Visibility>(avatar)
+        .is_some_and(|visibility| *visibility != Visibility::Hidden)
 }
 
 /// Official `SceneTeam::isInMpMode`: a guest is here or the host is away, whatever the mode.
@@ -62,7 +70,7 @@ pub(crate) fn scene_team_update(world: &World) -> SceneTeamUpdateNotify {
                     .get::<OnField>(avatar)
                     .map_or(0, |field| field.weapon_id.raw()),
                 is_player_cur_avatar: current,
-                is_on_scene: current,
+                is_on_scene: on_scene(world, avatar),
                 scene_entity_info: Some(build_entity_info(world, avatar)),
                 ..SceneTeamAvatar::default()
             };
