@@ -1305,3 +1305,9 @@ marked blocked in the crate's `INDEX.md`.
 - [11-25-2026] (16:37:17) On `feat/world-home-companion-summon`: summon events run and end in 052's
   `summon.rs`; official records nothing when one finishes, so `HomeSummonFinished` is dropped from
   this plan's inputs and nothing is kept here (052 has the design).
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: on `WallClockRewound`, `resource::on_clock_rewound` moves
+  both stores' `last_secs` back by `back_secs`, refreshes, re-arms and resends
+  `HomeResourceNotify`; `make::on_clock_rewound` moves every craft's `begin_secs` back and runs
+  `check_finish` (official sends no slot notify; the page's next `FurnitureMakeReq` shows it).
+  Agent: keep the time left, never grant time. Tests seen failing first; in-game checks under
+  HOM-37 and HOM-41, not run.

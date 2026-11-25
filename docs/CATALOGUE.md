@@ -799,9 +799,10 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
   - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
   - [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
-- [x] **ACC-163** An expedition finishes on a wall timer after its hours (across a relog, and correctly after the clock is set back), the avatar shows as done (`AvatarExpeditionDataNotify`) and the watchers hear it.
-  - unit-tested: player-core `an_expedition_finishes_after_its_hours_even_across_a_relog`, `an_expedition_the_timer_finishes_tells_the_watchers`, `a_running_expedition_is_rescheduled_on_load`, `an_expedition_started_before_the_clock_went_back_restarts_on_load`, `an_expedition_still_running_when_the_clock_went_back_finishes_at_its_end`
+- [x] **ACC-163** An expedition finishes on a wall timer after its hours (across a relog, and correctly after the clock is set back, keeping the time it had left and resent at once), the avatar shows as done (`AvatarExpeditionDataNotify`) and the watchers hear it.
+  - unit-tested: player-core `a_clock_set_back_keeps_a_running_expedition_its_remaining_time_and_resends_it`, `an_expedition_finishes_after_its_hours_even_across_a_relog`, `an_expedition_the_timer_finishes_tells_the_watchers`, `a_running_expedition_is_rescheduled_on_load`, `an_expedition_started_before_the_clock_went_back_restarts_on_load`, `an_expedition_still_running_when_the_clock_went_back_finishes_at_its_end`
   - [ ] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour expedition, wait a minute and set the offset back to 0; the avatar shows as done when the page's countdown ends, and its reward can be collected without a relog.
+  - [ ] **In-game:** type `time shift +1d` on stdin, send an avatar on a four hour expedition, wait a minute and type `time reset` while staying logged in; the expedition page shows the avatar's countdown at the time it had left (under four hours, not a day more), and the avatar shows as done when it ends.
 - [x] **ACC-164** A passive that shortens expeditions in its city (`PROUD_EFFECT_EXPEDITION_SHORTEN_TIME`) brings that avatar back early, fixed at the start.
   - unit-tested: player-core `the_shorten_ratio_is_the_best_one_for_the_expedition_s_city`, `the_duration_takes_the_ratio_off_and_lasts_at_least_a_second`, `a_city_shorten_proud_skill_brings_the_avatar_back_early`
   - [ ] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows three hours left, and the avatar is done after three hours, also across a relog. Another avatar sent at the same time still takes four.
@@ -5239,8 +5240,10 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
     `keep_alive_fails_once_it_sat_at_zero_for_the_fail_time`
 - [x] **WLD-391** A seal battle is lost when its time runs out, the first second nobody stands inside
   a kill-monster seal's ring, when the starter leaves the scene, or at once when the seal despawns;
-  the ring and timer go and the seal stays closed.
+  the ring and timer go and the seal stays closed. Setting the clock back mid-battle keeps the
+  battle the time it had left.
   - unit-tested: world-play `a_seal_battle_is_lost_when_time_runs_out`,
+    `a_clock_set_back_keeps_a_seal_battle_its_remaining_time`,
     `a_kill_monster_seal_is_lost_the_first_second_nobody_stands_inside`,
     `the_starter_leaving_the_scene_loses_the_battle`,
     `a_seal_battle_is_lost_at_once_when_its_gadget_despawns`,
@@ -5248,6 +5251,10 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
   - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
     `tp 1564 254 -1641 3`) and walk out of the 18 m ring; the battle is lost within a second, the
     ring and timer go and the seal stays closed.
+  - [ ] **In-game:** type `time shift +1d` on stdin, start the "Into the Fray" seal (worktop 1817
+    of group 133001106, `tp 1564 254 -1641 3`), stay in the ring without killing and type
+    `time reset` after ten seconds; the timer keeps counting down from where it was, not from a
+    day more, and the battle is lost when it reaches zero.
 - [x] **WLD-392** A team wipe of a starter alone in the scene loses the seal battle (official
   `TeamDeadEvent`).
   - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
@@ -8001,10 +8008,11 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
 - [x] **FEA-302** A reduce-time forging talent of the selected character halves the item time.
   - unit-tested: feature-craft `a_reduce_time_talent_halves_the_item_time`, `forge_reduce_time_reads_types_and_ratio_from_row_22501`
   - [ ] **In-game:** forge a row the talent covers with the character of the 7.2 talent row 22501 selected; the shown time is half the row's.
-- [x] **FEA-113** Forge queues finish on the wall clock with `ForgeDataNotify` per finished item, keep running while logged out (rescheduled on spawn), and a queue stamped before the clock went back keeps its finished items.
-  - unit-tested: feature-craft `finished_items_follow_the_single_time_and_stop_at_the_count`, `a_queue_stamped_before_the_clock_went_back_keeps_its_finished_items`, `the_timer_notifies_each_finished_item_and_taking_all_removes_the_queue`, `the_timer_is_rescheduled_from_saved_start_times_on_spawn`
+- [x] **FEA-113** Forge queues finish on the wall clock with `ForgeDataNotify` per finished item, keep running while logged out (rescheduled on spawn), and a queue stamped before the clock went back keeps its finished items; setting the clock back while online keeps every queue the time it had left and resends it.
+  - unit-tested: feature-craft `a_clock_set_back_keeps_each_queue_its_remaining_time_and_resends_it`, `finished_items_follow_the_single_time_and_stop_at_the_count`, `a_queue_stamped_before_the_clock_went_back_keeps_its_finished_items`, `the_timer_notifies_each_finished_item_and_taking_all_removes_the_queue`, `the_timer_is_rescheduled_from_saved_start_times_on_spawn`
   - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
     time, log in; the queue shows finished and claiming grants the ores.
+  - [ ] **In-game:** type `time shift +1d` on stdin, start forging enhancement ores at the blacksmith, wait a minute and type `time reset` while staying logged in; the forge page shows the queue's countdown at the time it had left, not a day more, and the first ore finishes when it ends.
 - [x] **FEA-114** `ForgeQueueManipulateReq` collects a queue's finished items or stops it, refunding the rest with forge points capped at the day limit; collecting before anything finishes answers queue empty.
   - unit-tested: feature-craft `taking_before_anything_finishes_is_forge_queue_empty`, `stopping_takes_the_finished_and_refunds_the_rest_with_points`, `stopping_returns_points_capped_at_the_day_limit`
   - [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
@@ -8309,9 +8317,10 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - unit-tested: feature-exploration `the_bounty_monster_succeeds_and_its_reward_pays_once_then_redraws_the_slot`, `the_finish_type_picks_between_the_bounty_kill_and_the_final_group_clear`
   - partial: both finish types are built / every 7.2 row's `huntingFinishType` is `NONE`, so every bounty finishes on the kill
   - blocked: server data (079 "Hunting bounty finish type and associated group")
-- [x] **FEA-311** A bounty fails at its time limit and the board offers it again.
-  - unit-tested: feature-exploration `the_bounty_fails_at_its_time_limit`
+- [x] **FEA-311** A bounty fails at its time limit and the board offers it again; setting the clock back mid-chase keeps the chase the time it had left and resends it (`HuntingOngoingNotify`).
+  - unit-tested: feature-exploration `the_bounty_fails_at_its_time_limit`, `a_clock_set_back_keeps_the_chase_its_remaining_time_and_resends_it`
   - [ ] **In-game:** take a Mondstadt bounty, walk into its region so the clock starts and wait past its time limit without defeating it; the bounty fails and the board offers it again.
+  - [ ] **In-game:** type `time shift +1d` on stdin, take a Mondstadt bounty and walk into its region so the clock starts, then type `time reset`; the bounty's countdown shows the time it had left, not a day more, and the bounty fails when it ends.
 - [x] **FEA-312** A bounty's refresh conds hold the chase in the region until their game hours or weather hold.
   - unit-tested: feature-exploration `a_refresh_cond_needs_its_game_hours_or_its_weather`, `the_chase_waits_in_the_region_until_its_refresh_conds_hold`
   - [ ] **In-game:** take a bounty whose row has a game-hour refresh cond and walk into its region outside those hours; no clue spawns until the in-game clock is set inside them.
@@ -8579,8 +8588,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     instead of dying.
   - [x] **In-game:** place a bonfire, `spawn monster 21010101 1` within 40 m of it and attack; when
     the character enters combat the bonfire vanishes.
-- [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`).
-  - unit-tested: feature-widget `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
+- [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`); setting the clock back keeps each the time it had left and resends them.
+  - unit-tested: feature-widget `a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it`, `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
   - partial: `AnchorPointDataNotify` is partly mapped on 7.2
   - see also: PRO-104
   - [x] **In-game:** place a portable waypoint, walk
@@ -8592,6 +8601,9 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     remove it from the map; the waypoint gadget vanishes with it.
   - [x] **In-game:** place a portable waypoint, enter a domain and
     leave it; the waypoint gadget stands again where it was placed.
+  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
+    on the map, wait a minute and type `time reset`; the map shows about a minute less than noted,
+    not a day more.
 - [x] **FEA-192** Ability group generators in the attach-avatar slot (the seelie) add their group, follow the active character, come back at login and are replaced by a second one; feathers and attach ability triggers carry their group in quick use, also after a relog.
   - unit-tested: feature-widget `a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot`, `the_attach_avatar_slot_adds_and_removes_its_ability_group`, `a_slotted_generator_gets_its_group_back_when_the_player_spawns`, `a_slotted_feather_gets_its_group_back_with_the_seelie_when_the_player_spawns`, `a_feather_or_trigger_carries_its_ability_group_in_quick_use`, `a_feather_or_trigger_quick_use_starts_its_group_and_asks_for_nothing`, `a_team_row_adds_its_ability_group_to_the_team`
   - [x] **In-game:** slot the feather in quick use; its ability applies to the team, and clearing
@@ -9633,9 +9645,10 @@ Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapsh
   - blocked: client recovery (`GetHomeLevelUpRewardReq` command id)
   - unit-tested: feature-home `a_level_reward_is_taken_once`, `an_unreached_level_reward_is_refused`
   - [ ] **In-game:** reach a new trust rank and claim its reward from the Tubby menu; the reward arrives once.
-- [x] **HOM-37** Realm currency and companionship exp accrue by wall clock at the most comfortable realm's rate up to the store cap, and `HomeResourceNotify` shows the stored amounts.
-  - unit-tested: feature-home `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`, `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`, `opening_the_pot_seeds_the_jar_with_the_base_value`, `the_rates_follow_the_most_comfortable_realm`
+- [x] **HOM-37** Realm currency and companionship exp accrue by wall clock at the most comfortable realm's rate up to the store cap, and `HomeResourceNotify` shows the stored amounts; setting the clock back keeps each store the time to its next interval and resends it.
+  - unit-tested: feature-home `a_clock_set_back_keeps_the_jar_its_interval_and_resends_it`, `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`, `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`, `opening_the_pot_seeds_the_jar_with_the_base_value`, `the_rates_follow_the_most_comfortable_realm`
   - [ ] **In-game:** with a realm above zero adeptal energy, wait two hours and open the realm currency jar from the Tubby menu; the stored realm currency and companionship exp have risen by the realm's rates.
+  - [ ] **In-game:** in the own realm type `time shift +1d` on stdin, claim the realm currency jar on Tubby's Trust Rank page, wait a minute and type `time reset`; the jar's timer shows under an hour to the next realm currency, not a day more, and the jar fills when it ends.
 - [x] **HOM-38** Claiming the realm currency jar (`HomeResourceTakeHomeCoinReq`), only from inside a home world (a friend's included), as official; a `HomeResourceNotify` with the emptied jar goes out before the reply, since the 7.2 page reads only the notify.
   - unit-tested: feature-home `taking_coin_grants_the_whole_store_and_empties_it`, `taking_coin_before_the_pot_opens_is_refused`, `taking_either_store_outside_a_home_world_is_refused`, `each_take_resends_the_emptied_store_in_a_resource_notify`
   - see also: PRO-155
@@ -9652,9 +9665,10 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
 - [x] **HOM-40** The craft page loads its slots (`FurnitureMakeReq` 28799), as many as the trust rank's `furnitureMakeSlotCount`.
   - unit-tested: feature-home `max_slots_reads_the_level_rows_slot_count`, `max_slots_falls_back_to_config_without_the_name`, `every_trust_rank_names_its_craft_slot_count`
   - [ ] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count matches the level row's `furnitureMakeSlotCount`.
-- [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot.
-  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`
+- [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot; setting the clock back keeps a running craft the time it had left.
+  - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`
   - [ ] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
+  - [ ] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
   - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`, `get_now_through_take_all_pays_the_accelerate_item`
   - see also: PRO-291
@@ -9724,6 +9738,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - unit-tested: world-home `a_seed_sprouts_after_sprout_time`, `a_sprout_is_ready_after_grow_time`, `growth_continues_while_the_home_is_unloaded`, `the_crop_timer_swaps_the_sprout_for_the_crop_and_tells_the_home`, `a_sprouting_sub_field_shows_its_sprout_gadget`
   - [ ] **In-game:** sow a field in the realm and stay there past the seed's sprout time; the sprout appears without leaving the realm, and after the full time it turns into the crop.
   - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the realm; the field shows sprouts, and after the full time the crop can be harvested.
+  - [ ] **In-game:** in the own realm type `time shift +1d` on stdin, sow a field, wait a minute and type `time reset` while staying in the realm; the field keeps the growth it had (its end time not a day later) and the sprout appears once the seed's sprout time has passed since sowing.
 - [x] **HOM-48** Harvesting a ripe crop as the owner gives the item and frees the slot; a tree crop shows its fruit as separate gather points and goes with the last; visitors cannot harvest.
   - unit-tested: world-home `a_harvest_takes_one_point_and_reports_the_field_and_gather`, `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`, `a_ripe_bundle_shows_its_base_and_a_gadget_per_point_left`, `visitors_may_not_harvest`
   - [ ] **In-game:** harvest a ripe crop as the owner; the item reaches the bag, the crop goes and the field slot shows empty and can be sown again.
