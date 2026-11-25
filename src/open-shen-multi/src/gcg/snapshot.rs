@@ -260,7 +260,7 @@ mod tests {
 
     fn given_up(catalog: &CardCatalog, now: Instant) -> (Room, Vec<Settle>) {
         let mut room = pvp(catalog, now);
-        room.give_up(Uid(1), now);
+        room.give_up(Uid(1), catalog, now);
         let settles = room.take_settles();
         (room, settles)
     }
@@ -347,7 +347,7 @@ mod tests {
 
         let restored = replay(room_bin(&room), &catalog, now).unwrap();
         let shown = room.ask(Uid(1), &catalog).and_then(|rsp| rsp.duel);
-        room.give_up(Uid(2), now);
+        room.give_up(Uid(2), &catalog, now);
         let settles = room.take_settles();
 
         assert_eq!(restored.meta.seats, room.meta.seats);

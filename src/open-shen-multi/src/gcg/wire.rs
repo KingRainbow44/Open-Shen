@@ -4,22 +4,26 @@ use std::collections::BTreeMap;
 
 use open_shen_gcg_engine::{
     CardCatalog, CardGuid, CardSnapshot, Controller, Cost, CostKind, CostRevise, DamageElement,
-    DieFace, Duel, DuelTime, Msg, Operation, Pack, Phase, SkillId, Zone,
+    DieFace, Duel, DuelTime, HpChange, HpChangeKind, Msg, Operation, Pack, Phase, PreviewCard,
+    PreviewResult, ReactionPreview, SkillId, SkillPreview, SwitchPreview, TokenPreview, Zone,
 };
 use open_shen_proto::game::{
-    Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGClientPerformType,
-    GCGControllerShowInfo, GCGCostReviseInfo, GCGDamageDetail, GCGDiceSideType, GCGDuel,
-    GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage, GCGMessagePack,
-    GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate, GCGMsgCharDie,
-    GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll, GCGMsgDiceRoll,
-    GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard,
-    GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPass, GCGMsgPhaseChange,
-    GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
-    GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill,
-    GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseDetail, GCGPhaseType,
-    GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo,
-    GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair, gcg_message, gcg_operation,
-    gcg_phase_detail,
+    Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGChangeOnstageInfo,
+    GCGClientPerformType, GCGControllerShowInfo, GCGCostReviseInfo, GCGDamageDetail,
+    GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage,
+    GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate,
+    GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll,
+    GCGMsgDiceRoll, GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove,
+    GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPass,
+    GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
+    GCGMsgSelectOnStage, GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController,
+    GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseDetail,
+    GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField, GCGReason,
+    GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
+    GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
+    GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewReactionInfo,
+    GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType,
+    ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
 };
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
@@ -434,6 +438,123 @@ fn op_timer(
         phase: phase(timed),
         begin_time: epoch_ms + begin.0,
         ..GCGMsgOpTimer::default()
+    }
+}
+
+/// Official `doSpecificControllerSkillPreview`'s notify; hand card previews are not built.
+pub(crate) fn skill_preview_notify(preview: &SkillPreview) -> GCGSkillPreviewNotify {
+    GCGSkillPreviewNotify {
+        skill_preview_list: preview
+            .skills
+            .iter()
+            .map(|(skill, result)| GCGSkillPreviewInfo {
+                skill_id: skill.0,
+                ..preview_info(result)
+            })
+            .collect(),
+        change_onstage_preview_list: preview.switches.iter().map(switch_preview).collect(),
+        onstage_card_guid: preview.active.get(),
+        controller_id: preview.controller.wire(),
+        ..GCGSkillPreviewNotify::default()
+    }
+}
+
+fn switch_preview(option: &SwitchPreview) -> GCGChangeOnstageInfo {
+    GCGChangeOnstageInfo {
+        change_onstage_preview_info: Some(preview_info(&option.result)),
+        is_quick: option.quick,
+        card_guid: option.to.get(),
+        ..GCGChangeOnstageInfo::default()
+    }
+}
+
+/// Official `GCGSkillPreviewInfo::toClient`; `extra_info` stays empty.
+fn preview_info(result: &PreviewResult) -> GCGSkillPreviewInfo {
+    GCGSkillPreviewInfo {
+        reaction_info_map: result
+            .reactions
+            .iter()
+            .map(|(card, reaction)| (card.get(), reaction_info(reaction)))
+            .collect(),
+        card_token_change_map: result
+            .tokens
+            .iter()
+            .map(|(card, tokens)| (card.get(), token_changes(tokens)))
+            .collect(),
+        hp_info_map: result
+            .hp
+            .iter()
+            .map(|(card, change)| (card.get(), hp_info(change)))
+            .collect(),
+        rm_card_list: result.removed.iter().map(preview_card).collect(),
+        change_onstage_character_list: result
+            .switched
+            .iter()
+            .map(|(before, after)| GCGSkillPreviewOnstageChangeInfo {
+                source_onstage_card_guid: before.get(),
+                target_onstage_card_guid: after.get(),
+                ..GCGSkillPreviewOnstageChangeInfo::default()
+            })
+            .collect(),
+        add_card_list: result.added.iter().map(preview_card).collect(),
+        ..GCGSkillPreviewInfo::default()
+    }
+}
+
+/// Official pairs the consumed element as the source and the incoming one as the target.
+fn reaction_info(reaction: &ReactionPreview) -> GCGSkillPreviewElementReactionInfo {
+    GCGSkillPreviewElementReactionInfo {
+        source_list: reaction.kept.iter().map(|token| token.0).collect(),
+        fresh_list: reaction.fresh.iter().map(|token| token.0).collect(),
+        reaction_list: reaction
+            .reactions
+            .iter()
+            .map(|(consumed, incoming)| GCGSkillPreviewReactionInfo {
+                source_element: consumed.0,
+                target_element: incoming.0,
+                ..GCGSkillPreviewReactionInfo::default()
+            })
+            .collect(),
+        ..GCGSkillPreviewElementReactionInfo::default()
+    }
+}
+
+fn token_changes(tokens: &[TokenPreview]) -> GCGSkillPreviewTokenChangeInfo {
+    GCGSkillPreviewTokenChangeInfo {
+        token_change_list: tokens
+            .iter()
+            .map(|change| GCGSkillPreviewTokenInfo {
+                before_value: token_value(change.before),
+                after_value: token_value(change.after),
+                token_type: change.token.0,
+                ..GCGSkillPreviewTokenInfo::default()
+            })
+            .collect(),
+        ..GCGSkillPreviewTokenChangeInfo::default()
+    }
+}
+
+fn hp_info(change: &HpChange) -> GCGSkillPreviewHpInfo {
+    let change_type = match change.kind() {
+        HpChangeKind::Damage => GCGSkillHpChangeType::DAMAGE,
+        HpChangeKind::Heal => GCGSkillHpChangeType::HEAL,
+    };
+
+    GCGSkillPreviewHpInfo {
+        hp_change_value: change.value(),
+        change_type,
+        ..GCGSkillPreviewHpInfo::default()
+    }
+}
+
+fn preview_card(card: &PreviewCard) -> GCGSkillPreviewCardInfo {
+    GCGSkillPreviewCardInfo {
+        zone_type: zone_type(card.zone),
+        card_guid: card.guid.get(),
+        owner_card_guid: card.owner.map_or(0, CardGuid::get),
+        controller_id: card.controller.wire(),
+        card_id: card.id.0,
+        ..GCGSkillPreviewCardInfo::default()
     }
 }
 
@@ -1185,5 +1306,122 @@ mod tests {
         assert_eq!(first.card_face_map, faces);
         assert_eq!(first.profile_picture.as_ref().unwrap().avatar_id, 10000007);
         assert_eq!(brief.player_brief_list[1].controller_id, 2);
+    }
+
+    #[test]
+    fn a_skill_preview_fills_each_option_as_official_to_client_does() {
+        let hit = HpChange {
+            sum: -2,
+            damaged: true,
+            healed: true,
+        };
+        let frozen = ReactionPreview {
+            reactions: vec![(TokenKey::ATTACH_HYDRO, TokenKey::ATTACH_CRYO)],
+            kept: vec![TokenKey::ATTACH_DENDRO],
+            fresh: Vec::new(),
+        };
+        let status = PreviewCard {
+            controller: Controller::A,
+            zone: Zone::Modify,
+            id: CardId(111),
+            guid: guid(20),
+            owner: Some(guid(1)),
+        };
+        let skill = PreviewResult {
+            hp: BTreeMap::from([(guid(4), hit)]),
+            reactions: BTreeMap::from([(guid(4), frozen)]),
+            tokens: BTreeMap::from([(
+                guid(1),
+                vec![TokenPreview {
+                    token: TokenKey::ENERGY,
+                    before: 0,
+                    after: 1,
+                }],
+            )]),
+            added: vec![status],
+            removed: Vec::new(),
+            switched: vec![(guid(4), guid(5))],
+        };
+        let heal = HpChange {
+            sum: 1,
+            damaged: false,
+            healed: true,
+        };
+        let switch = SwitchPreview {
+            to: guid(2),
+            quick: true,
+            result: PreviewResult {
+                hp: BTreeMap::from([(guid(1), heal)]),
+                ..PreviewResult::default()
+            },
+        };
+        let preview = SkillPreview {
+            controller: Controller::A,
+            active: guid(1),
+            skills: vec![(SkillId(11012), skill)],
+            switches: vec![switch],
+        };
+
+        let notify = skill_preview_notify(&preview);
+
+        assert_eq!((notify.controller_id, notify.onstage_card_guid), (1, 1));
+        assert!(notify.play_card_list.is_empty());
+        let [info] = notify.skill_preview_list.as_slice() else {
+            panic!("{:?}", notify.skill_preview_list);
+        };
+        assert_eq!(info.skill_id, 11012);
+        let hp = &info.hp_info_map[&4];
+        assert_eq!(
+            (hp.change_type, hp.hp_change_value, hp.is_revive),
+            (GCGSkillHpChangeType::DAMAGE, 2, false)
+        );
+        let reaction = &info.reaction_info_map[&4];
+        assert_eq!(
+            (reaction.source_list.as_slice(), reaction.fresh_list.len()),
+            (&[14][..], 0)
+        );
+        let pair = &reaction.reaction_list[0];
+        assert_eq!((pair.source_element, pair.target_element), (10, 9));
+        let energy = &info.card_token_change_map[&1].token_change_list[0];
+        assert_eq!(
+            (energy.token_type, energy.before_value, energy.after_value),
+            (4, 0, 1)
+        );
+        let added = &info.add_card_list[0];
+        assert_eq!(
+            (
+                added.zone_type,
+                added.card_guid,
+                added.card_id,
+                added.owner_card_guid
+            ),
+            (GCGZoneType::MODIFY, 20, 111, 1)
+        );
+        assert_eq!(added.controller_id, 1);
+        let onstage = &info.change_onstage_character_list[0];
+        assert_eq!(
+            (
+                onstage.source_onstage_card_guid,
+                onstage.target_onstage_card_guid
+            ),
+            (4, 5)
+        );
+        let [changed] = notify.change_onstage_preview_list.as_slice() else {
+            panic!("{:?}", notify.change_onstage_preview_list);
+        };
+        assert_eq!((changed.card_guid, changed.is_quick), (2, true));
+        let healed = &changed
+            .change_onstage_preview_info
+            .as_ref()
+            .unwrap()
+            .hp_info_map[&1];
+        assert_eq!(
+            (healed.change_type, healed.hp_change_value),
+            (GCGSkillHpChangeType::HEAL, 1)
+        );
+        let mut out = Vec::new();
+        Version::V72.encode(&notify.into(), &mut out).unwrap();
+        // The 7.2 numbering of the lists is not recovered: active 2, side 7 only.
+        assert_eq!(out, [0x10, 0x01, 0x38, 0x01]);
     }
 }
