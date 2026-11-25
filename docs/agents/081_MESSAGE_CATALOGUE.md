@@ -85,7 +85,7 @@ Recovering the next message mechanically:
 | [open-shen-world-dungeon](#open-shen-world-dungeon) | 36 | 33 | 2 | 1 |
 | [open-shen-world-play](#open-shen-world-play) | 21 | 13 | 1 | 7 |
 | [open-shen-world-home](#open-shen-world-home) | 26 | 25 | 1 | 0 |
-| [open-shen-feature-home](#open-shen-feature-home) | 44 | 35 | 3 | 6 |
+| [open-shen-feature-home](#open-shen-feature-home) | 44 | 39 | 3 | 2 |
 | [open-shen-feature-tower](#open-shen-feature-tower) | 17 | 17 | 0 | 0 |
 | [open-shen-feature-exploration](#open-shen-feature-exploration) | 69 | 66 | 3 | 0 |
 | [open-shen-feature-craft](#open-shen-feature-craft) | 33 | 32 | 1 | 0 |
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 46 | 46 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 30 | 4 | 0 |
-| **All rows** | 1191 | 974 | 66 | 151 |
-| **Distinct messages** | 1124 | 918 | 56 | 150 |
+| **All rows** | 1191 | 978 | 66 | 147 |
+| **Distinct messages** | 1124 | 922 | 56 | 146 |
 
 ## open-shen-game
 
@@ -1376,10 +1376,10 @@ Folder `crates/open-shen-feature-home`. Home progression: realm unlocks, furnitu
 | `HomeExchangeWoodReq` | C->S | 25790 | wood_id, material_count_map | mapped | id: cmd id getter, AstaPS (likely); fields: field shape (the class's only map and only uint32) | `src/wood.rs` `on_exchange` |
 | `HomeExchangeWoodRsp` | S->C | 5942 | wood_id*, wood_count*, retcode | partial | id and fields: dump name; not mapped: wood_id, wood_count; 079 "Home wood exchange limit" | `src/wood.rs` `on_exchange` |
 | `HomeResourceNotify` | S->C | 26107 | home_coin, fetter_exp | mapped | id: dump name; fields: AstaPS (home_coin, fetter_exp) | `src/resource.rs` `notify` |
-| `HomeResourceTakeHomeCoinReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 075 "Client recovery" | `src/resource.rs` `on_take_coin` |
-| `HomeResourceTakeHomeCoinRsp` | S->C | none | home_coin*, retcode* | missing | no 7.2 type paired with this name | `src/resource.rs` `on_take_coin` |
-| `HomeResourceTakeFetterExpReq` | C->S | none | none | missing | no 7.2 type paired with this name; plan 075 "Client recovery" | `src/resource.rs` `on_take_fetter` |
-| `HomeResourceTakeFetterExpRsp` | S->C | none | fetter_exp*, retcode* | missing | no 7.2 type paired with this name | `src/resource.rs` `on_take_fetter` |
+| `HomeResourceTakeHomeCoinReq` | C->S | 3464 | none | mapped | id: logged packets, dump name (an empty class sent from the Trust Rank page) | `src/resource.rs` `on_take_coin` |
+| `HomeResourceTakeHomeCoinRsp` | S->C | 3653 | home_coin, retcode | mapped | id and fields: dump name (the fields carry `HomeResourceNotify`'s and retcode's names) | `src/resource.rs` `on_take_coin` |
+| `HomeResourceTakeFetterExpReq` | C->S | 1980 | none | mapped | id: logged packets, dump name (an empty class sent from the Trust Rank page) | `src/resource.rs` `on_take_fetter` |
+| `HomeResourceTakeFetterExpRsp` | S->C | 1322 | fetter_exp, retcode | mapped | id and fields: dump name (the fields carry `HomeResourceNotify`'s and retcode's names) | `src/resource.rs` `on_take_fetter` |
 | `HomeAvatarTalkReq` | C->S | 28860 | avatar_id, talk_id | mapped | id and fields: dump name | `src/companion.rs` `on_talk` |
 | `HomeAvatarTalkRsp` | S->C | 22912 | avatar_talk_info, retcode | mapped | id and fields: dump name | `src/companion.rs` `on_talk` |
 | `HomeAvatarTalkFinishInfoNotify` | S->C | 23838 | avatar_talk_info_list | mapped | id and fields: dump name | `src/companion.rs` `notify_all` |
@@ -1897,7 +1897,7 @@ Missing or partial messages across every component, the ones a player hits in no
 14. `HomeTransferReq` (world-home): its two flags were recovered in the seventh client batch (main house 9, safe point 2); the safe point transfer is still answered `HOME_NOT_SUPPORT` (052). `HomeSceneJumpRsp` (6728) and `HomeGetArrangementInfoReq` (28756) were recovered in the sixth client batch.
 15. `TryEnterHomeReq` (feature-home): `is_transfer_to_main_house` (14) and `is_transfer_to_safe_point` (2) were recovered in the seventh client batch; nothing is left blocked here.
 16. `FurnitureMakeReq`, `TakeFurnitureMakeRsp` (feature-home): the making page cannot load its slots (no 7.2 id); start and take arrive, but the take reply lacks `output_item_list` and `return_item_list`.
-17. `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq` and their Rsps (feature-home): no 7.2 id: realm currency and companion trust cannot be taken; `HomeResourceNotify` still shows the amounts.
+17. `HomeResourceTakeHomeCoinReq`, `HomeResourceTakeFetterExpReq` and their Rsps (feature-home): recovered as 3464, 1980, 3653 and 1322, so realm currency and companion trust can be taken.
 18. `HomeExchangeWoodRsp`, `GetHomeExchangeWoodInfoRsp` (feature-home): the request is mapped (25790), the reply lacks `wood_id` and `wood_count`, the info lists woods without `wood_id`.
 19. `GetPlayerHomeCompInfoReq` (feature-home): no 7.2 id; the data arrives once through `PlayerHomeCompInfoNotify`.
 20. Arrangement nested fields (world-home): `HomeSceneArrangementInfo.stair_list`, `door_list` (7.2 has two furniture lists at 8 and 10, not told apart); `HomeFurnitureGroupData.virtual_furniture_list`; `HomeLimitedShopGoods.goods_id`, `buy_limit`; `HomePlantSubFieldData.home_gather_id`, `seed_id` are not on the wire. `is_set_born_pos` (4), `deploy_furniture_list` (1) and `persistent_furniture_list` (9) were recovered in the seventh client batch.
