@@ -521,7 +521,12 @@ detector's hint in the row's `hintGroup` (official `procHintGroup`, one
 `OneoffGatherPointDetectorDataNotify` when any went), pays and answers its data; nothing found is
 `SUCC` with no hint. Only a find pays and starts the group as `Success`; every other answer starts
 it as `Fail`. The data is official `fillClientData`: material, hint flag, centre, group, config
-and the row's `hintRadius`.
+and the row's `hintRadius`. A quick use sends no notify of its own besides the hint group's, as
+official. After every scene entry (official `PlayerWidgetComp::onPostEnterSceneEvent`,
+`notifyAllOneoffGatherPointDetectorData`, world-scene's `TransferFinished`) the seam sends
+`OneoffGatherPointDetectorDataNotify` with every held hint (`report::notify_detectors`), before
+the quick-use group's take-off. The 7.2 data has three fields with no base or v72 mapping
+(Open questions); until they are recovered they stay unset.
 
 ### The game seam (`src/open-shen-game/src/seam/widget.rs`)
 
@@ -734,8 +739,8 @@ saved; only anchor points persist, as officially. Official counterparts: `Player
   inside its request, so no `WidgetGatherHint` or `WidgetCaptureResult` event exists.
 - Consumed through the seam: world-gadget's `VehicleEntered` (`attach_group::take_off`);
   world-scene's `AvatarSwitched` (`attach_group::on_avatar_changed`)
-  and `TransferFinished` (`weather_wizard::refresh` and `attach_group::take_off`, official
-  `PostEnterSceneEvent`).
+  and `TransferFinished` (`weather_wizard::refresh`, `report::notify_detectors` and
+  `attach_group::take_off`, official `PostEnterSceneEvent`).
 - Consumed directly: `PlayerPhase::Login` (settle the cooldowns, expire anchors);
   `PlayerPhase::Spawned` (expire
   anchors, arm the anchor expiry timer, re-add each slot's ability group); the burst at
@@ -984,6 +989,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   (045's one-off gather point index), `DetectNearby`, `ScanEntity` with 017's camera scans, the
   treasure map detector's `ACTIVITY_CLOSE`, the owner's hint cleared on gather or death; tests
   first.
+- [x] `OneoffGatherPointDetectorDataNotify` after every scene entry (official
+  `notifyAllOneoffGatherPointDetectorData` from `onPostEnterSceneEvent`).
+- [ ] The 7.2 detector data fields 1, 4 and 7: wait on their client recovery (Open questions).
 - [ ] `FindSkyCrystal` (official `WidgetLightStone::onQuickUse`): waits on regional play's light
   stone level and energy values (the regional play vars are not built) and on reading the light
   stone row's level, energy and open-level fields.
@@ -1032,6 +1040,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
     every listed monster's capture row) and a `;`-joined monster id list in param 4 (wisps 28050101
     to 28050109, birds 28030401 to 28030411, each with a capture row). Param 2 is empty on every
     row, so official's fourth set, `describe_id_set`, has no 7.2 source.
+- Client recovery, not built: the 7.2 client's `OneoffGatherPointDetectorData` carries ten fields
+  where 3.4 and the base proto carry seven. Fields 1, 4 and 7 have no base or v72 mapping; AstaPS
+  names 4 `scene_id` and 7 `_map_layer_id`, and has nothing for 1. The 7.2 client got a valid hint
+  in the `QuickUseWidgetRsp` (centre, radius 160) and drew no circle on the map or minimap, so it
+  likely filters the hint by scene or map layer. Recover from the 7.2 client what it reads from
+  each of the three fields before drawing the hint circle, then add them to the protocol.
 
 ## Progress
 
@@ -1228,3 +1242,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   minus the game time in seconds, both runs). `settle` now clamps each group on its own clock
   (`Clocks::for_group`), so such a stamp restarts at the game time. Tests seen failing on
   `todo!()` first. In-game check on the crate's `INDEX.md`, not run.
+- [11-24-2026] (22:58:00) Geoculus hint on `fix/world-glide-and-detector`: the 7.2 client drew
+  no hint circle for a valid quick use find. Official 3.4's quick use answers only the Rsp (plus
+  the hint group's notify), which Open Shen already matched; what was missing is official
+  `onPostEnterSceneEvent`'s `notifyAllOneoffGatherPointDetectorData`, now sent by the seam on
+  `TransferFinished`. The circle itself likely needs the three 7.2 data fields with no mapping,
+  recorded as client recovery under Open questions. Wiring only, so no new unit test; the
+  in-game checks on the seam's `widget.rs` and `widget/detect.rs` entries, not run.
