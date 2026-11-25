@@ -2116,3 +2116,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   game seam's quest listeners). The response's second 7.2 guid list (field 14) stays unmapped
   until a client run shows it matters. Tests seen failing on `todo!()` stubs first; in-game
   checks on ACC-154 and ACC-161, unticked.
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: `expedition::on_clock_rewound` moves a running expedition's
+  `started` back by `WallClockRewound::back` (agent: keep the time it had left, never grant time;
+  official cannot set its clock back) and resends `AvatarExpeditionDataNotify` per owner; the
+  rewound timer then finishes it at the new end. Test seen failing first; in-game check under
+  ACC-163, not run.

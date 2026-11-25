@@ -26,7 +26,8 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
 - `src/forge.rs`: `ForgeQueues`, forge points, `ForgeStartReq`, `ForgeQueueManipulateReq`,
   `ForgeGetQueueDataReq`, `TakeAllForgeOutputReq`, the finish timer and `ForgeDataNotify`; a
   queue whose next item is over one item time away, left by a clock since set back, keeps its
-  finished items and has the next one due one item time from now.
+  finished items and has the next one due one item time from now; `on_clock_rewound` moves every
+  queue back by a live rewind and resends them.
 - `src/lib.rs`: `PLUGIN` (`feature-craft`), the burst ranks and the forge point refill events.
 - `src/life.rs`: `LifeEffect`, parsed from proud skill `lifeEffectParams`, and `effects_of`.
 - `src/persist.rs`: The `feature-craft/cook`, `/forge` and `/combine` save parts.

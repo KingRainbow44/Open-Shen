@@ -29,7 +29,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   leaves `gathers_left`, the last one clears the sub field and its gadgets with `VISION_DIE`,
   then the field notify and `HomePlantGathered`): official `SceneHomeComp::refreshHomePlant`,
   `createHomePlantGadget` (sprout gadget, the crop's gather gadget, or a tree's base gadget and a
-  gather gadget per point left at its `child_pose`) and `HomePlantComp::gather`.
+  gather gadget per point left at its `child_pose`) and `HomePlantComp::gather`;
+  `on_clock_rewound` moves every sown sub field back by a live rewind and notifies its field.
 - `src/custom_tree.rs`: `check_tree`, `TreeNode`, `TreeParts`: a custom gadget's part tree against
   its gadget slots, `CusmtomGadgetSlotExcelConfigData` and the parts limit (official
   `convertCustomTreeInfo`, `checkCustomTreeInfo`).

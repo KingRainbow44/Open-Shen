@@ -34,10 +34,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2.
-- [ ] **L11-4** `give 100121` never moved 40702's cricket objective, then the relog finished the
-  step with plot 40702 unplayed. Fixed for rerun: no server change; the host's world was still in
-  co-op mode, where official moves no single-mode quest such as 407, and 40702's 3.4 comb is
-  `LOGIC_OR`. The check now runs in single-player mode. Tests: QST-249.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
@@ -93,7 +89,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-205
 - [ ] **FEA 10.17** Matching and drafts (M6, M7 (matched domain entry), M8 (card game matching)): FEA-220
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-263, FEA-341, FEA-273, FEA-343, FEA-344, FEA-281, FEA-285
-- [ ] **HOM 11.2** Entering, leaving and hosting the realm (M8): HOM-15
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-23
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **GCG 12.13** Card behaviour (authored scripts) (M8): GCG-80
@@ -133,10 +128,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (219 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-68, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, ACC-238, WLD-14, WLD-24, WLD-27, WLD-29, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-262, WLD-264, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-6, CMB-22, CMB-73, CMB-76, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-24, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, MP-1, MP-2, MP-4, MP-5, MP-6, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-27, MP-37, MP-38, MP-39, MP-40, MP-67, MP-41, MP-42, MP-53, MP-56, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-79, PRO-225, PRO-226, PRO-191, PRO-107, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, MP-29, MP-30, PRO-296, HOM-106, ACC-154
+- [ ] **Batch 1** Co-op / second client (221 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-68, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, ACC-238, WLD-14, WLD-24, WLD-27, WLD-29, WLD-60, WLD-73, WLD-78, WLD-89, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-262, WLD-264, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-293, WLD-308, WLD-309, WLD-316, WLD-320, CMB-6, CMB-22, CMB-73, CMB-76, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-202, QST-84, QST-129, QST-130, QST-133, QST-168, FEA-47, FEA-81, FEA-84, FEA-85, FEA-86, FEA-87, FEA-88, FEA-89, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-24, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, MP-1, MP-2, MP-4, MP-5, MP-6, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-27, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-41, MP-42, MP-53, MP-56, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-75, PRO-220, PRO-224, PRO-77, PRO-79, PRO-225, PRO-226, PRO-191, PRO-107, PRO-109, PRO-111, PRO-258, PRO-261, PRO-262, PRO-172, PRO-278, PRO-145, PRO-288, MP-29, MP-30, PRO-296, HOM-106, ACC-154
 - [ ] **Batch 2** Fresh account (41 tests): ACC-22, ACC-25, ACC-47, ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, ACC-229, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-16, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (14 tests): WLD-357, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162
-- [ ] **Batch 4** Needs time shift / reset (28 tests): ACC-240, WLD-173, WLD-177, WLD-178, DUN-59, QST-113, QST-126, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-166, FEA-170, FEA-237, FEA-258, FEA-260, FEA-269, HOM-60, HOM-62, PRO-270, GCG-42, PRO-294
+- [ ] **Batch 4** Needs time shift / reset (36 tests): ACC-163, ACC-240, WLD-173, WLD-177, WLD-178, WLD-391, DUN-59, QST-113, QST-126, FEA-57, FEA-113, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-41, HOM-47, HOM-60, HOM-62, PRO-270, GCG-42, PRO-294
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (18 tests): ACC-241, WLD-242, FEA-10, FEA-11, FEA-293, FEA-29, FEA-225, FEA-227, FEA-236, FEA-251, FEA-262, FEA-264, FEA-265, FEA-269, FEA-349, PLT-213, PLT-305
 - [ ] **Batch 6** Serenitea Pot (own realm) (84 tests): WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-6, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-40, HOM-41, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-290, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-281, PRO-282, PRO-283, PRO-284, PRO-291, HOM-38, HOM-39, PRO-155, PRO-156, HOM-22, PRO-293, HOM-105, PRO-295, PRO-296, HOM-106, HOM-92
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
@@ -267,7 +262,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (15 tests): QST-3, QST-201, QST-203, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
-- [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-249
+- [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
 - [ ] **QST 9.5** Quest effects (execs) (22 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (1 test): QST-85
@@ -594,6 +589,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a kind that raises an activity score): FEA-234 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
+- [ ] prerequisite (a three-game setup; the local run starts one game server): HOM-15 (test)
 - [ ] prerequisite (a world pickup that calls `check_loose`): ACC-95 (test)
 - [ ] prerequisite (an activity listing the 1200101 watchers, with group 302001005 in the pack): QST-246 (test)
 - [ ] prerequisite (an activity listing watcher 1300126; no 7.2 activity does): FEA-138 (test)

@@ -2226,3 +2226,8 @@ None.
   changing nothing (official runs them against the asker's own home). Not checked: the rows' two
   conditions (`079#home-reward-event-conditions`). Tests seen failing first; in-game checks under
   HOM-92, not run.
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: `crops::on_clock_rewound` moves every sown sub field's
+  `planted_at` back by `WallClockRewound::back` in the running home, reschedules the crop timer
+  and sends `HomePlantFieldNotify` for each moved field of the current realm (agent: keep the
+  growth, never grant time). An unloaded home keeps its stamps. Test seen failing first; in-game
+  check under HOM-47, not run.

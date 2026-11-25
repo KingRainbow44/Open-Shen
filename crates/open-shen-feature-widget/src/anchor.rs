@@ -227,6 +227,26 @@ pub(crate) fn arm_expiry(world: &mut World, player: Entity) {
     }
 }
 
+/// Every anchor point keeps the time it had left and the client is sent the new ends.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let mut states = world.query::<(Entity, &mut WidgetState)>();
+    let mut moved = Vec::new();
+    for (player, mut state) in states.iter_mut(world) {
+        if state.anchors.is_empty() {
+            continue;
+        }
+        for anchor in &mut state.anchors {
+            anchor.end = anchor.end.saturating_sub(rewound.back);
+        }
+        moved.push(player);
+    }
+
+    for player in moved {
+        arm_expiry(world, player);
+        notify(world, player);
+    }
+}
+
 /// Official `refreshAnchorPoints(now, true)`: the expired go and the seam takes their gadgets.
 fn expiry_fired(world: &mut World, fired: Fired) {
     let player = fired.owner;
@@ -348,6 +368,31 @@ mod tests {
         let notify = harness.sent_of::<AnchorPointDataNotify>();
         assert_eq!(notify.len(), 1);
         assert!(notify[0].anchor_point_list.is_empty());
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it() {
+        let mut harness = Harness::new();
+        let config = config();
+        let mut state = WidgetState::default();
+        let origin = Vec3::default();
+        let anchor = place(&mut state, &config, SCENE, origin, origin, NOW);
+        harness.world.entity_mut(harness.player).insert(state);
+        harness.spawned();
+        harness.sent();
+        let back = Duration::from_secs(3600);
+
+        rewind_wall_clock(&mut harness.world, NOW.saturating_sub(back));
+        harness.settle();
+        let resent = harness.sent_of::<AnchorPointDataNotify>();
+        let lasting = anchor.end.saturating_since(NOW).as_secs();
+        harness.advance_secs(lasting);
+
+        let moved = anchor.end.saturating_sub(back);
+        assert_eq!(resent.len(), 1);
+        assert_eq!(resent[0].anchor_point_list[0].end_time, seconds(moved));
+        assert!(harness.state().anchors.is_empty());
+        assert_eq!(harness.expired_anchors(), [UID]);
     }
 
     #[test]

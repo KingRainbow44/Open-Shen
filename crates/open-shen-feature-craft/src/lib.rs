@@ -37,6 +37,7 @@ fn build(r: &mut Registrar) {
     r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, forge::on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);
+    r.on_event::<WallClockRewound>(forge::on_clock_rewound);
     r.on_request(cook::on_player_cook);
     r.on_request(cook::on_player_cook_args);
     r.on_request(cook::on_escoffier_cook);

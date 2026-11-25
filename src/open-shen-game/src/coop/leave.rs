@@ -780,6 +780,25 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_lone_hosts_held_relogin_keeps_the_world_multiplayer() {
+        let mut coop = Coop::joined().await;
+        coop.harness
+            .gate
+            .send_packet(9, BackMyWorldReq::default().into(), 10);
+        coop.transferred(9, GUEST).await;
+
+        let mut close = OutboundBatch::default();
+        close.session_close(coop.harness.gate.key(7).session, CloseReason::ClientClose);
+        coop.harness.gate.tx.send(close).unwrap();
+        coop.pass(1).await;
+
+        let packets = coop.relogin(10, HOST).await;
+        coop.placed(10, &packets).await;
+        assert_eq!(mode(&coop).await, WorldMode::Multi);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn dissolve_sends_every_guest_home_before_the_host_leaves() {
         let mut coop = Coop::joined().await;
         let logout = PlayerLogoutReq::default().into();

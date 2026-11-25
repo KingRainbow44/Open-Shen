@@ -19,7 +19,8 @@ and fireworks.
   unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
   timer (official `refreshAllWidgets`): `next_expiry`, `arm_expiry` on spawn, placing and each op,
-  its firing notifying and emitting `AnchorPointsExpired`.
+  its firing notifying and emitting `AnchorPointsExpired`; `on_clock_rewound` moves every end
+  back by a live rewind, re-arms and resends.
 - `src/attach_group.rs`: Attach ability group widgets (official
   `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
   second group (`WidgetUseAttachAbilityGroupChangeNotify`), leaving quick use takes it off

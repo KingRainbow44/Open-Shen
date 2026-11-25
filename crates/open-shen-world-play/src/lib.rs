@@ -49,6 +49,7 @@ fn build(r: &mut Registrar) {
     r.on_event(multistage::char_amusement::on_transfer_finished);
     r.on_event(multistage::hide_and_seek::on_transfer_finished);
     r.on_event(seal::on_avatar_died);
+    r.on_event(seal::on_clock_rewound);
     r.on_event(seal::on_left_scene);
     r.on_event(seal::on_monster_died);
     r.on_request(handlers::on_get_all);

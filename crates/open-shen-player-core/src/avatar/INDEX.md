@@ -22,7 +22,8 @@ the avatar save part and the avatar login notifies.
   one-avatar `AvatarExpeditionDataNotify` and `ExpeditionFinished`, caught up silently on
   `Spawned`; a start later than
   now, left by a clock since set back, starts again now, and a timer a live clock rewind fires
-  before the end re-arms for it), `shorten_ratio` and
+  before the end re-arms for it; `on_clock_rewound` moves a running start back by the rewind and
+  resends it), `shorten_ratio` and
   `expedition_duration` (official `startExpedition` and `hourToSec`: the avatar's best
   `PROUD_EFFECT_EXPEDITION_SHORTEN_TIME` for the expedition's city, fixed at the start and
   saved), `requested_starts` (the 7.2 `basic_info_list`, else the single fields) and `start_all`

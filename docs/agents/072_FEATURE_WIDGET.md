@@ -1267,3 +1267,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `isEnterCodex`, set on net 220043), `WidgetConfig::enters_codex`, and the seam's capture
   records the catch with 067 when it is set. The 017 parse test extended first. In-game check
   under QST-244, not run.
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: `anchor::on_clock_rewound` moves every portable waypoint's
+  `end` back by `WallClockRewound::back`, re-arms the expiry timer and resends
+  `AnchorPointDataNotify` (agent: keep the time left, never grant time). The cooldown stamps
+  (`cooldown::settle`) still wait for the next login. Test seen failing first; in-game check under
+  FEA-191, not run.

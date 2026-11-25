@@ -195,6 +195,34 @@ pub(crate) fn reschedule(world: &mut World) {
     }
 }
 
+/// Every sown sub field keeps the growth it had and the home is told its new end times.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let Some(root) = home_root(world) else {
+        return;
+    };
+    let Some(mut fields) = world.get_mut::<HomeFields>(root) else {
+        return;
+    };
+    let mut moved = BTreeSet::new();
+    for (&(_, _, guid), field) in &mut fields.0 {
+        let sown = field
+            .subs
+            .iter_mut()
+            .filter_map(|sub| sub.planted_at.as_mut());
+        for planted_at in sown {
+            *planted_at = planted_at.saturating_sub(rewound.back);
+            moved.insert(guid);
+        }
+    }
+
+    reschedule(world);
+    for field in crate::plant::field_list(world) {
+        if moved.contains(&field.field_guid) {
+            notify_field(world, field.field_guid);
+        }
+    }
+}
+
 fn on_timer(world: &mut World, _: Fired) {
     if let Some(mut crops) = home_root(world).and_then(|root| world.get_mut::<HomeCrops>(root)) {
         crops.timer = None;
@@ -394,6 +422,7 @@ fn take_point(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::time::Duration;
 
     use open_shen_proto::game::HomePlantFieldNotify;
     use open_shen_types::{ConfigId, GroupId, UnixMillis};
@@ -566,6 +595,28 @@ mod tests {
 
         assert_eq!(ids(&mut world), [CROP]);
         assert_eq!(field_notifies(&mut world), [GUID]);
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_a_crop_its_growth_and_tells_the_home() {
+        let mut world = crop_world(CROP_GATHER, &[0], SPROUT_SECS);
+        refresh_crops(&mut world, EXTERIOR, Refresh::All);
+        reschedule(&mut world);
+        world.resource_mut::<Outbox>().take();
+        let planted = sub(&world).planted_at.unwrap();
+        let back = Duration::from_secs(3600);
+
+        let now = world.resource::<WallClock>().now();
+        rewind_wall_clock(&mut world, now.saturating_sub(back));
+        on_clock_rewound(&mut world, &WallClockRewound { back });
+        let told = field_notifies(&mut world);
+        let ripe = planted.saturating_sub(back).0 + u64::from(GROW_SECS) * 1000;
+        world.resource_mut::<WallClock>().set(UnixMillis(ripe));
+        fire_due(&mut world, &mut |_| {});
+
+        assert_eq!(sub(&world).planted_at, Some(planted.saturating_sub(back)));
+        assert_eq!(told, [GUID]);
+        assert_eq!(ids(&mut world), [CROP]);
     }
 
     #[test]

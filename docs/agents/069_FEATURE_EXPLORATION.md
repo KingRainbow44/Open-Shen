@@ -2282,3 +2282,8 @@ None.
   seam's `CityLevelRead` over the owner's `city::level`, as designed under `city`. A level-up
   changes a spawned wind only through the existing executor, as official. Tests seen failing
   first. FEA-124's in-game check recorded, not run.
+- [11-25-2026] (17:47:00) on `fix/game-clock-rewind-deadlines`: `hunting::on_clock_rewound` moves a begun chase's
+  `fail_at` back by `WallClockRewound::back_secs`, arms a fail timer at it (the old one finds
+  another `fail_at` and does nothing) and resends `HuntingOngoingNotify`, which official also
+  sends mid-session from its scene entry repair (agent: keep the time left). The fail timer moved
+  into `arm_fail_timer`. Test seen failing first; in-game check under FEA-311, not run.
