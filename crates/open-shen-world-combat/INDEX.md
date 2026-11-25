@@ -288,7 +288,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `AvatarSatiationDataNotify`), `reset_satiation`, `start_decay_on_entry` (the
   `InfoHooks::joined` entry that starts a loaded satiation's decay), the game clock timer that
   writes a satiation back once it has decayed.
-  - [ ] **In-game:** eat healing dishes until the client says the character is full; the next dish
+  - [x] **In-game:** eat healing dishes until the client says the character is full; the next dish
     is refused, and after about thirty seconds plus the decay time eating works again.
   - [x] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
     still refused, and eating works again once the rest of the penalty and decay has run.
