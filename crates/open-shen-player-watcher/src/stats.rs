@@ -371,9 +371,11 @@ pub(crate) fn start_interval(world: &mut World, player: Entity) {
 
 fn interval_tick(world: &mut World, fired: Fired) {
     let player = fired.owner;
-    let now = game_ms(world, player);
+    let late_ms = u64::try_from(fired.late.as_millis()).unwrap_or(u64::MAX);
+    // Due time, not read time: a tick firing less late than the last would skip a whole second.
+    let due_ms = game_ms(world, player).saturating_sub(late_ms);
     let events = match world.get_mut::<Interval>(player) {
-        Some(mut interval) => interval.take(now),
+        Some(mut interval) => interval.take(due_ms),
         None => return,
     };
     for event in events {
@@ -836,6 +838,30 @@ mod tests {
             interval.take(2_000),
             [WatcherEvent::Interval(Activity::Climb)]
         );
+    }
+
+    #[test]
+    fn the_interval_timer_reports_on_every_tick_however_late_each_one_fires() {
+        let mut harness = Harness::new();
+        harness.login();
+        let wall_start = harness.world.resource::<WallClock>().now();
+
+        for fired_at_ms in [1_001, 2_000, 3_001, 4_000] {
+            harness
+                .run(|world, player| mark_ability_state(world, player, AbilityState::ElementIce));
+            harness
+                .world
+                .resource_mut::<WallClock>()
+                .set(UnixMillis(wall_start.0 + fired_at_ms));
+            advance_clocks(&mut harness.world);
+            fire_due(&mut harness.world, &mut |_| {});
+
+            let interval = harness.world.get::<Interval>(harness.player).unwrap();
+            assert!(
+                interval.states.is_empty(),
+                "tick at {fired_at_ms} ms kept its states"
+            );
+        }
     }
 
     #[test]

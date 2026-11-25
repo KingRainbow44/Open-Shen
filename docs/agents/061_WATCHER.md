@@ -406,7 +406,9 @@ pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: M
   The entry is a `Leaf` this module moves itself, since a step function cannot write it.
 - `Interval` (official `triggerAndResetStatusInLastTimeInterval`): a repeating 1 s game-time
   timer per player, started on `Login`, feeds `Interval(activity)` for each activity marked since
-  the last tick, then `IntervalAbilityStates` with the set, and clears them. `FLY`, `DASH`, `CLIMB` and `CUR_AVATAR_HURT` add 1 on theirs;
+  the last tick, then `IntervalAbilityStates` with the set, and clears them. Official's 1 s guard is
+  kept but judged on each tick's due time, not when it fired, so a tick firing less late than the one before
+  still counts. `FLY`, `DASH`, `CLIMB` and `CUR_AVATAR_HURT` add 1 on theirs;
   `CUR_AVATAR_ABILITY_STATE` adds 1 when p0, a 3.4 `AbilityState` bit, is in the set. The bits
   are 3.4's `ConfigElementType` name table (`ElementWet` 32, `ElementFrozen` 128, `ElementIce`
   0x8000, `ElementFreeze` 0x10000, `ElementElectric` 0x800000, `ElementFire` 0x1000000, and so

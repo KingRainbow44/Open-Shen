@@ -148,7 +148,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   kept only while the player holds an `ELEMENT_REACTION_TIMELIMIT_NUM`, `_KILL_NUM` or
   `_DAMAGE_NUM` watcher; above 2 reactions each such watcher steps, once per 2 s, when every
   `type:num` pair of its p0 has that many distinct targets, killed or damaged ones for the last
-  two), `mark`, `mark_ability_state` and `hurt_by_ability` (flags the 1 s timer feeds as
+  two), `mark`, `mark_ability_state` and `hurt_by_ability` (flags the 1 s timer, judged at each
+  tick's due time, feeds as
   `Interval`, `IntervalAbilityStates` and `IntervalHurtByAbility`, then clears; only
   `SceneObj_Storm_Lightning` is kept, official `ALLOW_ABILITY_NAME_SET`), `state_code` (3.4's `ConfigElementType` bits, as the 7.2 client keeps them), `Records`
   (saved, each only rises, `RecordRaised` on a rise), `raise_dash`, `raise_fly`,
@@ -171,6 +172,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     5006008 each progress within a second of their element. Delivery watchers send the client no
     notify, as official; read the saved watcher progress, or see the check on feature-activity's
     `delivery.rs`.
+  - [ ] **In-game:** with activity 5006's delivery watchers live, get the current avatar hit by
+    Pyro, Hydro, Cryo and Electro ten times each; the matching watcher progresses within about a
+    second of its element every time.
   - [ ] **In-game:** with achievement 82025 (`ELEMENT_REACTION_TIMELIMIT_NUM` `8:4`) open, freeze
     four hilichurls within 2 s; 82025 completes. Freezing one hilichurl four times does not.
   - [ ] **In-game:** with achievement 82028 (`ELEMENT_REACTION_TIMELIMIT_KILL_NUM` `16:4`) open,
