@@ -248,6 +248,7 @@ fn home_tables() -> HomeTables {
             cost: 3,
             gain: 1,
         }],
+        ..HomeWoodRow::default()
     };
     HomeTables {
         modules: Table::from_rows(
