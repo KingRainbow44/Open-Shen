@@ -534,7 +534,7 @@ pub struct SubQuestRow {
 
 pub struct AcceptData {
     pub cond_comb: LogicType, pub conds: Vec<QuestCond>, pub begin_exec: Vec<QuestExec>,
-    pub source: OverlaySource,                             // Official, FanSeed, Curated, Inferred
+    pub source: OverlaySource,                    // Official, FanSeed, Curated, Inferred, Extracted
 }
 
 pub struct QuestCond { pub kind: TypeName<QuestCondType>, pub params: Vec<i64>,

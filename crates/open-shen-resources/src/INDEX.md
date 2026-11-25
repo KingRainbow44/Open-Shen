@@ -155,7 +155,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view, push
   tip, books and reliquary (set and rank) codex rows.
 - `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
-  `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias),
+  `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias, the
+  server columns written on from `server/activity_cond_server.rs`),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
@@ -271,7 +272,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   scene point and tavern regular rows, the refresh and seating keys through their scrambled 7.2
   keys, and
   `GcgWeekLevelRow::level_at` (official `getWeekNpcLevelId`); `GcgLimits` from the
-  `CONST_VALUE_GCG_*` limits; `level_ids`; the raw `Server/Gcg/Skill/*.json` scripts and the
+  `CONST_VALUE_GCG_*` limits; the optional card copy limits (`card_limits`); `level_ids`; the raw `Server/Gcg/Skill/*.json` scripts and the
   `Gcg_DeclaredValueSet` files as `GcgDeclaredValue`, the scrambled 7.2 numeric kinds by alias
   (none without their folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
@@ -441,6 +442,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables.
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
+- `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and
+  `apply_cond_server_rows`, the optional `Server/NewActivityCondExcelConfigData.json`
+  (`condId`, `defaultState`, `isOnlyMeetOnce`, `meetExec`, `expireExec`: 3.4's server-only cond
+  columns) written onto the excel conds; a cond the excel lacks, a repeated cond or an unknown
+  field fails the load.
 - `server/activity_exec.rs`: `ActivityDayExec` and `NewActivityActionType`, the optional
   `Server/NewActivityExec.json` (`activityId`, `openDay`, `type`, `param`: official
   `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a
@@ -455,6 +461,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/daily_attendance.rs`: `DailyAttendanceConfig`, the optional
   `Server/DailyAttendanceConfig.json`: one object of encounter point amounts, each absent key a
   built-in default, an unknown key failing the load; read as `DailyTaskTables::attendance`.
+- `server/daily_task_finish_exec.rs`: `DailyTaskFinishExecRow` (`cycleCount`, `finishExec` of
+  `DailyTaskAction` with `DailyTaskCondType` and `DailyTaskActionType`), the optional
+  `Server/DailyTaskFinishExec.json` keyed by daily task id: 3.4's server-only finish actions and
+  quest cycle count, an absent file an empty table, an unknown field or type failing the load;
+  read as `DailyTaskTables::finish_execs`.
 - `server/daily_task_pool.rs`: `DailyTaskPoolRow` (`weight`, `tagVec` of `DailyTaskTag`,
   `relatedTag`, `statisfiedCondComb`, `statisfiedCond` of `DailyTaskSatisfiedCond` with
   `DailyTaskConditionType`), the optional `Server/DailyTaskPool.json` keyed by daily task id:
@@ -473,6 +484,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
+- `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
+  (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
+  `GcgTables::card_limits`; a repeated card or unknown field fails the load.
 - `server/group_link_default.rs`: The optional `Server/GroupLinksBundleDefault.json` overlay
   (`bundleId`, `isDefaultActivate`), written onto the group link bundle rows; a bundle the excel
   lacks, or one listed twice, fails the load.
@@ -484,7 +498,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `height` optional, `sceneGroupMap`, `groupUnits`); a size of 0 or below, a unit that is not
   `VirtualFurnitrue` or listed twice, or a group two pieces name fails the load.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
-  maintainer-confirmed, `Inferred` hand-written and unchecked), the optional
+  maintainer-confirmed, `Inferred` hand-written and unchecked, `Extracted` server-only overlay
+  rows), the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs, gain items (`{"itemId",
   "count"}`) and the finish and fail combs the 7.2 binout leaves `LOGIC_NONE`; `seededFrom` is
   accepted and ignored; a repeated `subId` or an unknown key fails the load.

@@ -124,7 +124,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** in co-op, both players past open state 3303 with a valid deck, the host
     sends the guest a card game duel invite; the guest gets the duel prompt with a 30 s countdown
     and the host sees no error toast.
-- `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts, faces (as face
+- `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts (capped at
+  `GcgTables::card_limits` as official `addCard`, refused at the limit), faces (as face
   types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`,
   `GCGDSCardFaceUnlockNotify`, `GCGDSCardBackUnlockNotify` and `GCGDSFieldUnlockNotify`; gained
   cards and faces report to the watchers.
@@ -133,6 +134,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [x] **In-game:** `give` a card face item of an owned card; the collection lists the face as
     unlocked at once, without a relog (7.2: `GCGDSCardFaceUnlockNotify` 25533).
   - [x] **In-game:** buy a card in the card shop; its count in the collection rises at once.
+  - [ ] **In-game:** with `Server/Gcg/CardLimit.json` in the pack, `give` an action card's item
+    until the card holds two copies, then once more; the collection still shows two.
   - [x] **In-game:** use a platinum card face item, then relog; the collection lists the
     platinum face as unlocked for its card.
   - [x] **In-game:** `give` a card back item and a field item, then open a deck's appearance

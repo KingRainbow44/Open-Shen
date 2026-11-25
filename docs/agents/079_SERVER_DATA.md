@@ -347,6 +347,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `RockController_CYJY` 70900102; `AllElemController` 70900063. Post-3.4 tablets have no row:
   70292148 to 70292150 and 70292156 (`*Tablet_FollowMove`) and 73176102 (`IceTablet_WithSnow`);
   only 70292149 is placed in 7.2 (group 133116048, which has no trigger).
+- `[11-24-2026]` The pack carries `Server/MonsterController.json`, a server-only overlay table
+  (source label `Extracted`, `{"monsterId", "serverController"}`, 11 rows) and the three
+  `Scripts/Monster/` controllers it names, `Test_Mole_MoraDrop` and `SubFieldDrop_Mimik_Ice`
+  among them. Official 3.4 runs only their `OnDie` (049's progress line); Open Shen does not read
+  them yet.
 
 ### Vision level grid widths and ranges
 
@@ -636,6 +641,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - [11-20-2026] `ReliquaryPowerupWeight` is seeded with Grasscutter's 90, 9, 1 per hundred (pack
   format 2.3), so power ups roll; still fan-made, not official.
+- [11-24-2026] The pack carries `Server/ReliquaryMainPropGuarantee.json`, a server-only overlay
+  table (source label `Extracted`) of the 26 guarantee rows (`mainPropId`, `propType`,
+  `baseGuaranteeCount`, `baseGuaranteeCountRange`). Still missing: the guarantee depot id of each
+  set, a server-only `ReliquarySetExcelConfig` column (0, 1 or 2) official checks before any
+  guarantee runs; until a table carries it the guarantee is not built (055's progress line).
+  `ReliquaryMainStatWeight`, `ReliquarySubStatWeight` and `ReliquaryPowerupWeight` in the same pack
+  are read as before.
 
 ### Strongbox output pools
 
@@ -908,6 +920,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   35104, "param2": 0, "param3": 0}]}`. `type` is a 3.4 `CONDITION_*` name, the comb a `LOGIC_*`
   one; a row left out, or with weight 0, is never drawn. `taskCycleRefreshTimes` and the finish
   actions are not in it.
+- [11-24-2026] Finish actions and cycle counts filled: the pack carries
+  `Server/DailyTaskFinishExec.json`, a server-only overlay table (source label `Extracted`), one
+  row per daily task id with `cycleCount` and the optional `finishExec` list (3.4's
+  `DailyTaskAction`: `condType`, `condParam`, `type`, `param`), read into
+  `DailyTaskTables::finish_execs` and run by 060's finish step and pools
+  (`feat/resources-extracted-overlays`). Quest tasks without a row have no cycle limit.
 
 ### Challenge settle and counting
 
@@ -1122,6 +1140,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so a pack without the file behaves as before. 5049's `GROUP_BUNDLE_FINISHED` cond 50490402 is
   evaluated only once the file carries group 504901 with it. The blossom stand-in above applies
   only to an activity none of whose groups the file holds.
+
+- `[11-24-2026]` Cond server columns filled: the pack carries
+  `Server/NewActivityCondExcelConfigData.json`, a server-only overlay table (source label
+  `Extracted`) with `defaultState`, `isOnlyMeetOnce`, `meetExec` and `expireExec` for 1,135 of the
+  3,063 7.2 conds, written onto `ActivityCondRow` (017) and read by 062's `eval_group` and
+  `next_state` (`feat/resources-extracted-overlays`). Conds without a row keep the stand-in above.
+  The execs are loaded but not run yet (062's progress line).
 
 ### Sign-in, bonus and op activity schedules
 
@@ -2549,6 +2574,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   limit. One recording per card kind (character, action, and each action card cap seen).
 - **Recoverable:** partial (a card never pushed to its cap keeps a guessed limit).
 - **Recorded:** `[11-24-2026]` plan 074, `feat/proto-v72-m8-recovery-r2`.
+- [11-24-2026] Filled: the pack carries `Server/Gcg/CardLimit.json`, a server-only overlay table
+  (source label `Extracted`), `[{"cardId": 1101, "limit": 1}]`, 146 rows (character cards 1,
+  action cards 2), read as `GcgTables::card_limits` and enforced by `items.rs` as official
+  `addCard` (`feat/resources-extracted-overlays`). Cards newer than the table carry no row and
+  stay uncapped.
 
 ### Mist trial level execs
 

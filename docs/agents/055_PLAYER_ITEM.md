@@ -1766,3 +1766,22 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `auto_pick_drop_info` for 050's statue claim. Test
   `an_auto_pick_list_carries_equipment_and_stacks_by_guid_and_sums_the_rest_per_id`, seen failing
   first. Whether the 7.2 reward panel opens on it is an in-game check on the seam's `interact.rs`.
+- [11-24-2026] (21:55:00) Main stat guarantee, read for `feat/resources-extracted-overlays` and
+  not built: the pack now carries `Server/ReliquaryMainPropGuarantee.json` (26 rows, a server-only
+  overlay table: `{"mainPropId", "propType", "baseGuaranteeCount", "baseGuaranteeCountRange"}`),
+  but official 3.4 `generateReliquaryMainPropId` only guarantees for an artifact whose set row
+  carries a guarantee depot id (1 or 2), a server-only `ReliquarySetExcelConfig` column that
+  neither the 7.2 set table nor the pack holds (`079#artifact-stat-weights`). Without it every
+  artifact keeps its rolled main prop, so the table has no reader yet. The official rule, for when
+  the column lands:
+  - Load: each row's depot is its main prop's `propDepotId`; `min = ceil(range[0] * base)`,
+    `max = ceil(range[1] * base)`; the guaranteed depots are those depots.
+  - Generate: roll the main prop as now first. Only a rank 5 artifact whose main depot is
+    guaranteed and whose set has guarantee depot 1 or 2 goes on. Per player and guarantee depot, a
+    map of main prop id to `(miss, guarantee)`. For every guarantee row: a held entry with
+    `min <= guarantee <= max` becomes `(miss + 1, guarantee)`, and is a trigger when its depot is
+    the artifact's and its held `miss >= guarantee`; anything else becomes `(1, rand(min, max))`.
+    The best trigger (largest `miss - guarantee`, then largest guarantee, then smallest id)
+    replaces the rolled prop. The result's entry gets `miss = 0`, and a new
+    `guarantee = rand(min, max)` when a trigger chose it. The new map replaces the old one and is
+    saved with the player.

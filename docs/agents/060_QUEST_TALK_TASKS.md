@@ -1215,3 +1215,42 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `_Lv2` exquisite, `_Lv3` precious, `_Lv4` and `_Lv5` luxurious (`Lv5` an orchestrator
   assumption). The test changed first and failed on the old mapping. In-game check on
   `daily/attendance.rs`, not run.
+- [11-24-2026] (20:55:00) Finish actions, sure and possible pools and quest cycle counts, on
+  `feat/resources-extracted-overlays`, official 3.4 `execFinishAction`, `isActionCondSatisfied`,
+  `addDailyTaskIntoSurePool`, `addDailyTaskIntoPossiblePool`, `chooseTaskFromSurePool`,
+  `chooseTaskFromPossiblePool`, `onDailyTaskFinish`, `isDailyTaskAvailableInQuestCycle` and
+  `resetQuestCycleCountByPoolId`:
+  - Resource: the optional `Server/DailyTaskFinishExec.json`, a server-only overlay table in the
+    pack (`079#daily-commission-pools`), one row per daily task id:
+    `{"id": 20700, "cycleCount": 1, "finishExec": [{"condType": "DAILY_TASK_COND_VAR_GT",
+    "condParam": [20700, 2, 2], "type": "DAILY_TASK_ACTION_ADD_POSSIBLE_POOL", "param": [23300,
+    3]}]}`; `finishExec` optional, short param lists read 0 past their end. `DailyTaskFinishExecRow`,
+    `DailyTaskAction`, `DailyTaskActionType` (3.4's six `DAILY_TASK_ACTION_*`) and
+    `DailyTaskCondType` (3.4's five `DAILY_TASK_COND_*`) in `open-shen-resources`, read into
+    `DailyTaskTables::finish_execs`; absent is empty, unknown fields refused.
+  - Finish (`addDailyTaskProgress` order): reward, then the row's actions in data order, then the
+    cycle count. An action whose cond fails is skipped; a cond compares
+    `var(condParam[0], condParam[1])` signed with `condParam[2]`. `SET_VAR`, `INC_VAR`,
+    `DEC_VAR` go through `set_var`; `ADD_SURE_POOL` and `ADD_POSSIBLE_POOL` need `is_open` and a
+    known task. A possible pool add resizes the queue to `CONST_VALUE_DAILY_TASK_PARAM[4]` (the
+    possible pool count, 5 in 7.2) and inserts at index `param[1]`. A failing action stops the
+    rest. Official's index past the queue is undefined behaviour its load check refuses; here the
+    action fails instead.
+  - Cycle: a finished quest task's count goes up by one. In the common pool a quest task whose
+    row's `cycleCount` its count has reached is no candidate; a pool with no candidate takes the
+    backup list and clears the counts of every task of that pool. A task without a row has no
+    cycle limit.
+  - Generate: refresh times config, the sure pool (each task not yet issued and meeting the
+    exclude tags is issued while room is left; the rest stay for the next refresh), the front
+    possible pool (popped whether or not it issues; its tasks grouped by `poolId` in pool id
+    order, minus issued ones; per group one uniform pick among those meeting the exclude tags,
+    until full), then the common pool. Not built, as in the common pool: exclusive quest NPCs,
+    closed task ids, replaced groups.
+  - State in `DailyTasks` and its save part: `sure_pool`, `possible_pools` (a queue of sets) and
+    `cycle_counts` (task id to count), new fields 16 to 18 of `DailyTaskCompBin`.
+  - Tests: the row golden and loader (unknown field refused, absent empty); pure `generate` tests
+    for the sure pool (issued, kept when full or tag-excluded), the possible pool (one per pool
+    group, front popped) and the cycle filter and reset; ECS tests for each action, a failing
+    cond skipping, a failing action stopping the rest and the cycle count going up; the save
+    round trip.
+  - In-game: finish a commission whose row adds to a pool; a later day issues that task.

@@ -518,6 +518,9 @@ Initial tables:
 | `MonsterDropTag` | `dropTag`, `minLevel` | AstaPS `src/main/resources/defaults/data/MonsterDrop.json` (fan-made; `index` written as `dropTag`), the official `findMonsterDropConfig` shape; AstaPS-Resource `MonsterMapping.json` holds no tag | seeded | 049, M3 |
 | `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` and `BinOutput/Quest/` (fan-made accept conds, begin execs and combs, written by `seed-quest-accept`, which 058's Data section details; quest 0 placeholders left out) | seeded | 058, 059, M5 |
 | `DailyTaskPool` | `id` | none: server-only 3.4 `DailyTaskExcelConfigData` columns, `{"id", "weight", "tagVec", "relatedTag", "statisfiedCondComb", "statisfiedCond"}` (`079#daily-commission-pools`) | optional; read (absent is empty, the common pool then draws nothing) | 060 |
+| `DailyTaskFinishExec` | `id` | none: server-only 3.4 `DailyTaskExcelConfigData` columns, `{"id", "cycleCount", "finishExec": [{"condType", "condParam", "type", "param"}]}` (`079#daily-commission-pools`); a server-only overlay table, source label `Extracted` | optional; read (absent: no finish actions, no cycle limits) | 060 |
+| `Gcg/CardLimit` (a rule 1 table in the `Gcg/` folder) | `cardId` | none: 3.4's server-only `GCGDeckCardExcelConfig::limit`, `{"cardId", "limit"}` (`079#card-game-card-count-limits`); a server-only overlay table, source label `Extracted` | optional; read (absent: no copy limit) | 074 |
+| `NewActivityCondExcelConfigData` server columns | `condId` | none: 3.4's server-only cond columns, `{"condId", "defaultState", "isOnlyMeetOnce", "meetExec", "expireExec"}` written onto the client table's rows (`079#activity-schedules-and-conditions`); keeps the official name; a server-only overlay table, source label `Extracted` | optional; read (absent: the `LOGIC_OR` stand-in, no execs) | 017, 062 |
 | `TeamCounterAvatars` | `counter` | AstaPS moon phase and hexenzirkel avatar id lists (fan-made) | seed available | 057, M4 |
 | `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client; `id` written as `affixId`) | seeded | 055, M2 |
 | `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seeded (pack format 2.3) | 055, M4 |
@@ -1174,3 +1177,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   (human): a rule 1 file keyed by `groupId` and `configId`, rule 6 not applying, generated from
   the pack's viewpoint rows and group scripts (73 rows on 7.2.0). Open Shen reads it (017); the
   generator waits on the pack repository.
+- [11-24-2026] (20:40:24) `QuestAccept`'s `source` gains `Extracted`, the label of server-only
+  overlay rows the pack ships as extracted data (`feat/resources-extracted-overlays`); the server
+  reads them as it reads every other label. No `format_minor` bump (a label is not a field), but a
+  pack carrying `Extracted` fails to load on a server without it.

@@ -1,0 +1,6 @@
+[
+  {"id": 9101, "cycleCount": 2, "finishExec": [
+    {"condType": "DAILY_TASK_COND_NONE", "condParam": [],
+     "type": "DAILY_TASK_ACTION_ADD_SURE_POOL", "param": [9102]}]},
+  {"id": 9102, "cycleCount": 1}
+]
