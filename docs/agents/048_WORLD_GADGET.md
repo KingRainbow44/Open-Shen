@@ -323,8 +323,8 @@ pub enum InteractOp { Start, Finish }              // InterOpType
 
 /// InteractType, client codes; M2 has these, `PickItem` and the rest join with their kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InteractKind { None, Gather, OpenChest, EnvAnimal, GadgetEnvAnimal }
-// None: only the interact row drives it; EnvAnimal (049's monsters) answers NONE,
+pub enum InteractKind { Consume, Gather, OpenChest, EnvAnimal, GadgetEnvAnimal }
+// Consume: only the interact row drives it; EnvAnimal (049's monsters) answers NONE,
 // GadgetEnvAnimal answers ENV_ANIMAL (13), official `GadgetEnvAnimalComp::getInteractType`
 
 #[derive(Clone, Debug, PartialEq, Eq)]

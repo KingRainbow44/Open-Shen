@@ -42,10 +42,10 @@ impl InteractOp {
     }
 }
 
-/// `GadgetInteractRsp.interact_type`; `None` for a gadget only its interact row drives.
+/// `GadgetInteractRsp.interact_type`; `Consume` for a gadget only its interact row drives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractKind {
-    None,
+    Consume,
     Gather,
     OpenChest,
     /// Answers `NONE`: official monsters keep `Entity::getInteractType`.
@@ -59,7 +59,7 @@ pub enum InteractKind {
 impl InteractKind {
     pub const fn code(self) -> InteractType {
         match self {
-            Self::None | Self::EnvAnimal => InteractType::NONE,
+            Self::Consume | Self::EnvAnimal => InteractType::NONE,
             Self::Gather => InteractType::GATHER,
             Self::OpenChest => InteractType::OPEN_CHEST,
             Self::GadgetEnvAnimal => InteractType::ENV_ANIMAL,
@@ -378,7 +378,7 @@ pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
     } else if world.get::<View>(gadget).is_some() {
         InteractKind::View
     } else {
-        InteractKind::None
+        InteractKind::Consume
     }
 }
 
@@ -540,7 +540,7 @@ mod tests {
             planned.effect,
             InteractEffect::SetState(GadgetState::GEAR_START)
         );
-        assert_eq!(planned.kind, InteractKind::None);
+        assert_eq!(planned.kind, InteractKind::Consume);
         let gear = planned.gadget;
         let applied = apply(&mut fixture.harness.world, planned);
         fixture.harness.settle();
