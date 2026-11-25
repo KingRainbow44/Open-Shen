@@ -85,7 +85,7 @@ pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo
         let now = world.resource::<WallClock>().now();
         info.applied_modifiers = modifiers
             .iter()
-            .map(|modifier| applied_modifier(world, modifier, now))
+            .map(|modifier| applied_modifier(world, entity, modifier, now))
             .collect();
     }
     if let Some(values) = world.get::<GlobalValues>(entity) {
@@ -120,15 +120,14 @@ fn owner_uid(world: &World, entity: Entity) -> Option<Uid> {
 
 fn applied_modifier(
     world: &World,
+    owner: Entity,
     modifier: &AppliedModifier,
     now: open_shen_types::UnixMillis,
 ) -> AbilityAppliedModifier {
     let exist_ms = now.0.saturating_sub(modifier.applied_at.0);
     AbilityAppliedModifier {
         modifier_local_id: i32::try_from(modifier.config_index).unwrap_or(i32::MAX),
-        parent_ability_entity_id: modifier
-            .parent_entity
-            .map_or(0, |parent| entity_id(world, parent)),
+        parent_ability_entity_id: parent_entity_id(world, owner, modifier.parent_entity),
         parent_ability_name: Some(hash_string(modifier.parent_name.0)),
         parent_ability_override: Some(override_string(modifier.parent_override)),
         instanced_ability_id: modifier.parent_ability.0,
@@ -145,6 +144,16 @@ fn applied_modifier(
         sbuff_uid: modifier.server_buff_uid,
         is_serverbuff_modifier: modifier.scope == ModifierScope::ServerBuff,
         ..AbilityAppliedModifier::default()
+    }
+}
+
+/// Official `ActorModifier::toClient`: 0 for the owner's own ability, all ones for a gone caster.
+fn parent_entity_id(world: &World, owner: Entity, parent: Option<Entity>) -> u32 {
+    match parent {
+        None => 0,
+        Some(parent) if parent == owner => 0,
+        Some(parent) if world.get_entity(parent).is_err() => u32::MAX,
+        Some(parent) => entity_id(world, parent),
     }
 }
 
@@ -394,7 +403,7 @@ mod tests {
         assert_eq!(info.applied_modifiers.len(), 2);
         let first = &info.applied_modifiers[0];
         assert_eq!(first.instanced_modifier_id, 3);
-        assert_eq!(first.parent_ability_entity_id, harness.entity_id(avatar));
+        assert_eq!(first.parent_ability_entity_id, 0);
         assert_eq!(first.parent_ability_name, Some(hash_string(SWORD.0)));
         assert_eq!(
             first.parent_ability_override,
@@ -420,6 +429,38 @@ mod tests {
             info.applied_modifiers[0].parent_ability_entity_id,
             SCENE_ENTITY_ID.raw()
         );
+    }
+
+    #[test]
+    fn a_team_modifier_from_an_avatar_ability_syncs_the_avatar_entity_id() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        let modifier = testing::modifier(avatar, InstancedAbilityId(7), 6);
+        apply_modifier(&mut harness.world, team, modifier).unwrap();
+
+        let info = ability_sync_state(&harness.world, team);
+
+        assert_eq!(
+            info.applied_modifiers[0].parent_ability_entity_id,
+            harness.entity_id(avatar)
+        );
+    }
+
+    #[test]
+    fn a_modifier_whose_caster_is_gone_syncs_all_ones() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let monster = harness.monster(scene, OWNER);
+        let modifier = testing::modifier(monster, InstancedAbilityId(1), 3);
+        apply_modifier(&mut harness.world, avatar, modifier).unwrap();
+        harness.world.despawn(monster);
+
+        let info = ability_sync_state(&harness.world, avatar);
+
+        assert_eq!(info.applied_modifiers[0].parent_ability_entity_id, u32::MAX);
     }
 
     #[test]
