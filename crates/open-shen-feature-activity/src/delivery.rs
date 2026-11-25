@@ -1,4 +1,4 @@
-//! Official `DeliveryActivity`'s failed watchers; its days, rewards and detail are not built.
+//! Official `DeliveryActivity`'s failed watchers and day index; its rewards are not built.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::api::state;
@@ -6,6 +6,8 @@ use open_shen_player_quest::state::QuestState;
 use open_shen_player_watcher::{
     self as watcher, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed,
 };
+use open_shen_proto::game::DeliveryActivityDetailInfo;
+use open_shen_proto::game::activity_info::Detail;
 use open_shen_resources::NewActivityType;
 use open_shen_types::QuestId;
 
@@ -14,11 +16,13 @@ use crate::dungeon_context::opening_of_type;
 use crate::event::ActivityTriggerFailed;
 use crate::ids::ActivityId;
 use crate::kind::ActivityKind;
+use crate::record::Activities;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: add_watchers,
     on_login: add_watchers,
     on_settle: remove_watchers,
+    detail,
     ..ActivityKind::base(NewActivityType::Delivery)
 };
 
@@ -82,6 +86,22 @@ fn raise_failed(
             emit(world, ActivityTriggerFailed { uid, activity_id });
         }
     }
+}
+
+/// Official `toClient`, day index only: no finished quest or daily reward is kept.
+fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
+    let record = world.get::<Activities>(player)?.get(activity)?;
+    let schedule = record.schedule_id;
+
+    let day = schedule_day_index(world, schedule).unwrap_or(0);
+    let data = world.resource::<GameData>().0.clone();
+    let listed = data.activity().delivery.day(schedule.0, day).is_some();
+    let day_index = if listed { day } else { 0 };
+
+    Some(Detail::DeliveryInfo(DeliveryActivityDetailInfo {
+        day_index,
+        ..DeliveryActivityDetailInfo::default()
+    }))
 }
 
 #[cfg(test)]
@@ -172,6 +192,24 @@ mod tests {
         raise_failed(&mut harness.world, player, fly, every);
         harness.settle();
         assert!(harness.caught().trigger_failures.is_empty());
+    }
+
+    #[test]
+    fn the_detail_counts_days_from_one_and_zero_past_the_last_daily_row() {
+        let mut harness = open_delivery();
+        let day_index = |harness: &Harness| {
+            let detail = detail(&harness.world, harness.player, ActivityId(DELIVERY));
+            match detail {
+                Some(Detail::DeliveryInfo(info)) => info.day_index,
+                other => panic!("no delivery detail: {other:?}"),
+            }
+        };
+
+        assert_eq!(day_index(&harness), 1);
+        harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS + 3_600_000));
+        assert_eq!(day_index(&harness), 2);
+        harness.advance_to(UnixMillis(BEGIN.0 + 2 * DAY_MS + 3_600_000));
+        assert_eq!(day_index(&harness), 0);
     }
 
     #[test]

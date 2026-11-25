@@ -88,8 +88,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     look at the activity; the expired part shows as ended, matching the client's own countdown.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
-  `ActivityTriggerFailed` for each unfinished quest of the current day listing it. No detail,
-  daily reward or day storage.
+  `ActivityTriggerFailed` for each unfinished quest of the current day listing it. The detail
+  carries the day index (0 past the last daily row); no finished quests, daily reward or day
+  storage.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5006001 5006
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, take the first day's delivery 4112102 from its
     talk, then glide; the delivery fails and rolls back to its talk quest 4112101.
