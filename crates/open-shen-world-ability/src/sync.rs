@@ -3,18 +3,22 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityAppliedAbility, AbilityAppliedModifier, AbilityChangeNotify, AbilityControlBlock,
-    AbilityEmbryo, AbilityString, AbilitySyncStateInfo, AnimatorParameterValueInfoPair,
-    AvatarEnterSceneInfo, MPLevelEntityInfo, ModifierDurability, SceneEntityInfo, SceneTeamAvatar,
-    TeamEnterSceneInfo, ability_string,
+    AbilityEmbryo, AbilityInvocationsNotify, AbilityInvokeEntry, AbilityInvokeEntryHead,
+    AbilityMetaModifierChange, AbilityString, AbilitySyncStateInfo, AnimatorParameterValueInfoPair,
+    AvatarEnterSceneInfo, ForwardType, MPLevelEntityInfo, ModifierDurability, SceneEntityInfo,
+    SceneTeamAvatar, TeamEnterSceneInfo, ability_invoke_entry::AbilityData, ability_string,
 };
 use open_shen_resources::AbilityKey;
 use open_shen_types::Uid;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::entities::TeamEntity;
 
 use crate::exec::mixins::recover_infos;
 use crate::instance::{Abilities, AbilityInstance, DEFAULT_OVERRIDE, InitState};
+use crate::invoke::MAX_INVOKES;
 use crate::modifier::{AbilityConfig, AppliedModifier, ModifierScope, Modifiers};
 use crate::values::{GlobalValues, ServerGlobalValues, scalar_entries};
 
@@ -219,6 +223,106 @@ pub(crate) fn mp_level_enter(world: &World, level: Entity, info: &mut MPLevelEnt
 pub(crate) fn team_enter(world: &World, team: Entity, info: &mut TeamEnterSceneInfo) {
     info.ability_control_block = Some(ability_control_block(world, team));
     info.team_ability_info = Some(ability_sync_state(world, team));
+}
+
+/// Peers' live modifiers as their owners' adds; the 7.2 client drops them from a not-inited sync.
+pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
+        return;
+    };
+    let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    else {
+        return;
+    };
+
+    let adds = peer_modifier_adds(world, scene, finished.uid);
+    for invokes in adds.chunks(MAX_INVOKES) {
+        let notify = AbilityInvocationsNotify {
+            invokes: invokes.to_vec(),
+            ..AbilityInvocationsNotify::default()
+        };
+        send(world, Recipient::Player(finished.uid), notify);
+    }
+}
+
+/// Other players' avatars and team entities in `scene`, in entity id order.
+fn peer_modifier_adds(world: &mut World, scene: Entity, joiner: Uid) -> Vec<AbilityInvokeEntry> {
+    let mut holders: Vec<(u32, Entity)> = world
+        .query::<(Entity, &InScene, &Modifiers)>()
+        .iter(world)
+        .filter(|(_, in_scene, _)| in_scene.scene == scene)
+        .map(|(entity, in_scene, _)| (in_scene.id.raw(), entity))
+        .collect();
+    holders.sort_unstable();
+
+    let mut adds = Vec::new();
+    for (id, holder) in holders {
+        let shared =
+            world.get::<Avatar>(holder).is_some() || world.get::<TeamEntity>(holder).is_some();
+        if !shared || owner_uid(world, holder).is_none_or(|owner| owner == joiner) {
+            continue;
+        }
+        let modifiers = world
+            .get::<Modifiers>(holder)
+            .into_iter()
+            .flat_map(Modifiers::iter);
+        adds.extend(modifiers.filter_map(|modifier| modifier_add(world, id, holder, modifier)));
+    }
+    adds
+}
+
+/// The add as the owner's client sends it: a parent on another entity goes by name and target.
+fn modifier_add(
+    world: &World,
+    holder_id: u32,
+    holder: Entity,
+    modifier: &AppliedModifier,
+) -> Option<AbilityInvokeEntry> {
+    if modifier.scope != ModifierScope::Ability || modifier.is_mute_remote {
+        return None;
+    }
+
+    let parent = modifier.parent_entity?;
+    let foreign = (parent != holder).then_some(parent);
+    let parent_ability_name = match foreign {
+        Some(parent) => {
+            let instance = world
+                .get::<Abilities>(parent)?
+                .get(modifier.parent_ability)?;
+            Some(AbilityString {
+                r#type: Some(ability_string::Type::Str(instance.config.name.clone())),
+                ..AbilityString::default()
+            })
+        }
+        None => None,
+    };
+    let local_id = i32::try_from(modifier.config_index).unwrap_or(i32::MAX);
+    let head = AbilityInvokeEntryHead {
+        modifier_config_local_id: if foreign.is_some() { 0 } else { local_id },
+        target_id: foreign.map_or(0, |parent| entity_id(world, parent)),
+        instanced_modifier_id: modifier.id.0,
+        instanced_ability_id: modifier.parent_ability.0,
+        ..AbilityInvokeEntryHead::default()
+    };
+    let change = AbilityMetaModifierChange {
+        parent_ability_override: foreign.and_then(|_| override_string(modifier.parent_override)),
+        parent_ability_name,
+        attached_instanced_modifier: modifier.attached.clone(),
+        modifier_local_id: local_id,
+        apply_entity_id: modifier.apply_entity_id,
+        is_attached_parent_ability: modifier.is_attached_parent_ability,
+        ..AbilityMetaModifierChange::default()
+    };
+
+    Some(AbilityInvokeEntry {
+        entity_id: holder_id,
+        head: Some(head),
+        ability_data: AbilityData::AbilityMetaModifierChange(change),
+        forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+        ..AbilityInvokeEntry::default()
+    })
 }
 
 #[cfg(test)]
@@ -648,5 +752,112 @@ mod tests {
         assert!(team.ability_control_block.is_some());
         let gadget_state = appear.entity_authority_info.unwrap().ability_info.unwrap();
         assert!(gadget_state.is_inited);
+    }
+
+    #[test]
+    fn a_joiner_gets_each_peers_live_modifiers_as_their_adds() {
+        use open_shen_proto::game::{
+            AbilityInvokeEntryHead, AbilityMetaModifierChange, ForwardType,
+            ability_invoke_entry::AbilityData,
+        };
+        use open_shen_types::SceneId;
+        use open_shen_world_scene::enter::TransferReason;
+
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let host = harness.enter(OWNER, scene, Vec3::ZERO);
+        let guest = harness.enter(testing::GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        let (host_id, team_id) = (harness.entity_id(host), harness.entity_id(team));
+        let world = &mut harness.world;
+        let own = AppliedModifier {
+            config_index: 2,
+            ..testing::modifier(host, InstancedAbilityId(1), 3)
+        };
+        let muted = AppliedModifier {
+            is_mute_remote: true,
+            ..testing::modifier(host, InstancedAbilityId(1), 4)
+        };
+        let buff = AppliedModifier {
+            scope: ModifierScope::ServerBuff,
+            ..testing::modifier(host, InstancedAbilityId(1), 5)
+        };
+        let shield = AppliedModifier {
+            apply_entity_id: host_id,
+            is_attached_parent_ability: true,
+            config_index: 1,
+            ..testing::modifier(host, InstancedAbilityId(1), 6)
+        };
+        for (holder, modifier) in [(host, own), (host, muted), (host, buff), (team, shield)] {
+            apply_modifier(world, holder, modifier).unwrap();
+        }
+        let guests = testing::modifier(guest, InstancedAbilityId(1), 7);
+        apply_modifier(world, guest, guests).unwrap();
+        harness.clear_sent();
+
+        let finished = |uid| TransferFinished {
+            uid,
+            scene_id: SceneId(3),
+            reason: TransferReason::Login,
+        };
+        on_transfer_finished(&mut harness.world, &finished(testing::GUEST));
+
+        let add = |entity_id, head: AbilityInvokeEntryHead, change: AbilityMetaModifierChange| {
+            AbilityInvokeEntry {
+                entity_id,
+                head: Some(head),
+                ability_data: AbilityData::AbilityMetaModifierChange(change),
+                forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+                ..AbilityInvokeEntry::default()
+            }
+        };
+        let own_add = add(
+            host_id,
+            AbilityInvokeEntryHead {
+                modifier_config_local_id: 2,
+                instanced_modifier_id: 3,
+                instanced_ability_id: 1,
+                ..AbilityInvokeEntryHead::default()
+            },
+            AbilityMetaModifierChange {
+                modifier_local_id: 2,
+                ..AbilityMetaModifierChange::default()
+            },
+        );
+        let shield_add = add(
+            team_id,
+            AbilityInvokeEntryHead {
+                target_id: host_id,
+                instanced_modifier_id: 6,
+                instanced_ability_id: 1,
+                ..AbilityInvokeEntryHead::default()
+            },
+            AbilityMetaModifierChange {
+                parent_ability_name: Some(AbilityString {
+                    r#type: Some(ability_string::Type::Str("Avatar_Test_Config".to_owned())),
+                    ..AbilityString::default()
+                }),
+                modifier_local_id: 1,
+                apply_entity_id: host_id,
+                is_attached_parent_ability: true,
+                ..AbilityMetaModifierChange::default()
+            },
+        );
+        let sent = harness.sent::<AbilityInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Player(testing::GUEST));
+        assert_eq!(sent[0].1.invokes, [own_add, shield_add]);
+
+        on_transfer_finished(&mut harness.world, &finished(OWNER));
+        let sent = harness.sent::<AbilityInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Player(OWNER));
+        let ids: Vec<_> = sent[0]
+            .1
+            .invokes
+            .iter()
+            .map(|entry| entry.entity_id)
+            .collect();
+        assert_eq!(ids, [harness.entity_id(guest)]);
     }
 }

@@ -375,6 +375,7 @@ fn modifier_change(
         apply_entity_id: change.apply_entity_id,
         attached: change.attached_instanced_modifier.clone(),
         is_attached_parent_ability: change.is_attached_parent_ability,
+        is_mute_remote: change.is_mute_remote,
         durability: None,
         is_durability_zero: change.is_durability_zero,
         server_buff_uid: head.server_buff_uid,

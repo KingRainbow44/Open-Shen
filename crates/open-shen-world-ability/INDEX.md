@@ -364,7 +364,8 @@ authorities read.
   owner only, a team entity's included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks (the entity and team avatar ones send an
-  avatar's state not inited, so a peer's 7.2 client builds it from the embryos).
+  avatar's state not inited, so a peer's 7.2 client builds it from the embryos), and
+  `on_transfer_finished` (peers' live modifiers to an arriving player, as their owners' adds).
   - [ ] **In-game:** in co-op, the host's Zhongli at constellation 2 uses his burst within 40 m of
     the guest; the guest sees the meteor fall, the Jade Shield shell on its own avatar and its
     shield bar.

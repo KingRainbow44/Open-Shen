@@ -90,6 +90,7 @@ fn build(r: &mut Registrar) {
     r.on_notify::<ClientAbilityInitFinishNotify>(init::on_init_finish);
     r.on_notify::<ClientAbilitiesInitFinishCombineNotify>(init::on_init_finish_combine);
     r.on_notify::<ClientAbilityChangeNotify>(init::on_ability_change);
+    r.on_event(sync::on_transfer_finished);
 }
 
 fn init_world(world: &mut World, _: &WorldInit) {
