@@ -636,6 +636,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - [11-20-2026] `ReliquaryPowerupWeight` is seeded with Grasscutter's 90, 9, 1 per hundred (pack
   format 2.3), so power ups roll; still fan-made, not official.
+- [11-24-2026] The pack carries `Server/ReliquaryMainPropGuarantee.json`, a server-only overlay
+  table (source label `Extracted`) of the 26 guarantee rows (`mainPropId`, `propType`,
+  `baseGuaranteeCount`, `baseGuaranteeCountRange`). Still missing: the guarantee depot id of each
+  set, a server-only `ReliquarySetExcelConfig` column (0, 1 or 2) official checks before any
+  guarantee runs; until a table carries it the guarantee is not built (055's progress line).
+  `ReliquaryMainStatWeight`, `ReliquarySubStatWeight` and `ReliquaryPowerupWeight` in the same pack
+  are read as before.
 
 ### Strongbox output pools
 
