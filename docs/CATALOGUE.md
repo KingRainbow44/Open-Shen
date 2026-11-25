@@ -7522,8 +7522,12 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, open the Battle Pass
     level page; the reward track shows each level's rewards with a grade label instead of the `00
     Grade` placeholder, the mission tab opens, and close and Escape still work.
-  - [ ] **In-game:** open the Battle Pass, close it and open it again; the second time skips the
-    season intro page, and the gate log shows no undecodable cmd 21064.
+  - [ ] **In-game:** open the Battle Pass of a fresh season and watch the cutscene, close it,
+    relog and open it again; it opens on the level page with no cutscene or intro page, and the
+    gate log shows no undecodable cmd 21064.
+  - [ ] **In-game:** with a battle pass season whose intro was seen before the last login, open
+    the Battle Pass; the gate trace shows `BattlePassAllDataNotify` with `is_viewed` at 13 and
+    the level page opens without the season cutscene, which plays while that flag is false.
     - FAIL 2026-11-24 T2-1: the season intro replays on every open although `BattlePassAllDataNotify` and the schedule notify carry `is_viewed`
 - [x] **FEA-50** `TakeBattlePassRewardReq` claims a reached level's free reward, and its paid reward once the paid track is unlocked; a reward above the level or off its row is refused, a bad option does not stop the good ones, and a claimed reward shows claimed after a relog.
   - unit-tested: feature-shop `a_free_reward_is_taken_once`, `a_paid_reward_needs_the_paid_track`, `a_reward_above_the_current_level_or_off_its_row_is_refused`, `a_bad_option_does_not_stop_the_good_ones`, `a_claimed_levels_other_plans_stay_taken_after_a_relog`
@@ -7574,10 +7578,9 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     Gnostic Hymn" page; the Gnostic Hymn card shows $9.99 (`Tier_10`) and the Gnostic Chorus card
     $19.99 (`Tier_20`) instead of hourglasses, which needs all five products of the schedule's
     `product_info` priced.
-  - [ ] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" if the client still
-    offers it; `GetBattlePassProductRsp` answers 1542 with no product id, and no payment page or
-    `RechargeReq` follows. Record what the client shows for 1542.
-    - FAIL 2026-11-24 T2-1: with the Hymn owned the client sends no `GetBattlePassProductReq`; the page keeps offering "Unlock Gnostic Hymn", so the 1542 path is never reached
+  - [ ] **In-game:** with the Gnostic Hymn bought, press "Unlock Gnostic Hymn" (the 7.2 client
+    keeps it) and then the Hymn card; the card reads "Purchase complete" and the gate trace shows
+    no `GetBattlePassProductReq` for it, so the 7.2 client never reaches the 1542 refusal.
 - [x] **FEA-56** Buying the Gnostic Hymn, the Chorus or the upgrade (free recharge or admin): the Hymn unlocks the paid track (official `normalUnlockPaidBattlePass`: the schedule notify, then `BattlePassBuySuccNotify` with play type 1, `paid_platform_flags` 2); the Chorus and the upgrade add their ten levels' points and the Chorus reward once.
   - unit-tested: feature-shop `unlocking_the_paid_track_notifies_the_purchase`, `a_paid_track_is_flagged_bought_on_the_pc_platform`, `a_free_gnostic_hymn_unlocks_the_paid_track_once`, `a_free_gnostic_chorus_unlocks_the_paid_track_with_its_points_and_reward`, `the_upgrade_needs_the_hymn_and_adds_the_chorus_once`, `a_pass_with_no_season_another_schedule_a_wrong_tier_or_a_discount_type_is_refused`, `granting_the_paid_pass_needs_a_season`
   - see also: PLT-44, PLT-45
@@ -7586,11 +7589,12 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     with `product_play_type` 1, and the client's purchase popup names the Gnostic Hymn.
   - [ ] **In-game:** with a `battle-pass` calendar entry set through admin and `[game.shop]
     free_recharge` on, buy the Gnostic Hymn on the purchase page; the gate trace shows
-    `BattlePassBuySuccNotify` on 23496 with play type 1 at 2, the purchase page closes, the level
-    page no longer offers "Unlock Gnostic Hymn" (the schedule's `paid_platform_flags` 2 at 7)
-    without a relog, and a reached level's paid reward can be claimed.
-    - FAIL 2026-11-24 T2-1: the grant, prices and page close work; the level page keeps offering "Unlock Gnostic Hymn" after the Hymn, the upgrade and a reopen (the 7.2 schedule's paid flag at 8 is unmapped)
-    - FAIL 2026-11-25 B-21: with the Hymn bought and its paid reward claimed, the purchase page stays open and the level page still offers "Unlock Gnostic Hymn" after a relog
+    `BattlePassBuySuccNotify` on 23496 with play type 1 at 2, the Hymn card reads "Purchase
+    complete", the Chorus card offers the upgrade, and without a relog the Hymn badge on the level
+    page loses its lock (the schedule's `paid_platform_flags` 2 at 7) while "Unlock Gnostic Hymn"
+    stays, and a reached level's paid reward can be claimed.
+  - [ ] **In-game:** buy the Gnostic Hymn as above; a purchase result dialog opens, and closing it
+    closes the purchase page. Record what shows if no dialog opens and the page stays.
   - [x] **In-game:** on a fresh `battle-pass` season with `free_recharge` on, buy the Gnostic
     Chorus; the paid track unlocks, the pass rises 10 levels and the season's Chorus reward
     (schedule 7200: reward 1000072) arrives.

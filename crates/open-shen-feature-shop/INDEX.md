@@ -19,7 +19,8 @@ free behind `[game.shop] free_recharge` or granted by admin.
   nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
   schedule's options are drawn with, a level's track from one plan's list at most; the taken list
   marks every other plan's reward of a taken level's track taken),
-  `SetBattlePassViewedReq`, `BattlePassSetRewardPlanReq` (the plan goes to every tier the
+  `SetBattlePassViewedReq` (both notifies' own `is_viewed` follows the schedule's),
+  `BattlePassSetRewardPlanReq` (the plan goes to every tier the
   schedule offers, an option's 1-based position; the reply listing them, then the schedule
   notify),
   `GetBattlePassProductReq` (official `checkCanBuyBattlePass` first, a refusal's retcode with no

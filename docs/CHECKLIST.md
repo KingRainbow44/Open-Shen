@@ -31,7 +31,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
-  and the season intro replays on every open. Tests: FEA-49, FEA-55, FEA-56.
+  and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
+  sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
 - [ ] **R12-1** The Events Overview page stays blank for the new level list detail (rerun).
   Tests: FEA-246, FEA-257.
 - [ ] **L6-4** A guest near the host's constellation 2 Zhongli burst now sees the meteor and the
@@ -56,7 +57,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **CAT-3** The ore detector shows no cooldown ring. Tests: FEA-197.
 - [ ] **B-21** With the Gnostic Hymn bought and its paid reward claimed, the purchase page stays
   open and the level page still offers "Unlock Gnostic Hymn" after a relog (T2-1 on a later
-  build). Tests: FEA-56.
+  build). The button is 7.2 client behaviour; the page close is a new check to rerun. Tests: FEA-56.
 - [ ] **L6-19** The 7.2 `EvtAvatarEnterFocusNotify` carries an unmapped field 1 (-1); the guest
   still sees the aim. Tests: PRO-49.
 ## 2. Unbuilt work

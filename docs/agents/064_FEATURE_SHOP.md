@@ -351,7 +351,10 @@ Requests:
   then `buyLevelCostCoinNum` primogems per level (multiplied saturating, as `SAFE_MULTIPLY`).
   Official checks `isBattlePassClosed` (`FEATURE_CLOSED`) first; Open Shen has no feature switch
   (as 033 and 056), so the battle pass is never closed.
-- `SetBattlePassViewedReq { schedule_id }`: sets `viewed`.
+- `SetBattlePassViewedReq { schedule_id }`: sets `viewed`, with no notify (official). Both
+  schedule notifies carry `viewed` twice: in the schedule and as their own `is_viewed`, which
+  the 7.2 client reads to skip the season cutscene (agent pick: the same flag, as nothing else
+  reports a view).
 - `GetBattlePassProductReq`: official `checkCanBuyBattlePass` (`check_purchase`) first; a refusal
   answers its retcode (1542 for a pass already bought, `FAIL` for the upgrade without the Hymn or
   an unknown play type) with no schedule or product. Otherwise it answers the product id and price
@@ -1289,8 +1292,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
     out and a purchase of one is still `FAIL`); `battle_pass_products` takes them, so
     `PlayerRechargeDataNotify` lists their tiers and 024's `listPriceTier` prices `Tier_bp_N` on
     the `Tier_N` ladder (agent pick: the USD price of the `bp` tiers is not recovered).
-  - Close: on `BattlePassBuySuccNotify` the page closes for play types 1, 2, 4 and 5; the upgrade
-    (3) redraws it with the Chorus bought. v72 now maps `product_play_type` (2) and `add_point`
+  - Close: on `BattlePassBuySuccNotify` for play types 1, 2, 4 and 5 the page opens a result
+    dialog (the item popup when `item_list` has items) and closes when that dialog closes; the
+    upgrade (3) redraws it with the Chorus bought. v72 now maps `product_play_type` (2) and `add_point`
     (5), which never reached the client before.
   - Paid on this platform: the client tests `paid_platform_flags & (1 << category)` (category 2
     on PS4 and PS5, 1 elsewhere, official `getPlatformFlag`), a bit official
@@ -1325,3 +1329,17 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   `weekly_refresh` later than now (034's admin clock went back) restarts the cross watchers like a
   new week. Test seen failing first. Gate: fmt, workspace clippy with `-D warnings` and workspace
   tests pass.
+- [11-25-2026] (12:46:53) In-game B-21 on `fix/feature-shop-gnostic-hymn-page`, read from the
+  7.2 client:
+  - Cutscene: the pass's open path plays the season cutscene while the notifies' own bool (7.2
+    `BattlePassAllDataNotify` 13, `BattlePassCurScheduleUpdateNotify` 15, the dump name of the
+    schedule's `is_viewed`) is false, and opens the level page only when it and the schedule's
+    `is_viewed` are both true. Base names the notifies' `unknown_01` `is_viewed`, v72 maps it, and
+    both notifies send the schedule's `viewed`. Test seen failing first.
+  - "Unlock Gnostic Hymn": the level tab shows it whenever payment is not a closed feature, paid
+    or not, so it stays after the Hymn; no server change. The bought Hymn card sends nothing.
+  - Page close: official sends the Hymn's purchase notify with no items and play type 1, as here;
+    the client then opens a result dialog whose close closes the page. Why it stayed open is not
+    recovered (a dialog that failed to open, or a client flag skipping it); no server change.
+  - Not mapped: the schedule's bool at 8 (the level page opens a dialog on it) and the notifies'
+    second bool (8 and 10); their meaning is not recovered.
