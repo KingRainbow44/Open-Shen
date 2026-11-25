@@ -12615,7 +12615,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; the gate trace decodes `TakeFurnitureMakeAllRsp` on 23934 with both make ids at 5 and no unknown field.
 - [x] **PRO-295** `HomeGetBasicInfoReq` decodes on 28172, an empty request. Behaviour: HOM-105.
   - unit-tested: proto-v72 `v72_home_get_basic_info_req_is_28172`
-  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeGetBasicInfoReq` on 28172 with no fields, none undecodable.
+  - [x] **In-game:** enter your realm; the gate trace decodes `HomeGetBasicInfoReq` on 28172 with no fields, none undecodable.
 - [x] **PRO-281** Realm companions decode on their 7.2 ids: `HomeAvatarTalkReq` (28860), `HomeAvatarTalkRsp` (22912), `HomeAvatarTalkFinishInfoNotify` (23838), `HomeAvatarRewardEventGetReq` (9267), `HomeAvatarRewardEventGetRsp` (28386), `HomeAvatarRewardEventNotify` (748), `HomeAvatarAllFinishRewardNotify` (21929). Behaviour: HOM-44, HOM-45.
   - [ ] **In-game:** talk to a companion in your realm and take their reward event; the gate trace shows `HomeAvatarTalkReq` (28860) answered on 22912 and `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
