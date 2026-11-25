@@ -145,6 +145,54 @@ pub fn settle_player(world: &mut World, player: Entity) {
     }
 }
 
+/// Wall stamps keep the cooldown they had left; a game time group's clock was rewound already.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let mut states = world.query::<&mut WidgetState>();
+    for mut state in states.iter_mut(world) {
+        if let Some(at) = state.last_bonfire_use {
+            state.last_bonfire_use = Some(at.saturating_sub(rewound.back));
+        }
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let mut players = world.query::<(Entity, &mut Cooldowns)>();
+    let mut moved = Vec::new();
+    for (player, mut cd) in players.iter_mut(world) {
+        if cd.groups.is_empty() {
+            continue;
+        }
+        let groups = rewind(&mut cd, data.widget(), rewound.back);
+        let list: Vec<_> = groups
+            .into_iter()
+            .filter_map(|group| to_client(&cd, data.widget(), group))
+            .collect();
+        if !list.is_empty() {
+            moved.push((player, list));
+        }
+    }
+
+    for (player, list) in moved {
+        let notify = WidgetCoolDownNotify {
+            group_cool_down_data_list: list,
+            ..WidgetCoolDownNotify::default()
+        };
+        send_to(world, player, notify);
+    }
+}
+
+/// Moves every wall group's use back by `back`; returns the groups moved.
+fn rewind(cd: &mut Cooldowns, tables: &WidgetTables, back: Duration) -> Vec<CdGroupId> {
+    let mut moved = Vec::new();
+    for (&group, entry) in cd.groups.iter_mut() {
+        if !is_scaled(tables, group) {
+            entry.last_use = entry.last_use.saturating_sub(back);
+            moved.push(group);
+        }
+    }
+
+    moved
+}
+
 pub fn start(cd: &mut Cooldowns, group: CdGroupId, now: UnixMillis, outcome: UseOutcome) {
     let entry = CooldownEntry {
         last_use: now,
@@ -385,6 +433,38 @@ mod tests {
 
         let cd = harness.world.get::<Cooldowns>(player).unwrap();
         assert_eq!(cd.groups[&group].last_use, LOGIN);
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_a_wall_group_its_remaining_cooldown_and_resends_it() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let wall = CdGroupId(CLIENT_DETECTOR_GROUP);
+        let scaled = CdGroupId(CAPTURE_SHARED_GROUP);
+        let game_use = UnixMillis(5_000);
+        let mut cd = Cooldowns::default();
+        start(&mut cd, wall, LOGIN, UseOutcome::Success);
+        start(&mut cd, scaled, game_use, UseOutcome::Success);
+        let state = WidgetState {
+            last_bonfire_use: Some(LOGIN),
+            ..WidgetState::default()
+        };
+        harness.world.entity_mut(player).insert((cd, state));
+        let moved = LOGIN.saturating_sub(Duration::from_secs(3600));
+
+        rewind_wall_clock(&mut harness.world, moved);
+        harness.settle();
+
+        let cd = harness.world.get::<Cooldowns>(player).unwrap();
+        assert_eq!(cd.groups[&wall].last_use, moved);
+        assert_eq!(cd.groups[&scaled].last_use, game_use);
+        assert_eq!(harness.state().last_bonfire_use, Some(moved));
+        let [notify] = harness
+            .sent_of::<WidgetCoolDownNotify>()
+            .try_into()
+            .unwrap();
+        let [data] = notify.group_cool_down_data_list.try_into().unwrap();
+        assert_eq!((data.id, data.cool_down_time), (wall.0, moved.0 + 30_000));
     }
 
     #[test]
