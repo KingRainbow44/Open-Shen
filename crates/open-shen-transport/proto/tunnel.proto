@@ -47,6 +47,8 @@ message TransferTarget {
     uint32 player_uid = 1;           // co-op: join this host's world
     uint32 home_owner_uid = 2;       // enter this owner's home
   }
+  uint32 enter_reason = 3;           // own player_uid only: the EnterReason a return began with
+  bool from_own_home = 4;            // that return leaves the player's own home
 }
 
 message TunnelSessionClose {
