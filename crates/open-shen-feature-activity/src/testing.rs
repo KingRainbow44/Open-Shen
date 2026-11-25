@@ -8,6 +8,7 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
+use open_shen_player_core::intent::SendMail;
 use open_shen_player_core::item;
 use open_shen_player_quest::intent::{RegisterDynamicGroup, SetSceneTag, UnregisterDynamicGroup};
 use open_shen_player_watcher::report;
@@ -15,8 +16,8 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondExec, ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
-    ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivityTables,
-    ActivityWatcherRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
+    ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
+    ActivityTables, ActivityWatcherRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
     BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow,
     CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ConstValueRow,
     ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
@@ -28,14 +29,14 @@ use open_shen_resources::{
     GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
     HideAndSeekSlot, HideAndSeekTables, ItemTables, LogicType, LuminanceOverallRow,
     LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
-    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow, SlabCampRow, SlabChapterRow,
-    SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
-    Table, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapTables,
-    TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig, TypeName, VintageCampRow,
-    VintageDecoRow, VintagePresentRow, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    NewActivityRow, NewActivitySaleType, NewActivityType, QuestTables, ResourcePack, RewardRow,
+    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
+    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
+    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
+    TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig, TypeName,
+    VintageCampRow, VintageDecoRow, VintagePresentRow, WatcherTriggerType, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MonsterId,
@@ -113,6 +114,16 @@ pub(crate) const VAR_KEY: u32 = 9;
 pub(crate) const VAR_GROUP: GroupId = GroupId(133_209_077);
 /// Scene 3's tag 119.
 pub(crate) const VAR_TAG: u32 = 119;
+/// `COND_VAR` activates it on meeting and deactivates it on expiring: weapon 13419 at 1.5.
+pub(crate) const VAR_SALE: u32 = 8;
+/// Weapon 13419 at 2.0.
+pub(crate) const DOUBLE_SALE: u32 = 9;
+/// Weapon 11422 at 0.5, below official's floor of 1.
+pub(crate) const HALF_SALE: u32 = 11;
+pub(crate) const SALE_WEAPON: ItemId = ItemId(13_419);
+pub(crate) const HALF_SALE_WEAPON: ItemId = ItemId(11_422);
+/// `COND_VAR` sends it on meeting.
+pub(crate) const VAR_MAIL: u32 = 84;
 pub(crate) const DUNGEON: DungeonId = DungeonId(4_501);
 pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
@@ -437,12 +448,13 @@ pub(crate) fn activity_tables() -> ActivityTables {
             meet_exec: vec![
                 cond_exec(NewActivityActionType::LoadDynamicGroup, VAR_GROUP.0, None),
                 cond_exec(NewActivityActionType::AddSceneTag, 3, Some(VAR_TAG)),
+                cond_exec(NewActivityActionType::ActivateSale, VAR_SALE, None),
+                cond_exec(NewActivityActionType::SendMail, VAR_MAIL, None),
             ],
-            expire_exec: vec![cond_exec(
-                NewActivityActionType::UnloadDynamicGroup,
-                VAR_GROUP.0,
-                None,
-            )],
+            expire_exec: vec![
+                cond_exec(NewActivityActionType::UnloadDynamicGroup, VAR_GROUP.0, None),
+                cond_exec(NewActivityActionType::DeactivateSale, VAR_SALE, None),
+            ],
             ..cond(
                 COND_VAR,
                 vec![cond_item(
@@ -790,8 +802,23 @@ pub(crate) fn activity_tables() -> ActivityTables {
         hide_and_seek: hide_and_seek_tables(),
         salvage: salvage_tables(),
         delivery: delivery_tables(),
+        sales: Table::from_rows("sales", sales()).unwrap(),
         ..ActivityTables::default()
     }
+}
+
+fn sales() -> Vec<ActivitySaleRow> {
+    let sale = |id, weapon: ItemId, ratio: &str| ActivitySaleRow {
+        id,
+        sale_type: TypeName::Known(NewActivitySaleType::WeaponUpgrade),
+        sale_param: vec![weapon.0.to_string(), ratio.to_owned()],
+    };
+
+    vec![
+        sale(VAR_SALE, SALE_WEAPON, "1.5"),
+        sale(DOUBLE_SALE, SALE_WEAPON, "2.0"),
+        sale(HALF_SALE, HALF_SALE_WEAPON, "0.5"),
+    ]
 }
 
 /// Keyed by `Harness::open`'s schedule 1.
@@ -1418,6 +1445,7 @@ pub(crate) struct Caught {
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub scene_tags: Vec<SetSceneTag>,
     pub bundles: Vec<RegisterGroupBundle>,
+    pub mails: Vec<SendMail>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
@@ -1468,6 +1496,7 @@ const CATCHER: Plugin = Plugin {
         r.on_intent(|world, intent: SetSceneTag| {
             world.resource_mut::<Caught>().scene_tags.push(intent)
         });
+        r.on_intent(|world, intent: SendMail| world.resource_mut::<Caught>().mails.push(intent));
         r.on_intent(|world, intent: RegisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();
             caught.held.insert(intent.bundle_id);
@@ -1578,8 +1607,18 @@ impl Harness {
 
     /// Extracts the player's save and restores it, so every watcher comes back dormant.
     pub(crate) fn relog(&mut self) {
+        self.relog_with(|_, _| {});
+    }
+
+    /// `relog`, with `restore` putting back before the login what no plugin here saves.
+    pub(crate) fn relog_with(&mut self, restore: impl FnOnce(&mut World, Entity)) {
         let envelope = self.extract();
-        self.rejoin(&envelope);
+        self.player = self
+            .registry
+            .restore_player(&mut self.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        restore(&mut self.world, self.player);
+        self.login();
         self.sent();
     }
 

@@ -24,6 +24,9 @@ pub enum NewActivityActionType {
     RegisterGroupBundle,
     ForbidGroup,
     ActiveGroup,
+    ActivateSale,
+    DeactivateSale,
+    SendMail,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -47,6 +50,9 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE" => Self::RegisterGroupBundle,
             "NEW_ACTIVITY_ACTION_FORBID_GROUP" => Self::ForbidGroup,
             "NEW_ACTIVITY_ACTION_ACTIVE_GROUP" => Self::ActiveGroup,
+            "NEW_ACTIVITY_ACTION_ACTIVATE_SALE" => Self::ActivateSale,
+            "NEW_ACTIVITY_ACTION_DEACTIVATE_SALE" => Self::DeactivateSale,
+            "NEW_ACTIVITY_ACTION_SEND_MAIL" => Self::SendMail,
             _ => return None,
         };
 
@@ -150,7 +156,18 @@ mod tests {
             read("NEW_ACTIVITY_ACTION_DELAY_UNLOAD_DYNAMIC_GROUP"),
             Some(NewActivityActionType::DelayUnloadDynamicGroup)
         );
-        assert_eq!(read("NEW_ACTIVITY_ACTION_ACTIVATE_SALE"), None);
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_ACTIVATE_SALE"),
+            Some(NewActivityActionType::ActivateSale)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_SEND_MAIL"),
+            Some(NewActivityActionType::SendMail)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),
+            None
+        );
     }
 
     #[test]

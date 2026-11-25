@@ -4,16 +4,19 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::intent::{MailContent, MailImportance, OutgoingMail, SendMail};
 use open_shen_player_core::scene_progress::{lock_point, unlock_point};
 use open_shen_player_quest::intent::{AreaState, GroupUnload, SetSceneTag, SetWeatherArea, TagOp};
 use open_shen_player_quest::{AcceptSource, api};
 use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionType, TypeName};
-use open_shen_types::{GroupId, MainQuestId, PointId, QuestId, SceneId};
+use open_shen_types::{GroupId, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::record::{Activities, CondState};
+use crate::sale::{self, SaleChange};
 use crate::vintage;
 
 /// Official `getDefaultWorldMainSceneId`, the scene of a point exec without a scene param.
@@ -41,6 +44,9 @@ pub(crate) enum CondAction {
         state: AreaState,
     },
     RegisterBundles(Vec<u32>),
+    Sale(u32, SaleChange),
+    /// A `MailExcelConfigData` id.
+    SendMail(u32),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -90,6 +96,9 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenWeatherArea => weather_area(params, AreaState::Open)?,
         Action::CloseWeatherArea => weather_area(params, AreaState::Closed)?,
         Action::RegisterGroupBundle => CondAction::RegisterBundles(listed(params)?),
+        Action::ActivateSale => CondAction::Sale(nth(params, 0)?, SaleChange::Activate),
+        Action::DeactivateSale => CondAction::Sale(nth(params, 0)?, SaleChange::Deactivate),
+        Action::SendMail => CondAction::SendMail(nth(params, 0)?),
         Action::ForbidGroup | Action::ActiveGroup => CondAction::Nothing,
         Action::UnlockFleurFairDungeon | Action::FleurFairOpenDungeonSection => {
             return Err(ExecError::Unsupported);
@@ -268,6 +277,10 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
                 group_bundle::register(world, player, activity, bundle);
             }
         }
+        CondAction::Sale(sale_id, change) => sale::change(world, player, activity, sale_id, change),
+        CondAction::SendMail(config_id) => {
+            send_notify_mail(world, uid, player, activity, config_id)
+        }
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
     }
 }
@@ -299,6 +312,42 @@ fn set_point(world: &mut World, player: Entity, scene: SceneId, point: PointId, 
     }
 }
 
+/// Official `SEND_MAIL`: once per record, the schedule's end as `getStrByTime` writes it.
+fn send_notify_mail(
+    world: &mut World,
+    uid: Uid,
+    player: Entity,
+    activity: ActivityId,
+    config_id: u32,
+) {
+    let timezone = world.resource::<DailyRules>().timezone;
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return;
+    };
+    let Some(record) = activities.records.get_mut(&activity) else {
+        return;
+    };
+    if record.notify_mail_sent {
+        debug!("activity {activity:?}: notify mail {config_id} already sent this schedule");
+        return;
+    }
+
+    record.notify_mail_sent = true;
+    let end = timezone.wall_clock_text(record.end);
+
+    let content = MailContent::Template {
+        config_id,
+        arguments: vec![end],
+    };
+    let mail = OutgoingMail {
+        content,
+        items: Vec::new(),
+        expire_days: None,
+        importance: MailImportance::Normal,
+    };
+    request(world, SendMail { to: uid, mail });
+}
+
 /// One `debug!` per type per process.
 fn unsupported(exec: &ActivityCondExec) {
     static SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -319,6 +368,7 @@ mod tests {
     use open_shen_resources::{
         ActivityCondDefaultState, NewActivityActionType as Action, TypeName,
     };
+    use open_shen_types::UnixMillis;
 
     use super::*;
     use crate::testing::*;
@@ -345,12 +395,12 @@ mod tests {
             meet_exec: vec![
                 exec(Action::AcceptQuest, &["7368201"]),
                 exec(Action::LoadDynamicGroup, &["133002165"]),
-                unknown("NEW_ACTIVITY_ACTION_ACTIVATE_SALE", &["8"]),
+                exec(Action::ActivateSale, &["8"]),
             ],
             expire_exec: vec![
                 exec(Action::CancelQuest, &["73682"]),
                 exec(Action::UnloadDynamicGroup, &["133002165"]),
-                unknown("NEW_ACTIVITY_ACTION_DEACTIVATE_SALE", &["8"]),
+                exec(Action::DeactivateSale, &["8"]),
             ],
             ..ActivityCondRow::default()
         }
@@ -414,6 +464,15 @@ mod tests {
                 exec(Action::RegisterGroupBundle, &["20070101"]),
                 CondAction::RegisterBundles(vec![20_070_101]),
             ),
+            (
+                exec(Action::ActivateSale, &["8"]),
+                CondAction::Sale(8, SaleChange::Activate),
+            ),
+            (
+                exec(Action::DeactivateSale, &["8"]),
+                CondAction::Sale(8, SaleChange::Deactivate),
+            ),
+            (exec(Action::SendMail, &["84"]), CondAction::SendMail(84)),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
         ];
         for (exec, expected) in checks {
@@ -425,9 +484,14 @@ mod tests {
     fn an_exec_the_base_cannot_run_or_read_is_refused() {
         let refusals = [
             (
-                unknown("NEW_ACTIVITY_ACTION_ACTIVATE_SALE", &["8"]),
+                unknown(
+                    "NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT",
+                    &["1", "否"],
+                ),
                 ExecError::Unsupported,
             ),
+            (exec(Action::ActivateSale, &[]), ExecError::BadParams),
+            (exec(Action::SendMail, &["mail"]), ExecError::BadParams),
             (
                 exec(Action::UnlockFleurFairDungeon, &[]),
                 ExecError::Unsupported,
@@ -454,10 +518,15 @@ mod tests {
         let expired = planned(&row, CondState::Expired, Pass::Change);
 
         let accept = CondAction::AcceptQuests(vec![QuestId(7_368_201)]);
-        assert_eq!(met, [accept, CondAction::LoadGroups(vec![group])]);
+        let load = CondAction::LoadGroups(vec![group]);
+        assert_eq!(
+            met,
+            [accept, load, CondAction::Sale(8, SaleChange::Activate)]
+        );
         let cancel = CondAction::CancelQuests(vec![MainQuestId(73_682)]);
         let unload = CondAction::UnloadGroups(vec![group], GroupUnload::Now);
-        assert_eq!(expired, [cancel, unload]);
+        let close = CondAction::Sale(8, SaleChange::Deactivate);
+        assert_eq!(expired, [cancel, unload, close]);
         assert!(planned(&row, CondState::Unmet, Pass::Change).is_empty());
     }
 
@@ -472,6 +541,14 @@ mod tests {
         set_global_var(&mut harness.world, player, VAR_KEY, 2);
         harness.settle();
         harness
+    }
+
+    /// The harness saves no quest state, so the var comes back by hand.
+    fn relog_keeping_the_var(harness: &mut Harness) {
+        harness.relog_with(|world, player| {
+            world.entity_mut(player).insert(QuestBook::default());
+            set_global_var(world, player, VAR_KEY, 2);
+        });
     }
 
     fn registered_groups(harness: &Harness) -> Vec<GroupId> {
@@ -497,7 +574,7 @@ mod tests {
     fn a_relog_loads_the_met_conds_groups_again_and_nothing_else() {
         let mut harness = met_var_cond();
 
-        harness.relog();
+        relog_keeping_the_var(&mut harness);
 
         assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);
         assert_eq!(registered_groups(&harness), [VAR_GROUP, VAR_GROUP]);
@@ -531,5 +608,61 @@ mod tests {
         assert_eq!(met, [CondAction::LoadGroups(vec![group])]);
         let unload = CondAction::UnloadGroups(vec![group], GroupUnload::Now);
         assert_eq!(expired, [unload]);
+    }
+
+    fn mail_configs(harness: &Harness) -> Vec<u32> {
+        let mails = harness.caught().mails.iter();
+        let config = |mail: &SendMail| match &mail.mail.content {
+            MailContent::Template { config_id, .. } => *config_id,
+            MailContent::Text { .. } => 0,
+        };
+        mails.map(config).collect()
+    }
+
+    #[test]
+    fn a_meeting_cond_sends_its_notify_mail_with_the_schedule_end() {
+        let harness = met_var_cond();
+
+        let mails = &harness.caught().mails;
+        assert_eq!(mails.len(), 1);
+        assert_eq!(mails[0].to, UID);
+        let content = MailContent::Template {
+            config_id: VAR_MAIL,
+            arguments: vec!["2026-12-18 04:00:00".to_owned()],
+        };
+        assert_eq!(mails[0].mail.content, content);
+        assert_eq!(mails[0].mail.expire_days, None);
+        assert!(mails[0].mail.items.is_empty());
+        assert!(harness.record(OTHER).notify_mail_sent);
+    }
+
+    #[test]
+    fn the_notify_mail_goes_once_per_schedule() {
+        let mut harness = met_var_cond();
+        let player = harness.player;
+
+        set_global_var(&mut harness.world, player, VAR_KEY, 3);
+        harness.settle();
+        set_global_var(&mut harness.world, player, VAR_KEY, 2);
+        harness.settle();
+        relog_keeping_the_var(&mut harness);
+
+        assert_eq!(mail_configs(&harness), [VAR_MAIL]);
+        assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);
+    }
+
+    #[test]
+    fn a_new_schedule_sends_the_notify_mail_again() {
+        let mut harness = met_var_cond();
+        let next = entry(
+            2,
+            OTHER,
+            UnixMillis(NOW.0 - DAY_MS),
+            UnixMillis(NOW.0 + 10 * DAY_MS),
+        );
+
+        harness.apply_next(vec![next]);
+
+        assert_eq!(mail_configs(&harness), [VAR_MAIL, VAR_MAIL]);
     }
 }

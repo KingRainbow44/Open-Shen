@@ -112,4 +112,6 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   the returned ores that fit their stacks), `check_promote`, `promote`, the `WeaponUpgradeReq`,
   `CalcWeaponUpgradeReturnItemsReq` (`ITEM_EXCEED_LIMIT` with the list when the ores won't fit)
   and `WeaponPromoteReq` handlers, the `WeaponUpgraded` and `WeaponPromoted` events; a worn
-  weapon's avatar props and scene info are rebuilt.
+  weapon's avatar props and scene info are rebuilt. `WeaponSaleRatio`, the activity sale ratio
+  feature-activity installs: each food and ore's exp times it, the returned ores counted on the
+  leftover divided by it, the Mora on the plain exp.

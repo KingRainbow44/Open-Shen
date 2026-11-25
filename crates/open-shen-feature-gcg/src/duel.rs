@@ -31,8 +31,8 @@ use crate::intent::{
 };
 use crate::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem,
-    GcgDuelLink, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, StartRequest, TavernScene,
-    WeekState,
+    GcgDuelLink, GcgPreLevel, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, StartRequest,
+    TavernScene, WeekState,
 };
 use crate::week::{self, WeekFinish};
 use crate::{scene, tavern, unlock, watchers};
@@ -418,6 +418,27 @@ fn check_rewards(
 }
 
 fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
+    let level = GcgPreLevel {
+        level_type: start.level_type(),
+        level_id: start.level_id(),
+        config_id: start.config_id(),
+    };
+    if let Err(error) = create_level(world, ctx, level, Some(start.clone())) {
+        debug!(
+            "{} cannot start level {}: {error}",
+            ctx.uid, level.level_id.0
+        );
+        answer_start(world, ctx, &start, error.retcode());
+    }
+}
+
+/// Official `startLevel`: a level whose checks pass is created and becomes the one to restart.
+fn create_level(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    level: GcgPreLevel,
+    start: Option<StartRequest>,
+) -> Result<(), StartError> {
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
     let player = world.entity(ctx.player);
@@ -439,35 +460,29 @@ fn start_duel(world: &mut World, ctx: &HandlerCtx, start: StartRequest) {
         week: &tavern.week,
         scene: &tavern.scene,
     };
-    let (level_id, config_id) = (start.level_id(), start.config_id());
-    let planned = plan_start(
+    let mut plan = plan_start(
         &view,
-        start.level_type(),
-        level_id,
-        config_id,
+        level.level_type,
+        level.level_id,
+        level.config_id,
         data.gcg(),
         &limits,
-    );
+    )?;
+    plan.forbid_finish_challenges =
+        forbidden_challenges(world, ctx.player, &challenges, plan.game_id);
 
-    match planned {
-        Ok(mut plan) => {
-            give_up_active(world, ctx.player, ctx.uid);
-            plan.forbid_finish_challenges =
-                forbidden_challenges(world, ctx.player, &challenges, plan.game_id);
-            let link = GcgDuelLink::new(LinkState::Creating, Some((*ctx, start)));
-            world.entity_mut(ctx.player).insert(link);
-            let create = CreateDuel {
-                uid: ctx.uid,
-                plan,
-                player: profile.unwrap_or_default(),
-            };
-            request(world, create);
-        }
-        Err(error) => {
-            debug!("{} cannot start level {}: {error}", ctx.uid, level_id.0);
-            answer_start(world, ctx, &start, error.retcode());
-        }
-    }
+    give_up_active(world, ctx.player, ctx.uid);
+    let link = GcgDuelLink::new(LinkState::Creating, start.map(|start| (*ctx, start)));
+    world.entity_mut(ctx.player).insert((link, level));
+
+    let create = CreateDuel {
+        uid: ctx.uid,
+        plan,
+        player: profile.unwrap_or_default(),
+    };
+    request(world, create);
+
+    Ok(())
 }
 
 /// Official `tryGiveUpGame` at `startSingleGame`: the active duel is given up and forgotten.
@@ -1052,24 +1067,74 @@ fn gain_proficiency(
     }
 }
 
-/// Official `onGCGSettleOptionReq`, `Exit` only.
+/// Official `onGCGSettleOptionReq`; the seam knows whether the player sits at the duel table.
 pub fn on_settle_option(
     world: &mut World,
     ctx: &HandlerCtx,
     req: GCGSettleOptionReq,
+    at_duel_table: bool,
 ) -> GCGSettleOptionRsp {
-    let retcode = if req.option == GCGSettleOption::OPT_EXIT {
-        request(world, LeaveDungeon { uid: ctx.uid });
-        Retcode::SUCC
-    } else {
-        Retcode::FAIL
-    };
+    let retcode = settle_option(world, ctx, req.option, at_duel_table);
 
     GCGSettleOptionRsp {
         retcode: retcode.0,
         option: req.option,
         ..GCGSettleOptionRsp::default()
     }
+}
+
+fn settle_option(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    option: GCGSettleOption,
+    at_duel_table: bool,
+) -> Retcode {
+    if world.entity(ctx.player).contains::<GcgActiveDuel>() {
+        return Retcode::GCG_SETTLE_STILL_IN_DUEL;
+    }
+    if !at_duel_table {
+        return Retcode::GCG_SETTLE_NOT_IN_DUNGEON;
+    }
+
+    match option {
+        GCGSettleOption::OPT_EXIT => {
+            request(world, LeaveDungeon { uid: ctx.uid });
+            Retcode::SUCC
+        }
+        GCGSettleOption::OPT_RESTART => restart_level(world, ctx),
+        GCGSettleOption::OPT_CONTINUE => continue_level(world, ctx),
+        _ => Retcode::GCG_UNSUPPORT_SETTLE_OPTION,
+    }
+}
+
+/// Official `restartLevel`: the last level started plays again, answering no start request.
+fn restart_level(world: &mut World, ctx: &HandlerCtx) -> Retcode {
+    let Some(level) = world.get::<GcgPreLevel>(ctx.player).copied() else {
+        debug!("{} restarts with no level started", ctx.uid);
+        return Retcode::FAIL;
+    };
+
+    match create_level(world, ctx, level, None) {
+        Ok(()) => Retcode::SUCC,
+        Err(error) => {
+            debug!(
+                "{} cannot restart level {}: {error}",
+                ctx.uid, level.level_id.0
+            );
+            error.retcode()
+        }
+    }
+}
+
+/// Official `continueLevel` moves on only through a guide group, which is not built.
+fn continue_level(world: &World, ctx: &HandlerCtx) -> Retcode {
+    let level = world.get::<GcgPreLevel>(ctx.player);
+    if level.is_some_and(|level| level.level_type == GCGLevelType::GUIDE_GROUP) {
+        debug!("{} continues a guide group, not built", ctx.uid);
+        return Retcode::FAIL;
+    }
+
+    Retcode::GCG_UNSUPPORT_SETTLE_OPTION
 }
 
 #[cfg(test)]
@@ -2348,5 +2413,134 @@ mod tests {
         assert!(check_reward_answers(&mut harness).is_empty());
         assert_eq!(harness.captured().creates.len(), 1);
         assert_eq!(link_state(&harness), Some(LinkState::Creating));
+    }
+
+    fn settle_option_answer(
+        harness: &mut Harness,
+        option: GCGSettleOption,
+        at_table: bool,
+    ) -> Retcode {
+        let ctx = harness.ctx(11);
+        let req = GCGSettleOptionReq {
+            option,
+            ..GCGSettleOptionReq::default()
+        };
+        let rsp = on_settle_option(&mut harness.world, &ctx, req, at_table);
+        harness.settle();
+        Retcode(rsp.retcode)
+    }
+
+    /// World level 1 started as the 7.2 client does, created, then won and settled.
+    fn play_world_one(harness: &mut Harness) {
+        with_valid_deck(harness);
+        let ctx = harness.ctx(9);
+        let req = check_reward_req(GCGLevelType::WORLD, 1);
+        on_start_by_check_reward(&mut harness.world, &ctx, req);
+        harness.settle();
+        let plan = harness.captured().creates.remove(0).plan;
+        on_created(&mut harness.world, UID, created(plan));
+        let settle = Settle {
+            duel_id: 5,
+            verify_code: 7,
+            business_type: u32::try_from(BusinessType::WorldChallenge.wire().0).unwrap(),
+            game_id: GameId(1),
+            is_win: true,
+            ..Settle::default()
+        };
+        apply_settle(&mut harness.world, UID, &settle);
+        harness.sent();
+    }
+
+    #[test]
+    fn a_restart_creates_the_last_level_again_and_answers_no_start_request() {
+        let mut harness = Harness::new();
+        play_world_one(&mut harness);
+
+        let restarted = settle_option_answer(&mut harness, GCGSettleOption::OPT_RESTART, true);
+
+        assert_eq!(restarted, Retcode::SUCC);
+        assert_eq!(link_state(&harness), Some(LinkState::Creating));
+        let creates = std::mem::take(&mut harness.captured().creates);
+        let planned: Vec<_> = creates
+            .iter()
+            .map(|create| (create.plan.business, create.plan.game_id))
+            .collect();
+        assert_eq!(planned, [(BusinessType::WorldChallenge, GameId(1))]);
+        let plan = creates.into_iter().next().unwrap().plan;
+        on_created(&mut harness.world, UID, created(plan));
+        let sent = harness.sent();
+        let briefs = sent
+            .iter()
+            .filter(|packet| GCGGameBriefDataNotify::try_from((*packet).clone()).is_ok());
+        assert_eq!(briefs.count(), 1);
+        let answers = sent.iter().filter(|packet| {
+            GCGStartChallengeByCheckRewardRsp::try_from((*packet).clone()).is_ok()
+        });
+        assert_eq!(answers.count(), 0);
+        assert_eq!(link_state(&harness), Some(LinkState::Loading));
+    }
+
+    #[test]
+    fn a_settle_option_mid_duel_or_away_from_the_table_is_refused_first() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(active(5));
+
+        let mid_duel = settle_option_answer(&mut harness, GCGSettleOption::OPT_EXIT, true);
+        harness.world.entity_mut(player).remove::<GcgActiveDuel>();
+        let away = settle_option_answer(&mut harness, GCGSettleOption::OPT_EXIT, false);
+
+        assert_eq!(mid_duel, Retcode::GCG_SETTLE_STILL_IN_DUEL);
+        assert_eq!(away, Retcode::GCG_SETTLE_NOT_IN_DUNGEON);
+        assert!(harness.captured().leaves.is_empty());
+    }
+
+    #[test]
+    fn the_settle_exit_leaves_the_duel_table() {
+        let mut harness = Harness::new();
+        play_world_one(&mut harness);
+
+        let exited = settle_option_answer(&mut harness, GCGSettleOption::OPT_EXIT, true);
+
+        assert_eq!(exited, Retcode::SUCC);
+        assert_eq!(harness.captured().leaves.len(), 1);
+    }
+
+    #[test]
+    fn a_restart_with_no_level_started_answers_fail() {
+        let mut harness = Harness::new();
+        with_valid_deck(&mut harness);
+
+        let restarted = settle_option_answer(&mut harness, GCGSettleOption::OPT_RESTART, true);
+
+        assert_eq!(restarted, Retcode::FAIL);
+        assert!(harness.captured().creates.is_empty());
+    }
+
+    #[test]
+    fn a_restart_whose_start_checks_fail_answers_their_code_and_creates_nothing() {
+        let mut harness = Harness::new();
+        play_world_one(&mut harness);
+        harness
+            .world
+            .entity_mut(harness.player)
+            .remove::<GcgDeckSystem>();
+
+        let restarted = settle_option_answer(&mut harness, GCGSettleOption::OPT_RESTART, true);
+
+        assert_eq!(restarted, Retcode::GCG_CUR_DECK_INVALID);
+        assert!(harness.captured().creates.is_empty());
+        assert_eq!(link_state(&harness), None);
+    }
+
+    #[test]
+    fn continue_is_unsupported_outside_a_guide_level() {
+        let mut harness = Harness::new();
+        play_world_one(&mut harness);
+
+        let continued = settle_option_answer(&mut harness, GCGSettleOption::OPT_CONTINUE, true);
+
+        assert_eq!(continued, Retcode::GCG_UNSUPPORT_SETTLE_OPTION);
+        assert!(harness.captured().creates.is_empty());
     }
 }

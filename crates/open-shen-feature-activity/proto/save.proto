@@ -31,6 +31,10 @@ message ActivityRecordBin {
   repeated uint32 push_tips = 16;
   // Official `quest_content_map_`: key to count.
   map<uint32, uint32> quest_contents = 17;
+  // Ascending `NewActivitySaleExcelConfigData` id; official `activated_activity_sale_set_`.
+  repeated uint32 activated_sales = 18;
+  // Official `is_notify_mail_sent_`.
+  bool notify_mail_sent = 19;
 }
 
 message CondStateBin {

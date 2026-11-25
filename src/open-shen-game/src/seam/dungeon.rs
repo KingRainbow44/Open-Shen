@@ -21,7 +21,7 @@ use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
 use open_shen_world_dungeon::entry::dungeon_exists;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
-    EnterPlan, PassInput, check_enter, enter, pass_input,
+    EnterPlan, PassInput, RestartReason, check_enter, dungeon_of, enter, pass_input, restart,
 };
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use tracing::{debug, warn};
@@ -227,6 +227,16 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
         );
         return;
     };
+    // Official enters a fresh copy from inside the old one (a card game restart); here it resets.
+    if current_dungeon(world, player) == Some(intent.dungeon_id) {
+        if let Err(error) = restart(world, player, RestartReason::Reenter) {
+            debug!(
+                "{} cannot enter dungeon {} again: {error}",
+                intent.uid, intent.dungeon_id
+            );
+        }
+        return;
+    }
     let plan = plan_from(world, player, intent.dungeon_id, intent.point_id);
     if let Err(retcode) = enter_checked(world, player, plan) {
         debug!(
@@ -234,6 +244,13 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
             intent.uid, intent.dungeon_id
         );
     }
+}
+
+fn current_dungeon(world: &World, player: Entity) -> Option<DungeonId> {
+    let scene = dungeon_of(world, player)?;
+    world
+        .get::<DungeonScene>(scene)
+        .map(|instance| instance.def.id)
 }
 
 /// Official `triggerQuestFinishEvent`: a finished sub quest feeds only its player's own dungeon.

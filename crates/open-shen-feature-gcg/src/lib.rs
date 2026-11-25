@@ -73,7 +73,6 @@ fn build(r: &mut Registrar) {
     r.on_notify(duel::on_ask);
     r.on_notify(duel::on_back);
     r.on_notify::<GCGOperationReq>(duel::on_operation);
-    r.on_request(duel::on_settle_option);
 }
 
 fn init(world: &mut World, init: &WorldInit) {

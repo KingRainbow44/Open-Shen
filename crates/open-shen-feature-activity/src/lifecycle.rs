@@ -61,6 +61,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     let rows = &data.activity().activities;
     let open: Vec<ActivityEntry> = calendar.open_at(now).cloned().collect();
     let mut refreshed = Refreshed::default();
+    let mut ongoing = Vec::new();
 
     for entry in &open {
         // A settled record opens afresh when a removal cut it short or its begin moved past it.
@@ -76,6 +77,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
                 move_window(world, player, entry);
                 refreshed.moved.push(entry.activity_id);
             }
+            Some(record) if record.is_open() => ongoing.push(entry.activity_id),
             Some(_) => {}
             None if open_conds_hold(world, player, entry) => {
                 open_activity(world, player, entry);
@@ -137,7 +139,8 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     } else {
         Notify::Send
     };
-    for &activity in &refreshed.moved {
+    // Official `processIsOngoingActivity` runs `updateAllConds` on every ongoing record too.
+    for &activity in refreshed.moved.iter().chain(&ongoing) {
         update_record_conds(world, player, activity, notify);
     }
 
@@ -527,7 +530,7 @@ mod tests {
     use super::*;
     use crate::calendar::apply_calendar;
     use crate::handlers::notify_schedule;
-    use crate::ids::ActivityScheduleId;
+    use crate::ids::{ActivityCondId, ActivityScheduleId};
     use crate::kind::{ActivityKind, ActivityKinds};
     use crate::record::CondState;
     use crate::testing::*;
@@ -1010,5 +1013,21 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn a_login_re_evaluates_the_conds_of_an_ongoing_record() {
+        let mut harness = Harness::open(BANNER);
+        let player = harness.player;
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(BANNER)).unwrap();
+        record
+            .conds
+            .insert(ActivityCondId(COND_DAY_ONE), CondState::Unmet);
+
+        harness.relog();
+
+        let record = harness.record(BANNER);
+        assert!(record.conds_in(CondState::Met).contains(&COND_DAY_ONE));
     }
 }

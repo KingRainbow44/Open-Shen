@@ -436,14 +436,61 @@ one, on each `processIsOngoingActivity`. Here the login does it for each opening
 refresh, and the first calendar for the records it did not just open; the quest accepts and every
 other type stay done.
 
-Not run, logged and left to their plans: `ACTIVATE_SALE` and `DEACTIVATE_SALE` (the sale set, its
-`ActivitySaleChangeNotify`, the `activated_sale_id_list` fields and the weapon upgrade ratio the
-sale changes are not built), `SEND_MAIL` (the per-activity sent flag and the schedule end in the
-mail), `MODIFY_ACTIVITY_COND_DEFAULT` (its second param is a Chinese enum name, `否` in every 7.2
-row, whose mapping official reads through `enumStrToVal`), `HIDE_`/`SHOW_SCENE_POINT`,
-`UNREGISTER_`/`UNLOAD_`/`UNREGISTER_ALL_GROUP_BUNDLE`, the game time and business-info group
-types, the transfer point interaction pair, `SET_SCORE_LIMIT`, `ACTIVITY_BANNER_NOTIFY` and every
-kind's own `OPEN_*`/`CLOSE_*` type (each kind stands in for its own, see the kinds above).
+Not run, logged and left to their plans: `MODIFY_ACTIVITY_COND_DEFAULT` (its second param is a
+Chinese enum name, `否` in every 7.2 row, whose mapping official reads through `enumStrToVal`),
+`HIDE_`/`SHOW_SCENE_POINT`, `UNREGISTER_`/`UNLOAD_`/`UNREGISTER_ALL_GROUP_BUNDLE`, the game time
+and business-info group types, the transfer point interaction pair, `SET_SCORE_LIMIT`,
+`ACTIVITY_BANNER_NOTIFY` and every kind's own `OPEN_*`/`CLOSE_*` type (each kind stands in for its
+own, see the kinds above).
+
+#### Sales and the notify mail (`sale.rs`, `cond_exec.rs`)
+
+```rust
+pub(crate) enum CondAction {
+    // ... the types above, and:
+    ActivateSale(u32),   // ACTIVATE_SALE: params[0], a NewActivitySaleExcelConfigData id
+    DeactivateSale(u32), // DEACTIVATE_SALE
+    SendMail(u32),       // SEND_MAIL: params[0], a MailExcelConfigData id
+}
+```
+
+- **Sale set.** `ActivityRecord::activated_sales: BTreeSet<u32>` (official
+  `activated_activity_sale_set_`), saved as `ActivityRecordBin` field 18, starting empty on each
+  new schedule's fresh record (official `clear`). `ACTIVATE_SALE` inserts the id and
+  `DEACTIVATE_SALE` removes it, each then sending `ActivitySaleChangeNotify { sale_id, is_close }`
+  (false, true), whether or not the set changed, as official. A sale id the pack's
+  `NewActivitySaleExcelConfigData` (017's `ActivityTables::sales`) lacks is logged at `warn!` and
+  changes nothing. A saved id the pack lost is kept and has no effect.
+- **Where the set is shown.** `ActivityCondStateChangeNotify.activated_sale_id_list` is the
+  record's set after the change's execs ran (official `notifyCondIdLists` follows
+  `internalUpdateAllConds`); `GetActivityInfoRsp.activated_sale_id_list` is the union of the sets
+  of every requested record that is opening (official `onGetActivityInfoReq`).
+- **Weapon upgrade.** Official `getActivitySaleWeaponUpgradeRatio`: over every opening record,
+  each activated `WEAPON_UPGRADE` sale naming the weapon's item id, the largest ratio; a largest
+  ratio of 1 or below is no sale. `sale::weapon_upgrade_ratio(&World, Entity, ItemId) -> f32`
+  answers 1.0 for no sale, and the plugin installs it as player-core's `WeaponSaleRatio`
+  resource (a fn pointer, absent reads 1.0), the `CondTable` pattern. 055's weapon upgrade
+  multiplies each food weapon's and each ore's exp by it, unrounded, before summing, refuses a
+  wasted food on the multiplied largest feed, and returns ores for the leftover divided by it, as
+  official `getWeaponUpgradeExp`; the Mora cost stays on the plain exp. The operator feature
+  switch `isActivitySaleClosed` is not built (no switch closes a sale).
+- **Notify mail.** `ActivityRecord::notify_mail_sent: bool` (official `is_notify_mail_sent_`),
+  saved as field 19, false on a fresh record. `SEND_MAIL` with the flag set logs at `debug!` and
+  does nothing; otherwise it pushes player-core's `SendMail` intent with
+  `MailContent::Template { config_id, arguments: [end] }`, `end` being the record's end as
+  official `getStrByTime` writes it (`YYYY-MM-DD HH:MM:SS` on the region's zone, types'
+  `TimeZone::wall_clock_text`), the template's expiry and normal importance, then sets the flag.
+  Official also attaches the template's `rewardId` items (`addExcelMailAndTryAttachRewardWhenAvailable`);
+  the mail path here (065, 036) sends template mails without them, so these mails arrive without
+  their reward until it does.
+
+#### Conds at login and every refresh
+
+Official `processIsOngoingActivity` runs `updateAllConds` on an ongoing record of the same
+schedule on every `refreshActivity`, the login's included. `lifecycle::refresh` re-evaluates each
+open record whose window did not move as it does a moved one (notify silent at login, sent
+otherwise), so a cond that crossed a day or time edge while the player was away changes, and runs
+its execs, at the login rather than at the next player event.
 
 Tests: `parse` for each supported type and its refusals, `planned` over a 2016020-shaped row
 (meet, expire, unmet, refresh), the 2012011-shaped cond meeting only from day 3 with 4005610
@@ -451,6 +498,19 @@ finished, and a harness cond whose meet loads a group and adds a scene tag once,
 the group again without the tag, and its expiry unloading the group. In-game: FEA-348's checks
 and its relog check; the two talk checks need the step's accept conds, quest 4005610 (or 4007813)
 finished and, for 2012011, day 3 of the schedule.
+
+Sale, mail and login tests: `parse` of the three types; the harness cond's meet activating a sale
+with its `ActivitySaleChangeNotify` and the cond notify listing it, its expiry deactivating it, an
+unknown sale changing nothing; `GetActivityInfoRsp` listing the sales of opening requested records
+only; `weapon_upgrade_ratio` taking the largest ratio of an opening record's sale for that weapon
+and 1.0 otherwise (another weapon, a settled record, a ratio of 1); the mail sent once with the
+end text, not again after an expiry and a second meet, nor after a relog, and again on a new
+schedule's record; the save round trip of both fields; a DAYS_LESS cond expiring at a login past
+its day with no event in between. Player-core: the sale ratio multiplying food weapon and ore exp,
+the leftover divided by it, and an upgrade under a registered `WeaponSaleRatio` levelling further
+at the same Mora. Resources: the sale rows, an unreadable weapon upgrade param refused at load, and
+the real pack's sale 8 (weapon 13419, 1.5). Types: `wall_clock_text` on a zone. In-game: FEA-349's
+sale and mail checks.
 
 ### Watchers
 
@@ -2419,6 +2479,8 @@ message ActivityRecordBin {
   repeated CondOverrideBin cond_overrides = 15;   // set_cond_state, ascending cond id
   repeated uint32 push_tips = 16;                  // recorded push tips ids, ascending
   map<uint32, uint32> quest_contents = 17;         // official quest_content_map_
+  repeated uint32 activated_sales = 18;            // official activated_activity_sale_set_
+  bool notify_mail_sent = 19;                      // official is_notify_mail_sent_
 }
 message CondStateBin { uint32 cond_id = 1; uint32 state = 2; }   // 1 unmet, 2 met, 3 expired
 message CondOverrideBin { uint32 cond_id = 1; bool active = 2; }
@@ -3487,3 +3549,20 @@ None.
   official reruns the meet list when an expired cond meets again, so this does too, rather than
   once per schedule. Sales, mails, cond default edits and the other types listed there are logged
   and not run.
+- [11-25-2026] (12:07:13) Sales, the notify mail and the login cond recheck, on
+  `feat/feature-activity-sale-and-mail-exec`, designed under "Sales and the notify mail" and "Conds
+  at login and every refresh":
+  - `ACTIVATE_SALE`/`DEACTIVATE_SALE` keep the record's sale set (save field 18), send
+    `ActivitySaleChangeNotify`, and the set fills `activated_sale_id_list` of the cond notify and
+    of `GetActivityInfoRsp`; a weapon upgrade sale raises that weapon's upgrade exp through
+    player-core's `WeaponSaleRatio` (055), cond 2016020's sale 8 being weapon 13419 at 1.5.
+  - `SEND_MAIL` sends its template once per schedule (save field 19) with the end as
+    `getStrByTime` writes it. Not built: the template's `rewardId` items, which the mail path
+    (065, 036) does not attach to template mails.
+  - Every refresh, the login's included, re-evaluates every open record's conds, as official
+    `processIsOngoingActivity`; cond_exec's relog tests now put the quest var back by hand, since
+    the harness saves no quest state.
+  - Tests seen failing on `todo!()` stubs, then passing (the parse arms were written with their
+    tests). Gate passed: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+    warnings`, `cargo test --workspace`; the resources and feature-activity real-pack tests pass on
+    the 7.2 pack. In-game checks recorded unticked under FEA-349, not run.

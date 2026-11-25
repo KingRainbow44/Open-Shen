@@ -58,15 +58,25 @@ pub fn food_exp(food: FoodWeapon, discount: f32) -> u32 {
 
 /// Food weapons and `(exp, count)` ores, summed as official sums them, in `f32`.
 pub fn upgrade_exp(foods: &[FoodWeapon], ores: &[(u32, u32)], discount: f32) -> u32 {
+    (feed_exp(foods, ores, discount, 1.0) + f32::EPSILON) as u32
+}
+
+/// `upgrade_exp` unrounded, each food's and ore's exp first multiplied by a sale's `ratio`.
+pub fn feed_exp(foods: &[FoodWeapon], ores: &[(u32, u32)], discount: f32, ratio: f32) -> f32 {
     let mut total = 0.0_f32;
     for food in foods {
-        total += food_exp(*food, discount) as f32;
+        total += food_exp(*food, discount) as f32 * ratio;
     }
     for &(exp, count) in ores {
-        total += count as f32 * exp as f32;
+        total += count as f32 * (exp as f32 * ratio);
     }
 
-    (total + f32::EPSILON) as u32
+    total
+}
+
+/// The exp past `remain`, back in unsold exp, which the returned ores are counted in.
+pub fn leftover_exp(total: f32, remain: u32, ratio: f32) -> u32 {
+    ((total - remain as f32).max(0.0) / ratio) as u32
 }
 
 /// The exp Mora is charged on: each food weapon's `base_exp` only, plus every ore's exp.
@@ -148,6 +158,15 @@ pub fn return_ores(leftover: u32, ores: &[(ItemId, u32)]) -> Vec<ItemCount> {
     }
 
     returned
+}
+
+/// Official `getActivitySaleWeaponUpgradeRatio`, installed by feature-activity; 1 without it.
+#[derive(Resource, Clone, Copy)]
+pub struct WeaponSaleRatio(pub fn(&World, Entity, ItemId) -> f32);
+
+fn sale_ratio(world: &World, player: Entity, weapon: ItemId) -> f32 {
+    let installed = world.get_resource::<WeaponSaleRatio>();
+    installed.map_or(1.0, |ratio| (ratio.0)(world, player, weapon))
 }
 
 const MORA: ItemId = ItemId(202);
@@ -246,11 +265,14 @@ pub fn check_upgrade(
     )
     .ok_or(Retcode::FAIL)?;
     let required = level_exp(&data, row.rank_level);
-    let gain = upgrade_exp(&food_weapons, &ores, discount);
+    let ratio = sale_ratio(world, player, weapon.item_id);
+    let total = feed_exp(&food_weapons, &ores, discount, ratio);
+    let gain = (total + f32::EPSILON) as u32;
     let largest = food_weapons
         .iter()
-        .map(|food| food_exp(*food, discount))
-        .chain(ores.iter().map(|(exp, _)| *exp))
+        .map(|food| food_exp(*food, discount) as f32 * ratio)
+        .chain(ores.iter().map(|(exp, _)| *exp as f32 * ratio))
+        .map(|exp| exp as u32)
         .max()
         .unwrap_or(0);
     let held = total_exp(&required, weapon.level, weapon.exp);
@@ -266,7 +288,8 @@ pub fn check_upgrade(
         count: mora,
     }]);
     let mora_cost = check_cost(world, player, &mora_cost, reason)?;
-    let returns = return_ores(gain.saturating_sub(remain), &return_ore_exps(&data));
+    let leftover = leftover_exp(total, remain, ratio);
+    let returns = return_ores(leftover, &return_ore_exps(&data));
     let returns_fit = check_returns(world, player, &returns)?;
 
     Ok(UpgradePlan {
@@ -749,6 +772,53 @@ mod tests {
             .unwrap();
         let change = StoreItemChangeNotify::try_from(change.clone()).unwrap();
         assert!(change.item_list.iter().any(|item| item.guid == guid.0));
+    }
+
+    #[test]
+    fn a_sale_multiplies_each_food_and_ore_before_the_sum_and_keeps_the_fraction() {
+        let fresh = FoodWeapon {
+            base_exp: 50,
+            total_exp: 0,
+        };
+        let tiny = FoodWeapon {
+            base_exp: 1,
+            total_exp: 0,
+        };
+
+        assert_eq!(feed_exp(&[fresh], &[(400, 3)], 0.8, 1.5), 75.0 + 1800.0);
+        assert_eq!(feed_exp(&[tiny], &[], 0.8, 1.5), 1.5);
+        assert_eq!(feed_exp(&[fresh], &[(400, 3)], 0.8, 1.0), 1250.0);
+    }
+
+    #[test]
+    fn the_leftover_under_a_sale_is_counted_back_in_unsold_exp() {
+        assert_eq!(leftover_exp(15_000.0, 3_000, 1.5), 8_000);
+        assert_eq!(leftover_exp(2_000.0, 3_000, 1.5), 0);
+        assert_eq!(leftover_exp(12_799.0, 0, 1.0), 12_799);
+    }
+
+    #[test]
+    fn a_registered_sale_levels_the_weapon_further_at_the_same_mora() {
+        let (mut harness, entity, guid) = with_weapon(&[(MYSTIC_ORE, 1), (MORA, 1500)]);
+        let player = harness.player;
+        let sale = WeaponSaleRatio(
+            |_, _, weapon| {
+                if weapon == AQUILA_FAVONIA { 1.5 } else { 1.0 }
+            },
+        );
+        harness.world.insert_resource(sale);
+
+        let ores = [line(MYSTIC_ORE, 1)];
+        let plan = check_upgrade(&mut harness.world, player, guid, &[], &ores);
+        upgrade(&mut harness.world, plan.unwrap());
+
+        let expected = apply_exp(&required, 1, 0, 20, 15_000);
+        let upgraded = weapon(&harness, entity);
+        assert_eq!(
+            (upgraded.level, upgraded.exp),
+            (expected.level, expected.exp)
+        );
+        assert_eq!(count(&harness.world, player, MORA), 500);
     }
 
     #[test]
