@@ -987,7 +987,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   removing 8001, and tip 1037 enters the tips list.
 - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013; unlock
   waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
-- [ ] **In-game** (the game's `seam/INDEX.md`): finish quest 7104409 (global row 1138, a
+- [ ] **In-game** (in `docs/CATALOGUE.md`): finish quest 7104409 (global row 1138, a
   `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
 - [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001, a
   `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips list.

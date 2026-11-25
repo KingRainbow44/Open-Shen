@@ -24,10 +24,6 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `flush.rs`: `resolve` (recipient to attached uids, `Scene` through `players_in_scene`), `group`
   (one `GateBatch` per tunnel, entries in outbox order, one encode per entry, frames past the
   tunnel cap dropped and their receivers returned for a kick), `send` (frame or fan-out per entry).
-  - [ ] **In-game:** (M6 co-op, M2 `ShowReminder`) host account that has not solved group
-    133001004's seelie puzzle; with the guest already in the host's scene 3, one player walks into
-    region 4018 near (1989, 221, -1564) for the first time since the group loaded; reminder
-    1110244 shows on both clients.
 - `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
   session.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`,
@@ -41,8 +37,6 @@ packets to it, dispatch, settle and the flush back to the gates.
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.
 - `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, `aoi_growth` (the `aoi_*` counters from
   `AoiStats`), their descriptions (player-quest's exec failure counter too) and `throttle`.
-  - [ ] **In-game:** log in fresh and walk across a few AOI cells while reading the game's
-    `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
 - `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls`), the select loop,
   running and sleeping, idle unload, tick and timer wakes, the AOI counter growth after each wake,
   the panic guard and schedule rebuild, deferred calls, `supervise`; a lowered admin offset takes
@@ -50,16 +44,6 @@ packets to it, dispatch, settle and the flush back to the gates.
   ping stamps forward, so the ping timeout never reads the jump; a stopping world leaves every
   present player through `leave_stopping_world`, the owner first so its dissolve sends the guests
   home, then a home world saves its home (`home_save::on_stop`); a dead one reports them to node.
-  - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
-    rubber-banding, and the ping display stays steady.
-  - [x] **In-game:** with two players online in one world, run `time shift +169h`; neither
-    session drops (no `ServerDisconnectClientNotify` 10, no `PingTimeout` in the gate log).
-  - [ ] **In-game:** with Original Resin below its cap, type `time shift +1d` on stdin, then
-    `time reset` while staying logged in; over the next 16 minutes the resin count rises by two.
-  - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading
-    screen clears and the avatar lands on the chosen waypoint every time.
-  - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it
-    stood, with the same team and HP.
 - `testing.rs`: Test-only: `RuntimeEnv` builders, `test_pack`, `fixture_pack` (the resources
   crate's `pack-minimal`), `copy_dir` (to patch a copy of it), `scene_three_preset`, `unlaid_preset`, in-process gate tunnels (`Link`, `Gate`), fake
   `Dbgate` (offline op lists answered from its queue unless held until `release_lists`, rows held

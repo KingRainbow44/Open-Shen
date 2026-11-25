@@ -61,34 +61,39 @@ step 2 and gets its in-game note written instead.
 
 ## Recording in-game checks
 
-Follow the `agent-index` skill. Add the note to the `INDEX.md` of the folder that holds the code,
-below the `---` line, on the entry for that file. Create the index from the skill's template if
-the folder has none. Never write into the human `Notes` section.
+In-game checks live in `docs/CATALOGUE.md`, nested under the feature they prove; its "How to use"
+section holds the format, the IDs and the tags. When the catalogue has no feature for the
+behaviour, add one (the next free ID of its area, in its sub-area) in the same change. `INDEX.md`
+files carry no checks.
 
-Each check is a Markdown checklist item nested under the entry, two spaces in. It starts with
+Each check is a Markdown checklist item nested under its feature, two spaces in. It starts with
 `**In-game:**` so the full list is one grep away, then names what to do and what should happen.
-One item per check; a file can carry several.
+One item per check; a feature can carry several.
 
 ```md
-- `enter.rs`: Scene entry handshake.
+- [x] **WLD-<n>** Scene entry handshake: the client loads the scene and spawns the avatar.
   - [ ] **In-game:** log in fresh, teleport to a waypoint in another scene; the loading screen
     should clear and the avatar spawn on the waypoint.
   - [x] **In-game:** log in fresh; the avatar spawns at the last saved position.
 ```
 
 ```sh
-grep -rn "In-game:" --include=INDEX.md .
-grep -rn -- "- \[ \] \*\*In-game:" --include=INDEX.md .
+grep -n -- "^ *- \[[ x]\] \*\*In-game:" docs/CATALOGUE.md
+grep -n -- "^ *- \[ \] \*\*In-game:" docs/CATALOGUE.md
 ```
 
-The second grep lists only the checks nobody has run yet.
+The second grep lists only the checks nobody has run yet. `docs/CHECKLIST.md` orders them into
+batches with the open bugs and unbuilt features; update it in the same change when an item opens
+or closes.
 
 - `[ ]` means not yet seen working against a real client. Every new check starts here.
 - `[x]` means you, in this task, ran it against a real client and saw the expected result. Tick
   it for nothing less: not for passing unit tests, not for a clean server log, not on another
   agent's word.
-- A ticked check stays in the index. When you change the code behind it, untick it, then run it
-  again.
+- A check that fails gets a `FAIL <date> <id>: <what was seen>` line nested under it, kept until
+  the check passes.
+- A ticked check stays in the catalogue. When you change the code behind it, untick it, then run
+  it again.
 - Delete the item when the code it describes is removed or reworked past it, same as a stale
   comment.
 
@@ -96,7 +101,7 @@ The second grep lists only the checks nobody has run yet.
 
 Reaching a real client is machine-specific, so the steps live in `AGENTS.local.md`. Run a check
 only when that file exists, describes how, and you were not told to leave the game alone.
-Otherwise record the entry and stop there.
+Otherwise record the check and stop there.
 
 In the final report to the user, list every in-game check the change added, ticked or unticked,
 split into run and not run. For each one run, say what you saw. A change verified only by its unit tests, or

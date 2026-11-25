@@ -23,9 +23,6 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `activity.calendar.remove` on partition 0.
 - `src/activity/service.rs`: `ActivityService`: the stored operator calendar (`CalendarBin`),
   loaded on first use, write-through saves and the `R.game.activity.changed` notice.
-  - [x] **In-game:** set an `Activity` calendar entry through admin for an activity whose type
-    has a client code, open from now for a day; without relogging the activity shows in the
-    events list, and once the entry is removed it is gone.
 - `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
 - `src/blueprint/index.rs`: `ShareCode` (ten ASCII digits, zero padded, the record key) and the
@@ -36,8 +33,6 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   deleted again, best effort, when its save fails), lookup (`HOME_BLUEPRINT_NOT_EXIST`),
   owner-only delete and owner-only update of the copy flag (`deny_copy`) over
   `BlobKind::Blueprint`, no cache.
-  - [ ] **In-game:** publish a home blueprint on account A and search its share code from
-    account B; B sees A's layout in the preview.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap), `[multi.mail]` (`MailConfig`), `[multi.social]` (`SocialConfig`: friend, ask and
   blacklist caps over the pack's, `BlacklistCap` with `"unlimited"`, chat history,
@@ -59,32 +54,16 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `default` AI tree after the think time), heartbeats, settles and the operation log; the side
   whose turn opens gets a bare `GCGSkillPreviewNotify` after its packs. An operation's die
   indices are client slots, turned into engine positions before `apply`.
-  - [x] **In-game:** start a world NPC duel fresh (no relog); the first `GCGAskDuelRsp` shows
-    `REDRAW`, the VS screen clears, the client sends `GCGAskDuelReq` 21866 and
-    `GCGInitFinishReq` 28305, and the table shows both sides' characters and the opening hand
-    with the redraw choice.
-  - [ ] **In-game:** once a duel can start from the 7.2 client (834 mapped) and authored
-    scripts exist, challenge a tavern NPC to a card duel; the table loads, the opening hand and
-    dice appear, a played skill deals its damage, and the NPC takes its turns.
-  - [ ] **In-game:** once a duel can start from the 7.2 client, mid-duel kill the client and log
-    in again within two minutes; the duel resumes at the same state. Stay away past the client's
-    countdown; the duel ends as a loss, and the countdown matches the rule's
-    `disconnectTimeOut`.
 - `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
   the partition), the process-wide seated uids, pushes on `R.game.{id}.push.gcg`, coalesced
   snapshot writes with a retry backoff, restore, settle appends (request id from the duel) with
   their `OfflineOpNotify` once the settles are stored in the snapshot (or its writes stopped or
   kept failing), the unqueued ones kept there, its delete once all are queued, linger and drop;
   its tests cover settles, push order, restarts, coalesced and retried snapshot writes.
-  - [ ] **In-game:** once a duel can start from the 7.2 client, finish an NPC duel with a win;
-    after returning to the tavern the win is recorded (challenge list, experience), and a second
-    login shows it once.
 - `src/gcg/snapshot.rs`: `room_bin`, `pending_bin` (a finished room's settles not yet queued),
   `restore` into `Restored` (stored settles before any replay, an undecodable one dropped
   alone; refused under another rules fingerprint, a logged operation the engine refuses fails
   it) and `failed_settles`.
-  - [ ] **In-game:** once a duel can start from the 7.2 client, mid-duel restart multi; the client
-    reconnects through `back` and the duel continues from the same state.
 - `src/gcg/testing.rs`: Test-only `Region`, one partition on the in-process bus with a fake
   dbgate and node, time paused, for the service tests in `service.rs`.
 - `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
@@ -93,26 +72,12 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   controller, a `NoDamageSkillResult` names its reaction skill on no card, an `UpdateController`
   lists its allowed seats both as the 7.2 pair list and the map, and a `CostRevise` sends its
   skill and switch costs as pair lists (with `GCGDuel` carrying the viewer's).
-  - [ ] **In-game:** start a world NPC duel and press Confirm on Switch Hand; after Switch Hand,
-    the active-character choice appears and confirming it starts the duel.
-  - [ ] **In-game:** start a world NPC duel; the VS screen before the table shows only the
-    three character cards of each side, no action cards and no stray card art.
-  - [x] **In-game:** once a duel runs, deal elemental damage; the client shows the element
-    the engine dealt (`GCGElement` read as the dice side order, physical and piercing as 0).
-  - [ ] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client shows the three
-    offered dolls, and picking one (or the turn timer) summons it.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
   and dungeon areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match
   pools on partition 0, the duel rooms of each gcg partition, node presence with the `services` and `partitions` endpoints) and
   `MultiError`; the region's admin clock (`follow_clock`), which mail, social, the blueprint
   index, the match confirm deadlines and the duel rooms read wall time through.
-  - [ ] **In-game:** with two 7.2 clients, type `time shift +1d` on stdin, then have both match
-    Domain 5008; the confirm prompt counts down from its full time instead of closing at once.
-  - [ ] **In-game:** start the region and a multi with `services = ["mail"]`, log in; node's
-    `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
-    with the same `[multi]` and another server id; it exits with "another multi already serves
-    Mail partition Partition(0)" and the first stays live.
 - `src/limits.rs`: `Limits`, the pack's banner row ids, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
   ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
   cap `[multi.social]` sets left unread; `MissingConst`; `MatchSizes` (2 for a
@@ -120,11 +85,6 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   match's min and max players and confirm time; `new_player`, a dungeon's
   `MatchNewRuleExcelConfigData` rule, official `rewriteMatchNewRuleConfig`); the real-pack test
   of the 7.2 caps, the match sizes, a boss domain's new player rule and the chat length.
-  - [ ] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows
-    200 as its cap next to the count.
-  - [ ] **In-game:** clients A (adventure rank below 55) and B (55 or above) each host co-op
-    matching for the same weekly boss domain; client C (below 55) starts matching for it and is
-    offered to B's team, not A's.
 - `src/mail/bin.rs`: `Mailbox` and `Mail` to and from `MailboxBin` and `MailBin`, `GlobalMail` from
   `GlobalMailBin`.
 - `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player exists) that
@@ -142,23 +102,11 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   revoke on partition 0) and runs the global-changed follower, the retry task and the slot sweep.
 - `src/mail/retry.rs`: The stuck-claim task: resends each `Claiming` claim's append under its
   stored request id, settles it and pushes `NewMailNotify` and the grant's `OfflineOpNotify`.
-  - [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in
-    again; the items are in the bag once and the mail shows as claimed.
 - `src/mail/service.rs`: `MailService`: the partition owner check, list, update, claim (append
   through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` from
   dbgate's `player.exists`, so a player not yet saved gets the mail, and the mail limit retcodes,
   offline op duplicates), global send (refusing a copy no mailbox can hold) and tombstone revoke,
   write-through saves and `NewMailNotify` pushes.
-  - [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon
-    badge appears without relogging, and claiming adds both items to the bag.
-  - [ ] **In-game:** claim an unstarred mail's items, then reopen the mailbox; the mail shows as
-    read and the unread badge drops; a starred mail stays unread.
-  - [ ] **In-game:** send a global mail through admin; an existing account receives it at next
-    login, and an account created afterwards does not.
-  - [ ] **In-game:** create an account and log in, then before its first save send it a text mail
-    through admin; the send succeeds and the mailbox lists it.
-  - [ ] **In-game:** send a mail with 21 items through admin; it is refused with
-    `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,
   and `notifies`, each effect as one `MatchResultNotify` per player it concerns.
@@ -174,21 +122,6 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   refused; a pool left idle dropped after each pass), the `Match` duel a formed card game team gets before its push,
   unit checks (players, distinct non-zero uids), the game of each queued player, and
   `MatchResultNotify` pushes to it.
-  - [ ] **In-game:** waits on 074's card game matching (`check_can_match`, `on_match_formed`)
-    and the game's `StartMatch` executor, which refuses card game matches until then. Two
-    clients start card game matching; both get the confirm prompt, both accept and both load
-    into one duel table.
-  - [ ] **In-game:** Two clients start the general match of an open minigame event; both get
-    the confirm prompt, and after both accept the team forms.
-  - [ ] **In-game:** Two clients start general match 103801 (a ley line challenge row); both get
-    the confirm prompt with two players queued, and the team forms without a third or fourth.
-  - [ ] **In-game:** Clients A, B, C each start co-op matching for the same domain; one becomes
-    the host and the other two get the confirm prompt; after they accept, they load into the
-    host's world, the host opens the domain team at the entrance, and all three enter together.
-  - [ ] **In-game:** In the same setup, C declines; C's matching stops and the host keeps
-    matching.
-  - [ ] **In-game:** Clients A, B, C each start co-op matching for the same `DUNGEON_CHESS`
-    domain; only one guest is offered to the host, and the third player waits for another match.
 - `src/matching/unit.rs`: `MatchUnitId`, `MatchKind`, `MatchPlayer`, `Identity`, `Slot`,
   `GcgUnit`, `MatchUnit`, `NewPlayerRule` and `PoolRules`.
 - `src/metrics.rs`: Metric names and recorders: requests, failures and in-flight per service and
@@ -199,23 +132,10 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   older than the last one seen for its uid; an unversioned one from an older game is applied) and
   `start`, the
   `mp.status.*` actor on partition 0.
-  - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
-    sees A with the right level and name card; B joins and A's world shows two players.
-  - [ ] **In-game:** B, alone and entering freely, blacklists A; A refreshes the co-op list and
-    sees B, and A's join attempt shows the client's blacklist message without B receiving a
-    request.
-  - [ ] **In-game:** A, entering freely, changes the co-op setting and logs out through the
-    Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is
-    listed neither time.
 - `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
   answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
   drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
   detached `OfflineOpNotify` push).
-  - [ ] **In-game:** with the player logged out, grant items through admin; at the next login they
-    are in the bag exactly one time.
-  - [ ] **In-game:** with content audit on and the player online, change the signature, then send
-    a passing `AuditResult` for that text through admin; the new signature shows without
-    relogging.
 - `src/partition.rs`: The served partition list and the count check against node's server list.
 - `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
 - `src/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the game the
@@ -246,20 +166,6 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   remark, unblock, briefs with `brief.peek`, the show avatar details (`brief.avatars`), chat
   send, pull and read (friends only) and recent with `chat.peek`, a brief older than the stored
   one dropped, write-through saves and `SocialPushNotify` pushes.
-  - [x] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
-    request at once, accepts, and both friend lists show each other online.
-  - [ ] **In-game:** with A and B friends on different game servers, A sends B a private
-    message; it appears in B's chat within a second, and after B logs out and A sends another,
-    B sees it with an unread badge at next login.
-  - [ ] **In-game:** with B offline, open B's profile from A's friend list; nickname,
-    signature, name card and showcased characters match what B last had.
-  - [ ] **In-game:** B blocks A; A's friend list no longer shows B and A's next request to B
-    shows the client's in-target-blacklist message and never reaches B.
-  - [ ] **In-game:** A asks B twice; the second ask shows the client's already-sent message and
-    B sees one request.
-  - [ ] **In-game:** with `partitions = 2` and two multi processes, A and B in different
-    partitions become friends and chat; both lists and both histories match, and after
-    restarting one multi both still do.
 - `src/status.rs`: `follow_offline`, node's `player.status` read once per process as a fanout
   and its offline players (`Offline`: uid and the login epoch it ended) sent to the directory and
   the pools.

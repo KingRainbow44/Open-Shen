@@ -1,6 +1,7 @@
 # Index of `docs/`
 
-Project documentation: agent plan files and the human-facing wiki.
+Project documentation: the feature catalogue and checklist, agent plan files and the human-facing
+wiki.
 
 ## Notes
 
@@ -8,6 +9,8 @@ Project documentation: agent plan files and the human-facing wiki.
 
 ---
 
+- `CATALOGUE.md`: Every feature, built or not, with its in-game tests, ticks and open failures.
+- `CHECKLIST.md`: Every open item in work order: bugs, unbuilt features, test batches, blocked.
 - `agents/`: Agent plan documents, named `<NUM>_<SUMMARY>.md`. `README.md` defines the file format;
   `000_INIT.md` lists every plan, `001_ARCHITECTURE.md` is the design contract.
 - `wiki/`: Human guides. `CONFIGURATION.md`: config file resolution (`--config`, `OPEN_SHEN_CONFIG`,

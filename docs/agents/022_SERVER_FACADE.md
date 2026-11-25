@@ -1217,7 +1217,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [x] `all_in_one/stages.rs`: runner tests on paused time, then `StageRunner`.
 - [x] `all_in_one/mod.rs`, `src/bin/open-shen.rs`, `resources/open-shen.example.toml` (and its
   entry in `resources/INDEX.md`), with `the_example_config_loads_with_every_servers_load_config`.
-- [ ] Record the in-game checks above in `src/open-shen/INDEX.md` and run them once M1 exists.
+- [ ] Record the in-game checks above in `docs/CATALOGUE.md` and run them once M1 exists.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions

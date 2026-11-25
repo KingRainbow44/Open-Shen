@@ -20,11 +20,6 @@ and fireworks.
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
   timer (official `refreshAllWidgets`): `next_expiry`, `arm_expiry` on spawn, placing and each op,
   its firing notifying and emitting `AnchorPointsExpired`.
-  - [x] **In-game:** once the portable waypoint's kind is recovered, place a portable waypoint,
-    walk away and teleport to it from the map; the waypoint gadget stands where the character
-    stood and the teleport lands there.
-  - [x] **In-game:** `give 220005 1` (the portable waypoint, `$type` `MJDPJJBINAD`), place one and
-    stay online past its lasting time; the waypoint leaves the map and its gadget vanishes.
 - `src/attach_group.rs`: Attach ability group widgets (official
   `ConfigWidgetUseAttachAbilityGroup` and the capture class under it): a quick use toggles the
   second group (`WidgetUseAttachAbilityGroupChangeNotify`), leaving quick use takes it off
@@ -33,14 +28,6 @@ and fireworks.
   entry) and `on_avatar_changed` take it off with a notify, a loss of its own material runs
   official `onLoseItemEvent` (`ItemsLost`), and `WidgetUpdateExtraCDReq` starts the shared group
   and arms a capture widget's skill.
-  - [x] **In-game:** `give 220027 1`, slot it in quick use, use it and teleport to a waypoint; the
-    serve ability is off after the teleport.
-  - [x] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on,
-    a second use takes it off, and switching character while it is on takes it off.
-  - [x] **In-game:** `give 220043 1` (a capture net, `$type` `BJDIOFNCDCA`), slot it and use its
-    skill; the shared cooldown ring starts and a second use inside it is refused.
-  - [x] **In-game:** `give 220043 2`, slot it and press Z twice; the bag still holds 2 nets. Press
-    Z, shoot with E: the E button counts its 10 s down instead of a huge number and unlocks.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
   (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
@@ -55,10 +42,6 @@ and fireworks.
   `Clocks` (wall and game time), `settle`/`settle_player` (at each login, a use stamped past its
   group's clock restarts at now: a rewind, or a wall stamp left on a game time group), `clear`
   (every group, anchor and bonfire cooldown, each group sent as ready).
-  - [x] **In-game:** `time shift +8h`, relog, quick-use the widget in slot (e.g. 220027), then
-    `time reset` and relog; the widget's cooldown ring shows at most its own length, not 8 h more.
-  - [x] **In-game:** on an account whose capture net E button showed a huge number, relog, slot
-    220043 and press Z; E shows no ring or at most 10 s, then shoots and sends its extra CD.
 - `src/detect.rs`: `apply_gather_search` (official `WidgetOneoffGatherPointDetector::onQuickUse`
   past the cooldown) settles a one-off gather point detector's quick use from the seam's
   `GatherFound`: own world, held hint (`PREV_DETECTED_GATHER_NOT_FOUND`), avatar, all collected,
@@ -68,26 +51,16 @@ and fireworks.
   `FireworksLaunchDataNotify`, sent in the login burst at their own rank; `ReformFireworksReq`
   and `LaunchFireworksReq` checked against the fireworks excel rows (official
   `onReformFireworks`, `onLaunchFireworks`).
-  - [x] **In-game:** with a fireworks in the bag, change its colour on the customize page and
-    relog; the colour stays.
-  - [x] **In-game:** save a launch scheme with two fireworks and launch it, then relog; the
-    launch page opens on that scheme with its fireworks and params.
 - `src/handlers.rs`: `GetWidgetSlotReq`, `SetWidgetSlotReq`, `GetWidgetQuickSlotListReq`,
   `SetWidgetQuickSlotListReq`, `SetUpLunchBoxWidgetReq` (`check_lunch_box`), `WidgetReportReq`,
   `ChangeWidgetBackgroundActiveStateReq` (`change_background`), the login burst's
   `AllWidgetDataNotify`.
-  - [ ] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
-    each `GetWidgetQuickSlotListReq` answered and the burst stops short of the rate limit.
-  - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect
-    appears on the active character and survives a character switch.
 - `src/kind.rs`: `WidgetKind`, `kind_of_type` (the 25 recovered 7.2 `$type`s in
   `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names; legacy
   `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot `$type`
   `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name;
   a disagreement has no kind), `bonfire` (the bonfire row, official
   `findWidgetConfig<ConfigWidgetToyBonfire>`), `unresolved`.
-  - [x] **In-game:** `give 220008 1` (the lunch box, `$type` `OPDOKGCHLGG`, no legacy row), slot
-    it and set a heal food; quick use is accepted instead of refused as an invalid material.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
   the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
 - `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.
@@ -98,25 +71,12 @@ and fireworks.
   `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data,
   `collector_data` for a collector's quick use Rsp, `notify_detectors` (official
   `notifyAllOneoffGatherPointDetectorData`).
-  - [ ] **In-game:** (stage 2) use an ore detector near a one-off gather point; the hint circle
-    appears, and collecting the point clears it.
-  - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect
-    points in the field; the point count rises to its maximum.
-  - [ ] **In-game:** with that collector holding points, use it; the point count drops by one,
-    and with none left the use is refused.
 - `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`), `set_slot`
   (official `setSlot`: the config's tags pick the slots), `set_slot_req` (an ability group
   generator's or weather wizard's group follows the attach-avatar slot, a feather's or attach
   ability trigger's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
   off with its widget), `on_spawned` (official `onLogin`: each slot's group again in each world),
   `slot_list`.
-  - [x] **In-game:** slot the feather in quick use; its ability applies to the team, and clearing
-    the slot removes it.
-  - [x] **In-game:** slot the feather in quick use and relog; its ability is on the team again.
-  - [x] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
-    shows it after a relog.
-  - [x] **In-game:** `give 220014 1`, equip the seelie into the attach-avatar slot, then relog;
-    the seelie still follows the active character.
 - `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows, two capture rows and `Harness` over a hand-built pack,
   with spawn hooks, a clock that fires timers, and the recorded effects and expired anchors.
@@ -129,13 +89,9 @@ and fireworks.
   group cooldown; a client detector's use leaves its group to the script, a scan camera's quick
   use is `FAIL`, a camera's needs its camera param, a collector's spends a point
   (`WIDGET_CLIENT_COLLECTOR_NEED_POINTS` when none is left).
-  - [x] **In-game:** `give 220017 2`, slot the gadget builder 220017 in quick use and
-    use it twice in a row; the second use is refused and the cooldown ring counts down.
 - `src/weather_wizard.rs`: The slotted weather wizard sets its gadget chain level as the team
   entity's `levelSGVKey` (`WidgetEffect::SetTeamGlobalValue`) when slotted, on its chain's level
   change and through `refresh` after a scene entry, which also sends its shield.
-  - [ ] **In-game:** slot the weather wizard and step its weather chain up; the weather it controls
-    follows the chain level, also after a teleport.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
   cooldown group counts, the 26 kinds the legacy names and the teapot resolve, the 18 fireworks
   and four launch rows, 220029's second group, the gadget builder's config, the Sumeru detector and capture nets left without a kind, the teapot 220026's

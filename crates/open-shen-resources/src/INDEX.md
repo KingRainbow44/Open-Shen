@@ -61,10 +61,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   action-holding member (absent or empty ones keep their config id), 7.2's `onBeingHealed`, key
   order for types and fields 3.4 lacks, and `AttackReviveEnergyMixin`'s `fireEffectActions` map
   as one list in key order (the 7.2 client numbers it, 3.4's server did not).
-  - [ ] **In-game:** in co-op, the guest fights a hilichurl camp with a sword avatar (Skirk:
-    skill, normal attacks, burst) until it gains energy from its hits; the host sees the energy
-    effect and the server log has no `AbilityInvocationFailNotify` for
-    `Avatar_Attack_ReviveEnergy`.
 - `binout/ability_group.rs`: `AbilityGroupTable`, every `BinOutput/AbilityGroup/**` group by
   name (a name in two files keeps the first in path order), `AbilityGroup` (target type and
   `targetAbilities`); a list file or a stray entry without `abilityGroupTargetType` is skipped,
@@ -89,9 +85,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
   while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables;
   `EliteShieldTable`, the shield cost ratios per shield type and hit element.
-  - [ ] **In-game:** on a pack built with 018's 7.2 binout name maps, log in fresh and enter the
-    big world; the team entity's ability list holds the six `TeamAbility_*` abilities and the
-    server log has no `AbilityInvocationFailNotify` for the team entity.
 - `binout/level_entity.rs`: `LevelEntity`, a level entity config's `avatarAbilities`,
   `abilities` and `teamAbilities` (7.2's obfuscated keys by alias).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
@@ -408,12 +401,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows, `monster_base_props` from the monster curves (a base without a grow curve stays
   flat, as official: story Dvalin 29010101 and 29010103).
-  - [x] **In-game:** log in with a fresh account and open the character screen; the main
-    character's base HP, ATK and DEF match the 7.2 client's own values for level 1.
-  - [x] **In-game:** level an avatar to 20 and ascend it once through admin commands; the stats on
-    the character screen match the values the client shows for that level and ascension.
-  - [x] **In-game:** with quest 35721 running, `tp 2252 216 -888 3` into dungeon 2004 of quest
-    357; Dvalin (29010103) shows an HP bar and it drops when he is hit.
 - `formula/reward.rs`: `reward::items`, official `getItemParamsByRewardIds` for one reward (equal
   items merged, item id order), and `RewardError` for an unknown id or a count overflow.
 - `index.rs`: `PathHash`, `PathHashRow` and `PathHashIndex`, the hash to pack path lookup of
@@ -423,13 +410,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
   index slot read when a requested area needs it, accessors, `for_tests` and setters, the dangling
   references by field and the drop cycle count.
-  - [ ] **In-game:** start the game server with `resources.path` at a 7.2 pack, log in; the server
-    log shows the load line with an elapsed time under 5 s and the avatar spawns in Mondstadt.
-  - [ ] **In-game:** start the game server with `resources.path` at the 7.2 pack's `.zip`, log in;
-    the load line shows an elapsed time under 5 s and the avatar spawns in Mondstadt.
-  - [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point
-    `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue
-    and the nearby teleport waypoint are interactable.
 - `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.
 - `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact
@@ -494,9 +474,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/group_link_default.rs`: The optional `Server/GroupLinksBundleDefault.json` overlay
   (`bundleId`, `isDefaultActivate`), written onto the group link bundle rows; a bundle the excel
   lacks, or one listed twice, fails the load.
-  - [ ] **In-game:** on a pack whose overlay sets `isDefaultActivate` true for a bundle an open
-    activity registers, log in and reach that activity's area; the bundle shows active on the map
-    at once, with no group script activating it first.
 - `server/home_auto_gen.rs`: `HomeBlockCenter`, official `ConfigHomeBlockAutoGen` (`centerPos`,
   `centerRot`) by scene and block, from the optional `Server/HomeworldSceneAutoGen/<scene>.json`;
   an unknown key fails the load.
@@ -515,8 +492,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/QuestAccept.json` overlay of accept conds, begin execs, gain items (`{"itemId",
   "count"}`) and the finish and fail combs the 7.2 binout leaves `LOGIC_NONE`; `seededFrom` is
   accepted and ignored; a repeated `subId` or an unknown key fails the load.
-  - [x] **In-game:** log in with a fresh account on a pack carrying the seeded overlay and play the
-    prologue's first step (35104) to its end; the next step (35100) shows in the quest log.
 - `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json`,
   `Server/ReliquarySubStatWeight.json` and `Server/ReliquaryPowerupWeight.json` overlays, written
   onto the main prop, affix and power up rows; a weight for an id the excel lacks, or one id

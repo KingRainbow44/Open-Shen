@@ -23,15 +23,5 @@ deduction pages, the quest notifies and the quest save part.
   50, 58), and a level-up from 24 to 25, or a login at 25, accepts 2500101 alone; 398's hidden
   counters 39805 and 39806 finish once 39801 to 39804 have (only on a pack with their `Inferred`
   rows); a GM finish of 35604, or of 35606 past it, leaves the player flyable.
-  - [ ] **In-game:** on an account at Adventure Rank 24 without main 25001, grant adventure exp
-    up to rank 25; the "Adventure Rank Ascension" quest appears in the quest log at once,
-    without a relog.
-  - [x] **In-game:**** on an account past Act I's first statue (35205 finished), log in, run
-    `tp 1934 196 -1266 3` and walk to the Galesong Hill statue (NPC 1203); it offers its
-    resonate talk with Paimon. Finish it: point 4 unlocks as a waypoint and the map reveals area
-    2. Talk to the statue again; it now offers the Anemoculus offering talk.
-  - [x] **In-game:**** on the same account, `tp 1854 258 -578 3` to the Windwail Highland statue
-    (NPC 1202, point 3); it offers its resonate talk, and finishing it unlocks point 3 and
-    reveals area 3.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent.

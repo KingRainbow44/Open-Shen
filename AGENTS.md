@@ -16,6 +16,8 @@ Read these files only when relevant. Once relevant, they are binding, not advice
 | write or edit a Rust or TypeScript function    | `.claude/rules/whitespace.md`         |
 | write, edit or review code in any language     | `.claude/skills/anti-slop/SKILL.md`   |
 | write a test, or decide whether one is needed  | `.claude/rules/testing.md`            |
+| record, tick or run an in-game check           | `docs/CATALOGUE.md`                   |
+| pick the next open item to work on             | `docs/CHECKLIST.md`                   |
 | commit, name a branch or open a pull request   | `.claude/rules/commits.md`            |
 | create or edit an `INDEX.md`                   | `.claude/skills/agent-index/SKILL.md` |
 | write a plan or progress file                  | `docs/agents/README.md`               |
@@ -45,8 +47,8 @@ Outside the workspace: `docs/agents/` holds agent plans, `docs/wiki/` the human 
 - When a skill, plugin or global instruction disagrees with a file in this repository, the
   repository wins. Known case: `ponytail` asks for `ponytail:` comments, `comments.md` bans them.
 - A change is finished when the gate for each language it touches passes (`rust.md`,
-  `typescript.md`) and its in-game checks are recorded (`testing.md`). Report a gate you could
-  not run as not run, never as passed.
+  `typescript.md`) and its in-game checks are recorded in `docs/CATALOGUE.md` (`testing.md`).
+  Report a gate you could not run as not run, never as passed.
 - Commit, push or open a pull request only when asked.
 
 ## Working in parallel
@@ -57,8 +59,9 @@ Several agents may be working in this repository at the same time.
   whoever assigned the task, not made.
 - A diff you didn't make belongs to another agent. Never revert, reformat or "fix" it; report it
   if it blocks you.
-- Shared files (the root `Cargo.toml`, `Cargo.lock`, every `INDEX.md`, this file, `.claude/`):
-  add your own lines in sorted position and touch nothing else in them.
+- Shared files (the root `Cargo.toml`, `Cargo.lock`, every `INDEX.md`, `docs/CATALOGUE.md`,
+  `docs/CHECKLIST.md`, this file, `.claude/`): add your own lines in sorted position and touch
+  nothing else in them.
 - Never edit `.claude/rules/`, `.claude/skills/` or this file as a side effect of another task.
   If a rule is wrong or missing, say so in your report.
 - If two instructions conflict, or one doesn't cover your case, stop and ask. Don't pick silently.

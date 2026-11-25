@@ -482,7 +482,7 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   and the next stage, 81057, shows 100 towards its 600 in the achievements menu.
 - [ ] **In-game:** after that, log out and back in; no 81056 popup shows again and 81057 still
   shows 100 towards its 600.
-- [ ] **In-game** (on 032's `seam/INDEX.md`): defeat an Invoker Archdeacon (monster 22100101) for
+- [ ] **In-game** (in `docs/CATALOGUE.md`): defeat an Invoker Archdeacon (monster 22100101) for
   the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 - [ ] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110,
   60120, 60130 and 60140 (console); the Archive's artifact page does not list the set. Obtain

@@ -1085,7 +1085,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
     `SkillDepot` writer.
 - [x] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on. Done:
   `docs/agents/056_PLAYER_AVATAR.md` follows official `foreachMyTalent` order (11-20).
-- [ ] `crates/open-shen-world-ability/INDEX.md` with the in-game items; run the full gate.
+- [ ] The in-game items in `docs/CATALOGUE.md`; run the full gate.
 - [x] M8 state first source and start time ("Modifiers" step 2): `StateSources`,
   `StateTimerHooks`, `AbilityStatePassed`, `first_source`, and the `ConductShock` branch; tests on
   `todo!()` stubs seen failing first.

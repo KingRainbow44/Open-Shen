@@ -783,7 +783,7 @@ README-level description only.
 - [x] `win/fetch.rs`: the key fetch uses the configured scheme only.
 - [x] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks`, `dns`,
   `security` with the register stub, `http`, `winhttp`, then `mod.rs`; Windows clippy gate clean.
-- [ ] Record the in-game checks in `src/INDEX.md`; run them where the local instructions allow,
+- [ ] Record the in-game checks in `docs/CATALOGUE.md`; run them where the local instructions allow,
   tick only what a screenshot showed.
 - [x] Full gate plus the Windows clippy gate.
 - [x] `require_fetched_keys` in `config.toml`, default off: test, then implementation; on, a failed
