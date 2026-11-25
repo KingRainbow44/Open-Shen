@@ -14,7 +14,7 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::{current_avatar, on_field};
 
-const KILL_ALL_USAGE: &str = "usage: killall [all|group_id]";
+const KILL_ALL_USAGE: &str = "usage: killall [all|group_id] [force]";
 
 /// Which monsters `killall` kills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +33,11 @@ pub(super) fn kill_all(
     player: Entity,
     args: &[String],
 ) -> Result<Vec<String>, String> {
+    // Official `KILL MONSTER ALL FORCE`: limbo stops `SUB_GM` but never a kill-self.
+    let (args, reason) = match args {
+        [rest @ .., last] if last.eq_ignore_ascii_case("force") => (rest, HpReason::SubKillSelf),
+        _ => (args, HpReason::SubGm),
+    };
     let chosen = match args {
         [] => None,
         [word] if word.eq_ignore_ascii_case("all") => Some(KillScope::Scene),
@@ -53,7 +58,7 @@ pub(super) fn kill_all(
         KillScope::SeenBy(player)
     });
     let killer = current_avatar(world, player);
-    let killed = kill_monsters(world, scene, scope, killer);
+    let killed = kill_monsters(world, scene, scope, killer, reason);
     Ok(vec![format!("killed {killed} monsters")])
 }
 
@@ -63,6 +68,7 @@ pub fn kill_monsters(
     scene: Entity,
     scope: KillScope,
     killer: Option<Entity>,
+    reason: HpReason,
 ) -> usize {
     let mut monsters = world.query::<(Entity, &Monster, &InScene, Option<&FromGroup>)>();
     let in_scope = |entity: Entity, from: Option<&FromGroup>| match scope {
@@ -85,7 +91,7 @@ pub fn kill_monsters(
     let killer_uid = killer.and_then(|killer| original_player(world, killer));
     let mut killed = 0;
     for monster in doomed {
-        match kill(world, monster, HpReason::SubGm, killer) {
+        match kill(world, monster, reason, killer) {
             HpOutcome::Killed { .. } => killed += 1,
             // No HP to take: world-gadget's script kill runs the pipeline straight away.
             HpOutcome::Unchanged(Blocked::NotACreature) => {
@@ -132,7 +138,7 @@ mod tests {
         ConfigId, EntityCategory, EntityId, FightProp, Guid, LifeState, MonsterId, Uid, UnixMillis,
     };
     use open_shen_world_combat::{
-        CreatureDied, DieRecords, FightProps, Life, refresh, set_hp_ratio,
+        CreatureDied, DieRecords, FightProps, HpGuards, Life, PileSlot, refresh, set_hp_ratio,
     };
     use open_shen_world_gadget::{Monster, MonsterKind};
     use open_shen_world_group::group::{FromGroup, MemberKind};
@@ -314,9 +320,15 @@ mod tests {
         let partner = monster(&mut world, scene, 4, MonsterKind::Partner, 7);
         let far = monster(&mut world, elsewhere, 5, MonsterKind::Ordinary, 7);
 
-        let one_group = kill_monsters(&mut world, scene, KillScope::Group(GroupId(7)), None);
+        let one_group = kill_monsters(
+            &mut world,
+            scene,
+            KillScope::Group(GroupId(7)),
+            None,
+            HpReason::SubGm,
+        );
         let camp_dead = !alive(&world, camp);
-        let rest = kill_monsters(&mut world, scene, KillScope::Scene, None);
+        let rest = kill_monsters(&mut world, scene, KillScope::Scene, None, HpReason::SubGm);
 
         assert_eq!((one_group, rest), (1, 2));
         assert!(camp_dead);
@@ -329,11 +341,20 @@ mod tests {
     #[test]
     fn killall_takes_at_most_one_group_id_or_all() {
         let (mut world, player, _) = world();
-        let usage = Err("usage: killall [all|group_id]".to_owned());
+        let usage = Err("usage: killall [all|group_id] [force]".to_owned());
 
         assert_eq!(kill_all(&mut world, player, &args(&["camp"])), usage);
         assert_eq!(kill_all(&mut world, player, &args(&["7", "8"])), usage);
         assert_eq!(kill_all(&mut world, player, &args(&["all", "7"])), usage);
+        assert_eq!(kill_all(&mut world, player, &args(&["force", "7"])), usage);
+        assert_eq!(
+            kill_all(&mut world, player, &args(&["force", "force"])),
+            usage
+        );
+        assert_eq!(
+            kill_all(&mut world, player, &args(&["7", "8", "force"])),
+            usage
+        );
     }
 
     /// `player` stands in `scene`, of `kind`, with a current avatar on the field.
@@ -424,6 +445,32 @@ mod tests {
 
         assert_eq!(all, Ok(vec!["killed 1 monsters".to_owned()]));
         assert_eq!(in_dungeon, Ok(vec!["killed 2 monsters".to_owned()]));
+    }
+
+    #[test]
+    fn killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor() {
+        let (mut world, player, scene) = world();
+        present(&mut world, player, scene, SceneKind::BigWorld);
+        let boss = monster(&mut world, scene, 11, MonsterKind::Boss, 133003482);
+        let mut guards = HpGuards::default();
+        guards.limbo.set(PileSlot::Base, true);
+        world.entity_mut(boss).insert(guards);
+        see(&mut world, player, boss);
+
+        let plain = kill_all(&mut world, player, &[]);
+        let floor = world.get::<FightProps>(boss).unwrap().cur_hp();
+        let forced = kill_all(&mut world, player, &args(&["FORCE"]));
+
+        assert_eq!(plain, Ok(vec!["killed 0 monsters".to_owned()]));
+        assert_eq!(floor, 1.0);
+        assert_eq!(forced, Ok(vec!["killed 1 monsters".to_owned()]));
+        assert!(!alive(&world, boss));
+        let died = deaths(&mut world);
+        assert_eq!(died.len(), 1);
+        assert_eq!(
+            (died[0].reason, died[0].killer),
+            (HpReason::SubKillSelf, Some(UID))
+        );
     }
 
     #[test]
