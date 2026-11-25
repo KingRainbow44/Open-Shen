@@ -9964,7 +9964,7 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
   - [ ] **In-game:** mid-duel kill the client and log in again within two minutes; the duel resumes at the same state. Stay away past the client's countdown; the duel ends as a loss, and the countdown matches the rule's `disconnectTimeOut`.
 - [x] **GCG-90** Giving up a duel ends it for the other side as a win.
   - unit-tested: multi `giving_up_ends_the_duel_for_the_other_side_with_give_up`
-  - [ ] **In-game:** in a world NPC duel, give up from the duel menu; the settle screen shows the loss and the duel table closes.
+  - [x] **In-game:** in a world NPC duel, give up from the duel menu; the settle screen shows the loss and the duel table closes.
 - [x] **GCG-32** Every running room is snapshotted (coalesced writes, retried with backoff) and restored at a multi restart by replaying its operation log; a seat away since the restart is back once it operates; a snapshot under another rules fingerprint settles without replaying.
   - unit-tested: multi `a_restarted_partition_restores_its_rooms_and_answers_back`, `a_seat_away_since_a_restart_is_back_once_it_operates`, `a_burst_of_operations_writes_one_coalesced_snapshot`, `a_failed_snapshot_write_is_retried_after_a_growing_backoff`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `a_snapshot_with_another_rules_fingerprint_settles_without_replaying`; gcg-engine `replaying_the_logged_operations_reaches_the_same_state_and_pack_count`
   - [ ] **In-game:** mid-duel restart multi; the client reconnects through `back` and the duel continues from the same state.
@@ -9988,7 +9988,7 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
     the settle leaves it unfinished.
 - [x] **GCG-36** Character card proficiency: a level kind gains it only on its first win, a tavern win every time, a fixed deck never.
   - unit-tested: feature-gcg `a_level_kind_gains_proficiency_only_on_its_first_win`, `a_tavern_win_gains_proficiency_every_time_and_a_fixed_deck_never`
-  - [ ] **In-game:** win the same world NPC duel twice; the deck's character cards gain one proficiency after the first win and none after the second.
+  - [x] **In-game:** win the same world NPC duel twice; the deck's character cards gain one proficiency after the first win and none after the second.
 
 ### 12.8 The Cat's Tail tavern
 Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`, world-group. Plans: 074, 046. Milestone: M8.
