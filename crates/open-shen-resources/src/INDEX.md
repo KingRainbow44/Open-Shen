@@ -484,7 +484,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `height` optional, `sceneGroupMap`, `groupUnits`); a size of 0 or below, a unit that is not
   `VirtualFurnitrue` or listed twice, or a group two pieces name fails the load.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
-  maintainer-confirmed, `Inferred` hand-written and unchecked), the optional
+  maintainer-confirmed, `Inferred` hand-written and unchecked, `Extracted` server-only overlay
+  rows), the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs, gain items (`{"itemId",
   "count"}`) and the finish and fail combs the 7.2 binout leaves `LOGIC_NONE`; `seededFrom` is
   accepted and ignored; a repeated `subId` or an unknown key fails the load.
