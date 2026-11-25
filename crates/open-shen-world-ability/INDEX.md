@@ -177,7 +177,7 @@ authorities read.
   a kind the server cannot read, and its invoke ignored under a heal tag check).
   - [ ] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy
     bar fills while it lasts and holds the same value after swapping avatars.
-  - [ ] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then
+  - [x] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then
     the guest joins; the guest sees the mage's shield bar.
   - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest
     joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
