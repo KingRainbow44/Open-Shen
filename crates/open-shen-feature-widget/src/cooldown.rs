@@ -81,11 +81,18 @@ impl Clocks {
 
     /// Official `getPlayerTimeMs` for an `isUnderTimeScale` group, which the 7.2 client reads so.
     pub fn for_group(self, tables: &WidgetTables, group: CdGroupId) -> UnixMillis {
-        let scaled = tables
-            .cd_group(group.0)
-            .is_some_and(|row| row.is_under_time_scale);
-        if scaled { self.game } else { self.wall }
+        if is_scaled(tables, group) {
+            self.game
+        } else {
+            self.wall
+        }
     }
+}
+
+fn is_scaled(tables: &WidgetTables, group: CdGroupId) -> bool {
+    tables
+        .cd_group(group.0)
+        .is_some_and(|row| row.is_under_time_scale)
 }
 
 pub fn now_of(
