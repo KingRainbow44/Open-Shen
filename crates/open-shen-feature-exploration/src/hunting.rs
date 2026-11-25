@@ -501,6 +501,24 @@ fn arm_fail_timer(world: &mut World, player: Entity, fail_at: u32) {
     let _ = schedule(world, fail);
 }
 
+/// A begun chase keeps the time it had left and is told again, as official's scene entry repair.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = rewound.back_secs();
+    let mut hunts = world.query::<(Entity, &mut OngoingHunt)>();
+    let mut moved = Vec::new();
+    for (player, mut hunt) in hunts.iter_mut(world) {
+        if hunt.started && !hunt.finished {
+            hunt.fail_at = hunt.fail_at.saturating_sub(back);
+            moved.push((player, hunt.fail_at));
+        }
+    }
+
+    for (player, fail_at) in moved {
+        arm_fail_timer(world, player, fail_at);
+        notify_ongoing(world, player);
+    }
+}
+
 /// Official `onHuntingTimer`; a stale timer of an earlier chase finds another `fail_at`.
 fn on_fail_time(world: &mut World, fired: Fired) {
     let due = world
@@ -2053,6 +2071,32 @@ mod tests {
             OfferState::Unstarted
         );
         assert!(harness.intents_of::<NotifyHuntingFinal>().is_empty());
+    }
+
+    #[test]
+    fn a_clock_set_back_keeps_the_chase_its_remaining_time_and_resends_it() {
+        let mut harness = ready();
+        chase(&mut harness);
+        let fail_at = ongoing(&harness).unwrap().fail_at;
+        harness.sent();
+
+        let now = harness.world.resource::<WallClock>().now();
+        rewind_wall_clock(
+            &mut harness.world,
+            now.saturating_sub(Duration::from_secs(3600)),
+        );
+        harness.settle();
+        let resent = harness.sent_of::<HuntingOngoingNotify>();
+        let moved = fail_at - 3600;
+        harness.advance_to(u64::from(moved) * 1000 - 1000);
+        let before_the_end = ongoing(&harness).map(|hunt| hunt.fail_at);
+        harness.advance_to(u64::from(moved) * 1000);
+
+        assert_eq!(resent.len(), 1);
+        assert_eq!(resent[0].fail_time, moved);
+        assert_eq!(before_the_end, Some(moved));
+        assert!(ongoing(&harness).is_none());
+        assert_eq!(harness.sent_of::<HuntingFailNotify>().len(), 1);
     }
 
     #[test]
