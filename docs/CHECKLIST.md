@@ -219,7 +219,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-319, WLD-320
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
 - [ ] **WLD 6.1** Galleries (timed minigames) (1 test): WLD-328
-- [ ] **WLD 6.4** Seal battles (2 tests): WLD-391, WLD-392
+- [ ] **WLD 6.4** Seal battles (1 test): WLD-392
 - [ ] **CMB 7.1** Fight properties and the attributes page (5 tests): CMB-1, CMB-3, CMB-120, CMB-7, CMB-9
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (3 tests): CMB-13, CMB-14
 - [ ] **CMB 7.4** Server damage recompute (1 test): CMB-26

@@ -5252,7 +5252,7 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
     `the_starter_leaving_the_scene_loses_the_battle`,
     `a_seal_battle_is_lost_at_once_when_its_gadget_despawns`,
     `a_seal_leaving_the_scene_ends_its_battle_for_its_viewers_before_the_disappear`
-  - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
+  - [x] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
     `tp 1564 254 -1641 3`) and walk out of the 18 m ring; the battle is lost within a second, the
     ring and timer go and the seal stays closed.
   - [ ] **In-game:** type `time shift +1d` on stdin, start the "Into the Fray" seal (worktop 1817
