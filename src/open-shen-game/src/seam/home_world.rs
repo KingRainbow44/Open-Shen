@@ -28,7 +28,7 @@ use open_shen_world_home::arrangement::{self, SceneArrangement};
 use open_shen_world_home::defaults::default_grant;
 use open_shen_world_home::edit::{EditMode, EditState, check_update};
 use open_shen_world_home::frames::{apply_custom_edit, check_custom_edit, custom_edit_items};
-use open_shen_world_home::marks::send_mark_points;
+use open_shen_world_home::marks::{current_mark_points, send_mark_points};
 use open_shen_world_home::module::{
     HomeModules, change_module, choose_first_module, current_module,
 };
@@ -63,6 +63,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_goods_list);
     r.on_request(on_buy_goods);
     r.on_notify(on_preview_blueprint);
+    r.on_player(PlayerPhase::Leaving, owner_leaving_home);
 }
 
 fn retcode(result: Result<(), Rejected>) -> i32 {
@@ -110,6 +111,17 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     if own {
         watchers::self_home_entered(world, player);
     }
+}
+
+/// Official `Home::onOwnerPlayerLeave`'s kept realm map, before extraction drops the player.
+fn owner_leaving_home(world: &mut World, player: Entity) {
+    let owner = world.resource::<WorldOwner>().uid;
+    let is_owner = world.get::<PlayerUid>(player) == Some(&PlayerUid(owner));
+    if !is_owner || home_root(world).is_none() {
+        return;
+    }
+    let marks = current_mark_points(world).unwrap_or_default();
+    snapshot::on_owner_left(world, player, marks);
 }
 
 /// Official `onEnterSelfHomeScene`: the owner's every entry grants what the scene still owes.
@@ -644,7 +656,9 @@ mod tests {
     use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_watcher::{WatcherId, WatcherKind, add, progress};
-    use open_shen_proto::game::{HomeBasicInfoNotify, HomeComfortInfoNotify, HomeMarkPointNotify};
+    use open_shen_proto::game::{
+        HomeBasicInfoNotify, HomeComfortInfoNotify, HomeMarkPointNotify, HomeMarkPointSceneData,
+    };
     use open_shen_resources::{
         Area, ConstValueRow, ConstValues, HomeLimitShopRow, HomeTables, ItemTables, MaterialRow,
         PackDir, ResourcePack, ResourcesConfig, Table, TypeName,
@@ -1043,5 +1057,36 @@ mod tests {
             marked.count()
         };
         assert_eq!((marks(&refused_sent), marks(&applied_sent)), (0, 1));
+    }
+
+    #[test]
+    fn only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map() {
+        let (mut world, players) = home(shop_pack(), MONDAY, &[OWNER, GUEST]);
+        let stale = HomeMarkPointNotify {
+            mark_point_data_list: vec![HomeMarkPointSceneData::default()],
+            ..HomeMarkPointNotify::default()
+        };
+        snapshot::on_owner_left(&mut world, players[0], stale.clone());
+        world.resource_mut::<Outbox>().take();
+
+        owner_leaving_home(&mut world, players[1]);
+        let guest_left = world.resource_mut::<Outbox>().take();
+        let kept_after_guest = snapshot::mark_points(&world, players[0]);
+        owner_leaving_home(&mut world, players[0]);
+        let owner_left = world.resource_mut::<Outbox>().take();
+
+        let marks = |sent: &[Outbound]| {
+            let sent = sent.iter().filter(|out| out.to == Recipient::Player(OWNER));
+            let sent =
+                sent.filter_map(|out| HomeMarkPointNotify::try_from(out.packet.clone()).ok());
+            sent.collect::<Vec<_>>()
+        };
+        assert!(guest_left.is_empty());
+        assert_eq!(kept_after_guest, stale);
+        assert_eq!(marks(&owner_left), [HomeMarkPointNotify::default()]);
+        assert_eq!(
+            snapshot::mark_points(&world, players[0]),
+            HomeMarkPointNotify::default()
+        );
     }
 }

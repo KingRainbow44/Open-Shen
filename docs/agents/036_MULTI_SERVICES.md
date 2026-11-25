@@ -2020,3 +2020,6 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   slot copy option; the game's `multi/blueprint.rs` executes 075's `BlueprintCall`. Tests
   `a_publish_keeps_the_layouts_block`, `an_update_by_its_owner_sets_the_copy_flag` and
   `an_update_of_an_unknown_or_unowned_code_is_refused`, seen failing on `todo!()` first.
+- [11-25-2026] (12:15:42) `MailExcelConfigData` now loads in 017's `Drop` area as
+  `DropTables.mails` (`id`, `rewardId` only), for the game's template reward attach (065). Multi
+  still loads only `Area::Item` and `Area::Dungeon`, so template `expireDays` is still not read.

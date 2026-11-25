@@ -60,6 +60,7 @@ message HomeSnapshotBin
   field 10 block_comfort uint32 repeated
   field 11 room_comfort uint32 implicit
   field 12 arranged_suites uint32 repeated
+  field 13 mark_points bytes implicit
 message LimitedShopInfoBin
   field 1 last_refresh_ms fixed64 implicit
   field 2 djinn DjinnSpotBin repeated

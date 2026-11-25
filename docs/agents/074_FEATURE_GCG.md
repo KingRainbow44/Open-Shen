@@ -363,7 +363,8 @@ reruns that level check for bosses already held. They run where official runs th
 opens, when a parent quest a row unlocks on finishes, and after a win of a level that a world or
 boss level's `FINISH_LEVEL_CHALLENGE` names (`GCGLevelSettleEvent`, before the watcher recount,
 agent). A boss gained or grown mid-session sends `GCGBossChallengeUpdateNotify`; world unlocks
-send nothing, since `GCGWorldChallengeUnlockNotify` has no command id. Tavern characters and
+gained mid-session send `GCGWorldChallengeUnlockNotify` (7.2 5231) with the new ids, as official
+`notifyWorldChallengeUnlock`, and only when something unlocked. Tavern characters and
 their levels (`GcgTavern.characters`, official `GCGTavernChallenge::tryUnlockCharacter` and
 `tryUnlockLevel`) are stage 2 and not built, so `GCG_FINISH_HARD_CHARACTER_CHALLENGE` stays 0.
 The boss and hard character watchers count a level only once it is unlocked and has level data
@@ -1835,3 +1836,10 @@ None.
     official `onGCGStartChallengeByCheckRewardReq` starts the level itself, as here. 6368
     (`GetBeyondPlayerSocialInfoReq`) comes at each scene init with other players' uids and 99,
     and 3.4 has no such message. Checks reworded.
+- [11-25-2026] (11:45:48) On `fix/proto-v72-gcg-unlock-and-make-help`, the mid-session world
+  unlock notify: `GCGWorldChallengeUnlockNotify` is 7.2 5231 with `unlock_id_list` at 10 (plan
+  009 has the evidence). `try_unlock_world` now returns what it unlocked and every mid-session
+  caller (level-up, 3307 opening, parent quest finish, level settle) sends it when non-empty; the
+  login run stays silent, since the burst's `GCGLevelChallengeNotify` carries the list (agent).
+  Test `opening_the_world_challenge_state_mid_session_notifies_the_new_unlocks_once`, seen
+  failing first. GCG-16's mid-session check is no longer blocked; not run.

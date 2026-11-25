@@ -190,8 +190,8 @@ and info hooks, and the moderation callout.
   per `HomeFact`) for `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no
   home loaded), the `FurnitureMakeHelp` offline op handler (the help's own time), and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
-  a list older than the last sent dropped), and in the login burst outside a home
-  `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
+  a list older than the last sent dropped), and in the login burst outside a home 075's kept
+  `HomeMarkPointNotify`, `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
   075's `on_spot_rolled`) and the current realm's
   `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies; it registers
   033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`,
@@ -218,6 +218,8 @@ and info hooks, and the moderation callout.
   calls 075's `snapshot::on_layout`; the owner's first home scene reports 075's
   `self_home_entered`, and each entry into any home's room, a friend's included, its
   `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
+  As the owner leaves its home (`PlayerPhase::Leaving`), 052's `current_mark_points` goes to
+  075's `on_owner_left`, kept for the realm map outside and sent.
   `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
   owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
   the requester; the 7.2 reply has no command id yet and is dropped.

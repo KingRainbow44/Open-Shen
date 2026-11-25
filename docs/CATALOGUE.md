@@ -7705,6 +7705,10 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [ ] **In-game:** with a material at its bag cap, receive more of it from a quest or chest reward; the overflow arrives as a mail carrying the items that did not fit.
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again; within a minute the overflow mail arrives once, carrying the weapon.
+- [x] **FEA-350** A template mail sent without items carries its `MailExcelConfigData` row's reward, as official `addExcelMailAndTryAttachRewardWhenAvailable`; a reward id with no reward row drops the mail.
+  - unit-tested: game `an_item_less_template_mail_takes_its_rows_reward`, `a_template_without_a_reward_or_a_row_stays_empty`, `a_template_mail_sent_with_items_keeps_them_over_the_reward`, `a_template_reward_without_its_reward_row_refuses_the_mail`
+  - partial: the reward is attached / official's item output limit check (`checkAndRecordBeforeReward`) is not built
+  - [ ] **In-game:** configure one first-login mail with `template = 84` and no items, create a new account; mail 84 carries 1000 Mora, and claiming it adds them.
 - [ ] **FEA-77** Mails sent by reason with the official templates and attachments (level-up rewards, birthday, compensation...).
   - blocked: server data (079 "Mail by reason")
 ### 10.6 Friends, profiles and private chat
@@ -9260,8 +9264,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     talk to npc 30064 (`tp -2573 207 -3765 3`) for talk 7268501; the chess page does not open on
     7.2, and step 7268501 finishes.
   - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets and
-    accepts step 7368201; play talk 7368201; the camp challenge page does not open on 7.2, and step
-    7368201 finishes.
+    accepts step 7368201; `tp 1830.5 235 -931 3`; the gate trace shows `SceneEntityAppearNotify`
+    with npc 30249 at 1831.9 234.4 -931.9 and `GroupSuiteNotify` with group 133002165 at suite 1.
+    Talk 7368201 itself cannot be played: the 7.2 client draws no server-sent NPC of block 3002.
     - FAIL 2026-11-25 L10-5: npc 30249 is sent at its point once cond 2016020 meets, but the 7.2 client never draws it, so talk 7368201 cannot start
   - [x] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
     at group 133209077 and quest 7268501 is accepted.
@@ -9453,7 +9458,8 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - unit-tested: world-home `a_teleport_point_lands_past_its_block_centre_by_its_turned_offset_and_yaw`, `only_the_open_blocks_teleport_points_are_transfer_points`, `a_teleport_point_without_an_offset_row_sends_to_its_own_pose`, `a_transfer_point_is_found_in_the_other_live_scene_and_no_other_piece_is_one`, pack test `the_sub_space_waypoint_sends_two_metres_ahead_turned_45_degrees`; resources `a_teleport_point_reads_its_offset_and_other_or_short_rows_none`
   - see also: PRO-134, HOM-22
   - [x] **In-game:** in edit mode place a Sub-Space Waypoint (373501) in the realm's exterior, save and leave edit mode, walk away and teleport to it from the realm map; the avatar stands on the waypoint's glowing pad. In the gate trace, `PlayerEnterSceneNotify.pos` is the piece's saved `spawn_pos` (from `HomeUpdateArrangementInfoReq`) plus 2 along the piece's facing (+z at yaw 0), the same as its `HomeMarkPointNotify` mark, and the avatar's `SceneEntityAppearNotify` rotation is the piece's yaw plus 45.
-- [x] **HOM-22** The realm map marks (`HomeMarkPointNotify`): companions, fields, suites, teleport points, the main house and the safe point per scene, with the teapot spirit's position.
+- [x] **HOM-22** The realm map marks (`HomeMarkPointNotify`): companions, fields, suites, teleport points, the main house and the safe point per scene, with the teapot spirit's position; outside the realm, the marks the owner last left it with (kept and sent on the leave, sent at login).
+  - unit-tested: feature-home `leaving_the_home_keeps_the_realm_map_and_sends_it`; game `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map`, `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`
   - blocked: server data (079 "Home block auto-gen configs")
   - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
   - [x] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
@@ -9461,6 +9467,9 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [ ] **In-game:** in edit mode place a teleport waypoint furnishing (373501) and a Paimon piece
     (368134), save and leave edit mode; both show on the realm map at their spots, without leaving
     the realm.
+  - [ ] **In-game:** leave your realm for Teyvat, relog there and open the realm map from the
+    Serenitea Pot menu; the main house, the safe point and the placed companions show as marks, from
+    the `HomeMarkPointNotify` kept on the leave and sent before `HomeBasicInfoNotify` at login.
 - [x] **HOM-23** The owner's unlocked world scenes reach players in the owner's home, so a visitor's map scene switch offers what the owner has unlocked.
   - [ ] **In-game:** with scene 101 locked for both A and B and A's home set to "allow friends directly", B visits A's Serenitea Pot while A stays in Teyvat; A runs `quest accept 7514807 --force` and `quest finish 7514807` (`UNLOCK_PLAYER_WORLD_SCENE` 101); B opens the map in the pot and its scene switch now offers world scene 101 (A's list, as official sends it into A's home).
 
@@ -9577,7 +9586,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - unit-tested: feature-home `a_returner_gets_half_the_materials_back_on_matching_furniture`
 - [x] **HOM-103** Claiming every finished craft at once (7.2 `TakeFurnitureMakeAllReq`) runs each take from the last slot down; a refusal stops the rest and keeps the takes before it.
   - unit-tested: feature-home `taking_all_runs_each_take_from_the_highest_index_down`, `a_refused_take_stops_the_batch_and_keeps_the_takes_before_it`
-  - see also: PRO-291
+  - see also: PRO-291, PRO-293
   - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; both furnishings arrive and both slots are free.
 - [x] **HOM-104** The 7.2 craft slot unlock effect plays once per new slot: the count the client reports (`FurnitureMakeSlotUnlockReq`) is saved and returned in `FurnitureMakeRsp`.
   - unit-tested: feature-home `the_unlocked_slot_count_is_kept_and_sent_with_the_slots`, `home_state_round_trips`
@@ -9892,11 +9901,11 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
 Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.rs`), world-dungeon. Plans: 074, 037, 050. Milestone: M8.
 
 - [x] **GCG-16** World NPC duels: with 3307 open, a world challenge unlocks on no condition or a finished quest (at login, on a level-up, when 3307 opens, when the quest finishes) and its NPC offers the duel.
-  - unit-tested: feature-gcg `world_challenges_unlock_on_no_cond_or_a_finished_quest_once`, `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`
+  - unit-tested: feature-gcg `world_challenges_unlock_on_no_cond_or_a_finished_quest_once`, `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`, `opening_the_world_challenge_state_mid_session_notifies_the_new_unlocks_once`
+  - see also: PRO-292
   - [ ] **In-game:** with the world challenge state (3307) open, log in; the world NPCs whose duels need no quest offer them, and a `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` watcher counts the finished challenges of their levels after the next world duel win.
   - [x] **In-game:** with 3307 open, log in and type `tp 2218 211 -946 3 @<uid>` on stdin (Mondstadt); world card NPC 1437 (`GCGWorldLevelExcelConfigData` id 3, placed by the client itself, in no group) stands there and talking to it offers the card duel (talk 6143709), from id 3 in the login `GCGLevelChallengeNotify`'s `unlock_world_challenge_list`.
   - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the world card NPCs offer their duels without a relog.
-    - blocked: client recovery (the 7.2 command id of `GCGWorldChallengeUnlockNotify`, official's mid-session unlock notify)
 - [x] **GCG-17** Boss challenges: with 3306 open, a boss unlocks at its level with the levels that can start (`GCGBossChallengeUpdateNotify` mid-session); its hard level opens once its finish condition holds; a boss start (`config_id` the boss) plays an unlocked level.
   - unit-tested: feature-gcg `a_boss_unlocks_at_its_level_with_only_the_levels_that_can_start`, `a_win_opens_the_hard_level_once_its_finish_cond_holds`, `a_boss_level_starts_only_with_its_state_open_and_the_level_in_its_bosss_set`
   - [x] **In-game:** with the boss challenge state (3306) open, reach Invokation level 3; the boss challenge list shows the first boss with its normal level, without a relog.
@@ -9971,14 +9980,13 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
   - [ ] **In-game:** mid-duel kill the client and log in again within two minutes; the duel resumes at the same state. Stay away past the client's countdown; the duel ends as a loss, and the countdown matches the rule's `disconnectTimeOut`.
 - [x] **GCG-90** Giving up a duel ends it for the other side as a win.
   - unit-tested: multi `giving_up_ends_the_duel_for_the_other_side_with_give_up`
-  - [ ] **In-game:** in a world NPC duel, give up from the duel menu; the settle screen shows the loss and the duel table closes.
+  - [x] **In-game:** in a world NPC duel, give up from the duel menu; the settle screen shows the loss and the duel table closes.
 - [x] **GCG-32** Every running room is snapshotted (coalesced writes, retried with backoff) and restored at a multi restart by replaying its operation log; a seat away since the restart is back once it operates; a snapshot under another rules fingerprint settles without replaying.
   - unit-tested: multi `a_restarted_partition_restores_its_rooms_and_answers_back`, `a_seat_away_since_a_restart_is_back_once_it_operates`, `a_burst_of_operations_writes_one_coalesced_snapshot`, `a_failed_snapshot_write_is_retried_after_a_growing_backoff`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `a_snapshot_with_another_rules_fingerprint_settles_without_replaying`; gcg-engine `replaying_the_logged_operations_reaches_the_same_state_and_pack_count`
   - [ ] **In-game:** mid-duel restart multi; the client reconnects through `back` and the duel continues from the same state.
 - [x] **GCG-33** A finished duel's settle reaches each player once, as an offline op appended through dbgate after it is stored in the snapshot, and is applied to the challenges, exp and watchers.
   - unit-tested: multi `a_finished_duel_appends_one_settle_per_player_and_pushes_it`, `a_settled_duel_is_not_replayed_or_settled_again_after_a_restart`, `a_settle_is_appended_only_once_its_pending_write_landed`, `a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart`; game `a_settle_op_keeps_every_field_and_counter`
-  - [ ] **In-game:** finish an NPC duel with a win; after returning to the tavern the win is recorded (challenge list, experience), and a second login shows it once.
-    - FAIL 2026-11-25 L10-1: after a tavern duel win the challenge list shows the level's finished challenges only after a relog; no update is pushed after the settle
+  - [x] **In-game:** finish an NPC duel with a win; after returning to the tavern the win is recorded (challenge list, experience), and a second login shows it once.
 
 ### 12.7 Challenges, proficiency and the settle
 Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
@@ -9995,7 +10003,7 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
     the settle leaves it unfinished.
 - [x] **GCG-36** Character card proficiency: a level kind gains it only on its first win, a tavern win every time, a fixed deck never.
   - unit-tested: feature-gcg `a_level_kind_gains_proficiency_only_on_its_first_win`, `a_tavern_win_gains_proficiency_every_time_and_a_fixed_deck_never`
-  - [ ] **In-game:** win the same world NPC duel twice; the deck's character cards gain one proficiency after the first win and none after the second.
+  - [x] **In-game:** win the same world NPC duel twice; the deck's character cards gain one proficiency after the first win and none after the second.
 
 ### 12.8 The Cat's Tail tavern
 Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`, world-group. Plans: 074, 046. Milestone: M8.
@@ -10003,10 +10011,9 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
 - [x] **GCG-37** The tavern seating (official `GCGTavernSceneBuilder`): with 3309 open a lone entry reseats the regulars and unlocked weekly guests at their points (`GCGTavernNpcInfoNotify` 28275) and moves the cats to the seating's suite; a crowded tavern, a return from a duel, an invite or a duel keep the seats, and a co-op guest sees the host's seating.
   - unit-tested: feature-gcg `a_refresh_reseats_the_regulars_and_the_unlocked_guests_and_names_the_cat_suite`, `entering_the_tavern_alone_reseats_it_and_tells_the_player`, `a_lone_entry_within_12_seconds_of_the_last_reseat_keeps_the_seats`, `a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats`, `a_new_seating_is_never_the_current_one`, `before_3309_an_entry_reseats_nothing_and_lists_nobody`; game `leaving_the_duel_marks_only_the_next_scene_entry`
   - [x] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit at their seats and the unlocked weekly guests sit or stand at theirs (7.2: `GCGTavernNpcInfoNotify` 28275).
-  - [ ] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
-    - FAIL 2026-11-25 L10-2: a lone re-entry 31 s after leaving keeps the identical seating; the notify repeats the same points
+  - [x] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
   - [x] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
-  - [ ] **In-game:** after a tavern duel and its return, relog or teleport out, then enter the tavern alone again after 15 s; the regulars and guests take the seats of another seating (the duel keeps the seats for one entry only, official `updateLastDungeonId`).
+  - [x] **In-game:** after a tavern duel and its return, relog or teleport out, then enter the tavern alone again after 15 s; the regulars and guests take the seats of another seating (the duel keeps the seats for one entry only, official `updateLastDungeonId`).
   - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the unlocked weekly guests appear at free seats without a relog.
   - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [ ] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
@@ -12585,6 +12592,9 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - unit-tested: proto-v72 `v72_take_furniture_make_all_req_is_29927_with_each_take_at_13`, `v72_take_furniture_make_all_rsp_is_23934_with_the_items_at_10_and_13`, `v72_furniture_make_slot_unlock_pair_is_3084_and_25257`, `v72_furniture_make_rsp_carries_the_unlocked_slot_count_at_2`
   - [x] **In-game:** start a furniture craft and press Get Now in the creation queue; the gate trace shows `TakeFurnitureMakeAllReq` on 29927 answered on 23934 with retcode 0, none undecodable, one accelerate item is spent and the slot is empty.
   - [x] **In-game:** take a finished craft and cancel a running one; the gate trace shows any `FurnitureMakeSlotUnlockReq` on 3084 answered on 25257, none undecodable.
+- [x] **PRO-293** `TakeFurnitureMakeAllRsp` carries the taken make ids at 5 (Starlight-Protocol's 6.5 `make_id_list`; the 7.2 client stores it and never reads it). Behaviour: HOM-103.
+  - unit-tested: proto-v72 `v72_take_furniture_make_all_rsp_carries_the_make_ids_at_5`
+  - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; the gate trace decodes `TakeFurnitureMakeAllRsp` on 23934 with both make ids at 5 and no unknown field.
 - [x] **PRO-281** Realm companions decode on their 7.2 ids: `HomeAvatarTalkReq` (28860), `HomeAvatarTalkRsp` (22912), `HomeAvatarTalkFinishInfoNotify` (23838), `HomeAvatarRewardEventGetReq` (9267), `HomeAvatarRewardEventGetRsp` (28386), `HomeAvatarRewardEventNotify` (748), `HomeAvatarAllFinishRewardNotify` (21929). Behaviour: HOM-44, HOM-45.
   - [ ] **In-game:** talk to a companion in your realm and take their reward event; the gate trace shows `HomeAvatarTalkReq` (28860) answered on 22912 and `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
@@ -12649,6 +12659,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [x] **In-game:** log in with Invokation level 2 or more; the gate trace shows `GCGBasicDataNotify` (26708), `GCGLevelChallengeNotify` (20732) and `GCGWeekChallengeInfoNotify` (9792), and no `GCGGrowthLevelNotify` (official sends it only on an exp change). Then win a world NPC duel for the first time, whose finished challenge pays Invokation exp (item 146); `GCGLevelChallengeFinishNotify` (7313) and `GCGGrowthLevelNotify` (6893, the new level and exp) follow, none undecodable. A tavern boss level such as 220101 pays no exp, so its win sends no `GCGGrowthLevelNotify`, as official.
 - [x] **PRO-288** Card game invites decode on their 7.2 ids: `GCGInviteBattleNotify` (9200), `GCGInviteGuestBattleRsp` (27960). Behaviour: GCG-44.
   - [ ] **In-game:** invite a guest to a duel; the gate trace shows `GCGInviteGuestBattleRsp` (27960) and, on the guest, `GCGInviteBattleNotify` (9200), none undecodable.
+- [x] **PRO-292** `GCGWorldChallengeUnlockNotify` decodes on 5231 with the unlocked world challenge ids at 10. Behaviour: GCG-16.
+  - unit-tested: proto-v72 `v72_gcg_world_challenge_unlock_notify_is_5231_with_the_ids_at_10`
+  - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the gate trace decodes `GCGWorldChallengeUnlockNotify` on 5231 with the new world challenge ids at 10, none undecodable.
 
 ### 15.22 The message catalogue
 Crates: every crate that sends or handles a client message. Plans: 081, 009. Milestone: Final.

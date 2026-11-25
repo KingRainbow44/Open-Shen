@@ -345,6 +345,11 @@ event that crosses and is not here is a defect, and a new one is added here with
   block, index })` copied into 075's `shop::DjinnSpot { module, scene, block, index }`, reaching
   the owner the same way.
 - `HomeVisitorKicked` (052): 033's transfer out of the home.
+- `PlayerPhase::Leaving` in a home world, for its owner (`home_world::owner_leaving_home`): 052
+  `marks::current_mark_points` (empty before a first module) into 075
+  `snapshot::on_owner_left`, which keeps and sends it (official `Home::onOwnerPlayerLeave`). A
+  hook, not a `HomeOwnerLeft` handler, since extraction drops the player before events run. The
+  login burst outside a home sends 075 `snapshot::mark_points` before `HomeBasicInfoNotify`.
 - `HomeArrangementChanged` (052): 075 `snapshot::on_arrangement(world, owner, ArrangementFacts)`,
   the facts copied out field by field (`placed_avatars`, `suites_with_avatar`,
   `unlocked_blocks`), so 075 never names 052's type. `HomeComfortChanged { owner, modules }`
@@ -2124,3 +2129,8 @@ None.
   `a_team_downed_alone_waits_for_the_revive_button`,
   `a_revive_request_cancels_the_pending_revive`, written first against `todo!()` stubs. In-game
   check on the seam index's `revive.rs`, not run.
+- [11-25-2026] (11:49:00) On `fix/proto-v72-gcg-unlock-and-make-help`: the owner's leave hook
+  and the login burst's kept `HomeMarkPointNotify` (above, plan 052 "Mark points"). Tests
+  `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map` and
+  `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info` (now with the marks first),
+  seen failing first. In-game check under HOM-22, not run.

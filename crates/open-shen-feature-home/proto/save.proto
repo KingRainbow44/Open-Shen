@@ -122,6 +122,8 @@ message HomeSnapshotBin {
   uint32 room_comfort = 11;
   // Suite ids every arrangement save held, as official `arrangement_furniture_suite_id_list`.
   repeated uint32 arranged_suites = 12;
+  // The encoded `HomeMarkPointNotify` the owner last left the home with.
+  bytes mark_points = 13;
 }
 
 message SceneSuitesBin {
