@@ -14,10 +14,10 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::{
     ActionReasonType, GCGAskDuelReq, GCGAskDuelRsp, GCGBackToDuelReq, GCGBackToDuelRsp,
     GCGDSCardProficiencyNotify, GCGDuelPrepareReq, GCGDuelPrepareRsp, GCGEndReason,
-    GCGGameBriefData, GCGGameBriefDataNotify, GCGInitFinishReq, GCGInitFinishRsp, GCGLevelType,
-    GCGOperationReq, GCGOperationRsp, GCGSettleNotify, GCGSettleOption, GCGSettleOptionReq,
-    GCGSettleOptionRsp, GCGStartChallengeByCheckRewardReq, GCGStartChallengeByCheckRewardRsp,
-    GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
+    GCGGameBriefData, GCGGameBriefDataNotify, GCGInitFinishReq, GCGInitFinishRsp,
+    GCGLevelChallengeFinishNotify, GCGLevelType, GCGOperationReq, GCGOperationRsp, GCGSettleNotify,
+    GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp, GCGStartChallengeByCheckRewardReq,
+    GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgGameRow, GcgTables, reward};
 use open_shen_types::{DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
@@ -884,6 +884,9 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     }
     let reason = ActionReason::new(ActionReasonType::GCG_CHALLENGE_FINISH);
     grant(world, player, &rewarded, reason);
+    if let Some(notify) = challenge_finish_notify(settle.game_id, &result.newly_finished) {
+        send(world, Recipient::Player(uid), notify);
+    }
     let limit = data
         .item()
         .const_values
@@ -993,6 +996,21 @@ fn end_duel(
         ..GCGSettleNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `notifyChallengeFinish`: the challenges this settle finished, nothing when none did.
+fn challenge_finish_notify(
+    level: GameId,
+    finished: &[ChallengeId],
+) -> Option<GCGLevelChallengeFinishNotify> {
+    if finished.is_empty() {
+        return None;
+    }
+    Some(GCGLevelChallengeFinishNotify {
+        finished_challenge_id_list: finished.iter().map(|id| id.0).collect(),
+        level_id: level.0,
+        ..GCGLevelChallengeFinishNotify::default()
+    })
 }
 
 fn settles(active: &GcgActiveDuel, settle: &Settle) -> bool {
@@ -2185,6 +2203,88 @@ mod tests {
         };
         assert_eq!(notify.forbid_finish_challenge_list, [1]);
         assert_eq!(notify.win_controller_id, 1);
+    }
+
+    #[test]
+    fn the_finish_notify_lists_only_the_newly_finished_challenges_of_the_level() {
+        let finished = [ChallengeId(1), ChallengeId(3)];
+
+        let notify = challenge_finish_notify(GameId(220101), &finished).unwrap();
+
+        assert_eq!(notify.level_id, 220101);
+        assert_eq!(notify.finished_challenge_id_list, [1, 3]);
+        assert_eq!(challenge_finish_notify(GameId(220101), &[]), None);
+    }
+
+    #[test]
+    fn a_won_settle_tells_the_client_its_finished_challenges_before_the_settle_once() {
+        let mut harness = Harness::new();
+        with_win_challenge(&mut harness);
+        let player = harness.player;
+        let business = u32::try_from(BusinessType::WorldChallenge.wire().0).unwrap();
+        let settle = Settle {
+            duel_id: 5,
+            verify_code: 7,
+            business_type: business,
+            game_id: GameId(1),
+            is_win: true,
+            ..Settle::default()
+        };
+
+        harness.world.entity_mut(player).insert(active(5));
+        apply_settle(&mut harness.world, UID, &settle);
+        let first = harness.sent();
+        apply_settle(&mut harness.world, UID, &settle);
+        let again = harness.sent_of::<GCGLevelChallengeFinishNotify>();
+
+        let finishes: Vec<_> = first
+            .iter()
+            .filter_map(|packet| GCGLevelChallengeFinishNotify::try_from(packet.clone()).ok())
+            .collect();
+        let is_settle = |packet: &Packet| GCGSettleNotify::try_from(packet.clone()).is_ok();
+        let finish_at = first
+            .iter()
+            .position(|packet| GCGLevelChallengeFinishNotify::try_from(packet.clone()).is_ok());
+        assert_eq!(finishes.len(), 1);
+        assert_eq!(finishes[0].level_id, 1);
+        assert_eq!(finishes[0].finished_challenge_id_list, [1]);
+        assert!(finish_at < first.iter().position(is_settle));
+        assert!(again.is_empty());
+    }
+
+    /// Level 1's challenge 1 finishes on a win and pays an empty reward.
+    fn with_win_challenge(harness: &mut Harness) {
+        let mut pack = crate::testing::test_pack();
+        let reward = open_shen_resources::RewardRow {
+            reward_id: open_shen_types::RewardId(900),
+            reward_item_list: Vec::new(),
+        };
+        pack.set_drops(open_shen_resources::DropTables {
+            rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
+            ..open_shen_resources::DropTables::default()
+        });
+        let level = GcgGameRewardRow {
+            level_id: 1,
+            challenge_reward_list: vec![open_shen_resources::GcgChallengeReward {
+                challenge_id: 1,
+                reward_id: open_shen_types::RewardId(900),
+            }],
+            ..GcgGameRewardRow::default()
+        };
+        let win = open_shen_resources::GcgChallengeRow {
+            id: 1,
+            challenge_type: "GCG_CHALLENGE_WIN".into(),
+            progress: 1,
+            ..open_shen_resources::GcgChallengeRow::default()
+        };
+        pack.set_gcg(GcgTables {
+            game_rewards: Table::from_rows("game rewards", vec![level]).unwrap(),
+            challenges: Table::from_rows("challenges", vec![win]).unwrap(),
+            ..crate::testing::gcg_tables()
+        });
+        harness
+            .world
+            .insert_resource(GameData(std::sync::Arc::new(pack)));
     }
 
     fn with_unfinished_reward_of_unknown_item(harness: &mut Harness) {

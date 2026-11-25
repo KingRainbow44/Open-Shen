@@ -7458,7 +7458,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
     516005) once; hidden achievement 81230 shows as finished.
   - [x] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target finishes.
-  - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` 201). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
+  - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
 - [ ] **FEA-40** Shop watcher rows naming material types count purchases of those types.
   - partial: the other four leaves count / a row naming material types counts nothing, as resources keeps no material type codes
   - unit-tested: feature-shop `a_row_naming_a_material_type_counts_nothing`
@@ -8787,6 +8787,10 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - unit-tested: feature-activity `a_quest_global_var_change_meets_the_cond_reading_it`, `a_day_past_a_days_less_cond_expires_it_on_the_daily_refresh`
   - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
     look at the activity; the expired part shows as ended, matching the client's own countdown.
+- [x] **FEA-349** Cond execs: a cond entering the met set runs its server `meetExec`, one expiring its `expireExec` (quest accepts and cancels, dynamic groups, points, scene tags, weather areas, group bundles), once per change, so a relog does not run them again; the login loads the met conds' dynamic groups again.
+  - unit-tested: feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `a_met_cond_plans_its_meet_execs_and_an_expired_one_its_expire_execs`, `a_refresh_replays_only_the_dynamic_group_execs`, `a_meeting_cond_runs_its_meet_execs_once`, `a_relog_loads_the_met_conds_groups_again_and_nothing_else`, `an_expiring_cond_runs_its_expire_execs`, `a_chess_step_cond_meets_from_day_three_once_its_quest_is_finished`; resources `the_cond_exec_names_read_as_their_actions`
+  - partial: the base types above run / sales, mails, cond default edits, scene point hiding, bundle unregistering, game time and business-info groups, transfer point interaction, score limits, banner notifies and every kind's own types are logged and not run
+  - see also: FEA-348
 - [x] **FEA-231** An activity's conds come from its `condGroupId` through the cond group table (a group the table lacks reads as a cond id); only for an activity none of whose groups the table holds, the conds a blossom refresh row pairs with it stand in.
   - unit-tested: feature-activity `a_cond_group_resolves_to_its_conds_with_a_row_each_once`, `an_id_the_group_table_lacks_reads_as_a_cond_id`, `a_group_member_finds_its_activity_and_the_group_id_does_not`, `a_blossom_pair_stands_in_only_while_the_table_lacks_the_activitys_group`, `a_cond_a_blossom_refresh_pairs_with_the_activity_is_tracked_outside_its_group`, `a_finished_bundle_meets_its_cond_through_the_refresh`, `a_cond_resolved_through_its_group_meets_on_the_bundle_finish`
   - partial: the cond group table is read when the pack has it / it is server-only
@@ -9235,7 +9239,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-348** Retired-page stand-in: a finished talk that opens a page the 7.2 client lacks (the
   delivery, chess and camp challenge pages) gets the `FINISH_PLOT` the client drops, behind
   `[game.activity] retired_page_stand_in` (on by default, looser than official).
-  - see also: FEA-274
+  - see also: FEA-274, FEA-349
   - [x] **In-game:** with activity 5006 scheduled as above and a pack whose 4112101 accept row
     carries `gainItems` 100646, on its first day talk to Sara (npc 1419) and pick "I'll deliver it
     right now."; 4112101 finishes, Mondstadt Hash Brown (100646) is granted and 4112102 is accepted.
@@ -9245,12 +9249,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     accepted.
   - [x] **In-game:** with `[game.activity] retired_page_stand_in = false`, repeat the Sara talk;
     4112101 stays running, as on a 7.2 client with official behaviour.
-  - [ ] **In-game:** with activity 2012 scheduled, take quest 72685 and talk to npc 30064 for talk
-    7268501; the chess page does not open on 7.2, and step 7268501 finishes.
+  - [ ] **In-game:** with activity 2012 scheduled to begin two days ago or earlier (its cond
+    2012011 needs day 3) and quest 4005610 finished, cond 2012011 meets and accepts step 7268501;
+    talk to npc 30064 (`tp -2573 207 -3765 3`) for talk 7268501; the chess page does not open on
+    7.2, and step 7268501 finishes.
     - FAIL 2026-11-25 L10-4: npc 30064 never spawns; its dynamic group 133209077 is loaded only by the activity cond's meet exec, which never runs
-  - [ ] **In-game:** with activity 2016 scheduled, take quest 73682 and play talk 7368201; the camp
-    challenge page does not open on 7.2, and step 7368201 finishes.
+  - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets and
+    accepts step 7368201; play talk 7368201; the camp challenge page does not open on 7.2, and step
+    7368201 finishes.
     - FAIL 2026-11-25 L10-4: npc 30249 never spawns; its dynamic group 133002165 is loaded only by the activity cond's meet exec, which never runs
+  - [ ] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
+    at group 133209077 and quest 7268501 is accepted.
 - [x] **FEA-275** Hide and seek (5111): the GM `hideandseek start` checks the opening activity, the world owner, a big world scene and two to four players (the lowest uid hunts), then starts 051's play; `GetHideAndSeekPlayIndex` reads the play counter and `GetHideAndSeekPlayerSkillList` the camp's gallery indexes.
   - unit-tested: feature-activity `the_counter_counts_each_play_and_refuses_while_one_runs`, `a_new_schedule_starts_the_counter_over`, `the_indexes_follow_each_slot_default_and_none_without_one`; script-feature-activity `the_play_index_reads_the_owners_activity_counter`, `the_skill_list_is_empty_without_the_activity_play_or_camp`, `the_skill_list_answers_the_camps_indexes_and_empty_without_one`
   - blocked: server data (079 "Hide and seek skill gallery indexes")
@@ -9422,7 +9431,7 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [x] **In-game:** in your realm, place a companion and save, then change the realm layout from the Tubby menu; achievement 81079 (`HOME_AVATAR_IN_COUNT`) completes on the save, and the change is answered with the new realm loading.
 - [x] **HOM-19** The main house door jumps into its interior room (`HomeSceneJumpReq`, entered as `TransferReason::HomeSceneJump`), and walking out lands at the exterior's born point (the arrangement born pose, as official); the room named in `HomeBasicInfoNotify` follows the main house.
   - unit-tested: world-home `every_move_inside_the_home_enters_as_a_home_scene_jump`, `a_new_module_starts_in_the_room_its_main_house_opens`, `a_stored_room_other_than_the_main_houses_follows_the_house`
-  - [ ] **In-game:** in a Floating Abode realm (house 3750102), walk into the main house door; `HomeBasicInfoNotify` names room 2202, the client sends `HomeSceneJumpReq` and the house's interior (scene 2202) loads.
+  - [x] **In-game:** in a Floating Abode realm (house 3750102), walk into the main house door; `HomeBasicInfoNotify` names room 2202, the client sends `HomeSceneJumpReq` and the house's interior (scene 2202) loads.
   - [x] **In-game:** walk through the main house door; the interior loads, and walking out lands at the exterior's born point (the arrangement born pose).
   - [x] **In-game:** in a Floating Abode realm, walk into the main house door; the gate trace shows `PlayerEnterSceneNotify` for scene 2202 with `enter_reason` 68, and the room's walls and floor draw instead of the starfield.
   - [x] **In-game:** in a fresh Floating Abode realm, walk through the main house door; the interior's walls, floor and default furniture draw (no starfield) and the gate trace shows `HomeGetArrangementInfoReq` for 2202 after the jump; leave through the entrance and the exterior keeps its furniture.
@@ -9436,9 +9445,9 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - [ ] **In-game:** in the realm's room, use the map's teleport to the realm's safe point; the player lands at the exterior's spawn point.
     - blocked: server data (079 "Home block auto-gen configs")
 - [x] **HOM-102** Teleporting to a placed teleport waypoint from the realm map (`HomeTransferReq` by guid) lands at its transfer point, as official `getTransferScenePoint`: the piece moved by its block's centre, then by its `HomeWorldExtraFurnitureExcelConfigData` offset turned by the piece, facing the piece's rotation turned by the offset's yaw; only teleport waypoints in unlocked blocks are targets.
-  - unit-tested: world-home `a_teleport_point_lands_past_its_block_centre_by_its_turned_offset_and_yaw`, `only_the_open_blocks_teleport_points_are_transfer_points`, `a_teleport_point_without_an_offset_row_sends_to_its_own_pose`, `a_transfer_point_is_found_in_the_other_live_scene_and_no_other_piece_is_one`; resources `a_teleport_point_reads_its_offset_and_other_or_short_rows_none`
+  - unit-tested: world-home `a_teleport_point_lands_past_its_block_centre_by_its_turned_offset_and_yaw`, `only_the_open_blocks_teleport_points_are_transfer_points`, `a_teleport_point_without_an_offset_row_sends_to_its_own_pose`, `a_transfer_point_is_found_in_the_other_live_scene_and_no_other_piece_is_one`, pack test `the_sub_space_waypoint_sends_two_metres_ahead_turned_45_degrees`; resources `a_teleport_point_reads_its_offset_and_other_or_short_rows_none`
   - see also: PRO-134, HOM-22
-  - [ ] **In-game:** in edit mode place a teleport waypoint (373501) in the realm's exterior, save and leave edit mode, walk away and teleport to it from the realm map; the avatar lands two metres in front of the waypoint, not inside it, turned 45 degrees from it.
+  - [ ] **In-game:** in edit mode place a Sub-Space Waypoint (373501) in the realm's exterior, save and leave edit mode, walk away and teleport to it from the realm map; the avatar stands on the waypoint's glowing pad. In the gate trace, `PlayerEnterSceneNotify.pos` is the piece's saved `spawn_pos` (from `HomeUpdateArrangementInfoReq`) plus 2 along the piece's facing (+z at yaw 0), the same as its `HomeMarkPointNotify` mark, and the avatar's `SceneEntityAppearNotify` rotation is the piece's yaw plus 45.
 - [x] **HOM-22** The realm map marks (`HomeMarkPointNotify`): companions, fields, suites, teleport points, the main house and the safe point per scene, with the teapot spirit's position.
   - blocked: server data (079 "Home block auto-gen configs")
   - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
@@ -9460,13 +9469,17 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [x] **In-game:** with a friend visiting, try to enter edit mode; the client reports that a guest is present and edit mode does not start.
 - [x] **HOM-25** A saved layout (`HomeUpdateArrangementInfoReq`) is checked in official `checkArrangementData` order: persistent pieces against the default save, the main house once, doors and stairs, ids and guids, poses, block load, owned counts over the live scenes, arrange limits, fields, groups, suites, companions and animals; the first failing check decides the retcode and nothing changes.
   - unit-tested: world-home `the_current_arrangement_passes`, `the_first_failing_check_decides_the_retcode`, `using_more_furniture_than_owned_across_the_module_is_refused`, `more_copies_than_the_arrange_limit_across_the_live_scenes_are_refused`, `the_main_house_must_be_deployed_exactly_once`, `every_default_arrangement_passes_validation`
-  - [ ] **In-game:** try to place more of one piece than owned; the client shows the shortage and the server refuses the save without changing the realm.
-  - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server refuses the save.
+  - [x] **In-game:** with every owned courtyard wall (371201) placed, open edit mode's Courtyard tab;
+    the 7.2 client offers no wall ('No Furnishings'), so no save asks for more than owned; give two
+    more and the tab lists them x2.
+  - [x] **In-game:** with a field's realm limit placed (Jade Field 372501, two per realm) and one more
+    owned, pick it in edit mode; the 7.2 client refuses it ('Placement limit reached') and sends no
+    save.
   - [x] **In-game:** in your realm, enter edit mode, place an owned furnishing, save; the save succeeds, and placing one more than owned is refused.
 - [x] **HOM-101** A save with nothing changed (`HomeSaveArrangementNoChangeReq`) is answered at
   once, so the editor leaves "Saving".
   - see also: PRO-289
-  - [ ] **In-game:** in your realm, enter edit mode and press Save with nothing changed; the editor
+  - [x] **In-game:** in your realm, enter edit mode and press Save with nothing changed; the editor
     leaves "Saving" at once, pieces stay selectable, and a change saved after the cooldown is
     accepted.
 - [x] **HOM-88** A block's load is checked against the 7.2 area high load limit (16000), before the furniture counts.
@@ -9489,14 +9502,14 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [x] **In-game:** enter the realm; the trust rank, realm and adeptal energy on the realm screen match the server's.
 - [x] **HOM-30** Saves and edit mode changes have the cooldowns of `CONST_VALUE_HOME_CD_LIMIT`, and a save outside edit mode is refused.
   - unit-tested: world-home `cooldowns_come_from_the_home_cd_constant`, `a_second_update_inside_the_cooldown_is_refused`, `an_update_outside_edit_mode_is_refused`
-  - [ ] **In-game:** in edit mode, save a layout, move a piece and save again within the save cooldown from `CONST_VALUE_HOME_CD_LIMIT`; the second save is refused and the realm keeps the first.
+  - [x] **In-game:** in edit mode, save a layout, move a piece and save again within the save cooldown from `CONST_VALUE_HOME_CD_LIMIT`; the second save is refused and the realm keeps the first.
 - [x] **HOM-31** The realm's placed furniture counts reach the furnishing inventory (`FurnitureCurModuleArrangeCountNotify`, also the answer to `GetFurnitureCurModuleArrangeCountReq` 498), inside the home and from the snapshot outside it.
   - unit-tested: feature-home `arrangement_facts_send_the_realms_furniture_counts`
   - [x] **In-game:** enter your realm; the gate trace shows `GetFurnitureCurModuleArrangeCountReq` (498) answered by `FurnitureCurModuleArrangeCountNotify` listing the realm's placed furnishings, and the server log shows no unhandled 498.
   - [x] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log in again outside the home; the furnishing inventory shows that piece as placed.
 - [x] **HOM-32** Outside the home the realm screens read the owner's snapshot: trust rank, current realm and adeptal energy as last saved, never trust rank 1 for a levelled home.
   - unit-tested: feature-home `the_basic_info_outside_the_home_comes_from_the_snapshot`, `the_comfort_info_outside_the_home_names_only_the_current_realm`, `a_home_never_levelled_shows_trust_rank_one`
-  - [ ] **In-game:** enter your realm, place a furnishing and save, note the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683 200 -1642 3`, scene 3, Mondstadt); without entering the realm, the login's `HomeBasicInfoNotify` carries that trust rank and realm and `HomeComfortInfoNotify` that adeptal energy, not trust rank 1 with none.
+  - [x] **In-game:** enter your realm, place a furnishing and save, note the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683 200 -1642 3`, scene 3, Mondstadt); without entering the realm, the login's `HomeBasicInfoNotify` carries that trust rank and realm and `HomeComfortInfoNotify` that adeptal energy, not trust rank 1 with none.
 - [x] **HOM-33** The weekend djinn spots stay on the server: a weekday arrangement carries no `weekend_djinn_info_list` and only one Tubby stands.
   - unit-tested: world-home `weekend_djinn_spots_never_cross_the_wire`, `applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots`
   - [x] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot; `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
@@ -9590,7 +9603,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
 
 - [x] **HOM-46** Sowing a field (`HomePlantSeedReq`) takes the seeds as a cost; a seed for another field type or a sown sub field is refused; visitors cannot sow.
   - unit-tested: world-home `sowing_fills_the_gathers_of_the_picked_crop`, `sowing_a_non_empty_sub_field_is_refused`, `a_seed_for_another_field_type_is_refused`, `visitors_may_not_edit_or_sow`
-  - [ ] **In-game:** in your realm, press F at a field and sow seed 130002; the seed count drops by the cost and the slot shows the seed (`HomePlantFieldNotify`).
+  - [x] **In-game:** in your realm, press F at a field and sow seed 130002; the seed count drops by the cost and the slot shows the seed (`HomePlantFieldNotify`).
   - [ ] **In-game:** try to sow a seed of another field type in that field; it is refused and the seeds stay in the bag. A visiting friend gets no sow option.
 - [x] **HOM-89** A save that places a new field sends the owner `HomePlantInfoNotify` at once, so the field can be sown without leaving the realm.
   - unit-tested: world-home `a_field_placed_by_a_save_reaches_the_owner_in_a_plant_notify`
@@ -9609,7 +9622,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [ ] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
 - [x] **HOM-50** Weeding a sown sub field (`HomePlantWeedReq`) clears it and its crop.
   - unit-tested: world-home `weeding_clears_a_sown_sub_field`, `weeding_takes_the_crop_away`
-  - [ ] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
+  - [x] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
 - [ ] **HOM-51** The client asks for the plant data (`HomePlantInfoReq`).
   - partial: `HomePlantInfoNotify` is sent after init / the request has no 7.2 id
   - blocked: client recovery (`HomePlantInfoReq` command id)
@@ -9874,6 +9887,9 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [x] **GCG-16** World NPC duels: with 3307 open, a world challenge unlocks on no condition or a finished quest (at login, on a level-up, when 3307 opens, when the quest finishes) and its NPC offers the duel.
   - unit-tested: feature-gcg `world_challenges_unlock_on_no_cond_or_a_finished_quest_once`, `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`
   - [ ] **In-game:** with the world challenge state (3307) open, log in; the world NPCs whose duels need no quest offer them, and a `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` watcher counts the finished challenges of their levels after the next world duel win.
+  - [ ] **In-game:** with 3307 open, log in and type `tp 2218 211 -946 3 @<uid>` on stdin (Mondstadt); world card NPC 1437 (`GCGWorldLevelExcelConfigData` id 3, placed by the client itself, in no group) stands there and talking to it offers the card duel (talk 6143709), from id 3 in the login `GCGLevelChallengeNotify`'s `unlock_world_challenge_list`.
+  - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the world card NPCs offer their duels without a relog.
+    - blocked: client recovery (the 7.2 command id of `GCGWorldChallengeUnlockNotify`, official's mid-session unlock notify)
 - [x] **GCG-17** Boss challenges: with 3306 open, a boss unlocks at its level with the levels that can start (`GCGBossChallengeUpdateNotify` mid-session); its hard level opens once its finish condition holds; a boss start (`config_id` the boss) plays an unlocked level.
   - unit-tested: feature-gcg `a_boss_unlocks_at_its_level_with_only_the_levels_that_can_start`, `a_win_opens_the_hard_level_once_its_finish_cond_holds`, `a_boss_level_starts_only_with_its_state_open_and_the_level_in_its_bosss_set`
   - [x] **In-game:** with the boss challenge state (3306) open, reach Invokation level 3; the boss challenge list shows the first boss with its normal level, without a relog.
@@ -9959,9 +9975,9 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
 ### 12.7 Challenges, proficiency and the settle
 Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
 
-- [x] **GCG-34** A win finishes each of the level's challenges whose counter the settle meets, once, and grants its reward; a loss finishes nothing; the challenge list keeps them done.
-  - unit-tested: feature-gcg `settle_finishes_each_challenge_once_and_returns_its_reward`, `a_counted_challenge_finishes_at_its_progress`, `an_achieve_fail_challenge_finishes_only_when_its_stat_stays_under_progress`, `a_challenge_counts_the_settled_controllers_own_counter`, `a_lost_duel_finishes_nothing_and_gains_no_proficiency`
-  - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and stay done after a relog.
+- [x] **GCG-34** A win finishes each of the level's challenges whose counter the settle meets, once, and grants its reward; a loss finishes nothing; the challenge list keeps them done, told at once by `GCGLevelChallengeFinishNotify` (7.2 7313) before the settle notify, as official `notifyChallengeFinish`.
+  - unit-tested: feature-gcg `settle_finishes_each_challenge_once_and_returns_its_reward`, `the_finish_notify_lists_only_the_newly_finished_challenges_of_the_level`, `a_won_settle_tells_the_client_its_finished_challenges_before_the_settle_once`, `a_counted_challenge_finishes_at_its_progress`, `an_achieve_fail_challenge_finishes_only_when_its_stat_stays_under_progress`, `a_challenge_counts_the_settled_controllers_own_counter`, `a_lost_duel_finishes_nothing_and_gains_no_proficiency`
+  - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and stay done after a relog (7.2: `GCGLevelChallengeFinishNotify` 7313 with the level and its newly finished ids, before `GCGSettleNotify`).
     - FAIL 2026-11-25 L10-1: after a tavern duel win the challenge list shows the level's finished challenges only after a relog; no update is pushed after the settle
   - [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table loads, and a win shows the settle screen with the newly finished challenges and their rewards, in the bag afterwards.
 - [x] **GCG-35** Challenges forbidden at the start (their reward refused by the bag) are carried through multi and stay unfinished and unpaid at the settle.
@@ -9978,11 +9994,12 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
 Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`, world-group. Plans: 074, 046. Milestone: M8.
 
 - [x] **GCG-37** The tavern seating (official `GCGTavernSceneBuilder`): with 3309 open a lone entry reseats the regulars and unlocked weekly guests at their points (`GCGTavernNpcInfoNotify` 28275) and moves the cats to the seating's suite; a crowded tavern, a return from a duel, an invite or a duel keep the seats, and a co-op guest sees the host's seating.
-  - unit-tested: feature-gcg `a_refresh_reseats_the_regulars_and_the_unlocked_guests_and_names_the_cat_suite`, `entering_the_tavern_alone_reseats_it_and_tells_the_player`, `a_lone_entry_within_12_seconds_of_the_last_reseat_keeps_the_seats`, `a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats`, `a_new_seating_is_never_the_current_one`, `before_3309_an_entry_reseats_nothing_and_lists_nobody`
+  - unit-tested: feature-gcg `a_refresh_reseats_the_regulars_and_the_unlocked_guests_and_names_the_cat_suite`, `entering_the_tavern_alone_reseats_it_and_tells_the_player`, `a_lone_entry_within_12_seconds_of_the_last_reseat_keeps_the_seats`, `a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats`, `a_new_seating_is_never_the_current_one`, `before_3309_an_entry_reseats_nothing_and_lists_nobody`; game `leaving_the_duel_marks_only_the_next_scene_entry`
   - [x] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit at their seats and the unlocked weekly guests sit or stand at theirs (7.2: `GCGTavernNpcInfoNotify` 28275).
   - [ ] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
     - FAIL 2026-11-25 L10-2: a lone re-entry 31 s after leaving keeps the identical seating; the notify repeats the same points
   - [x] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
+  - [ ] **In-game:** after a tavern duel and its return, relog or teleport out, then enter the tavern alone again after 15 s; the regulars and guests take the seats of another seating (the duel keeps the seats for one entry only, official `updateLastDungeonId`).
   - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the unlocked weekly guests appear at free seats without a relog.
   - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [ ] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
@@ -10002,11 +10019,13 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - blocked: server data (079 "GCG tavern character quests")
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
   - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_once_and_drops_the_levels_challenges`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
-  - [ ] **In-game:** at Invokation level 2 or more, relog and open the weekly guest list; it lists four guests, those of past days unlocked and the others with their unlock day.
+  - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
+  - [ ] **In-game:** open the weekly guest list after beating one guest; the gauntlet progress bar counts the finished guests.
+    - blocked: client recovery (what the 7.2 client fills the gauntlet progress bar from; the 3.4 notify has no count or total and the 7.2 one maps only its three 3.4 fields)
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
-  - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the `GCG_FINISH_WEEK_CHALLENGE` achievement moves.
+  - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the Adventurer Handbook's weekly guest target (investigation 40001, the only 7.2 `GCG_FINISH_WEEK_CHALLENGE` watcher) completes. No achievement watches a week finish in 7.2; a card game achievement moves only by a counter the duel's challenges count.
 - [ ] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
   - partial: guests come by level / what the 7.2 values 101 to 201 name is unknown, so those guests are read as never gated
   - blocked: server data (079 "GCG week guest open conditions")
@@ -12319,6 +12338,7 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
   - [ ] **In-game:** open the Paimon menu's shop, then a city souvenir shop; the gate trace shows `GetShopmallDataReq` on 27698 answered by `GetShopmallDataRsp` on 23106, then `GetShopReq` on 8825 with the shop type at 12 answered by `GetShopRsp` on 6040, and the shop lists its goods.
   - [ ] **In-game:** open a city souvenir shop and pick goods with a purchase limit; it shows the limit minus what was bought, and once bought up to the limit it shows sold out, which needs `ShopGoods.buy_limit` at 11.
   - [x] **In-game:** open Blanche's General Goods (shop 1004) and pick a Mora-priced good; the purchase dialog's Cost row shows the Mora price, and Purchase sends `BuyGoodsReq` and the Mora drops, which needs `ShopGoods.scoin` at 10 (`mcoin` at 9, `hcoin` at 2).
+  - [ ] **In-game:** on an account with hidden quest 35901 finished (the prologue finishes it at sub quest 30904; otherwise `quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the gate trace shows `NpcTalkReq` 40192 then 41707, and the souvenir shop opens (`GetShopReq` with shop type 1002).
 - [x] **PRO-121** Wishes decode: `GetGachaInfoReq` (1481, empty) with `Rsp` (1508, retcode 12), `GachaInfo.is_new_wish` at 1859, `GachaOpenWishNotify` (6518, schedule 6, type 8), `GachaWishReq` (24302, schedule 9, item 11, type 3) and `DoGachaRsp.make_win_50_50` at 462.
   - unit-tested: proto-v72 `v72_get_gacha_info_req_is_the_empty_class_at_1481`, `v72_gacha_info_reads_is_new_wish_at_1859`, `v72_gacha_open_wish_notify_is_6518_with_the_type_at_8`, `v72_gacha_wish_req_is_24302_with_the_schedule_at_9`, `v72_do_gacha_rsp_reads_make_win_50_50_at_462`
   - [x] **In-game:** with no wish banner open, open the wish menu; the gate trace shows `GetGachaInfoReq` on 1481, not undecodable, answered by `GetGachaInfoRsp` on 1508 with retcode 1401 at 12, and the client shows its wish-unavailable result and stays responsive.
@@ -12461,7 +12481,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - unit-tested: proto-v72 `v72_try_enter_home_req_takes_1084_with_the_uid_at_10_and_the_point_at_8`, `v72_try_enter_home_req_reads_the_safe_point_at_2_and_the_main_house_at_14`, `v72_home_basic_info_carries_the_realm_at_3_and_the_owner_at_13`, `v72_player_home_comp_info_carries_the_realms_at_2_and_the_taken_levels_at_15`
   - [x] **In-game:** use the Serenitea Pot on an account that owns a realm; the gate trace shows `TryEnterHomeReq` on 1084 with the own uid at 10, and the realm loads.
   - [x] **In-game:** on an account with the Serenitea Pot and no realm, place the pot and press F; the realm choice page opens instead of a `TryEnterHomeReq`, which needs `HomeBasicInfo`'s `cur_module_id` read at 3 (0) and the owner's uid at 13.
-  - [ ] **In-game:** pick a realm and relog; the gate trace shows `PlayerHomeCompInfoNotify` on 25564 with the realm at 2, and the pot then loads into it with no choice page.
+  - [x] **In-game:** pick a realm and relog; the gate trace shows `PlayerHomeCompInfoNotify` on 25564 with the realm at 2, and the pot then loads into it with no choice page.
   - [ ] **In-game:** enter the realm through the main house option of the teapot menu; the gate trace shows `TryEnterHomeReq` on 1084 with the main house flag at 14.
     - blocked: client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly)
   - [ ] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
@@ -12471,8 +12491,8 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-134** Moving inside the realm decodes: `HomeSceneInitFinishReq` (9118, empty) answered by `HomePlantInfoNotify` and `Rsp` (2648), `HomeSceneJumpReq` (25477, room flag 9) with `Rsp` (6728, room flag 7, retcode 11), and `HomeTransferReq` (20057, guid 11, main house 9, safe point 2) with `Rsp` (860).
   - unit-tested: proto-v72 `v72_home_scene_init_finish_req_is_the_empty_class_at_9118`, `v72_home_scene_jump_req_takes_25477_with_the_room_flag_at_9`, `v72_home_scene_jump_rsp_is_6728_with_the_room_flag_at_7_and_the_retcode_at_11`, `v72_home_transfer_req_is_20057_with_the_guid_at_11`, `v72_home_transfer_req_reads_the_safe_point_at_2_and_the_main_house_at_9`
   - [x] **In-game:** enter your realm; the gate trace shows the empty `HomeSceneInitFinishReq` on 9118 after the home `SceneInitFinishReq`, answered by `HomePlantInfoNotify` on 5720 and `HomeSceneInitFinishRsp` on 2648.
-  - [ ] **In-game:** inside the realm, walk through the main house door; the gate trace shows `HomeSceneJumpReq` on 25477 with `is_enter_room_scene` at 9 set, and the interior loads.
-  - [ ] **In-game:** in the realm, enter the main house and go back out; `HomeSceneJumpRsp` on 6728 answers each jump with the room flag at 7 and retcode 0, and the loading finishes.
+  - [x] **In-game:** inside the realm, walk through the main house door; the gate trace shows `HomeSceneJumpReq` on 25477 with `is_enter_room_scene` at 9 set, and the interior loads.
+  - [x] **In-game:** in the realm, enter the main house and go back out; `HomeSceneJumpRsp` on 6728 answers each jump with the room flag at 7 and retcode 0, and the loading finishes.
   - [ ] **In-game:** teleport to a placed teleport waypoint furniture from the realm map; the gate trace shows `HomeTransferReq` on 20057 with the guid at 11, answered by `HomeTransferRsp` on 860, and the avatar lands at the piece.
     - blocked: server data (079 "Home block auto-gen configs")
   - [ ] **In-game:** in the realm, teleport to the main house from the map; the gate trace shows `HomeTransferReq` on 20057 with the main house flag at 9 and the avatar lands at the house. Teleport to the realm's safe point; the flag at 2 is set.
@@ -12486,25 +12506,25 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in the realm, open home edit mode; the gate trace shows `HomeGetArrangementInfoReq` on 28756 with the scene ids packed at 3, answered on 8885, and the edit mode opens.
   - [x] **In-game:** enter the home's edit mode, move a furniture piece and save; the gate trace shows `HomeEnterEditModeFinishReq` on 7167 answered by `HomeEnterEditModeFinishRsp` on 7570, and the save is accepted instead of refused as not in edit mode.
   - [x] **In-game:** in the realm's edit mode, place a piece and save; the gate trace shows `HomeUpdateArrangementInfoReq` on 26470 with the piece in the block's `deploy_furniture_list` at 1 and `is_set_born_pos` at 4, with no unknown field left there.
-  - [ ] **In-game:** in a Floating Abode realm, walk into the mansion (scene 2202); the gate trace shows `HomeGetArrangementInfoRsp` with the room's five doors at 10 and its stair at 8. Then place a furnishing in the room in edit mode and save; `HomeUpdateArrangementInfoReq` on 26470 carries the doors at 10 and the stair at 8, and the save is accepted.
+  - [x] **In-game:** in a Floating Abode realm, walk into the mansion (scene 2202); the gate trace shows `HomeGetArrangementInfoRsp` with the room's five doors at 10 and its stair at 8. Then place a furnishing in the room in edit mode and save; `HomeUpdateArrangementInfoReq` on 26470 carries the doors at 10 and the stair at 8, and the save is accepted.
   - [ ] **In-game:** in the realm's edit mode, place the 'On the Pulse' gallery piece and save; the
     gate trace shows `HomeUpdateArrangementInfoReq` on 26470 with the group's units in
     `virtual_furniture_list` at 11 and each `block_place_pos_list` entry's `block_id` at 3, with no
     unknown field left in either.
 - [x] **PRO-289** A save with nothing changed decodes: `HomeSaveArrangementNoChangeReq` (21325,
   scene 12) answered by `HomeSaveArrangementNoChangeRsp` (20008). Behaviour: HOM-101.
-  - [ ] **In-game:** in the realm's edit mode, press Save with nothing changed; the gate trace shows
+  - [x] **In-game:** in the realm's edit mode, press Save with nothing changed; the gate trace shows
     `HomeSaveArrangementNoChangeReq` on 21325 with the scene at 12, answered by
     `HomeSaveArrangementNoChangeRsp` on 20008.
 - [x] **PRO-290** `HomeMarkPointNotify` (5234) decodes with the exterior's safe point at 13 and the
   teapot spirit at 9. Behaviour: HOM-22.
-  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
+  - [x] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
     exterior's safe point at 13 and the teapot spirit at 9 on every scene.
 - [x] **PRO-136** Fields decode: `HomePlantSeedReq` (20900, seeds 10, index 3, field 9) with `Rsp` (25392, retcode 10) and `HomePlantSubFieldData` (gather 5, seed 15).
   - unit-tested: proto-v72 `v72_home_plant_seed_req_is_20900_with_the_seeds_at_10_the_index_at_3_and_the_field_at_9`, `v72_home_plant_seed_rsp_is_25392_with_the_retcode_at_10`, `v72_home_plant_sub_field_reads_the_gather_at_5_and_the_seed_at_15`
   - [x] **In-game:** plant a seed in a home field; the gate trace shows `HomePlantSeedReq` on 20900 with the seeds at 10, the index at 3 and the field at 9.
-  - [ ] **In-game:** plant a seed in a home field; the dialog closes on `HomePlantSeedRsp` on 25392 with retcode 0 at 10, and the seed shows planted.
-  - [ ] **In-game:** sow a seed in a realm field and open the field; it shows the sown crop, which the client reads from `HomePlantSubFieldData.seed_id` at 15 (gather at 5).
+  - [x] **In-game:** plant a seed in a home field; the dialog closes on `HomePlantSeedRsp` on 25392 with retcode 0 at 10, and the seed shows planted.
+  - [x] **In-game:** sow a seed in a realm field and open the field; it shows the sown crop, which the client reads from `HomePlantSubFieldData.seed_id` at 15 (gather at 5).
 - [x] **PRO-137** Furniture crafting decodes: `FurnitureMakeStartReq` (23474, make 5, avatar 3) and `TakeFurnitureMakeReq` (22440, make 10, index 4), answered on 7946 and 27476 (output 1, return 7).
   - unit-tested: proto-v72 `v72_furniture_make_start_and_take_reqs_are_23474_and_22440`, `v72_take_furniture_make_rsp_carries_the_output_at_1_and_the_return_at_7`
   - [x] **In-game:** start a furniture craft and collect it; the gate trace shows `FurnitureMakeStartReq` on 23474 (make at 5, avatar at 3) and `TakeFurnitureMakeReq` on 22440 (make at 10, index at 4), answered on 7946 and 27476.
@@ -12561,7 +12581,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
   - [x] **In-game:** log in with a realm and open Tubby's Trust Rank page; the gate trace shows `HomeResourceNotify` (26107) and `HomeAllUnlockedBgmIdListNotify` (6736), none undecodable, and the stored currency shows.
 - [x] **PRO-283** The rest of the field messages decode on their 7.2 ids: `HomePlantFieldNotify` (6600), `HomePlantWeedReq` (25383), `HomePlantWeedRsp` (26934). Behaviour: HOM-46, HOM-47, HOM-50.
-  - [ ] **In-game:** pull weeds from a realm field; the gate trace shows `HomePlantWeedReq` (25383) answered on 26934 and `HomePlantFieldNotify` (6600), none undecodable.
+  - [x] **In-game:** pull weeds from a realm field; the gate trace shows `HomePlantWeedReq` (25383) answered on 26934 and `HomePlantFieldNotify` (6600), none undecodable.
 - [x] **PRO-284** Buying from the realm limited shop decodes on their 7.2 ids: `HomeLimitedShopBuyGoodsReq` (9309), `HomeLimitedShopBuyGoodsRsp` (20349), `HomeLimitedShopInfoChangeNotify` (1122).
   - [ ] **In-game:** buy a good from the realm limited shop (shop 1049); the gate trace shows `HomeLimitedShopBuyGoodsReq` (9309) answered on 20349, never undecodable.
 
@@ -12616,8 +12636,8 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [ ] **In-game:** save a deck in the deck builder, make another deck current and delete one; the gate trace shows `GCGDSDeckSaveReq` (24208) answered on 8471, `GCGDSChangeCurDeckRsp` (9624), `GCGDSDeleteDeckRsp` (25230) and `GCGDSDeckUpdateNotify` (28711), none undecodable.
 - [x] **PRO-286** The rest of the duel start messages decode on their 7.2 ids: `GCGAskDuelReq` (21866), `GCGInitFinishRsp` (6879), `GCGStartChallengeByCheckRewardRsp` (730), `GCGStartChallengeRsp` (20162), `GCGHeartBeatNotify` (5990). Behaviour: GCG-24, GCG-25.
   - [ ] **In-game:** challenge a world card game NPC; the gate trace shows `GCGStartChallengeByCheckRewardRsp` (730), `GCGStartChallengeRsp` (20162), `GCGInitFinishRsp` (6879) and `GCGHeartBeatNotify` (5990) during the duel, none undecodable.
-- [x] **PRO-287** Card game progression decodes on their 7.2 ids: `GCGBasicDataNotify` (26708), `GCGBossChallengeUpdateNotify` (29369), `GCGGrowthLevelNotify` (6893), `GCGGrowthLevelRewardNotify` (4434), `GCGLevelChallengeNotify` (20732), `GCGTCTavernChallengeDataNotify` (22616), `GCGWeekChallengeInfoNotify` (9792). Behaviour: GCG-17, GCG-2, GCG-4, GCG-42.
-  - [ ] **In-game:** log in with Invokation level 2 or more and win a tavern challenge; the gate trace shows `GCGBasicDataNotify` (26708), `GCGGrowthLevelNotify` (6893), `GCGLevelChallengeNotify` (20732) and `GCGWeekChallengeInfoNotify` (9792), none undecodable.
+- [x] **PRO-287** Card game progression decodes on their 7.2 ids: `GCGBasicDataNotify` (26708), `GCGBossChallengeUpdateNotify` (29369), `GCGGrowthLevelNotify` (6893), `GCGGrowthLevelRewardNotify` (4434), `GCGLevelChallengeNotify` (20732), `GCGLevelChallengeFinishNotify` (7313), `GCGTCTavernChallengeDataNotify` (22616), `GCGWeekChallengeInfoNotify` (9792). Behaviour: GCG-17, GCG-2, GCG-4, GCG-34, GCG-42.
+  - [ ] **In-game:** log in with Invokation level 2 or more; the gate trace shows `GCGBasicDataNotify` (26708), `GCGLevelChallengeNotify` (20732) and `GCGWeekChallengeInfoNotify` (9792), and no `GCGGrowthLevelNotify` (official sends it only on an exp change). Then win a world NPC duel for the first time, whose finished challenge pays Invokation exp (item 146); `GCGLevelChallengeFinishNotify` (7313) and `GCGGrowthLevelNotify` (6893, the new level and exp) follow, none undecodable. A tavern boss level such as 220101 pays no exp, so its win sends no `GCGGrowthLevelNotify`, as official.
 - [x] **PRO-288** Card game invites decode on their 7.2 ids: `GCGInviteBattleNotify` (9200), `GCGInviteGuestBattleRsp` (27960). Behaviour: GCG-44.
   - [ ] **In-game:** invite a guest to a duel; the gate trace shows `GCGInviteGuestBattleRsp` (27960) and, on the guest, `GCGInviteBattleNotify` (9200), none undecodable.
 

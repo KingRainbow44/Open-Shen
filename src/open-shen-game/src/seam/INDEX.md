@@ -403,7 +403,7 @@ and info hooks, and the moderation callout.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
   `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` hands feature-gcg's
   `scene::on_enter_tavern` the scene's player count, whether the player last left the duel
-  dungeon (`DungeonLeft`) and whether the owner is in it; 3309 opening with someone in the
+  dungeon (`DungeonLeft`, counted for the next scene entry only) and whether the owner is in it; 3309 opening with someone in the
   owner's tavern reseats it; `RefreshTavernCats` fires `EVENT_GCG_TAVERN_SCENE_REFRESH` on the
   loaded tavern group, `BroadcastTavernNpcs` sends to everyone in the owner's tavern scene. Any
   `EnteredScene` outside dungeon 2162 calls `duel::brief_running_duel` (official

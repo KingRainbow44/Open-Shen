@@ -23,11 +23,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 ## 1. Blockers and bugs
 
 - [ ] **L10-4** Activity conds never run their meet execs (accept quest, load dynamic group), so
-  the retired-page NPCs 30064 and 30249 never spawn. Tests: FEA-348.
+  the retired-page NPCs 30064 and 30249 never spawn. Tests: FEA-348. Fixed for rerun: met conds run
+  their meet execs (rerun setup: 2012 begun two days back + quest 4005610; 2016 needs quest 4007813).
 - [ ] **L10-2** A lone re-entry into the tavern keeps the same seating instead of reseating.
-  Tests: GCG-37.
+  Tests: GCG-37. Fixed for rerun: the duel mark now lasts one tavern entry only.
 - [ ] **L10-1** After a card duel win the challenge list shows the finished challenges only after a
-  relog; nothing is pushed after the settle. Tests: GCG-33, GCG-34.
+  relog; nothing is pushed after the settle. Tests: GCG-33, GCG-34. Fixed for rerun:
+  `GCGLevelChallengeFinishNotify` (7313) goes out after a settle that finishes challenges.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
 - [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
   FEA-318 to FEA-320, WLD-290, QST-46.
@@ -299,7 +301,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (1 test): FEA-254
-- [ ] **FEA 10.22** Open-world activities (5 tests): FEA-257, FEA-265, FEA-348
+- [ ] **FEA 10.22** Open-world activities (6 tests): FEA-257, FEA-265, FEA-348
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.6** Furniture crafting (4 tests): HOM-93, HOM-94, HOM-103, HOM-104
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
@@ -356,6 +358,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
 - [ ] client recovery (6.5 to 7.0 scene entity id): WLD-356
+- [ ] client recovery (7.2 Sennight Gauntlet progress bar source): GCG-42 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields): ACC-129
 - [ ] client recovery (7.2 `AvatarChangeElementTypeRsp`): ACC-149
 - [ ] client recovery (7.2 `AvatarExpeditionStartRsp` field 12): ACC-168

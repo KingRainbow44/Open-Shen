@@ -26,38 +26,41 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(broadcast_npcs);
 }
 
-/// Official `getLastDungeonId` names the duel dungeon: the player last left a duel table.
+/// Official `getLastDungeonId` names the duel dungeon: the scene left last was a duel table.
 #[derive(Component, Clone, Copy, Debug)]
 struct LeftDuelLast;
 
 fn on_dungeon_left(world: &mut World, left: &DungeonLeft) {
-    let Some(player) = world.resource::<PlayerIndex>().get(left.uid) else {
+    if left.dungeon_id != DUEL_DUNGEON {
         return;
-    };
-    let mut entity = world.entity_mut(player);
-    if left.dungeon_id == DUEL_DUNGEON {
-        entity.insert(LeftDuelLast);
-    } else {
-        entity.remove::<LeftDuelLast>();
+    }
+    if let Some(player) = world.resource::<PlayerIndex>().get(left.uid) {
+        world.entity_mut(player).insert(LeftDuelLast);
     }
 }
 
+/// Official `updateLastDungeonId` runs after every entry, so the mark lasts one scene entry.
 fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
+    let index = world.resource::<PlayerIndex>();
+    let (Some(player), owner) = (index.get(entered.uid), index.get(entered.owner_uid)) else {
+        return;
+    };
+    let after_duel = world.entity_mut(player).take::<LeftDuelLast>().is_some();
+
     let Some(ids) = tavern_ids(world) else {
         return;
     };
     if entered.scene_id != ids.scene_id {
         return;
     }
-    let index = world.resource::<PlayerIndex>();
-    let (Some(player), Some(owner)) = (index.get(entered.uid), index.get(entered.owner_uid)) else {
+    let Some(owner) = owner else {
         return debug!("{entered:?} names a player outside this world, ignored");
     };
 
     let tavern = scene_entity(world, ids.scene_id);
     let entry = TavernEntry {
         players: tavern.map_or(0, |tavern| players_in_scene(world, tavern).len()),
-        after_duel: world.entity(player).contains::<LeftDuelLast>(),
+        after_duel,
         owner_in_duel_dungeon: in_duel_dungeon(world, owner),
     };
     scene::on_enter_tavern(world, entered.uid, owner, entered.owner_uid, entry);
@@ -135,4 +138,43 @@ fn own_tavern(world: &World, owner: Uid) -> Option<Entity> {
 fn in_duel_dungeon(world: &World, player: Entity) -> bool {
     let dungeon = dungeon_of(world, player).and_then(|scene| world.get::<DungeonScene>(scene));
     dungeon.is_some_and(|dungeon| dungeon.def.id == DUEL_DUNGEON)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_types::SceneId;
+    use open_shen_world_dungeon::QuitReason;
+    use open_shen_world_scene::kind::SceneKind;
+
+    use super::*;
+    use crate::runtime::testing::fixture_pack;
+
+    const UID: Uid = Uid(10001);
+
+    #[test]
+    fn leaving_the_duel_marks_only_the_next_scene_entry() {
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(fixture_pack())));
+        let player = spawn_player(&mut world, UID).unwrap();
+        let left = DungeonLeft {
+            uid: UID,
+            dungeon_id: DUEL_DUNGEON,
+            reason: QuitReason::Client,
+        };
+        let elsewhere = EnteredScene {
+            uid: UID,
+            scene_id: SceneId(3),
+            kind: SceneKind::BigWorld,
+            owner_uid: UID,
+        };
+
+        on_dungeon_left(&mut world, &left);
+        let marked = world.entity(player).contains::<LeftDuelLast>();
+        on_entered_scene(&mut world, &elsewhere);
+
+        assert!(marked);
+        assert!(!world.entity(player).contains::<LeftDuelLast>());
+    }
 }

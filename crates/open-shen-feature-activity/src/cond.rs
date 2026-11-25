@@ -18,6 +18,7 @@ use open_shen_resources::{
 use open_shen_types::{QuestId, UnixMillis};
 use tracing::debug;
 
+use crate::cond_exec;
 use crate::event::ActivityCondChanged;
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
@@ -222,7 +223,7 @@ pub(crate) fn update_record_conds(
         expire_cond_list: record.conds_in(CondState::Expired),
         ..ActivityCondStateChangeNotify::default()
     };
-    for (cond_id, state) in changes {
+    for &(cond_id, state) in &changes {
         let changed = ActivityCondChanged {
             uid,
             activity_id: activity,
@@ -231,6 +232,7 @@ pub(crate) fn update_record_conds(
         };
         emit(world, changed);
     }
+    cond_exec::run_changed(world, player, activity, &changes);
     if notify == Notify::Send {
         send_to(world, player, notify_proto);
     }
@@ -593,6 +595,41 @@ mod tests {
 
         assert!(!group(&inactive_and, &record()));
         assert!(group(&active_or, &record()));
+    }
+
+    #[test]
+    fn a_chess_step_cond_meets_from_day_three_once_its_quest_is_finished() {
+        let chess = ActivityCondRow {
+            cond_id: 2_012_011,
+            items: vec![
+                item(NewActivityCondType::DaysGreatEqual, &["3"]),
+                item(NewActivityCondType::DaysLess, &["19"]),
+                item(NewActivityCondType::QuestFinish, &["4005610"]),
+            ],
+            cond_comb: LogicType::And,
+            default_state: Some(ActivityCondDefaultState::Active),
+            ..ActivityCondRow::default()
+        };
+        let held = |days: u64, finished: bool| {
+            let record = record();
+            let quest_finished = |quest: QuestId| finished && quest == QuestId(4_005_610);
+            let ctx = CondCtx {
+                now: UnixMillis(NOW.0 + days * DAY_MS),
+                rules: DailyRules::default(),
+                register_time: BEGIN,
+                player_level: 30,
+                record: &record,
+                watcher_finished: &|_| false,
+                quest_finished: &quest_finished,
+                quest_var: &|_| 0,
+                bundle_finished: &|_| false,
+            };
+            eval_group(&chess, &ctx, &|_| None)
+        };
+
+        assert!(!held(0, true));
+        assert!(!held(2, false));
+        assert!(held(2, true));
     }
 
     #[test]

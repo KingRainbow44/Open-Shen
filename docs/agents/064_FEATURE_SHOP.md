@@ -894,7 +894,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   finishes.
 - [ ] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901
   --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items.";
-  the souvenir shop opens (`GetShopReq` 201). Before 35901 finishes she answers that the shop is
+  the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is
   under renovation (talk 6143501) and no `GetShopReq` is sent.
 
 ## References
@@ -1343,3 +1343,16 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
     recovered (a dialog that failed to open, or a client flag skipping it); no server change.
   - Not mapped: the schedule's bool at 8 (the level page opens a dialog on it) and the notifies'
     second bool (8 and 10); their meaning is not recovered.
+- [11-25-2026] (10:55:00) Second report of Marjorie's renovation line, on
+  `fix/game-souvenir-shop-talk`: on build 20218308f "Browse items." sent `NpcTalkReq` 6143501
+  after the base talk 40192, before and after world quest 20504's talk 2050403 finished, and no
+  `GetShopReq`. Same cause as the 12:10 entry: the account has no quest 359 at all, since its
+  prologue stops at 35100, so 357 never starts, 35725 never finishes and 35901 is never accepted.
+  Talk 6143501 begins on 35901 not received, and the shop talks 41707 and 6143505 need it
+  finished. Quest 20504 touches neither. Official 3.4 accepts 35901 on 35725 finished and
+  finishes it on `FINISH_PLOT` 35901 or the progress 359011 that sub quest 30904's begin exec
+  adds; both are built here. The earlier same-day shop open on this account came from talk
+  2050401's own dialog. An account with 35901 finished (09:14 run) sent 40192, then 41707,
+  then `GetShopReq` with shop type 1002: the wire carries the goods' shop type 1002, not the
+  `ShopExcel` id 201 the "Browse items." check above names. No code changed; PRO-120 gets the
+  check.

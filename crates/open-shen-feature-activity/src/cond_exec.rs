@@ -1,0 +1,535 @@
+//! Cond meet and expire execs: official `BaseActivity::execAction` and `refreshAction`.
+
+use std::collections::BTreeSet;
+use std::sync::Mutex;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::scene_progress::{lock_point, unlock_point};
+use open_shen_player_quest::intent::{AreaState, GroupUnload, SetSceneTag, SetWeatherArea, TagOp};
+use open_shen_player_quest::{AcceptSource, api};
+use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionType, TypeName};
+use open_shen_types::{GroupId, MainQuestId, PointId, QuestId, SceneId};
+use tracing::{debug, warn};
+
+use crate::group_bundle;
+use crate::ids::{ActivityCondId, ActivityId};
+use crate::record::{Activities, CondState};
+use crate::vintage;
+
+/// Official `getDefaultWorldMainSceneId`, the scene of a point exec without a scene param.
+const MAIN_WORLD_SCENE: SceneId = SceneId(3);
+
+/// One parsed `NewActivityExec` the base runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum CondAction {
+    AcceptQuests(Vec<QuestId>),
+    CancelQuests(Vec<MainQuestId>),
+    LoadGroups(Vec<GroupId>),
+    UnloadGroups(Vec<GroupId>, GroupUnload),
+    Point {
+        scene: SceneId,
+        point: PointId,
+        lock: PointLock,
+    },
+    SceneTag {
+        scene: SceneId,
+        tag: u32,
+        op: TagOp,
+    },
+    WeatherArea {
+        area: u32,
+        state: AreaState,
+    },
+    RegisterBundles(Vec<u32>),
+    /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
+    Nothing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PointLock {
+    Unlock,
+    Lock,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExecError {
+    Unsupported,
+    BadParams,
+}
+
+/// `Refresh` is official `onRefresh`: only the dynamic group execs run again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pass {
+    Change,
+    Refresh,
+}
+
+pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
+    use NewActivityActionType as Action;
+
+    let Some(action) = exec.exec_type.known() else {
+        return Err(ExecError::Unsupported);
+    };
+    let params = &exec.param;
+    let parsed = match action {
+        Action::AcceptQuest => {
+            CondAction::AcceptQuests(ids(params)?.into_iter().map(QuestId).collect())
+        }
+        Action::CancelQuest => {
+            CondAction::CancelQuests(ids(params)?.into_iter().map(MainQuestId).collect())
+        }
+        Action::LoadDynamicGroup => CondAction::LoadGroups(groups(params)?),
+        Action::UnloadDynamicGroup => CondAction::UnloadGroups(groups(params)?, GroupUnload::Now),
+        Action::DelayUnloadDynamicGroup => {
+            CondAction::UnloadGroups(groups(params)?, GroupUnload::WhenOutOfRange)
+        }
+        Action::UnlockPoint => point(params, PointLock::Unlock)?,
+        Action::LockPoint => point(params, PointLock::Lock)?,
+        Action::AddSceneTag => scene_tag(params, TagOp::Add)?,
+        Action::DelSceneTag => scene_tag(params, TagOp::Del)?,
+        Action::OpenWeatherArea => weather_area(params, AreaState::Open)?,
+        Action::CloseWeatherArea => weather_area(params, AreaState::Closed)?,
+        Action::RegisterGroupBundle => CondAction::RegisterBundles(listed(params)?),
+        Action::ForbidGroup | Action::ActiveGroup => CondAction::Nothing,
+        Action::UnlockFleurFairDungeon | Action::FleurFairOpenDungeonSection => {
+            return Err(ExecError::Unsupported);
+        }
+    };
+
+    Ok(parsed)
+}
+
+impl CondAction {
+    /// Official `refreshAction`'s types.
+    fn replays(&self) -> bool {
+        matches!(self, Self::LoadGroups(_) | Self::UnloadGroups(..))
+    }
+}
+
+fn ids(params: &[String]) -> Result<Vec<u32>, ExecError> {
+    let parse = |param: &String| param.trim().parse().map_err(|_| ExecError::BadParams);
+    params.iter().map(parse).collect()
+}
+
+/// `ids`, refusing an empty list as official does.
+fn listed(params: &[String]) -> Result<Vec<u32>, ExecError> {
+    let ids = ids(params)?;
+    if ids.is_empty() {
+        return Err(ExecError::BadParams);
+    }
+
+    Ok(ids)
+}
+
+fn groups(params: &[String]) -> Result<Vec<GroupId>, ExecError> {
+    Ok(listed(params)?.into_iter().map(GroupId).collect())
+}
+
+fn nth(params: &[String], slot: usize) -> Result<u32, ExecError> {
+    let param = params.get(slot).ok_or(ExecError::BadParams)?;
+    param.trim().parse().map_err(|_| ExecError::BadParams)
+}
+
+/// `params[0]` the point, `params[1]` its scene, the main world without one.
+fn point(params: &[String], lock: PointLock) -> Result<CondAction, ExecError> {
+    let point = PointId(nth(params, 0)?);
+    let scene = match params.len() {
+        0 | 1 => MAIN_WORLD_SCENE,
+        _ => SceneId(nth(params, 1)?),
+    };
+
+    Ok(CondAction::Point { scene, point, lock })
+}
+
+fn scene_tag(params: &[String], op: TagOp) -> Result<CondAction, ExecError> {
+    let scene = SceneId(nth(params, 0)?);
+    let tag = nth(params, 1)?;
+    Ok(CondAction::SceneTag { scene, tag, op })
+}
+
+fn weather_area(params: &[String], state: AreaState) -> Result<CondAction, ExecError> {
+    let area = nth(params, 0)?;
+    Ok(CondAction::WeatherArea { area, state })
+}
+
+/// The actions a cond now in `state` runs: met its meet list, expired its expire list.
+pub(crate) fn planned(row: &ActivityCondRow, state: CondState, pass: Pass) -> Vec<CondAction> {
+    let execs = match state {
+        CondState::Met => &row.meet_exec,
+        CondState::Expired => &row.expire_exec,
+        CondState::Unmet => return Vec::new(),
+    };
+
+    let mut actions = Vec::new();
+    for exec in execs {
+        match parse(exec) {
+            Ok(action) if pass == Pass::Change || action.replays() => actions.push(action),
+            Ok(_) => {}
+            // Logged already when the state changed.
+            Err(_) if pass == Pass::Refresh => {}
+            Err(ExecError::Unsupported) => unsupported(exec),
+            Err(ExecError::BadParams) => {
+                warn!(
+                    "activity cond {}: unreadable params in {exec:?}",
+                    row.cond_id
+                );
+            }
+        }
+    }
+
+    actions
+}
+
+/// Official `updateCond`'s execs for each change, in row order.
+pub(crate) fn run_changed(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    changes: &[(ActivityCondId, CondState)],
+) {
+    for &(cond, state) in changes {
+        run_planned(world, player, activity, cond, state, Pass::Change);
+    }
+}
+
+/// Official `onRefresh`: the dynamic group execs of every met cond, then every expired one.
+pub(crate) fn replay(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return;
+    };
+    let met = record.conds_in(CondState::Met);
+    let expired = record.conds_in(CondState::Expired);
+
+    for (conds, state) in [(met, CondState::Met), (expired, CondState::Expired)] {
+        for cond in conds {
+            let cond = ActivityCondId(cond);
+            run_planned(world, player, activity, cond, state, Pass::Refresh);
+        }
+    }
+}
+
+fn run_planned(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    cond: ActivityCondId,
+    state: CondState,
+    pass: Pass,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().conds.get(cond.0) else {
+        return;
+    };
+
+    for action in planned(row, state, pass) {
+        run(world, player, activity, action);
+    }
+}
+
+fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondAction) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+
+    match action {
+        CondAction::AcceptQuests(quests) => accept_quests(world, player, activity, quests),
+        CondAction::CancelQuests(mains) => cancel_quests(world, player, activity, mains),
+        CondAction::LoadGroups(groups) => {
+            for group in groups {
+                vintage::register(world, player, group);
+            }
+        }
+        CondAction::UnloadGroups(groups, unload) => {
+            vintage::unregister(world, player, groups, unload);
+        }
+        CondAction::Point { scene, point, lock } => set_point(world, player, scene, point, lock),
+        CondAction::SceneTag { scene, tag, op } => {
+            let tag = SetSceneTag {
+                uid,
+                scene_id: scene,
+                tag,
+                op,
+            };
+            request(world, tag);
+        }
+        CondAction::WeatherArea { area, state } => {
+            let area = SetWeatherArea {
+                uid,
+                area_id: area,
+                state,
+            };
+            request(world, area);
+        }
+        CondAction::RegisterBundles(bundles) => {
+            for bundle in bundles {
+                group_bundle::register(world, player, activity, bundle);
+            }
+        }
+        CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
+    }
+}
+
+/// Official `acceptQuest(id, false, true)`: the accept conds hold or it is refused.
+fn accept_quests(world: &mut World, player: Entity, activity: ActivityId, quests: Vec<QuestId>) {
+    for quest in quests {
+        if let Err(error) = api::accept(world, player, quest, AcceptSource::Exec) {
+            debug!("activity {activity:?}: accept of quest {quest} refused: {error}");
+        }
+    }
+}
+
+fn cancel_quests(world: &mut World, player: Entity, activity: ActivityId, mains: Vec<MainQuestId>) {
+    for main in mains {
+        if let Err(retcode) = api::cancel_parent(world, player, main) {
+            debug!("activity {activity:?}: cancel of quest {main} refused: {retcode:?}");
+        }
+    }
+}
+
+fn set_point(world: &mut World, player: Entity, scene: SceneId, point: PointId, lock: PointLock) {
+    let done = match lock {
+        PointLock::Unlock => unlock_point(world, player, scene, point),
+        PointLock::Lock => lock_point(world, player, scene, point),
+    };
+    if !done {
+        debug!("point {point} of scene {scene}: {lock:?} refused");
+    }
+}
+
+/// One `debug!` per type per process.
+fn unsupported(exec: &ActivityCondExec) {
+    static SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let name = match &exec.exec_type {
+        TypeName::Known(action) => format!("{action:?}"),
+        TypeName::Unknown(name) => name.to_string(),
+    };
+    let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if seen.insert(name.clone()) {
+        debug!("activity cond exec {name} is not run by the base");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_quest::state::QuestBook;
+    use open_shen_player_quest::vars::set_global_var;
+    use open_shen_resources::{
+        ActivityCondDefaultState, NewActivityActionType as Action, TypeName,
+    };
+
+    use super::*;
+    use crate::testing::*;
+
+    fn exec(action: Action, params: &[&str]) -> ActivityCondExec {
+        ActivityCondExec {
+            exec_type: TypeName::Known(action),
+            param: params.iter().map(|param| (*param).to_owned()).collect(),
+        }
+    }
+
+    fn unknown(name: &str, params: &[&str]) -> ActivityCondExec {
+        ActivityCondExec {
+            exec_type: TypeName::Unknown(name.into()),
+            ..exec(Action::ForbidGroup, params)
+        }
+    }
+
+    /// 2016020's server row: the step, its NPC group and a sale, all undone on expiry.
+    fn camp_cond() -> ActivityCondRow {
+        ActivityCondRow {
+            cond_id: 2_016_020,
+            default_state: Some(ActivityCondDefaultState::Active),
+            meet_exec: vec![
+                exec(Action::AcceptQuest, &["7368201"]),
+                exec(Action::LoadDynamicGroup, &["133002165"]),
+                unknown("NEW_ACTIVITY_ACTION_ACTIVATE_SALE", &["8"]),
+            ],
+            expire_exec: vec![
+                exec(Action::CancelQuest, &["73682"]),
+                exec(Action::UnloadDynamicGroup, &["133002165"]),
+                unknown("NEW_ACTIVITY_ACTION_DEACTIVATE_SALE", &["8"]),
+            ],
+            ..ActivityCondRow::default()
+        }
+    }
+
+    #[test]
+    fn each_run_exec_reads_its_params() {
+        let checks = [
+            (
+                exec(Action::AcceptQuest, &["7268501", "7268502"]),
+                CondAction::AcceptQuests(vec![QuestId(7_268_501), QuestId(7_268_502)]),
+            ),
+            (
+                exec(Action::CancelQuest, &["72685"]),
+                CondAction::CancelQuests(vec![MainQuestId(72_685)]),
+            ),
+            (
+                exec(Action::LoadDynamicGroup, &["133101248", "133102091"]),
+                CondAction::LoadGroups(vec![GroupId(133_101_248), GroupId(133_102_091)]),
+            ),
+            (
+                exec(Action::UnloadDynamicGroup, &["133209077"]),
+                CondAction::UnloadGroups(vec![GroupId(133_209_077)], GroupUnload::Now),
+            ),
+            (
+                exec(Action::DelayUnloadDynamicGroup, &["133212590"]),
+                CondAction::UnloadGroups(vec![GroupId(133_212_590)], GroupUnload::WhenOutOfRange),
+            ),
+            (
+                exec(Action::UnlockPoint, &["150"]),
+                CondAction::Point {
+                    scene: MAIN_WORLD_SCENE,
+                    point: PointId(150),
+                    lock: PointLock::Unlock,
+                },
+            ),
+            (
+                exec(Action::LockPoint, &["216", "5"]),
+                CondAction::Point {
+                    scene: SceneId(5),
+                    point: PointId(216),
+                    lock: PointLock::Lock,
+                },
+            ),
+            (
+                exec(Action::AddSceneTag, &["4", "108"]),
+                CondAction::SceneTag {
+                    scene: SceneId(4),
+                    tag: 108,
+                    op: TagOp::Add,
+                },
+            ),
+            (
+                exec(Action::CloseWeatherArea, &["1008"]),
+                CondAction::WeatherArea {
+                    area: 1008,
+                    state: AreaState::Closed,
+                },
+            ),
+            (
+                exec(Action::RegisterGroupBundle, &["20070101"]),
+                CondAction::RegisterBundles(vec![20_070_101]),
+            ),
+            (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
+        ];
+        for (exec, expected) in checks {
+            assert_eq!(parse(&exec), Ok(expected), "{exec:?}");
+        }
+    }
+
+    #[test]
+    fn an_exec_the_base_cannot_run_or_read_is_refused() {
+        let refusals = [
+            (
+                unknown("NEW_ACTIVITY_ACTION_ACTIVATE_SALE", &["8"]),
+                ExecError::Unsupported,
+            ),
+            (
+                exec(Action::UnlockFleurFairDungeon, &[]),
+                ExecError::Unsupported,
+            ),
+            (
+                exec(Action::LoadDynamicGroup, &["group"]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::LoadDynamicGroup, &[]), ExecError::BadParams),
+            (exec(Action::UnlockPoint, &[]), ExecError::BadParams),
+            (exec(Action::AddSceneTag, &["4"]), ExecError::BadParams),
+        ];
+        for (exec, expected) in refusals {
+            assert_eq!(parse(&exec), Err(expected), "{exec:?}");
+        }
+    }
+
+    #[test]
+    fn a_met_cond_plans_its_meet_execs_and_an_expired_one_its_expire_execs() {
+        let row = camp_cond();
+        let group = GroupId(133_002_165);
+
+        let met = planned(&row, CondState::Met, Pass::Change);
+        let expired = planned(&row, CondState::Expired, Pass::Change);
+
+        let accept = CondAction::AcceptQuests(vec![QuestId(7_368_201)]);
+        assert_eq!(met, [accept, CondAction::LoadGroups(vec![group])]);
+        let cancel = CondAction::CancelQuests(vec![MainQuestId(73_682)]);
+        let unload = CondAction::UnloadGroups(vec![group], GroupUnload::Now);
+        assert_eq!(expired, [cancel, unload]);
+        assert!(planned(&row, CondState::Unmet, Pass::Change).is_empty());
+    }
+
+    fn met_var_cond() -> Harness {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(QuestBook::default());
+
+        set_global_var(&mut harness.world, player, VAR_KEY, 2);
+        harness.settle();
+        harness
+    }
+
+    fn registered_groups(harness: &Harness) -> Vec<GroupId> {
+        let registered = harness.caught().registered.iter();
+        registered.map(|intent| intent.group_id).collect()
+    }
+
+    #[test]
+    fn a_meeting_cond_runs_its_meet_execs_once() {
+        let mut harness = met_var_cond();
+        let player = harness.player;
+
+        set_global_var(&mut harness.world, player, VAR_KEY + 1, 5);
+        harness.settle();
+
+        assert_eq!(registered_groups(&harness), [VAR_GROUP]);
+        let tags = &harness.caught().scene_tags;
+        assert_eq!(tags.len(), 1);
+        assert_eq!((tags[0].scene_id, tags[0].tag), (MAIN_WORLD_SCENE, VAR_TAG));
+    }
+
+    #[test]
+    fn a_relog_loads_the_met_conds_groups_again_and_nothing_else() {
+        let mut harness = met_var_cond();
+
+        harness.relog();
+
+        assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);
+        assert_eq!(registered_groups(&harness), [VAR_GROUP, VAR_GROUP]);
+        assert_eq!(harness.caught().scene_tags.len(), 1);
+    }
+
+    #[test]
+    fn an_expiring_cond_runs_its_expire_execs() {
+        let mut harness = met_var_cond();
+        let player = harness.player;
+
+        set_global_var(&mut harness.world, player, VAR_KEY, 3);
+        harness.settle();
+
+        let unregistered = &harness.caught().unregistered;
+        assert_eq!(unregistered.len(), 1);
+        assert_eq!(
+            (&unregistered[0].groups[..], unregistered[0].unload),
+            (&[VAR_GROUP][..], GroupUnload::Now)
+        );
+    }
+
+    #[test]
+    fn a_refresh_replays_only_the_dynamic_group_execs() {
+        let row = camp_cond();
+        let group = GroupId(133_002_165);
+
+        let met = planned(&row, CondState::Met, Pass::Refresh);
+        let expired = planned(&row, CondState::Expired, Pass::Refresh);
+
+        assert_eq!(met, [CondAction::LoadGroups(vec![group])]);
+        let unload = CondAction::UnloadGroups(vec![group], GroupUnload::Now);
+        assert_eq!(expired, [unload]);
+    }
+}
