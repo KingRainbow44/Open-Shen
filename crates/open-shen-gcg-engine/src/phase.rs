@@ -279,6 +279,21 @@ impl Duel {
         self.emit(Msg::UpdateController { allowed: left });
     }
 
+    /// Official `markControllerDone` as a combat action starts: nobody acts until the next turn.
+    pub(crate) fn end_turn(&mut self) {
+        if self
+            .log
+            .last()
+            .is_none_or(|pack| pack.action != ActionKind::SendMessage)
+        {
+            self.open_pack(ActionKind::SendMessage, None);
+        }
+
+        self.emit(Msg::UpdateController {
+            allowed: Vec::new(),
+        });
+    }
+
     /// Both opening hands are kept; every opening choice is in.
     pub(crate) fn finish_redraw(&mut self) {
         self.open_pack(ActionKind::NextPhase, None);
@@ -438,6 +453,7 @@ impl Duel {
             .expect("a prepare card is attached");
         let attacks = self.can_attack(catalog, character);
         if attacks {
+            self.end_turn();
             self.open_pack(ActionKind::Attack, Some(who));
             let prepared = Action::UseSkill {
                 source: character,

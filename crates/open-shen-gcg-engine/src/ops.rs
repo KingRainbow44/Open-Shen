@@ -442,6 +442,7 @@ impl Duel {
         let revised = self.skill_cost(catalog, who, active, skill, cost);
         let payment = self.check_payment(who, dice, &revised.cost, character.energy)?;
 
+        self.end_turn();
         self.open_pack(ActionKind::Attack, Some(who));
         self.attack_dice = Some(self.fields[who.index()].dice.len());
         self.spend(who, &payment, active);
@@ -887,6 +888,9 @@ impl Duel {
         let (revised, quick) = self.switch_cost(catalog, who, Some(character));
         let payment = self.check_payment(who, dice, &revised.cost, 0)?;
 
+        if !quick {
+            self.end_turn();
+        }
         self.open_pack(ActionKind::SelectOnStage, Some(who));
         self.spend(who, &payment, character);
         let from = self.active(who);
@@ -916,6 +920,7 @@ impl Duel {
     }
 
     fn pass(&mut self, catalog: &CardCatalog, who: Controller) {
+        self.end_turn();
         self.open_pack(ActionKind::Pass, Some(who));
         self.fields[who.index()].passed = true;
         self.first_passer.get_or_insert(who);
@@ -1268,8 +1273,8 @@ mod tests {
         };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
-        assert_eq!(packs[0].action, ActionKind::Attack);
-        let all = msgs(&packs);
+        assert_eq!(packs[1].action, ActionKind::Attack);
+        let all = msgs(&packs[1..]);
         assert_eq!(
             all[0],
             &Msg::CostDice {
@@ -1550,6 +1555,21 @@ mod tests {
             .iter()
             .position(|pack| pack.action == ActionKind::SelectOnStage);
         assert!(switch.is_some() && switch < change, "{packs:?}");
+    }
+
+    #[test]
+    fn a_combat_action_ends_the_acting_sides_turn_before_its_action_pack() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+
+        let packs = switch_in_main(&catalog, &mut duel);
+
+        let ended = Msg::UpdateController {
+            allowed: Vec::new(),
+        };
+        assert_eq!(packs[0].action, ActionKind::SendMessage);
+        assert_eq!(packs[0].msgs, [ended]);
+        assert_eq!(packs[1].action, ActionKind::SelectOnStage);
     }
 
     #[test]
