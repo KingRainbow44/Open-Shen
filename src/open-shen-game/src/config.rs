@@ -63,6 +63,8 @@ pub struct GameSections {
     #[serde(default)]
     pub gacha: GachaSection,
     #[serde(default)]
+    pub activity: ActivitySection,
+    #[serde(default)]
     pub gcg: GcgSection,
     #[serde(default)]
     pub home: HomeSection,
@@ -411,6 +413,24 @@ fn rfc3339_millis<'de, D: Deserializer<'de>>(
 pub struct GachaSection {
     /// Refuses a wish past its type's `GachaRestrictConfigData` daily limit with 1410.
     pub general_restrict: bool,
+}
+
+/// Feature-activity's switches.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ActivitySection {
+    /// 7.2-client stand-in, looser than official: plots behind pages the client lacks.
+    #[serde(alias = "delivery_plot_stand_in")]
+    pub retired_page_stand_in: bool,
+}
+
+/// On: without it the 7.2 client leaves activity 5006 and other retired-page quests stalled.
+impl Default for ActivitySection {
+    fn default() -> Self {
+        Self {
+            retired_page_stand_in: true,
+        }
+    }
 }
 
 /// Empty means a refused match goes unpunished.
@@ -973,8 +993,19 @@ mod tests {
         assert_eq!(game.shop.rotate_anchor, None);
         assert!(game.gcg.match_punish_secs.is_empty());
         assert!(!game.gacha.general_restrict);
+        assert!(game.activity.retired_page_stand_in);
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));
+    }
+
+    #[test]
+    fn the_retired_page_stand_in_is_switched_off_by_its_key_or_the_old_delivery_one() {
+        for key in ["retired_page_stand_in", "delivery_plot_stand_in"] {
+            let section = format!("[game.activity]\n{key} = false\n");
+            let activity = load(&section).unwrap().game.activity;
+            assert!(!activity.retired_page_stand_in, "{key}");
+        }
+        assert!(load("[game.activity]\nunknown = true\n").is_err());
     }
 
     #[test]
