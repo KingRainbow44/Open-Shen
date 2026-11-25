@@ -41,7 +41,8 @@ is 052's.
   `on_level`, `LayoutChange` and `on_layout` (032 calls it after each save or realm change),
   `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts (also the answer to
   `GetFurnitureCurModuleArrangeCountReq`), `basic_info`, `comfort_info` and `mark_points` (the
-  realm map `on_owner_left` kept) for a player outside the home.
+  realm map `on_owner_left` kept) for a player outside the home; `on_companion_costume` dresses a
+  companion in the kept map and sends it (official `modifySnapShotAvatarCostume`).
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
   unregistered: 7.2 has no command id for its request).

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
+use open_shen_proto::game::home_mark_point_furniture_data::Extra;
 use open_shen_proto::game::{
     FurnitureCurModuleArrangeCountNotify, GetFurnitureCurModuleArrangeCountReq, HomeBasicInfo,
     HomeComfortInfoNotify, HomeMarkPointNotify, HomeModuleComfortInfo, Uint32Pair,
@@ -206,6 +207,23 @@ pub fn mark_points(world: &World, owner: Entity) -> HomeMarkPointNotify {
     })
 }
 
+/// Official `modifySnapShotAvatarCostume` in the kept realm map, then the map to the owner.
+pub fn on_companion_costume(world: &mut World, owner: Entity, avatar: AvatarId, costume_id: u32) {
+    let mut marks = mark_points(world, owner);
+    let scenes = marks.mark_point_data_list.iter_mut();
+    let mut listed = scenes.flat_map(|scene| &mut scene.furniture_list);
+    let npc = listed.find_map(|mark| match &mut mark.extra {
+        Some(Extra::NpcData(npc)) if npc.avatar_id == avatar.0 => Some(npc),
+        _ => None,
+    });
+    if let Some(npc) = npc {
+        npc.costume_id = costume_id;
+        snapshot_mut(world, owner).mark_points = marks.encode_to_vec();
+    }
+
+    crate::send_to(world, owner, marks);
+}
+
 /// Official `sendHomeComfortInfoNotify` outside the home: the current realm, if there is one.
 pub fn comfort_info(world: &World, owner: Entity) -> Option<HomeComfortInfoNotify> {
     let snapshot = HomeSnapshot::of(world, owner);
@@ -227,7 +245,8 @@ pub fn comfort_info(world: &World, owner: Entity) -> Option<HomeComfortInfoNotif
 mod tests {
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_proto::game::{
-        FurnitureCurModuleArrangeCountNotify, HomeMarkPointSceneData, HomeResourceNotify,
+        FurnitureCurModuleArrangeCountNotify, HomeMarkPointFurnitureData, HomeMarkPointNPCData,
+        HomeMarkPointSceneData, HomeResourceNotify,
     };
 
     use super::*;
@@ -321,6 +340,41 @@ mod tests {
             [marks(2001), marks(2002)]
         );
         assert_eq!(mark_points(&harness.world, harness.player), marks(2002));
+    }
+
+    fn companion_marks(npcs: &[(AvatarId, u32)]) -> HomeMarkPointNotify {
+        let mark = |&(avatar, costume_id): &(AvatarId, u32)| {
+            let npc = HomeMarkPointNPCData {
+                avatar_id: avatar.0,
+                costume_id,
+                ..HomeMarkPointNPCData::default()
+            };
+            HomeMarkPointFurnitureData {
+                extra: Some(Extra::NpcData(npc)),
+                ..HomeMarkPointFurnitureData::default()
+            }
+        };
+        let mut notify = marks(2001);
+        notify.mark_point_data_list[0].furniture_list = npcs.iter().map(mark).collect();
+        notify
+    }
+
+    #[test]
+    fn a_companion_costume_change_dresses_the_kept_map_and_sends_it() {
+        let mut harness = Harness::new();
+        let kept = companion_marks(&[(COMPANION, 0), (RETURNER, 3)]);
+        on_owner_left(&mut harness.world, harness.player, kept.clone());
+        harness.sent();
+
+        on_companion_costume(&mut harness.world, harness.player, COMPANION, 7);
+        on_companion_costume(&mut harness.world, harness.player, AvatarId(10000099), 9);
+
+        let dressed = companion_marks(&[(COMPANION, 7), (RETURNER, 3)]);
+        assert_eq!(mark_points(&harness.world, harness.player), dressed);
+        assert_eq!(
+            harness.sent_of::<HomeMarkPointNotify>(),
+            [dressed.clone(), dressed]
+        );
     }
 
     #[test]
