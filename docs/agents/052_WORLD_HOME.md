@@ -481,13 +481,48 @@ diffing is not worth the code).
 
 ### Home block groups (`groups.rs`)
 
-A home scene's groups come from its block scripts (as in any scene) plus dynamic groups named by
-deployed furniture: gallery furniture (`groupFurnitureId` in `GalleryExcelConfigData`) and
-furniture whose row names a group. On arrangement apply the set is diffed and
-`register_dynamic_group` / `unregister_dynamic_group` run for the change. Group state is not
-saved, as official (human): the home scenes' `saveGroupToBin` is a no-op, so the `SceneBin` inside
-`HomeSceneBin` never carries group state, and a home group starts fresh each time its scene loads.
-Nothing goes into the owner's block blobs either.
+As official 3.4 (`SceneHomeBlockGroupComp`, `HomeSceneArrangementData::updateSceneGroups`,
+`HomeSceneComp::updateHomeGroupData`, `SceneBlockGroupComp::overrideGroupParam`), a home scene
+loads none of its block scripts' groups around its players: it loads exactly the groups its
+arrangement's group pieces name, each with its members posed by the placed pieces.
+
+```rust
+/// The groups `arrangement` loads, each with its member poses (046's `GroupOverride`).
+pub fn home_groups(
+    configs: &HashMap<ItemId, HomeGroupConfig>,
+    centers: Option<&BTreeMap<u32, HomeBlockCenter>>,
+    arrangement: &SceneArrangement,
+) -> BTreeMap<GroupId, GroupOverride>;
+/// Hands the current module's set for `scene_id` to 046's `reload_home_groups`.
+pub fn reload(world: &mut World, scene_id: SceneId);
+```
+
+- Blocks in id order, each block's `groups` in order. The root is `deployed[group_furniture_index]`
+  (out of range: skipped), its `HomeGroupConfig` (017 `furniture_groups`; none: skipped), the
+  config's group for this scene (`scene_groups`; none: skipped).
+- The group's `center` is the root's pose; each virtual piece whose furniture id the config's
+  `units` names poses that member config id (a piece it does not name is skipped). A later root
+  naming the same group replaces the earlier one, as official's map assignment.
+- Poses are official `HomeFurnitureData::updateAbsolutePosition`: `centerPos` plus the stored
+  position turned by `centerRot` (Unity Euler order), the rotation kept, with the block's
+  `ConfigHomeBlockAutoGen` (017 `block_centers`; none: the stored pose). The 7.2 exteriors'
+  centres are all zero and no room scene names a group, so no group pose moves today.
+- `reload` runs from `spawn::respawn`: scene start, module change, leaving edit mode, and an
+  applied arrangement. Official reloads on the first two and on leaving edit mode only; an apply
+  inside edit mode only refreshes the poses for the next reload (agent pick: kept with the rest
+  of `respawn`).
+- 046 does the loading (`reload_home_groups`): the set becomes the scene's wanted groups, every
+  loaded group of the scene unloads, and each wanted group loads from a copy of its script with
+  official `overrideGroupParam` applied: a listed member takes its pose, and with a nonzero
+  centre every other monster, NPC, gadget and region moves by `center - entry.pos`, keeping its
+  rotation. Official `pos_follow_config_id_map` (a member following another's pose) is not
+  built: the Lua key that fills it is not in the 3.4 sources (`follow_entity` is the likely one).
+- `HomeGetGroupRecordRsp.record_type` is the `groupRecordType` of the furniture whose config
+  names the group in any scene (official `getRecordTypeByGroupId`), 0 for none.
+
+Group state is not saved, as official (human): the home scenes' `saveGroupToBin` is a no-op, so
+the `SceneBin` inside `HomeSceneBin` never carries group state, and a home group starts fresh each
+time its scene loads. Nothing goes into the owner's block blobs either.
 
 ### Plants (`plant.rs`, `crops.rs`)
 
@@ -1182,6 +1217,12 @@ Unit tests:
 - `persist.rs` (crops): `an_old_save_without_gathers_left_refills_them`.
 - `handlers.rs` (group records): `a_group_record_request_outside_a_home_world_is_refused`,
   `a_home_answers_no_group_record_of_type_none`, `only_the_owner_clears_a_group_record`.
+- `groups.rs`: `a_group_piece_names_its_scenes_group_centred_on_the_root`,
+  `each_named_virtual_piece_poses_its_member`, `a_virtual_piece_the_config_does_not_name_is_left_out`,
+  `a_root_index_past_the_deployed_pieces_names_no_group`,
+  `a_piece_without_a_config_or_a_group_for_this_scene_names_no_group`,
+  `a_block_centre_moves_and_turns_the_poses`,
+  `the_record_type_is_the_naming_pieces_and_none_for_an_unknown_group`.
 - `visitors.rs`: `visitors_may_not_edit_or_sow`, `visitors_may_not_harvest`,
   `admission_refuses_a_fifth_player`, `admission_keeps_a_slot_for_an_absent_owner`,
   `the_owner_and_allowed_visitors_always_pass_capacity`,
@@ -1355,8 +1396,10 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] `edit.rs`: edit mode, cooldowns and the world half of the arrangement update check.
 - [x] The seam transaction for arrangement updates with 075.
 - [x] `spawn.rs`.
-- [ ] `groups.rs`: the configs load (017's `furniture_groups`); needs world-group to load a home
-  scene's groups from the home group set with official's `overrideGroupParam` poses.
+- [x] `groups.rs`: the configs load (017's `furniture_groups`); world-group loads a home scene's
+  groups from the home group set with official's `overrideGroupParam` poses; tests first.
+- [ ] Official `pos_follow_config_id_map` for home groups (racing and seek groups' following
+  members): the Lua key that fills it is not in the 3.4 sources.
 - [x] Validation step 6's group checks against `HomeGroupConfig`.
 - [x] Integration Q review fixes: a group root index out of range refused before any config
   lookup, and step 5's pose check on every placed piece; tests first.
@@ -1387,8 +1430,8 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] `frames.rs`: picture frames.
 - [x] Custom furniture in `frames.rs`.
 - [ ] `galleries.rs` on 051's base: the home gallery kinds and their `HomeGroupRecords` with the
-  `world-home/group-record` tag wait on `groups.rs` (nothing writes a record until a home gallery
-  can run; `079#home-furniture-group-configs`).
+  `world-home/group-record` tag (official clears a group's record when its piece's guid changes
+  on a save, `onHomeUpdateArrangementInfoReq`); `groups.rs` now loads the groups.
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq`: recover their command ids from the
   7.2 client (the 7.2 version dump has only the responses).
 - [ ] `HomePlantInfoReq`: recover its command id from the 7.2 client (not found so far).
@@ -1772,3 +1815,19 @@ None.
     it. The coop arrival keeps `born_dest` on the exterior, which is unchanged. The server has
     no other way into a room: no door handler, and `HomeTransferReq` goes to a piece's own pose.
     Client data only, nothing for 079. The room entry check is unticked.
+- [11-24-2026] (23:55:52) In-game lead's B-7 on `fix/world-home-furniture-groups`: `groups.rs` built.
+  - A home scene now loads only the groups its placed group pieces name (046 `home.rs`), each
+    centred on the root piece with its virtual pieces posing their members; before, the realm
+    loaded all eight 2001 gallery groups of the block script at their script spots, and a placed
+    piece's group never moved there.
+  - The poses go through `Server/HomeworldSceneAutoGen` (017 `block_centers`, official
+    `updateAbsolutePosition`); every exterior centre is zero, so no group pose moves today.
+  - `HomeGetGroupRecordRsp.record_type` answers the naming piece's `groupRecordType` (official
+    `getRecordTypeByGroupId`); no record is kept yet (`galleries.rs`).
+  - `GetAllSceneGalleryInfoReq` answering empty is official while no gallery runs
+    (`SceneGalleryComp::getAllGalleryInfo` lists started galleries the player is in), so it is
+    unchanged. The piece's own `furnitureGadgetID` (77015008) is never spawned by official: the
+    board and areas are the group's gadgets (77307012 to 77307015).
+  - Not built: `pos_follow_config_id_map`; `HomeworldGroup_0009` and `_0010` have no file or
+    group in the pack (079). Tests seen failing on `todo!()` stubs first. In-game checks recorded
+    in the crate's `INDEX.md`, not run.

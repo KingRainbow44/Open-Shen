@@ -536,6 +536,7 @@ Initial tables:
 | `BattlePassRewardPlan` | `scheduleId` | none: hand-authored (`079#battle-pass-reward-plans`) | optional | 017, 064 |
 | `ConfigDeathZone` | `id` | none: hand-authored in official `death_zone/ConfigDeathZone.json` shape (`079#death-zone-and-regional-play-configs`); keeps the official name | optional | 017, 053, 069 |
 | `HomeworldGroup/` (rule 6 shape, one level) | file name, the furniture row's `jsonName` | none: official `ConfigHomeworldGroup` per group furniture (`079#home-furniture-group-configs`); config, not script-like content, an exception to rule 6 | optional; a piece without a file has no group config | 017, 052 |
+| `HomeworldSceneAutoGen/` (rule 6 shape, one level) | file name, the file's `sceneId` | none: official `ConfigHomeSceneAutoGen` per home scene (`079#home-block-auto-gen-configs`); config, not script-like content, an exception to rule 6 | optional; a scene without a file keeps its stored poses | 017, 052 |
 | `NewActivityExec` | `activityId`, `openDay`, `type`, `param` (a whole repeated row is refused) | none: official `NewActivityExec` with its activity day (`079#fleur-fair-dungeon-params-and-section-execs`); keeps the official name | optional | 017, 062 |
 | `FleurFairDungeonExcelConfigData` server columns | `id` | none: `galleryWeights` and `abilityGroups` on the client table's rows (`079#fleur-fair-dungeon-params-and-section-execs`), not a `Server/` table | optional; rows without them load with them empty | 017, 051 |
 | `Gcg/Skill/` (rule 6) | file name | authored from `gcg-text` output | blocked: authored | 076 |
@@ -1182,3 +1183,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   overlay rows the pack ships as extracted data (`feat/resources-extracted-overlays`); the server
   reads them as it reads every other label. No `format_minor` bump (a label is not a field), but a
   pack carrying `Extracted` fails to load on a server without it.
+- [11-24-2026] (23:55:52) One more optional server-only source listed for 017's readers: the
+  `HomeworldSceneAutoGen/` directory (a config directory, an exception to rule 6), which the
+  live pack carries for its nine home scenes (`fix/world-home-furniture-groups`).

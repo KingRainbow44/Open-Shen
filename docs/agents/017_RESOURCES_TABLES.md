@@ -1003,6 +1003,11 @@ In-game checks:
   `FleurFairDungeonExcelConfigData` as `ActivityTables::fleur_fair_dungeons` with the server
   columns `galleryWeights` and `abilityGroups` (`excel/fleur_fair.rs`,
   `079#fleur-fair-dungeon-params-and-section-execs`). The furniture row gains `jsonName`.
+- [x] For 052's home groups, tests first: the optional `Server/HomeworldSceneAutoGen/<scene>.json`,
+  official `ConfigHomeSceneAutoGen` (`sceneId`, `blockList` of `blockId`, `centerPos`,
+  `centerRot`; unknown keys refused), as `HomeTables::block_centers` by scene and block
+  (`server/home_auto_gen.rs`, `HomeBlockCenter`, `079#home-block-auto-gen-configs`); the
+  furniture row gains `groupRecordType`.
 - [x] 064's battle pass follow-ups, tests first: `BattlePassLevelRow::band` (the scrambled
   `DFNKAOGBKEB`), a `Server/BattlePassRewardPlan.json` option value outside the bands failing the
   load, and `ProductPlayDetailConfigData` as `ShopTables::play_products`.
@@ -1712,3 +1717,6 @@ In-game checks:
 - [11-24-2026] (14:39:22) `CoinCollectLevelRow` loads `CoinCollectExcelConfigData` (5 rows in 7.2)
   as `ActivityTables.coin_collect_levels`, for 051's coin collect result
   (`feat/m8-sweep-e-batch-3`).
+- [11-24-2026] (23:55:52) `Server/HomeworldSceneAutoGen/` read as `HomeTables::block_centers` and the furniture
+  row's `groupRecordType` for 052's home groups (`fix/world-home-furniture-groups`). Test seen failing on a `todo!()` stub
+  first.
