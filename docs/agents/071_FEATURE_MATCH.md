@@ -971,3 +971,6 @@ In-game checks (need 037, 033 and 050):
   and `a_card_game_start_the_check_passes_is_answered_and_sent_to_multi`, seen failing on a
   `todo!()` first. The card game in-game check is no longer blocked; a refusal check is added, not
   run.
+- [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a force quit `last_refresh`
+  on a later day (034's admin clock went back) counts as one reset through 054's `boundaries_since`.
+  Test seen failing first. Gate: fmt, workspace clippy with `-D warnings` and workspace tests pass.

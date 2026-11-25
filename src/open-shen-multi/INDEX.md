@@ -51,7 +51,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   starts the duel, as the 7.2 client leaves `START` while loading only through an asked
   snapshot; before any start, `START` allows each player seat still loading, as official), back,
   `rejoin` (a seat away since a restore), give up, disconnects, the AI seat (the engine's
-  `default` AI tree after the think time), heartbeats, settles and the operation log.
+  `default` AI tree after the think time), heartbeats, settles and the operation log; the side
+  whose turn opens gets a bare `GCGSkillPreviewNotify` after its packs. An operation's die
+  indices are client slots, turned into engine positions before `apply`.
 - `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
   the partition), the process-wide seated uids, pushes on `R.game.{id}.push.gcg`, coalesced
   snapshot writes with a retry backoff, restore, settle appends (request id from the duel) with
@@ -68,7 +70,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `GCGDuel` (its phase's allowed seats given by the room), `GCGGameBriefData` (each seat's
   characters and their faces only) and `GCGOperation`; an `OpTimer` stop carries only its
   controller, a `NoDamageSkillResult` names its reaction skill on no card, an `UpdateController`
-  lists its allowed seats both as the 7.2 pair list and the map.
+  lists its allowed seats both as the 7.2 pair list and the map, and a `CostRevise` sends its
+  skill and switch costs as pair lists (with `GCGDuel` carrying the viewer's).
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
   and dungeon areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match

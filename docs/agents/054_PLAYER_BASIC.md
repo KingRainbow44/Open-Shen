@@ -890,6 +890,10 @@ pub fn next_boundary(now: UnixMillis, rules: DailyRules) -> UnixMillis;
 pub fn last_boundary(at: UnixMillis, rules: DailyRules) -> UnixMillis;
 /// Pure: whole boundaries crossed in `(last, now]`.
 pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32;
+/// Pure: `stamp` on a later day than `now`, which only the admin clock going back leaves.
+pub fn on_later_day(stamp: UnixMillis, now: UnixMillis, rules: DailyRules) -> bool;
+/// Pure: `boundaries_crossed` for a saved stamp; one on a later day counts as one.
+pub fn boundaries_since(stamp: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32;
 ```
 
 On `Spawned` and at each wall timer at `next_boundary`: when at least one boundary was crossed,
@@ -905,9 +909,12 @@ login) counts as one crossed, so a new player gets `DailyRefresh { boundaries: 1
 `PlayerDataNotify.is_first_login_today`; a refresh from the boundary timer sends
 `ServerTimeNotify`.
 
-A saved `last_boundary` after the current boundary (the clock was set back) is pulled back to the
-current boundary with a warning and no refresh, and the audit month rewinds with it (agent);
-otherwise resets would stop until the clock caught up.
+A saved `last_boundary` after the current boundary (034's admin clock was set back) is stale: it
+counts as one boundary crossed, so the check warns, refreshes once and stamps the current
+boundary, and the audit month rewinds with it (agent); otherwise resets would stop until the clock
+caught up. Pulling it back without a refresh lost the next reset whenever the boundary timer was
+the first check after the clock went back. Every saved per-day or per-week stamp follows the same
+rule: `boundaries_since` where the code counts boundaries, `on_later_day` where it only asks.
 
 ### Guids and born data
 
@@ -1937,3 +1944,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   a host's world included, and nothing else sends `PlayerLevelRewardUpdateNotify`. Ours matches:
   the burst runs at login and transfer logins only, never on a scene change within a world. No
   change. What shows the client's Adventure Rank banner after a transfer is not recovered.
+- [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a `last_boundary` on a later
+  day now refreshes once instead of being pulled back silently, so an online player whose boundary
+  timer is the first check after `time reset` still gets that day's `DailyRefresh`. New pure
+  `on_later_day` and `boundaries_since` carry the rule to every saved daily stamp (060, 064, 068,
+  069, 071, 052). Tests seen failing first. Gate: fmt, workspace clippy with `-D warnings` and
+  workspace tests pass.

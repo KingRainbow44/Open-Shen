@@ -219,7 +219,7 @@ pub enum Element { Cryo, Hydro, Pyro, Electro, Anemo, Geo, Dendro }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DieFace { Omni, Of(Element) }              // GCGDiceSideType, PAIMON = Omni
 
-pub struct Dice(Vec<DieFace>);                      // always in display order
+pub struct Dice { faces: Vec<DieFace>, slots: Vec<u32> } // display order, each die's client slot
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostKind { Element(Element), Matching, Unaligned, Energy, Legend }
@@ -232,6 +232,19 @@ impl Dice {
     pub fn sort(&mut self, priority: &[Element]);
     pub fn roll(count: u8, rng: &mut DuelRng) -> Self;
 }
+```
+
+The client indexes dice by slot, as official `GCGDiceZone`: a cost empties its slots without
+moving the rest (`costDice`), an added die takes the first empty slot (`addDice`), a tune keeps
+its slot (`setDice`), and a roll numbers every die afresh from 0 (`roll` clears the zone). The
+engine also renumbers after a reroll, whose message lists every face (agent). `Dice` keeps each die's
+slot through `remove`, `sort`, `set` and `push`; engine operations still name dice by position,
+and multi turns the client's slots into positions (`Operation::map_dice`, `Dice::positions`)
+before `apply`. `CostDice` and `DiceReroll` name slots; `AddDice` carries each die's slot and face,
+and wire sends only the slots that changed, as official. Found in-game: after a three-die cost the
+7.2 client tuned its die at slot 7 while the engine, then compacting, held five.
+
+```rust
 
 /// Checks that `selected` (indices into dice) pays `cost` exactly, after revisions.
 pub fn pay(dice: &Dice, selected: &[u32], cost: &Cost, energy: u32) -> Result<Payment, OpError>;
@@ -294,7 +307,14 @@ special phases entered from inside another and returned from; `Fin` is terminal.
 - PreMain: round-start triggers, `first` side then the other.
 - Main: `current` acts. Combat actions (attack, switch, pass) hand the turn to the other side
   unless it passed; fast actions (play card, tune, a switch made fast by a modifier) keep it. The
-  first side to pass becomes next round's `first`.
+  first side to pass becomes next round's `first`. Each turn is its own `Main`, as official: a
+  combat action or pass first sends `UpdateController` allowing nobody (`markControllerDone`),
+  and once it resolves `GCGPhaseMgr::toNextPhase` changes `Main` to `Main` allowing the next side
+  (`switchHand` keeps a side whose opponent passed). A defeat replacement goes first and its
+  change back to `Main` opens the turn. The 7.2 client never moved the turn on a bare
+  `UpdateController` after the AI's action ("It is not your turn"). Statically, its queued
+  phase change skips the done check when the phase stays the same, and applying it sets the
+  allow map and re-enters the current phase object instead of building a new one.
 - End: end-phase triggers in board order for `first` then the other, each side draws
   `drawCardNum` (2 in rules 1 to 3), then the round increases (`DuelDataChange`). Rounds start at
   1, and as official `GCGPhaseEnd::onPhaseExit` the duel ends with `EndReason::RoundLimit` and no
@@ -416,7 +436,8 @@ Pipeline, in order:
    statuses it creates) run after this hit's `SkillResult`, as official
    `GCGSkill::onElementReaction` queues the skill and `GCGSkill::doAllEffects` runs
    `doElementReaction` once the effect that reacted is done (`skill/gcg_skill.cpp`). The client
-   sees the hit's `SkillResult`, then `ReactionBegin`, the reaction skill's effects and
+   sees the target's HP `TokenChange` (official `subToken` with `EFFECT_DAMAGE`, sent even when
+   the HP did not move), the hit's `SkillResult`, then `ReactionBegin`, the reaction skill's effects and
    `ReactionEnd`: official `doDamage` sends `GCGMsgSkillResult` before `onElementReaction`, and
    `doElementReaction` sends `ReactionBegin` as it runs the queued skill. The engine queues
    `ReactionBegin` just before the reaction skill, after the hit's used-up modifiers (agent); an
@@ -1261,11 +1282,30 @@ pub enum Msg {                                  // GCGMessage oneof, same names
     CharDie { card: CardGuid },
     OpTimer { controller: Controller, phase: Phase, begin: DuelTime, deadline: DuelTime },
     GameOver { winner: Option<Controller>, reason: EndReason },
+    CostRevise { controller: Controller, revise: Option<CostRevise> },
 }
 ```
 
 `Reason` mirrors `GCGReason`. Stage 1 emits every variant above; `PVEIntention*`,
-`SkillLimitsChange`, `CostRevise` and `WaitingListChange` come with stage 5.
+`SkillLimitsChange` and `WaitingListChange` come with stage 5.
+
+`CostRevise` is official `notifyCost`: each time a Main turn waits (`hand_turn`, after a fast
+action too) a `NotifyCost` pack carries one per side, `can_attack` (`GCGUtils::isCanAttack`), the
+revised cost of each skill of the active character (and of an attached Technique) and of the
+switch to each living standby character, as `GCGField::getCostRevise`; `render` empties the
+opponent's, as official `toClient` fills it only for its own controller. Statically, the 7.2
+client files these costs by kind (use skill, use card, switch) and looks a skill or switch up
+there; with none sent, every skill showed "This character cannot use this Skill now" and the
+switch button stayed dim. 7.2 dropped the cost maps official 3.4 filled; wire sends the pair lists,
+leaving out zero counts except a switch's unaligned count. It also lists each hand card's revised
+cost by guid, the playable card ids (official `can_use_hand_card_id_vec`, lenient: any card the
+catalog can play), the usable skill ids (the checks `attack` makes, short of the dice) and the
+face each hand card tunes to. 7.2 refuses a skill or card missing from those id lists as
+"Prerequisite(s) not met" and shows a no-entry tuning target for a card with no face; official 3.4
+had neither the skill list nor the faces. Multi follows the pack with
+`GCGSkillPreviewNotify` to the side whose turn opened, carrying only that side and its active
+character, as official `doSkillPreview` does with previews switched off. `GCGDuel` carries the
+viewer's `CostRevise` too.
 
 Redaction in `render` (agent, checked in-game): a card in the opponent's hand or deck appears in
 `NewCard`, `CardUpdate` and `AddCards` with id 0 and `is_show` false; the opponent's rolled and

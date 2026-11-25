@@ -87,7 +87,7 @@ fn group_override(
 }
 
 /// Official `updateAbsolutePosition`: the block centre plus the stored position turned by it.
-fn absolute(center: Option<&HomeBlockCenter>, pose: Pose) -> Pose {
+pub(crate) fn absolute(center: Option<&HomeBlockCenter>, pose: Pose) -> Pose {
     let Some(center) = center else {
         return pose;
     };
@@ -98,7 +98,7 @@ fn absolute(center: Option<&HomeBlockCenter>, pose: Pose) -> Pose {
 }
 
 /// Unity's `Quaternion.Euler(euler) * v`: degrees, turned about z, then x, then y.
-fn turn(euler: Vec3, v: Vec3) -> Vec3 {
+pub(crate) fn turn(euler: Vec3, v: Vec3) -> Vec3 {
     let (sin_z, cos_z) = euler.z.to_radians().sin_cos();
     let (sin_x, cos_x) = euler.x.to_radians().sin_cos();
     let (sin_y, cos_y) = euler.y.to_radians().sin_cos();

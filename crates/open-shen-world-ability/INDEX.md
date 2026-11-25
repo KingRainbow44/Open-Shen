@@ -162,13 +162,17 @@ authorities read.
   official), `send_ability_change` (to the entity's
   owner only, a team entity's included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
-  team avatar, team enter and mp level enter info hooks.
+  team avatar, team enter and mp level enter info hooks (the entity and team avatar ones send an
+  avatar's state not inited, so a peer's 7.2 client builds it from the embryos), and
+  `on_transfer_finished` (to an arriving player, peers' override maps by name, then their live
+  modifiers as their owners' adds).
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
   `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team
   entity its scene's level config `teamAbilities` (dungeons too), then its owner's team ability
   groups (`server_entity_wanted`).
 - `src/testing.rs`: Test harness with a small ability pack.
-- `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
+- `src/values.rs`: `OverrideMap`, `KeyNames` (override keys by the names clients sent them),
+  `GlobalValues`, `ServerGlobalValues`, `key_of`,
   `set_global_value` (client writes to `SGV_` keys are ignored, a 7.2 entry without a float
   is 0), `set_server_global_value`
   (`SGV_` keys only, sent to every player in the scene), `seed_server_global_values` (the same

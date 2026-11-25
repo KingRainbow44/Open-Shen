@@ -3,21 +3,23 @@
 use std::collections::BTreeMap;
 
 use open_shen_gcg_engine::{
-    CardCatalog, CardGuid, CardSnapshot, Controller, DamageElement, DieFace, Duel, DuelTime, Msg,
-    Operation, Pack, Phase, SkillId, Zone,
+    CardCatalog, CardGuid, CardSnapshot, Controller, Cost, CostKind, CostRevise, DamageElement,
+    DieFace, Duel, DuelTime, Msg, Operation, Pack, Phase, SkillId, Zone,
 };
 use open_shen_proto::game::{
-    Discover, GCGActionType, GCGCard, GCGClientPerformType, GCGControllerShowInfo, GCGDamageDetail,
-    GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage,
-    GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate,
-    GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgDiceReroll, GCGMsgDiceRoll,
+    Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGClientPerformType,
+    GCGControllerShowInfo, GCGCostReviseInfo, GCGDamageDetail, GCGDiceSideType, GCGDuel,
+    GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage, GCGMessagePack,
+    GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardUpdate, GCGMsgCharDie,
+    GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll, GCGMsgDiceRoll,
     GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard,
     GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPass, GCGMsgPhaseChange,
     GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
     GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill,
     GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase, GCGPhaseDetail, GCGPhaseType,
-    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGToken, GCGZone, GCGZoneType, ProfilePicture,
-    Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
+    GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo,
+    GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair, gcg_message, gcg_operation,
+    gcg_phase_detail,
 };
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
@@ -193,8 +195,8 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
             after,
             reason,
         } => Out::AddDice(GCGMsgAddDice {
-            before_dice_map: side_map(before),
-            dice_map: side_map(after),
+            before_dice_map: side_map(before, |slot, _| changed(before, after, slot)),
+            dice_map: side_map(after, |slot, face| !before.contains(&(slot, face))),
             change_count: count_change(before.len(), after.len()),
             controller_id: controller.wire(),
             reason: GCGReason(enum_value(reason.wire())),
@@ -333,7 +335,82 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
             win_controller_id: winner.map_or(0, Controller::wire),
             ..GCGMsgGameOver::default()
         }),
+        Msg::CostRevise { controller, revise } => Out::CostRevise(GCGMsgCostRevise {
+            cost_revise: revise.as_ref().map(cost_revise),
+            controller_id: controller.wire(),
+            ..GCGMsgCostRevise::default()
+        }),
     }
+}
+
+/// 7.2 reads only the pair lists; official 3.4 filled only the maps, which 7.2 dropped.
+fn cost_revise(revise: &CostRevise) -> GCGCostReviseInfo {
+    GCGCostReviseInfo {
+        select_on_stage_cost_list: revise
+            .switches
+            .iter()
+            .map(|(card, cost)| GCGSelectOnStageCostInfo {
+                cost_list: vec![switch_pair(cost)],
+                card_guid: card.get(),
+                ..GCGSelectOnStageCostInfo::default()
+            })
+            .collect(),
+        attack_cost_list: revise
+            .skills
+            .iter()
+            .map(|(skill, cost)| GCGAttackCostInfo {
+                cost_list: cost_pairs(cost),
+                skill_id: skill.0,
+                ..GCGAttackCostInfo::default()
+            })
+            .collect(),
+        is_can_attack: revise.can_attack,
+        can_use_hand_card_id_list: revise.usable_cards.iter().map(|card| card.0).collect(),
+        play_card_cost_list: revise
+            .cards
+            .iter()
+            .map(|(card, cost)| GCGPlayCardCostInfo {
+                cost_list: cost_pairs(cost),
+                card_guid: card.get(),
+                ..GCGPlayCardCostInfo::default()
+            })
+            .collect(),
+        can_use_skill_id_list: revise.usable_skills.iter().map(|skill| skill.0).collect(),
+        reboot_dice_side_list: revise
+            .tunes
+            .iter()
+            .map(|(card, face)| Uint32Pair {
+                key: card.get(),
+                value: face.wire(),
+                ..Uint32Pair::default()
+            })
+            .collect(),
+        ..GCGCostReviseInfo::default()
+    }
+}
+
+/// Official `getCostRevise` keeps a switch's unaligned count even at 0.
+fn switch_pair(cost: &Cost) -> Uint32Pair {
+    let count = u32::try_from(cost.dice_count()).unwrap_or(u32::MAX);
+
+    Uint32Pair {
+        key: CostKind::Unaligned.wire(),
+        value: count,
+        ..Uint32Pair::default()
+    }
+}
+
+/// Official `getCostRevise` leaves out a zero count.
+fn cost_pairs(cost: &Cost) -> Vec<Uint32Pair> {
+    cost.0
+        .iter()
+        .filter(|item| item.count > 0)
+        .map(|item| Uint32Pair {
+            key: item.kind.wire(),
+            value: u32::from(item.count),
+            ..Uint32Pair::default()
+        })
+        .collect()
 }
 
 /// A stop (official `tryStop`) carries only its controller and a zero deadline.
@@ -416,6 +493,7 @@ pub(crate) fn duel_snapshot(
         show_info_list: show_infos(meta),
         phase: Some(phase_info),
         field_list,
+        cost_revise: Some(cost_revise(&duel.cost_revise(catalog, viewer))),
         op_timer_list,
         round: view.round,
         game_id: meta.game_id,
@@ -615,11 +693,21 @@ fn sides(faces: &[DieFace]) -> Vec<GCGDiceSideType> {
         .collect()
 }
 
-fn side_map(faces: &[DieFace]) -> BTreeMap<u32, GCGDiceSideType> {
-    (0u32..)
-        .zip(faces)
-        .map(|(index, face)| (index, GCGDiceSideType(enum_value(face.wire()))))
+/// Official `setDice` and `addDice` name only the slots they changed.
+fn side_map(
+    dice: &[(u32, DieFace)],
+    keep: impl Fn(u32, DieFace) -> bool,
+) -> BTreeMap<u32, GCGDiceSideType> {
+    dice.iter()
+        .filter(|&&(slot, face)| keep(slot, face))
+        .map(|&(slot, face)| (slot, GCGDiceSideType(enum_value(face.wire()))))
         .collect()
+}
+
+/// Whether `slot` holds a different face in `after` than in `before`.
+fn changed(before: &[(u32, DieFace)], after: &[(u32, DieFace)], slot: u32) -> bool {
+    let face = |dice: &[(u32, DieFace)]| dice.iter().find(|die| die.0 == slot).map(|die| die.1);
+    face(after) != face(before)
 }
 
 /// Allowed controllers map to 1; official `isAllowController` reads a missing key as 0.
@@ -688,7 +776,7 @@ fn enum_value(wire: u32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_gcg_engine::{ActionKind, CardId, Element, Reason, TokenKey};
+    use open_shen_gcg_engine::{ActionKind, CardId, CostItem, Element, Reason, TokenKey};
     use open_shen_proto::Version;
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationDiscover, GCGOperationPlayCard, GCGOperationReboot,
@@ -748,6 +836,65 @@ mod tests {
             0x0A,
         ];
         assert_eq!(out, golden);
+    }
+
+    #[test]
+    fn a_cost_revise_lists_skills_switches_hand_cards_and_tuning_faces() {
+        let cost = |kind, count| Cost(vec![CostItem { kind, count }]);
+        let revise = CostRevise {
+            can_attack: true,
+            skills: vec![(SkillId(13011), cost(CostKind::Element(Element::Pyro), 1))],
+            usable_skills: vec![SkillId(13011)],
+            switches: vec![(guid(2), cost(CostKind::Unaligned, 1))],
+            cards: vec![(guid(30), cost(CostKind::Unaligned, 2))],
+            usable_cards: vec![CardId(332_011)],
+            tunes: vec![(guid(30), DieFace::Of(Element::Pyro))],
+        };
+        let owner = Msg::CostRevise {
+            controller: Controller::A,
+            revise: Some(revise),
+        };
+        let opponent = Msg::CostRevise {
+            controller: Controller::B,
+            revise: None,
+        };
+
+        let pair = |key, value| Uint32Pair {
+            key,
+            value,
+            ..Uint32Pair::default()
+        };
+        let info = GCGCostReviseInfo {
+            select_on_stage_cost_list: vec![GCGSelectOnStageCostInfo {
+                cost_list: vec![pair(10, 1)],
+                card_guid: 2,
+                ..GCGSelectOnStageCostInfo::default()
+            }],
+            attack_cost_list: vec![GCGAttackCostInfo {
+                cost_list: vec![pair(13, 1)],
+                skill_id: 13011,
+                ..GCGAttackCostInfo::default()
+            }],
+            is_can_attack: true,
+            can_use_hand_card_id_list: vec![332_011],
+            play_card_cost_list: vec![GCGPlayCardCostInfo {
+                cost_list: vec![pair(10, 2)],
+                card_guid: 30,
+                ..GCGPlayCardCostInfo::default()
+            }],
+            can_use_skill_id_list: vec![13011],
+            reboot_dice_side_list: vec![pair(30, 3)],
+            ..GCGCostReviseInfo::default()
+        };
+        let expected = |controller_id, cost_revise| {
+            gcg_message::Message::CostRevise(GCGMsgCostRevise {
+                cost_revise,
+                controller_id,
+                ..GCGMsgCostRevise::default()
+            })
+        };
+        assert_eq!(message(&owner, 0), expected(1, Some(info)));
+        assert_eq!(message(&opponent, 0), expected(2, None));
     }
 
     #[test]
@@ -877,25 +1024,39 @@ mod tests {
     }
 
     #[test]
-    fn add_dice_maps_faces_by_index_and_counts_the_change() {
-        let add = Msg::AddDice {
+    fn add_dice_names_only_the_changed_slots_and_counts_the_change() {
+        let pyro = DieFace::Of(open_shen_gcg_engine::Element::Pyro);
+        let electro = DieFace::Of(open_shen_gcg_engine::Element::Electro);
+        let tune = Msg::AddDice {
             controller: Controller::A,
-            before: vec![DieFace::Omni],
-            after: vec![
-                DieFace::Omni,
-                DieFace::Of(open_shen_gcg_engine::Element::Pyro),
-            ],
+            before: vec![(0, DieFace::Omni), (7, electro), (3, pyro)],
+            after: vec![(0, DieFace::Omni), (7, pyro), (3, pyro)],
             reason: Reason::Reboot,
         };
+        let gain = Msg::AddDice {
+            controller: Controller::A,
+            before: vec![(0, DieFace::Omni)],
+            after: vec![(0, DieFace::Omni), (1, pyro)],
+            reason: Reason::Effect,
+        };
 
-        let gcg_message::Message::AddDice(add) = message(&add, 0) else {
+        let gcg_message::Message::AddDice(tune) = message(&tune, 0) else {
+            panic!("add dice");
+        };
+        let gcg_message::Message::AddDice(gain) = message(&gain, 0) else {
             panic!("add dice");
         };
 
-        assert_eq!(add.change_count, 1);
-        assert_eq!(add.dice_map[&1], GCGDiceSideType::PYRO);
-        assert_eq!(add.before_dice_map[&0], GCGDiceSideType::PAIMON);
-        assert_eq!(add.reason, GCGReason::REBOOT);
+        assert_eq!(tune.change_count, 0);
+        assert_eq!(tune.dice_map, BTreeMap::from([(7, GCGDiceSideType::PYRO)]));
+        assert_eq!(
+            tune.before_dice_map,
+            BTreeMap::from([(7, GCGDiceSideType::ELECTRO)])
+        );
+        assert_eq!(tune.reason, GCGReason::REBOOT);
+        assert_eq!(gain.change_count, 1);
+        assert_eq!(gain.dice_map, BTreeMap::from([(1, GCGDiceSideType::PYRO)]));
+        assert!(gain.before_dice_map.is_empty());
     }
 
     #[test]

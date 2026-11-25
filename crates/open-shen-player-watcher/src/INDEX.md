@@ -85,7 +85,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   kept only while the player holds an `ELEMENT_REACTION_TIMELIMIT_NUM`, `_KILL_NUM` or
   `_DAMAGE_NUM` watcher; above 2 reactions each such watcher steps, once per 2 s, when every
   `type:num` pair of its p0 has that many distinct targets, killed or damaged ones for the last
-  two), `mark`, `mark_ability_state` and `hurt_by_ability` (flags the 1 s timer feeds as
+  two), `mark`, `mark_ability_state` and `hurt_by_ability` (flags the 1 s timer, judged at each
+  tick's due time, feeds as
   `Interval`, `IntervalAbilityStates` and `IntervalHurtByAbility`, then clears; only
   `SceneObj_Storm_Lightning` is kept, official `ALLOW_ABILITY_NAME_SET`), `state_code` (3.4's `ConfigElementType` bits, as the 7.2 client keeps them), `Records`
   (saved, each only rises, `RecordRaised` on a rise), `raise_dash`, `raise_fly`,

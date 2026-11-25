@@ -14,7 +14,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `HomeCustomFurnitureCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions (weekend djinn spots stay server side), `arrange_counts`,
-  `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
+  `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), `drop_unmatched_groups` and
+  `remove_deployed` (a group short of its config's units goes with its piece), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
@@ -32,9 +33,11 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/defaults.rs`: `default_grant` (official `addHomeBlockDefaultFurniture`): one furniture
   item per piece of each unlocked block of a scene not yet granted to its owner, and per door and
   stair on the scene's first entry.
-- `src/edit.rs`: `EditState`, `change_edit_mode` (the pre-change notify to every player in the
-  home, the basic and comfort notifies to the owner), `enter_finish`,
-  `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
+- `src/edit.rs`: `EditState` (with the edit scene), `change_edit_mode` (the pre-change notify to
+  every player in the home, the basic and comfort notifies to the owner), `enter_finish`,
+  `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`), `save_no_change`
+  (official `onHomeSaveArrangementNoChangeReq`: edit mode, cooldown, edit scene, then the cooldown
+  restarts).
 - `src/error.rs`: `HomeError` and `ArrangementError` with their retcodes.
 - `src/events.rs`: `HomeArrangementChanged` (with the module's room and comfort parts),
   `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed`, `HomeOwnerLeft`,
@@ -57,20 +60,26 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   posing their member config ids, poses moved by the block's `block_centers`), `reload` (046's
   `reload_home_groups` for a live scene, from `spawn::respawn`), `GroupRecordType` and
   `record_type` (official `getRecordTypeByGroupId`).
-- `src/handlers.rs`: The edit mode, arrangement, scene jump, transfer, kick, weed and picture
-  frame requests, the group record get and clear (no record kept yet; the get answers the group's
-  record type),
-  `notify_after_init` (plant, pond fish, scene point fish, custom furniture, then picture frame
-  notify) and
+- `src/handlers.rs`: The edit mode, arrangement, no change save, scene jump, transfer, kick, weed
+  and picture frame requests, the group record get and clear (no record kept yet; the get
+  answers the group's record type),
+  `notify_after_init` (plant, pond fish, scene point fish, mark point, custom furniture, then
+  picture frame notify) and
   `notify_field`.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
+- `src/marks.rs`: `mark_points` (official `fillHomeMarkPointNotify`: per scene of the module its
+  companions, fields and suites, the open blocks' teleport points by guid with their transfer
+  offset, the main house, the Paimon pieces, deployed pieces moved by the block centre; the
+  teapot spirit, and the safe point on the exterior) and `send_mark_points`
+  (`HomeMarkPointNotify`).
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`, the room the main house opens on creation and
   `follow_house` for a realm stored with another), `choose_first_module`, `change_module` (old
   scenes despawned once empty), both announcing the live scenes' arrangement and the module
   comfort.
 - `src/persist.rs`: The seven `world-home/*` save entries and their bin conversions; a sown sub
-  field saved without `gathers_left` loads with its crop's fresh set.
+  field saved without `gathers_left` loads with its crop's fresh set, and a stored group without
+  its config's units loads without it and its piece.
 - `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `next_change`, `fresh_gathers`
   (a tree's typed bundle points, else point 0), `sown_gathers`, `check_sow`, `apply_sow` (then
   the crops and the timer), `weed` (and its crop), `sync_fields`, `field_list`, `on_arranged`

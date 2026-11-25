@@ -189,8 +189,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   walk over one reward row), `findScoreConfig` and `findGroupReviseLevel`, plus the encounter
   point `attendance` config and the common pool's `pool` rows.
 - `excel/delivery.rs`: 062's `DeliveryTables` (`ActivityDeliveryExcelConfigData`, the daily rows
-  with each delivery quest's failing watchers, the delivery watcher rows) and
-  `quests_failed_by` (official `daily_delivery_watcher_quest_map` over the day's quests).
+  with each delivery quest's failing watchers, talk step and start step, the delivery watcher
+  rows), `day` and `days_of`, and `quests_failed_by` (official
+  `daily_delivery_watcher_quest_map` over the day's quests).
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
@@ -288,7 +289,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
   `FishpondConfig`, each pond's `maxFishCount` and `fishBornPosList` (`HomeCommonPos`, the 7.2
   position named `eulerAngles`) from the optional `BinOutput/HomeFurniture/Fishpond/Fishpond.json`
-  (pack format 2.11).
+  (pack format 2.11); `transfer_offsets`, each `TeleportPoint` piece's offset from
+  `HomeWorldExtraFurnitureExcelConfigData` (official `rewriteExtraExcelConfig`).
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its `routeId`,
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and

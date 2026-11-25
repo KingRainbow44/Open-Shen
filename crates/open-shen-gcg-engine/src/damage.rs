@@ -80,6 +80,14 @@ impl Duel {
         let hp_before = character.hp;
         character.hp = hp_before.saturating_sub(amount);
         let hp_after = character.hp;
+        // Official `subToken` notifies even an unchanged HP, ahead of the skill result.
+        self.emit_token(
+            damage.target,
+            TokenKey::HP,
+            hp_before,
+            hp_after,
+            Reason::EffectDamage,
+        );
         if hp_after == 0 {
             match self.defeat_guard(catalog, damage.target) {
                 Some(guard) => actions.push(guard),
@@ -300,6 +308,36 @@ mod tests {
     fn cryo_aura(duel: &mut Duel, catalog: &CardCatalog, target: CardGuid) {
         let aura = &mut duel.character_mut(target).unwrap().aura;
         aura.apply(Element::Cryo, catalog.reactions(), &[101]);
+    }
+
+    #[test]
+    fn a_hit_sends_the_hp_change_before_its_skill_result() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let target = duel.active(Controller::B).unwrap();
+
+        let attack = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        let all = msgs(&packs);
+        let hp = all.iter().position(|msg| {
+            **msg
+                == Msg::TokenChange {
+                    card: target,
+                    token: TokenKey::HP,
+                    before: 10,
+                    after: 8,
+                    reason: Reason::EffectDamage,
+                }
+        });
+        let result = all
+            .iter()
+            .position(|msg| matches!(msg, Msg::SkillResult { .. }));
+        assert!(hp.is_some() && hp < result, "{all:?}");
     }
 
     #[test]

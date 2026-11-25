@@ -1,5 +1,5 @@
 use crate::damage::DamageElement;
-use crate::dice::DieFace;
+use crate::dice::{Cost, DieFace};
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::phase::Phase;
 use crate::state::{EndReason, Zone};
@@ -190,22 +190,23 @@ pub enum Msg {
         faces: Vec<DieFace>,
         count: u32,
     },
-    /// The rerolled indices, then every face after the sort; both are emptied for the opponent.
+    /// The rerolled slots, then every face after the sort; both are emptied for the opponent.
     DiceReroll {
         controller: Controller,
         selected: Vec<u32>,
         faces: Vec<DieFace>,
     },
+    /// `selected` names the paid dice by their client slots.
     CostDice {
         controller: Controller,
         selected: Vec<u32>,
         reason: Reason,
     },
-    /// `before` and `after` are emptied for the opponent.
+    /// Each die's client slot and face; `before` and `after` are emptied for the opponent.
     AddDice {
         controller: Controller,
-        before: Vec<DieFace>,
-        after: Vec<DieFace>,
+        before: Vec<(u32, DieFace)>,
+        after: Vec<(u32, DieFace)>,
         reason: Reason,
     },
     TokenChange {
@@ -292,4 +293,26 @@ pub enum Msg {
         winner: Option<Controller>,
         reason: EndReason,
     },
+    /// `revise` is `None` for the opponent, as official sends them only the controller.
+    CostRevise {
+        controller: Controller,
+        revise: Option<CostRevise>,
+    },
+}
+
+/// Official `GCGCostReviseInfo`: what one side's active character and switches cost right now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CostRevise {
+    pub can_attack: bool,
+    pub skills: Vec<(SkillId, Cost)>,
+    /// 7.2 refuses a skill missing here as "Prerequisite(s) not met"; official 3.4 had no list.
+    pub usable_skills: Vec<SkillId>,
+    /// Each living standby character and the switch to it.
+    pub switches: Vec<(CardGuid, Cost)>,
+    /// Each hand card and its revised play cost; 7.2 keys them by guid, official 3.4 by id.
+    pub cards: Vec<(CardGuid, Cost)>,
+    /// Each playable hand card's id once, as official `can_use_hand_card_id_vec`.
+    pub usable_cards: Vec<CardId>,
+    /// The face tuning each hand card gives; an untunable card is left out.
+    pub tunes: Vec<(CardGuid, DieFace)>,
 }

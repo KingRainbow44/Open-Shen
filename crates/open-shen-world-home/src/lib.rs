@@ -12,6 +12,7 @@ pub mod fish;
 pub mod frames;
 pub mod groups;
 mod handlers;
+pub mod marks;
 pub mod module;
 pub mod persist;
 pub mod plant;
@@ -59,6 +60,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_get_group_record);
     r.on_request(handlers::on_kick);
     r.on_request(handlers::on_plant_weed);
+    r.on_request(handlers::on_save_no_change);
     r.on_request(handlers::on_scene_jump);
     r.on_request(handlers::on_transfer);
     r.on_request(handlers::on_update_picture_frame);

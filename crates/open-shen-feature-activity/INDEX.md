@@ -51,8 +51,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   for the quest execs; a cond type nobody knows is false and logged once.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
-  `ActivityTriggerFailed` for each unfinished quest of the current day listing it. No detail,
-  daily reward or day storage.
+  `ActivityTriggerFailed` for each unfinished quest of the current day listing it. The detail
+  carries the day index (0 past the last daily row); no finished quests, daily reward or day
+  storage. `lists_talk` tells `retired_page.rs` which talks open the retired delivery page.
+  The 7.2 stand-in (`ActivityRules`, looser than official) reports today's running
+  `startQuestId` steps' `FINISH_PLOT` once they are accepted or at login.
 - `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,
   runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
@@ -135,12 +138,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
   finished by them, then its carriage and escort registered, the boss from the open; the
   `FINISH_SALVAGE_STAGE` cond and the detail's stage list. Tracking marks and the challenge
   galleries are not built.
-- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
+- `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
+  `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
   refresh on login, level up, daily refresh, quest and quest global var changes; settled infos go
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
-  after its finished info is held for the burst, and one cut short by a removal reopens afresh;
+  after its finished info is held for the burst, and one cut short by a removal, or settled by
+  a begin moved past now, reopens afresh;
   each opening record's kind gets its login and daily refresh hook after the refresh; a login
   before the world's first calendar runs its login hooks when that calendar lands;
   `on_group_bundle_finished` runs each opening kind's hook, then the refresh; a quest, quest
@@ -176,6 +181,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   check), and its phase, cond, anim, banner and override states, recorded push tips and quest
   contents;
   `read_detail` and `write_detail` for a kind's detail message.
+- `src/retired_page.rs`: The 7.2 stand-in (`ActivityRules`, looser than official): a finished
+  talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
+  drops, through player-quest's plot path. Delivery's talks come from its daily table; the other
+  pages and their plot talks are a static list.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and

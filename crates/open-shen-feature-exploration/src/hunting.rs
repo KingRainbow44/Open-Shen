@@ -107,7 +107,7 @@ pub(crate) fn try_refresh(world: &mut World, player: Entity) {
     let mut record = world.get::<Hunting>(player).cloned().unwrap_or_default();
     let last = UnixMillis(u64::from(record.last_refresh) * 1000);
 
-    if daily::next_week_start(last, rules) <= now {
+    if daily::new_week(last, now, rules) {
         terminate(world, player, Terminate::Fail);
         record = Hunting {
             last_refresh: u32::try_from(now.0 / 1000).unwrap_or(u32::MAX),
@@ -1745,6 +1745,22 @@ mod tests {
                 .all(|offer| offer.state == OfferState::Unstarted)
         );
         assert!(hunting(&harness).new_hunting);
+    }
+
+    #[test]
+    fn offers_stamped_in_a_later_week_are_stale_and_redrawn() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let now = harness.world.resource::<WallClock>().now();
+        let later = u32::try_from(now.0 / 1000 + 14 * 86_400).unwrap();
+        let mut record = harness.world.get_mut::<Hunting>(player).unwrap();
+        record.last_refresh = later;
+        record.new_hunting = false;
+
+        try_refresh(&mut harness.world, player);
+
+        assert!(hunting(&harness).new_hunting);
+        assert!(hunting(&harness).last_refresh < later);
     }
 
     #[test]

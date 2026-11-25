@@ -822,6 +822,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Recoverable from one glide per delivery step: the `QuestProgressUpdateNotify` (down, 4955)
   setting one fail counter, then a `QuestListUpdateNotify` (down, 24303) with the step failed in
   the same burst, means `LOGIC_OR`.
+- [11-25-2026] plan 062: delivery 5006's talk steps (each daily row's `talkQuestId`, 21 steps
+  from 4112101 to 4116001) carry no `gainItems` and no `beginExec`; official grants each the
+  delivered dish its daily row names as `itemId` (count 1) on finish and opens it with
+  `QUEST_EXEC_DEL_PACK_ITEM` of the same item. Without them no dish is granted and the delivery
+  step's `ITEM_LESS_THAN` fail cond holds from its start. Of the 21 delivery steps
+  (`deliveryQuestId`), 14 also lack a `beginExec` `QUEST_EXEC_REGISTER_DYNAMIC_GROUP` (scene 3)
+  of the customer's group (4112102's is 133003770, the group its finish and fail execs
+  unregister). Recoverable per step: the talk step's finish burst, `ItemAddHintNotify` (down,
+  5662, reason `QUEST_ITEM`) with the dish, and the delivery step's start, a `GroupSuiteNotify`
+  (down, 22857) or `SceneEntityAppearNotify` (down) of the customer's group right after its
+  `QuestListUpdateNotify` (down, 24303). The item half also follows from the client's daily row,
+  so those rows can be offline `Inferred` overlay rows.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -2689,6 +2701,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   pose their pieces through it; every exterior centre is the origin. `HomeMarkPointNotify` stays
   unbuilt, and whether 7.2 room positions are already absolute is still open
   (`fix/world-home-furniture-groups`).
+- [11-25-2026] Settled: 7.2 room positions are block relative (the 2201 default save keeps every
+  room piece at its block's origin while the room centres are nonzero), so the pack's centres
+  apply as official. 052's `marks.rs` sends `HomeMarkPointNotify` with them
+  (`fix/proto-v72-home-bgm-make-help-world-level`).
 
 ### GCG tavern refresh interval
 

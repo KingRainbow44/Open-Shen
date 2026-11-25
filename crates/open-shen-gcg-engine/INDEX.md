@@ -39,10 +39,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `on_use`, fails the load.
 - `src/damage.rs`: `DamageElement` and `Duel::deal`: element modifiers, reaction with its
   skill's `DamageRevise` bonus, damage modifiers, shields (combat statuses for the active
-  character only), HP, then `SkillResult`, the reaction (`ReactionBegin`, its skill,
-  `ReactionEnd`) and the damage events.
+  character only), HP and its `TokenChange` (official `subToken`), then `SkillResult`, the
+  reaction (`ReactionBegin`, its skill, `ReactionEnd`) and the damage events.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
-  `sort` and `remove`; `Cost`, `CostKind`, `pay` (exact cover only) and `Payment`.
+  `sort`, `remove`, `set`, `push` and each die's client slot (kept through costs, as official);
+  `Cost`, `CostKind` (`GCGCostType` values), `pay` (exact cover only) and `Payment`.
 - `src/effect.rs`: The `Effect` interpreter (`Duel::run_effect`), `Target` resolution, cards
   entering play (`CreateCard`, starting `LIFE` and `SHIELD`) and leaving it, `set_token` and
   `consume`; an `AttachElement` that reacts sends `NoDamageSkillResult` first, and its reaction's
@@ -60,14 +61,19 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `play_when` fails; a Technique of an attached card too), play card, tune (any die, Omni and
   own element included, as official), switch, pass, die select, surrender. A refused operation
   changes nothing; an Untunable hand card is refused for tuning and an Empowered one tunes to Omni.
+  A combat action or pass ends the turn (`UpdateController` allowing nobody before its pack) and
+  the next turn opens with a change from `Main` to `Main`, as official `toNextPhase`.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `NoDamageSkillResult` for an attach
-  that reacted), `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
+  that reacted), `CostRevise`, `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
   phase an effect grants, a prepared skill spending its side's next turn (a script's `prepare` or
   one its creator named), and `BeforeAction` triggers as a turn opens. Each side done with a
   shared wait (redraw, opening character, reroll, defeat replacement) sends who is still allowed,
-  as official `notifyControllerDone`; the change to `Dice` allows both sides.
+  as official `notifyControllerDone`; the change to `Dice` allows both sides. Each Main wait
+  sends both sides' `CostRevise` in a `NotifyCost` pack (official `notifyCost`), which the 7.2
+  client needs before it lets a skill or switch through: costs, the usable skill ids, each hand
+  card's cost, the playable card ids and the face each hand card tunes to.
 - `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their

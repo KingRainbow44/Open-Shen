@@ -630,6 +630,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
    `StopReminderNotify` unmapped? Agent recommendation: keep it mapped but let nothing send it
    until answered; 053's `StopReminder` stays unbound.
+7. Is `BackMyWorldReq` 6686 or 28289? 28289 (empty) is sent only by the two methods that log "Send
+   BackMyWorldReq when in BeyondEditDungeon", as the 6.7 client's two users of that line send its
+   `BackMyWorldReq`. 6686 (empty) is sent by an mp module method called from the co-op lobby page
+   and two confirm callbacks; that module is one of 28289's senders and handles `BackMyWorldRsp`
+   (606). The ticked co-op checks (guest return, host "Return to Single-Player") were seen on 6686,
+   so moving the mapping to 28289 would leave the co-op menu's leave buttons unanswered. 6686 stays
+   mapped until a gate trace inside a Beyond edit dungeon shows what 28289 needs.
 
 ## Progress
 
@@ -2279,4 +2286,51 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `WidgetReportReq`'s three bools (8, 11, 2) stay unmapped (072, in-game B-9).
   - Golden tests seen failing first; regenerating also reorders unrelated fields, drops the
     `GCGPhaseDetail` oneof and adds `MirrorAvatarDataUpdateNotify` and `DungeonEntryInfoReq`;
+    only the overrides' lines were kept.
+- [11-25-2026] (01:12:19) In-game lead's B-15 on `fix/proto-v72-home-group-virtual`, client
+  recovery (nothing for 079):
+  - `HomeFurnitureGroupData.virtual_furniture_list` is 7.2 11. The dump names it
+    `virtual_furniure_list`, 3.4's spelling, so the name match missed it; AstaPS agrees. A logged
+    7.2 save of the 'On the Pulse' piece sent three `HomeFurnitureData` at 11 (units 376152 to
+    376154), which the server dropped as unknown, so the echoed group lost its units and the 7.2
+    editor stopped drawing the piece.
+  - Base `HomeBlockPlaceInfo` gains `block_id` (3), named in the dump at 7.2 3; every logged
+    save sends 1 there. Lock blessed.
+  - Still unknown in the logged saves: `HomeSceneArrangementInfo`'s Vectors at 3 and 512 and its
+    bool at 11, unnamed in the dump and in AstaPS; left unmapped.
+  - Golden tests seen failing first; only the overrides' lines of the regenerated tree were kept.
+- [11-25-2026] (04:14:52) In-game lead's B-17 on `fix/world-home-legacy-group-units`, client
+  recovery (nothing for 079): `HomeSaveArrangementNoChangeReq` is 7.2 21325, the dump's unnamed
+  class on that id (AstaPS names it), with `scene_id` at 12, the class's only field and the
+  obfuscated name of `scene_id`. The realm editor sends it for a Save with nothing changed
+  (logged body `60d10f`, scene 2001) and stays on "Saving" until `HomeSaveArrangementNoChangeRsp`
+  (20008, already mapped) answers. Golden test seen failing first; 052 answers it.
+- [11-25-2026] (05:48:05) `fix/proto-v72-back-my-world`, from static analysis of the 7.2 client:
+  - Base gains `QuestMutualShowNotify` as command 1804 (`mutual_place_list` 1, `quest_id` 2, the
+    7.0 numbering's names; lock blessed). 7.2 sends it on 21232 with the places at 2 and the
+    quest at 3: its handler builds the mutual quest dialog's "quest_id,place,..." param from
+    them. Official 3.4 has no such notify, so nothing sends it. Golden test seen failing first;
+    regenerating also reorders unrelated messages and fields in ten other files and adds
+    `MirrorAvatarDataUpdateNotify` (922); only the overrides' lines were kept.
+  - `BackMyWorldReq` stays on 6686: open question 7.
+- [11-25-2026] (06:25:32) `fix/proto-v72-home-bgm-make-help-world-level`, from static analysis of
+  the 7.2 client (catalogue gaps: handlers Open Shen has that no 7.2 id reached):
+  - `HomeChangeBgmReq` 28560 with `bgm_id` 4: the realm music page's row sends it (0.5 s
+    debounce) with the music id at the field that carries `HomeChangeBgmNotify.bgm_id`'s
+    obfuscated name; `HomeChangeBgmRsp` 25773 with `retcode` 13, the only command the page
+    handles. `HomeChangeBgmNotify` was already mapped.
+  - `AdjustWorldLevelReq` 4101: the world level dialog's confirm sends `cur_world_level` 15 (the
+    player's prop 10019) and `expect_world_level` 1 (current level minus or plus the step), from
+    the page's lower and raise buttons. `AdjustWorldLevelRsp` was already mapped. With its
+    restore flag set the dialog sends a different, empty request instead; left unmapped.
+  - `HomeMarkPointSceneData.safe_point_pos` 13 and `teapot_spirit_pos` 9: the realm map draws 13
+    only on the module's exterior (official sets the safe point only for `SCENE_HOME_WORLD`) and 9
+    on every scene. 052 now sends the notify (`marks.rs`).
+  - Not recovered: `FurnitureMakeHelpReq` and `FurnitureMakeHelpRsp`. The home module's handler
+    for the help data stores the list (retcodes 9756 to 9760), but no empty sender of the home
+    pages could be tied to the request; the base message also has no command, and Open Shen has
+    no handler for it (075's `apply_help` is the offline op only).
+  - Golden tests seen failing first. Regenerating also reorders unrelated fields (the shield
+    fields in `cmd_ability.proto` among others), moves `MistTrialSelectAvatarAndEnterDungeonReq`
+    and `Rsp` and `IrodoriMasterStartGalleryReq` and drops the nested `SelectAvatarIndex` oneof;
     only the overrides' lines were kept.

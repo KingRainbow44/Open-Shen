@@ -10,7 +10,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
   `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`, `parent_state`, `is_quest_finished`, and the
-  player-core evaluators for `QuestFinished` and `MainQuestFinished`.
+  player-core evaluators for `QuestFinished` and `MainQuestFinished`. A `force_finish` that ends
+  its main runs the `SET_IS_FLYABLE` finish exec of each step it skipped (35604 of main 356).
 - `bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected price
   and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official `offerPrice`),
   `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
@@ -290,6 +291,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   quest's finish, a take-back gadget giving, quest 398's progress counter shape (a counter live
   before its three producers, one accepted after them), stand-in feature-activity and
   feature-exploration plugins for the gate, the world intents and gadget giving changes it logs,
+  main 356's glider shape (a middle step setting the glider flag, a last step ending the parent),
   and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
@@ -308,7 +310,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ARANARA_COLLECTION_STATE_EQ` accepts, a climate area change only `CUR_CLIMATE` accepts, an activity settle only `ACTIVITY_END` accepts, an exp overflow only `GCG_EXP_OVERFLOW`
   accepts), `lua_notify` (official `onLuaNotifyQuest`:
   the content update, then the `LUA_NOTIFY` accepts while the key is held as a number),
-  `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
+  `finish_plot` (the client's `FINISH_PLOT` report, for a server stand-in), `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`; both skip a quest with an accept queued, or live with no `Remove`
   queued), and the player-core events turned into accepts and content events.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,

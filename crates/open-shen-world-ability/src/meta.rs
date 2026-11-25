@@ -29,7 +29,7 @@ use crate::modifier::{
 use crate::props;
 use crate::reaction_source;
 use crate::sync::PoseParameters;
-use crate::values::{clear_global_value, float_of, key_of, set_global_value};
+use crate::values::{KeyNames, clear_global_value, float_of, key_of, set_global_value};
 
 /// Official `metaRemoteInvokeHandler`; every argument not matched here is relayed only.
 pub(crate) fn handle(
@@ -67,7 +67,8 @@ fn handle_state(
             })
         }
         AbilityData::AbilityMetaOverrideParam(value) => {
-            let (key, _) = key_of(value.key.as_ref())?;
+            let (key, name) = key_of(value.key.as_ref())?;
+            world.resource_mut::<KeyNames>().remember(key, name);
             let Some(value) = float_of(value) else {
                 debug!("{entity}: override {key:?} without a finite float, dropped");
                 return Ok(());
@@ -85,7 +86,8 @@ fn handle_state(
         AbilityData::AbilityMetaReinitOverridemap(map) => {
             let mut values = Vec::with_capacity(map.override_map.len());
             for value in &map.override_map {
-                let (key, _) = key_of(value.key.as_ref())?;
+                let (key, name) = key_of(value.key.as_ref())?;
+                world.resource_mut::<KeyNames>().remember(key, name);
                 if let Some(value) = float_of(value) {
                     values.push((key, value));
                 }
@@ -375,6 +377,7 @@ fn modifier_change(
         apply_entity_id: change.apply_entity_id,
         attached: change.attached_instanced_modifier.clone(),
         is_attached_parent_ability: change.is_attached_parent_ability,
+        is_mute_remote: change.is_mute_remote,
         durability: None,
         is_durability_zero: change.is_durability_zero,
         server_buff_uid: head.server_buff_uid,
@@ -999,6 +1002,35 @@ mod tests {
         let overrides = meta.instance(1).overrides;
         assert_eq!(overrides.get(key_hash("Range")), None);
         assert_eq!(overrides.get(key_hash("Speed")), Some(4.0));
+    }
+
+    #[test]
+    fn override_keys_sent_by_name_are_remembered_and_hashed_ones_not() {
+        let mut meta = Meta::new();
+        let hashed = AbilityScalarValueEntry {
+            key: Some(AbilityString {
+                r#type: Some(ability_string::Type::Hash(key_hash("Hidden").0.0)),
+                ..AbilityString::default()
+            }),
+            ..scalar("Hidden", 1.0)
+        };
+        let map = AbilityMetaReInitOverrideMap {
+            override_map: vec![scalar("Speed", 4.0), hashed],
+            ..AbilityMetaReInitOverrideMap::default()
+        };
+
+        meta.run(
+            on(1),
+            AbilityData::AbilityMetaOverrideParam(scalar("Range", 2.0)),
+        )
+        .unwrap();
+        meta.run(on(1), AbilityData::AbilityMetaReinitOverridemap(map))
+            .unwrap();
+
+        let names = meta.harness.world.resource::<KeyNames>();
+        assert_eq!(names.get(key_hash("Range")), Some("Range"));
+        assert_eq!(names.get(key_hash("Speed")), Some("Speed"));
+        assert_eq!(names.get(key_hash("Hidden")), None);
     }
 
     #[test]

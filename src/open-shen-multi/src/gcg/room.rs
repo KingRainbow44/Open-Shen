@@ -4,11 +4,13 @@ use std::time::{Duration, Instant};
 
 use open_shen_gcg_engine::ai::{AiTree, decide};
 use open_shen_gcg_engine::{
-    CardCatalog, CardId, Controller, DeckId, Duel, DuelSetup, DuelTime, EndReason, OpError,
-    Operation, Outcome, Pack, SetupError,
+    ActionKind, Awaiting, CardCatalog, CardId, Controller, DeckId, Duel, DuelSetup, DuelTime,
+    EndReason, OpError, Operation, Outcome, Pack, SetupError,
 };
 use open_shen_proto::Packet;
-use open_shen_proto::game::{GCGAskDuelRsp, GCGHeartBeatNotify, GCGOperation};
+use open_shen_proto::game::{
+    GCGAskDuelRsp, GCGHeartBeatNotify, GCGOperation, GCGSkillPreviewNotify,
+};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle};
 use open_shen_types::{Retcode, Uid};
@@ -271,11 +273,18 @@ impl Room {
                 return self.answer_only(who, op_seq, Retcode::GCG_OPERATION_PARAM_ERROR);
             }
         };
-        let packs = match self
-            .duel
-            .apply(catalog, who, operation.clone(), self.duel_time(now))
-        {
-            Ok(packs) => packs,
+        // The client names dice by the slot each kept through costs; the engine by position.
+        let dice = &self.duel.field(who).dice;
+        let applied = operation
+            .map_dice(|slots| dice.positions(slots))
+            .and_then(|operation| {
+                let packs =
+                    self.duel
+                        .apply(catalog, who, operation.clone(), self.duel_time(now))?;
+                Ok((operation, packs))
+            });
+        let (operation, packs) = match applied {
+            Ok(applied) => applied,
             Err(error) => {
                 debug!("operation from {uid} refused: {error}");
                 return self.answer_only(who, op_seq, op_retcode(&error));
@@ -549,15 +558,35 @@ impl Room {
                 self.meta.epoch_ms,
                 self.server_seq[viewer.index()],
             );
+            let mut packets = vec![Packet::from(notify)];
+            packets.extend(self.skill_preview(packs, viewer));
             deliveries.push(Delivery {
                 uid,
                 game,
-                packets: vec![Packet::from(notify)],
+                packets,
                 answer: None,
             });
         }
 
         deliveries
+    }
+
+    /// Official `doSkillPreview` with previews switched off: only the side and its active.
+    fn skill_preview(&self, packs: &[Pack], viewer: Controller) -> Option<Packet> {
+        let opened = packs
+            .last()
+            .is_some_and(|pack| pack.action == ActionKind::NotifyCost);
+        if !opened || *self.duel.awaiting() != (Awaiting::Action { who: viewer }) {
+            return None;
+        }
+        let field = self.duel.field(viewer);
+        let active = field.characters[field.active?];
+
+        Some(Packet::from(GCGSkillPreviewNotify {
+            onstage_card_guid: active.get(),
+            controller_id: viewer.wire(),
+            ..GCGSkillPreviewNotify::default()
+        }))
     }
 
     fn answer_only(&self, who: Controller, op_seq: u32, retcode: Retcode) -> Vec<Delivery> {
@@ -671,7 +700,8 @@ pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
 pub(crate) mod tests {
     use open_shen_gcg_engine::{DeckList, FirstHand, Phase, SeatKind, SeatSetup, TestCatalog};
     use open_shen_proto::game::{
-        GCGOperationPass, GCGOperationRedraw, GCGPhaseType, gcg_operation,
+        GCGOperationOnStageSelect, GCGOperationPass, GCGOperationPlayCard, GCGOperationReboot,
+        GCGOperationRedraw, GCGOperationReroll, GCGPhaseType, gcg_operation,
     };
 
     use super::*;
@@ -1000,6 +1030,144 @@ pub(crate) mod tests {
             (vec![3], vec![3])
         );
         assert_eq!(room.server_seq, [3, 3]);
+    }
+
+    #[test]
+    fn a_die_keeps_the_index_the_client_knows_it_by_after_a_cost() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        for uid in [1, 2] {
+            room.operate(Uid(uid), 1, &redraw(), &catalog, now);
+        }
+        for (uid, controller) in [(1, Controller::A), (2, Controller::B)] {
+            let card_guid = room.duel.field(controller).characters[0].get();
+            let select = op(gcg_operation::Op::OpSelectOnStage(
+                GCGOperationOnStageSelect {
+                    card_guid,
+                    ..GCGOperationOnStageSelect::default()
+                },
+            ));
+            room.operate(Uid(uid), 2, &select, &catalog, now);
+        }
+        let reroll = op(gcg_operation::Op::OpReroll(GCGOperationReroll::default()));
+        room.operate(Uid(1), 3, &reroll, &catalog, now);
+        room.operate(Uid(2), 3, &reroll, &catalog, now);
+        let current = room.duel.current();
+        let uid = Uid(current.wire());
+        let hand = room.duel.field(current).hand.clone();
+        let play = op(gcg_operation::Op::OpPlayCard(GCGOperationPlayCard {
+            cost_dice_index_list: vec![0],
+            card_guid: hand[0].get(),
+            ..GCGOperationPlayCard::default()
+        }));
+        room.operate(uid, 4, &play, &catalog, now);
+
+        let tune = op(gcg_operation::Op::OpReboot(GCGOperationReboot {
+            dice_index_list: vec![7],
+            cost_card_guid_list: vec![hand[1].get()],
+            ..GCGOperationReboot::default()
+        }));
+        let tuned = room.operate(uid, 5, &tune, &catalog, now);
+
+        let answer = tuned.iter().find_map(|delivery| delivery.answer.clone());
+        assert_eq!(answer.map(|answer| answer.retcode), Some(Retcode::SUCC.0));
+        assert_eq!(room.duel.field(current).dice.slots().len(), 7);
+        assert!(!room.duel.field(current).dice.slots().contains(&0));
+    }
+
+    #[test]
+    fn the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        for uid in [1, 2] {
+            room.operate(Uid(uid), 1, &redraw(), &catalog, now);
+        }
+        for (uid, controller) in [(1, Controller::A), (2, Controller::B)] {
+            let card_guid = room.duel.field(controller).characters[0].get();
+            let select = op(gcg_operation::Op::OpSelectOnStage(
+                GCGOperationOnStageSelect {
+                    card_guid,
+                    ..GCGOperationOnStageSelect::default()
+                },
+            ));
+            room.operate(Uid(uid), 2, &select, &catalog, now);
+        }
+        let reroll = op(gcg_operation::Op::OpReroll(GCGOperationReroll::default()));
+        room.operate(Uid(1), 3, &reroll, &catalog, now);
+
+        let opened = room.operate(Uid(2), 3, &reroll, &catalog, now);
+
+        let current = room.duel.current();
+        let active = room.duel.field(current).characters[0].get();
+        let packets = |uid: u32| -> Vec<&Packet> {
+            opened
+                .iter()
+                .filter(|delivery| delivery.uid == Uid(uid))
+                .flat_map(|delivery| &delivery.packets)
+                .collect()
+        };
+        let (acting, waiting) = match current {
+            Controller::A => (1, 2),
+            Controller::B => (2, 1),
+        };
+        let preview = GCGSkillPreviewNotify {
+            onstage_card_guid: active,
+            controller_id: current.wire(),
+            ..GCGSkillPreviewNotify::default()
+        };
+        assert!(matches!(
+            packets(acting)[..],
+            [Packet::GCGMessagePackNotify(_), Packet::GCGSkillPreviewNotify(sent)]
+                if **sent == preview
+        ));
+        assert!(matches!(
+            packets(waiting)[..],
+            [Packet::GCGMessagePackNotify(_)]
+        ));
+    }
+
+    #[test]
+    fn against_the_ai_the_player_gets_a_skill_preview_when_their_turn_opens() {
+        let catalog = CardCatalog::for_tests().build();
+        let start = Instant::now();
+        let seats = [player(1), Seat::Ai { deck: DeckId(7) }];
+        let mut room = Room::create(new_room(seats), &catalog, start).unwrap();
+        let mut sent = room.init_finished(Uid(1), &catalog, start);
+        sent.extend(room.operate(Uid(1), 1, &redraw(), &catalog, start));
+        let card_guid = room.duel.field(Controller::A).characters[0].get();
+        let select = op(gcg_operation::Op::OpSelectOnStage(
+            GCGOperationOnStageSelect {
+                card_guid,
+                ..GCGOperationOnStageSelect::default()
+            },
+        ));
+        let reroll = op(gcg_operation::Op::OpReroll(GCGOperationReroll::default()));
+        let pass = op(gcg_operation::Op::OpPass(GCGOperationPass::default()));
+        let mut previews = 0;
+        for step in 1..60 {
+            let now = start + Duration::from_secs(step);
+            sent.extend(room.tick(&catalog, now));
+            sent.extend(room.operate(Uid(1), 2, &select, &catalog, now));
+            sent.extend(room.operate(Uid(1), 3, &reroll, &catalog, now));
+            let turns = sent
+                .iter()
+                .filter(|delivery| delivery.uid == Uid(1))
+                .flat_map(|delivery| &delivery.packets)
+                .filter(|packet| matches!(packet, Packet::GCGSkillPreviewNotify(_)))
+                .count();
+            previews += turns;
+            sent.clear();
+            if turns > 0 {
+                sent.extend(room.operate(Uid(1), 4, &pass, &catalog, now));
+            }
+            if previews >= 2 {
+                break;
+            }
+        }
+
+        assert!(previews >= 2, "{previews} previews");
     }
 
     #[test]

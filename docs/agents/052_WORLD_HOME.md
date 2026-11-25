@@ -292,6 +292,14 @@ impl SceneArrangement {
 }
 ```
 
+A stored group whose root piece has a group config but not the config's number of virtual pieces
+is dropped on load (`persist.rs`, `BlockArrangement::drop_unmatched_groups`), with its root piece,
+so the piece is back in the bag and the block saves again. Only saves made before 7.2's virtual
+pieces were mapped (009, B-15) hold one; official stores what the client sends and never repairs
+on load, and its `checkArrangementData` refuses such a group on every later save, so keeping it
+would lock the block. `remove_deployed` renumbers the block's group roots and its suites' and
+custom suites' piece indexes; a piece's own `parent` is kept as sent, as official never reads it.
+
 `weekend_djinn` never crosses the wire: official 3.4 never fills `weekend_djinn_info_list` (the
 merchant's one spot reaches the client only as `HomeLimitedShopInfo.djinn_pos`), and the 7.2
 client spawns a Tubby on every spot it is sent. `from_client` ignores the list and `apply` keeps
@@ -523,6 +531,53 @@ pub fn reload(world: &mut World, scene_id: SceneId);
 Group state is not saved, as official (human): the home scenes' `saveGroupToBin` is a no-op, so
 the `SceneBin` inside `HomeSceneBin` never carries group state, and a home group starts fresh each
 time its scene loads. Nothing goes into the owner's block blobs either.
+
+### Mark points (`marks.rs`)
+
+Official 3.4 `HomeSceneComp::fillHomeMarkPointNotify` and `sendHomeMarkPointNotify`: the realm
+map's companions, fields, suites, teleport points, main house, Paimon pieces, teapot spirit and
+safe point.
+
+```rust
+/// One `HomeMarkPointSceneData` per scene of `module`; `safe_point` answers only exteriors.
+pub fn mark_points(
+    tables: &HomeTables,
+    suite_furniture: ItemId,
+    module: &ModuleState,
+    safe_point: impl Fn(SceneId) -> Option<Vec3>,
+) -> HomeMarkPointNotify;
+/// The current module's notify to `to`; nothing outside a home or before a first module.
+pub fn send_mark_points(world: &mut World, to: Recipient);
+```
+
+- Each scene of the module in scene id order, `module_id` and `scene_id` set. Its
+  `furniture_list`, blocks in id order: each companion (guid 0, the `HomeWorldNPCExcelConfigData`
+  furniture of its avatar, 0 without a row; `npc_data` with avatar and costume), each field
+  (guid, furniture id), each suite (guid, `CONST_VALUE_HOME_SUITE_FURNITURE_ID`, the suite's
+  `pos`; `suite_data` with the suite id). Then the `TeleportPoint` pieces of the unlocked blocks'
+  `deployed`, by guid, then the main house, then every block's `Paimon` pieces in block and
+  `deployed` order.
+- Every entry carries `furniture_type`, the piece's `specialFurnitureType` as the 7.2 client's
+  enum numbers it (`NormalFurnitrue` 0 to `LavaFishpond` 19; the 3.4 numbers up to `Fishtank`
+  17 are unchanged), 0 for an empty or unknown type or a piece with no row.
+- Positions as official: companions, fields, suites and the main house at their stored
+  position; deployed pieces moved by `groups::absolute` (the block's centre, official
+  `updateAbsolutePosition`); a teleport point further by its piece rotation turning the
+  `HomeWorldExtraFurnitureExcelConfigData` offset (017 `transfer_offsets`, official
+  `getFurnitureTransferPoint`; none: no offset).
+- `teapot_spirit_pos` is the scene's `djinn_pos` on every scene; `safe_point_pos` only where
+  `safe_point` answers, which `send_mark_points` does for a `SCENE_HOME_WORLD` scene with its
+  scene script `born_pos` (`SceneLayouts`).
+- Sent to the player after `HomeSceneInitFinishReq` (between the fish and custom furniture
+  notifies, official `notifyHomeDataAftereSceneInitFinish`) and to the saving player after an
+  applied `HomeUpdateArrangementInfoReq` (the seam, official `onHomeUpdateArrangementInfoReq`
+  after the comfort notify).
+- Not built: official `PlayerHomeComp::sendHomeMarkPointNotify`, the same notify from the
+  player's home snapshot when outside the home (login's `notifyAllData`, the owner leaving the
+  home) and official `HomeAvatar::notifyHomeAvatarCostumeChange`'s resend. Both need the
+  arrangement in 032's snapshot.
+- Tests: the builder's order, positions, types and the safe point only on the exterior;
+  017's offset parse. In-game: the realm map shows the marks.
 
 ### Plants (`plant.rs`, `crops.rs`)
 
@@ -948,8 +1003,17 @@ pub(crate) fn check_spot(module: &ModuleState, spot: Option<DjinnSpot>, owner: U
 Normal --HomeChangeEditModeReq(true), owner, no visitors--> Entering  HomePreChangeEditModeNotify
 Entering --HomeEnterEditModeFinishReq--> Editing
 Editing --HomeUpdateArrangementInfoReq (seam)--> Editing
+Editing --HomeSaveArrangementNoChangeReq--> Editing  update cooldown stamped
 Editing --HomeChangeEditModeReq(false)--> Normal  respawn implied entities, HomeBasicInfoNotify
 ```
+
+`HomeSaveArrangementNoChangeReq` is the 7.2 Save with nothing changed (official
+`onHomeSaveArrangementNoChangeReq`): owner only, then `HOME_NOT_IN_EDIT_MODE` outside `Editing`,
+`HOME_UPDATE_FURNITURE_CD` within the update cooldown, `HOME_INVALID_CLIENT_PARAM` when its scene
+is not the edit scene; else the update cooldown restarts and the answer is `SUCC`. The edit scene
+is the owner's scene when `HomeChangeEditModeReq` entered edit mode (`EditState::scene`, official
+`setEditSceneId`). Official also stamps the player's last save time; nothing here reads one, so it
+is not kept.
 
 Both changes send the owner `HomeBasicInfoNotify` and `HomeComfortInfoNotify` after
 `HomePreChangeEditModeNotify`, as official `Home::changeEditMode`.
@@ -1077,8 +1141,9 @@ Transactions run by 032 with this crate's check and apply: `HomeUpdateArrangemen
 ## Packets
 
 Handled here: `HomeChangeEditModeReq`, `HomeEnterEditModeFinishReq`, `HomeGetArrangementInfoReq`,
-`HomeSceneJumpReq`, `HomeTransferReq`, `HomeKickPlayerReq`, `HomeChangeBgmReq`,
-`HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`, `HomeUpdatePictureFrameInfoReq`.
+`HomeSaveArrangementNoChangeReq` (7.2 21325, 009), `HomeSceneJumpReq`, `HomeTransferReq`,
+`HomeKickPlayerReq`, `HomeChangeBgmReq`, `HomePlantWeedReq`, `HomeGetFishFarmingInfoReq`,
+`HomeUpdatePictureFrameInfoReq`.
 `HomeEditCustomFurnitureReq` (2609) is the seam's, with the owner's item counts. `HomePlantInfoReq`
 is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
@@ -1105,8 +1170,8 @@ then `HomeSceneInitFinishRsp`. The seam's handler for `HomeSceneInitFinishReq` c
 `notify_after_init` and 075's in that interleaved order. `comfort::info_notify` builds
 `HomeComfortInfoNotify` for the seam (every module: the exterior's block comfort in block order and
 the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify`,
-`HomeFishFarmingInfoNotify`, `HomeCustomFurnitureInfoNotify`, then `HomePictureFrameInfoNotify`;
-the scene point fish notify and `HomeMarkPointNotify` are not built (see the task list).
+`HomeFishFarmingInfoNotify`, `HomeScenePointFishFarmingInfoNotify`, `HomeMarkPointNotify`
+(`marks.rs`), `HomeCustomFurnitureInfoNotify`, then `HomePictureFrameInfoNotify`.
 
 ## Data
 
@@ -1215,6 +1280,14 @@ Unit tests:
   `harvesting_the_last_point_clears_the_sub_field_and_its_gadgets`,
   `a_gather_of_another_gadget_changes_no_crop`, `weeding_takes_the_crop_away`.
 - `persist.rs` (crops): `an_old_save_without_gathers_left_refills_them`.
+- `persist.rs` (groups): `a_stored_group_without_its_configs_units_is_dropped_with_its_piece`.
+- `arrangement.rs` (groups): `removing_a_deployed_piece_renumbers_the_blocks_indexes`,
+  `a_group_short_of_its_configs_units_is_dropped_with_its_piece`,
+  `a_group_without_a_config_or_with_its_units_is_kept`.
+- `edit.rs` (no change save): `a_no_change_save_restarts_the_update_cooldown`,
+  `a_no_change_save_outside_edit_mode_is_refused`,
+  `a_no_change_save_inside_the_update_cooldown_is_refused`,
+  `a_no_change_save_of_another_scene_is_refused`.
 - `handlers.rs` (group records): `a_group_record_request_outside_a_home_world_is_refused`,
   `a_home_answers_no_group_record_of_type_none`, `only_the_owner_clears_a_group_record`.
 - `groups.rs`: `a_group_piece_names_its_scenes_group_centred_on_the_root`,
@@ -1438,12 +1511,13 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` handlers, answering no record until
   `galleries.rs`.
 - [x] The safe point transfer: the exterior's scene script born pose, as official.
-- [ ] `HomeMarkPointNotify`: the safe point is known (the exterior scene script's `born_pos`).
-  Still missing: official moves each deployed piece by its block's `ConfigHomeBlockAutoGen`
-  `centerPos` and `centerRot` (`079#home-block-auto-gen-configs`; whether 7.2 positions are
-  already absolute is not settled) and offsets each `TeleportPoint` piece by
-  `getFurnitureTransferPoint`; the notify lists companions, fields, suites, teleport points,
-  `Paimon` pieces and the main house per scene of the module, with the teapot spirit's position.
+- [x] `HomeMarkPointNotify` in the home (`marks.rs`): after `HomeSceneInitFinishReq` and an
+  applied save, deployed pieces moved by the block centre, teleport points by their offset.
+- [ ] `HomeMarkPointNotify` outside the home (official `PlayerHomeComp::sendHomeMarkPointNotify`
+  on login and when the owner leaves) and on a companion's costume change: needs the
+  arrangement in 032's snapshot.
+- [ ] `HomeChangeBgmReq` handler (7.2 id recovered, 009): official sets the scene's `bgm_id`,
+  answers and sends `HomeChangeBgmNotify`; not built.
 - [x] A save when the owner leaves the home: `HomeOwnerLeft`, saved by 033's home save.
 - [x] `INDEX.md` with in-game items; full gate.
 - [x] A 7.2 save listing only some blocks: the rest kept as they are (step 2); tests first.
@@ -1831,3 +1905,49 @@ None.
   - Not built: `pos_follow_config_id_map`; `HomeworldGroup_0009` and `_0010` have no file or
     group in the pack (079). Tests seen failing on `todo!()` stubs first. In-game checks recorded
     in the crate's `INDEX.md`, not run.
+- [11-25-2026] (01:12:19) In-game lead's B-15 on `fix/proto-v72-home-group-virtual` (009): the
+  7.2 `HomeFurnitureGroupData` carries its virtual pieces at 11, which v72 did not map, so a
+  group piece's units never reached `arrangement.rs` and the echo sent the group without them.
+  Mapped; `arrangement.rs` and `groups.rs` already store, send and pose them, now pinned by a
+  round trip of the captured save through the v72 codec. A realm saved before the fix keeps its
+  unitless group until the client saves the piece again. 7.2's `HomeBlockPlaceInfo.block_id` (3)
+  is mapped too, but `block_places` still stores only the poses, so the server sends it back as
+  0: the save's `HomePoseBin` has no slot for it, and a new one needs a save format change. Client
+  recovery, nothing for 079. Test seen failing first. In-game check recorded in the crate's
+  `INDEX.md`, not run.
+- [11-25-2026] (04:14:52) In-game lead's B-17 on `fix/world-home-legacy-group-units`:
+  - A realm saved before B-15 stores the 'On the Pulse' group (376151) with no units, and every
+    later save of its block was refused 9781 by step 5's unit count. Official 3.4 never checks or
+    repairs a stored arrangement on load (`HomeSceneArrangementData::checkValid` runs only for a
+    save and a blueprint; `updateHomeGroupData` skips a bad group with a log), and its
+    `checkArrangementData` refuses the same group, so official has no repair to copy: such a group
+    only exists because of our old v72 mapping. Built: on load, a group whose root has a config
+    but not its unit count is dropped with its root piece, which goes back to the bag (official
+    counts placed pieces from the arrangement), so the client can place it again with its units.
+    075's arranged counts (`FurnitureCurModuleArrangeCountNotify`) still list the piece until the
+    next accepted save sends `HomeArrangementChanged`; the load sends no event.
+  - The 7.2 Save with nothing changed is `HomeSaveArrangementNoChangeReq` (21325, scene at 12),
+    mapped in 009. `edit::save_no_change` answers it as official
+    `onHomeSaveArrangementNoChangeReq`; `EditState` keeps the edit scene, set on entering edit
+    mode. Official's player last save time is not kept (nothing reads it).
+  - Client recovery, nothing for 079. Tests seen failing on `todo!()` stubs first. In-game checks
+    recorded in the crate's `INDEX.md`, not run.
+- [11-25-2026] (04:45:39) On `fix/player-core-daily-roll-future-stamp`: a limited shop
+  `last_refresh` later than now, in the home or on an owner's copy (034's admin clock went back), is
+  due once the shop is open, like a newer week. Tests seen failing first. Gate: fmt, workspace
+  clippy with `-D warnings` and workspace tests pass.
+- [11-25-2026] (06:25:32) `fix/proto-v72-home-bgm-make-help-world-level`: `marks.rs` built
+  (design in "Mark points"), with 017's `transfer_offsets` and the seam's send after a save.
+  - Official 3.4 sends `HomeMarkPointNotify` from two places: `HomeSceneComp` inside the home
+    (after scene init, after `HomeUpdateArrangementInfoReq` to the saver, to everyone in the
+    home on a companion's costume change) and `PlayerHomeComp` from the player's snapshot when
+    not in the home (login's `notifyAllData`, the owner leaving). Only the first two are built.
+  - Room positions are block relative in 7.2: `HomeworldSceneAutoGen` gives rooms 2201 to 2204
+    nonzero centres and rotations, and the 2201 default save keeps every room piece at the
+    origin of its block. Applying official's block centre is right; exteriors' centres are zero.
+  - Official keeps companions, fields, suites and the main house at their stored position (only
+    `HomeFurnitureData` pieces are moved); built so.
+  - Outside this task, `scenes::transfer` (`HomeTransferReq`) goes to a piece's stored pose,
+    where official goes to the transfer map's moved and offset point; reported, not changed.
+  - Tests seen failing on `todo!()` first. In-game checks recorded unticked in the crate's
+    `INDEX.md`.
