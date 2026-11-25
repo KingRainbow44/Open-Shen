@@ -71,6 +71,14 @@ pub fn mark_points(
 
 /// The current module's notify to `to`; nothing outside a home or before a first module.
 pub fn send_mark_points(world: &mut World, to: Recipient) {
+    if let Some(notify) = current_mark_points(world) {
+        send(world, to, notify);
+    }
+}
+
+/// The current module's notify; none outside a home or before a first module.
+pub fn current_mark_points(world: &World) -> Option<HomeMarkPointNotify> {
+    let module = current_module(world)?;
     let data = world.resource::<GameData>().0.clone();
     let layouts = world
         .get_resource::<SceneLayouts>()
@@ -83,11 +91,12 @@ pub fn send_mark_points(world: &mut World, to: Recipient) {
         exterior.then_some(layout.born_pos)
     };
 
-    let Some(module) = current_module(world) else {
-        return;
-    };
-    let notify = mark_points(data.home(), ItemId(suite_furniture), module, safe_point);
-    send(world, to, notify);
+    Some(mark_points(
+        data.home(),
+        ItemId(suite_furniture),
+        module,
+        safe_point,
+    ))
 }
 
 struct Marker<'a> {
