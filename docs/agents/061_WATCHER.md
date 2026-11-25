@@ -310,7 +310,9 @@ use client-mode triggers, and the server has no way to recompute them.
   global 3010 (`CHANGE_INPUT_DEVICE_TYPE`, params `["2", "", "", "", ""]`) as type 9 with
   `[2]`, and 1026 (`ENTER_AIRFLOW`) and 8001 (`WIND_CRYSTAL`), both all empty, as types 5 and 11
   with no list. Unhandled, 8001 never finished: the client held the camera on every uncollected
-  Anemoculus (the gadget's `openWatcher`) and re-sent type 11 each second. Tests: an empty list
+  Anemoculus (the gadget's `openWatcher`) and re-sent type 11 each second. The server never fires
+  8001 itself: official 3.4 registers `TRIGGER_WIND_CRYSTAL` as a client watcher, and its
+  `GatherComp` fires no watcher of that type when the Anemoculus is gathered. Tests: an empty list
   finishes an all-empty watcher with its change notify, a list steps only the watcher whose filled
   params equal it, and other types and server watchers stay put.
 - Not built: `WatcherEventStageNotify` (`COMBAT_MULTICOND_CONFIG_COMMON`'s stage set and logic
@@ -977,7 +979,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
 - [ ] **In-game:** on an account whose burst still lists 8001 (`WIND_CRYSTAL`), walk up to an
   uncollected Anemoculus near Stormterror's Lair (scene 3 group 133007007 config 20, gadget
-  70590004); the camera stays free and the Anemoculus is collected, the Anemoculus count rises,
+  70590004) from out of its sight, never `tp` onto it (the client reports type 11 on sighting
+  it, so a teleport gathers it first and nothing is sent); the camera stays free and the Anemoculus is collected, the Anemoculus count rises,
   the gate trace shows one `WatcherEventTypeNotify` of type 11 answered by `WatcherChangeNotify`
   removing 8001, and tip 1037 enters the tips list.
 - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013; unlock

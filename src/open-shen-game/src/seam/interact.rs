@@ -599,6 +599,9 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         )?),
         None => None,
     };
+    if plan.op == InteractOp::Start {
+        return Ok(());
+    }
 
     let data = world.resource::<GameData>().0.clone();
     let items = reward_items(world, player, &plan.reward)?;
@@ -774,7 +777,7 @@ const fn reward_reason(kind: InteractKind) -> ActionReasonType {
     match kind {
         InteractKind::OpenChest => ActionReasonType::OPEN_CHEST,
         InteractKind::Gather => ActionReasonType::GATHER,
-        InteractKind::None | InteractKind::QuestGadget | InteractKind::View => {
+        InteractKind::Consume | InteractKind::QuestGadget | InteractKind::View => {
             ActionReasonType::GADGET_INTERACT
         }
         InteractKind::EnvAnimal => ActionReasonType::MONSTER_ENV_ANIMAL,
@@ -1237,7 +1240,7 @@ mod tests {
             InteractKind::Gather,
             InteractKind::EnvAnimal,
             InteractKind::PickItem,
-            InteractKind::None,
+            InteractKind::Consume,
         ] {
             let bag = land(&data, kind, &items, &config);
             let all_bag = [landed(SIGIL, 2, Landing::Bag), landed(ORE, 3, Landing::Bag)];
@@ -1351,7 +1354,7 @@ mod tests {
         assert!(hints(InteractKind::PickItem));
         assert!(!hints(InteractKind::Gather));
         assert!(!hints(InteractKind::EnvAnimal));
-        assert!(!hints(InteractKind::None));
+        assert!(!hints(InteractKind::Consume));
     }
 
     #[test]
@@ -1379,7 +1382,7 @@ mod tests {
             ),
             (InteractKind::PickItem, Err(Retcode::ITEM_EXCEED_LIMIT)),
             (InteractKind::OpenChest, Ok(())),
-            (InteractKind::None, Ok(())),
+            (InteractKind::Consume, Ok(())),
         ] {
             let reason = ActionReason::new(reward_reason(kind));
             assert_eq!(
@@ -1401,7 +1404,7 @@ mod tests {
             ActionReasonType::GATHER
         );
         assert_eq!(
-            reward_reason(InteractKind::None),
+            reward_reason(InteractKind::Consume),
             ActionReasonType::GADGET_INTERACT
         );
         assert_eq!(

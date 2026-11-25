@@ -1,4 +1,4 @@
-//! The seam's equip, item use and chest handlers on the 7.2 pack, asserting world state.
+//! The seam's equip, item use and gadget interact handlers on the 7.2 pack, asserting world state.
 
 use std::sync::Arc;
 
@@ -10,8 +10,8 @@ use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
 use open_shen_player_core::item::{ActionReason, BagLimits, ItemStacks, count, grant};
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    ActionReasonType, GadgetBornType, GadgetInteractReq, GadgetInteractRsp, InteractType, Retcode,
-    UseItemReq, UseItemRsp, VisionType, WearEquipReq, WearEquipRsp,
+    ActionReasonType, GadgetBornType, GadgetInteractReq, GadgetInteractRsp, InterOpType,
+    InteractType, Retcode, UseItemReq, UseItemRsp, VisionType, WearEquipReq, WearEquipRsp,
 };
 use open_shen_resources::{
     Area, CountRange, DropEntry, DropRow, DropTables, PackDir, ResourcePack, ResourcesConfig, Table,
@@ -40,6 +40,7 @@ const OWNER: Uid = Uid(1);
 const BIG_WORLD: SceneId = SceneId(3);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const STAND: Vec3 = Vec3::new(2747.6, 194.6, -1719.0);
+const NEAR: Vec3 = Vec3::new(2748.6, 194.6, -1719.0);
 
 /// Both wield one-handed swords, so either can wear the other's.
 const KAEYA: AvatarId = AvatarId(10000015);
@@ -51,6 +52,10 @@ const COMMON_CHEST: GadgetId = GadgetId(70211101);
 /// `GadgetInteractExcelConfigData` row 1: costs one of item 100001.
 const COSTED_INTERACT: u32 = 1;
 const COST_ITEM: ItemId = ItemId(100001);
+/// `SceneObj_Gear_Gate_Temple01`, a Mondstadt Shrine of Depths; row 2 costs its key.
+const SHRINE: GadgetId = GadgetId(70360041);
+const SHRINE_INTERACT: u32 = 2;
+const SHRINE_KEY: ItemId = ItemId(107006);
 /// A material no other line of these tests holds.
 const ORE: ItemId = ItemId(104011);
 
@@ -232,17 +237,30 @@ impl Field {
 
     /// A common chest a step from Kaeya, whose interaction costs one `COST_ITEM`.
     fn spawn_chest(&mut self, drop: DropId) -> Entity {
+        self.spawn(chest_script(NEAR, drop))
+    }
+
+    fn spawn_shrine(&mut self) -> Entity {
+        let script = GadgetScript {
+            gadget_id: SHRINE,
+            chest_drop_id: None,
+            interact_id: Some(SHRINE_INTERACT),
+            ..chest_script(NEAR, ORE_DROP)
+        };
+        self.spawn(script)
+    }
+
+    fn spawn(&mut self, script: GadgetScript) -> Entity {
         let scene = self
             .world
             .get::<ScenePresence>(self.player())
             .unwrap()
             .scene;
-        let pos = STAND + Vec3::new(1.0, 0.0, 0.0);
-        let script = chest_script(pos, drop);
+        let pos = script.pos;
         let spawn = GadgetSpawn {
             entity: None,
             scene,
-            gadget_id: COMMON_CHEST,
+            gadget_id: script.gadget_id,
             pos,
             rot: Vec3::ZERO,
             born: GadgetBornType::IN_AIR,
@@ -252,17 +270,23 @@ impl Field {
             script: Some(&script),
             level: 1,
         };
-        let chest = spawn_gadget(&mut self.world, spawn).unwrap();
+        let gadget = spawn_gadget(&mut self.world, spawn).unwrap();
         self.settle();
 
-        chest
+        gadget
     }
 
-    fn open(&mut self, chest: Entity) -> GadgetInteractRsp {
-        let entity_id = self.world.get::<InScene>(chest).unwrap().id;
+    fn open(&mut self, gadget: Entity) -> GadgetInteractRsp {
+        self.interact(gadget, InterOpType::FINISH)
+    }
+
+    fn interact(&mut self, gadget: Entity, op_type: InterOpType) -> GadgetInteractRsp {
+        let entity_id = self.world.get::<InScene>(gadget).unwrap().id;
+        let gadget_id = self.world.get::<Gadget>(gadget).unwrap().gadget_id;
         self.request(GadgetInteractReq {
             gadget_entity_id: entity_id.raw(),
-            gadget_id: COMMON_CHEST.0,
+            gadget_id: gadget_id.0,
+            op_type,
             ..GadgetInteractReq::default()
         })
     }
@@ -466,4 +490,32 @@ fn a_statue_or_blossom_chest_out_of_reach_answers_with_no_interact_type() {
     assert_eq!(statue_rsp.interact_type, InteractType::NONE);
     assert_eq!(blossom_rsp.retcode, Retcode::DISTANCE_LONG.0);
     assert_eq!(blossom_rsp.interact_type, InteractType::NONE);
+}
+
+#[test]
+fn a_shrine_checks_its_key_on_start_and_spends_it_on_finish() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::new(&pack);
+    let shrine = field.spawn_shrine();
+
+    let keyless = field.interact(shrine, InterOpType::START);
+    assert_eq!(keyless.retcode, Retcode::ITEM_COUNT_NOT_ENOUGH.0);
+
+    field.grant(SHRINE_KEY, 1);
+    let started = field.interact(shrine, InterOpType::START);
+    assert_eq!(started.retcode, Retcode::SUCC.0);
+    assert_eq!(started.interact_type, InteractType::CONSUME);
+    assert_eq!(field.held(SHRINE_KEY), 1);
+    assert_eq!(
+        gadget_state(&field.world, shrine),
+        Some(GadgetState::DEFAULT)
+    );
+
+    let opened = field.open(shrine);
+    assert_eq!(opened.retcode, Retcode::SUCC.0);
+    assert_eq!(field.held(SHRINE_KEY), 0);
+    assert_eq!(
+        gadget_state(&field.world, shrine),
+        Some(GadgetState::GEAR_START)
+    );
 }

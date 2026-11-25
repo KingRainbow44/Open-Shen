@@ -62,7 +62,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     2009, a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
   - [ ] **In-game:** on an account whose burst still lists 8001 (`WIND_CRYSTAL`), walk up to an
     uncollected Anemoculus near Stormterror's Lair (scene 3 group 133007007 config 20, gadget
-    70590004); the camera stays free and the Anemoculus is collected, the Anemoculus count rises,
+    70590004) from out of its sight, never `tp` onto it (the client reports type 11 on sighting
+    it, so a teleport gathers it first and nothing is sent); the camera stays free and the Anemoculus is collected, the Anemoculus count rises,
     the gate trace shows one `WatcherEventTypeNotify` of type 11 answered by
     `WatcherChangeNotify` removing 8001, and tip 1037 enters the tips list.
 - `counters.rs`: `UpgradeCounters` (official `PlayerItemComp`'s level-up counts): each weapon

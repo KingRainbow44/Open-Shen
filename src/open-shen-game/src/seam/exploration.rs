@@ -742,7 +742,7 @@ fn gathered(world: &mut World, event: &Gathered) {
 
 /// Official `GadgetInteractComp::interact`'s temple explore points; chests and gathers pay above.
 fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
-    if event.kind != InteractKind::None || event.group_id.0 == 0 {
+    if event.kind != InteractKind::Consume || event.group_id.0 == 0 {
         return;
     }
 
@@ -1590,7 +1590,7 @@ suites = {
                 gadget_id: CHEST,
                 group_id: CAMP,
                 config_id,
-                kind: InteractKind::None,
+                kind: InteractKind::Consume,
                 interact_id: Some(1),
             };
             gadget_interacted(&mut self.world, &event);

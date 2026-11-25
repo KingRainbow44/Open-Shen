@@ -224,5 +224,6 @@ The game server: world tasks, login and save, offline operations.
   quest start creating gadget 3834 of group 133003439 after its `born` timer (the notify
   loading the group), and quest suite refreshes of 133003435 (unloaded) and 133003136 (loaded).
 - `tests/seam.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the seam's equip, item use
-  and chest handlers on world state, with fixture drop rows: a weapon swap between two avatars,
-  a refused item use, and costed chests refused (a failed roll, a full store) before paying.
+  and gadget interact handlers on world state, with fixture drop rows: a weapon swap between two avatars,
+  a refused item use, costed chests refused (a failed roll, a full store) before paying, and a
+  Shrine of Depths whose key `Start` checks and `Finish` spends.

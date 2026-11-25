@@ -42,10 +42,10 @@ impl InteractOp {
     }
 }
 
-/// `GadgetInteractRsp.interact_type`; `None` for a gadget only its interact row drives.
+/// `GadgetInteractRsp.interact_type`; `Consume` for a gadget only its interact row drives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractKind {
-    None,
+    Consume,
     Gather,
     OpenChest,
     /// Answers `NONE`: official monsters keep `Entity::getInteractType`.
@@ -59,7 +59,8 @@ pub enum InteractKind {
 impl InteractKind {
     pub const fn code(self) -> InteractType {
         match self {
-            Self::None | Self::EnvAnimal => InteractType::NONE,
+            Self::EnvAnimal => InteractType::NONE,
+            Self::Consume => InteractType::CONSUME,
             Self::Gather => InteractType::GATHER,
             Self::OpenChest => InteractType::OPEN_CHEST,
             Self::GadgetEnvAnimal => InteractType::ENV_ANIMAL,
@@ -233,8 +234,8 @@ pub fn plan(
     if let Some(interact_id) = held.interact_id {
         interact_row(world, uid, interact_id, &mut plan)?;
     }
+    // Official Start checks the row's cost too; the seam pays it only on Finish.
     if op == InteractOp::Start {
-        plan.cost = None;
         plan.reward = InteractReward::None;
         plan.effect = InteractEffect::None;
     }
@@ -378,7 +379,7 @@ pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
     } else if world.get::<View>(gadget).is_some() {
         InteractKind::View
     } else {
-        InteractKind::None
+        InteractKind::Consume
     }
 }
 
@@ -393,7 +394,7 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::state::gadget_state;
-    use crate::testing::{CHEST, GEAR, Harness, OWNER, PLAIN, QUEST_HARP};
+    use crate::testing::{CHEST, GEAR, Harness, OWNER, PLAIN, QUEST_HARP, SHRINE_KEY};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -411,9 +412,11 @@ mod tests {
                   level = 1, is_enable_interact = false }},\n\
                {{ config_id = 6, gadget_id = {QUEST_HARP}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1 }},\n\
+               {{ config_id = 7, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, interact_id = 3 }},\n\
              }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5, 6 }}, rand_weight = 100 }} }}\n"
+             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5, 6, 7 }}, rand_weight = 100 }} }}\n"
         )
     }
 
@@ -540,7 +543,7 @@ mod tests {
             planned.effect,
             InteractEffect::SetState(GadgetState::GEAR_START)
         );
-        assert_eq!(planned.kind, InteractKind::None);
+        assert_eq!(planned.kind, InteractKind::Consume);
         let gear = planned.gadget;
         let applied = apply(&mut fixture.harness.world, planned);
         fixture.harness.settle();
@@ -553,6 +556,31 @@ mod tests {
         assert_eq!(interacted.len(), 1);
         assert_eq!(interacted[0].config_id, ConfigId(2));
         assert_eq!(interacted[0].interact_id, Some(1));
+    }
+
+    #[test]
+    fn an_interact_row_gadget_answers_start_as_consume() {
+        let fixture = fixture();
+        let started = fixture.plan(2, InteractOp::Start).unwrap();
+        assert_eq!(started.kind.code(), InteractType::CONSUME);
+        assert_eq!(started.effect, InteractEffect::None);
+    }
+
+    #[test]
+    fn a_start_op_keeps_the_interact_rows_cost_for_its_check() {
+        let fixture = fixture();
+        let started = fixture.plan(7, InteractOp::Start).unwrap();
+        let opened = fixture.plan(7, InteractOp::Finish).unwrap();
+        let key = Some(InteractCost {
+            items: vec![SHRINE_KEY],
+        });
+        assert_eq!(started.cost, key);
+        assert_eq!(started.effect, InteractEffect::None);
+        assert_eq!(opened.cost, key);
+        assert_eq!(
+            opened.effect,
+            InteractEffect::SetState(GadgetState::GEAR_START)
+        );
     }
 
     #[test]

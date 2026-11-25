@@ -323,8 +323,9 @@ pub enum InteractOp { Start, Finish }              // InterOpType
 
 /// InteractType, client codes; M2 has these, `PickItem` and the rest join with their kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InteractKind { None, Gather, OpenChest, EnvAnimal, GadgetEnvAnimal }
-// None: only the interact row drives it; EnvAnimal (049's monsters) answers NONE,
+pub enum InteractKind { Consume, Gather, OpenChest, EnvAnimal, GadgetEnvAnimal }
+// Consume: only the interact row drives it, answers CONSUME (5), official
+// `GadgetInteractComp::getInteractType`; EnvAnimal (049's monsters) answers NONE,
 // GadgetEnvAnimal answers ENV_ANIMAL (13), official `GadgetEnvAnimalComp::getInteractType`
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -430,8 +431,10 @@ client-offered interaction is normally far inside both limits.
    `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent: safer than ignoring them); `costItems` become
    the plan's cost; `actionList` with `INTERACT_ACTION_STATE` becomes `SetState`. A gadget with
    neither a kind component nor an `interact_id` answers `GADGET_INTERACT_COND_NOT_MEET`.
-6. `Start` ops return a plan with `effect: None` and no cost or reward (agent: the client sends
-   `Start` for hold-to-interact; the reward comes with `Finish`).
+6. `Start` ops return a plan with `effect: None` and no reward (agent: the client sends
+   `Start` for hold-to-interact; the reward comes with `Finish`). The row's cost stays on the
+   plan: the seam checks it and pays nothing, as official `GadgetInteractComp::interactCheck`
+   answers `ITEM_COUNT_NOT_ENOUGH` (609) on `Start` and `interact` pays on `Finish`.
 
 `apply` writes the effect, never fails, and returns where drops land. Order per kind is given in
 the kind sections. Rolling, checking and granting `reward` is the seam's, all before `apply`, as

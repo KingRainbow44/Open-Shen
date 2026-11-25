@@ -446,7 +446,7 @@ The other official adds, built as official 3.4:
   explore const in the data; the 3.4 loader of `explore_unlock_point_` is not in the decompiled
   sources. 7.2 gives `exploreRatio` only to the post-3.0 areas' waypoints.
 - Temple (`GadgetInteractComp::interact`, then `Area::tryAddExplorePointOnTempleInteract`): the
-  seam, on `GadgetInteracted` of kind `None` (a gadget its interact row drives) whose group script
+  seam, on `GadgetInteracted` of kind `Consume` (a gadget its interact row drives) whose group script
   gadget has an `interact_id` and an `explore`, outside a pattern group, by the scene owner, pays
   the gadget's `explore.exp` once per `(group, config)` per area (`temples`).
 - Domain item (`DungeonScene::onItemAdd`): the seam, on `ItemsObtained` (not `ADD_AVATAR`) while

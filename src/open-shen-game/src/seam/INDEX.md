@@ -498,7 +498,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** in the quest that grants `Avatar_PlayerBoy_FindCatThrow`, throw holding item
     100084; one 100084 leaves the bag. Throw again holding none; the throw plays, nothing is taken.
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
-  player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, a chest
+  player-core's `check_cost` (all a `Start` does, as official `interactCheck`), the reward rolled with `drop::roll` at the player's level, a chest
   roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or
   `check_grant` for a gather point, a caught env animal (monster or gadget) or a picked trifle,
   under `OPEN_CHEST`, `GATHER`, `MONSTER_ENV_ANIMAL`, `GADGET_ENV_ANIMAL` or the trifle's own
