@@ -13,6 +13,7 @@ use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
 use open_shen_transport::catalogue::game;
 use open_shen_transport::proto::{
     GamePayload, HomeEnterOutcome, HomeEnterReq, HomeEnterRsp, HomeEnterTarget, HomeOwnerFacts,
+    HomeOwnerFactsReq, HomeOwnerFactsRsp,
 };
 use open_shen_transport::{Context, ServerId};
 use open_shen_types::{PointId, Retcode, Uid, UnixMillis};
@@ -33,6 +34,7 @@ use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use super::admit::{AllowedGuests, CoopReason, coop_reason};
+use super::apply::locate;
 use super::home_apply::{self, ApplyingHome, HomeAsk, apply_notify};
 use super::home_save::{self, HomeError};
 use super::judge::{MpRefusal, blocking_quests};
@@ -191,6 +193,7 @@ async fn verdict(
         Some(facts) => Some(facts),
         None => online_facts(env, owner).await,
     };
+    let online = facts.is_some();
     let here = env.broker.identity().id;
     let home = match start_home(env, owner, facts.clone()).await {
         Ok(home) => home,
@@ -205,7 +208,6 @@ async fn verdict(
         }
     };
 
-    let online = env.login.locator.world_of(owner).is_some();
     let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
     let judged = judged.await.unwrap_or(Err(Retcode::FAIL));
     let ask = HomeAsk {
@@ -253,7 +255,7 @@ async fn enter_elsewhere(
     }
 }
 
-/// `home.enter` with the requested spot, and the owner's facts while the owner is online here.
+/// `home.enter` with the requested spot, and the owner's facts while the owner is online.
 fn enter_request(
     uid: Uid,
     owner: Uid,
@@ -340,16 +342,14 @@ fn elsewhere_verdict(rsp: &HomeEnterRsp) -> Result<Entry, Retcode> {
 pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnterRsp {
     let (uid, owner) = (Uid(req.visitor_uid), Uid(req.owner_uid));
     let target = requested_target(&req);
-    let carried = req.owner_facts.map(facts_from_wire);
-    let online_there = carried.is_some();
-    let facts = match carried {
-        Some(facts) => Some(facts),
+    let facts = match req.owner_facts {
+        Some(carried) => Some(facts_from_wire(carried)),
         None => online_facts(env, owner).await,
     };
+    let online = facts.is_some();
 
     let judged = match start_home(env, owner, facts).await {
         Ok(home) => {
-            let online = online_there || env.login.locator.world_of(owner).is_some();
             let judged = home.run(move |cx| judge_entry(cx.world, uid, target, online));
             let judged = judged.await.unwrap_or(Err(Retcode::FAIL));
             let ask = HomeAsk {
@@ -380,18 +380,54 @@ pub(crate) async fn serve_enter(env: &RuntimeEnv, req: HomeEnterReq) -> HomeEnte
     }
 }
 
-/// The owner's facts when it is online here, for a home not live here; a live one keeps its own.
+/// The owner's facts from the game it is online on; `None` while offline or not answering.
 async fn online_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
-    if env.directory.get(home_key(owner)).is_some() {
-        return None;
+    if let Some(facts) = local_facts(env, owner).await {
+        return Some(facts);
     }
 
+    let context = Context::for_player(owner);
+    let here = env.broker.identity().id;
+    let game = facts_game(here, locate(env, owner, &context).await)?;
+    let req = HomeOwnerFactsReq {
+        owner_uid: owner.0,
+        ..HomeOwnerFactsReq::default()
+    };
+    let route = env.broker.route_to(&game::HOME_OWNER_FACTS, game);
+
+    match env.broker.request(&route, &req, &context).await {
+        Ok(rsp) => rsp.facts.map(facts_from_wire),
+        Err(error) => {
+            debug!("facts of {owner} on game {game:?} not read, judged offline: {error}");
+            None
+        }
+    }
+}
+
+/// Node's game for the owner, unless that is this one, whose locator just missed it.
+fn facts_game(here: ServerId, located: Option<ServerId>) -> Option<ServerId> {
+    located.filter(|game| *game != here)
+}
+
+async fn local_facts(env: &RuntimeEnv, owner: Uid) -> Option<OwnerFacts> {
     let world = env.login.locator.world_of(owner)?;
     let facts = world.run(move |cx| {
         let player = cx.world.resource::<PlayerIndex>().get(owner)?;
         Some(owner_facts(cx.world, player))
     });
     facts.await.ok().flatten()
+}
+
+/// `home.owner_facts` on the owner's game: its facts only while it is online here.
+pub(crate) async fn serve_owner_facts(
+    env: &RuntimeEnv,
+    req: HomeOwnerFactsReq,
+) -> HomeOwnerFactsRsp {
+    let facts = local_facts(env, Uid(req.owner_uid)).await;
+    HomeOwnerFactsRsp {
+        facts: facts.as_ref().map(facts_to_wire),
+        ..HomeOwnerFactsRsp::default()
+    }
 }
 
 /// Claimed and loaded first, then `facts`, so a queued first realm can't shadow them.
@@ -647,7 +683,7 @@ mod tests {
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::coop::testing::{self, Coop, GUEST, HOST, NOW, PEER, into_dungeon};
+    use crate::coop::testing::{self, Coop, GUEST, HOST, NOW, PEER, THERE, into_dungeon};
     use crate::login::{LoginEpoch, OnlineEntry};
     use crate::runtime::testing::{Homes, LEVEL, big, env_on, fixture_pack, game_broker};
     use crate::runtime::{HomeFact, RuntimeConfig};
@@ -1207,6 +1243,74 @@ mod tests {
         let home_target = transfer_target::Target::HomeOwnerUid(OWNER.0);
         assert_eq!(target.target, Some(home_target));
         assert!(coop.harness.env.directory.get(home_key(OWNER)).is_none());
+        coop.shutdown().await;
+    }
+
+    fn live_facts(world: &mut World) -> OwnerFacts {
+        let player = world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        owner_facts(world, player)
+    }
+
+    #[test]
+    fn the_owners_facts_are_asked_of_the_game_holding_it_never_of_this_one() {
+        let here = ServerId::new(1).unwrap();
+        let there = ServerId::new(PEER).unwrap();
+
+        assert_eq!(facts_game(here, Some(there)), Some(there));
+        assert_eq!(facts_game(here, Some(here)), None);
+        assert_eq!(facts_game(here, None), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_facts_request_is_answered_only_for_an_owner_online_here() {
+        let mut coop = Coop::start().await;
+        coop.born(7, OWNER).await;
+        let ask = |uid: Uid| HomeOwnerFactsReq {
+            owner_uid: uid.0,
+            ..HomeOwnerFactsReq::default()
+        };
+
+        let online = serve_owner_facts(&coop.harness.env, ask(OWNER)).await;
+        let offline = serve_owner_facts(&coop.harness.env, ask(GUEST)).await;
+
+        let live = coop.on(OWNER, live_facts).await;
+        assert_eq!(online.facts.map(facts_from_wire), Some(live));
+        assert_eq!(offline.facts, None);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_enter_judges_an_owner_on_another_game_on_its_live_facts() {
+        let mut coop = Coop::apart().await;
+        let _homes = coop.harness.homes().await;
+        coop.born(THERE + 7, OWNER).await;
+        let here = coop.harness.env.clone();
+        let saved = OwnerFacts {
+            nickname: "Saved".to_owned(),
+            enter_option: FriendEnterHomeOption::REFUSE.0 as u32,
+            ..OwnerFacts::default()
+        };
+        let home = start_home(&here, OWNER, Some(saved)).await.unwrap();
+        home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world.entity_mut(root).insert(realm());
+        })
+        .await
+        .unwrap();
+        let req = enter_request(GUEST, OWNER, 3, EnterTarget::Default, None);
+
+        let rsp = serve_enter(&here, req).await;
+
+        let live = coop.on(OWNER, live_facts).await;
+        let card = home.run(|cx| {
+            let root = home_root(cx.world).unwrap();
+            cx.world.get::<HomeOwnerCard>(root).cloned()
+        });
+        let card = card.await.unwrap().unwrap();
+        assert_eq!(card.enter_option, live.enter_option);
+        assert_eq!(card.nickname, live.nickname);
+        let cardless = enter_rsp(Retcode::SUCC, HomeEnterOutcome::REFUSED, Retcode::FAIL);
+        assert_eq!(rsp, cardless);
         coop.shutdown().await;
     }
 }

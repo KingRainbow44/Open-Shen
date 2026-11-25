@@ -7,7 +7,8 @@ use open_shen_proto::game::player_quit_from_home_notify::QuitReason;
 use open_shen_transport::Context;
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{
-    AnnouncedHomeBody, DropHomeNotify, HomeEnterReq, HomeEnterRsp, ReleaseHomeNotify,
+    AnnouncedHomeBody, DropHomeNotify, HomeEnterReq, HomeEnterRsp, HomeOwnerFactsReq,
+    HomeOwnerFactsRsp, ReleaseHomeNotify,
 };
 use open_shen_types::{SceneId, Uid, Vec3};
 use open_shen_world_scene::enter::{
@@ -206,6 +207,21 @@ pub(crate) async fn serve_enter(_: &RuntimeEnv, _: HomeEnterReq) -> HomeEnterRsp
         enter_retcode: Retcode::FAIL.0,
         ..HomeEnterRsp::default()
     }
+}
+
+/// `R.game.{id}.home.owner_facts` from a visitor's or a home's game.
+#[cfg(all(feature = "world-home", feature = "feature-home"))]
+pub(crate) async fn serve_owner_facts(
+    env: &RuntimeEnv,
+    req: HomeOwnerFactsReq,
+) -> HomeOwnerFactsRsp {
+    super::home_entry::serve_owner_facts(env, req).await
+}
+
+/// Without the home plugins no owner here has home facts to lend.
+#[cfg(not(all(feature = "world-home", feature = "feature-home")))]
+pub(crate) async fn serve_owner_facts(_: &RuntimeEnv, _: HomeOwnerFactsReq) -> HomeOwnerFactsRsp {
+    HomeOwnerFactsRsp::default()
 }
 
 /// Every claim node granted here and not yet released, for the re-announce.

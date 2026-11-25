@@ -9502,8 +9502,11 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - blocked: human decision (033 Q1), human decision (033 Q2)
   - unit-tested: game `a_home_drop_naming_another_epoch_is_ignored`, `a_home_lost_in_the_reannounce_reply_is_picked_whatever_its_epoch`
   - see also: ACC-20
-- [ ] **HOM-15** The facts of an owner online on a third game (neither the visitor's nor the home's) reach the home it is entered on.
-  - partial: the owner's facts travel when the owner is on the visitor's game or the home's / a third game's owner is judged from the saved home
+- [x] **HOM-15** The facts of an owner online on a third game (neither the visitor's nor the home's) reach the home it is entered on: the owner's game is found through node and asked over `home.owner_facts`, and the owner counts online.
+  - unit-tested: game `the_owners_facts_are_asked_of_the_game_holding_it_never_of_this_one`, `a_facts_request_is_answered_only_for_an_owner_online_here`, `a_home_enter_judges_an_owner_on_another_game_on_its_live_facts`
+  - see also: HOM-66, HOM-65
+  - [ ] **In-game:** with three game servers in one region (the dev stack plus games 2 and 3 started from `cargo run` as in `docs/wiki/DEV_SETUP.md`, each with its own `OPEN_SHEN__SERVER__ID` and tunnel socket), B uses the Serenitea Pot and goes back to Teyvat, then relogs until node's log puts B on another game than the one hosting B's realm, and sets the realm to "friends need my approval"; within ten minutes A, a friend logged in on the third game, visits B's Serenitea Pot from the friend list. B gets the visit request popup (not A an owner-offline refusal), B accepts, and A loads into B's realm.
+    - blocked: prerequisite (a three-game setup; the local run starts one game server)
 - [x] **HOM-16** Entering a home scene sends `HomeBasicInfoNotify` and the comfort notify first; after `HomeSceneInitFinishReq` (7.2 9118) the companions' reward events, the plant, pond, scene point fish, custom furniture and picture frame notifies, then the blueprint info.
   - unit-tested: world-home `after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`
   - [x] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading finishes, the Plant page lists the fields, the seeds are taken and the goods list.

@@ -89,7 +89,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-205
 - [ ] **FEA 10.17** Matching and drafts (M6, M7 (matched domain entry), M8 (card game matching)): FEA-220
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-263, FEA-341, FEA-273, FEA-343, FEA-344, FEA-281, FEA-285
-- [ ] **HOM 11.2** Entering, leaving and hosting the realm (M8): HOM-15
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-23
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **GCG 12.13** Card behaviour (authored scripts) (M8): GCG-80
@@ -590,6 +589,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a kind that raises an activity score): FEA-234 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
+- [ ] prerequisite (a three-game setup; the local run starts one game server): HOM-15 (test)
 - [ ] prerequisite (a world pickup that calls `check_loose`): ACC-95 (test)
 - [ ] prerequisite (an activity listing the 1200101 watchers, with group 302001005 in the pack): QST-246 (test)
 - [ ] prerequisite (an activity listing watcher 1300126; no 7.2 activity does): FEA-138 (test)

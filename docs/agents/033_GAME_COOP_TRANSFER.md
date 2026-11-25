@@ -383,11 +383,15 @@ message HomeEnterReq {
   uint32 visitor_uid = 1; uint32 owner_uid = 2; uint32 visitor_game_id = 3;
   GamePayload apply_notify = 4;          // PlayerApplyEnterHomeNotify, used when confirm is needed
   HomeEnterTarget target = 5; uint32 target_point = 6;
-  HomeOwnerFacts owner_facts = 7;        // only while the owner is online on the visitor's game
+  HomeOwnerFacts owner_facts = 7;        // only while the owner is online, on any game
 }
 message HomeEnterRsp {
   int32 retcode = 1; HomeEnterOutcome outcome = 2;
   int32 enter_retcode = 3;               // TryEnterHomeRsp.retcode on a refusal
+}
+message HomeOwnerFactsReq { uint32 owner_uid = 1; }
+message HomeOwnerFactsRsp {
+  HomeOwnerFacts facts = 1;              // unset unless the owner is online on the answering game
 }
 ```
 
@@ -679,9 +683,11 @@ runs on the visitor's game (A):
    `Outbox::send` (intents carry no `HandlerCtx`) and go to step 5. For a friend's home,
    `runtime::defer` the async check; `TryEnterHomeRsp` waits for its verdict, as the official
    `onServerGetFriendEnterHomeOptionRsp` answers only once the owner's option is known.
-3. Async: `R.node.home.locate(owner)`. Hosted on C: `R.game.{C}.home.enter` (`HomeEnterReq`,
-   with the requested spot and, while the owner is online on A, the owner's facts).
-   Not hosted: start the home on A (`start_home`), then the same check locally.
+3. Async: the owner's facts, read where the owner stands: on A, else `R.node.player.locate` and
+   `R.game.{O}.home.owner_facts` on the owner's game O (none while offline). Then
+   `R.node.home.locate(owner)`. Hosted on C: `R.game.{C}.home.enter` (`HomeEnterReq`, with the
+   requested spot and those facts). Not hosted: start the home on A (`start_home`), then the
+   same check locally.
 4. On the home's game, `home_judges`, in the official order (`onServerGetFriendEnterHomeOptionRsp`,
    then `tryEnterHome` with `HomeWorld::canTryEnter`):
    - owner offline and no saved home (`LoadHomeRsp.exists` false): `RET_HOME_TARGE_PLAYER_HAS_NO_HOME`;
@@ -1398,8 +1404,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `HomeEnterReq` (lead decision). Built: `src/open-shen-game/src/coop/home_entry.rs`.
 - [x] `home_apply.rs`: asking an online owner under `NEED_CONFIRM` (7.2 7623), state tests
   first.
-- [ ] `home.rs`: the facts of an owner online on a third game, neither the visitor's nor the
-  home's, reaching the home.
+- [x] `home.rs`: the facts of an owner online on a third game, neither the visitor's nor the
+  home's, reaching the home. Built: `home.owner_facts` in `coop/home_entry.rs`.
 - [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
@@ -2136,3 +2142,37 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `onLogout` destroys it and `WorldBin` holds no mode, so a login after the hold starts single.
   Ours already does both, so no code changed: new unit test
   `a_lone_hosts_held_relogin_keeps_the_world_multiplayer` and MP-71's checks.
+- [11-25-2026] (17:35:01) Design for `feat/game-home-owner-third-game` (HOM-15, an owner online on
+  a third game). Official 3.4 never asks the owner's game: the visitor's game sends
+  `ServerGetFriendEnterHomeOptionReq` to multi's social service, which answers the option and
+  home availability from the owner's brief and `is_online` from the player status, and the home
+  takes the rest of its owner's facts only at `Home::onOwnerPlayerEnter`. 036's social brief
+  carries no home facts, so here the game the owner is online on is asked instead:
+  - `R.game.{id}.home.owner_facts` (`HomeOwnerFactsReq { owner_uid }` to `HomeOwnerFactsRsp {
+    facts }`, `facts` unset unless the owner is online on the answering game), served by
+    `CoopService` from `owner_facts` on the owner's world.
+  - `online_facts(env, owner)` reads the owner's facts on this game, else asks
+    `R.node.player.locate` and, when it names another game, that game over `home.owner_facts`.
+    `facts_game(here, located)` is the routing: no game, or this one (the owner between worlds
+    here), means offline. A failed request is offline too, logged. It runs for a live home as
+    well, since a home on another game than its owner's gets no `HomeFact` call.
+  - The visitor's game carries the facts in `HomeEnterReq.owner_facts` from wherever they came;
+    the hosting game reads them itself only when none came. On both sides the owner counts online
+    exactly when facts came, so `NEED_CONFIRM` asks an owner on a third game instead of answering
+    `HOME_OWNER_OFFLINE`, and `start_home` builds an unsaved home from them.
+  - The owner logging off mid-visit changes nothing for visitors in the home (052's
+    `visitors_stay_when_the_owner_logs_out`, as official); the next entry finds it offline and is
+    judged on the saved home. An ask already sent waits out its 10 s apply window.
+  - Tests first: `facts_game`, `serve_owner_facts` answering only for an owner online here, and,
+    on two games on one bus, a home enter judged on the live facts of an owner on the other game
+    (its option and nickname over the saved home's). The three-process run is an in-game check.
+- [11-25-2026] (18:00:49) Built on `feat/game-home-owner-third-game` as designed above:
+  `HomeOwnerFactsReq/Rsp` and `game::HOME_OWNER_FACTS` in transport, `CoopService` serving it,
+  and `online_facts`, `facts_game`, `local_facts` and `serve_owner_facts` in
+  `coop/home_entry.rs`; `verdict` and `serve_enter` count the owner online when facts came.
+  Tests `the_owners_facts_are_asked_of_the_game_holding_it_never_of_this_one`,
+  `a_facts_request_is_answered_only_for_an_owner_online_here` and
+  `a_home_enter_judges_an_owner_on_another_game_on_its_live_facts` seen failing on `todo!()`
+  stubs first. The facts still reach a home only at an entry: a change the owner makes on its
+  own game while the home runs elsewhere stays in that game's `home_pending`. New unticked
+  in-game check on HOM-15 (three game servers), blocked on a three-game setup. Not run in-game.
