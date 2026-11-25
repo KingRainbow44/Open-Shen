@@ -7336,7 +7336,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - [ ] **In-game:** on Wanderlust Invocation, pull ten at a time from a fresh pity with enough fates (`open-shen-cli player give`); a four-star lands in every ten-pull and a five-star by the 90th pull.
 - [x] **FEA-290** The 50/50: an up pull picks only from the up items, a lost one never does, and a lost 50/50 makes the next pull of that rarity the up item.
   - unit-tested: feature-gacha `a_lost_up_makes_the_next_same_rarity_pull_win`, `a_won_up_picks_only_from_the_up_items`, `a_lost_up_never_picks_an_up_item`
-  - [ ] **In-game:** on Ballad in Goblets, pull until a five-star other than Venti lands (a lost 50/50), then pull until the next five-star; it is Venti.
+  - [x] **In-game:** on Ballad in Goblets, pull until a five-star other than Venti lands (a lost 50/50), then pull until the next five-star; it is Venti.
 - [x] **FEA-291** Item-type counters and the guarantee rules (specified count, loop count, n count, with childs): counters advance on every pull and reset on a pull of their type; each rule fires at its count. The specified count rule is what gives FEA-15's Noelle; the others have no mark of their own on the client.
   - unit-tested: feature-gacha `item_type_counters_advance_on_every_pull_and_reset_on_any_pull_of_that_type`, `a_specified_count_rule_hands_out_its_item_once_at_its_count`, `a_loop_count_rule_draws_its_rarity_weights_every_count_pulls`, `an_n_count_rule_fires_once_until_the_schedule_changes`, `a_scripted_sequence_gives_the_golden_ten_pull`
 - [x] **FEA-292** A pool row with a flash chance marks a low draw as a flash card (official `is_flash_card`).
