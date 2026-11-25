@@ -351,7 +351,7 @@ fn modifier_add(
     };
     let local_id = i32::try_from(modifier.config_index).unwrap_or(i32::MAX);
     let head = AbilityInvokeEntryHead {
-        modifier_config_local_id: if foreign.is_some() { 0 } else { local_id },
+        modifier_config_local_id: local_id,
         target_id: foreign.map_or(0, |parent| entity_id(world, parent)),
         instanced_modifier_id: modifier.id.0,
         instanced_ability_id: modifier.parent_ability.0,
@@ -916,6 +916,7 @@ mod tests {
         let shield_add = entry(
             peers.team_id,
             AbilityInvokeEntryHead {
+                modifier_config_local_id: 1,
                 target_id: peers.host_id,
                 instanced_modifier_id: 6,
                 instanced_ability_id: 1,
