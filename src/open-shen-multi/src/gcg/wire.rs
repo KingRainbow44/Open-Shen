@@ -456,7 +456,7 @@ pub(crate) fn duel_snapshot(
             summon_zone: Some(zone(&field.summons)),
             character_zone: Some(zone(&field.characters)),
             modify_zone_map: modify_zones(duel, &field.characters),
-            dice_side_list: sides(&field.dice),
+            dice_side_list: slot_sides(&field.dice),
             assist_zone: Some(zone(&field.supports)),
             controller_id: field.controller.wire(),
             deck_card_num: count(field.deck_count),
