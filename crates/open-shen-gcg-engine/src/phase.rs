@@ -323,7 +323,8 @@ impl Duel {
             let mut dice = Dice::new(faces);
             dice.sort(&self.dice_priority(controller));
             let faces = dice.faces().to_vec();
-            self.fields[controller.index()].dice = dice;
+            // The client indexes a roll from 0 in list order, so the sort must not keep slots.
+            self.fields[controller.index()].dice = Dice::new(faces.clone());
             self.emit(Msg::DiceRoll {
                 controller,
                 count: u32::try_from(faces.len()).expect("a roll is a handful of dice"),
@@ -768,6 +769,29 @@ mod tests {
             ]
         );
         assert_eq!(duel.round(), 2);
+    }
+
+    #[test]
+    fn each_rounds_roll_numbers_the_sorted_dice_from_zero_in_list_order() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        to_dice(&catalog, &mut duel);
+        for controller in Controller::ALL {
+            let op = Operation::Reroll { dice: Vec::new() };
+            duel.apply(&catalog, controller, op, T0).unwrap();
+        }
+        let in_order = |duel: &Duel| {
+            Controller::ALL.map(|side| {
+                let dice = &duel.field(side).dice;
+                dice.slots().iter().copied().eq(0..dice.len() as u32)
+            })
+        };
+        assert_eq!(in_order(&duel), [true; 2], "round 1");
+
+        pass_round(&catalog, &mut duel);
+
+        assert_eq!(duel.round(), 2);
+        assert_eq!(in_order(&duel), [true; 2], "round 2");
     }
 
     #[test]
