@@ -18,6 +18,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `remove_deployed` (a group short of its config's units goes with its piece), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
+- `src/bgm.rs`: The realm music: `check_bgm` (official `checkHomeBgmUsable`: a music box piece in
+  the scene, the bgm row, default or unlocked) and `change_bgm` (`HomeChangeBgmReq`, the owner's
+  scene keeps the bgm, `HomeChangeBgmNotify` to that scene's players).
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
 - `src/crops.rs`: `HomeCrops`, `SubKey`, `refresh_crops` (`All` from `spawn::respawn`, `Changed`
@@ -60,8 +63,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   posing their member config ids, poses moved by the block's `block_centers`), `reload` (046's
   `reload_home_groups` for a live scene, from `spawn::respawn`), `GroupRecordType` and
   `record_type` (official `getRecordTypeByGroupId`).
-- `src/handlers.rs`: The edit mode, arrangement, no change save, scene jump, transfer, kick, weed
-  and picture frame requests, the group record get and clear (no record kept yet; the get
+- `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
+  transfer, kick, weed and picture frame requests, the group record get and clear (no record kept yet; the get
   answers the group's record type),
   `notify_after_init` (plant, pond fish, scene point fish, mark point, custom furniture, then
   picture frame notify) and

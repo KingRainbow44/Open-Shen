@@ -37,6 +37,7 @@ const LEAST_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLeastShopExcelConfigData
 const DEFAULT_SAVE_DIR: &str = "BinOutput/HomeworldDefaultSave";
 const RAISE_FISH_EXCEL: &str = "ExcelBinOutput/HomeWorldRaiseFishExcelConfigData.json";
 const EXTRA_FURNITURE_EXCEL: &str = "ExcelBinOutput/HomeWorldExtraFurnitureExcelConfigData.json";
+const BGM_EXCEL: &str = "ExcelBinOutput/HomeWorldBgmExcelConfigData.json";
 /// Official `home_furniture/Fishpond/Fishpond.json`; packs before format 2.11 lack it.
 const FISHPOND_FILE: &str = "BinOutput/HomeFurniture/Fishpond/Fishpond.json";
 
@@ -189,6 +190,24 @@ impl Row for HomeAnimalRow {
 
     fn key(&self) -> ItemId {
         self.furniture_id
+    }
+}
+
+/// `HomeWorldBgmExcelConfigData`; 7.2 obfuscates the room and exterior usable flags.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HomeBgmRow {
+    #[serde(rename = "bgmID")]
+    pub bgm_id: u32,
+    #[serde(rename = "isDefaultUnlock")]
+    pub is_default_unlock: bool,
+}
+
+impl Row for HomeBgmRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.bgm_id
     }
 }
 
@@ -658,6 +677,7 @@ pub struct HomeTables {
     pub fishponds: HashMap<ItemId, FishpondConfig>,
     /// By `TeleportPoint` furniture id.
     pub transfer_offsets: HashMap<ItemId, TransferOffset>,
+    pub bgms: Table<HomeBgmRow>,
 }
 
 impl HomeTables {
@@ -701,6 +721,7 @@ impl HomeTables {
             raise_fish: rows(pack, RAISE_FISH_EXCEL, &mut errors),
             fishponds: fishponds(pack, &mut errors),
             transfer_offsets,
+            bgms: table(pack, BGM_EXCEL, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -735,6 +756,7 @@ impl HomeTables {
             self.raise_fish.len(),
             self.fishponds.len(),
             self.transfer_offsets.len(),
+            self.bgms.len(),
         ]
     }
 
@@ -894,6 +916,21 @@ mod tests {
             yaw: 45.0,
         };
         assert_eq!(offsets, HashMap::from([(ItemId(373501), offset)]));
+    }
+
+    #[test]
+    fn a_bgm_row_reads_its_id_and_a_missing_default_unlock_as_locked() {
+        let rows: Vec<HomeBgmRow> = serde_json::from_str(
+            r#"[{"HLMIJBGKOCO": true, "bgmID": 101, "cityId": 1},
+                {"bgmID": 105, "isDefaultUnlock": true, "NKMBDGCHEMA": true}]"#,
+        )
+        .unwrap();
+
+        let read: Vec<_> = rows
+            .iter()
+            .map(|row| (row.bgm_id, row.is_default_unlock))
+            .collect();
+        assert_eq!(read, [(101, false), (105, true)]);
     }
 
     #[test]
