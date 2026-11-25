@@ -1174,3 +1174,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   (human): a rule 1 file keyed by `groupId` and `configId`, rule 6 not applying, generated from
   the pack's viewpoint rows and group scripts (73 rows on 7.2.0). Open Shen reads it (017); the
   generator waits on the pack repository.
+- [11-24-2026] (20:40:24) `QuestAccept`'s `source` gains `Extracted`, the label of server-only
+  overlay rows the pack ships as extracted data (`feat/resources-extracted-overlays`); the server
+  reads them as it reads every other label. No `format_minor` bump (a label is not a field), but a
+  pack carrying `Extracted` fails to load on a server without it.
