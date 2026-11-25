@@ -61,7 +61,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     his on-field burst ring by 3 energy, so three fill about a third of it.
   - [ ] **In-game:** pick up Cryo particles with Kaeya on the field, then switch to an off-field
     Electro avatar; its burst bar rose about a fifth as much per particle as Kaeya's.
-  - [ ] **In-game:** eat a dish that restores energy to the whole team, once with a high energy
+  - [x] **In-game:** eat a dish that restores energy to the whole team, once with a high energy
     recharge avatar on the field; the on-field bar rises more than the off-field ones and the
     high recharge avatar gains more than the others.
 - `src/error.rs`: `CombatError`.
