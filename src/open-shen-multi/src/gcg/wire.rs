@@ -473,6 +473,7 @@ pub(crate) fn duel_snapshot(
         show_info_list: show_infos(meta),
         phase: Some(phase_info),
         field_list,
+        cost_revise: Some(cost_revise(&duel.cost_revise(catalog, viewer))),
         op_timer_list,
         round: view.round,
         game_id: meta.game_id,
@@ -745,7 +746,7 @@ fn enum_value(wire: u32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_gcg_engine::{ActionKind, CardId, Element, Reason, TokenKey};
+    use open_shen_gcg_engine::{ActionKind, CardId, CostItem, Element, Reason, TokenKey};
     use open_shen_proto::Version;
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationDiscover, GCGOperationPlayCard, GCGOperationReboot,
@@ -805,6 +806,53 @@ mod tests {
             0x0A,
         ];
         assert_eq!(out, golden);
+    }
+
+    #[test]
+    fn a_cost_revise_lists_each_skill_and_switch_with_its_cost_pairs() {
+        let cost = |kind, count| Cost(vec![CostItem { kind, count }]);
+        let revise = CostRevise {
+            can_attack: true,
+            skills: vec![(SkillId(13011), cost(CostKind::Element(Element::Pyro), 1))],
+            switches: vec![(guid(2), cost(CostKind::Unaligned, 1))],
+        };
+        let owner = Msg::CostRevise {
+            controller: Controller::A,
+            revise: Some(revise),
+        };
+        let opponent = Msg::CostRevise {
+            controller: Controller::B,
+            revise: None,
+        };
+
+        let pair = |key, value| Uint32Pair {
+            key,
+            value,
+            ..Uint32Pair::default()
+        };
+        let info = GCGCostReviseInfo {
+            select_on_stage_cost_list: vec![GCGSelectOnStageCostInfo {
+                cost_list: vec![pair(10, 1)],
+                card_guid: 2,
+                ..GCGSelectOnStageCostInfo::default()
+            }],
+            attack_cost_list: vec![GCGAttackCostInfo {
+                cost_list: vec![pair(13, 1)],
+                skill_id: 13011,
+                ..GCGAttackCostInfo::default()
+            }],
+            is_can_attack: true,
+            ..GCGCostReviseInfo::default()
+        };
+        let expected = |controller_id, cost_revise| {
+            gcg_message::Message::CostRevise(GCGMsgCostRevise {
+                cost_revise,
+                controller_id,
+                ..GCGMsgCostRevise::default()
+            })
+        };
+        assert_eq!(message(&owner, 0), expected(1, Some(info)));
+        assert_eq!(message(&opponent, 0), expected(2, None));
     }
 
     #[test]

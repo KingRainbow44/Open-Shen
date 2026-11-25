@@ -4,11 +4,13 @@ use std::time::{Duration, Instant};
 
 use open_shen_gcg_engine::ai::{AiTree, decide};
 use open_shen_gcg_engine::{
-    CardCatalog, CardId, Controller, DeckId, Duel, DuelSetup, DuelTime, EndReason, OpError,
-    Operation, Outcome, Pack, SetupError,
+    ActionKind, Awaiting, CardCatalog, CardId, Controller, DeckId, Duel, DuelSetup, DuelTime,
+    EndReason, OpError, Operation, Outcome, Pack, SetupError,
 };
 use open_shen_proto::Packet;
-use open_shen_proto::game::{GCGAskDuelRsp, GCGHeartBeatNotify, GCGOperation};
+use open_shen_proto::game::{
+    GCGAskDuelRsp, GCGHeartBeatNotify, GCGOperation, GCGSkillPreviewNotify,
+};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle};
 use open_shen_types::{Retcode, Uid};
@@ -549,15 +551,35 @@ impl Room {
                 self.meta.epoch_ms,
                 self.server_seq[viewer.index()],
             );
+            let mut packets = vec![Packet::from(notify)];
+            packets.extend(self.skill_preview(packs, viewer));
             deliveries.push(Delivery {
                 uid,
                 game,
-                packets: vec![Packet::from(notify)],
+                packets,
                 answer: None,
             });
         }
 
         deliveries
+    }
+
+    /// Official `doSkillPreview` with previews switched off: only the side and its active.
+    fn skill_preview(&self, packs: &[Pack], viewer: Controller) -> Option<Packet> {
+        let opened = packs
+            .last()
+            .is_some_and(|pack| pack.action == ActionKind::NotifyCost);
+        if !opened || *self.duel.awaiting() != (Awaiting::Action { who: viewer }) {
+            return None;
+        }
+        let field = self.duel.field(viewer);
+        let active = field.characters[field.active?];
+
+        Some(Packet::from(GCGSkillPreviewNotify {
+            onstage_card_guid: active.get(),
+            controller_id: viewer.wire(),
+            ..GCGSkillPreviewNotify::default()
+        }))
     }
 
     fn answer_only(&self, who: Controller, op_seq: u32, retcode: Retcode) -> Vec<Delivery> {
@@ -671,7 +693,8 @@ pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
 pub(crate) mod tests {
     use open_shen_gcg_engine::{DeckList, FirstHand, Phase, SeatKind, SeatSetup, TestCatalog};
     use open_shen_proto::game::{
-        GCGOperationPass, GCGOperationRedraw, GCGPhaseType, gcg_operation,
+        GCGOperationOnStageSelect, GCGOperationPass, GCGOperationRedraw, GCGOperationReroll,
+        GCGPhaseType, gcg_operation,
     };
 
     use super::*;
@@ -1000,6 +1023,58 @@ pub(crate) mod tests {
             (vec![3], vec![3])
         );
         assert_eq!(room.server_seq, [3, 3]);
+    }
+
+    #[test]
+    fn the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        for uid in [1, 2] {
+            room.operate(Uid(uid), 1, &redraw(), &catalog, now);
+        }
+        for (uid, controller) in [(1, Controller::A), (2, Controller::B)] {
+            let card_guid = room.duel.field(controller).characters[0].get();
+            let select = op(gcg_operation::Op::OpSelectOnStage(
+                GCGOperationOnStageSelect {
+                    card_guid,
+                    ..GCGOperationOnStageSelect::default()
+                },
+            ));
+            room.operate(Uid(uid), 2, &select, &catalog, now);
+        }
+        let reroll = op(gcg_operation::Op::OpReroll(GCGOperationReroll::default()));
+        room.operate(Uid(1), 3, &reroll, &catalog, now);
+
+        let opened = room.operate(Uid(2), 3, &reroll, &catalog, now);
+
+        let current = room.duel.current();
+        let active = room.duel.field(current).characters[0].get();
+        let packets = |uid: u32| -> Vec<&Packet> {
+            opened
+                .iter()
+                .filter(|delivery| delivery.uid == Uid(uid))
+                .flat_map(|delivery| &delivery.packets)
+                .collect()
+        };
+        let (acting, waiting) = match current {
+            Controller::A => (1, 2),
+            Controller::B => (2, 1),
+        };
+        let preview = GCGSkillPreviewNotify {
+            onstage_card_guid: active,
+            controller_id: current.wire(),
+            ..GCGSkillPreviewNotify::default()
+        };
+        assert!(matches!(
+            packets(acting)[..],
+            [Packet::GCGMessagePackNotify(_), Packet::GCGSkillPreviewNotify(sent)]
+                if **sent == preview
+        ));
+        assert!(matches!(
+            packets(waiting)[..],
+            [Packet::GCGMessagePackNotify(_)]
+        ));
     }
 
     #[test]
