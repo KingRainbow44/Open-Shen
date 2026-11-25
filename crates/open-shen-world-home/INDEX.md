@@ -75,7 +75,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   an update).
   - [ ] **In-game:** put fish in a pond, then remove the pond in edit mode and save; placing the
     pond again shows it empty, and the fish can go into another pond.
-  - [ ] **In-game:** put three owned fish in a Fishpond (373601) in your realm; three fish swim in
+  - [x] **In-game:** put three owned fish in a Fishpond (373601) in your realm; three fish swim in
     the pond right away, at different spots, and after leaving and re-entering the realm.
   - [ ] **In-game:** take one fish out of that pond; it disappears without a reload and the others
     swim on.
