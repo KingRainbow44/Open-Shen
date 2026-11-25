@@ -389,12 +389,12 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
   - unit-tested: player-core `a_reached_level_s_reward_is_granted_once`, `a_level_above_the_player_s_answers_the_official_140`, `a_reward_the_bag_check_refuses_stays_untaken`, `the_take_request_answers_with_the_level_alone`, `a_taken_level_survives_a_save`
   - [x] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice arrive, and after a relog the rank 2 reward shows as claimed.
 - [x] **ACC-78** Lowering and restoring the world level from the Paimon menu (`AdjustWorldLevelReq`): only the limit or the pace below it, a 24 hour cooldown, refused in co-op and in a dungeon, raised along with a risen limit.
-  - unit-tested: player-core `world_level_can_be_lowered_by_two_and_not_again_within_the_cooldown`, `world_level_is_restored_to_the_limit_after_the_cooldown`, `only_the_limit_and_the_pace_below_it_are_accepted`, `the_adjust_request_is_refused_in_co_op_and_in_a_dungeon`, `a_risen_limit_raises_a_lowered_world_level_by_as_much`, `a_login_keeps_a_world_level_lowered_below_its_limit`
+  - unit-tested: player-core `world_level_can_be_lowered_by_one_and_not_again_within_the_cooldown`, `world_level_is_restored_to_the_limit_after_the_cooldown`, `only_the_limit_and_the_pace_below_it_are_accepted`, `the_adjust_request_is_refused_in_co_op_and_in_a_dungeon`, `a_risen_limit_raises_a_lowered_world_level_by_as_much`, `a_login_keeps_a_world_level_lowered_below_its_limit`
   - blocked: human decision (054 open question 3)
   - see also: MP-58, PRO-71
-  - [ ] **In-game:** lower the world level from the paimon menu at adventure rank 45; it shows world
-    level 3, a second change is refused until the 24 hour cooldown ends, then restoring shows world
-    level 5.
+  - [ ] **In-game:** lower the world level from the paimon menu at adventure rank 45; it shows one
+    below the limit (4 at limit 5), a second change is refused until the 24 hour cooldown ends, then
+    restoring shows the limit again.
 
 ### 1.10 Resin
 Crates: player-core (`basic/resin.rs`). Plans: 054, 055. Milestones: M4, M7.
@@ -11914,7 +11914,7 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
   - unit-tested: proto-v72 `v72_take_player_level_reward_req_reads_the_level_at_9`
   - [x] **In-game:** claim an Adventure Rank level reward; the gate trace shows `TakePlayerLevelRewardReq` on 8154 with the level at 9.
 - [x] **PRO-71** `AdjustWorldLevelReq` has a 7.2 command, so the world level button reaches its handler. Behaviour: ACC-78, MP-58.
-  - [ ] **In-game:** at Adventure Rank 30 or more, lower the World Level from the Adventure Rank page; the gate trace shows `AdjustWorldLevelReq` decoded, never undecodable, and the World Level drops by one.
+  - [ ] **In-game:** at a World Level limit of 3 or more, lower the World Level from the Adventure Rank page; the gate trace shows `AdjustWorldLevelReq` decoded, never undecodable, and the World Level drops by one.
   - [ ] **In-game:** on the world level page lower the world level, then raise it back; the gate
     trace shows `AdjustWorldLevelReq` on 4101 with the expected level at 1 and the current one at
     15, and the page shows the new level each time.
