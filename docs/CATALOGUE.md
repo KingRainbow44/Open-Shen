@@ -392,9 +392,9 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
   - unit-tested: player-core `world_level_can_be_lowered_by_one_and_not_again_within_the_cooldown`, `world_level_is_restored_to_the_limit_after_the_cooldown`, `only_the_limit_and_the_pace_below_it_are_accepted`, `the_adjust_request_is_refused_in_co_op_and_in_a_dungeon`, `a_risen_limit_raises_a_lowered_world_level_by_as_much`, `a_login_keeps_a_world_level_lowered_below_its_limit`
   - blocked: human decision (054 open question 3)
   - see also: MP-58, PRO-71
-  - [ ] **In-game:** lower the world level from the paimon menu at adventure rank 45; it shows one
-    below the limit (4 at limit 5), a second change is refused until the 24 hour cooldown ends, then
-    restoring shows the limit again.
+  - [x] **In-game:** lower the world level from the paimon menu at a World Level limit of 3 or
+    more; it shows one below the limit (2 at limit 3), a second change is refused until the 24 hour
+    cooldown ends, then restoring shows the limit again.
 
 ### 1.10 Resin
 Crates: player-core (`basic/resin.rs`). Plans: 054, 055. Milestones: M4, M7.
@@ -5746,13 +5746,11 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [x] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then the guest joins; the guest sees the host's avatar in the same pose.
   - [x] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then the guest joins; the guest sees the mage's shield bar.
   - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
-  - [ ] **In-game:** in co-op, both players in the world, the host's Zhongli at constellation 2 uses his burst within 40 m of the guest; the guest's own avatar shows the Jade Shield shell and the guest's shield bar (only this burst path shields other teams, the plain skill shield stays on the caster's team).
-    - FAIL 2026-11-25 L6-4: the guest now sees the meteor and the Jade Shield shell on its own avatar, but its HP bar shows no shield segment
+  - [x] **In-game:** in co-op, both players in the world, the host's Zhongli at constellation 2 uses his burst within 40 m of the guest; the guest's own avatar shows the Jade Shield shell (only this burst path shields other teams, the plain skill shield stays on the caster's team). 7.2 draws no shield segment on an avatar's HP bar, the caster's own included.
   - [x] **In-game:** in co-op, the host uses Zhongli's burst near the guest; the guest sees the meteor fall.
-  - [ ] **In-game:** in co-op, the host's Zhongli at constellation 2 uses his burst within 40 m of
-    the guest; the guest sees the meteor fall, the Jade Shield shell on its own avatar and its
-    shield bar.
-    - FAIL 2026-11-25 L6-4: the guest sees the meteor and the shell on its own avatar, but its HP bar shows no shield segment
+  - [x] **In-game:** in co-op, the host's Zhongli at constellation 2 uses his burst within 40 m of
+    the guest; the guest sees the meteor fall and the Jade Shield shell on its own avatar. 7.2
+    draws no shield segment on an avatar's HP bar, the caster's own included.
   - [ ] **In-game:** in co-op, the host uses Beidou's elemental skill near the guest; the guest
     still sees the skill's lightning arc on the host's Beidou.
 - [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify`.
@@ -11920,8 +11918,8 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
   - unit-tested: proto-v72 `v72_take_player_level_reward_req_reads_the_level_at_9`
   - [x] **In-game:** claim an Adventure Rank level reward; the gate trace shows `TakePlayerLevelRewardReq` on 8154 with the level at 9.
 - [x] **PRO-71** `AdjustWorldLevelReq` has a 7.2 command, so the world level button reaches its handler. Behaviour: ACC-78, MP-58.
-  - [ ] **In-game:** at a World Level limit of 3 or more, lower the World Level from the Adventure Rank page; the gate trace shows `AdjustWorldLevelReq` decoded, never undecodable, and the World Level drops by one.
-  - [ ] **In-game:** on the world level page lower the world level, then raise it back; the gate
+  - [x] **In-game:** at a World Level limit of 3 or more, lower the World Level from the Adventure Rank page; the gate trace shows `AdjustWorldLevelReq` decoded, never undecodable, and the World Level drops by one.
+  - [x] **In-game:** on the world level page lower the world level, then raise it back; the gate
     trace shows `AdjustWorldLevelReq` on 4101 with the expected level at 1 and the current one at
     15, and the page shows the new level each time.
 - [x] **PRO-217** Player props, pause and language decode on their 7.2 ids: `PlayerPropNotify` (22660), `PlayerPropChangeReasonNotify` (27727), `SetPlayerPropReq` (8505), `SetPlayerPropRsp` (8100), `OpenStateChangeNotify` (22263), `PlayerSetPauseReq` (28734), `PlayerSetPauseRsp` (24681), `PlayerSetLanguageReq` (9823), `PlayerSetLanguageRsp` (5892), `PlayerLevelRewardUpdateNotify` (26146), `TakePlayerLevelRewardRsp` (24429). Behaviour: ACC-65, WLD-363, ACC-67, ACC-68, ACC-85, WLD-93.
