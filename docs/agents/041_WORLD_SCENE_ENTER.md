@@ -217,18 +217,18 @@ pub enum TransferDest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransferReason {
     Login, DungeonReviveOnWaypoint, DungeonEnter, DungeonQuit, Gm, QuestRollback, Revival,
-    PersonalScene, TransPoint, ClientTransmit, ForceDragBack, TeamJoin, TeamBack, Lua,
+    PersonalScene, TransPoint, ClientTransmit, ForceDragBack, TeamKick, TeamJoin, TeamBack, Lua,
     HostFromSingleToMp, AnchorPoint, ReloadTerrain, EnterHome, ExitHome, ChangeHomeModule,
     HomeSceneJump, TalkExec,
 }
 
 impl TransferReason {
-    /// EnterReason wire codes: 1, 12, 13, 14, 21, 31, 32, 41, 42, 43, 44, 52, 53, 56, 58, 60,
+    /// EnterReason wire codes: 1, 12, 13, 14, 21, 31, 32, 41, 42, 43, 44, 51, 52, 53, 56, 58, 60,
     /// 62, 64, 65, 66, 68, 78.
     pub const fn code(self) -> u32;
     /// The reason whose `code` this is; carries a cross-world move's reason across the gate.
     pub fn from_code(code: u32) -> Option<Self>;
-    /// Vision for the arriving avatar (agent): Login, TeamJoin, TeamBack MEET; Revival,
+    /// Vision for the arriving avatar (agent): Login, TeamJoin, TeamBack, TeamKick MEET; Revival,
     /// DungeonReviveOnWaypoint REBORN; everything else TRANSPORT.
     pub const fn vision(self) -> VisionType;
 }
