@@ -2841,13 +2841,17 @@ Crates: script. Plans: 053. Milestones: M2, M8.
   - blocked: human decision (053 open question on `StopReminderNotify` 4838 and
     `SetLimitOptimizationNotify`)
 - [ ] **WLD-161** The reference-only name `CreateVariable` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 - [ ] **WLD-366** The reference-only name `GetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 - [ ] **WLD-367** The reference-only name `SetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 - [ ] **WLD-368** The reference-only name `GetMonsterID` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback
+  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
+  - blocked: human decision (053 open question on the reference-only names)
 
 ### 3.10 ScriptLib: groups, variables and suites
 Crates: script (`fns/group.rs`, `fns/log.rs`). Plans: 053. Milestones: M2.
@@ -7189,6 +7193,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - [x] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 - [ ] **QST-241** Living Beings shows the captured or caught count on capture and fish entries (`QueryCodexMonsterBeKilledNumRsp.be_captured_num_list`).
   - partial: the kill counts answer / the captured list is always 0
+  - blocked: server data (079 "Codex capture and fish counts")
   - [ ] **In-game:** catch an animal with the capture net, then open its Living Beings entry; the captured count reads 1.
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`

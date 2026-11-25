@@ -254,7 +254,11 @@ Books and artifacts, as official does them:
   unlocks only on the next piece of that set and rank obtained (official has no login step for
   it; see open question 2).
 - Fishing and the capture widget (official `onFishingSucc`, `onCaptureSuccEvent`): no input or
-  producer exists.
+  producer exists. Official 3.4 unlocks the fish's entry on a catch and the captured animal's
+  when its widget config's `is_enter_codex` is set, bumps the killed count for a fish and the
+  captured count for a capture, and answers both per entry (Requests). The 7.2 page reads the
+  two lists by count type in a way 3.4's lists do not fit, so the counts wait on open question 4
+  (`079#codex-capture-and-fish-counts`).
 
 ### Codex state
 
@@ -306,7 +310,7 @@ Requests:
 
 - `QueryCodexMonsterBeKilledNumReq { codex_id_list }`: a repeated id answers `FAIL` with empty
   lists (official set size check); else per id in order the kill count, 0 while the entry is not
-  unlocked, and a captured count of 0.
+  unlocked, and a captured count of 0 (open question 4).
 - `ViewCodexReq { type_data_list }` (official `viewCodex`): each listed id that is unlocked and not
   yet viewed becomes viewed and is echoed with `have_viewed` true; the rest are left out. The
   newly viewed tutorials' push tips are then read and rewarded together, all or nothing (official
@@ -568,6 +572,15 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
    first, then the recent list in its order; the last read pair only once every tutorial is viewed
    (Progress 11-23 08:50:16). The relog matched this; with the recent list unbuilt, the page opens
    on the first unviewed entry.
+4. Capture and fish counts in `QueryCodexMonsterBeKilledNumRsp` (QST-241). Official 3.4 sums
+   per entry the kills and fish catches into `be_killed_num_list` and the capture widget catches
+   into `be_captured_num_list`. The 7.2 page reads field 3 (killed) for kill and capture count
+   entries and field 10 (captured) for fish entries (009, 11-23), so 3.4's lists show a fish 0
+   caught and a capture entry its kills: the 7.2 server fills them differently, and how is not
+   recovered (`079#codex-capture-and-fish-counts`). Build 3.4's counts anyway (nothing changes on
+   the 7.2 page), put fish catches in the captured list as the 7.2 page reads it (agent guess,
+   capture entries still unknown), or wait for a recording? Recommended: wait for the recording.
+   Built: nothing; field 10 stays 0 (agent).
 
 ## Progress
 
@@ -682,3 +695,8 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
     group index test, the save golden and the real-pack test (the seven grouped entries and the
     limit 5) were written with their code.
   - In-game check on this crate's `INDEX.md` (`src/codex/handlers.rs`), not run.
+- [11-25-2026] (13:51:04) `feat/world-script-variable-bindings`: QST-241 (capture and fish counts)
+  not built. Official 3.4's counts (Requests, "Fishing and the capture widget") do not fit the 7.2
+  page's reading of the two lists, and the 7.2 server's fill is server data
+  (`079#codex-capture-and-fish-counts`); open question 4 asks how to go on. QST-241 is now blocked
+  on that entry.
