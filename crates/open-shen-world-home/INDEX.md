@@ -77,7 +77,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
     pond again shows it empty, and the fish can go into another pond.
   - [x] **In-game:** put three owned fish in a Fishpond (373601) in your realm; three fish swim in
     the pond right away, at different spots, and after leaving and re-entering the realm.
-  - [ ] **In-game:** take one fish out of that pond; it disappears without a reload and the others
+  - [x] **In-game:** take one fish out of that pond; it disappears without a reload and the others
     swim on.
   - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, put owned fish in the scene's
     own fishpond; they swim in it, stay listed after a relog, and a visiting friend sees them too.
