@@ -7179,7 +7179,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - unit-tested: feature-achievement `kills_count_even_after_the_entry_is_unlocked`, `kill_counts_answer_0_until_the_entry_is_unlocked`, `a_repeated_codex_id_fails_the_query`
   - [x] **In-game:** kill a monster type never killed before; the Archive's living beings page shows it with a kill count of 1.
   - [x] **In-game:** in co-op, let one player hit a monster and another land the kill; both players' Archive pages show the kill.
-  - [ ] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
+  - [x] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 - [ ] **QST-241** Living Beings shows the captured or caught count on capture and fish entries (`QueryCodexMonsterBeKilledNumRsp.be_captured_num_list`).
   - partial: the kill counts answer / the captured list is always 0
   - [ ] **In-game:** catch an animal with the capture net, then open its Living Beings entry; the captured count reads 1.
