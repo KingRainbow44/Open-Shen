@@ -9988,7 +9988,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: feature-gcg `going_back_forwards_to_the_duel`, `declining_to_go_back_gives_the_duel_up_forgets_it_and_answers_at_once`, `going_back_relinks_a_running_duel_and_no_game_drops_it`, `going_back_to_no_duel_answers_no_game`; multi `back_to_duel_rebinds_the_seat_to_the_new_game_server`; game `a_back_answered_for_the_duel_played_rejoins_its_table`, `a_back_for_another_verify_code_is_stale`
   - see also: PRO-143
   - [x] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the client closes the prompt and stays in the world, and a new duel can be started.
-  - [x] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the duel table loads again with the duel as it was.
+  - [ ] **In-game:** leave a running duel by relogging, then accept the prompt to go back; the duel table loads again with the duel as it was.
   - [x] **In-game:** start a world NPC duel and get past "Preparing..." (the client sends `GCGInitFinishReq` 28305), relog at the table, then relog again in the open world; after each loading screen the "unfinished round" prompt shows, and the gate trace has `GCGGameBriefDataNotify` 8691 after `PostEnterSceneReq`, not in the login burst.
 - [x] **GCG-27** The client's ask for the duel (`GCGAskDuelReq`) is answered by multi's board, or refused at once with no duel; a stuck duel leaves no "Failed to connect to match" dialog behind.
   - unit-tested: feature-gcg `asking_for_a_duel_outside_one_answers_fail`; game `an_answered_ask_forwards_multis_board_as_it_came`, `an_ask_multi_has_no_duel_for_answers_no_game_and_one_never_answered_fail`, `a_no_game_ask_for_the_duel_played_forgets_it_and_leaves_the_table`
@@ -10224,6 +10224,10 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
   - blocked: server data (079 "GCG AI trees and timing")
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init) / skill preview results (the notify names only the side and its active character) and PvE intentions
+  - blocked: human decision (037 open question 3: build PvE intentions, which official 3.4 never sends)
+  - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`
+  - [ ] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
 
 ### 12.13 Card behaviour (authored scripts)
 Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trigger.rs`, `ops.rs`), resource pack (`Server/Gcg/Skill/`). Plans: 076, 018. Milestone: M8.

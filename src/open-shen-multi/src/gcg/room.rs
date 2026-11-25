@@ -4,12 +4,12 @@ use std::time::{Duration, Instant};
 
 use open_shen_gcg_engine::ai::{AiTree, decide};
 use open_shen_gcg_engine::{
-    ActionKind, Awaiting, CardCatalog, CardId, Controller, DeckId, Duel, DuelSetup, DuelTime,
-    EndReason, OpError, Operation, Outcome, Pack, SetupError,
+    ActionKind, Awaiting, CardCatalog, CardId, CardSnapshot, Controller, DeckId, Duel, DuelSetup,
+    DuelTime, EndReason, OpError, Operation, Outcome, Pack, SetupError,
 };
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    GCGAskDuelRsp, GCGHeartBeatNotify, GCGOperation, GCGSkillPreviewNotify,
+    GCGAskDuelRsp, GCGDuel, GCGHeartBeatNotify, GCGOperation, GCGSkillPreviewNotify,
 };
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle};
@@ -104,6 +104,10 @@ pub(crate) struct Room {
     duel: Duel,
     /// Every applied operation in order: player operations, timeout defaults and AI moves.
     pub(crate) ops: Vec<(Controller, Operation)>,
+    /// Every pack since the start, unrendered; official `history_msg_pack_vec_`.
+    history: Vec<Pack>,
+    /// Each viewer's cards once the duel started; official `recordHistoryCard`.
+    start_cards: [Vec<CardSnapshot>; 2],
     pub(crate) seats: [Seat; 2],
     pub(crate) server_seq: [u32; 2],
     created: Instant,
@@ -133,6 +137,8 @@ impl Room {
             rules_fingerprint: catalog.fingerprint(),
             duel,
             ops: Vec::new(),
+            history: Vec::new(),
+            start_cards: Default::default(),
             seats: new.seats,
             server_seq: [0; 2],
             created: now,
@@ -153,10 +159,12 @@ impl Room {
         now: Instant,
     ) -> Result<Self, ReplayError> {
         let mut room = Self::create(new, catalog, now)?;
-        room.duel.start(catalog, DuelTime(0));
+        room.history = room.duel.start(catalog, DuelTime(0));
+        room.record_start_cards();
         for (index, (who, op)) in ops.iter().enumerate() {
-            if let Err(error) = room.duel.apply(catalog, *who, op.clone(), DuelTime(0)) {
-                return Err(ReplayError::Refused { index, error });
+            match room.duel.apply(catalog, *who, op.clone(), DuelTime(0)) {
+                Ok(packs) => room.history.extend(packs),
+                Err(error) => return Err(ReplayError::Refused { index, error }),
             }
         }
 
@@ -240,6 +248,7 @@ impl Room {
 
         self.state = RoomState::Running;
         let packs = self.duel.start(catalog, self.duel_time(now));
+        self.record_start_cards();
 
         let deliveries = self.broadcast(&packs);
         self.finish_if_over(now);
@@ -311,14 +320,42 @@ impl Room {
         let viewer = self.controller_of(uid)?;
         let server_seq = self.server_seq[viewer.index()];
         let allowed = self.allowed();
-        let duel = wire::duel_snapshot(
+        let mut duel = wire::duel_snapshot(
             &self.duel, catalog, viewer, &self.meta, server_seq, &allowed,
         );
+
+        let loading = matches!(
+            self.seats[viewer.index()],
+            Seat::Player {
+                link: Link::Loading,
+                ..
+            }
+        );
+        if !loading {
+            self.fill_history(&mut duel, viewer, catalog);
+        }
 
         Some(GCGAskDuelRsp {
             duel: Some(duel),
             ..GCGAskDuelRsp::default()
         })
+    }
+
+    /// Official `fillDuelInfo`'s history; a seat still loading has been sent nothing yet.
+    fn fill_history(&self, duel: &mut GCGDuel, viewer: Controller, catalog: &CardCatalog) {
+        duel.history_msg_pack_list = self
+            .history
+            .iter()
+            .map(|pack| wire::message_pack(&self.duel.render(pack, viewer), self.meta.epoch_ms))
+            .collect();
+        duel.history_card_list = self.start_cards[viewer.index()]
+            .iter()
+            .map(|card| wire::card_with_skills(card, catalog))
+            .collect();
+    }
+
+    fn record_start_cards(&mut self) {
+        self.start_cards = Controller::ALL.map(|viewer| self.duel.view(viewer).cards);
     }
 
     /// Official `GCGPhaseStart` allows each seat until it is ready, the AI at once; then the waits.
@@ -540,6 +577,7 @@ impl Room {
             return Vec::new();
         }
 
+        self.history.extend_from_slice(packs);
         let mut deliveries = Vec::new();
         for viewer in Controller::ALL {
             let Seat::Player { uid, game, link } = self.seats[viewer.index()] else {
@@ -700,8 +738,9 @@ pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
 pub(crate) mod tests {
     use open_shen_gcg_engine::{DeckList, FirstHand, Phase, SeatKind, SeatSetup, TestCatalog};
     use open_shen_proto::game::{
-        GCGDiceSideType, GCGOperationOnStageSelect, GCGOperationPass, GCGOperationPlayCard,
-        GCGOperationReboot, GCGOperationRedraw, GCGOperationReroll, GCGPhaseType, gcg_operation,
+        GCGDiceSideType, GCGMessagePack, GCGOperationOnStageSelect, GCGOperationPass,
+        GCGOperationPlayCard, GCGOperationReboot, GCGOperationRedraw, GCGOperationReroll,
+        GCGPhaseType, gcg_operation,
     };
 
     use super::*;
@@ -1307,6 +1346,64 @@ pub(crate) mod tests {
         assert_eq!(notify_seqs(&back, 2), [3]);
         let asked = room.ask(Uid(2), &catalog).unwrap();
         assert_eq!(asked.duel.unwrap().server_seq, 3);
+    }
+
+    fn pushed_packs(deliveries: &[Delivery], uid: u32) -> Vec<GCGMessagePack> {
+        deliveries
+            .iter()
+            .filter(|delivery| delivery.uid == Uid(uid))
+            .flat_map(|delivery| &delivery.packets)
+            .filter_map(|packet| match packet {
+                Packet::GCGMessagePackNotify(notify) => Some(notify.msg_pack_list.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+
+    #[test]
+    fn an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(new_room([player(1), player(2)]), &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+        let mut pushed = room.init_finished(Uid(2), &catalog, now);
+        let started = room.ask(Uid(2), &catalog).unwrap().duel.unwrap();
+
+        room.disconnected(Uid(2), now);
+        pushed.extend(room.operate(Uid(1), 1, &redraw(), &catalog, now));
+        room.back(Uid(2), ServerId::new(GAME).unwrap());
+        pushed.extend(room.operate(Uid(2), 1, &redraw(), &catalog, now));
+        let own = room.ask(Uid(1), &catalog).unwrap().duel.unwrap();
+        let asked = room.ask(Uid(2), &catalog).unwrap().duel.unwrap();
+
+        assert_eq!(asked.history_card_list, started.card_list);
+        assert_eq!(own.history_msg_pack_list, pushed_packs(&pushed, 1));
+        let history = &asked.history_msg_pack_list;
+        assert_eq!(history.len(), own.history_msg_pack_list.len());
+        assert!(pushed_packs(&pushed, 2).len() < history.len());
+        assert_ne!(
+            *history, own.history_msg_pack_list,
+            "rendered for its own viewer"
+        );
+    }
+
+    #[test]
+    fn the_ask_that_starts_the_duel_carries_no_history() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = Room::create(
+            new_room([player(1), Seat::Ai { deck: DeckId(7) }]),
+            &catalog,
+            now,
+        )
+        .unwrap();
+
+        room.start_on_ask(Uid(1), &catalog, now);
+        let duel = room.ask(Uid(1), &catalog).unwrap().duel.unwrap();
+
+        assert!(duel.history_msg_pack_list.is_empty());
+        assert!(duel.history_card_list.is_empty());
     }
 
     #[test]

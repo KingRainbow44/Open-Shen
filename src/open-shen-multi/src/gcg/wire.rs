@@ -68,7 +68,7 @@ pub(crate) fn pack_notify(packs: &[Pack], epoch_ms: u64, server_seq: u32) -> GCG
     }
 }
 
-fn message_pack(pack: &Pack, epoch_ms: u64) -> GCGMessagePack {
+pub(crate) fn message_pack(pack: &Pack, epoch_ms: u64) -> GCGMessagePack {
     GCGMessagePack {
         msg_list: pack
             .msgs
@@ -641,7 +641,7 @@ fn bare_card(card: &CardSnapshot) -> GCGCard {
 }
 
 /// A shown card lists its skills, as official `GCGCard::toClient` does for the snapshot.
-fn card_with_skills(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard {
+pub(crate) fn card_with_skills(card: &CardSnapshot, catalog: &CardCatalog) -> GCGCard {
     let skills = catalog
         .character(card.id)
         .map(|character| character.skills.as_slice())

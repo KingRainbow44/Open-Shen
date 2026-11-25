@@ -617,7 +617,13 @@ Room life:
    player back: the seat turns `Ready`, re-bound to the notify's `game` when it names one (agent).
 4. **Ask** and **back** (rpc): the snapshot for that viewer (`GCGAskDuelRsp` or
    `GCGBackToDuelRsp`), taken after every pack already pushed. `back` also re-binds the seat's
-   game to the envelope sender, since a reconnect may land on another game server.
+   game to the envelope sender, since a reconnect may land on another game server. As official
+   `fillDuelInfo`, the snapshot carries the history: every pack sent since the start, rendered
+   for the viewer (`history_msg_pack_list`, official `history_msg_pack_vec_`), and the cards the
+   viewer saw once the duel started (`history_card_list`, official `recordHistoryCard`, which
+   keeps the cards not hidden then). The room holds both in memory and a replay rebuilds them. A
+   seat still loading, so the ask that starts the duel, gets no history: official has sent it
+   nothing before its init finish (agent).
 5. **Tick**: `Room::tick` calls `Duel::tick`, which runs the default operation of each expired
    timer (076 decides it) and returns every `(Controller, Operation, packs)` it ran; each pair is
    appended to the operation log before its packs go out. An AI seat whose turn it is acts when
@@ -1054,6 +1060,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
    (`new_character_index_list`) do, and in which phases are they allowed? Official 3.4 has
    neither operation, and neither 076 nor this plan defines them, so the wire refuses both as
    unsupported (GCG-30).
+3. Build PvE intentions anyway? Official 3.4's `PVEIntentionMgr` runs only for a
+   `GCGMonsterController`, which its controller factory never creates (it makes player and AI
+   controllers only), and it needs the deck's adventure rule and the adventure rule table, which
+   the 7.2 client does not carry (GCG-68).
 
 ## Progress
 
@@ -1265,3 +1275,11 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
     is a think time. Recorded on
     `079#gcg-ai-trees-and-timing`; `gcg.ai_think_ms` stays.
   - In-game check on `src/open-shen-multi/INDEX.md` (`src/limits.rs`), not run.
+- [11-25-2026] (15:23:12) On `feat/gcg-engine-client-operations`: `GCGOperationVehicle` is the
+  engine's attack, and a seat past its init gets the official history on its snapshot (step 4,
+  the wire paragraph). Tests `operations_map_onto_the_engines_and_a_technique_is_an_attack` and
+  `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, seen failing
+  first; `the_ask_that_starts_the_duel_carries_no_history` passed before the change and pins the
+  loading seat's rule against filling history for every ask. In-game checks on GCG-30
+  and GCG-68 in the catalogue, not run; GCG-26's go-back check is unticked, since the snapshot
+  it loads now carries the history.
