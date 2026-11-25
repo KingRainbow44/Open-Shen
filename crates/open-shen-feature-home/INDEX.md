@@ -32,7 +32,8 @@ is 052's.
   the blueprint slots, the wood exchange counts).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/resource.rs`: `Accrual`, `RealmResources`, `Terms`, `accrue`, `take_all`, `next_refresh`,
-  the refresh timer and both take requests.
+  the refresh timer, both take requests and `on_clock_rewound` (both stores moved back by a live
+  rewind, then resent).
 - `src/return_share.rs`: The furniture return talent's parser and material share.
 - `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`, `on_spot_rolled` (052's roll
   outside the home; a newer week drops every realm's spot).
