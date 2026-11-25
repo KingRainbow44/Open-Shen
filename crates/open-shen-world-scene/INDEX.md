@@ -163,7 +163,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat
     from the map; both loading screens clear and the avatar stands on the chosen waypoint (in
     with `EnterHome` 64, out with `TransPoint` 42 and `ENTER_JUMP`, as official, 033).
-  - [ ] **In-game:** walk somewhere, force-close the client, relaunch it and log in within two
+  - [x] **In-game:** walk somewhere, force-close the client, relaunch it and log in within two
     minutes; the avatar stands where it was, and doing it again from a second spot lands on that
     second spot, not the first (`Resume` reads the live last valid position).
   - [x] **In-game:** enter the own home from the teapot, walk a few steps and relog from the
