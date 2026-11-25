@@ -86,6 +86,7 @@ crates/open-shen-world-home/src/
   module.rs        HomeModules, ModuleState, change_module(), live scenes
   scenes.rs        spawning the exterior and room scenes, jump, home transfer points
   arrangement.rs   SceneArrangement and its parts, from_client(), to_client()
+  bgm.rs           check_bgm(), change_bgm(): the realm music
   validate.rs      validate(), ArrangementFacts, ArrangementError (pure)
   defaults.rs      default_grant(): the default furniture an entered scene gives its owner (pure)
   comfort.rs       comfort per block and module (pure)
@@ -234,9 +235,15 @@ pub fn change_module(world: &mut World, module_id: u32) -> Result<(), HomeError>
   Whether the module is unlocked is 075's fact, read from `HomeUnlocks`.
 - `HomeSceneJumpReq { is_enter_room_scene }`: transfer the player between exterior and room
   (to the main house door or the room born point). `HomeTransferReq { guid, .. }`: transfer to a
-  furniture piece by guid in either live scene of the module (official `getTransferScenePoint`
-  searches every scene of the module and moves the player to the scene it is found in) or to the
-  main house. The safe point, as official: the exterior's scene script `born_pos` and
+  teleport point by guid in either live scene of the module (official `getTransferScenePoint`
+  searches every scene of the module and moves the player to the scene it is found in) or, with
+  the post-3.4 `is_transfer_to_main_house` flag, to the main house's stored pose (3.4 has no such
+  flag). The point is official's transfer map (`fillTransferPoint`, `scenes::transfer_points`):
+  every `TeleportPoint` piece among the unlocked blocks' `deployed`, moved by `groups::absolute`
+  (the block centre), then `getFurnitureTransferPoint`: the position plus the 017
+  `TransferOffset` position turned by the piece's rotation, the rotation composed with the
+  offset's yaw (world-gadget `child_pose`); a piece without an offset row sends to its own moved
+  pose. Any other guid answers `FAIL` (official -1). The safe point, as official: the exterior's scene script `born_pos` and
   `born_rot` (`TransferDest::Born` on the module's exterior), from either live scene.
 - Every home scene entry after the first of a world, the room jump and the way back included, is
   sent `HomeBasicInfoNotify` again (client recovery, 7.2): the 7.2 client asks for the scene's
@@ -532,6 +539,42 @@ Group state is not saved, as official (human): the home scenes' `saveGroupToBin`
 the `SceneBin` inside `HomeSceneBin` never carries group state, and a home group starts fresh each
 time its scene loads. Nothing goes into the owner's block blobs either.
 
+### Music (`bgm.rs`)
+
+Official 3.4 `PlayerHomeHandler::onHomeChangeBgmReq` and `checkHomeBgmUsable`.
+
+```rust
+/// Official `checkHomeBgmUsable` without its room and exterior flags, unnamed in 7.2.
+pub fn check_bgm(
+    tables: &HomeTables,
+    unlocked: &BTreeSet<u32>,
+    scene: &SceneArrangement,
+    bgm_id: u32,
+) -> Result<(), Retcode>;
+/// Official `onHomeChangeBgmReq`: the owner's scene takes the music, told to its players.
+pub fn change_bgm(world: &mut World, uid: Uid, bgm_id: u32) -> Result<(), Retcode>;
+```
+
+- `change_bgm`, in official order: not in a home world `HOME_PLAYER_NOT_IN_HOME_WORLD`; not the
+  owner `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`; edit mode (entering or editing)
+  `HOME_IN_EDIT_MODE`; no current scene `CUR_SCENE_IS_NULL`; no current module `HOME_UNKOWN`;
+  the player's scene not a scene of the module `HOME_PLAYER_NOT_IN_HOME_WORLD`; then
+  `check_bgm`. On success the scene's `bgm_id` is stored (saved with the module, sent in
+  `HomeSceneArrangementInfo.bgm_id` on every arrangement answer) and `HomeChangeBgmNotify` goes
+  to the players of that scene (official `Scene::notifyAllPlayer`, not the whole home).
+- `check_bgm`: `bgm_id` 0 passes; else the scene's `arrange_counts` must hold a piece of special
+  type `ChangeBgmFurniture` (official `has_change_bgm_furniture`,
+  `HOME_BGM_FURNITURE_NOT_FOUND`), the bgm must have a `HomeWorldBgmExcelConfigData` row
+  (`HOME_BGM_ID_NOT_FOUND`) and be `isDefaultUnlock` or in `HomeUnlocks::bgms`
+  (`HOME_BGM_NOT_UNLOCKED`, official `isHomeBgmUnlocked`).
+- Not built: official's `HOME_BGM_NOT_SUPPORT_BY_CUR_SCENE` (9795) from the row's
+  `is_world_scene_usable` and `is_room_scene_usable`. Client recovery: the 7.2 table names
+  neither; two obfuscated keys (`HLMIJBGKOCO`, `NKMBDGCHEMA`) are true on all 232 rows and
+  cannot be told apart, so with 7.2 data official would refuse nothing here.
+- Not built: official's same check on a saved arrangement's `bgm_id` (`checkArrangementData`
+  after the suite check); `ArrangementFacts` carries no unlocked bgms.
+- `HomeBasicInfo` has no music field in 3.4 or 7.2; the music on entry is the arrangement's.
+
 ### Mark points (`marks.rs`)
 
 Official 3.4 `HomeSceneComp::fillHomeMarkPointNotify` and `sendHomeMarkPointNotify`: the realm
@@ -562,9 +605,8 @@ pub fn send_mark_points(world: &mut World, to: Recipient);
   17 are unchanged), 0 for an empty or unknown type or a piece with no row.
 - Positions as official: companions, fields, suites and the main house at their stored
   position; deployed pieces moved by `groups::absolute` (the block's centre, official
-  `updateAbsolutePosition`); a teleport point further by its piece rotation turning the
-  `HomeWorldExtraFurnitureExcelConfigData` offset (017 `transfer_offsets`, official
-  `getFurnitureTransferPoint`; none: no offset).
+  `updateAbsolutePosition`); a teleport point at its transfer point (`scenes::transfer_points`,
+  the same map `HomeTransferReq` reads).
 - `teapot_spirit_pos` is the scene's `djinn_pos` on every scene; `safe_point_pos` only where
   `safe_point` answers, which `send_mark_points` does for a `SCENE_HOME_WORLD` scene with its
   scene script `born_pos` (`SceneLayouts`).
@@ -1203,6 +1245,8 @@ the room's comfort). `notify_after_init(world, uid)` sends `HomePlantInfoNotify`
 | `CusmtomGadgetConfigIdExcelConfigData` (sic) | a part's gadget and item | present (299) |
 | `BinOutput/Gadget` `misc.customGadgetNode.slotMap` | a custom gadget's slots | present (39 configs) |
 | `ConstValueExcelConfigData` `CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM` | nodes per tree | present (20) |
+| `HomeWorldBgmExcelConfigData` `bgmID`, `isDefaultUnlock` | the realm music check (`bgm.rs`) | present (232, 6 default); the room and exterior usable flags obfuscated, unread |
+| `HomeWorldExtraFurnitureExcelConfigData` `ICAAMNNDCNM` | a teleport point's offset and yaw | present (one teleport row, 373501: `0, 0, 2, 45`) |
 | home scene Lua (`scene2001` ...) | home groups | 7.1-era set; check coverage in 018 |
 
 ## Tests
@@ -1334,7 +1378,18 @@ Unit tests:
   `changing_module_despawns_the_old_scenes_it_does_not_reuse`,
   `an_old_scene_goes_when_its_last_player_leaves_it`,
   `a_room_change_replaces_the_old_room_with_the_new_ones_default`.
-- `scenes.rs`: `a_piece_is_found_in_the_other_live_scene`.
+- `scenes.rs`: `a_teleport_point_lands_past_its_block_centre_by_its_turned_offset_and_yaw`,
+  `only_the_open_blocks_teleport_points_are_transfer_points`,
+  `a_teleport_point_without_an_offset_row_sends_to_its_own_pose`,
+  `a_transfer_point_is_found_in_the_other_live_scene_and_no_other_piece_is_one`.
+- `bgm.rs`: `no_music_is_always_usable_even_without_a_music_box`,
+  `a_scene_without_a_music_box_is_refused_any_music`, `music_missing_from_the_table_is_refused`,
+  `locked_music_needs_its_unlock_and_default_music_is_open_to_all`,
+  `the_owner_sets_the_music_of_their_scene_and_its_players_are_told`,
+  `a_visitor_and_an_owner_in_edit_mode_are_refused`,
+  `a_request_outside_a_home_is_refused_as_not_in_a_home_world`. The music heard by the scene's
+  players and the landing at a teleport point are in-game checks (`docs/CATALOGUE.md` HOM-34,
+  HOM-102).
 - `custom_tree.rs`: `a_tree_counts_its_parts_but_not_a_slots_default`,
   `a_pass_part_is_counted_apart_from_the_needed_ones`,
   `a_custom_gadget_part_has_its_own_slots_checked`, `an_empty_necessary_slot_is_refused`,
@@ -1516,8 +1571,13 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [ ] `HomeMarkPointNotify` outside the home (official `PlayerHomeComp::sendHomeMarkPointNotify`
   on login and when the owner leaves) and on a companion's costume change: needs the
   arrangement in 032's snapshot.
-- [ ] `HomeChangeBgmReq` handler (7.2 id recovered, 009): official sets the scene's `bgm_id`,
-  answers and sends `HomeChangeBgmNotify`; not built.
+- [x] `HomeChangeBgmReq` handler (`bgm.rs`): official's checks, the scene's `bgm_id` stored,
+  `HomeChangeBgmNotify` to the scene's players; tests first.
+- [ ] The music's room and exterior usability (9795): client recovery of the two 7.2 keys.
+- [ ] The music check on a saved arrangement (official `checkArrangementData`): needs the unlocked
+  bgms in `ArrangementFacts` (the seam).
+- [x] `HomeTransferReq` by guid to the transfer map's point (block centre, offset, yaw), as
+  official; tests first.
 - [x] A save when the owner leaves the home: `HomeOwnerLeft`, saved by 033's home save.
 - [x] `INDEX.md` with in-game items; full gate.
 - [x] A 7.2 save listing only some blocks: the rest kept as they are (step 2); tests first.
@@ -1951,3 +2011,20 @@ None.
     where official goes to the transfer map's moved and offset point; reported, not changed.
   - Tests seen failing on `todo!()` first. In-game checks recorded unticked in the crate's
     `INDEX.md`.
+- [11-25-2026] (08:37:22) `fix/world-home-bgm-and-transfer-point`: `bgm.rs` (design in "Music")
+  and the transfer point (design in "Modules and scenes").
+  - `HomeChangeBgmReq` is handled (official order of checks, the scene keeps the music,
+    `HomeChangeBgmNotify` to that scene's players as official `Scene::notifyAllPlayer`, not to
+    the whole home). 017 reads `HomeWorldBgmExcelConfigData`; the types crate gains
+    `HOME_UNKOWN` and the three `HOME_BGM_*` retcodes used.
+  - Not built: the room and exterior usability refusal (9795; the 7.2 keys are not told apart,
+    client recovery, both candidates true on every row) and the bgm check on a saved
+    arrangement (needs the unlocked bgms in `ArrangementFacts`).
+  - `HomeTransferReq` by guid now lands at official's transfer point, shared with the map marks:
+    017's `TransferOffset` keeps the yaw official composes into the rotation. A guid that is no
+    teleport point of an unlocked block answers `FAIL` as official, where any piece was a target
+    before.
+  - Outside this task: 075's `HomeAllUnlockedBgmIdListNotify` lists only items unlocked, where
+    official `sendAllUnlockedBgmIdListNotify` adds every `isDefaultUnlock` row; reported.
+  - Client recovery, nothing for 079. Tests seen failing on `todo!()` first. In-game checks in
+    `docs/CATALOGUE.md` (HOM-34, HOM-102), unticked.
