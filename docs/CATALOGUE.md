@@ -9543,8 +9543,8 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - unit-tested: feature-home `leaving_the_home_keeps_the_realm_map_and_sends_it`; game `only_the_owner_leaving_its_home_keeps_and_sends_the_realm_map`, `the_login_burst_outside_the_home_sends_the_basic_and_comfort_info`
   - blocked: server data (079 "Home block auto-gen configs")
   - see also: HOM-106
-  - [x] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
-  - [x] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
+  - [ ] **In-game:** open the realm's map; the main house, the safe point and each placed companion show as map marks.
+  - [ ] **In-game:** enter your realm and open the map; the teapot spirit, placed companions and the
     safe point show as marks, and the map's safe point teleport lands at the exterior's spawn.
   - [ ] **In-game:** in edit mode place a teleport waypoint furnishing (373501) and a Paimon piece
     (368134), save and leave edit mode; both show on the realm map at their spots, without leaving
@@ -12646,10 +12646,10 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in the realm's edit mode, press Save with nothing changed; the gate trace shows
     `HomeSaveArrangementNoChangeReq` on 21325 with the scene at 12, answered by
     `HomeSaveArrangementNoChangeRsp` on 20008.
-- [x] **PRO-290** `HomeMarkPointNotify` (5234) decodes with the exterior's safe point at 13 and the
-  teapot spirit at 9. Behaviour: HOM-22.
-  - [x] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
-    exterior's safe point at 13 and the teapot spirit at 9 on every scene.
+- [x] **PRO-290** `HomeMarkPointNotify` (5234) decodes with the exterior's safe point at 9 and the
+  teapot spirit at 13. Behaviour: HOM-22.
+  - [ ] **In-game:** enter your realm; the gate trace decodes `HomeMarkPointNotify` on 5234 with the
+    exterior's safe point at 9 and the teapot spirit at 13 on every scene.
 - [x] **PRO-136** Fields decode: `HomePlantSeedReq` (20900, seeds 10, index 3, field 9) with `Rsp` (25392, retcode 10) and `HomePlantSubFieldData` (gather 5, seed 15).
   - unit-tested: proto-v72 `v72_home_plant_seed_req_is_20900_with_the_seeds_at_10_the_index_at_3_and_the_field_at_9`, `v72_home_plant_seed_rsp_is_25392_with_the_retcode_at_10`, `v72_home_plant_sub_field_reads_the_gather_at_5_and_the_seed_at_15`
   - [x] **In-game:** plant a seed in a home field; the gate trace shows `HomePlantSeedReq` on 20900 with the seeds at 10, the index at 3 and the field at 9.

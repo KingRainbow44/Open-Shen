@@ -2447,4 +2447,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     from how the client draws them, not from a name; GCG-68's hover check confirms them.
   - Left unmapped, with no official 3.4 field: notify lists 1 and 11, and the preview info's map
     at 5 and `uint32` at 9.
-  - Golden tests seen failing first; `cmd_gcg.proto` edited by hand with its override entries.
+  - B-30: `HomeMarkPointSceneData` had its two `Vector`s swapped. The parser reads 9 and 13 into
+    the members the realm map draws as `MarkHomeworldSafePoint` (632) and `MarkHomeworldDjinn`
+    (611), so `safe_point_pos` is 9 and `teapot_spirit_pos` is 13 (the 05:48:05 entry had them
+    the other way round).
+  - Golden tests seen failing first; `cmd_gcg.proto` and `cmd_home.proto` edited by hand with
+    their override entries.
