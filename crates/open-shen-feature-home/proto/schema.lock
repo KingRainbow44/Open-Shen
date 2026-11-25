@@ -46,6 +46,7 @@ message HomeCompBin
   field 18 blueprint_slots BlueprintSlotBin repeated
   field 19 entered_scenes PlayerHomeSceneBin repeated
   field 20 wood_exchanges WoodExchangeBin repeated
+  field 21 unlocked_make_slots uint32 implicit
 message HomeSnapshotBin
   field 1 cur_module uint32 implicit
   reserved 2

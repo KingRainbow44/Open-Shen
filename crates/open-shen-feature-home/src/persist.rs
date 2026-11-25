@@ -234,6 +234,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
             .map(|(item, &n)| (item.0, n))
             .collect(),
         helped_by: helped_by.collect(),
+        unlocked_make_slots: making.unlocked_slots,
         shop: Some(LimitedShopInfoBin {
             last_refresh_ms: shop.last_refresh.0,
             djinn: djinn.collect(),
@@ -343,6 +344,7 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
             .map(|(item, n)| (ItemId(item), n))
             .collect(),
         helped_by: helped_by.collect(),
+        unlocked_slots: bin.unlocked_make_slots,
     };
     let shop_bin = bin.shop.unwrap_or_default();
     let djinn = shop_bin.djinn.into_iter().map(|spot| DjinnSpot {
@@ -507,6 +509,7 @@ mod tests {
                 ],
                 make_times: BTreeMap::from([(ItemId(360101), 2)]),
                 helped_by: vec![help],
+                unlocked_slots: 3,
             },
             shop: LimitedShopInfo {
                 last_refresh: UnixMillis(1_795_003_200_000),

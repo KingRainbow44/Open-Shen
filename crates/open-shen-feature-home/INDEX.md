@@ -26,7 +26,8 @@ is 052's.
 - `src/lib.rs`: `PLUGIN`, the open state ids, the login burst (comp info at `RANK_HOME`, the
   rest at `RANK_HOME_DATA`), the player event router.
 - `src/make.rs`: `FurnitureMaking`, `MakeSlot`, `max_slots`, `MakeSlotFallback`, start, take
-  (fast finish, the return talent, first-make `AddHomeExp`), cancel, friend help, the finish timer.
+  (fast finish, the return talent, first-make `AddHomeExp`), 7.2's `take_all` and slot unlock
+  count, cancel, friend help, the finish timer.
 - `src/persist.rs`: The `feature-home/home` part (every module's comfort, suites with guids,
   the blueprint slots, the wood exchange counts).
 - `src/proto.rs`: The generated save messages and the schema lock test.

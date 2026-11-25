@@ -9540,10 +9540,10 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [ ] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count matches the level row's `furnitureMakeSlotCount`.
 - [x] **HOM-41** Crafting furniture: start pays the materials into a slot, the finish timer runs by wall clock, and take grants the furniture and frees the slot.
   - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`
-  - partial: start and take arrive / `TakeFurnitureMakeRsp`'s output and return item lists are not on the 7.2 wire
   - [ ] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
-  - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`
+  - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`, `get_now_through_take_all_pays_the_accelerate_item`
+  - see also: PRO-291
   - [ ] **In-game:** start a furniture craft and finish it at once with the accelerate item; the item is spent and the furniture arrives.
 - [x] **HOM-94** Cancelling a running craft refunds every material and frees the slot.
   - unit-tested: feature-home `cancelling_refunds_every_material`
@@ -9553,6 +9553,14 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [ ] **In-game:** with your realm entered within the last ten minutes, collect the first make of a furniture item; the trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
 - [x] **HOM-96** A companion with the return talent gives half the materials back on matching furniture.
   - unit-tested: feature-home `a_returner_gets_half_the_materials_back_on_matching_furniture`
+- [x] **HOM-103** Claiming every finished craft at once (7.2 `TakeFurnitureMakeAllReq`) runs each take from the last slot down; a refusal stops the rest and keeps the takes before it.
+  - unit-tested: feature-home `taking_all_runs_each_take_from_the_highest_index_down`, `a_refused_take_stops_the_batch_and_keeps_the_takes_before_it`
+  - see also: PRO-291
+  - [ ] **In-game:** with two furniture crafts finished, press the creation queue's claim-all button; both furnishings arrive and both slots are free.
+- [x] **HOM-104** The 7.2 craft slot unlock effect plays once per new slot: the count the client reports (`FurnitureMakeSlotUnlockReq`) is saved and returned in `FurnitureMakeRsp`.
+  - unit-tested: feature-home `the_unlocked_slot_count_is_kept_and_sent_with_the_slots`, `home_state_round_trips`
+  - see also: PRO-291
+  - [ ] **In-game:** open the creation queue, take a finished craft and cancel a running one, then relog and open it again; the slot unlock effect plays at most once, and the gate trace shows no `FurnitureMakeSlotUnlockReq` (3084) after the first.
 - [ ] **HOM-42** A friend helps a running craft (`FurnitureMakeHelpReq`), applied for an offline owner at the next login.
   - partial: the `FurnitureMakeHelp` offline op and its handler are built / nothing sends the help yet
   - blocked: client recovery (`FurnitureMakeHelpReq` command id)
@@ -12490,9 +12498,8 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** plant a seed in a home field; the gate trace shows `HomePlantSeedReq` on 20900 with the seeds at 10, the index at 3 and the field at 9.
   - [ ] **In-game:** plant a seed in a home field; the dialog closes on `HomePlantSeedRsp` on 25392 with retcode 0 at 10, and the seed shows planted.
   - [ ] **In-game:** sow a seed in a realm field and open the field; it shows the sown crop, which the client reads from `HomePlantSubFieldData.seed_id` at 15 (gather at 5).
-- [x] **PRO-137** Furniture crafting decodes: `FurnitureMakeStartReq` (23474, make 5, avatar 3) and `TakeFurnitureMakeReq` (22440, make 10, index 4), answered on 7946 and 27476.
-  - unit-tested: proto-v72 `v72_furniture_make_start_and_take_reqs_are_23474_and_22440`
-  - partial: `TakeFurnitureMakeRsp` lacks `output_item_list` and `return_item_list`
+- [x] **PRO-137** Furniture crafting decodes: `FurnitureMakeStartReq` (23474, make 5, avatar 3) and `TakeFurnitureMakeReq` (22440, make 10, index 4), answered on 7946 and 27476 (output 1, return 7).
+  - unit-tested: proto-v72 `v72_furniture_make_start_and_take_reqs_are_23474_and_22440`, `v72_take_furniture_make_rsp_carries_the_output_at_1_and_the_return_at_7`
   - [x] **In-game:** start a furniture craft and collect it; the gate trace shows `FurnitureMakeStartReq` on 23474 (make at 5, avatar at 3) and `TakeFurnitureMakeReq` on 22440 (make at 10, index at 4), answered on 7946 and 27476.
 - [x] **PRO-138** Realm gallery records decode: `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) with the group at 6.
   - unit-tested: proto-v72 `v72_home_group_record_requests_read_the_group_at_6`
@@ -12537,7 +12544,11 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-279** The rest of the edit mode messages decode on their 7.2 ids: `HomeChangeEditModeReq` (29979), `HomeChangeEditModeRsp` (27429), `HomePreChangeEditModeNotify` (9102), `HomeUpdateArrangementInfoRsp` (4591), `HomeComfortInfoNotify` (24226), `FurnitureCurModuleArrangeCountNotify` (27587), `HomeEditCustomFurnitureReq` (2609), `HomeEditCustomFurnitureRsp` (20274), `HomeCustomFurnitureInfoNotify` (22966), `HomeUpdatePictureFrameInfoReq` (26542), `HomeUpdatePictureFrameInfoRsp` (685), `HomePictureFrameInfoNotify` (3761). Behaviour: HOM-1, HOM-29, HOM-31, HOM-59, HOM-58.
   - [ ] **In-game:** enter edit mode, place a piece, edit a custom furnishing and a picture frame and save; the gate trace shows `HomeChangeEditModeReq` (29979) answered on 27429, `HomeUpdateArrangementInfoRsp` (4591), `HomeComfortInfoNotify` (24226) and `HomeEditCustomFurnitureReq` (2609), none undecodable.
 - [x] **PRO-280** The rest of the furniture crafting messages decode on their 7.2 ids: `FurnitureMakeCancelReq` (6034), `FurnitureMakeCancelRsp` (5970), `FurnitureMakeBeHelpedNotify` (9956), `FurnitureMakeFinishNotify` (58), `FunitureMakeMakeInfoChangeNotify` (894), `UnlockedFurnitureFormulaDataNotify` (24948), `UnlockedFurnitureSuiteDataNotify` (22804).
-  - [ ] **In-game:** start a furniture craft and cancel it; the gate trace shows `FurnitureMakeCancelReq` (6034) answered on 5970 and `FunitureMakeMakeInfoChangeNotify` (894), none undecodable, and the materials come back.
+  - [ ] **In-game:** start a furniture craft and cancel it; the gate trace shows `FurnitureMakeCancelReq` (6034) answered on 5970, none undecodable, and the materials come back; no `FunitureMakeMakeInfoChangeNotify` (894) follows, as official sends it only after a take.
+- [x] **PRO-291** Furniture take-all and the craft slot unlock decode on their 7.2 ids: `TakeFurnitureMakeAllReq` (29927, takes at 13 with make 1, fast finish 3, index 4) answered on 23934 (return 10, output 13, slots 7, retcode 3), `FurnitureMakeSlotUnlockReq` (3084, count at 15) answered on 25257 (count 6, retcode 4), and `FurnitureMakeRsp`'s unlocked slot count at 2. Behaviour: HOM-93, HOM-103, HOM-104.
+  - unit-tested: proto-v72 `v72_take_furniture_make_all_req_is_29927_with_each_take_at_13`, `v72_take_furniture_make_all_rsp_is_23934_with_the_items_at_10_and_13`, `v72_furniture_make_slot_unlock_pair_is_3084_and_25257`, `v72_furniture_make_rsp_carries_the_unlocked_slot_count_at_2`
+  - [ ] **In-game:** start a furniture craft and press Get Now in the creation queue; the gate trace shows `TakeFurnitureMakeAllReq` on 29927 answered on 23934 with retcode 0, none undecodable, one accelerate item is spent and the slot is empty.
+  - [ ] **In-game:** take a finished craft and cancel a running one; the gate trace shows any `FurnitureMakeSlotUnlockReq` on 3084 answered on 25257, none undecodable.
 - [x] **PRO-281** Realm companions decode on their 7.2 ids: `HomeAvatarTalkReq` (28860), `HomeAvatarTalkRsp` (22912), `HomeAvatarTalkFinishInfoNotify` (23838), `HomeAvatarRewardEventGetReq` (9267), `HomeAvatarRewardEventGetRsp` (28386), `HomeAvatarRewardEventNotify` (748), `HomeAvatarAllFinishRewardNotify` (21929). Behaviour: HOM-44, HOM-45.
   - [ ] **In-game:** talk to a companion in your realm and take their reward event; the gate trace shows `HomeAvatarTalkReq` (28860) answered on 22912 and `HomeAvatarRewardEventGetReq` (9267) answered on 28386, none undecodable.
 - [x] **PRO-282** Realm resources and unlocked music decode on their 7.2 ids: `HomeResourceNotify` (26107), `HomeNewUnlockedBgmIdListNotify` (2838), `HomeAllUnlockedBgmIdListNotify` (6736). Behaviour: HOM-37.
