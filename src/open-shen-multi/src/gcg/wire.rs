@@ -195,8 +195,8 @@ fn message(msg: &Msg, epoch_ms: u64) -> gcg_message::Message {
             after,
             reason,
         } => Out::AddDice(GCGMsgAddDice {
-            before_dice_map: side_map(before),
-            dice_map: side_map(after),
+            before_dice_map: side_map(before, |slot, _| changed(before, after, slot)),
+            dice_map: side_map(after, |slot, face| !before.contains(&(slot, face))),
             change_count: count_change(before.len(), after.len()),
             controller_id: controller.wire(),
             reason: GCGReason(enum_value(reason.wire())),
@@ -693,11 +693,21 @@ fn sides(faces: &[DieFace]) -> Vec<GCGDiceSideType> {
         .collect()
 }
 
-fn side_map(faces: &[DieFace]) -> BTreeMap<u32, GCGDiceSideType> {
-    (0u32..)
-        .zip(faces)
-        .map(|(index, face)| (index, GCGDiceSideType(enum_value(face.wire()))))
+/// Official `setDice` and `addDice` name only the slots they changed.
+fn side_map(
+    dice: &[(u32, DieFace)],
+    keep: impl Fn(u32, DieFace) -> bool,
+) -> BTreeMap<u32, GCGDiceSideType> {
+    dice.iter()
+        .filter(|&&(slot, face)| keep(slot, face))
+        .map(|&(slot, face)| (slot, GCGDiceSideType(enum_value(face.wire()))))
         .collect()
+}
+
+/// Whether `slot` holds a different face in `after` than in `before`.
+fn changed(before: &[(u32, DieFace)], after: &[(u32, DieFace)], slot: u32) -> bool {
+    let face = |dice: &[(u32, DieFace)]| dice.iter().find(|die| die.0 == slot).map(|die| die.1);
+    face(after) != face(before)
 }
 
 /// Allowed controllers map to 1; official `isAllowController` reads a missing key as 0.
@@ -1014,25 +1024,39 @@ mod tests {
     }
 
     #[test]
-    fn add_dice_maps_faces_by_index_and_counts_the_change() {
-        let add = Msg::AddDice {
+    fn add_dice_names_only_the_changed_slots_and_counts_the_change() {
+        let pyro = DieFace::Of(open_shen_gcg_engine::Element::Pyro);
+        let electro = DieFace::Of(open_shen_gcg_engine::Element::Electro);
+        let tune = Msg::AddDice {
             controller: Controller::A,
-            before: vec![DieFace::Omni],
-            after: vec![
-                DieFace::Omni,
-                DieFace::Of(open_shen_gcg_engine::Element::Pyro),
-            ],
+            before: vec![(0, DieFace::Omni), (7, electro), (3, pyro)],
+            after: vec![(0, DieFace::Omni), (7, pyro), (3, pyro)],
             reason: Reason::Reboot,
         };
+        let gain = Msg::AddDice {
+            controller: Controller::A,
+            before: vec![(0, DieFace::Omni)],
+            after: vec![(0, DieFace::Omni), (1, pyro)],
+            reason: Reason::Effect,
+        };
 
-        let gcg_message::Message::AddDice(add) = message(&add, 0) else {
+        let gcg_message::Message::AddDice(tune) = message(&tune, 0) else {
+            panic!("add dice");
+        };
+        let gcg_message::Message::AddDice(gain) = message(&gain, 0) else {
             panic!("add dice");
         };
 
-        assert_eq!(add.change_count, 1);
-        assert_eq!(add.dice_map[&1], GCGDiceSideType::PYRO);
-        assert_eq!(add.before_dice_map[&0], GCGDiceSideType::PAIMON);
-        assert_eq!(add.reason, GCGReason::REBOOT);
+        assert_eq!(tune.change_count, 0);
+        assert_eq!(tune.dice_map, BTreeMap::from([(7, GCGDiceSideType::PYRO)]));
+        assert_eq!(
+            tune.before_dice_map,
+            BTreeMap::from([(7, GCGDiceSideType::ELECTRO)])
+        );
+        assert_eq!(tune.reason, GCGReason::REBOOT);
+        assert_eq!(gain.change_count, 1);
+        assert_eq!(gain.dice_map, BTreeMap::from([(1, GCGDiceSideType::PYRO)]));
+        assert!(gain.before_dice_map.is_empty());
     }
 
     #[test]

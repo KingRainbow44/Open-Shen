@@ -68,13 +68,19 @@ impl DieFace {
     }
 }
 
-/// A controller's dice, always in the order the client displays and indexes them.
+/// A controller's dice in display order, each with the index the client knows it by.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Dice(Vec<DieFace>);
+pub struct Dice {
+    faces: Vec<DieFace>,
+    /// Kept across costs, as official `GCGDiceZone` empties a slot and refills the first empty one.
+    slots: Vec<u32>,
+}
 
 impl Dice {
     pub fn new(faces: Vec<DieFace>) -> Self {
-        Self(faces)
+        let slots = (0..).take(faces.len()).collect();
+
+        Self { faces, slots }
     }
 
     /// Each die uniform over the eight sides, as official `randomSide`.
@@ -83,47 +89,112 @@ impl Dice {
             .map(|_| DieFace::from_wire(rng.below(DieFace::OMNI_SIDE) + 1).expect("sides 1 to 8"))
             .collect();
 
-        Self(faces)
+        Self::new(faces)
     }
 
     /// Omni, then `priority` in order, then the rest by count descending, ties by `Element`.
     pub fn sort(&mut self, priority: &[Element]) {
         let mut counts = [0usize; Element::ALL.len()];
-        for face in &self.0 {
+        for face in &self.faces {
             if let DieFace::Of(element) = face {
                 counts[*element as usize] += 1;
             }
         }
 
-        self.0.sort_by_key(|face| match face {
+        let mut dice: Vec<(DieFace, u32)> = self
+            .faces
+            .iter()
+            .copied()
+            .zip(self.slots.iter().copied())
+            .collect();
+        dice.sort_by_key(|(face, _)| match face {
             DieFace::Omni => (0, 0, 0),
             DieFace::Of(element) => match priority.iter().position(|first| first == element) {
                 Some(rank) => (1, rank, 0),
                 None => (2, usize::MAX - counts[*element as usize], *element as usize),
             },
         });
+        (self.faces, self.slots) = dice.into_iter().unzip();
     }
 
     pub fn faces(&self) -> &[DieFace] {
-        &self.0
+        &self.faces
+    }
+
+    pub fn slots(&self) -> &[u32] {
+        &self.slots
+    }
+
+    /// Each die's client slot and face, in display order.
+    pub fn slot_faces(&self) -> Vec<(u32, DieFace)> {
+        self.slots
+            .iter()
+            .copied()
+            .zip(self.faces.iter().copied())
+            .collect()
+    }
+
+    /// The positions of the dice the client names by `slots`; an empty slot is a bad die.
+    pub fn positions(&self, slots: &[u32]) -> Result<Vec<u32>, OpError> {
+        slots
+            .iter()
+            .map(|&slot| {
+                let position = self.slots.iter().position(|&held| held == slot);
+                position
+                    .and_then(|position| u32::try_from(position).ok())
+                    .ok_or(OpError::BadDie(slot))
+            })
+            .collect()
+    }
+
+    /// The client slots of the dice at `positions`.
+    pub fn slots_of(&self, positions: &[u32]) -> Vec<u32> {
+        positions
+            .iter()
+            .map(|&position| self.slots[position as usize])
+            .collect()
     }
 
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.faces.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.faces.is_empty()
     }
 
-    /// Drops the dice at `indices`; the others keep their order.
+    /// Drops the dice at `indices`; the others keep their order and slots.
     pub fn remove(&mut self, indices: &[u32]) {
         let mut index = 0;
-        self.0.retain(|_| {
-            let kept = !indices.contains(&index);
-            index += 1;
-            kept
-        });
+        let kept: Vec<bool> = self
+            .faces
+            .iter()
+            .map(|_| {
+                let kept = !indices.contains(&index);
+                index += 1;
+                kept
+            })
+            .collect();
+        let mut keep = kept.iter();
+        self.faces
+            .retain(|_| *keep.next().expect("one flag per die"));
+        let mut keep = kept.iter();
+        self.slots
+            .retain(|_| *keep.next().expect("one flag per die"));
+    }
+
+    /// Turns the die at `position` into `face`, keeping its slot.
+    pub fn set(&mut self, position: usize, face: DieFace) {
+        self.faces[position] = face;
+    }
+
+    /// Adds `face` in the first empty slot, as official `addDice`.
+    pub fn push(&mut self, face: DieFace) {
+        let slot = (0..)
+            .find(|slot| !self.slots.contains(slot))
+            .expect("a free slot");
+        self.faces.push(face);
+        self.slots.push(slot);
     }
 }
 
@@ -211,7 +282,7 @@ pub fn pay(dice: &Dice, selected: &[u32], cost: &Cost, energy: u32) -> Result<Pa
 
     let faces: Vec<DieFace> = indices
         .iter()
-        .map(|&index| dice.0[index as usize])
+        .map(|&index| dice.faces[index as usize])
         .collect();
     if !covers(faces, cost) {
         return Err(OpError::CannotPay);
@@ -304,6 +375,24 @@ mod tests {
         assert_eq!(Omni.wire(), 8);
         assert_eq!(DieFace::from_wire(7), Some(Of(Anemo)));
         assert_eq!(DieFace::from_wire(0), None);
+    }
+
+    #[test]
+    fn dice_keep_their_client_slots_across_a_cost_a_sort_and_an_added_die() {
+        let mut dice = Dice::new(vec![Omni, Of(Pyro), Of(Cryo), Of(Anemo), Of(Electro)]);
+
+        dice.remove(&[1, 2]);
+        assert_eq!(dice.slots(), [0, 3, 4]);
+        assert_eq!(dice.positions(&[4, 0]), Ok(vec![2, 0]));
+        assert_eq!(dice.positions(&[1]), Err(OpError::BadDie(1)));
+        dice.set(2, Of(Pyro));
+        dice.push(Of(Cryo));
+        dice.sort(&[Pyro]);
+
+        assert_eq!(
+            dice.slot_faces(),
+            [(0, Omni), (4, Of(Pyro)), (1, Of(Cryo)), (3, Of(Anemo))]
+        );
     }
 
     #[test]

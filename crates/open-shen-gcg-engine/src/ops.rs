@@ -63,6 +63,42 @@ pub enum Operation {
     },
 }
 
+impl Operation {
+    /// The same operation with each die index passed through `map`, as from client slots.
+    pub fn map_dice(
+        self,
+        map: impl Fn(&[u32]) -> Result<Vec<u32>, OpError>,
+    ) -> Result<Self, OpError> {
+        Ok(match self {
+            Self::SelectOnStage { character, dice } => Self::SelectOnStage {
+                character,
+                dice: map(&dice)?,
+            },
+            Self::Reroll { dice } => Self::Reroll { dice: map(&dice)? },
+            Self::Attack { skill, dice } => Self::Attack {
+                skill,
+                dice: map(&dice)?,
+            },
+            Self::PlayCard {
+                card,
+                dice,
+                targets,
+                replace,
+            } => Self::PlayCard {
+                card,
+                dice: map(&dice)?,
+                targets,
+                replace,
+            },
+            Self::Tune { card, die } => Self::Tune {
+                card,
+                die: map(&[die])?[0],
+            },
+            other => other,
+        })
+    }
+}
+
 /// Where a played card goes once paid.
 enum Placement {
     Event { targets: Vec<CardGuid> },
@@ -323,18 +359,19 @@ impl Duel {
             u8::try_from(selected.len()).expect("a handful of dice"),
             &mut self.rng,
         );
-        let mut faces = self.fields[who.index()].dice.faces().to_vec();
+        let priority = self.dice_priority(who);
+        let dice = &mut self.fields[who.index()].dice;
+        let slots = dice.slots_of(&selected);
         for (die, face) in selected.iter().zip(rolled.faces()) {
-            faces[*die as usize] = *face;
+            dice.set(*die as usize, *face);
         }
-
-        let mut dice = crate::dice::Dice::new(faces);
-        dice.sort(&self.dice_priority(who));
+        dice.sort(&priority);
         let faces = dice.faces().to_vec();
-        self.fields[who.index()].dice = dice;
+        // The reroll sends every face, so the client indexes them afresh from 0.
+        *dice = crate::dice::Dice::new(faces.clone());
         self.emit(Msg::DiceReroll {
             controller: who,
-            selected,
+            selected: slots,
             faces,
         });
     }
@@ -525,10 +562,11 @@ impl Duel {
         let field = &mut self.fields[who.index()];
         field.used_legend |= payment.legend;
         if !payment.dice.is_empty() {
+            let selected = field.dice.slots_of(&payment.dice);
             field.dice.remove(&payment.dice);
             self.emit(Msg::CostDice {
                 controller: who,
-                selected: payment.dice.clone(),
+                selected,
                 reason: Reason::Cost,
             });
         }
@@ -859,13 +897,12 @@ impl Duel {
             card: Some(card),
             ..Event::at(TriggerPoint::Discard, who)
         };
-        let before = self.fields[who.index()].dice.faces().to_vec();
-        let mut after = before.clone();
-        after[die as usize] = face;
-        let mut dice = crate::dice::Dice::new(after);
-        dice.sort(&self.dice_priority(who));
-        let after = dice.faces().to_vec();
-        self.fields[who.index()].dice = dice;
+        let priority = self.dice_priority(who);
+        let dice = &mut self.fields[who.index()].dice;
+        let before = dice.slot_faces();
+        dice.set(die as usize, face);
+        dice.sort(&priority);
+        let after = dice.slot_faces();
         self.emit(Msg::AddDice {
             controller: who,
             before,
