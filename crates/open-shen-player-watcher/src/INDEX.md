@@ -155,7 +155,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   3.4 bit, as `AbilityStatePassed`), `is_animal` (feature tag 9001), and `motion_changed`
   (`MotionTimes` on the avatar: a dash start shake, a climb, a dash or glide starting, a stop
   raising its record, a running one raising it at most every 2 s; no fly record in a transfer).
-  - [ ] **In-game:** with achievement 82061 (`USE_ENERGY_SKILL_NUM_TIMELIMIT` 5) open, cast five
+  - [x] **In-game:** with achievement 82061 (`USE_ENERGY_SKILL_NUM_TIMELIMIT` 5) open, cast five
     elemental bursts within 15 s (switch avatars, `energy` refills them); 82061 completes.
   - [ ] **In-game:** with achievement 81022 (`MAX_DASH_TIME` 15000) open, sprint without stopping
     for over 15 s, then stop; 81022 completes and still shows done after a relog.
