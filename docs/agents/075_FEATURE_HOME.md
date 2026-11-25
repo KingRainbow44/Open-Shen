@@ -265,8 +265,9 @@ Crafting runs only in the owner's own home world (official `isInMyHome`,
   the 7.2 client's claim-all button sends every finished slot, and its Get Now dialog one running
   slot with `is_fast_finish`; 3.4 has no batch. Each entry runs the take above, from the highest
   index down so an earlier take never shifts a later entry's slot. The first refusal stops the
-  batch and is the retcode; `TakeFurnitureMakeAllRsp` carries the items of the takes done and the
-  slots.
+  batch and is the retcode; `TakeFurnitureMakeAllRsp` carries the items of the takes done, the
+  slots and `make_id_list` (7.2 field 5, one make id per take done, in take order; the 7.2 client
+  stores it and never reads it, so its content is an agent pick).
 - `FurnitureMakeCancelReq` (official `cancelFurnitureMake`): an unfinished slot; the refund of
   every material passes `check_grant` with `FURNITURE_MAKE_CANCEL` before the slot is freed, as
   official `checkAddItemBatch`. Official sends no `FunitureMakeMakeInfoChangeNotify` after a
@@ -276,8 +277,9 @@ Crafting runs only in the owner's own home world (official `isInMyHome`,
   the count it shows. `unlocked_slots` stores it as given, `FurnitureMakeSlotUnlockRsp` echoes it,
   and `FurnitureMakeRsp.furniture_make_slot_num` returns it, so the effect plays once per new
   slot instead of after every take and cancel.
-- `FurnitureMakeHelpReq` (helping a friend while in their home, stage 2): one help per friend per
-  day (`CONST_VALUE_HOME_ACCELERATE_PARAM[0]`); pushes `SendFurnitureHelp { helper, owner }`,
+- `FurnitureMakeHelpReq` (helping a friend while in their home, stage 2; client recovery: its
+  and its reply's 7.2 ids are not recovered, plan 009): one help per friend per day
+  (`CONST_VALUE_HOME_ACCELERATE_PARAM[0]`); pushes `SendFurnitureHelp { helper, owner }`,
   executed by the game as an `OfflineOp::FurnitureMakeHelp { helper_uid, helper_name,
   helper_icon }` to the owner. Applying it (`apply_help`, the game's offline op handler)
   accelerates every unfinished slot by `CONST_VALUE_HOME_ACCELERATE_PARAM[1]` seconds, capped per
@@ -430,6 +432,7 @@ pub struct HomeSnapshot {
     pub deployed: Vec<AvatarId>,                        // companions placed in the current realm
     pub suites: BTreeMap<SceneId, Vec<(u32, u32)>>,     // summon suites by scene: id, guid
     pub furniture_counts: BTreeMap<ItemId, u32>,        // the current module's placed furniture
+    pub mark_points: Vec<u8>,                           // encoded HomeMarkPointNotify, last leave
 }
 
 /// Plain values 032 copies out of 052's `HomeArrangementChanged`; 052's type is never named.
@@ -445,6 +448,10 @@ pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts)
 pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, u32)>);
 /// The level and exp of 052's `HomeLevelChanged`; an older one delivered late is dropped.
 pub fn on_level(world: &mut World, owner: Entity, level: u32, exp: u64);
+/// Official `Home::onOwnerPlayerLeave`: keeps 052's realm map and sends it.
+pub fn on_owner_left(world: &mut World, owner: Entity, marks: HomeMarkPointNotify);
+/// Official `sendHomeMarkPointNotify` outside the home: the kept map, empty when none.
+pub fn mark_points(world: &World, owner: Entity) -> HomeMarkPointNotify;
 ```
 
 Mechanism 6 of 001, persisted (the official `HomeSnapshotBin` is in the player bin for the same
@@ -635,7 +642,7 @@ message HomeSnapshotBin { uint32 cur_module = 1; reserved 2; uint32 trust_level 
   repeated uint32 deployed = 4; repeated SceneSuitesBin suites = 5;
   map<uint32, uint32> module_comfort = 6; map<uint32, uint32> furniture_counts = 7;
   uint64 exp = 8; uint32 room_scene = 9; repeated uint32 block_comfort = 10;
-  uint32 room_comfort = 11; repeated uint32 arranged_suites = 12; }
+  uint32 room_comfort = 11; repeated uint32 arranged_suites = 12; bytes mark_points = 13; }
 message SceneSuitesBin { uint32 scene = 1; reserved 2; repeated SuiteBin summon_suites = 3; }
 message SuiteBin { uint32 suite_id = 1; uint32 guid = 2; }
 ```
@@ -1277,3 +1284,13 @@ marked blocked in the crate's `INDEX.md`.
   `retcode` 3). The B-24 entry's "3653 handler" is the companionship exp one. Mapping fixed in
   009, `src/resource.rs` unchanged. Golden tests seen failing first. HOM-38 and PRO-155 stay
   unticked for a rerun: the label should read 16/300 before the take and 0/300 after.
+- [11-25-2026] (11:49:00) On `fix/proto-v72-gcg-unlock-and-make-help`:
+  - `TakeFurnitureMakeAllRsp.make_id_list` (7.2 field 5) filled with each take's make id, in take
+    order (`Taken.make_ids`); tests seen failing first.
+  - `HomeSnapshot.mark_points` (`HomeSnapshotBin` field 13, bytes): the encoded
+    `HomeMarkPointNotify` of the owner's last leave, official `toSnapshotBin`'s mark data, kept
+    and sent by `snapshot::on_owner_left` and read back by `snapshot::mark_points` (an unreadable
+    one sends an empty notify with a `warn!`). Called from 032's leave hook and login burst. Test
+    `leaving_the_home_keeps_the_realm_map_and_sends_it`, seen failing first.
+  - `FurnitureMakeHelpReq` stays unbuilt: neither of its 7.2 ids was recovered (client recovery,
+    candidates in plan 009). `FurnitureMakeBeHelpedNotify` already has 9956.

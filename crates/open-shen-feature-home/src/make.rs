@@ -75,6 +75,8 @@ struct FinishTimer(TimerId);
 pub struct Taken {
     pub output: Vec<ItemCount>,
     pub returned: Vec<ItemCount>,
+    /// One per take, in take order.
+    pub make_ids: Vec<u32>,
 }
 
 /// One slot of 7.2's batch take.
@@ -265,7 +267,11 @@ pub fn take(
     send_to(world, player, notify);
     watchers::furniture_made(world, player);
     check_finish(world, player);
-    Ok(Taken { output, returned })
+    Ok(Taken {
+        output,
+        returned,
+        make_ids: vec![make_id],
+    })
 }
 
 /// 7.2's batch take, highest index first so no take shifts a later slot; a refusal stops it.
@@ -283,6 +289,7 @@ pub fn take_all(
             Ok(taken) => {
                 all.output.extend(taken.output);
                 all.returned.extend(taken.returned);
+                all.make_ids.extend(taken.make_ids);
             }
             Err(retcode) => return (all, Err(retcode)),
         }
@@ -508,6 +515,7 @@ pub(crate) fn on_take_all(
         return_item_list: item_params(&taken.returned),
         furniture_make_slot: Some(slot_proto(&making(world, ctx.player))),
         retcode: result.err().map_or(0, |retcode| retcode.0),
+        make_id_list: taken.make_ids,
         ..TakeFurnitureMakeAllRsp::default()
     }
 }
@@ -768,6 +776,7 @@ mod tests {
 
         assert_eq!(result, Ok(()));
         assert_eq!(taken.output, [line(TABLE, 1), line(CHAIR, 1)]);
+        assert_eq!(taken.make_ids, [TABLE_MAKE, CHAIR_MAKE]);
         assert_eq!((harness.count(CHAIR), harness.count(TABLE)), (1, 1));
         assert!(making(&harness.world, harness.player).slots.is_empty());
     }
@@ -797,6 +806,7 @@ mod tests {
         };
         assert_eq!(rsp.retcode, 0);
         assert_eq!(rsp.output_item_list, [chair]);
+        assert_eq!(rsp.make_id_list, [CHAIR_MAKE]);
         assert_eq!(rsp.furniture_make_slot, Some(FurnitureMakeSlot::default()));
         assert_eq!((harness.count(FAST_FINISH), harness.count(CHAIR)), (0, 1));
     }
