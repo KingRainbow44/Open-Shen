@@ -151,6 +151,17 @@ pub struct SetWeatherArea {
 
 impl Intent for SetWeatherArea {}
 
+/// Official `Scene::modifyClimateAreaType` on the player's own scene; climate type 0 closes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetClimateArea {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub area_id: u32,
+    pub climate_type: u32,
+}
+
+impl Intent for SetClimateArea {}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AreaState {
     Open,

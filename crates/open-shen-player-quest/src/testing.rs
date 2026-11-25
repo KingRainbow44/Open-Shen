@@ -43,8 +43,9 @@ use crate::intent::{
     ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
     NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
     RegisterDailyTaskGroups, RegisterDynamicGroup, ReviveTeam, SetActivityCondState,
-    SetAranaraCollection, SetGameTime, SetSceneTag, SetWeatherArea, TransferToScenePoint,
-    UnregisterDailyTaskGroups, UnregisterDynamicGroup, UnregisterQuestSceneRange,
+    SetAranaraCollection, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea,
+    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -1625,6 +1626,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<SetSceneTag>);
         registrar.on_intent(log_intent::<ChangeLevelTag>);
         registrar.on_intent(log_intent::<SetWeatherArea>);
+        registrar.on_intent(log_intent::<SetClimateArea>);
         registrar.on_intent(log_intent::<LockWeather>);
         registrar.on_intent(log_intent::<LockGameTime>);
         registrar.on_intent(log_intent::<SetGameTime>);

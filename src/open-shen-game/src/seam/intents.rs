@@ -359,6 +359,7 @@ mod tests {
             without_one_executor::<quest::SetSceneTag>,
             without_one_executor::<quest::ChangeLevelTag>,
             without_one_executor::<quest::SetWeatherArea>,
+            without_one_executor::<quest::SetClimateArea>,
             without_one_executor::<quest::LockWeather>,
             without_one_executor::<quest::LockGameTime>,
             without_one_executor::<quest::SetGameTime>,

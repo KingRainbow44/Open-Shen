@@ -7,8 +7,8 @@ use open_shen_player_quest::intent::{
     AreaState, ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, GroupUnload, InitSuite,
     LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupMonster,
     RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
-    ReviveTeam, ScenePoint, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
-    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    ReviveTeam, ScenePoint, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
+    TeamRefill, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{GroupId, LifeState, SceneId, SceneType, Uid};
@@ -28,6 +28,7 @@ use open_shen_world_group::group::GroupIndex;
 use open_shen_world_group::suite::{
     ChestRecords, RefreshRequest, SuiteRef, refresh, refresh_world_quest_flow_suite,
 };
+use open_shen_world_scene::climate::modify_climate_area;
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use open_shen_world_scene::scene::scene_entity;
@@ -46,6 +47,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(set_scene_tag);
     r.on_intent(change_level_tag);
     r.on_intent(set_weather_area);
+    r.on_intent(set_climate_area);
     r.on_intent(lock_weather_by_quest);
     r.on_intent(lock_game_time_by_quest);
     r.on_intent(set_game_time);
@@ -361,6 +363,24 @@ fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
     };
     if let Err(error) = changed {
         debug!("{intent:?} refused: {error}");
+    }
+}
+
+/// Official `findScene` reaches only the player's own scenes; no meter is carried over.
+fn set_climate_area(world: &mut World, intent: SetClimateArea) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let SetClimateArea {
+        scene_id,
+        area_id,
+        climate_type,
+        ..
+    } = intent;
+
+    if let Err(error) = modify_climate_area(world, scene_id, area_id, climate_type, 0.0) {
+        warn!("{intent:?} refused: {error}");
     }
 }
 
