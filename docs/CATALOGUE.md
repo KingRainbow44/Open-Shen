@@ -810,13 +810,13 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - [ ] **In-game:** send an avatar whose passive raises expedition output (7.2 proud skill 602301 or another `PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT` row) on a 20 hour expedition in that passive's city and collect it; the reward screen shows the extra items (about a quarter of the drop) apart from the drop, and the bag gains both.
 - [x] **ACC-167** Calling an avatar back (`AvatarExpeditionCallBackReq`) ends a running expedition with no reward; a finished one keeps its reward.
   - unit-tested: player-core `calling_back_gives_no_reward`, `calling_back_a_finished_expedition_keeps_its_reward`
-  - [ ] **In-game:** send an avatar on an expedition and call it back at once from the expedition page; the avatar is free again, no reward shows, and it can be sent again.
+  - [x] **In-game:** send an avatar on an expedition and call it back at once from the expedition page; the avatar is free again, no reward shows, and it can be sent again.
 - [x] **ACC-268** The expedition page (`AvatarExpeditionAllDataReq`) lists the open expeditions, the slot limit and the busy avatars; the login burst lists every formal avatar's expedition state.
   - unit-tested: player-core `the_all_data_answer_lists_the_open_expeditions_the_limit_and_the_busy_avatars`, `the_burst_lists_every_formal_avatar_s_expedition_state`
-  - [ ] **In-game:** with one avatar out on an expedition, relog and open the expedition page; it lists the open expeditions, the slot count and that avatar as busy.
+  - [x] **In-game:** with one avatar out on an expedition, relog and open the expedition page; it lists the open expeditions, the slot count and that avatar as busy.
 - [x] **ACC-269** A fallen avatar cannot be sent on an expedition (retcode 152), checked before the traveler refusal.
   - unit-tested: player-core `a_fallen_avatar_cannot_go_on_an_expedition_before_the_traveler_check`
-  - [ ] **In-game:** with `prop player_level 14` and expeditions open, let a party member fall (fall damage or a monster) and leave it dead, then open Expeditions at Katheryne and send that character; the dispatch is refused and the character stays free, and after a revive at a Statue of The Seven the same dispatch goes through.
+  - [x] **In-game:** with `prop player_level 14` and expeditions open, let a party member fall (fall damage or a monster) and leave it dead, then open Expeditions at Katheryne and send that character; the dispatch is refused and the character stays free, and after a revive at a Statue of The Seven the same dispatch goes through.
 - [ ] **ACC-168** A refused entry of a 7.2 start request is reported to the client per entry.
   - partial: refused entries are skipped and logged / the 7.2 `AvatarExpeditionStartRsp` field 12 is not recovered
   - blocked: client recovery (7.2 `AvatarExpeditionStartRsp` field 12)
