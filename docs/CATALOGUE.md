@@ -9414,11 +9414,10 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - unit-tested: game `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too`
   - see also: PRO-296
   - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
-  - [ ] **In-game:** in your realm, place the Serenitea Pot (Bag > Gadget > Serenitea Pot > Place),
+  - [x] **In-game:** in your realm, place the Serenitea Pot (Bag > Gadget > Serenitea Pot > Place),
     walk to it and pick "Leave the Serenitea Pot"; after the cloud effect the gate trace shows
     `BackMyWorldReq` on 28289 answered on 606, none undecodable, and Teyvat loads where the avatar
     entered the realm from (`TeamBack` 53, `ENTER_JUMP`, as official `backMyWorld`).
-    - FAIL 2026-11-25 B-27: the leave option of a pot placed inside the realm sends `C>S` 28289 with an empty body, which the gate cannot decode (`BackMyWorldReq` is on 6686); nothing answers and the player stays in the realm.
 - [x] **HOM-10** Teleporting from the realm's map to a Teyvat waypoint (`CrossWorldTransfer`) unloads the realm and loads Teyvat; only the own big world is reachable.
   - unit-tested: game `a_cross_world_transfer_into_a_strangers_world_is_refused`
   - see also: WLD-19
@@ -9443,7 +9442,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - partial: the owner's facts travel when the owner is on the visitor's game or the home's / a third game's owner is judged from the saved home
 - [x] **HOM-16** Entering a home scene sends `HomeBasicInfoNotify` and the comfort notify first; after `HomeSceneInitFinishReq` (7.2 9118) the companions' reward events, the plant, pond, scene point fish, custom furniture and picture frame notifies, then the blueprint info.
   - unit-tested: world-home `after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`
-  - [ ] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading finishes, the Plant page lists the fields, the seeds are taken and the goods list.
+  - [x] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading finishes, the Plant page lists the fields, the seeds are taken and the goods list.
 - [x] **HOM-105** `HomeGetBasicInfoReq` (7.2 28172, which the 7.2 client sends once per home entry and after the current scene's arrangement reply) is answered with `HomeBasicInfoNotify` to the asker in a home world and with nothing outside one, as official `onHomeGetBasicInfoReq`.
   - unit-tested: world-home `a_basic_info_request_is_answered_to_the_asker_in_a_home_only`
   - see also: PRO-295
@@ -12074,7 +12073,7 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
   - [ ] **In-game:** with A in B's world, A leaves, then rejoins and B kicks A; the gate trace shows `BackMyWorldRsp` (606), `PlayerQuitFromMpNotify` (6906), `SceneKickPlayerRsp` (7699) and `SceneKickPlayerNotify` (9299), none undecodable.
 - [x] **PRO-296** The 7.2 leave requests decode on their own ids: `BackMyWorldReq` on 28289 (the realm's own leave) and `ChangeWorldToSingleModeReq` on 6686 (the co-op menu's leave and "Return to Single-Player", answered on 20525), both empty. Behaviour: HOM-9, MP-27, MP-30.
   - unit-tested: proto-v72 `v72_back_my_world_req_is_the_empty_28289`, `v72_change_world_to_single_mode_req_is_the_empty_6686`; game `a_guests_single_mode_request_sends_it_home_after_the_response`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
-  - [ ] **In-game:** in your realm, place the Serenitea Pot and pick "Leave the Serenitea Pot"; the gate trace decodes `BackMyWorldReq` on 28289, never undecodable, answered on 606.
+  - [x] **In-game:** in your realm, place the Serenitea Pot and pick "Leave the Serenitea Pot"; the gate trace decodes `BackMyWorldReq` on 28289, never undecodable, answered on 606.
   - [x] **In-game:** as the host with a guest in the world, switch back to single-player from the co-op menu; the gate trace shows `ChangeWorldToSingleModeReq` on 6686 answered on 20525 with retcode 0, and the guest returns to their own world.
 
 ### 15.12 Quests, talks, watchers and the codex

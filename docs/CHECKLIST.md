@@ -54,9 +54,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   build). The button is 7.2 client behaviour; the page close is a new check to rerun. Tests: FEA-56.
 - [ ] **L6-19** The 7.2 `EvtAvatarEnterFocusNotify` carries an unmapped field 1 (-1); the guest
   still sees the aim. Tests: PRO-49.
-- [ ] **B-27** The realm's own leave option ("Leave the Serenitea Pot" on a pot placed inside the
-  realm) sends undecodable 28289 and the player stays in the realm. Tests: HOM-9, PRO-296. Fixed
-  for rerun: 28289 is `BackMyWorldReq`; 6686, mapped to it before, is `ChangeWorldToSingleModeReq`.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
