@@ -358,7 +358,7 @@ async fn handle(shard: &mut Shard, command: Command) {
         Command::Init(notify) => shard.init(notify).await,
         Command::Operate(notify) => shard.operate(notify).await,
         Command::Ask { request, reply } => {
-            let _ = reply.send(shard.ask(&request));
+            let _ = reply.send(shard.ask(&request).await);
         }
         Command::Back {
             request,
