@@ -294,7 +294,14 @@ special phases entered from inside another and returned from; `Fin` is terminal.
 - PreMain: round-start triggers, `first` side then the other.
 - Main: `current` acts. Combat actions (attack, switch, pass) hand the turn to the other side
   unless it passed; fast actions (play card, tune, a switch made fast by a modifier) keep it. The
-  first side to pass becomes next round's `first`.
+  first side to pass becomes next round's `first`. Each turn is its own `Main`, as official: a
+  combat action or pass first sends `UpdateController` allowing nobody (`markControllerDone`),
+  and once it resolves `GCGPhaseMgr::toNextPhase` changes `Main` to `Main` allowing the next side
+  (`switchHand` keeps a side whose opponent passed). A defeat replacement goes first and its
+  change back to `Main` opens the turn. The 7.2 client never moved the turn on a bare
+  `UpdateController` after the AI's action ("It is not your turn"). Statically, its queued
+  phase change skips the done check when the phase stays the same, and applying it sets the
+  allow map and re-enters the current phase object instead of building a new one.
 - End: end-phase triggers in board order for `first` then the other, each side draws
   `drawCardNum` (2 in rules 1 to 3), then the round increases (`DuelDataChange`). Rounds start at
   1, and as official `GCGPhaseEnd::onPhaseExit` the duel ends with `EndReason::RoundLimit` and no
