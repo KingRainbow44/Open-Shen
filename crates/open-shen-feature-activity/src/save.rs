@@ -87,6 +87,8 @@ fn record_bin(activity: ActivityId, record: &ActivityRecord) -> ActivityRecordBi
             .iter()
             .map(|(&key, &count)| (key, count))
             .collect(),
+        activated_sales: record.activated_sales.iter().copied().collect(),
+        notify_mail_sent: record.notify_mail_sent,
         ..ActivityRecordBin::default()
     }
 }
@@ -151,6 +153,8 @@ fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {
         cond_overrides: overrides.collect(),
         push_tips: bin.push_tips.into_iter().collect(),
         quest_contents: bin.quest_contents.into_iter().collect(),
+        activated_sales: bin.activated_sales.into_iter().collect(),
+        notify_mail_sent: bin.notify_mail_sent,
     }
 }
 
@@ -196,6 +200,8 @@ mod tests {
             cond_overrides: BTreeMap::from([(ActivityCondId(2), CondActive::Inactive)]),
             push_tips: BTreeSet::from([2_014_001, 2_014_003]),
             quest_contents: BTreeMap::from([(4_008_106, 1)]),
+            activated_sales: BTreeSet::from([8]),
+            notify_mail_sent: true,
         };
         let mut activities = small();
         activities.records.insert(ActivityId(6001), record);

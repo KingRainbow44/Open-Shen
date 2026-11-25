@@ -25,6 +25,7 @@ use crate::ids::{ActivityCondId, ActivityId};
 use crate::index::ActivityIndex;
 use crate::kind::kind_of;
 use crate::record::{Activities, ActivityRecord, CondActive, CondState};
+use crate::sale;
 use crate::send_to;
 
 const DAY: Duration = Duration::from_secs(86_400);
@@ -216,7 +217,7 @@ pub(crate) fn update_record_conds(
     for &(cond, state) in &changes {
         record.conds.insert(cond, state);
     }
-    let notify_proto = ActivityCondStateChangeNotify {
+    let mut notify_proto = ActivityCondStateChangeNotify {
         activity_id: activity.0,
         schedule_id: record.schedule_id.0,
         meet_cond_list: record.conds_in(CondState::Met),
@@ -234,6 +235,10 @@ pub(crate) fn update_record_conds(
     }
     cond_exec::run_changed(world, player, activity, &changes);
     if notify == Notify::Send {
+        // Official lists the sales after the execs, so the meet that activated one carries it.
+        notify_proto.activated_sale_id_list = sale::activated_in(world, player, &[activity])
+            .into_iter()
+            .collect();
         send_to(world, player, notify_proto);
     }
 

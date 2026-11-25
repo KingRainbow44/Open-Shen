@@ -643,6 +643,11 @@ Handlers (player-core requests, registered by the game seam behind official
   Response `{ target_weapon_guid, old_level, cur_level, item_param_list: the ores granted }`.
 - `CalcWeaponUpgradeReturnItemsReq`: the same check with no change; the list is every computed
   ore, with retcode `ITEM_EXCEED_LIMIT` when they would not all fit.
+- Activity sales (official `getActivitySaleWeaponUpgradeRatio`, 062 "Sales and the notify
+  mail"): `WeaponSaleRatio(fn(&World, Entity, ItemId) -> f32)`, installed by feature-activity,
+  absent reads 1.0. Each food weapon's ceiled exp and each ore's exp is multiplied by it before
+  the `f32` sum, unrounded; the wasted food check uses the multiplied largest feed; the returned
+  ores count the leftover divided by it; Mora stays on the plain exp.
 - `WeaponPromoteReq`: a target not in the bag is `ITEM_NOT_EXIST`; open state 5; a level below the
   current cap and a missing next promote row are both `FAIL`; `requiredPlayerLevel`
   (`PLAYER_LEVEL_LESS_THAN`); pay `costItems` and `coinCost`; emit `WeaponPromoted`. Response
@@ -1785,3 +1790,5 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
     replaces the rolled prop. The result's entry gets `miss = 0`, and a new
     `guarantee = rand(min, max)` when a trigger chose it. The new map replaces the old one and is
     saved with the player.
+- [11-25-2026] (11:45:51) `WeaponSaleRatio` and the sale ratio in the weapon upgrade exp, for 062's activity sales
+  (`feat/feature-activity-sale-and-mail-exec`). Tests seen failing on `todo!()` stubs first.

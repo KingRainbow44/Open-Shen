@@ -2,6 +2,7 @@ use open_shen_types::{DropId, DungeonId, GroupId, ItemId, RewardId};
 use serde::Deserialize;
 
 use crate::error::PackError;
+use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
 use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
@@ -53,6 +54,7 @@ const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.
 const FIND_HILICHURL_LEVEL_EXCEL: &str = "ExcelBinOutput/FindHilichurlHiliWeiExcelConfigData.json";
 const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcelConfigData.json";
 const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConfigData.json";
+const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
 const DAY_EXEC_OVERLAY: &str = "Server/NewActivityExec.json";
 const COND_GROUP_OVERLAY: &str = "Server/NewActivityCondGroupExcelConfigData.json";
 const COND_SERVER_OVERLAY: &str = "Server/NewActivityCondExcelConfigData.json";
@@ -764,6 +766,7 @@ pub struct ActivityTables {
     /// Empty when the pack has no `Server/NewActivityExec.json`.
     pub day_execs: MultiTable<ActivityDayExec>,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
+    pub sales: Table<ActivitySaleRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
@@ -787,6 +790,12 @@ impl ActivityTables {
             });
         let fleur_fair_dungeons = read_rows(pack, FLEUR_FAIR_DUNGEON_EXCEL, Presence::Optional)
             .and_then(|rows| check_fleur_fair_dungeons(FLEUR_FAIR_DUNGEON_EXCEL, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                Table::default()
+            });
+        let sales = read_rows(pack, SALE_EXCEL, Presence::Optional)
+            .and_then(|rows| check_sales(SALE_EXCEL, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 Table::default()
@@ -818,6 +827,7 @@ impl ActivityTables {
             aster_mid_difficulties: table(pack, ASTER_MID_DIFFICULTY_EXCEL, &mut errors),
             day_execs,
             fleur_fair_dungeons,
+            sales,
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
@@ -862,6 +872,7 @@ impl ActivityTables {
             self.aster_mid_difficulties.len(),
             self.day_execs.len(),
             self.fleur_fair_dungeons.len(),
+            self.sales.len(),
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
