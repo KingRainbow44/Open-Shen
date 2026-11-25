@@ -1181,7 +1181,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-home, fe
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id`
   - see also: HOM 11.1
-  - [ ] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502 @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`, and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
+  - [x] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502 @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`, and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-249, FEA-254, FEA-266, FEA-275
@@ -1922,7 +1922,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     `the_first_unlock_facts_write_sends_nothing`, `a_home_world_builds_no_scene_list_on_an_unlock`,
     `unlock_facts_before_the_scene_entry_send_nothing`
   - see also: ACC-196
-  - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
+  - [x] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
   - [x] **In-game:** on an account where scene 101 is still locked, open the map; its scene switch
     shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
@@ -7089,7 +7089,7 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
   - [ ] **In-game:** on an account about to reach world level 3, raise adventure rank past it (`prop player_level 25`, finish its ascension quest); the burst no longer lists global watcher 3003 (`WORLD_LEVEL_UP` 3) after a relog.
 - [x] **QST-163** Quest kinds: `FINISH_QUEST_AND` (each listed quest once; done at once when added after them), `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`, `FINISH_PARENT_QUEST_OR` and `DAILY_TASK` (every finished commission).
   - unit-tested: player-watcher `finish_quest_and_counts_each_listed_quest_once`, `finish_quest_or_finishes_on_any_listed_quest`, `an_and_watcher_added_after_its_quests_finished_is_done_at_once`, `daily_task_counts_every_finished_commission`
-  - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
+  - [x] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
 - [x] **QST-164** Quest and commission var kinds (the seam's): `QUEST_GLOBAL_VAR_EQUAL` and `DAILY_TASK_VAR_EQUAL`, refreshed on each var change.
   - unit-tested: player-watcher `the_var_equal_kinds_and_the_timed_windows_are_leaves`
   - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play until quest global var 40001 reaches 3; 84506 completes with no relog.
@@ -9462,7 +9462,9 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
 - [x] **HOM-9** Leaving the realm through Tubby (`BackMyWorldReq`) quits the home (`PlayerQuitFromHomeNotify` `BACK_TO_MY_WORLD`) and lands where the pot was used.
   - unit-tested: game `everyone_in_a_home_quits_it_with_back_my_world_the_owner_too`
   - see also: PRO-296
-  - [ ] **In-game:** use the pot in Teyvat, then leave the realm through Tubby's leave option (`BackMyWorldReq`); Teyvat loads and the avatar stands where it used the pot.
+  - [x] **In-game:** use the pot in Teyvat, then talk to Tubby; the 7.2 menu (Trust Rank, Switch
+    Realm Style, Create Furnishing, Realm Depot, Tell me about yourself, Goodbye) offers no leave
+    option, so the realm is left through the placed pot (the next check).
   - [x] **In-game:** in your realm, place the Serenitea Pot (Bag > Gadget > Serenitea Pot > Place),
     walk to it and pick "Leave the Serenitea Pot"; after the cloud effect the gate trace shows
     `BackMyWorldReq` on 28289 answered on 606, none undecodable, and Teyvat loads where the avatar
@@ -9577,7 +9579,7 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [ ] **In-game:** in a realm whose exterior has more than one block, place a furnishing in edit mode and save; the save is accepted (no 9733), the furnishing stays after leaving edit mode and a relog, and the other blocks' furnishings are unchanged.
 - [x] **HOM-27** The owner is granted one furniture item per default piece of each unlocked block on the scene's first entry, and its doors and stairs (official `addHomeBlockDefaultFurniture`), so the default layout saves as owned.
   - unit-tested: world-home `a_first_entry_grants_the_unlocked_blocks_pieces_doors_and_stairs`, `a_scene_entered_before_grants_no_doors_stairs_or_granted_blocks`, `a_block_unlocked_after_the_entry_grants_its_pieces_once`
-  - [ ] **In-game:** on a fresh realm, enter it, open edit mode and place one owned courtyard wall (371201), save; the save is accepted (no 9721) and the furnishing inventory lists the main house piece as owned and placed.
+  - [x] **In-game:** on a fresh realm, enter it, open edit mode and place one owned courtyard wall (371201), save; the save is accepted (no 9721) and the furnishing inventory lists the main house piece as owned and placed.
 - [x] **HOM-28** Group furniture (a root piece and its units) is checked against its `HomeGroupConfig` when the pack carries it (scene group, exact units, each unit inside the config's cylinder), else only its unit poses and uniqueness.
   - unit-tested: world-home `a_unit_on_the_rim_of_the_configs_cylinder_passes`, `a_unit_past_the_radius_or_the_height_is_refused`, `units_other_than_the_configs_are_refused`, `a_group_piece_without_a_config_still_has_its_units_posed_and_its_piece_unique`
   - [ ] **In-game:** on a pack carrying `Server/HomeworldGroup/HomeworldGroup_0001.json`, place furniture 376101 with its units in the realm and save; the save is accepted.
@@ -12597,7 +12599,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** in the realm, enter the main house and go back out; `HomeSceneJumpRsp` on 6728 answers each jump with the room flag at 7 and retcode 0, and the loading finishes.
   - [ ] **In-game:** teleport to a placed teleport waypoint furniture from the realm map; the gate trace shows `HomeTransferReq` on 20057 with the guid at 11, answered by `HomeTransferRsp` on 860, and the avatar lands at the piece.
     - blocked: server data (079 "Home block auto-gen configs")
-  - [ ] **In-game:** in the realm, teleport to the main house from the map; the gate trace shows `HomeTransferReq` on 20057 with the main house flag at 9 and the avatar lands at the house. Teleport to the realm's safe point; the flag at 2 is set.
+  - [x] **In-game:** in the realm, teleport to the main house from the map; the gate trace shows `HomeTransferReq` on 20057 with the main house flag at 9 and the avatar lands at the house. Teleport to the realm's safe point; the flag at 2 is set.
     - blocked: server data (079 "Home block auto-gen configs")
 - [x] **PRO-135** Edit mode decodes, the group pieces' `virtual_furniture_list` at 11 and `block_id`
   at 3 included: `HomeGetArrangementInfoReq` (28756, scenes packed 3) answered on 8885,
@@ -12667,7 +12669,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
     the request with no unknown command (its 7.2 id is not recovered yet, so this fails until it
     is).
 - [x] **PRO-277** Picking a realm layout decodes on their 7.2 ids: `HomeChooseModuleReq` (8792), `HomeChooseModuleRsp` (3766), `HomeModuleSeenReq` (28933), `HomeModuleSeenRsp` (5295), `HomeModuleUnlockNotify` (4238), `HomeChangeModuleReq` (21043), `HomeChangeModuleRsp` (6805). Behaviour: HOM-4, HOM-6, HOM-5, HOM-18.
-  - [ ] **In-game:** on an account with the Serenitea Pot and no realm, pick a realm, then later switch layouts from Tubby; the gate trace shows `HomeChooseModuleReq` (8792) answered on 3766 and `HomeChangeModuleReq` (21043) answered on 6805, none undecodable.
+  - [x] **In-game:** on an account with the Serenitea Pot and no realm, pick a realm, then later switch layouts from Tubby; the gate trace shows `HomeChooseModuleReq` (8792) answered on 3766 and `HomeChangeModuleReq` (21043) answered on 6805, none undecodable.
 - [x] **PRO-278** The realm entry replies, visits and kicks decode on their 7.2 ids: `TryEnterHomeRsp` (21603), `HomeBasicInfoNotify` (27499), `JoinHomeWorldFailNotify` (23646), `PlayerQuitFromHomeNotify` (731), `OtherPlayerEnterHomeNotify` (6557), `SetFriendEnterHomeOptionReq` (9937), `SetFriendEnterHomeOptionRsp` (4710), `HomeKickPlayerReq` (27541), `HomeKickPlayerRsp` (22527). Behaviour: HOM-7, HOM-65, HOM-1, HOM-19, ACC-250, HOM-9.
   - [ ] **In-game:** enter your realm, let a second account visit and kick them; the gate trace shows `TryEnterHomeRsp` (21603), `HomeBasicInfoNotify` (27499), `OtherPlayerEnterHomeNotify` (6557) and `HomeKickPlayerReq` (27541) answered on 22527, none undecodable.
 - [x] **PRO-279** The rest of the edit mode messages decode on their 7.2 ids: `HomeChangeEditModeReq` (29979), `HomeChangeEditModeRsp` (27429), `HomePreChangeEditModeNotify` (9102), `HomeUpdateArrangementInfoRsp` (4591), `HomeComfortInfoNotify` (24226), `FurnitureCurModuleArrangeCountNotify` (27587), `HomeEditCustomFurnitureReq` (2609), `HomeEditCustomFurnitureRsp` (20274), `HomeCustomFurnitureInfoNotify` (22966), `HomeUpdatePictureFrameInfoReq` (26542), `HomeUpdatePictureFrameInfoRsp` (685), `HomePictureFrameInfoNotify` (3761). Behaviour: HOM-1, HOM-29, HOM-31, HOM-59, HOM-58.
