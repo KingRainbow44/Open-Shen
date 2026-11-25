@@ -267,8 +267,11 @@ special phases entered from inside another and returned from; `Fin` is terminal.
 - Start: shuffle decks, decide `first` (`FirstHand::Random` or fixed). Official Start also waits
   for each client's start confirm on the rule's `initTimeOut`; 037 runs that wait before
   `Duel::start` (its Init step), so the engine has none. `Duel::start` announces no change to
-  `Start`: its first pack is the `FIRST_HAND` perform and the change from `Start` to `Draw`, as
-  official `GCGPhaseStart::onPhaseExit` sends the perform as the phase is left. Official enters
+  `Start`: its first pack is the change from `Start` to `Draw`, then the `FIRST_HAND` perform
+  (official `GCGPhaseStart::onPhaseExit` sends the perform as the phase is left, before the
+  change). The 7.2 client runs the perform during its VS screen and then holds every later
+  action until the perform has played on the table, which it builds only once `Draw` is applied:
+  perform first left a fresh duel on "Preparing..." for good (074, duel start). Official enters
   `Start` (allowing both controllers) when the game is created, before any client asks; a
   `Start` change allowing nobody makes the 7.2 client stop waiting for `Draw` and never send
   `GCGInitFinishReq` (074, duel start).
