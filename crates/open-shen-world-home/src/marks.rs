@@ -1,7 +1,5 @@
 //! Official `fillHomeMarkPointNotify`: what the realm map marks in every scene of a module.
 
-use std::collections::BTreeMap;
-
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::home_mark_point_furniture_data::Extra;
 use open_shen_proto::game::{
@@ -13,11 +11,12 @@ use open_shen_types::{ItemId, SceneId, SceneType, Vec3};
 use open_shen_world_scene::scene::SceneLayouts;
 
 use crate::arrangement::{BlockArrangement, Furniture, SceneArrangement};
-use crate::groups::{absolute, turn};
+use crate::groups::absolute;
 use crate::module::{ModuleState, current_module};
+use crate::scenes::transfer_points;
 
 const SUITE_FURNITURE: &str = "CONST_VALUE_HOME_SUITE_FURNITURE_ID";
-const TELEPORT_POINT: &str = "TeleportPoint";
+pub(crate) const TELEPORT_POINT: &str = "TeleportPoint";
 const PAIMON: &str = "Paimon";
 
 /// The 7.2 client's `specialFurnitureType` numbers; 3.4 numbers its first eighteen the same.
@@ -109,16 +108,11 @@ impl Marker<'_> {
 
         let mut marks: Vec<_> = blocks().flat_map(|(block, _)| self.placed(block)).collect();
 
-        let mut teleports = BTreeMap::new();
-        for (block, pose_of) in blocks().filter(|(block, _)| block.unlocked) {
-            for piece in self.deployed(block, TELEPORT_POINT) {
-                let pose = pose_of(piece);
-                let offset = self.tables.transfer_offsets.get(&piece.furniture_id);
-                let pos = pose.pos + turn(pose.rot, offset.copied().unwrap_or_default());
-                teleports.insert(piece.guid, self.mark(piece.guid, piece.furniture_id, pos));
-            }
-        }
-        marks.extend(teleports.into_values());
+        let teleports = transfer_points(self.tables, scene);
+        let teleports = teleports
+            .into_iter()
+            .map(|(guid, point)| self.mark(guid, point.furniture_id, point.pose.pos));
+        marks.extend(teleports);
 
         if let Some(house) = &scene.main_house {
             marks.push(self.mark(house.guid, house.furniture_id, house.pose.pos));
@@ -199,7 +193,9 @@ mod tests {
     use std::collections::{BTreeMap, HashMap};
 
     use open_shen_proto::game::Vector;
-    use open_shen_resources::{HomeBlockCenter, HomeFurnitureRow, HomeNpcRow, Table};
+    use open_shen_resources::{
+        HomeBlockCenter, HomeFurnitureRow, HomeNpcRow, Table, TransferOffset,
+    };
     use open_shen_types::{AvatarId, NpcId};
 
     use super::*;
@@ -213,7 +209,10 @@ mod tests {
     const TELEPORT: ItemId = ItemId(373501);
     const PAIMON: ItemId = ItemId(368134);
     const SUITE_FURNITURE: ItemId = ItemId(377101);
-    const OFFSET: Vec3 = Vec3::new(0.0, 0.0, 2.0);
+    const OFFSET: TransferOffset = TransferOffset {
+        pos: Vec3::new(0.0, 0.0, 2.0),
+        yaw: 45.0,
+    };
 
     fn tables() -> HomeTables {
         let row = |id: ItemId, special: &str| HomeFurnitureRow {

@@ -205,7 +205,7 @@ pub use excel::home::{
     HomeBlueprintSlotRow, HomeComfortLevelRow, HomeCommonPos, HomeEventRow, HomeEventType,
     HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow, HomeGather, HomeLeastShopRow,
     HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables,
-    HomeWoodRow, LimitShopCond, RaiseFishRow, WoodMaterial,
+    HomeWoodRow, LimitShopCond, RaiseFishRow, TransferOffset, WoodMaterial,
 };
 pub use excel::hunting::{
     HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,

@@ -192,6 +192,14 @@ impl Row for HomeAnimalRow {
     }
 }
 
+/// Official `FurnitureTransferConfig`: where a teleport point sends, from the piece's pose.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TransferOffset {
+    pub pos: Vec3,
+    /// Degrees about y, composed after the piece's rotation.
+    pub yaw: f32,
+}
+
 /// `HomeWorldExtraFurnitureExcelConfigData`; every dump names `extraData` `ICAAMNNDCNM`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -648,8 +656,8 @@ pub struct HomeTables {
     pub raise_fish: Vec<RaiseFishRow>,
     /// By pond furniture id; the 7.2 dump has no readable `Fishtank.json`, so no tank is here.
     pub fishponds: HashMap<ItemId, FishpondConfig>,
-    /// Official `FurnitureTransferConfig::offset_pos` by `TeleportPoint` furniture id.
-    pub transfer_offsets: HashMap<ItemId, Vec3>,
+    /// By `TeleportPoint` furniture id.
+    pub transfer_offsets: HashMap<ItemId, TransferOffset>,
 }
 
 impl HomeTables {
@@ -817,21 +825,24 @@ fn fishponds_by_id(file: FishpondFile) -> HashMap<ItemId, FishpondConfig> {
     ponds.map(|(id, config)| (ItemId(id), config)).collect()
 }
 
-/// Official `rewriteExtraExcelConfig`: a `TeleportPoint` row's first three numbers of four.
+/// Official `rewriteExtraExcelConfig`: a `TeleportPoint` row's offset then its yaw.
 fn transfer_offsets(
     rows: Vec<ExtraFurnitureRow>,
     furniture: &Table<HomeFurnitureRow>,
-) -> HashMap<ItemId, Vec3> {
+) -> HashMap<ItemId, TransferOffset> {
     let teleport = |id| {
         let row = furniture.get(id);
         row.is_some_and(|row| row.special_furniture_type == "TeleportPoint")
     };
     let offset = |data: &[String]| {
         let numbers: Option<Vec<f32>> = data.get(..4)?.iter().map(|n| n.parse().ok()).collect();
-        let [x, y, z, _yaw] = numbers?[..] else {
+        let [x, y, z, yaw] = numbers?[..] else {
             return None;
         };
-        Some(Vec3::new(x, y, z))
+        Some(TransferOffset {
+            pos: Vec3::new(x, y, z),
+            yaw,
+        })
     };
 
     rows.into_iter()
@@ -878,8 +889,11 @@ mod tests {
 
         let offsets = transfer_offsets(rows, &furniture);
 
-        let only = HashMap::from([(ItemId(373501), Vec3::new(0.0, 0.5, 2.0))]);
-        assert_eq!(offsets, only);
+        let offset = TransferOffset {
+            pos: Vec3::new(0.0, 0.5, 2.0),
+            yaw: 45.0,
+        };
+        assert_eq!(offsets, HashMap::from([(ItemId(373501), offset)]));
     }
 
     #[test]

@@ -68,8 +68,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `notify_field`.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/marks.rs`: `mark_points` (official `fillHomeMarkPointNotify`: per scene of the module its
-  companions, fields and suites, the open blocks' teleport points by guid with their transfer
-  offset, the main house, the Paimon pieces, deployed pieces moved by the block centre; the
+  companions, fields and suites, the open blocks' teleport points by guid at their transfer
+  point, the main house, the Paimon pieces, deployed pieces moved by the block centre; the
   teapot spirit, and the safe point on the exterior) and `send_mark_points`
   (`HomeMarkPointNotify`).
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
@@ -88,8 +88,10 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
   `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).
 - `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
-  `transfer`, `transfer_to_safe_point` (the exterior's scene script born pose), `born_point` (the
-  exterior's arrangement born pose, a room's scene script born pose); all three enter with
+  `transfer` (to a teleport point's transfer point or the main house), `transfer_points`
+  (official `fillTransferPoint`: block centre, offset and yaw), `transfer_to_safe_point` (the
+  exterior's scene script born pose), `born_point` (the exterior's arrangement born pose, a
+  room's scene script born pose); all three enter with
   `TransferReason::HomeSceneJump`, as official.
 - `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,
   `check_refresh` (goods roll and merchant spot), the open and close timer, `check_open`,
