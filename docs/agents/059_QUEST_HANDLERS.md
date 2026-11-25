@@ -2261,3 +2261,14 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   (`modify_climate_area` in `exec/world.rs`, the scene, area and climate type of official's three
   params) and leaves `M5_EXECS_WAITING`; 039's executor runs it. The seam's exactly-one-executor
   check was seen failing first; in-game check on WLD-88, unticked.
+- [11-25-2026] (15:17:31) Design, `OBTAIN_MATERIAL_WITH_SUBTYPE` (`feat/player-watcher-equip-kinds`;
+  one 7.2 row, quest 40702's finish cond, param 9, `MATERIAL_CRICKET`), official 3.4
+  `onObtainItem` and `onLoseItem`: an obtained material whose row's `MaterialType::code` is p0
+  adds its count, a lost one subtracts it (floored at 0); `refreshProgress` sets the counter to
+  the bag's held count over every material of that type (official
+  `getPackMaterialCountWithSubtype`). A non-material item, or a post-3.4 type with no code,
+  never matches. Leaves `M5_CONTENTS_WAITING`. Test first against a `todo!()`; in-game check on
+  quest 407.
+- [11-25-2026] (15:34:07) Built `OBTAIN_MATERIAL_WITH_SUBTYPE` as designed at 15:17
+  (`content/items.rs`); the test was seen failing on its `todo!()` stubs first. In-game check
+  on QST-253, unticked and blocked on quest accept data.
