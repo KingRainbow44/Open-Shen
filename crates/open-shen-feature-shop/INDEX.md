@@ -79,7 +79,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
 - `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
 - `src/shop/watchers.rs`: `ShopBuy` (official `PlayerBuyShopEvent`) and `report_buy` to the
   `TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID` and `_AND` leaves; a row naming material types
-  counts nothing, as resources keeps no material type codes.
+  counts a material whose 3.4 type code it lists.
 - `src/testing.rs`: Test-only shop, battle pass and product tables over made-up items, and a
   `Harness` with one level 30 player that catches its mails.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 rotating goods, the

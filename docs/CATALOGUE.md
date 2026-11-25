@@ -6964,10 +6964,23 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - plan: 061 (task "032 routes into `feed`")
 - [ ] **QST-234** The 3.4 avatar and equipment kinds with no entry on main never move their watchers: `RELIQUARY_SET_NUM` (3 7.2 rows), `WEAR_RELIQUARY` (1), `FULL_SATIATION_TEAM_AVATAR_NUM` (1), `SHIELD_SOURCE_NUM` (1), `START_AVATAR_EXPEDITION` and `OBTAIN_AVATAR` (0 each).
   - plan: 061 (task "032 routes into `feed`")
-- [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `WORLD_GATHER` (9 rows), `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA`, `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT`, `CAPTURE_ENV_ANIMAL_REACH_NUM` and `TALK_NUM` (1 each).
+- [ ] **QST-235** The 3.4 world and map kinds with no entry on main never move their watchers: `TELEPORT_WITH_CERTAIN_PORTAL`, `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 row each).
+  - partial: `WORLD_GATHER`, `UNLOCK_SCENE_POINT`, `ENTER_CLIMATE_AREA` and `TALK_NUM` are built (QST-244) / the three above wait
   - plan: 061 (task "032 routes into `feed`")
-- [ ] **QST-236** The 3.4 gadget kinds with no entry on main never move their watchers: `PLATFORM_START_MOVE` (2 rows), `INTERACT_GADGET_WITH_INTERACT_ID`, `GADGET_INTERACTABLE` and `KILL_GADGETS_BY_SPECIFIC_SKILL` (1 each).
+- [x] **QST-244** The 3.4 world and map kinds move their watchers as official: `WORLD_GATHER` (a gather in a listed group or of a listed point type, to the world owner), `UNLOCK_SCENE_POINT` (a listed domain entry of the scene; the refresh counts scene 3's unlocked ones), `ENTER_CLIMATE_AREA` (the area's climate type turning to a listed one, behind `[game.world] climate_meter`) and `TALK_NUM` (every finished talk).
+  - unit-tested: player-watcher `world_gather_counts_a_listed_group_or_a_listed_point_type`, `unlock_scene_point_counts_a_listed_domain_entry_of_its_scene`, `unlock_scene_point_refreshes_from_the_main_world_s_unlocked_entries`, `enter_climate_area_counts_a_listed_climate_type`, `talk_num_counts_every_finished_talk`; world-gadget `gathering_records_the_time_and_despawns_the_point`; world-scene `only_a_move_into_another_nonzero_climate_type_emits_an_area_entry`
+  - [ ] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
+  - [ ] **In-game:** with achievement 81155 (`UNLOCK_SCENE_POINT` scene 3, point 351) open, walk up to domain entry 351 in scene 3 (area 17) until it unlocks; 81155 completes, and on an account that already unlocked 351 it shows complete after a relog.
+  - [ ] **In-game:** with `[game.world] climate_meter` on and push tip 1107 not yet shown (global watcher 1107, `ENTER_CLIMATE_AREA` 8), walk into a Tatarasuna climate area (`TatariRegion`, type 8); tip 1107 enters the tips list.
+  - [ ] **In-game:** once an activity lists watchers 1200101 to 1200106 (activity 2001's `WORLD_GATHER` rows; no 7.2 activity does), gather a point in group 302001005; watcher 1200101 moves by one.
+    - blocked: prerequisite (an activity listing the 1200101 watchers, with group 302001005 in the pack)
+- [ ] **QST-236** The 3.4 gadget kinds with no entry on main never move their watchers: `GADGET_INTERACTABLE` and `KILL_GADGETS_BY_SPECIFIC_SKILL` (1 row each).
+  - partial: `PLATFORM_START_MOVE` and `INTERACT_GADGET_WITH_INTERACT_ID` are built (QST-245) / the two above wait
   - plan: 061 (task "032 routes into `feed`")
+- [x] **QST-245** The 3.4 gadget kinds move their watchers as official: `PLATFORM_START_MOVE` (a `StartPlatform` call setting a listed stopped platform moving, to the world owner) and `INTERACT_GADGET_WITH_INTERACT_ID` (a finished gadget interact whose interact row p0 lists).
+  - unit-tested: player-watcher `platform_start_move_counts_a_listed_platform`, `interact_gadget_with_interact_id_counts_a_listed_interact`; world-gadget `a_started_platform_tells_the_watchers_once`
+  - [ ] **In-game:** on an account whose push tip 1100 (global watcher 1100, `PLATFORM_START_MOVE` 70720214) is not yet shown, start a platform of gadget 70720214 through its group script; tip 1100 enters the tips list.
+  - [ ] **In-game:** with achievement 81222 (`INTERACT_GADGET_WITH_INTERACT_ID` 87, 88, 89) open, finish an interact of row 87 (regional play var 2600, widget 220048 on); 81222 completes.
 - [ ] **QST-237** The 3.4 domain and challenge kinds with no entry on main never move their watchers: `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3 rows), `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each), `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (0).
   - plan: 061 (task "032 routes into `feed`")
 
@@ -7159,9 +7172,9 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
 ### 9.25 Watcher kinds reported by other features
 Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 and each owner's plan. Milestone: M8.
 
-- [x] **QST-180** Leaf kinds their owners report move their watchers: wishes (FEA-29), shop buys (FEA-39), cooking (FEA-104), forging (FEA-117), combining (FEA-119), statue levels (FEA-125), blossoms (FEA-137), offering levels (FEA-144), routines (`FINISH_ROUTINE`, FEA-146), reputation (FEA-158), bounties (FEA-166), fishing counts (FEA-320; `FISHING_KEEP_BONUS` stays a client entry), the animal codex (QST-191), activity play kinds (FEA-272, FEA-282, FEA-289), tower kinds (DUN-72), the realm's kinds (HOM-82 to HOM-86, among them `HOME_GATHER_COUNT`, `HOME_FIELD_GATHER_COUNT`, `OBTAIN_WOOD_TYPE` and `OBTAIN_WOOD_COUNT`) and the card game kinds (GCG-82, GCG-83, among them `GCG_OBTAIN_CARD`).
+- [x] **QST-180** Leaf kinds their owners report move their watchers: wishes (FEA-29), shop buys (FEA-39), cooking (FEA-104), forging (FEA-117), combining (FEA-119), statue levels (FEA-125), blossoms (FEA-137, FEA-138), offering levels (FEA-144), routines (`FINISH_ROUTINE`, FEA-146), reputation (FEA-158), bounties (FEA-166), fishing counts (FEA-320; `FISHING_KEEP_BONUS` stays a client entry), the animal codex (QST-191), activity play kinds (FEA-272, FEA-282, FEA-289), tower kinds (DUN-72), the realm's kinds (HOM-82 to HOM-86, among them `HOME_GATHER_COUNT`, `HOME_FIELD_GATHER_COUNT`, `OBTAIN_WOOD_TYPE` and `OBTAIN_WOOD_COUNT`) and the card game kinds (GCG-82, GCG-83, among them `GCG_OBTAIN_CARD`).
   - unit-tested: player-watcher `gacha_num_is_a_leaf_the_wish_reports`, `a_gacha_num_report_adds_its_pulls`, `the_shop_buys_are_leaves_the_shop_reports`, `the_fishing_counts_are_leaves_and_keep_bonus_stays_client`, `the_card_game_kinds_are_leaves_and_the_unraised_ones_have_no_entry`, `the_animal_codex_and_reputation_level_reports_are_leaves`
-- [ ] **QST-181** Leaf kinds still waiting on their owners: `MP_PLAY_*` and `REACH_MP_PLAY_*`, `HOME_DO_PLANT`, the custom dungeon and music game kinds, `CAPTURE_ANIMAL` (FEA-195) and the miracle ring kinds, the client-side vehicle kinds, `FINISH_BLOSSOM_GROUP_VARIABLE_GT` (FEA-138), `RAND_TASK`, `UNLOCK_SPECIFIC_FORGE_OR` (FEA-100) and `GCG_OBTAIN_COIN` (3.4 never raises it).
+- [ ] **QST-181** Leaf kinds still waiting on their owners: `MP_PLAY_*` and `REACH_MP_PLAY_*`, `HOME_DO_PLANT`, the custom dungeon and music game kinds, `CAPTURE_ANIMAL` (FEA-195) and the miracle ring kinds, the client-side vehicle kinds, `RAND_TASK`, `UNLOCK_SPECIFIC_FORGE_OR` (FEA-100) and `GCG_OBTAIN_COIN` (3.4 never raises it).
   - plan: 061 (task "M8 leaf entries with no table entry on main")
 - [ ] **QST-240** `ELEMENT_REACTION` (29 7.2 rows, all Imaginarium Theater targets of `RoleCombatExtraLevelTargetExcelConfigData`): no 3.4 type and no watcher row, so those targets never move.
   - plan: 061 (task "`ELEMENT_REACTION`")
@@ -7483,8 +7496,11 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target finishes.
   - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
 - [ ] **FEA-40** Shop watcher rows naming material types count purchases of those types.
-  - partial: the other four leaves count / a row naming material types counts nothing, as resources keeps no material type codes
-  - unit-tested: feature-shop `a_row_naming_a_material_type_counts_nothing`
+  - partial: rows naming 3.4 codes (33 fishing rods, 42 card game cards) count / rows naming 53 and 57 count nothing until the 7.2 client's codes for the post-3.4 material types are recovered
+  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_post_3_4_material_type_matches_no_listed_type`; resources `a_material_type_carries_its_3_4_code_and_a_later_name_none`
+  - [ ] **In-game:** with achievement 81138 open, buy a fishing rod (item 200901, goods 215004)
+    from a fishing association shop (shop type 1064); the achievement finishes. Buying the
+    shop's other goods first leaves it open.
 - [ ] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - partial: the request answers an empty list / the sheets belong to each activity's plan, and the 7.2 request is not mapped
 - [x] **FEA-42** Shop records (bought counts and their cycles) are saved in the `feature-shop/shop` save part (relog check: FEA-36's limited item).
@@ -8083,8 +8099,10 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
     type 7 blossom in Dragonspine with the cold meter under 20; the watcher moves by one, and
     finishing one with the meter at 20 or more leaves it.
     - blocked: prerequisite (an activity listing watcher 1300136; no 7.2 activity does)
-- [ ] **FEA-138** The `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` watcher (four 7.2 activity watcher rows).
-  - plan: 069 (task "Not reported: `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT`"; when the variable is read and whether "GT" is strict are unknown)
+- [x] **FEA-138** The `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` watcher (four 7.2 activity watcher rows, official 3.4 `FinishBlossomGroupVariableGTWatcher`): a finished blossom of refresh type p0 whose camp group's variable p1 was at least p2 when the script set the reward state moves it.
+  - unit-tested: feature-exploration `a_group_variable_watcher_needs_its_refresh_type_and_the_variable_at_least_its_value`, `a_finished_blossom_moves_its_group_variable_watcher`, `the_reward_state_tells_every_player_the_progress_finished`
+  - [ ] **In-game:** once an activity lists watcher 1300126 (no 7.2 activity does), finish a Dragonspine blossom of refresh type 6 without a Ruin Brazier going out (`remainingHeat` still 3); the watcher moves by one, and a finish after a brazier went out leaves it.
+    - blocked: prerequisite (an activity listing watcher 1300126; no 7.2 activity does)
 - [x] **FEA-139** Blossom camps and records are saved on the world owner (`feature-exploration/blossom`).
   - unit-tested: feature-exploration `blossoms_round_trip_without_the_delayed_unloads`, `only_blossoms_area_points_group_links_and_death_zones_belong_to_the_world_owner`
   - [ ] **In-game:** with a ley line blossom on the map, relog; the blossom shows at the same camp.

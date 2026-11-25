@@ -128,7 +128,7 @@ monster weapons and the monster death pipeline.
   `statue_gadget` from `StatueClaims` for every reward statue)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks, `lua_gadget_id`, 045's
   `LuaCallHooks::gadget_id`, and `movable`, 039's `InfoHooks::movable`.
-- `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered` (with the gather row's area),
+- `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered` (with the gather row's area and point type),
   `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
   gatherer first, then dead and gone with `VISION_DIE`), the respawn timer (main suite points
@@ -228,7 +228,8 @@ monster weapons and the monster death pipeline.
   `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
   as official `GroupMonsterBin`, restored to the monster the load's spawn creates; pool tide
   monsters are not saved.
-- `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
+- `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start` (`StartPlatform`'s, emitting
+  `PlatformStarted` for a stopped platform), `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start. An `Ability`
   platform (`CreateMovingPlatform`) has no route (official reads its config's `move.route`, not
   modelled) and reports its `PlatformOffset`, inactive. A `Config` platform's

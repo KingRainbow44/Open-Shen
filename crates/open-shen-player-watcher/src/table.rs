@@ -158,6 +158,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::CityLevelUp),
     server(T::MonsterDie, On::MonsterDied, world::monster_die, None),
     server(
+        T::PlatformStartMove,
+        On::PlatformStarted,
+        world::platform_start_move,
+        None,
+    ),
+    server(
         T::GroupNotify,
         On::GroupActionMarked,
         world::group_notify,
@@ -169,6 +175,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         avatar::element_type_change,
         None,
     ),
+    server(T::WorldGather, On::WorldGathered, world::world_gather, None),
     server(
         T::BattleForMonsterDieOr,
         On::BossKilledByHate,
@@ -185,6 +192,24 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::OpenWorldChest,
         On::ChestOpened,
         scene::open_world_chest,
+        None,
+    ),
+    server(
+        T::EnterClimateArea,
+        On::ClimateAreaEntered,
+        world::enter_climate_area,
+        None,
+    ),
+    server(
+        T::UnlockScenePoint,
+        On::PointUnlocked,
+        scene::unlock_scene_point,
+        Some(scene::unlock_scene_point_refresh),
+    ),
+    server(
+        T::InteractGadgetWithInteractId,
+        On::GadgetInteractConsumed,
+        world::interact_gadget_with_interact_id,
         None,
     ),
     server(
@@ -354,6 +379,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::TowerStarsNum),
     leaf(T::FinishSpecifedTypeBlossomNum),
     leaf(T::FinishSpecifedTypeBlossomClimateMeter),
+    leaf(T::FinishBlossomGroupVariableGt),
     leaf(T::FinishRoutine),
     server(
         T::WeeklyBossKill,
@@ -473,6 +499,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::DailyTaskVarEqual),
     leaf(T::QuestGlobalVarEqual),
+    server(T::TalkNum, On::TalkCompleted, world::talk_num, None),
     server(
         T::FinishParentQuestAnd,
         On::ParentQuestFinished,
