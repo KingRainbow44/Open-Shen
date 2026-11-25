@@ -1157,7 +1157,7 @@ Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
   - [x] **In-game:** type `relog @<uid>` on stdin; the reply says `sent <uid> back to log in`, the client returns to the login screen, reconnects by itself and enters the world again.
 - [x] **ACC-238** `announce <seconds> <text>` shows a banner on every online client of the region.
   - unit-tested: game `announce_joins_its_text_and_bounds_the_seconds_and_length`, `an_announcement_reaches_every_online_player_once`, `an_announcement_runs_from_now_for_its_seconds_in_both_text_fields`
-  - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on the game server's stdin; both clients show the text as a banner.
+  - [x] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on the game server's stdin; both clients show the text as a banner.
 - [x] **ACC-239** `permission set <account> <nodes>` changes an account's permissions and `permission replace <FROM> <TO>` swaps one permission set on every account holding it; both are refused past what the caller holds.
   - unit-tested: game `permission_set_parses_into_an_account_call`, `an_account_call_passes_the_callers_own_set_as_held`, `an_account_command_needs_the_admin_node_and_parses_its_call`
   - [ ] **In-game:** type `permission set <account_id> command.give` on stdin; that account's `give 202 1` to the Server contact then works without a relog. From a player holding only `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no permission.
