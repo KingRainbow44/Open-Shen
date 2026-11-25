@@ -9442,7 +9442,7 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - partial: the owner's facts travel when the owner is on the visitor's game or the home's / a third game's owner is judged from the saved home
 - [x] **HOM-16** Entering a home scene sends `HomeBasicInfoNotify` and the comfort notify first; after `HomeSceneInitFinishReq` (7.2 9118) the companions' reward events, the plant, pond, scene point fish, custom furniture and picture frame notifies, then the blueprint info.
   - unit-tested: world-home `after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`
-  - [ ] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading finishes, the Plant page lists the fields, the seeds are taken and the goods list.
+  - [x] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading finishes, the Plant page lists the fields, the seeds are taken and the goods list.
 - [x] **HOM-105** `HomeGetBasicInfoReq` (7.2 28172, which the 7.2 client sends once per home entry and after the current scene's arrangement reply) is answered with `HomeBasicInfoNotify` to the asker in a home world and with nothing outside one, as official `onHomeGetBasicInfoReq`.
   - unit-tested: world-home `a_basic_info_request_is_answered_to_the_asker_in_a_home_only`
   - see also: PRO-295
