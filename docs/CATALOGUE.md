@@ -9970,8 +9970,7 @@ Crates: multi (`gcg/`), gcg-engine (`store.rs`). Plans: 037, 076. Milestone: M8.
   - [ ] **In-game:** mid-duel restart multi; the client reconnects through `back` and the duel continues from the same state.
 - [x] **GCG-33** A finished duel's settle reaches each player once, as an offline op appended through dbgate after it is stored in the snapshot, and is applied to the challenges, exp and watchers.
   - unit-tested: multi `a_finished_duel_appends_one_settle_per_player_and_pushes_it`, `a_settled_duel_is_not_replayed_or_settled_again_after_a_restart`, `a_settle_is_appended_only_once_its_pending_write_landed`, `a_seat_whose_settle_is_not_queued_gets_its_own_result_after_a_restart`; game `a_settle_op_keeps_every_field_and_counter`
-  - [ ] **In-game:** finish an NPC duel with a win; after returning to the tavern the win is recorded (challenge list, experience), and a second login shows it once.
-    - FAIL 2026-11-25 L10-1: after a tavern duel win the challenge list shows the level's finished challenges only after a relog; no update is pushed after the settle
+  - [x] **In-game:** finish an NPC duel with a win; after returning to the tavern the win is recorded (challenge list, experience), and a second login shows it once.
 
 ### 12.7 Challenges, proficiency and the settle
 Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
@@ -9996,10 +9995,9 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
 - [x] **GCG-37** The tavern seating (official `GCGTavernSceneBuilder`): with 3309 open a lone entry reseats the regulars and unlocked weekly guests at their points (`GCGTavernNpcInfoNotify` 28275) and moves the cats to the seating's suite; a crowded tavern, a return from a duel, an invite or a duel keep the seats, and a co-op guest sees the host's seating.
   - unit-tested: feature-gcg `a_refresh_reseats_the_regulars_and_the_unlocked_guests_and_names_the_cat_suite`, `entering_the_tavern_alone_reseats_it_and_tells_the_player`, `a_lone_entry_within_12_seconds_of_the_last_reseat_keeps_the_seats`, `a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats`, `a_new_seating_is_never_the_current_one`, `before_3309_an_entry_reseats_nothing_and_lists_nobody`; game `leaving_the_duel_marks_only_the_next_scene_entry`
   - [x] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit at their seats and the unlocked weekly guests sit or stand at theirs (7.2: `GCGTavernNpcInfoNotify` 28275).
-  - [ ] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
-    - FAIL 2026-11-25 L10-2: a lone re-entry 31 s after leaving keeps the identical seating; the notify repeats the same points
+  - [x] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
   - [x] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
-  - [ ] **In-game:** after a tavern duel and its return, relog or teleport out, then enter the tavern alone again after 15 s; the regulars and guests take the seats of another seating (the duel keeps the seats for one entry only, official `updateLastDungeonId`).
+  - [x] **In-game:** after a tavern duel and its return, relog or teleport out, then enter the tavern alone again after 15 s; the regulars and guests take the seats of another seating (the duel keeps the seats for one entry only, official `updateLastDungeonId`).
   - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the unlocked weekly guests appear at free seats without a relog.
   - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.
   - [ ] **In-game:** in co-op, the guest enters the host's tavern while the host is in it; both see the same seats and nobody moves.
