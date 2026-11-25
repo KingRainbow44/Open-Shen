@@ -9969,8 +9969,9 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
 
 - [x] **GCG-37** The tavern seating (official `GCGTavernSceneBuilder`): with 3309 open a lone entry reseats the regulars and unlocked weekly guests at their points (`GCGTavernNpcInfoNotify` 28275) and moves the cats to the seating's suite; a crowded tavern, a return from a duel, an invite or a duel keep the seats, and a co-op guest sees the host's seating.
   - unit-tested: feature-gcg `a_refresh_reseats_the_regulars_and_the_unlocked_guests_and_names_the_cat_suite`, `entering_the_tavern_alone_reseats_it_and_tells_the_player`, `a_lone_entry_within_12_seconds_of_the_last_reseat_keeps_the_seats`, `a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats`, `a_new_seating_is_never_the_current_one`, `before_3309_an_entry_reseats_nothing_and_lists_nobody`
-  - [ ] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit at their seats and the unlocked weekly guests sit or stand at theirs (7.2: `GCGTavernNpcInfoNotify` 28275).
+  - [x] **In-game:** with 3309 open, enter the Cat's Tail (scene 1076) alone; four regulars sit at their seats and the unlocked weekly guests sit or stand at theirs (7.2: `GCGTavernNpcInfoNotify` 28275).
   - [ ] **In-game:** leave the tavern and enter it again after 15 s; the regulars and guests take the seats of another seating.
+    - FAIL 2026-11-25 L10-2: a lone re-entry 31 s after leaving keeps the identical seating; the notify repeats the same points
   - [ ] **In-game:** win a duel against a tavern guest and return to the tavern; everyone keeps their seat.
   - [ ] **In-game:** standing in the tavern, reach Invokation level 2 from level 1; the unlocked weekly guests appear at free seats without a relog.
   - [ ] **In-game:** with 3309 open, enter the tavern alone twice, 15 s apart; after each reseat the cats of group 201076002 stand where the new seating's `catSuiteIndex` suite puts them.

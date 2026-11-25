@@ -22,6 +22,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **L10-2** A lone re-entry into the tavern keeps the same seating instead of reseating.
+  Tests: GCG-37.
 - [ ] **L10-1** After a card duel win the challenge list shows the finished challenges only after a
   relog; nothing is pushed after the settle. Tests: GCG-33, GCG-34.
 - [ ] **L3-4** A summoned Waverider is never drawn. Tests: WLD-291, QST-171. Blocks QST-53.
