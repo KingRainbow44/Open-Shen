@@ -158,7 +158,8 @@ authorities read.
   source's player and player clock, so the state's end emits `AbilityStatePassed`.
 - `src/sync.rs`: `ability_control_block` (the embryo list), `ability_sync_state` (with
   `mixin_recover_infos`; a modifier's `parent_ability_entity_id` is 0 for the holder's own
-  ability and all ones for a gone caster, as official), `send_ability_change` (to the entity's
+  ability and all ones for a gone caster, and a `"Default"` override name is left out, as
+  official), `send_ability_change` (to the entity's
   owner only, a team entity's included),
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks.

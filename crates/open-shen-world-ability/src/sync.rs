@@ -74,7 +74,7 @@ pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo
             .filter(|(_, overrides)| listed || !overrides.is_empty())
             .map(|(instance, overrides)| AbilityAppliedAbility {
                 ability_name: Some(hash_string(instance.config.hash.0)),
-                ability_override: Some(override_string(instance.override_name)),
+                ability_override: override_string(instance.override_name),
                 override_map: scalar_entries(overrides.into_iter()),
                 instanced_ability_id: instance.id.0,
                 ..AbilityAppliedAbility::default()
@@ -129,7 +129,7 @@ fn applied_modifier(
         modifier_local_id: i32::try_from(modifier.config_index).unwrap_or(i32::MAX),
         parent_ability_entity_id: parent_entity_id(world, owner, modifier.parent_entity),
         parent_ability_name: Some(hash_string(modifier.parent_name.0)),
-        parent_ability_override: Some(override_string(modifier.parent_override)),
+        parent_ability_override: override_string(modifier.parent_override),
         instanced_ability_id: modifier.parent_ability.0,
         instanced_modifier_id: modifier.id.0,
         exist_duration: exist_ms as f32 / 1000.0,
@@ -172,13 +172,9 @@ fn hash_string(hash: u32) -> AbilityString {
     }
 }
 
-/// `"Default"` is an empty `AbilityString`, as the client writes it.
-fn override_string(key: AbilityKey) -> AbilityString {
-    if key == DEFAULT_OVERRIDE {
-        AbilityString::default()
-    } else {
-        hash_string(key.0.0)
-    }
+/// Official `toClient` leaves `"Default"` out; the 7.2 client never writes an empty string.
+fn override_string(key: AbilityKey) -> Option<AbilityString> {
+    (key != DEFAULT_OVERRIDE).then(|| hash_string(key.0.0))
 }
 
 fn entity_id(world: &World, entity: Entity) -> u32 {
@@ -370,11 +366,11 @@ mod tests {
     }
 
     #[test]
-    fn default_override_name_encodes_as_an_empty_ability_string() {
-        assert_eq!(override_string(DEFAULT_OVERRIDE), AbilityString::default());
+    fn the_default_override_name_is_left_out_as_official() {
+        assert_eq!(override_string(DEFAULT_OVERRIDE), None);
         assert_eq!(
             override_string(key_hash("Elite")),
-            hash_string(key_hash("Elite").0.0)
+            Some(hash_string(key_hash("Elite").0.0))
         );
     }
 
@@ -405,10 +401,7 @@ mod tests {
         assert_eq!(first.instanced_modifier_id, 3);
         assert_eq!(first.parent_ability_entity_id, 0);
         assert_eq!(first.parent_ability_name, Some(hash_string(SWORD.0)));
-        assert_eq!(
-            first.parent_ability_override,
-            Some(AbilityString::default())
-        );
+        assert_eq!(first.parent_ability_override, None);
         assert_eq!(first.apply_entity_id, 77);
         assert_eq!(first.sbuff_uid, 5);
         assert_eq!(first.exist_duration, 1.5);
