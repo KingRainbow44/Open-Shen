@@ -234,9 +234,12 @@ pub(crate) fn report_buy(world: &mut World, player: Entity, buy: &ShopBuy);
   `isContains`); an empty material type list skips the type check.
 - `_AND` keeps the goods bought in the watcher's vars (official `var_map_`), so it reads them
   through 061's `report_with_cx`; the other three use `report_with`.
-- A row naming material types counts nothing: 017's `MaterialType` carries no type codes. The 7.2
-  rows name 33 (`MATERIAL_FISH_ROD`) and 42 (`MATERIAL_GCG_CARD`), both 3.4 codes, and 53 and 57,
-  which the 3.4 enum lacks (client values). Of the nine `BUY_SHOP_GOODS` and
+- A row naming material types counts a material whose 3.4 type code it lists (official: the
+  item must be a material, and its `material_type` in the set). `ShopBuy` carries the material
+  row's type and 017's `MaterialType::code` gives the 3.4 code. The 7.2 rows name 33
+  (`MATERIAL_FISH_ROD`) and 42 (`MATERIAL_GCG_CARD`), both 3.4 codes, and 53 and 57, which the
+  3.4 enum lacks: those two need the 7.2 client's codes for the post-3.4 names (client
+  recovery) and count nothing until then. Of the nine `BUY_SHOP_GOODS` and
   `BUY_SHOP_GOODS_COUNT` rows only handbook target 60050 names no type.
 
 ### Battle pass
@@ -613,8 +616,11 @@ Official 3.4 over the text above, where they differ:
   `ShopGoods` lacks two of them); `check_grant`'s own retcode answers a full bag.
   `BatchBuyGoodsReq` is official: shop 2000 only (`SHOP_BATCH_BUY_SHOP_LIMIT`), fewer entries than
   `CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT`, entries bought one by one until the first refusal.
-  Shop 103000 (`SHOP_TYPE_BEYOND_EXCHANGE`) is let through too, since the 7.2 client buys the
-  Beyond exchange coins with it (open question, decided); every other shop is still refused.
+  Its 7.2 request is recovered from the client (009, `overrides.json`): 1447, the goods list at
+  11, the shop type at 13. Besides a generic batch buy (any shop type the caller passes), the
+  7.2 client sends it from the Beyond exchange shop (103000, `SHOP_TYPE_BEYOND_EXCHANGE`) to
+  buy its coins, one entry per coin kind, so shop 103000 is let through too (open question,
+  decided); every other shop is still refused.
 - Shop type codes come from AnimeGameDataModels' table, open state codes from Grasscutter; 16 newer
   7.2 shop type names have no code and their shops answer `FAIL` until the client codes are
   recovered. A product id is the config id's first non-internal row.
@@ -942,7 +948,9 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   base and first-purchase keys by alias (equal on every row).
 - [x] `[game.shop] rotate_anchor` into `ShopRules`, once 022's config has the section.
 - [x] `shop/watchers.rs` tests, then the four `PlayerBuyShopEvent` watchers from `apply_buy`, with
-  061's `Leaf` entries and `report_with_cx`; material type rows wait on 017's type codes.
+  061's `Leaf` entries and `report_with_cx`.
+- [x] Material type rows: 017's `MaterialType::code` and `ShopBuy::material_type`.
+- [ ] Rows naming 53 and 57: the 7.2 client's codes for the post-3.4 material type names.
 - [x] The paid track's admin unlock: `Product::BattlePass` from a `BATTLE_PASS` kind on 035's
   `GrantProduct` and `GrantProductOp`, and 034's `recharge battle-pass`.
 - [x] Report to the lead: `grant_product` returns `Result<(), Retcode>`, so 034's `GrantReport`
@@ -999,10 +1007,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - What does `BattlePassSetRewardPlanRsp`'s bool at 15 mean, and when does the server set it? The
   7.2 client fires one event for it instead of reading the tier list; base has no field for it or
   for the unread bool at 12, so 064 never sets either. `079#battle-pass-reward-plans` records it.
-- ~~Does `BatchBuyGoodsReq` take the 7.2 Beyond exchange shop (103000), whose coin buy the
-  client sends through it, though official 3.4 allows shop 2000 only?~~ Decided: official 3.4 wins except where
-  the 7.2 client needs otherwise, so shops 2000 and 103000 are
-  allowed, every other shop answers `SHOP_BATCH_BUY_SHOP_LIMIT`.
+- ~~The 7.2 Beyond exchange shop (103000) buys its coins with `BatchBuyGoodsReq`, which official
+  3.4's batch buy refuses for any shop but 2000 (`SHOP_BATCH_BUY_SHOP_LIMIT`), so that buy fails
+  on Open Shen. Keep the official rule, or let the batch buy take shop 103000 too (or any shop)?~~
+  Decided: official 3.4 wins except where the 7.2 client needs otherwise, so shops 2000 and
+  103000 are allowed and every other shop answers `SHOP_BATCH_BUY_SHOP_LIMIT`.
 
 ## Progress
 
@@ -1362,6 +1371,15 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   then `GetShopReq` with shop type 1002: the wire carries the goods' shop type 1002, not the
   `ShopExcel` id 201 the "Browse items." check above names. No code changed; PRO-120 gets the
   check.
+- [11-25-2026] (16:00:00) On `feat/feature-codex-and-home-costume-entry`: `BatchBuyGoodsReq`
+  mapped in the 7.2 protocol (1447, list 11, shop type 13; client recovery in 009), so FEA-38's
+  handler is reachable. No shop code changed. The 7.2 Beyond exchange shop's coin buy uses the
+  same request and is refused by the official shop check (open question). In-game checks under
+  FEA-38 and PRO-297, not run.
+- [11-25-2026] (14:54:27) FEA-40 built for the 3.4 codes: 017's `MaterialType` reads every 3.4
+  name with its code, and a shop row naming material types counts a bought material of a listed
+  type (achievement 81138, fishing rods, and the card game rows naming 42). Rows naming 53 and 57
+  stay at zero until the 7.2 client's codes for the post-3.4 names are recovered.
 - [11-25-2026] (15:05:41) `BatchBuyGoodsReq` takes shop 103000 as well as 2000
   (`fix/game-template-mail-content`, open question decided), test first; in-game check under
   FEA-38, not run.

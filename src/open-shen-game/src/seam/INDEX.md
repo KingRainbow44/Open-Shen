@@ -11,7 +11,8 @@ and info hooks, and the moderation callout.
 
 - `achievement.rs`: With feature-achievement, world-gadget's `BossKilledByHate` to the codex
   `record` (`CodexInput::MonsterKilled`) for each uid on it, and `SceneryViewed` to
-  `CodexInput::ViewpointUnlocked` for the viewer.
+  `CodexInput::ViewpointUnlocked` for the viewer; `record_catch` (`AnimalCaptured`, skipped
+  without the codex index) for the fishing and capture seams.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
@@ -171,8 +172,9 @@ and info hooks, and the moderation callout.
   `report_shock`), `FishBiteReq` (the bait paid), `FishBattleBeginReq`, `FishBattleEndReq`
   (official `onFishingSucc` and `tryGrantFishReward`: pure `catch_pay` reads the reward row and
   the fish's then the pool's drops, the bag checks follow, the talent bonus falls back to the
-  plain reward, `Paid` fills the reply; the compound unlock with feature-craft, the `FishingSucc`
-  quest trigger and the watcher reports) and `ExitFishingReq`.
+  plain reward, `Paid` fills the reply; the compound unlock with feature-craft, the fish's
+  Archive entry with feature-achievement, the `FishingSucc` quest trigger and the watcher
+  reports) and `ExitFishingReq`.
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
@@ -225,7 +227,10 @@ and info hooks, and the moderation callout.
   075's `on_owner_left`, kept for the realm map outside and sent.
   Player-core's `CostumeChanged` of an avatar in 075's `HomeSnapshot::deployed`, in a home world
   only: 052's `change_companion_costume` in the player's own home, else 075's
-  `on_companion_costume` (official `onAvatarCosumeChangeEvent`).
+  `on_companion_costume` (official `onAvatarCosumeChangeEvent`). `dress_companions` (official
+  `updateAllHomeAvatarCostumeInfo`): the current realm's companions wear the owner's worn
+  costumes (`worn_costumes`) through 052's `dress_companions`, on the owner's
+  `HomeSceneInitFinishReq`, an applied save and an accepted realm change.
   `HomeUpdateFishFarmingInfoReq`: 052's `fish::check_update`, every pond's fish against the
   owner's item counts (`HOME_FISH_COUNT_NOT_ENOUGH`), then `apply_update` and the fish notify to
   the requester; the 7.2 reply has no command id yet and is dropped.
@@ -463,9 +468,13 @@ and info hooks, and the moderation callout.
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
   and a `ChestOpened` (the opener's scene, the chest's script area) to the world owner, a
-  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area),
-  world-combat's `ElementEnergyItemUsed`, and a `Gathered` in another player's world or dungeon as
-  `MpAreaGathered` (the gather row's area) to the player, a won `DungeonSettled` to each settled
+  `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area and
+  interact id),
+  world-combat's `ElementEnergyItemUsed`, a `Gathered` in another player's world or dungeon as
+  `MpAreaGathered` (the gather row's area) to the player and every `Gathered` as `WorldGathered`
+  (group and point type) to the world owner, world-gadget's `PlatformStarted` to the world owner,
+  player-quest's `TalkFinished` as `TalkCompleted` and world-scene's `ClimateAreaEntered` to the
+  player, a won `DungeonSettled` to each settled
   player as the `FINISH_DUNGEON_AND_CHALLENGE_REMAIN_TIME_GREATER_THAN` report (p0 the dungeon,
   p1 the challenge index, p2 at most the least seconds left at its finish, 0 when none),
   `VehicleEntered` and (through world-gadget's `VehicleExitHooks`, inline, so a rider leaving the
@@ -526,7 +535,8 @@ and info hooks, and the moderation callout.
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance
   `DISTANCE_LONG`, which alone keep the skill armed, not a monster), `can_capture`, stock, `loot`
   rolled and bag checked (`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`); then pay, drops to the bag,
-  trifles at the monster, quest's `CaptureSucc`, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
+  trifles at the monster, quest's `CaptureSucc`, the Archive entry with feature-achievement when
+  the widget's `enters_codex` is set, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
   with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
 - `widget/detect.rs`: The gather point search (official
   `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the

@@ -27,7 +27,7 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
   session.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`,
-  `settle`), `defer` and the `Deferred` queue.
+  `settle`, `flush`), `defer` and the `Deferred` queue.
 - `input_cost.rs`: Test-only, ignored unless run by name with `OPEN_SHEN_TEST_PACK`: two players
   born on the real pack, joined in the host's world at a hilichurl camp, fed a co-op input mix
   (moves, animator changes, ability invokes, AI sync, path queries, pings); prints the cost per

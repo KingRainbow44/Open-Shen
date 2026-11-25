@@ -12,7 +12,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_gadget::rescale_monsters;
-use open_shen_world_scene::enter::TransferReason;
+use open_shen_world_scene::enter::{ArrivalFrom, TransferReason};
 use open_shen_world_scene::team::grow_field;
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
@@ -20,7 +20,7 @@ use tracing::debug;
 use super::admit::left_unentered;
 use super::chat::{Hint, hint};
 use super::judge::{Back, QuitMp, can_back, can_kick, quit_mp};
-use super::{PlayerLeftWorld, Target, send_now};
+use super::{PlayerLeftWorld, Return, Target, send_now};
 use crate::runtime::{WorldCx, WorldKey, defer};
 use crate::save::{LeaveReason, leave_world};
 use crate::seam::refresh_facts;
@@ -104,7 +104,12 @@ fn kick(world: &mut World, host: Uid, target: Uid, reason: QuitReason) {
     send(world, Recipient::Player(target), quit(reason));
     send(world, Recipient::World { except: None }, kicked);
 
-    let home = LeaveReason::Transfer(Target::Player(target));
+    let back = Return {
+        uid: target,
+        reason: TransferReason::TeamKick,
+        from: ArrivalFrom::Elsewhere,
+    };
+    let home = LeaveReason::Transfer(Target::Own(back));
     defer(world, move |cx| leave_world(cx, target, home));
 }
 
@@ -610,6 +615,27 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_leaving_guest_is_told_what_its_scene_leave_sent_it_before_it_moves_on() {
+        let mut coop = Coop::joined().await;
+        coop.harness
+            .gate
+            .send_packet(9, ChangeWorldToSingleModeReq::default().into(), 10);
+        let quit = MessageKind::PlayerQuitFromMpNotify;
+        coop.harness.gate.packets_until(9, quit).await;
+
+        let last = MessageKind::SceneEntityDisappearNotify;
+        let packets = coop.harness.gate.packets_until(9, last).await;
+
+        let Some(Packet::SceneEntityDisappearNotify(gone)) = packets.last() else {
+            unreachable!()
+        };
+        assert!(!gone.entity_list.is_empty());
+        let (target, _, _) = coop.transferred(9, GUEST).await;
+        assert_eq!(target.target, home());
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single() {
         let mut coop = Coop::joined().await;
         coop.harness
@@ -659,6 +685,27 @@ mod tests {
         assert_eq!(quit, Some(QuitReason::KICK_BY_HOST));
         let (target, _, _) = coop.transferred(9, GUEST).await;
         assert_eq!(target.target, home());
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_kicked_guest_arrives_in_its_own_world_as_team_kick() {
+        let mut coop = Coop::joined().await;
+        let kick = SceneKickPlayerReq {
+            target_uid: GUEST.0,
+            ..SceneKickPlayerReq::default()
+        };
+        coop.harness.gate.send_packet(7, kick.into(), 10);
+
+        let (target, blob, version) = coop.transferred(9, GUEST).await;
+        let packets = coop.arrive(10, GUEST, target, (blob, version)).await;
+
+        let reason = packets.iter().find_map(|packet| match packet {
+            Packet::PlayerEnterSceneNotify(notify) => Some(notify.enter_reason),
+            _ => None,
+        });
+        assert_eq!(reason, Some(TransferReason::TeamKick.code()));
+        assert_eq!(coop.harness.world(GUEST.0).key(), big(GUEST));
         coop.shutdown().await;
     }
 

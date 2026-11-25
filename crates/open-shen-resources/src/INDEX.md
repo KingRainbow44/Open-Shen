@@ -117,7 +117,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
   `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`,
-  the bonfire's `combatDestroyDistance`),
+  `isEnterCodex`, the bonfire's `combatDestroyDistance`),
   `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
   and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`, the fireworks rows by
   material and the launch rows; any file absent loads empty.
@@ -304,7 +304,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType`, `rankLevel`, `autoEnterBag`, `ItemUse` with `ItemUseOp` (`GainFlycloak` among them), padding uses dropped, max use
+  `MaterialType` with its 3.4 code, `rankLevel`, `autoEnterBag`, `ItemUse` with `ItemUseOp` (`GainFlycloak` among them), padding uses dropped, max use
   count, `ItemUseTarget`, use level, cooldown group and time, satiation params, `DestroyRule`
   and return lists),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,

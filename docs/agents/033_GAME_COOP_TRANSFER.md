@@ -193,14 +193,14 @@ the point stored on its allowance (below), else the home's born point, with `Ent
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CoopReason { Apply, MatchJoin, Back, Kicked, HostLeft, EnterHome, CrossWorld }
 
-/// EnterHome: EnterHome (64). Apply, MatchJoin: TeamJoin; Back, Kicked, HostLeft: TeamBack;
-/// CrossWorld: the reason the move started with, else TransPoint.
+/// EnterHome: EnterHome (64). Apply, MatchJoin: TeamJoin; Kicked: TeamKick; Back, HostLeft:
+/// TeamBack; CrossWorld: the reason the move started with, else TransPoint.
 pub(crate) fn coop_reason(reason: CoopReason, started: Option<TransferReason>) -> TransferReason;
 ```
 
-A move back to the own big world that leaves a home goes as `Target::Own(Return { uid, reason,
-from })`, on the wire the own `player_uid` plus `TransferTarget.enter_reason` (the reason's code)
-and `from_own_home`; a plain `Target::Player(own uid)` stays the co-op return. `from` is 041's
+A move back to the own big world that leaves a home, or a kick (`TeamKick`), goes as
+`Target::Own(Return { uid, reason, from })`, on the wire the own `player_uid` plus
+`TransferTarget.enter_reason` (the reason's code) and `from_own_home`; a plain `Target::Player(own uid)` stays the co-op return. `from` is 041's
 `ArrivalFrom`: official `jumpToScene` enters the own big world as `ENTER_JUMP` while
 `cur_world_owner_uid_` is the player (its own home) and `ENTER_BACK` otherwise. Unit tests:
 `Target` round trips through the proto, `own_return` picks `OwnHome` only for the player's own
@@ -627,7 +627,9 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
   `PlayerQuitFromMpNotify { QUIT_REASON_KICK_BY_HOST }` to the target, then
   `SceneKickPlayerNotify { kicker_uid, target_uid }` to the world (official `kickAllPlayer`'s
   order: the quit, then `Scene::kickPlayer`); deferred
-  `leave_world(target, Transfer(target's own uid))`.
+  `leave_world(target, Transfer(Own(Return { reason: TeamKick, from: Elsewhere })))`, so the
+  target arrives home with `ENTER_REASON_TEAM_KICK` as official `Scene::kickPlayer`'s
+  `jumpToScene` does. The same kick sends the guests of a host going single.
 - A guest who disconnects is saved at once and held in the host's world for 120 s (031's
   `reconnect_grace`, the official `time_wait_reconnect`), keeping its slot; a login inside the
   hold rebinds there (031). world-scene's `Resume` is the owner's, so the guest's rebind enters

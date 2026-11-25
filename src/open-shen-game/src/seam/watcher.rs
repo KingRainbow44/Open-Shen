@@ -9,7 +9,7 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::daily;
 use open_shen_player_quest::event::{
     DailyTaskFinished, DailyTaskVarChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
-    QuestGlobalVarChanged, QuestStateChanged,
+    QuestGlobalVarChanged, QuestStateChanged, TalkFinished,
 };
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::vars::quest_global_var;
@@ -32,6 +32,7 @@ use open_shen_world_dungeon::{ChallengeLeftTimes, DungeonOutcome, DungeonScene, 
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::GadgetInteracted;
+use open_shen_world_gadget::platform::PlatformStarted;
 use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExitHooks, VehicleExited};
 use open_shen_world_gadget::{
     BossKilledByHate, Gadget, Monster, MonsterDied, MonsterKind, WatcherProgressAdded,
@@ -46,7 +47,7 @@ use open_shen_world_play::{
 };
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::events::EnteredScene;
+use open_shen_world_scene::events::{ClimateAreaEntered, EnteredScene};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -63,6 +64,7 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(daily_task_var_changed);
     r.on_event(main_coop_saved);
     r.on_event(main_coop_var_set);
+    r.on_event(talk_finished);
 
     r.init_world(|world, _| {
         set_leaf_refresh(
@@ -98,6 +100,9 @@ pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(ability_state_passed);
     r.on_event(avatar_motion_changed);
     r.on_event(gathered);
+    r.on_event(world_gathered);
+    r.on_event(platform_started);
+    r.on_event(climate_area_entered);
     r.on_event(dungeon_settled);
 
     r.init_world(|world, _| {
@@ -392,6 +397,36 @@ fn gathered(world: &mut World, event: &Gathered) {
     feed(world, player, &input);
 }
 
+/// Official `WorldGatherEvent` reaches the scene's own player.
+fn world_gathered(world: &mut World, event: &Gathered) {
+    let input = WatcherEvent::WorldGathered {
+        group_id: event.group_id,
+        point_type: event.point_type,
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    feed_uid(world, owner, &input);
+}
+
+/// Official `PlatformStartMoveEvent` reaches the scene's own player.
+fn platform_started(world: &mut World, event: &PlatformStarted) {
+    let input = WatcherEvent::PlatformStarted {
+        gadget_id: event.gadget_id,
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    feed_uid(world, owner, &input);
+}
+
+fn climate_area_entered(world: &mut World, event: &ClimateAreaEntered) {
+    let input = WatcherEvent::ClimateAreaEntered {
+        climate_type: event.climate_type,
+    };
+    feed_uid(world, event.uid, &input);
+}
+
+fn talk_finished(world: &mut World, event: &TalkFinished) {
+    feed_uid(world, event.uid, &WatcherEvent::TalkCompleted);
+}
+
 /// Official `isInOtherWorldOrScene`: the scene's owner (a dungeon's creator) or the world's.
 fn in_other_world_or_scene(world: &World, player: Entity, uid: Uid) -> bool {
     let scene = world
@@ -489,9 +524,9 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
 
 /// Official `GadgetInteractComp::interact`, for a gadget its script gives an interact row.
 fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
-    if event.interact_id.is_none() {
+    let Some(interact_id) = event.interact_id else {
         return;
-    }
+    };
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -499,6 +534,7 @@ fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
     let input = WatcherEvent::GadgetInteractConsumed {
         gadget_id: event.gadget_id,
         area_id: gadget_area(world, scene_id, event.group_id, event.config_id).unwrap_or(0),
+        interact_id,
     };
     feed(world, player, &input);
 }

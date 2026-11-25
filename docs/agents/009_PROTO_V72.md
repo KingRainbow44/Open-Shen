@@ -2424,3 +2424,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     "Return to Single-Player", as the ticked co-op checks saw.
   - Golden tests seen failing first; only the overrides' lines of the regenerated `cmd_scene.proto`
     were kept. The generator's bun tests could not run here (`protobufjs` not installed).
+- [11-25-2026] (16:00:00) On `feat/feature-codex-and-home-costume-entry`, from static analysis of
+  the 7.2 client: `BatchBuyGoodsReq` is 1447, which the dump lacks.
+  - Its cmd id getter returns 1447. Its writer puts the goods list behind tag 90 (field 11) with
+    the `BuyGoodsParam` parser `BatchBuyGoodsRsp` reads at 12, a uint32 behind 104 (field 13) and
+    another behind 72 (field 9). The shop module's two senders set the list and field 13 to the
+    shop type and never field 9, which stays unmapped: a generic batch buy taking the shop type
+    and parallel goods and count lists, and the Beyond exchange shop's coin buy (shop 103000).
+  - Golden test seen failing first; `cmd_shop.proto` edited by hand with the three override
+    entries. The generator's bun tests could not run here (`protobufjs` not installed).

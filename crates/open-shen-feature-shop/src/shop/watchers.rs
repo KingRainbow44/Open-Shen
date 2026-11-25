@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::table::{Cx, id_set};
 use open_shen_player_watcher::{Step, WatcherConfig, report_with, report_with_cx};
-use open_shen_resources::WatcherTriggerType;
+use open_shen_resources::{MaterialType, WatcherTriggerType};
 use open_shen_types::ItemId;
 
 /// Official `PlayerBuyShopEvent`: `item` is the item sold after rotation, `count` the goods bought.
@@ -14,6 +14,8 @@ pub(crate) struct ShopBuy {
     pub shop_id: u32,
     pub goods_id: u32,
     pub item: ItemId,
+    /// The sold item's material row's type, `None` for an item that is not a material.
+    pub material_type: Option<MaterialType>,
     pub count: u32,
 }
 
@@ -38,9 +40,15 @@ fn buy_shop_goods_count(config: &WatcherConfig, buy: &ShopBuy) -> Option<Step> {
     shop_type_matches(config, buy).then_some(Step::Add(buy.count))
 }
 
-/// A p1 material type never matches: resources' `MaterialType` carries no type codes yet.
+/// An empty p1 takes any item; else the item is a material whose 3.4 type code p1 lists.
 fn shop_type_matches(config: &WatcherConfig, buy: &ShopBuy) -> bool {
-    id_set(config, 0).contains(&buy.shop_type) && id_set(config, 1).is_empty()
+    if !id_set(config, 0).contains(&buy.shop_type) {
+        return false;
+    }
+    let types = id_set(config, 1);
+    let code = buy.material_type.and_then(MaterialType::code);
+
+    types.is_empty() || code.is_some_and(|code| types.contains(&code))
 }
 
 /// Official `BuyShopItemIdWatcher`: p0 shop types, p1 item ids; counts the goods bought.
@@ -91,6 +99,7 @@ mod tests {
             shop_id: ARAVINAY,
             goods_id,
             item: SEED,
+            material_type: Some(MaterialType::HomeSeed),
             count,
         }
     }
@@ -126,12 +135,36 @@ mod tests {
     }
 
     #[test]
-    fn a_row_naming_a_material_type_counts_nothing() {
+    fn a_row_naming_material_types_counts_only_a_material_of_a_listed_type() {
         let goods = config(WatcherTriggerType::BuyShopGoods, "1086", "33");
-        let count = config(WatcherTriggerType::BuyShopGoodsCount, "1086", "42");
+        let count = config(WatcherTriggerType::BuyShopGoodsCount, "1086", "31;42");
+        let rod = ShopBuy {
+            material_type: Some(MaterialType::FishRod),
+            ..buy(FIRST, 1)
+        };
+        let weapon = ShopBuy {
+            material_type: None,
+            ..buy(FIRST, 1)
+        };
 
+        assert_eq!(buy_shop_goods(&goods, &rod), Some(Step::Add(1)));
         assert_eq!(buy_shop_goods(&goods, &buy(FIRST, 1)), None);
-        assert_eq!(buy_shop_goods_count(&count, &buy(FIRST, 1)), None);
+        assert_eq!(buy_shop_goods(&goods, &weapon), None);
+        assert_eq!(
+            buy_shop_goods_count(&count, &buy(FIRST, 2)),
+            Some(Step::Add(2))
+        );
+    }
+
+    #[test]
+    fn a_post_3_4_material_type_matches_no_listed_type() {
+        let goods = config(WatcherTriggerType::BuyShopGoods, "1086", "57");
+        let later = ShopBuy {
+            material_type: Some(MaterialType::Other),
+            ..buy(FIRST, 1)
+        };
+
+        assert_eq!(buy_shop_goods(&goods, &later), None);
     }
 
     #[test]

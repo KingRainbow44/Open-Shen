@@ -123,6 +123,15 @@ pub struct ClimateAreaChanged {
 
 impl Event for ClimateAreaChanged {}
 
+/// Official `EnterClimateAreaEvent`: the area's climate type moved to this nonzero one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClimateAreaEntered {
+    pub uid: Uid,
+    pub climate_type: u32,
+}
+
+impl Event for ClimateAreaEntered {}
+
 /// Official `ClimateMeterFullEvent` on a trans climate, after the reset; the game moves the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateMeterFull {

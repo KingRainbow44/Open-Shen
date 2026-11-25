@@ -104,7 +104,8 @@ list).
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
   `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_CLIMATE_METER`
-  (the climate props at the finish), `TRIGGER_FINISH_ROUTINE`,
+  (the climate props at the finish), `TRIGGER_FINISH_BLOSSOM_GROUP_VARIABLE_GT` (the camp group's
+  variables when the script set the reward state), `TRIGGER_FINISH_ROUTINE`,
   `TRIGGER_CITY_REPUTATION_FINISH_REQUEST`, `TRIGGER_CITY_REPUTATION_LEVEL` (each level
   `reputation::add_exp` reaches), `TRIGGER_HUNTING_FINISH_NUM` and
   `TRIGGER_HUNTING_FAIL_NUM`, and the

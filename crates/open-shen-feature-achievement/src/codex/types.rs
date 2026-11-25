@@ -42,7 +42,7 @@ pub enum CodexInput {
     MonsterKilled {
         monster_id: MonsterId,
     },
-    /// Official `EnvAnimalEvent`: an env animal caught.
+    /// Official `recordAnimalCodex` without a kill: an env animal, a caught fish or a capture.
     AnimalCaptured {
         monster_id: MonsterId,
     },

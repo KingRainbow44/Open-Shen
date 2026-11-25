@@ -80,7 +80,7 @@ pub use monster::{
 };
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{
-    Platform, PlatformKind, PlatformRun, PointArraySetup, RecordMode, RouteType,
+    Platform, PlatformKind, PlatformRun, PlatformStarted, PointArraySetup, RecordMode, RouteType,
     platform_point_array, point_array_point, set_point_array, set_route, set_route_index_to_next,
     start as start_platform, stop as stop_platform,
 };

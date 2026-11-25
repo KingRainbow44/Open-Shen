@@ -45,7 +45,7 @@ pub enum Target {
     /// A host's big world, or one's own when the uid is the player's.
     Player(Uid),
     Home(Uid),
-    /// One's own big world, leaving a home; the own `player_uid` with the return's fields.
+    /// One's own big world, leaving a home or kicked; the own uid with the return's fields.
     Own(Return),
 }
 
