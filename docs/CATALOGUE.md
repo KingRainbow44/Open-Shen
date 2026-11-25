@@ -8329,7 +8329,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - partial: the finish drop pays only for bundles whose row has a `dropID` (6 of 43 7.2 rows)
   - blocked: server data (079 "Group link bundle server fields")
   - see also: ACC-241
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016`
     and `tp 2031 230 -686 3` (scene 3, group 133001184, `V3_1/CampChallenge`); walk into the camp so
     its challenge starts and defeat the hilichurls until it succeeds. Its `FinishGroupLinkBundle`
