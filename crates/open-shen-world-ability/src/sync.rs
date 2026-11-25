@@ -4,11 +4,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityAppliedAbility, AbilityAppliedModifier, AbilityChangeNotify, AbilityControlBlock,
     AbilityEmbryo, AbilityInvocationsNotify, AbilityInvokeEntry, AbilityInvokeEntryHead,
-    AbilityMetaModifierChange, AbilityMetaReInitOverrideMap, AbilityScalarValueEntry,
-    AbilityString, AbilitySyncStateInfo, AnimatorParameterValueInfoPair, AvatarEnterSceneInfo,
-    ForwardType, MPLevelEntityInfo, ModifierDurability, SceneEntityInfo, SceneTeamAvatar,
-    TeamEnterSceneInfo, ability_invoke_entry::AbilityData, ability_scalar_value_entry,
-    ability_string,
+    AbilityMetaAddAbility, AbilityMetaModifierChange, AbilityMetaReInitOverrideMap,
+    AbilityScalarValueEntry, AbilityString, AbilitySyncStateInfo, AnimatorParameterValueInfoPair,
+    AvatarEnterSceneInfo, ClientAbilityChangeNotify, ForwardType, MPLevelEntityInfo,
+    ModifierDurability, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo,
+    ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
 };
 use open_shen_resources::AbilityKey;
 use open_shen_types::Uid;
@@ -239,7 +239,10 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
         return;
     };
 
-    let state = peer_state(world, scene, finished.uid);
+    let (team_abilities, state) = peer_state(world, scene, finished.uid);
+    for change in team_abilities {
+        send(world, Recipient::Player(finished.uid), change);
+    }
     for invokes in state.chunks(MAX_INVOKES) {
         let notify = AbilityInvocationsNotify {
             invokes: invokes.to_vec(),
@@ -249,8 +252,12 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
     }
 }
 
-/// Every override map first, as a modifier's duration and shield read them on add.
-fn peer_state(world: &mut World, scene: Entity, joiner: Uid) -> Vec<AbilityInvokeEntry> {
+/// A team entity's abilities as its owner's init adds, then every override map, then the modifiers.
+fn peer_state(
+    world: &mut World,
+    scene: Entity,
+    joiner: Uid,
+) -> (Vec<ClientAbilityChangeNotify>, Vec<AbilityInvokeEntry>) {
     let mut holders: Vec<(u32, Entity)> = world
         .query::<(Entity, &InScene)>()
         .iter(world)
@@ -265,16 +272,28 @@ fn peer_state(world: &mut World, scene: Entity, joiner: Uid) -> Vec<AbilityInvok
     });
 
     let names = world.resource::<KeyNames>();
-    let mut state: Vec<AbilityInvokeEntry> = holders
-        .iter()
-        .flat_map(|(id, holder)| {
-            let instances = world
-                .get::<Abilities>(*holder)
-                .into_iter()
-                .flat_map(Abilities::iter);
-            instances.filter_map(|instance| override_reinit(names, *id, instance))
-        })
-        .collect();
+    let mut team_abilities = Vec::new();
+    let mut state = Vec::new();
+    for (id, holder) in &holders {
+        let instances = world
+            .get::<Abilities>(*holder)
+            .into_iter()
+            .flat_map(Abilities::iter);
+        if world.get::<TeamEntity>(*holder).is_none() {
+            state.extend(instances.filter_map(|instance| override_reinit(names, *id, instance)));
+            continue;
+        }
+        let invokes: Vec<AbilityInvokeEntry> = instances
+            .filter_map(|instance| ability_add(names, *id, instance))
+            .collect();
+        if !invokes.is_empty() {
+            team_abilities.push(ClientAbilityChangeNotify {
+                entity_id: *id,
+                invokes,
+                ..ClientAbilityChangeNotify::default()
+            });
+        }
+    }
     for (id, holder) in holders {
         let modifiers = world
             .get::<Modifiers>(holder)
@@ -282,29 +301,67 @@ fn peer_state(world: &mut World, scene: Entity, joiner: Uid) -> Vec<AbilityInvok
             .flat_map(Modifiers::iter);
         state.extend(modifiers.filter_map(|modifier| modifier_add(world, id, holder, modifier)));
     }
-    state
+    (team_abilities, state)
+}
+
+/// The owner's client adds its team abilities by name; one under an unnamed override is left out.
+fn ability_add(
+    names: &KeyNames,
+    holder_id: u32,
+    instance: &AbilityInstance,
+) -> Option<AbilityInvokeEntry> {
+    let override_name = match instance.override_name {
+        DEFAULT_OVERRIDE => "Default",
+        key => names.get(key)?,
+    };
+    let ability = AbilityAppliedAbility {
+        ability_name: Some(named_string(&instance.config.name)),
+        ability_override: Some(named_string(override_name)),
+        override_map: named_overrides(names, instance),
+        instanced_ability_id: instance.id.0,
+        ..AbilityAppliedAbility::default()
+    };
+
+    Some(AbilityInvokeEntry {
+        entity_id: holder_id,
+        head: Some(AbilityInvokeEntryHead::default()),
+        ability_data: AbilityData::AbilityMetaAddNewAbility(AbilityMetaAddAbility {
+            ability: Some(ability),
+            ..AbilityMetaAddAbility::default()
+        }),
+        forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+        ..AbilityInvokeEntry::default()
+    })
+}
+
+fn named_string(name: &str) -> AbilityString {
+    AbilityString {
+        r#type: Some(ability_string::Type::Str(name.to_owned())),
+        ..AbilityString::default()
+    }
 }
 
 /// The client's own map by name; a key no client named is left out.
+fn named_overrides(names: &KeyNames, instance: &AbilityInstance) -> Vec<AbilityScalarValueEntry> {
+    instance
+        .overrides
+        .iter()
+        .filter_map(|(key, value)| {
+            Some(AbilityScalarValueEntry {
+                key: Some(named_string(names.get(key)?)),
+                value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
+                ..AbilityScalarValueEntry::default()
+            })
+        })
+        .collect()
+}
+
 fn override_reinit(
     names: &KeyNames,
     holder_id: u32,
     instance: &AbilityInstance,
 ) -> Option<AbilityInvokeEntry> {
-    let override_map: Vec<AbilityScalarValueEntry> = instance
-        .overrides
-        .iter()
-        .filter_map(|(key, value)| {
-            Some(AbilityScalarValueEntry {
-                key: Some(AbilityString {
-                    r#type: Some(ability_string::Type::Str(names.get(key)?.to_owned())),
-                    ..AbilityString::default()
-                }),
-                value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
-                ..AbilityScalarValueEntry::default()
-            })
-        })
-        .collect();
+    let override_map = named_overrides(names, instance);
     if override_map.is_empty() {
         return None;
     }
@@ -351,7 +408,7 @@ fn modifier_add(
     };
     let local_id = i32::try_from(modifier.config_index).unwrap_or(i32::MAX);
     let head = AbilityInvokeEntryHead {
-        modifier_config_local_id: if foreign.is_some() { 0 } else { local_id },
+        modifier_config_local_id: local_id,
         target_id: foreign.map_or(0, |parent| entity_id(world, parent)),
         instanced_modifier_id: modifier.id.0,
         instanced_ability_id: modifier.parent_ability.0,
@@ -816,6 +873,7 @@ mod tests {
         harness: Harness,
         host_id: u32,
         team_id: u32,
+        team_ability: InstancedAbilityId,
         guest_id: u32,
     }
 
@@ -856,7 +914,13 @@ mod tests {
         let overrides = &mut abilities.get_mut(InstancedAbilityId(1)).unwrap().overrides;
         overrides.set(key_hash("ShieldTime"), 20.0);
         overrides.set(key_hash("Unnamed"), 1.0);
+        let team_ability =
+            add_ability(world, team, SWORD, DEFAULT_OVERRIDE, Origin::Client).unwrap();
+        let mut abilities = world.get_mut::<Abilities>(team).unwrap();
+        let team_overrides = &mut abilities.get_mut(team_ability).unwrap().overrides;
+        team_overrides.set(key_hash("BuffDuration"), 20.0);
         let mut names = world.resource_mut::<KeyNames>();
+        names.remember(key_hash("BuffDuration"), Some("BuffDuration"));
         names.remember(key_hash("ShieldTime"), Some("ShieldTime"));
         names.remember(key_hash("Unnamed"), None);
         harness.clear_sent();
@@ -864,6 +928,7 @@ mod tests {
             harness,
             host_id,
             team_id,
+            team_ability,
             guest_id,
         }
     }
@@ -916,6 +981,7 @@ mod tests {
         let shield_add = entry(
             peers.team_id,
             AbilityInvokeEntryHead {
+                modifier_config_local_id: 1,
                 target_id: peers.host_id,
                 instanced_modifier_id: 6,
                 instanced_ability_id: 1,
@@ -933,6 +999,51 @@ mod tests {
             }),
         );
         vec![reinit, own_add, shield_add]
+    }
+
+    #[test]
+    fn a_joiner_gets_each_peer_team_entitys_abilities_as_the_owners_adds_first() {
+        use open_shen_proto::game::{
+            AbilityAppliedAbility, AbilityMetaAddAbility, ClientAbilityChangeNotify, ForwardType,
+            ability_invoke_entry::AbilityData,
+        };
+
+        let mut peers = peers_with_live_state();
+        let named = |name: &str| AbilityString {
+            r#type: Some(ability_string::Type::Str(name.to_owned())),
+            ..AbilityString::default()
+        };
+        let overrides = vec![AbilityScalarValueEntry {
+            key: Some(named("BuffDuration")),
+            value: Some(ability_scalar_value_entry::Value::FloatValue(20.0)),
+            ..AbilityScalarValueEntry::default()
+        }];
+        let add = AbilityInvokeEntry {
+            entity_id: peers.team_id,
+            head: Some(AbilityInvokeEntryHead::default()),
+            ability_data: AbilityData::AbilityMetaAddNewAbility(AbilityMetaAddAbility {
+                ability: Some(AbilityAppliedAbility {
+                    ability_name: Some(named("Test_Sword")),
+                    ability_override: Some(named("Default")),
+                    override_map: overrides,
+                    instanced_ability_id: peers.team_ability.0,
+                    ..AbilityAppliedAbility::default()
+                }),
+                ..AbilityMetaAddAbility::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..AbilityInvokeEntry::default()
+        };
+
+        on_transfer_finished(&mut peers.harness.world, &finished(testing::GUEST));
+
+        let sent = peers.harness.world.resource_mut::<Outbox>().take();
+        let first = sent.into_iter().next().unwrap();
+        assert_eq!(first.to, Recipient::Player(testing::GUEST));
+        let change = ClientAbilityChangeNotify::try_from(first.packet)
+            .unwrap_or_else(|packet| panic!("the team abilities go first, got {packet:?}"));
+        assert_eq!(change.entity_id, peers.team_id);
+        assert!(change.invokes.contains(&add), "{:?}", change.invokes);
     }
 
     #[test]

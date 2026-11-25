@@ -1,6 +1,7 @@
 //! The home world: arrangement, comfort, edit mode, visitors, plants, frames and the merchant.
 
 pub mod arrangement;
+pub mod bgm;
 pub mod comfort;
 pub mod crops;
 pub mod custom_tree;
@@ -53,6 +54,7 @@ fn build(r: &mut Registrar) {
     for entry in persist::ENTRIES {
         r.persist(entry);
     }
+    r.on_request(handlers::on_change_bgm);
     r.on_request(handlers::on_change_edit_mode);
     r.on_request(handlers::on_clear_group_record);
     r.on_request(handlers::on_enter_edit_mode_finish);

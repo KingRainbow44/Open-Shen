@@ -18,6 +18,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `remove_deployed` (a group short of its config's units goes with its piece), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
+- `src/bgm.rs`: The realm music: `check_bgm` (official `checkHomeBgmUsable`: a music box piece in
+  the scene, the bgm row, default or unlocked) and `change_bgm` (`HomeChangeBgmReq`, the owner's
+  scene keeps the bgm, `HomeChangeBgmNotify` to that scene's players).
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
 - `src/crops.rs`: `HomeCrops`, `SubKey`, `refresh_crops` (`All` from `spawn::respawn`, `Changed`
@@ -60,16 +63,16 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   posing their member config ids, poses moved by the block's `block_centers`), `reload` (046's
   `reload_home_groups` for a live scene, from `spawn::respawn`), `GroupRecordType` and
   `record_type` (official `getRecordTypeByGroupId`).
-- `src/handlers.rs`: The edit mode, arrangement, no change save, scene jump, transfer, kick, weed
-  and picture frame requests, the group record get and clear (no record kept yet; the get
+- `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
+  transfer, kick, weed and picture frame requests, the group record get and clear (no record kept yet; the get
   answers the group's record type),
   `notify_after_init` (plant, pond fish, scene point fish, mark point, custom furniture, then
   picture frame notify) and
   `notify_field`.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/marks.rs`: `mark_points` (official `fillHomeMarkPointNotify`: per scene of the module its
-  companions, fields and suites, the open blocks' teleport points by guid with their transfer
-  offset, the main house, the Paimon pieces, deployed pieces moved by the block centre; the
+  companions, fields and suites, the open blocks' teleport points by guid at their transfer
+  point, the main house, the Paimon pieces, deployed pieces moved by the block centre; the
   teapot spirit, and the safe point on the exterior) and `send_mark_points`
   (`HomeMarkPointNotify`).
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
@@ -88,8 +91,10 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
   `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).
 - `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
-  `transfer`, `transfer_to_safe_point` (the exterior's scene script born pose), `born_point` (the
-  exterior's arrangement born pose, a room's scene script born pose); all three enter with
+  `transfer` (to a teleport point's transfer point or the main house), `transfer_points`
+  (official `fillTransferPoint`: block centre, offset and yaw), `transfer_to_safe_point` (the
+  exterior's scene script born pose), `born_point` (the exterior's arrangement born pose, a
+  room's scene script born pose); all three enter with
   `TransferReason::HomeSceneJump`, as official.
 - `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,
   `check_refresh` (goods roll and merchant spot), the open and close timer, `check_open`,

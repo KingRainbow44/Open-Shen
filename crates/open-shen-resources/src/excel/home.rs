@@ -37,6 +37,7 @@ const LEAST_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLeastShopExcelConfigData
 const DEFAULT_SAVE_DIR: &str = "BinOutput/HomeworldDefaultSave";
 const RAISE_FISH_EXCEL: &str = "ExcelBinOutput/HomeWorldRaiseFishExcelConfigData.json";
 const EXTRA_FURNITURE_EXCEL: &str = "ExcelBinOutput/HomeWorldExtraFurnitureExcelConfigData.json";
+const BGM_EXCEL: &str = "ExcelBinOutput/HomeWorldBgmExcelConfigData.json";
 /// Official `home_furniture/Fishpond/Fishpond.json`; packs before format 2.11 lack it.
 const FISHPOND_FILE: &str = "BinOutput/HomeFurniture/Fishpond/Fishpond.json";
 
@@ -190,6 +191,32 @@ impl Row for HomeAnimalRow {
     fn key(&self) -> ItemId {
         self.furniture_id
     }
+}
+
+/// `HomeWorldBgmExcelConfigData`; 7.2 obfuscates the room and exterior usable flags.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HomeBgmRow {
+    #[serde(rename = "bgmID")]
+    pub bgm_id: u32,
+    #[serde(rename = "isDefaultUnlock")]
+    pub is_default_unlock: bool,
+}
+
+impl Row for HomeBgmRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.bgm_id
+    }
+}
+
+/// Official `FurnitureTransferConfig`: where a teleport point sends, from the piece's pose.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TransferOffset {
+    pub pos: Vec3,
+    /// Degrees about y, composed after the piece's rotation.
+    pub yaw: f32,
 }
 
 /// `HomeWorldExtraFurnitureExcelConfigData`; every dump names `extraData` `ICAAMNNDCNM`.
@@ -648,8 +675,9 @@ pub struct HomeTables {
     pub raise_fish: Vec<RaiseFishRow>,
     /// By pond furniture id; the 7.2 dump has no readable `Fishtank.json`, so no tank is here.
     pub fishponds: HashMap<ItemId, FishpondConfig>,
-    /// Official `FurnitureTransferConfig::offset_pos` by `TeleportPoint` furniture id.
-    pub transfer_offsets: HashMap<ItemId, Vec3>,
+    /// By `TeleportPoint` furniture id.
+    pub transfer_offsets: HashMap<ItemId, TransferOffset>,
+    pub bgms: Table<HomeBgmRow>,
 }
 
 impl HomeTables {
@@ -693,6 +721,7 @@ impl HomeTables {
             raise_fish: rows(pack, RAISE_FISH_EXCEL, &mut errors),
             fishponds: fishponds(pack, &mut errors),
             transfer_offsets,
+            bgms: table(pack, BGM_EXCEL, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -727,6 +756,7 @@ impl HomeTables {
             self.raise_fish.len(),
             self.fishponds.len(),
             self.transfer_offsets.len(),
+            self.bgms.len(),
         ]
     }
 
@@ -817,21 +847,24 @@ fn fishponds_by_id(file: FishpondFile) -> HashMap<ItemId, FishpondConfig> {
     ponds.map(|(id, config)| (ItemId(id), config)).collect()
 }
 
-/// Official `rewriteExtraExcelConfig`: a `TeleportPoint` row's first three numbers of four.
+/// Official `rewriteExtraExcelConfig`: a `TeleportPoint` row's offset then its yaw.
 fn transfer_offsets(
     rows: Vec<ExtraFurnitureRow>,
     furniture: &Table<HomeFurnitureRow>,
-) -> HashMap<ItemId, Vec3> {
+) -> HashMap<ItemId, TransferOffset> {
     let teleport = |id| {
         let row = furniture.get(id);
         row.is_some_and(|row| row.special_furniture_type == "TeleportPoint")
     };
     let offset = |data: &[String]| {
         let numbers: Option<Vec<f32>> = data.get(..4)?.iter().map(|n| n.parse().ok()).collect();
-        let [x, y, z, _yaw] = numbers?[..] else {
+        let [x, y, z, yaw] = numbers?[..] else {
             return None;
         };
-        Some(Vec3::new(x, y, z))
+        Some(TransferOffset {
+            pos: Vec3::new(x, y, z),
+            yaw,
+        })
     };
 
     rows.into_iter()
@@ -878,8 +911,26 @@ mod tests {
 
         let offsets = transfer_offsets(rows, &furniture);
 
-        let only = HashMap::from([(ItemId(373501), Vec3::new(0.0, 0.5, 2.0))]);
-        assert_eq!(offsets, only);
+        let offset = TransferOffset {
+            pos: Vec3::new(0.0, 0.5, 2.0),
+            yaw: 45.0,
+        };
+        assert_eq!(offsets, HashMap::from([(ItemId(373501), offset)]));
+    }
+
+    #[test]
+    fn a_bgm_row_reads_its_id_and_a_missing_default_unlock_as_locked() {
+        let rows: Vec<HomeBgmRow> = serde_json::from_str(
+            r#"[{"HLMIJBGKOCO": true, "bgmID": 101, "cityId": 1},
+                {"bgmID": 105, "isDefaultUnlock": true, "NKMBDGCHEMA": true}]"#,
+        )
+        .unwrap();
+
+        let read: Vec<_> = rows
+            .iter()
+            .map(|row| (row.bgm_id, row.is_default_unlock))
+            .collect();
+        assert_eq!(read, [(101, false), (105, true)]);
     }
 
     #[test]

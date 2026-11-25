@@ -563,7 +563,7 @@ pub fn adjust_world_level(world: &mut World, player: Entity, expect: u32, now: U
 #[derive(Debug, PartialEq, Eq)]
 pub struct AdjustOutcome { pub old: u32, pub new: u32, pub cd_over_secs: u32 }
 
-/// `CONST_VALUE_WORLD_LEVEL_ADJUST`: pace [0] 2, cooldown [1] 24 hours, min limit [2] 1.
+/// `CONST_VALUE_WORLD_LEVEL_ADJUST`: min limit [0] 2, cooldown [1] 24 hours, pace [2] 1.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldLevelAdjustRules { pub pace: u32, pub cooldown: Duration, pub min_limit: u32 }
 ```
@@ -621,15 +621,19 @@ Algorithm of `add_exp`:
    `tryLevelUp(.., is_notify = false)`) is silent: it writes `PlayerProps` without a prop or
    reason notify and skips the open state recheck, since the login burst carries both and
    `recheck_all` runs after it. `AdjustWorldLevelReq` accepts exactly two targets (official
-   `PlayerWorld::manualAdjustLevel`): the limit minus the pace `CONST_VALUE_WORLD_LEVEL_ADJUST[0]`
-   (2), which stores the pace as the lowering, or the limit itself, which clears it. The current
+   `PlayerWorld::manualAdjustLevel`): the limit minus the pace `CONST_VALUE_WORLD_LEVEL_ADJUST[2]`
+   (1), which stores the pace as the lowering, or the limit itself, which clears it. The current
    level or any other target fails. A cooldown of `[1]` hours (24) is stored in
    `WorldLevelAdjustCd` (`WORLD_LEVEL_ADJUST_CD`, `WORLD_LEVEL_ADJUST_MIN_LEVEL`). In detail, in
-   official `manualAdjustLevel` order: a limit below the min limit `[2]` (1) plus the pace is
-   `WORLD_LEVEL_ADJUST_MIN_LEVEL` (agent: `[2]` is the one slot left after the pace and the
-   cooldown, and official reads a third value for it); a now at or before the stored cooldown end
+   official `manualAdjustLevel` order: a limit below the min limit `[0]` (2) plus the pace is
+   `WORLD_LEVEL_ADJUST_MIN_LEVEL`; a now at or before the stored cooldown end
    is `WORLD_LEVEL_ADJUST_CD`; the current level as target, a target with no lock row, or any
-   target but the two is `FAIL`. Either target sets `WorldLevel`, stores now plus the cooldown in
+   target but the two is `FAIL` (official -1). The value order is a client recovery: the 7.2
+   client's world level page offers lowering only at the limit and only when `[0] + [2]` is at
+   most the limit (official's `WORLD_LEVEL_ADJUST_MIN_LEVEL` check), and its adjust dialog asks
+   for the current level minus `[2]` (lower) or plus `[2]` (raise). So 7.2 lowers by one, to the
+   limit minus the pace, and raises back to the limit, both official targets; at a 7.2 limit
+   below 3 there is nothing to lower. Either target sets `WorldLevel`, stores now plus the cooldown in
    `WorldLevelAdjustCd` (Unix seconds, the official `getAdjustCDOverTime`, 0 before the first
    adjust; restoring starts it too), queues a `PlayerPropChangeReasonNotify` for `WorldLevel`
    with `MANUAL_ADJUST_WORLD_LEVEL` after the prop notify (official `onLevelChange` with reason 2)
@@ -1316,7 +1320,7 @@ Unit tests, in the file they cover:
   `the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap`,
   `a_login_keeps_a_world_level_lowered_below_its_limit`,
   `a_risen_limit_raises_a_lowered_world_level_by_as_much`,
-  `world_level_can_be_lowered_by_two_and_not_again_within_the_cooldown`,
+  `world_level_can_be_lowered_by_one_and_not_again_within_the_cooldown`,
   `world_level_is_restored_to_the_limit_after_the_cooldown`,
   `only_the_limit_and_the_pace_below_it_are_accepted`,
   `a_limit_below_the_min_limit_plus_the_pace_cannot_be_adjusted`,
@@ -1410,8 +1414,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice arrive, and
   after a relog the rank 2 reward shows as claimed.
 - [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
-  world level from the paimon menu at adventure rank 45; it shows world level 3, a second change
-  is refused until the 24 hour cooldown ends, then restoring shows world level 5.
+  world level from the paimon menu at adventure rank 45; it shows one below the limit (4 at
+  limit 5), a second change is refused until the 24 hour cooldown ends, then restoring shows the
+  limit again.
 - [ ] **In-game:** change the signature, name card, head image and birthday in the profile page;
   each change is shown after reopening the page and after a relog.
 - [ ] **In-game:** log in on an account made before profile pictures were unlocked; the profile
@@ -1950,3 +1955,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `on_later_day` and `boundaries_since` carry the rule to every saved daily stamp (060, 064, 068,
   069, 071, 052). Tests seen failing first. Gate: fmt, workspace clippy with `-D warnings` and
   workspace tests pass.
+- [11-25-2026] (08:54:47) `CONST_VALUE_WORLD_LEVEL_ADJUST` value order fixed to [0] min limit 2,
+  [1] cooldown 24 hours, [2] pace 1, read from the 7.2 client: its world level page offers
+  lowering only at the limit when `[0] + [2]` is at most the limit, and its adjust dialog asks
+  for the current level minus or plus `[2]`. Official's exact-step rule is unchanged, so a limit 3
+  player now lowers to 2 (in-game L6-21 was refused with -1) and raises back to 3; a refused
+  target stays `FAIL` (official -1). Tests renamed and re-pinned to the 7.2 order, seen failing
+  first.
