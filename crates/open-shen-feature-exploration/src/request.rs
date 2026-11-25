@@ -56,7 +56,7 @@ fn refresh_due(
     rules: DailyRules,
 ) -> bool {
     let forced_passed = forced.is_some_and(|at| at > last && at <= now);
-    daily::next_week_start(last, rules) <= now || forced_passed
+    daily::new_week(last, now, rules) || forced_passed
 }
 
 /// Official `getCityReputationRefreshTime`: slot 4 in the region's zone; blank in 7.2.
@@ -535,6 +535,16 @@ mod tests {
         let next_week = refresh_due(at(4), at(14), forced, rules);
 
         assert!(!before && passed && !redrawn && !unset && next_week);
+    }
+
+    #[test]
+    fn a_draw_stamped_in_a_later_week_is_stale_and_due() {
+        let rules = DailyRules::default();
+        let monday = daily::next_week_start(UnixMillis(0), rules);
+        let at = |days: u64| UnixMillis(monday.0 + days * 86_400_000);
+
+        assert!(refresh_due(at(15), at(1), None, rules));
+        assert!(!refresh_due(at(3), at(1), None, rules));
     }
 
     #[test]

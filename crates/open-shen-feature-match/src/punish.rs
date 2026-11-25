@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
+use open_shen_player_core::basic::daily::{DailyRules, boundaries_since};
 use open_shen_proto::game::{PlayerGetForceQuitBanInfoReq, PlayerGetForceQuitBanInfoRsp};
 use open_shen_resources::{MatchPunishRow, Table};
 use open_shen_types::UnixMillis;
@@ -51,7 +51,7 @@ pub fn ban_end(punishes: &MatchPunish, match_id: u32, now: UnixMillis) -> Option
 
 /// Official `refreshMatchPunish`: each reset crossed forgives `DAILY_RECOVER` force quits.
 pub fn refresh(punishes: &mut MatchPunish, now: UnixMillis, rules: DailyRules) {
-    let days = boundaries_crossed(punishes.last_refresh, now, rules);
+    let days = boundaries_since(punishes.last_refresh, now, rules);
     if days == 0 {
         return;
     }
@@ -157,6 +157,22 @@ mod tests {
         refresh(&mut punishes, UnixMillis(NOW.0 + 17 * HOUR_MS), rules);
 
         assert!(punishes.entries.is_empty());
+    }
+
+    #[test]
+    fn a_refresh_dated_on_a_later_day_is_stale_and_forgives() {
+        let mut punishes = MatchPunish::default();
+        let entry = PunishEntry {
+            times: 3,
+            end: UnixMillis(0),
+        };
+        punishes.entries.insert(7, entry);
+        punishes.last_refresh = UnixMillis(NOW.0 + 48 * HOUR_MS);
+
+        refresh(&mut punishes, NOW, DailyRules::default());
+
+        assert!(punishes.entries.is_empty());
+        assert_eq!(punishes.last_refresh, NOW);
     }
 
     #[test]

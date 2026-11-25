@@ -449,7 +449,8 @@ fn refresh_missions(
     changes: &mut Changes,
 ) {
     let week = refresh::week_start(now, rules);
-    if pass.weekly_refresh < week {
+    // Later than now only when the admin clock went back since it was stamped.
+    if pass.weekly_refresh < week || pass.weekly_refresh > now {
         let cross = mission_set(data, BattlePassMissionRefresh::CycleCrossSchedule, None);
         changes.cross_reset = Some(std::mem::replace(
             &mut pass.cross_watchers,
@@ -889,6 +890,23 @@ mod tests {
         let pass = harness.pass();
         assert!(pass.missions.is_empty());
         assert_eq!(pass.cross_watchers, BTreeSet::from([CROSS_MISSION]));
+    }
+
+    #[test]
+    fn a_weekly_refresh_stamped_in_a_later_week_is_stale_and_restarts_the_cross_watchers() {
+        let mut harness = Harness::new();
+        apply_battle_pass_windows(&mut harness.world, 1, []);
+        harness.settle();
+        harness.progress_missions();
+        let player = harness.player;
+        let later = at("2026-12-07 04:00:00");
+        harness.pass_mut().weekly_refresh = later;
+
+        daily_refresh(&mut harness);
+
+        let progress = watcher::progress(&harness.world, player, watcher_id(CROSS_MISSION));
+        assert_eq!(progress.map(|progress| progress.cur), Some(0));
+        assert!(harness.pass().weekly_refresh < later);
     }
 
     #[test]

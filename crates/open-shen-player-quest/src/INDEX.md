@@ -197,6 +197,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     as much.
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, after the daily reset, reopen
     the page; the bar is empty again.
+  - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, earn points, `time shift +2d`,
+    earn more, `time reset`, then stay online past the next daily reset and reopen the page; the
+    bar is empty again.
   - [ ] **In-game:** on an account that finished Mondstadt's commission quest, log in after the
     daily reset; the first refresh's four commissions show in the handbook and on the map.
   - [ ] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the

@@ -10,6 +10,13 @@ pub(crate) fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis 
     rules.timezone.day_start(monday + 7, reset)
 }
 
+/// A week turned since `last`; a `last` in a later week is stale, as the admin clock went back.
+pub(crate) fn new_week(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> bool {
+    let next = next_week_start(last, rules);
+
+    next <= now || next > next_week_start(now, rules)
+}
+
 /// Official `getTimeDay`: local days since the epoch, each starting `start` seconds in.
 pub(crate) fn day_of(at_secs: u32, start: u32, rules: DailyRules) -> i64 {
     let at = UnixMillis(u64::from(at_secs) * 1000);
@@ -61,5 +68,18 @@ mod tests {
         let next = UnixMillis(MONDAY_RESET.0 + 7 * DAY_MS);
 
         assert_eq!(next_week_start(MONDAY_RESET, rules()), next);
+    }
+
+    #[test]
+    fn a_week_turns_at_monday_and_a_stamp_in_a_later_week_is_stale() {
+        let tuesday = UnixMillis(MONDAY_RESET.0 + DAY_MS);
+        let wednesday = UnixMillis(MONDAY_RESET.0 + 2 * DAY_MS);
+        let friday_before = UnixMillis(MONDAY_RESET.0 - 3 * DAY_MS);
+        let next_tuesday = UnixMillis(tuesday.0 + 7 * DAY_MS);
+
+        assert!(new_week(friday_before, tuesday, rules()));
+        assert!(!new_week(MONDAY_RESET, tuesday, rules()));
+        assert!(!new_week(wednesday, tuesday, rules()));
+        assert!(new_week(next_tuesday, tuesday, rules()));
     }
 }
