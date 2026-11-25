@@ -1664,6 +1664,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-24-2026] The 7.2 response did not lose them: `HomeExchangeWoodInfo` carries `exchange_limit`
   at 14 and `exchanged_count` at 2 under obfuscated names, now mapped (075, B-4). A recording of
   `GetHomeExchangeWoodInfoRsp` gives every wood's limit directly, so this is recoverable in full.
+- `[11-24-2026]` Filled: the pack carries `Server/HomeWorldWood.json`, a server-only overlay table
+  (source label `Extracted`) with `exchangeLimit`, `refreshType` and `materialList` for the 16
+  woods 3.4 has (each 50, weekly), written onto `HomeWoodRow` (018) and enforced by 075's
+  `wood.rs` with the weekly refresh. The 17 7.2-only woods (101318 to 101334) have no row and take
+  50, weekly, the official 3.4 value for every other wood (a human-approved seed, not a recorded
+  value); a `GetHomeExchangeWoodInfoRsp` recording of those woods' `exchange_limit` replaces it.
+  The 7.2 client's `materialList` (eight materials) wins over the overlay's 3.4 list (five).
 
 ### Tribal chapter states
 
